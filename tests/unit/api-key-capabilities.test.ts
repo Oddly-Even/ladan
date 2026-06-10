@@ -58,25 +58,35 @@ describe("capabilityForToolKind", () => {
     expect(capabilityForToolKind("search_eservices")).toBe("eservices");
   });
 
-  it("returns null for always-on / privileged kinds (not capability-gated)", () => {
-    for (const kind of [
-      "grounding",
-      "ask_user",
-      "apps_demo_greeting",
-      "management_op",
-      "openwebui_op",
-      "unknown_future_kind",
-    ]) {
+  it("returns null for always-on kinds (not capability-gated)", () => {
+    for (const kind of ["grounding", "ask_user", "apps_demo_greeting", "unknown_future_kind"]) {
       expect(capabilityForToolKind(kind)).toBeNull();
     }
+  });
+
+  it("maps the privileged control planes to explicit-only capabilities", () => {
+    expect(capabilityForToolKind("management_op")).toBe("management");
+    expect(capabilityForToolKind("openwebui_op")).toBe("openwebui_admin");
   });
 });
 
 describe("toolKindAllowedByCapabilities", () => {
-  it("a null ceiling (unscoped/legacy key) allows everything", () => {
+  it("a null ceiling (unscoped/legacy key) allows every implicit bundle", () => {
     expect(toolKindAllowedByCapabilities("search_knowledge", null)).toBe(true);
     expect(toolKindAllowedByCapabilities("file_workbench_ingest_url", null)).toBe(true);
     expect(toolKindAllowedByCapabilities("search_feeds", null)).toBe(true);
+  });
+
+  it("a null ceiling NEVER allows the explicit-only control planes", () => {
+    expect(toolKindAllowedByCapabilities("management_op", null)).toBe(false);
+    expect(toolKindAllowedByCapabilities("openwebui_op", null)).toBe(false);
+  });
+
+  it("explicit-only capabilities require literal membership", () => {
+    expect(toolKindAllowedByCapabilities("management_op", ["management"])).toBe(true);
+    expect(toolKindAllowedByCapabilities("openwebui_op", ["openwebui_admin"])).toBe(true);
+    expect(toolKindAllowedByCapabilities("management_op", ["knowledge"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("openwebui_op", ["management"])).toBe(false);
   });
 
   it("a knowledge-only ceiling keeps knowledge tools and drops file_workbench + feeds", () => {
@@ -104,6 +114,8 @@ describe("toolKindAllowedByCapabilities", () => {
         "ingest",
         "introspection",
         "knowledge",
+        "management",
+        "openwebui_admin",
         "overview",
       ].sort(),
     );

@@ -1,9 +1,9 @@
 /**
  * Dev-stage migration to the universal-endpoint model (Access-first Stage 2.5).
  * Ensures a universal endpoint per embedding model that has collections, then
- * retires every template server the universal endpoint **subsumes** — re-pointing
- * any restricted api_key grants at the universal endpoint(s) for the same
- * embedding model before deleting the legacy row.
+ * retires every template server the universal endpoint **subsumes**. Grants
+ * carry no server axis, so no re-pointing is needed — their collection /
+ * capability ceilings keep narrowing what the universal endpoint serves them.
  *
  * Two subsumed categories:
  *   - **collection-keyed** (`knowledge` / `feeds` / `open-eplatform`): their
@@ -15,10 +15,6 @@
  *     `parameterValues.embedding_model_id`. The endpoint is ensured for that
  *     model even when it has no collections.
  *
- * The re-point is the data-correctness-sensitive step: a grant that could reach
- * a retired server must keep reaching the same surface through the universal
- * endpoint. `api_key_collection` ceilings are untouched and do the real
- * narrowing.
  *
  * Kept untouched: `management` + `grounding` (becoming code-managed virtual
  * endpoints, not DB rows), `openwebui-models` (per-connection integration), the
@@ -29,7 +25,7 @@
  */
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { apiKeyMcpServer, collection, mcpServer } from "@/lib/db/schema";
+import { collection, mcpServer } from "@/lib/db/schema";
 import { ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
 import { logger } from "@/lib/logger";
 
@@ -61,7 +57,6 @@ function collectionSlugsForLegacyServer(srv: LegacyServerRow): string[] {
 export type MigrateUniversalResult = {
   ensuredEndpoints: number;
   retiredServers: number;
-  repointedGrants: number;
 };
 
 export async function migrateToUniversalEndpoints(): Promise<MigrateUniversalResult> {
@@ -115,42 +110,16 @@ export async function migrateToUniversalEndpoints(): Promise<MigrateUniversalRes
     return [...ids];
   }
 
-  let repointedGrants = 0;
   for (const srv of legacy) {
-    const universalIds = new Set<string>();
-    for (const modelId of modelIdsForServer(srv)) universalIds.add(await ensureUniversal(modelId));
-
-    // Re-point restricted grants BEFORE deleting (delete cascades the old rows).
-    const grants = await db
-      .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
-      .from(apiKeyMcpServer)
-      .where(eq(apiKeyMcpServer.mcpServerId, srv.id));
-    for (const g of grants) {
-      for (const universalId of universalIds) {
-        await db
-          .insert(apiKeyMcpServer)
-          .values({ apiKeyId: g.apiKeyId, mcpServerId: universalId })
-          .onConflictDoNothing();
-        repointedGrants += 1;
-      }
-    }
-
+    // Ensure the universal endpoint(s) covering the retired server's surface.
+    for (const modelId of modelIdsForServer(srv)) await ensureUniversal(modelId);
     await db.delete(mcpServer).where(eq(mcpServer.id, srv.id));
-    logger.info(
-      {
-        slug: srv.slug,
-        template: srv.templateId,
-        grants: grants.length,
-        universals: universalIds.size,
-      },
-      "retired subsumed template server",
-    );
+    logger.info({ slug: srv.slug, template: srv.templateId }, "retired subsumed template server");
   }
 
   const result: MigrateUniversalResult = {
     ensuredEndpoints: universalByModel.size,
     retiredServers: legacy.length,
-    repointedGrants,
   };
   logger.info(result, "universal-endpoint migration done");
   return result;

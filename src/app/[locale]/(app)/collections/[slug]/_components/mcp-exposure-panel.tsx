@@ -30,20 +30,17 @@ export function McpExposurePanel({
   servers,
   scopedKeys,
   collectionId,
-  wizardServers,
   wizardCollections,
 }: {
   servers: McpServerExposingCollection[];
   scopedKeys: ScopedKey[];
   collectionId: string;
-  wizardServers: WizardOption[];
   wizardCollections: WizardOption[];
 }) {
   const t = useTranslations("Collections.mcpExposure");
 
   const createGrant = (
     <NewApiKeyDialog
-      servers={wizardServers}
       collections={wizardCollections}
       initialCollectionIds={[collectionId]}
       triggerLabel={t("createGrant")}

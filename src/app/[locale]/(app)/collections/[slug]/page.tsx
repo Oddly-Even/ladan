@@ -9,11 +9,7 @@ import {
   sourceIdsWithEmbeddings,
 } from "@/lib/sources/crawl-sources";
 import { computeSourceHealth } from "@/lib/health/source-health";
-import {
-  isSystemEndpoint,
-  listMcpServers,
-  listMcpServersForCollection,
-} from "@/lib/mcp/mcp-servers";
+import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listApiKeysForCollection } from "@/lib/auth/api-keys";
 import { listCollections } from "@/lib/providers/collections";
 import { listResourceTagsById } from "@/lib/resource-tags";
@@ -69,7 +65,6 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     usage,
     tags,
     scopedKeys,
-    allServers,
     allCollections,
   ] = await Promise.all([
     listCrawlSourcesForCollection(slug),
@@ -80,16 +75,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
     listApiKeysForCollection(c.id),
-    listMcpServers(),
     listCollections(),
   ]);
 
   // Wizard inputs for "Skapa API-nyckel" from the MCP tab — mirrors the
-  // /api-keys page: a grant's data endpoints are the api_key-mode, non-system
-  // servers; the collection picker offers every collection (this one pre-checked).
-  const wizardServers = allServers
-    .filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s))
-    .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
+  // /api-keys page: the collection picker offers every collection (this one
+  // pre-checked).
   const wizardCollections = allCollections.map((col) => ({
     id: col.id,
     slug: col.slug,
@@ -382,7 +373,6 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             servers={mcpServers}
             scopedKeys={scopedKeys.map((k) => ({ id: k.id, name: k.name }))}
             collectionId={c.id}
-            wizardServers={wizardServers}
             wizardCollections={wizardCollections}
           />
         </TabsContent>

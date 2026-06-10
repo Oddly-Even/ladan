@@ -3,24 +3,18 @@
  *
  *   1. `deleteEmbeddingModel` removes a row when nothing references it.
  *   2. `deleteEmbeddingModel` reports `in_use` for a model referenced by a
- *      collection, an uploaded file, or an mcp_server_tool config (JSONB
- *      key `embeddingModelId`).
- *   3. `deleteCompletionModel` removes a row when no tool references it.
- *   4. `deleteCompletionModel` reports `in_use` for a model referenced by
- *      an mcp_server_tool config (JSONB key `completionModelId`).
+ *      collection, an uploaded file, or a template server's `parameterValues`
+ *      (a model-picker value).
+ *   3. `deleteCompletionModel` removes a row when no server references it.
+ *   4. `deleteCompletionModel` reports `in_use` for a model referenced by a
+ *      template server's `parameterValues`.
  *   5. Both return `not_found` for unknown ids.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import {
-  completionModel,
-  embeddingModel,
-  mcpServer,
-  mcpServerTool,
-  uploadedFile,
-} from "@/lib/db/schema";
+import { completionModel, embeddingModel, mcpServer, uploadedFile } from "@/lib/db/schema";
 import {
   createProviderCredential,
   deleteProviderCredential,
@@ -62,8 +56,17 @@ async function makeCredential() {
   });
 }
 
-async function insertMcpServer(slug: string) {
-  const [row] = await db.insert(mcpServer).values({ slug, name: slug }).returning();
+/**
+ * Direct insert of a template-backed server row whose `parameterValues` pin a
+ * model id — the shape the usage counters scan (top-level string values that
+ * look like uuids). Bypasses the create-time materialize validation on
+ * purpose: only the persisted parameter values matter here.
+ */
+async function insertTemplateServer(slug: string, parameterValues: Record<string, unknown>) {
+  const [row] = await db
+    .insert(mcpServer)
+    .values({ slug, name: slug, kind: "template", templateId: "knowledge", parameterValues })
+    .returning();
   if (!row) throw new Error("mcp_server insert returned no row");
   return row;
 }
@@ -145,7 +148,7 @@ describe("deleteEmbeddingModel", () => {
     }
   });
 
-  it("reports in_use when an mcp_server_tool config pins the model", async () => {
+  it("reports in_use when a template server's parameterValues pin the model", async () => {
     const cred = await makeCredential();
     const m = await createEmbeddingModel({
       name: "ToolTarget",
@@ -153,16 +156,9 @@ describe("deleteEmbeddingModel", () => {
       modelName: "text-embedding-3-small",
       dim: DIM,
     });
-    const server = await insertMcpServer("mcp-1");
-    await db.insert(mcpServerTool).values({
-      mcpServerId: server.id,
-      toolKind: "file_workbench_qa",
-      toolName: "qa",
-      config: {
-        pinnedCollectionIds: [],
-        embeddingModelId: m.id,
-        completionModelId: UNKNOWN_ID,
-      },
+    await insertTemplateServer("mcp-1", {
+      collections: [],
+      file_embedding_model_id: m.id,
     });
 
     const result = await deleteEmbeddingModel(m.id);
@@ -200,19 +196,16 @@ describe("deleteCompletionModel", () => {
     expect(reloaded).toBeUndefined();
   });
 
-  it("reports in_use when an mcp_server_tool config pins the model", async () => {
+  it("reports in_use when a template server's parameterValues pin the model", async () => {
     const cred = await makeCredential();
     const m = await createCompletionModel({
       name: "Pinned",
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    const server = await insertMcpServer("mcp-2");
-    await db.insert(mcpServerTool).values({
-      mcpServerId: server.id,
-      toolKind: "file_workbench_summarize",
-      toolName: "summarize",
-      config: { completionModelId: m.id },
+    await insertTemplateServer("mcp-2", {
+      collections: [],
+      file_completion_model_id: m.id,
     });
 
     const result = await deleteCompletionModel(m.id);
@@ -311,12 +304,9 @@ describe("usage helpers", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    const server = await insertMcpServer("mcp-3");
-    await db.insert(mcpServerTool).values({
-      mcpServerId: server.id,
-      toolKind: "file_workbench_summarize",
-      toolName: "summarize",
-      config: { completionModelId: m.id },
+    await insertTemplateServer("mcp-3", {
+      collections: [],
+      file_completion_model_id: m.id,
     });
 
     const single = await getCompletionModelUsage(m.id);

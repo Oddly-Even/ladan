@@ -96,14 +96,25 @@ describe("management bearer gate (HTTP)", () => {
     });
   }
 
-  it("rejects a scopeKind='all' key — system endpoints need an explicit grant", async () => {
+  it("any mcp-surface bearer authenticates — the control plane is gated by the capability, not auth", async () => {
     const server = await managementServer("mgmt-global-gate");
-    const globalBearer = await mintGlobalApiKey();
-    const denied = await initializeRequest(httpServer.endpoint("mgmt-global-gate"), globalBearer);
-    expect(denied.status).toBe(401);
-
-    const joinedBearer = await mintApiKeyForServer(server.id);
-    const allowed = await initializeRequest(httpServer.endpoint("mgmt-global-gate"), joinedBearer);
+    // Auth succeeds for an unscoped grant (there is no server axis)…
+    const unscopedBearer = await mintGlobalApiKey();
+    const unscoped = await initializeRequest(
+      httpServer.endpoint("mgmt-global-gate"),
+      unscopedBearer,
+    );
+    expect(unscoped.status).toBe(200);
+    // …and for a capability-carrying one. What differs is the TOOL surface:
+    // see "a grant without the explicit management capability reaches no
+    // management tools" below.
+    const managementBearer = await mintApiKeyForServer(server.id, undefined, {
+      capabilities: ["management"],
+    });
+    const allowed = await initializeRequest(
+      httpServer.endpoint("mgmt-global-gate"),
+      managementBearer,
+    );
     expect(allowed.status).toBe(200);
   });
 });
@@ -339,7 +350,9 @@ describe("declarative config ops (in-memory)", () => {
 describe("management discovery (over the wire)", () => {
   it("tools/list shows only the meta-tools + pinned; the rest are hidden", async () => {
     const server = await managementServer("mgmt-discovery");
-    const token = await mintApiKeyForServer(server.id);
+    const token = await mintApiKeyForServer(server.id, undefined, {
+      capabilities: ["management"],
+    });
     const out = (await runInspector({
       url: httpServer.endpoint(server.slug),
       method: "tools/list",
@@ -351,6 +364,20 @@ describe("management discovery (over the wire)", () => {
     expect(names).toContain("list_collections");
     expect(names).toContain("list_mcp_servers");
     // A non-pinned tool stays hidden until load_tools activates it.
+    expect(names).not.toContain("create_collection");
+  });
+
+  it("a grant without the explicit management capability reaches no management tools", async () => {
+    const server = await managementServer("mgmt-nocap");
+    // Unscoped (null capabilities) — covers every implicit bundle, never management.
+    const token = await mintApiKeyForServer(server.id);
+    const out = (await runInspector({
+      url: httpServer.endpoint(server.slug),
+      method: "tools/list",
+      headers: { Authorization: `Bearer ${token}` },
+    })) as ToolsListResult;
+    const names = out.tools.map((t) => t.name);
+    expect(names).not.toContain("list_collections");
     expect(names).not.toContain("create_collection");
   });
 });

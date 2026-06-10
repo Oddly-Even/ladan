@@ -1,30 +1,55 @@
 /**
- * Service layer for `completion_endpoint` rows + their attached MCP servers.
- * Mirrors `src/lib/providers/completion-models.ts` / `src/lib/mcp/mcp-servers.ts`.
+ * Service layer for `completion_endpoint` rows + the chat-surface grant each
+ * one owns. Mirrors `src/lib/providers/completion-models.ts`.
  *
  * A completion endpoint is the public inference surface: a completion model +
- * one or more attached MCP servers (read-only at runtime). The Turnstile secret
- * is encrypted at rest (`encryptString`), exactly like provider API keys; the
- * public shape never returns the ciphertext — only the last-4 preview.
+ * a **grant** whose collection/capability ceiling scopes the knowledge the
+ * chat reaches — the same access object every other consumer uses. The grant
+ * carries the exclusive `chat` surface: its bearer is minted and discarded
+ * (every wire gate rejects it), so the grant is pure scope. Create/update/
+ * delete here keep the grant in lockstep with the endpoint.
+ *
+ * The Turnstile secret is encrypted at rest (`encryptString`), exactly like
+ * provider API keys; the public shape never returns the ciphertext — only the
+ * last-4 preview.
  */
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { completionEndpoint, completionEndpointServer, mcpServer } from "@/lib/db/schema";
+import { completionEndpoint } from "@/lib/db/schema";
 import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
+import {
+  createApiKey,
+  deleteApiKey,
+  loadApiKeyWithScope,
+  setApiKeyGrouping,
+  setApiKeyScope,
+  updateApiKey,
+} from "@/lib/auth/api-keys";
+import { isExplicitOnlyCapability, type Capability } from "@/lib/mcp/tools/capabilities";
 
 export type CompletionEndpointRow = typeof completionEndpoint.$inferSelect;
 
-/** Operator/UI-facing shape — ciphertext stripped, attached server ids attached. */
-export type CompletionEndpointPublic = Omit<CompletionEndpointRow, "turnstileSecretEncrypted"> & {
-  serverIds: string[];
+/** The grant scope the endpoint's chat consumes, surfaced for the operator form. */
+export type CompletionEndpointScope = {
+  /** Collection ceiling. `[]` ⇒ unrestricted (all collections). */
+  collectionIds: string[];
+  /** Capability ceiling. `null` ⇒ all retrieval capabilities. */
+  capabilities: Capability[] | null;
 };
+
+/** Operator/UI-facing shape — ciphertext stripped, the grant's scope attached. */
+export type CompletionEndpointPublic = Omit<CompletionEndpointRow, "turnstileSecretEncrypted"> &
+  CompletionEndpointScope;
 
 export type CompletionEndpointInput = {
   slug: string;
   name: string;
   description?: string;
   completionModelId: string;
-  serverIds: string[];
+  /** Collection ceiling for the chat's knowledge. Omit/empty ⇒ all collections. */
+  collections?: string[];
+  /** Capability ceiling (retrieval bundles). Omit ⇒ all retrieval capabilities. */
+  capabilities?: Capability[];
   enabled?: boolean;
   sessionTtlSeconds?: number;
   rateLimitPerIp?: number;
@@ -36,36 +61,39 @@ export type CompletionEndpointInput = {
   turnstileExpectedHostname?: string | null;
 };
 
-function toPublic(row: CompletionEndpointRow, serverIds: string[]): CompletionEndpointPublic {
-  const { turnstileSecretEncrypted: _drop, ...rest } = row;
-  return { ...rest, serverIds };
+/**
+ * A public chat must never carry a privileged control plane — reject
+ * explicit-only capabilities before they reach the grant.
+ */
+function assertChatCapabilities(capabilities: Capability[] | undefined): void {
+  const explicit = (capabilities ?? []).filter(isExplicitOnlyCapability);
+  if (explicit.length > 0) {
+    throw new Error(
+      `a completion endpoint cannot carry privileged capabilit(ies): ${explicit.join(", ")}`,
+    );
+  }
 }
 
-async function serverIdsByEndpoint(endpointIds: string[]): Promise<Map<string, string[]>> {
-  const byEndpoint = new Map<string, string[]>();
-  if (endpointIds.length === 0) return byEndpoint;
-  const rows = await db
-    .select()
-    .from(completionEndpointServer)
-    .where(inArray(completionEndpointServer.endpointId, endpointIds))
-    .orderBy(asc(completionEndpointServer.position));
-  for (const r of rows) {
-    const list = byEndpoint.get(r.endpointId) ?? [];
-    list.push(r.mcpServerId);
-    byEndpoint.set(r.endpointId, list);
-  }
-  return byEndpoint;
+function toPublic(row: CompletionEndpointRow, scope: CompletionEndpointScope) {
+  const { turnstileSecretEncrypted: _drop, ...rest } = row;
+  return { ...rest, ...scope };
+}
+
+async function grantScope(grantId: string): Promise<CompletionEndpointScope> {
+  const grant = await loadApiKeyWithScope(grantId);
+  return {
+    collectionIds: grant?.collectionIds ?? [],
+    capabilities: grant?.capabilities ?? null,
+  };
+}
+
+async function publicFromRow(row: CompletionEndpointRow): Promise<CompletionEndpointPublic> {
+  return toPublic(row, await grantScope(row.grantId));
 }
 
 export async function listCompletionEndpoints(): Promise<CompletionEndpointPublic[]> {
   const rows = await db.select().from(completionEndpoint).orderBy(asc(completionEndpoint.name));
-  const servers = await serverIdsByEndpoint(rows.map((r) => r.id));
-  return rows.map((r) => toPublic(r, servers.get(r.id) ?? []));
-}
-
-async function publicFromRow(row: CompletionEndpointRow): Promise<CompletionEndpointPublic> {
-  const servers = await serverIdsByEndpoint([row.id]);
-  return toPublic(row, servers.get(row.id) ?? []);
+  return Promise.all(rows.map(publicFromRow));
 }
 
 export async function loadCompletionEndpoint(id: string): Promise<CompletionEndpointPublic | null> {
@@ -90,30 +118,19 @@ export async function loadCompletionEndpointBySlug(
 
 /**
  * Internal resolution for the runtime routes: the full row (incl. the decrypted
- * Turnstile secret) plus the attached server ids. Never hand this to a client.
+ * Turnstile secret) plus the owning grant id. Never hand this to a client.
  */
 export type ResolvedCompletionEndpoint = {
   row: CompletionEndpointRow;
-  serverIds: string[];
-  /** Attached MCP server slugs, in `position` order — what the chat runner connects by. */
-  serverSlugs: string[];
+  /** The chat-surface grant whose ceiling the chat runner enforces. */
+  grantId: string;
   turnstileSecret: string | null;
 };
 
-async function resolveRow(row: CompletionEndpointRow): Promise<ResolvedCompletionEndpoint> {
-  const servers = await serverIdsByEndpoint([row.id]);
-  const ids = servers.get(row.id) ?? [];
-  const slugRows = ids.length
-    ? await db
-        .select({ id: mcpServer.id, slug: mcpServer.slug })
-        .from(mcpServer)
-        .where(inArray(mcpServer.id, ids))
-    : [];
-  const slugById = new Map(slugRows.map((r) => [r.id, r.slug]));
+function resolveRow(row: CompletionEndpointRow): ResolvedCompletionEndpoint {
   return {
     row,
-    serverIds: ids,
-    serverSlugs: ids.map((id) => slugById.get(id)).filter((s): s is string => Boolean(s)),
+    grantId: row.grantId,
     turnstileSecret: row.turnstileSecretEncrypted
       ? decryptString(row.turnstileSecretEncrypted)
       : null,
@@ -142,32 +159,31 @@ export async function resolveCompletionEndpointById(
   return row ? resolveRow(row) : null;
 }
 
-async function writeServers(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  endpointId: string,
-  serverIds: string[],
-): Promise<void> {
-  await tx
-    .delete(completionEndpointServer)
-    .where(eq(completionEndpointServer.endpointId, endpointId));
-  if (serverIds.length > 0) {
-    await tx
-      .insert(completionEndpointServer)
-      .values(serverIds.map((mcpServerId, position) => ({ endpointId, mcpServerId, position })));
-  }
-}
-
 export async function createCompletionEndpoint(
   input: CompletionEndpointInput,
 ): Promise<CompletionEndpointPublic> {
-  const row = await db.transaction(async (tx) => {
-    const [created] = await tx
+  assertChatCapabilities(input.capabilities);
+  // Mint the endpoint's chat grant first (the service owns its own
+  // transaction), then the row; compensate by deleting the grant if the
+  // endpoint insert fails so no orphan scope lingers. The minted bearer is
+  // deliberately discarded — the `chat` surface is rejected on every wire.
+  const grant = await createApiKey({
+    name: `Chat endpoint — ${input.name}`,
+    surfaces: ["chat"],
+    collectionIds: input.collections,
+    capabilities: input.capabilities,
+    origin: "completion-endpoint",
+    groupLabel: input.name,
+  });
+  try {
+    const [created] = await db
       .insert(completionEndpoint)
       .values({
         slug: input.slug,
         name: input.name,
         description: input.description ?? "",
         completionModelId: input.completionModelId,
+        grantId: grant.id,
         enabled: input.enabled ?? true,
         sessionTtlSeconds: input.sessionTtlSeconds,
         rateLimitPerIp: input.rateLimitPerIp,
@@ -182,10 +198,11 @@ export async function createCompletionEndpoint(
       })
       .returning();
     if (!created) throw new Error("insert returned no row");
-    await writeServers(tx, created.id, input.serverIds);
-    return created;
-  });
-  return publicFromRow(row);
+    return publicFromRow(created);
+  } catch (err) {
+    await deleteApiKey(grant.id).catch(() => {});
+    throw err;
+  }
 }
 
 export type UpdateCompletionEndpointInput = Partial<Omit<CompletionEndpointInput, "slug">>;
@@ -194,6 +211,7 @@ export async function updateCompletionEndpointBySlug(
   slug: string,
   input: UpdateCompletionEndpointInput,
 ): Promise<CompletionEndpointPublic | null> {
+  assertChatCapabilities(input.capabilities);
   const patch: Partial<typeof completionEndpoint.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
@@ -214,17 +232,26 @@ export async function updateCompletionEndpointBySlug(
     patch.turnstileSecretPreview = input.turnstileSecret ? preview(input.turnstileSecret) : null;
   }
 
-  const row = await db.transaction(async (tx) => {
-    const [updated] = await tx
-      .update(completionEndpoint)
-      .set(patch)
-      .where(eq(completionEndpoint.slug, slug))
-      .returning();
-    if (!updated) return null;
-    if (input.serverIds !== undefined) await writeServers(tx, updated.id, input.serverIds);
-    return updated;
-  });
-  return row ? publicFromRow(row) : null;
+  const [updated] = await db
+    .update(completionEndpoint)
+    .set(patch)
+    .where(eq(completionEndpoint.slug, slug))
+    .returning();
+  if (!updated) return null;
+
+  // Keep the owning grant in lockstep: rename follows the endpoint name; the
+  // scope axes are a full replace when the caller passed either of them.
+  if (input.name !== undefined) {
+    await updateApiKey(updated.grantId, { name: `Chat endpoint — ${input.name}` });
+    await setApiKeyGrouping(updated.grantId, { groupLabel: input.name });
+  }
+  if (input.collections !== undefined || input.capabilities !== undefined) {
+    await setApiKeyScope(updated.grantId, {
+      collectionIds: input.collections ?? [],
+      capabilities: input.capabilities ?? null,
+    });
+  }
+  return publicFromRow(updated);
 }
 
 export async function deleteCompletionEndpointBySlug(
@@ -233,6 +260,9 @@ export async function deleteCompletionEndpointBySlug(
   const [row] = await db
     .delete(completionEndpoint)
     .where(eq(completionEndpoint.slug, slug))
-    .returning({ id: completionEndpoint.id });
+    .returning({ id: completionEndpoint.id, grantId: completionEndpoint.grantId });
+  // The endpoint owns its grant — delete it with the row (FK is `restrict`,
+  // so the order is endpoint first, then the now-unreferenced grant).
+  if (row) await deleteApiKey(row.grantId).catch(() => {});
   return { found: !!row, id: row?.id ?? null };
 }

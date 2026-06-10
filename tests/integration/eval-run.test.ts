@@ -390,11 +390,10 @@ describe("runEval — grant arm", () => {
       "<p>Återvinning i kommunen sker på återvinningscentralen.</p>",
     );
     const doc = await theDocument(collectionId);
-    // A grant scoped to this endpoint, this collection, the knowledge capability.
+    // A grant ceilinged to this collection and the knowledge capability.
     const grant = await createApiKey({
       name: "assistant",
-      scopeKind: "restricted",
-      mcpServerIds: [endpointId],
+      surfaces: ["mcp"],
       collectionIds: [collectionId],
       capabilities: ["knowledge"],
     });
@@ -436,8 +435,7 @@ describe("runEval — grant arm", () => {
     // Grant exposes only `knowledge` — deep_retrieve is gated out.
     const grant = await createApiKey({
       name: "narrow",
-      scopeKind: "restricted",
-      mcpServerIds: [endpointId],
+      surfaces: ["mcp"],
       collectionIds: [collectionId],
       capabilities: ["knowledge"],
     });
@@ -661,7 +659,7 @@ describe("createEvalSet — same-model constraint", () => {
 
   it("stores originGrantId so the run dialog can default its arm to that grant", async () => {
     const { collectionId } = await setupCollection("eval-origin", "<p>Återvinning.</p>");
-    const grant = await createApiKey({ name: "origin-grant", scopeKind: "all" });
+    const grant = await createApiKey({ name: "origin-grant" });
     const set = await createEvalSet({
       collectionIds: [collectionId],
       name: "origin",

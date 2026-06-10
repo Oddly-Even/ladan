@@ -37,7 +37,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE api_key, api_key_mcp_server, api_key_collection, resource_tag, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE api_key, api_key_collection, resource_tag, audit_log RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -48,7 +48,7 @@ type MakeOpts = {
 };
 
 async function make(name: string, opts: MakeOpts = {}) {
-  return createApiKey({ name, scopeKind: "all", ...opts });
+  return createApiKey({ name, ...opts });
 }
 
 const PAGE = { offset: 0, limit: 50 };

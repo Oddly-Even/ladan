@@ -197,8 +197,7 @@ export async function provisionMcpFromTemplate(
  * overwrites, so those edits persist across restarts.
  */
 // Every templateId here must be listed in SYSTEM_TEMPLATE_IDS
-// (src/lib/mcp/system-endpoints.ts) — that leaf set drives the UI filtering
-// AND the auth layer's refusal of scopeKind='all' implicit access.
+// (src/lib/mcp/system-endpoints.ts) — that leaf set drives the UI filtering.
 const SYSTEM_TEMPLATE_SERVERS: ReadonlyArray<{
   slug: string;
   name: string;

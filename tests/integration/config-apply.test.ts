@@ -25,7 +25,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, collection, collection_embedding_model, crawl_source, data_source, source_document, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, collection_embedding_model, crawl_source, data_source, source_document, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -106,7 +106,7 @@ describe("apply()", () => {
     const spec = {
       version: 1 as const,
       ...baseModels,
-      apiKeys: [{ name: "ci", scopeKind: "all" as const, apiAccess: true }],
+      apiKeys: [{ name: "ci" }],
     };
 
     const first = await apply(admin, spec);
@@ -162,13 +162,20 @@ describe("apply()", () => {
   });
 
   it("changes a server's auth mode in place (no delete + recreate)", async () => {
-    await apply(admin, {
+    const base = {
       version: 1 as const,
+      ...baseModels,
+      collections: [{ slug: "docs", name: "Docs" }],
+    };
+    await apply(admin, {
+      ...base,
       mcpServers: [
         {
-          kind: "freeform" as const,
+          kind: "template" as const,
           slug: "authflip",
           name: "AuthFlip",
+          templateId: "knowledge",
+          parameterValues: { collections: ["docs"] },
           auth: { mode: "api_key" as const },
         },
       ],
@@ -177,12 +184,14 @@ describe("apply()", () => {
     expect(before?.authMode).toBe("api_key");
 
     const res = await apply(admin, {
-      version: 1 as const,
+      ...base,
       mcpServers: [
         {
-          kind: "freeform" as const,
+          kind: "template" as const,
           slug: "authflip",
           name: "AuthFlip",
+          templateId: "knowledge",
+          parameterValues: { collections: ["docs"] },
           auth: { mode: "none" as const },
         },
       ],
@@ -279,15 +288,13 @@ describe("apply()", () => {
     expect(res.plan.summary.update).toBeGreaterThanOrEqual(1);
   });
 
-  it("keeps a server's api-key scope across a template swap (in place)", async () => {
+  it("keeps an api-key's collection ceiling across a server template swap (in place)", async () => {
     const base = {
       version: 1 as const,
       ...baseModels,
       collections: [{ slug: "es", name: "ES" }],
     };
-    const apiKeys = [
-      { name: "k", scopeKind: "restricted" as const, mcpServers: ["muni"], apiAccess: false },
-    ];
+    const apiKeys = [{ name: "k", surfaces: ["mcp" as const], collections: ["es"] }];
     await apply(admin, {
       ...base,
       mcpServers: [
@@ -304,7 +311,8 @@ describe("apply()", () => {
     });
     const before = (await listMcpServers()).find((s) => s.slug === "muni");
     const keyBefore = (await listApiKeysCommand(admin)).find((k) => k.name === "k");
-    expect(keyBefore?.mcpServerIds).toEqual([before!.id]);
+    expect(keyBefore?.surfaces).toEqual(["mcp"]);
+    expect(keyBefore?.collectionIds).toHaveLength(1);
 
     await apply(admin, {
       ...base,
@@ -324,7 +332,8 @@ describe("apply()", () => {
     expect(after?.id).toBe(before?.id); // not recreated
     expect(after?.templateId).toBe("open-eplatform");
     const keyAfter = (await listApiKeysCommand(admin)).find((k) => k.name === "k");
-    expect(keyAfter?.mcpServerIds).toEqual([after!.id]); // scope survived the swap
+    expect(keyAfter?.id).toBe(keyBefore?.id); // same grant — not re-minted
+    expect(keyAfter?.collectionIds).toEqual(keyBefore?.collectionIds); // ceiling survived the swap
   });
 
   it("runOnCreate enqueues a crawl on create, but not on re-apply", async () => {

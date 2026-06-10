@@ -59,7 +59,7 @@ async function seed() {
     embeddingModelId: model.id,
   });
   const source = await createPushDataSourceForCollection(collection.slug, { name: "Bulk source" });
-  const key = await createApiKey({ name: "bulk key", scopeKind: "all" });
+  const key = await createApiKey({ name: "bulk key" });
   await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: source.id });
   return { source, key };
 }
@@ -139,7 +139,6 @@ describe("bulk push REST API", () => {
     // A capability-scoped key WITHOUT `ingest`: may poll status, may not write.
     const knowledgeOnly = await createApiKey({
       name: "knowledge-only key",
-      scopeKind: "all",
       capabilities: ["knowledge"],
     });
     const denied = await BULK(
@@ -163,7 +162,6 @@ describe("bulk push REST API", () => {
     // An `ingest`-capable key writes fine.
     const ingestKey = await createApiKey({
       name: "ingest key",
-      scopeKind: "all",
       capabilities: ["ingest"],
     });
     const accepted = await BULK(

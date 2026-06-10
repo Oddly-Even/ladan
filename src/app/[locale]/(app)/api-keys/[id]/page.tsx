@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 
 import { KeyRound } from "lucide-react";
 
+import { Link } from "@/i18n/navigation";
+import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +16,7 @@ import {
   listApiKeyTagOptions,
 } from "@/lib/auth/api-keys";
 import { listCollectionTagOptions } from "@/lib/resource-tags";
-import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
@@ -91,11 +93,11 @@ export default async function ApiKeyDetailPage({
   ]);
   if (!key) notFound();
 
-  // System endpoints (management, grounding) are deployment infrastructure, not
-  // a grant's data endpoints — keep them out of every reachable-endpoint list.
-  const apiKeyServers = servers
-    .filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s))
-    .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
+  // A chat-surface grant is owned by a completion endpoint: its bearer is
+  // unusable on every wire and its scope is edited from the endpoint form, so
+  // the grant page renders read-only with a pointer instead of the editors.
+  const isChatGrant = key.surfaces.includes("chat");
+
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   // Endpoints this grant can reach. When it's anchored to specific knowledge
@@ -125,11 +127,11 @@ export default async function ApiKeyDetailPage({
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
             <span>{tList("preview", { token: key.tokenPreview })}</span>
             <span aria-hidden>·</span>
-            <Badge variant="soft" className="font-mono text-[11px]">
-              {key.scopeKind === "all"
-                ? tList("scopeAll")
-                : tList("scopeRestrictedCount", { count: key.mcpServerIds.length })}
-            </Badge>
+            {key.surfaces.map((s) => (
+              <Badge key={s} variant="soft" className="font-mono text-[11px]">
+                {tList(`surface.${s}`)}
+              </Badge>
+            ))}
             {key.capabilities !== null ? (
               <Badge variant="soft" className="font-mono text-[11px]">
                 {tScope("capabilitiesCount", { count: key.capabilities.length })}
@@ -138,11 +140,6 @@ export default async function ApiKeyDetailPage({
             {key.collectionIds.length > 0 ? (
               <Badge variant="soft" className="font-mono text-[11px]">
                 {tScope("collectionsCount", { count: key.collectionIds.length })}
-              </Badge>
-            ) : null}
-            {key.apiAccess ? (
-              <Badge variant="soft" className="font-mono text-[11px]">
-                {tList("scopeApi")}
               </Badge>
             ) : null}
             {key.revokedAt ? (
@@ -167,34 +164,39 @@ export default async function ApiKeyDetailPage({
         <ApiKeyDetailTabs
           initialTab={initialTab}
           connect={
-            <div className="grid gap-4">
-              <ApiKeyConnectPanel
-                apiKeyId={key.id}
-                name={key.name}
-                scopeKind={key.scopeKind}
-                endpoints={connectEndpoints}
-                spansMultipleModels={connections.spansMultipleModels}
-              />
-              <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
-            </div>
+            isChatGrant ? (
+              <ChatGrantNotice />
+            ) : (
+              <div className="grid gap-4">
+                <ApiKeyConnectPanel
+                  apiKeyId={key.id}
+                  name={key.name}
+                  ceilinged={key.collectionIds.length > 0}
+                  endpoints={connectEndpoints}
+                  spansMultipleModels={connections.spansMultipleModels}
+                />
+                <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
+              </div>
+            )
           }
           access={
-            <ApiKeyAccessEditor
-              apiKeyId={key.id}
-              scopeKind={key.scopeKind}
-              mcpServerIds={key.mcpServerIds}
-              apiAccess={key.apiAccess}
-              collectionIds={key.collectionIds}
-              capabilities={key.capabilities}
-              toolExposure={key.toolExposure}
-              userPolicy={key.userPolicy}
-              unmappedUserAccess={key.unmappedUserAccess}
-              bindings={key.bindings}
-              collectionTagOptions={collectionTagOptions}
-              servers={apiKeyServers}
-              collections={collectionOptions}
-              revoked={key.revokedAt !== null}
-            />
+            isChatGrant ? (
+              <ChatGrantNotice />
+            ) : (
+              <ApiKeyAccessEditor
+                apiKeyId={key.id}
+                surfaces={key.surfaces}
+                collectionIds={key.collectionIds}
+                capabilities={key.capabilities}
+                toolExposure={key.toolExposure}
+                userPolicy={key.userPolicy}
+                unmappedUserAccess={key.unmappedUserAccess}
+                bindings={key.bindings}
+                collectionTagOptions={collectionTagOptions}
+                collections={collectionOptions}
+                revoked={key.revokedAt !== null}
+              />
+            )
           }
           tools={
             // Tools panel goes in the playground's left column when there's a
@@ -223,14 +225,32 @@ export default async function ApiKeyDetailPage({
                 tagSuggestions={tagOptions.map((o) => o.label)}
                 groupSuggestions={groupLabels}
               />
-              {key.scopeKind === "restricted" && key.apiAccess ? (
-                <ApiKeyPushSourcesCard apiKeyId={key.id} />
-              ) : null}
+              {key.surfaces.includes("rest") ? <ApiKeyPushSourcesCard apiKeyId={key.id} /> : null}
               <ApiKeyManageActions apiKeyId={key.id} revoked={key.revokedAt !== null} />
             </div>
           }
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * Replaces the connect/access editors for a completion endpoint's chat grant —
+ * the scope is owned by the endpoint, not editable here.
+ */
+async function ChatGrantNotice() {
+  const t = await getTranslations("ApiKeys.chatGrant");
+  return (
+    <Card className="mt-5 grid gap-1 px-4 py-4">
+      <span className="text-sm font-medium">{t("title")}</span>
+      <p className="text-muted-foreground text-[12px]">{t("body")}</p>
+      <Link
+        href="/completion-endpoints"
+        className="text-foreground hover:text-brand w-fit text-[12px] font-medium underline-offset-4 hover:underline"
+      >
+        {t("link")}
+      </Link>
+    </Card>
   );
 }

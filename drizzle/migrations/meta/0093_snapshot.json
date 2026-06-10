@@ -1,6 +1,6 @@
 {
-  "id": "3c5f7147-bd70-41b4-bdd7-03515bc81af5",
-  "prevId": "bc6fb28e-1704-4457-a3c5-f809754b65f2",
+  "id": "c881cc83-c6d2-40ea-9615-00201986f07f",
+  "prevId": "91021f8f-4c2a-47f9-8b8c-3f2c3f1396f1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -39,18 +39,12 @@
           "primaryKey": false,
           "notNull": true
         },
-        "scope_kind": {
-          "name": "scope_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "api_access": {
-          "name": "api_access",
-          "type": "boolean",
+        "surfaces": {
+          "name": "surfaces",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": true
+          "default": "'[\"mcp\",\"rest\"]'::jsonb"
         },
         "tool_exposure": {
           "name": "tool_exposure",
@@ -64,13 +58,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
-        },
-        "provisioning": {
-          "name": "provisioning",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "origin": {
           "name": "origin",
@@ -230,6 +217,10 @@
         "api_key_forwarded_profile_requires_trust": {
           "name": "api_key_forwarded_profile_requires_trust",
           "value": "\"api_key\".\"trust_forwarded_user\" OR \"api_key\".\"forwarded_header_profile\" IS NULL"
+        },
+        "api_key_surfaces_nonempty": {
+          "name": "api_key_surfaces_nonempty",
+          "value": "jsonb_array_length(\"api_key\".\"surfaces\") > 0"
         }
       },
       "isRLSEnabled": false
@@ -346,66 +337,6 @@
           "columns": [
             "api_key_id",
             "data_source_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.api_key_mcp_server": {
-      "name": "api_key_mcp_server",
-      "schema": "",
-      "columns": {
-        "api_key_id": {
-          "name": "api_key_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mcp_server_id": {
-          "name": "mcp_server_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "api_key_mcp_server_api_key_id_api_key_id_fk": {
-          "name": "api_key_mcp_server_api_key_id_api_key_id_fk",
-          "tableFrom": "api_key_mcp_server",
-          "tableTo": "api_key",
-          "columnsFrom": [
-            "api_key_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "api_key_mcp_server_mcp_server_id_mcp_server_id_fk": {
-          "name": "api_key_mcp_server_mcp_server_id_mcp_server_id_fk",
-          "tableFrom": "api_key_mcp_server",
-          "tableTo": "mcp_server",
-          "columnsFrom": [
-            "mcp_server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "api_key_mcp_server_api_key_id_mcp_server_id_pk": {
-          "name": "api_key_mcp_server_api_key_id_mcp_server_id_pk",
-          "columns": [
-            "api_key_id",
-            "mcp_server_id"
           ]
         }
       },
@@ -4798,18 +4729,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "path": {
-          "name": "path",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "path_text": {
-          "name": "path_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "mime_type": {
           "name": "mime_type",
           "type": "text",
@@ -4834,12 +4753,6 @@
           "type": "bytea",
           "primaryKey": false,
           "notNull": true
-        },
-        "index_hash": {
-          "name": "index_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
         },
         "status": {
           "name": "status",
@@ -5035,28 +4948,6 @@
           ],
           "isUnique": false,
           "where": "status = 'pending'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "source_document_path_prefix_idx": {
-          "name": "source_document_path_prefix_idx",
-          "columns": [
-            {
-              "expression": "data_source_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "path_text",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "text_pattern_ops"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5584,12 +5475,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "mcp_server_id": {
           "name": "mcp_server_id",
           "type": "uuid",
@@ -5766,28 +5651,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "uploaded_file_source_external_uq": {
-          "name": "uploaded_file_source_external_uq",
-          "columns": [
-            {
-              "expression": "data_source_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"uploaded_file\".\"external_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

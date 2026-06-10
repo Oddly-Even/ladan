@@ -29,16 +29,16 @@ A few ops surface reference data rather than wrap a command, each mirroring a pi
 
 Three ops drive the declarative config engine (Terraform-style desired state over the whole deployment): `plan_config` (preview the delta for a `LadanConfigSpec`, read-only), `apply_config` (converge to the spec, destructive, with prune gated by the elicitation confirm), and `export_config` (dump live state as a spec, secrets as placeholder refs). See [Declarative configuration](declarative-config.md).
 
-**Prefer the declarative flow for structural or multi-resource changes.** The per-resource `create_*`/`update_*` tools are best for a single targeted edit. For anything structural (changing a server's auth mode, connecting a server to collections, switching a server's kind, or editing several resources together), the flow `export_config`, edit the spec, `apply_config` is far less error-prone than chaining imperative calls. Some of those changes, e.g. connecting collections or changing kind, aren't expressible imperatively at all.
+**Prefer the declarative flow for structural or multi-resource changes.** The per-resource `create_*`/`update_*` tools are best for a single targeted edit. For anything structural (changing a server's auth mode, connecting a server to collections, or editing several resources together), the flow `export_config`, edit the spec, `apply_config` is far less error-prone than chaining imperative calls. Some of those changes, e.g. connecting collections, aren't expressible imperatively at all.
 
-The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the same `search_tools` / `load_tools` flow as gateway servers). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`). The model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
+The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the standard `search_tools` / `load_tools` flow, here forced by the template). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`). The model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
 
 ## Authorization
 
 A management tool builds an `AuthzContext` from the caller and **denies when there is none**, so a server misconfigured as `auth_mode: none` fails safe.
 
 - **Operator playground** (in-memory): the chat / per-tool-test routes are admin-gated (`requireCanApi("manage", "McpServer")`) and thread the operator's id + RBAC role onto `ctx.actor`. Tools authorize against that role.
-- **Over the wire** (`/mcp/{slug}`): the server uses `auth_mode: api_key`. An API key granted access to the management server carries **admin authority** over the management commands. Granting that access is itself an admin-only action, so the grant _is_ the admin grant. Treat such a key like a root credential. Reaching a management endpoint always requires an **explicit** `api_key_mcp_server` row: a `scopeKind: all` key does not implicitly cover system endpoints (`management`, `grounding`), so a broad data grant can never drift into the control plane.
+- **Over the wire** (`/mcp/{slug}`): the server uses `auth_mode: api_key`. Admin access is a grant carrying the **`management` capability**, an explicit-only capability that a `null` (unscoped) capability scope never confers. The grant's capability array must literally list `management`, and minting such a grant is itself an admin-only action, so the grant _is_ the admin grant. Treat it like a root credential. Attenuation applies: a scoped api-key mints a child with `management` only when its own capabilities contain it.
 - **OAuth** is carried as the caller's `sub` but rejected by the management authz path in this version.
 
 Every mutation is audited twice over the wire: the route's `mcp.tool.call` envelope plus the command's domain entry (`admin.collection.create`, etc.). Both are intended.
@@ -56,7 +56,7 @@ Source: `src/lib/mcp/tools/management/confirm.ts`, `build.ts`.
 ## Setup
 
 1. Create a server from the **Management** template (operator UI → MCP servers → new from template), choosing `auth_mode: api_key`.
-2. Mint an API key at `/api-keys` scoped to that server. Store the token securely, since it has admin authority.
+2. Mint a grant at `/api-keys` whose capability scope includes `management`. Store the token securely, since it has admin authority. In a dev checkout, `bun run mcp:sync` mints this grant for the management entry in `.mcp.json` automatically.
 3. Point an MCP client at `/mcp/<slug>` with `Authorization: Bearer <token>`, or open the in-app playground chat against the server (no token needed, it uses your operator session).
 
 ## Notes

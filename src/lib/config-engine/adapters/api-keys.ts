@@ -14,12 +14,27 @@ import {
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import type { ApiKeyWithScope } from "@/lib/auth/api-keys";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { OPEN_USER_POLICY } from "@/lib/auth/identity/policy";
 import { slugify } from "@/lib/text/slug";
 import type { ResourceAdapter } from "../resource-adapter";
 import type { SpecApiKey } from "../spec";
 
 type TActual = ApiKeyWithScope;
+
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const want = new Set(a);
+  return b.every((x) => want.has(x));
+}
+
+/** Spec collections (slugs) → ids, dropping unknown slugs (plan validates refs). */
+function specCollectionIds(
+  s: SpecApiKey,
+  ctx: { collectionIdBySlug(slug: string): string },
+): string[] {
+  return (s.collections ?? []).map((slug) => ctx.collectionIdBySlug(slug));
+}
 
 export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
   type: "apiKeys",
@@ -32,55 +47,51 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
 
   fromDb: (a, ctx) => ({
     name: a.name,
-    scopeKind: a.scopeKind,
-    mcpServers: a.mcpServerIds
-      .map((id) => ctx.mcpServerSlugById(id))
-      .filter((slug): slug is string => Boolean(slug)),
-    apiAccess: a.apiAccess,
+    surfaces: a.surfaces.filter((s): s is Exclude<ApiKeySurface, "chat"> => s !== "chat"),
+    ...(a.capabilities ? { capabilities: a.capabilities } : {}),
+    ...(a.collectionIds.length > 0
+      ? {
+          collections: a.collectionIds
+            .map((id) => ctx.collectionSlugById(id))
+            .filter((slug): slug is string => Boolean(slug)),
+        }
+      : {}),
   }),
 
   diff: (s, a, ctx) => {
     const out: string[] = [];
-    if (s.apiAccess !== a.apiAccess) out.push("apiAccess");
-    if (s.scopeKind !== a.scopeKind) out.push("scopeKind");
-    if (scopeMembersDiffer(s, a, ctx)) out.push("mcpServers");
+    if (!sameSet(s.surfaces, a.surfaces)) out.push("surfaces");
+    const wantCaps = s.capabilities ?? null;
+    const haveCaps = a.capabilities ?? null;
+    if ((wantCaps === null) !== (haveCaps === null)) out.push("capabilities");
+    else if (wantCaps && haveCaps && !sameSet(wantCaps, haveCaps)) out.push("capabilities");
+    if (!sameSet(specCollectionIds(s, ctx), a.collectionIds)) out.push("collections");
     return out;
   },
 
   create: async (authz, s, ctx, secrets) => {
-    const mcpServerIds =
-      s.scopeKind === "restricted" ? s.mcpServers.map((slug) => ctx.mcpServerIdBySlug(slug)) : [];
-    const grouping = {
+    const collections = specCollectionIds(s, ctx);
+    const { cleartext, ...row } = await createApiKeyCommand(authz, {
+      name: s.name,
+      surfaces: s.surfaces,
+      capabilities: s.capabilities,
+      collections: collections.length > 0 ? collections : undefined,
       origin: s.origin ?? "config",
       groupLabel: s.group,
       tags: s.tags,
-    };
-    const input =
-      s.scopeKind === "restricted"
-        ? {
-            name: s.name,
-            scopeKind: "restricted" as const,
-            mcpServerIds,
-            apiAccess: s.apiAccess,
-            ...grouping,
-          }
-        : { name: s.name, scopeKind: "all" as const, apiAccess: s.apiAccess, ...grouping };
-    const { cleartext, ...row } = await createApiKeyCommand(authz, input);
+    });
     secrets.record({
       resource: "api key",
       key: s.name,
       secret: cleartext,
       note: "store now — the token is not retrievable later",
     });
-    // The declarative spec doesn't (yet) model the collection/capability
-    // ceilings or the end-user policy, so config-managed keys are always
-    // unrestricted on those axes.
+    // The declarative spec doesn't (yet) model the end-user policy or ABAC
+    // bindings, so config-managed keys are always open on that plane.
     return {
       ...row,
-      scopeKind: s.scopeKind,
-      mcpServerIds,
-      collectionIds: [],
-      capabilities: null,
+      collectionIds: collections,
+      capabilities: s.capabilities ?? null,
       tags: (s.tags ?? []).map((label) => ({
         key: slugify(label, "tag"),
         label,
@@ -97,18 +108,14 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
       const updated = await updateApiKeyCommand(authz, a.id, { name: s.name });
       row = { ...a, ...updated };
     }
-    const scopeChanged =
-      s.scopeKind !== a.scopeKind || s.apiAccess !== a.apiAccess || scopeMembersDiffer(s, a, ctx);
-    if (scopeChanged) {
-      const mcpServerIds =
-        s.scopeKind === "restricted" ? s.mcpServers.map((slug) => ctx.mcpServerIdBySlug(slug)) : [];
-      row = await setApiKeyScopeCommand(
-        authz,
-        a.id,
-        s.scopeKind === "restricted"
-          ? { scopeKind: "restricted", mcpServerIds, apiAccess: s.apiAccess }
-          : { scopeKind: "all", apiAccess: s.apiAccess },
-      );
+    const changed = apiKeysAdapter.diff(s, a, ctx).length > 0;
+    if (changed) {
+      const collections = specCollectionIds(s, ctx);
+      row = await setApiKeyScopeCommand(authz, a.id, {
+        surfaces: s.surfaces,
+        capabilities: s.capabilities,
+        collections: collections.length > 0 ? collections : undefined,
+      });
     }
     return row;
   },
@@ -119,13 +126,3 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
 
   isExternallyManaged: () => false,
 };
-
-function scopeMembersDiffer(
-  s: SpecApiKey,
-  a: TActual,
-  ctx: { mcpServerSlugById(id: string): string | undefined },
-): boolean {
-  const want = new Set(s.mcpServers);
-  const have = new Set(a.mcpServerIds.map((id) => ctx.mcpServerSlugById(id)).filter(Boolean));
-  return want.size !== have.size || [...want].some((slug) => !have.has(slug));
-}

@@ -32,11 +32,9 @@ export async function effectiveToolKindsForApiKey(apiKeyId: string): Promise<Set
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) return new Set();
   const ceiling = await resolveApiKeyCeiling(apiKeyId);
-  const servers = (await listMcpServers()).filter(
+  const reachable = (await listMcpServers()).filter(
     (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
   );
-  const reachable =
-    grant.scopeKind === "all" ? servers : servers.filter((s) => grant.mcpServerIds.includes(s.id));
 
   const kinds = new Set<string>();
   for (const server of reachable) {

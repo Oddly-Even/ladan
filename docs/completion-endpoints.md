@@ -1,0 +1,62 @@
+# Completion endpoints (published chat)
+
+A completion endpoint is an operator-published inference surface: a completion
+model plus a **grant** that scopes the knowledge the chat reaches. An external
+site calls it for a grounded chat without holding any Ladan credential. Manage
+them under _Administration → Completion endpoints_ or via the management MCP
+ops (`list/create/update/delete_completion_endpoint`).
+
+## One scoping mechanism
+
+The endpoint owns an ordinary Access grant carrying the exclusive `chat`
+surface. The grant's collection ceiling and capability ceiling define what the
+chat's model gets, exactly like any other consumer in the
+[access model](access-model.md):
+
+- **Knowledge spaces**: the collection ceiling. Empty ⇒ all collections.
+- **Abilities**: the capability ceiling (retrieval bundles only). The
+  privileged `management` / `openwebui_admin` capabilities are rejected: a
+  public chat never carries a control plane.
+
+The grant's bearer is minted and discarded. Every wire gate rejects the `chat`
+surface, so the grant is pure scope. It appears on the Access page (origin
+`completion-endpoint`, grouped under the endpoint's name) as a read-only row
+that links back to the endpoint. Create/rename/re-scope/delete of the endpoint
+keep the grant in lockstep.
+
+## How the chat builds its tools
+
+At chat time the runner resolves the grant's ceiling to embedding models:
+one universal endpoint per model of the ceiling's collections (every model
+that has collections when the ceiling is empty). It opens one grant-scoped,
+read-only in-process MCP connection per endpoint. The grant's collection +
+capability ceiling clamps each connection through the same per-request build
+the wire uses. Tools merge into one set with a per-endpoint slug prefix
+(`universal_1__search_knowledge`), so a ceiling spanning two embedding models
+yields two distinct search tools the model targets by name.
+
+Model bindings for the heavier tools (deep retrieve, overview) come from the
+universal endpoint's deployment defaults. The endpoint's own
+`completionModelId` is the chat's synthesis model.
+
+## Wire surface
+
+| Route                                  | Purpose                                                |
+| -------------------------------------- | ------------------------------------------------------ |
+| `POST /api/public-chat/{slug}/session` | Mints a short-lived session token (default TTL 900 s). |
+| `POST /api/public-chat/{slug}/chat`    | Streams the grounded chat. Bearer = the session token. |
+
+Access is public-by-slug, gated by per-IP and per-session rate limits plus an
+optional Cloudflare Turnstile check (secret encrypted at rest like provider
+keys):
+
+| Setting                  | Default | Meaning                       |
+| ------------------------ | ------- | ----------------------------- |
+| `sessionTtlSeconds`      | 900     | Session-token lifetime.       |
+| `rateLimitPerIp`         | 20      | Sessions per IP per window.   |
+| `rateLimitWindowSeconds` | 3600    | The IP-rate window.           |
+| `chatMaxPerSession`      | 30      | Chat turns per session token. |
+
+Source: `src/lib/completion-endpoints/store.ts` (grant lifecycle),
+`src/lib/completion-endpoints/chat-runner.ts` (tool surface + streaming),
+`src/app/api/public-chat/[slug]/`, `src/lib/schemas/completion-endpoint.ts`.

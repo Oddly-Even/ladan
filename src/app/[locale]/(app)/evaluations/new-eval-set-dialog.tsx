@@ -25,20 +25,17 @@ import type { EvalCollectionOption } from "@/lib/eval/store";
 import type { MatchGrain } from "@/lib/eval/types";
 import { createEvalSetAction, listEvalGrantOptionsAction } from "@/app/actions/evaluations";
 
-type ServerOption = { id: string; slug: string; name: string };
 const MANUAL = "__manual__";
 
 export function NewEvalSetDialog({
   collections,
   grants: initialGrants,
-  apiKeyServers,
   apiKeyCollections,
   openButtonLabel,
 }: {
   collections: EvalCollectionOption[];
   grants: EvalSetGrantOption[];
   /** For the embedded "New grant" dialog. */
-  apiKeyServers: ServerOption[];
   apiKeyCollections: CollectionOption[];
   openButtonLabel: string;
 }) {
@@ -171,7 +168,6 @@ export function NewEvalSetDialog({
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="set-grant">{t("grantLabel")}</Label>
             <NewApiKeyDialog
-              servers={apiKeyServers}
               collections={apiKeyCollections}
               onCreated={onGrantCreated}
               triggerLabel={t("newGrant")}

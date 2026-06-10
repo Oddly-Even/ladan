@@ -130,8 +130,8 @@ export function deleteEneoConnectionCommand(authz: AuthzContext, id: string) {
 // ---------------------------------------------------------------------------
 // External-knowledge-provider provisioning key
 //
-// A deployment-wide `api_key` with the `provisioning` authority (and nothing
-// else) that an external provider (Eneo) presents to `POST /api/collections`.
+// A deployment-wide `api_key` carrying only the `provisioning` surface that an
+// external provider (Eneo) presents to `POST /api/collections`.
 // Minted + shown once here, then pasted into Eneo's
 // `EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY`. Same admin gate as the connections.
 // ---------------------------------------------------------------------------
@@ -142,7 +142,7 @@ export async function listEneoProvisioningKeysCommand(
 ): Promise<ApiKeyPublic[]> {
   authz.require("manage", "McpServer");
   const keys = await listApiKeys();
-  return keys.filter((k) => k.provisioning && k.revokedAt == null);
+  return keys.filter((k) => k.surfaces.includes("provisioning") && k.revokedAt == null);
 }
 
 export function mintEneoProvisioningKeyCommand(
@@ -161,9 +161,7 @@ export function mintEneoProvisioningKeyCommand(
     () =>
       createApiKey({
         name: input.name ?? DEFAULT_PROVISIONING_KEY_NAME,
-        scopeKind: "restricted",
-        provisioning: true,
-        apiAccess: false,
+        surfaces: ["provisioning"],
         origin: "eneo",
       }),
   );
@@ -183,7 +181,7 @@ export function revokeEneoProvisioningKeyCommand(authz: AuthzContext, id: string
       // Guard the surface: only revoke keys that are actually provisioning keys,
       // so this admin action can't be turned into an arbitrary-key revoker.
       const existing = await loadApiKeyById(id);
-      if (!existing || !existing.provisioning) {
+      if (!existing || !existing.surfaces.includes("provisioning")) {
         throw new Error(`provisioning key ${id} not found`);
       }
       const revoked = await revokeApiKey(id);

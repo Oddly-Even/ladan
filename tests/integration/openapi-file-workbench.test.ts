@@ -97,11 +97,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
 
   it("lists session-scoped file tools in the spec for api_key servers", async () => {
     const server = await fileWorkbenchServer("fw-spec", { mode: "api_key" });
-    const key = await createApiKey({
-      name: "k",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
+    const key = await createApiKey({ name: "k", surfaces: ["mcp"] });
 
     const res = await getOpenApi(server.slug, { authorization: `Bearer ${key.cleartext}` });
     expect(res.status).toBe(200);
@@ -122,16 +118,8 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
 
   it("threads X-Session-Id so a file is scoped to its chat + api key", async () => {
     const server = await fileWorkbenchServer("fw-cont", { mode: "api_key" });
-    const keyA = await createApiKey({
-      name: "A",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
-    const keyB = await createApiKey({
-      name: "B",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
+    const keyA = await createApiKey({ name: "A", surfaces: ["mcp"] });
+    const keyB = await createApiKey({ name: "B", surfaces: ["mcp"] });
 
     // Seed a file under chat A's derived session — exactly what the route computes.
     const sessionA = restSessionKey(keyA.id, "chatA");
@@ -165,11 +153,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
     // sends X-Session-Id — only X-OpenWebUI-Chat-Id (when forwarding is on). The
     // chat id keys the same per-chat session, so a file seeded under it is visible.
     const server = await fileWorkbenchServer("fw-chatid", { mode: "api_key" });
-    const key = await createApiKey({
-      name: "k",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
+    const key = await createApiKey({ name: "k", surfaces: ["mcp"] });
 
     const session = restSessionKey(key.id, "chat-xyz");
     await performMcpUpload(
@@ -190,11 +174,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
 
   it("400s a session tool called without X-Session-Id", async () => {
     const server = await fileWorkbenchServer("fw-nosession", { mode: "api_key" });
-    const key = await createApiKey({
-      name: "k",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
+    const key = await createApiKey({ name: "k", surfaces: ["mcp"] });
 
     const res = await callTool(
       server.slug,

@@ -14,7 +14,6 @@ import { apiKeyHasAccessToDataSource, createApiKey } from "@/lib/auth/api-keys";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import { setApiKeyDataSourcesCommand } from "@/lib/commands/api-keys";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
-import { createMcpServer } from "@/lib/mcp/mcp-servers";
 import { createCollection } from "@/lib/providers/collections";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -23,7 +22,7 @@ const DIM = 32;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE audit_log, api_key, api_key_data_source, api_key_mcp_server, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE audit_log, api_key, api_key_data_source, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -46,12 +45,7 @@ async function seed() {
   });
   const a = await createPushDataSourceForCollection(collection.slug, { name: "Source A" });
   const b = await createPushDataSourceForCollection(collection.slug, { name: "Source B" });
-  const server = await createMcpServer({ slug: "scope-mcp", name: "Scope MCP" });
-  const key = await createApiKey({
-    name: "restricted scope key",
-    scopeKind: "restricted",
-    mcpServerIds: [server.id],
-  });
+  const key = await createApiKey({ name: "push scope key" });
   return { a, b, key };
 }
 
@@ -64,11 +58,12 @@ function putRequest(keyId: string, dataSourceIds: string[]): Request {
 }
 
 describe("api key data-source scoping endpoint", () => {
-  it("grants and revokes data-source access without SQL", async () => {
+  it("narrows and clears data-source access without SQL (no rows ⇒ unrestricted)", async () => {
     const { a, b, key } = await seed();
 
-    // No grants → restricted key reaches neither source.
-    expect(await apiKeyHasAccessToDataSource(key.id, a.id)).toBe(false);
+    // No api_key_data_source rows → the key is unrestricted (reaches both).
+    expect(await apiKeyHasAccessToDataSource(key.id, a.id)).toBe(true);
+    expect(await apiKeyHasAccessToDataSource(key.id, b.id)).toBe(true);
 
     const granted = await PUT(putRequest(key.id, [a.id]), {
       params: Promise.resolve({ id: key.id }),
@@ -77,15 +72,17 @@ describe("api key data-source scoping endpoint", () => {
     const body = (await granted.json()) as { dataSourceIds: string[] };
     expect(body.dataSourceIds).toEqual([a.id]);
 
+    // Rows present → exactly those sources.
     expect(await apiKeyHasAccessToDataSource(key.id, a.id)).toBe(true);
     expect(await apiKeyHasAccessToDataSource(key.id, b.id)).toBe(false);
 
-    // Replace with an empty set → access revoked.
+    // Replace with an empty set → back to unrestricted.
     const cleared = await PUT(putRequest(key.id, []), {
       params: Promise.resolve({ id: key.id }),
     });
     expect(cleared.status).toBe(200);
-    expect(await apiKeyHasAccessToDataSource(key.id, a.id)).toBe(false);
+    expect(await apiKeyHasAccessToDataSource(key.id, a.id)).toBe(true);
+    expect(await apiKeyHasAccessToDataSource(key.id, b.id)).toBe(true);
 
     const [audit] = await db
       .select()
@@ -104,28 +101,32 @@ describe("api key data-source scoping endpoint", () => {
 });
 
 describe("data-source ceiling for api-key actors", () => {
-  it("a restricted minting key cannot grant sources outside its own reach", async () => {
+  it("a source-clamped minting key cannot grant sources outside its own reach", async () => {
     const { a, b, key } = await seed();
     // Parent reaches source A only.
     await PUT(putRequest(key.id, [a.id]), { params: Promise.resolve({ id: key.id }) });
-    const child = await createApiKey({
-      name: "child key",
-      scopeKind: "restricted",
-      apiAccess: true,
-    });
-    const authz = authzFromActor({ kind: "api-key", apiKeyId: key.id });
+    const child = await createApiKey({ name: "child key" });
+    const authz = authzFromActor({ kind: "api-key", apiKeyId: key.id, capabilities: null });
     await expect(setApiKeyDataSourcesCommand(authz, child.id, [b.id])).rejects.toThrow(
       /outside the minting key's scope/i,
+    );
+    // An empty set now means "every source" — also wider than the parent.
+    await expect(setApiKeyDataSourcesCommand(authz, child.id, [])).rejects.toThrow(
+      /unrestricted push-source access/i,
     );
     await setApiKeyDataSourcesCommand(authz, child.id, [a.id]);
     expect(await apiKeyHasAccessToDataSource(child.id, a.id)).toBe(true);
     expect(await apiKeyHasAccessToDataSource(child.id, b.id)).toBe(false);
   });
 
-  it("a global minting key may grant any source", async () => {
+  it("an unclamped minting key may grant any source", async () => {
     const { b, key } = await seed();
-    const globalParent = await createApiKey({ name: "global parent", scopeKind: "all" });
-    const authz = authzFromActor({ kind: "api-key", apiKeyId: globalParent.id });
+    const unclampedParent = await createApiKey({ name: "unclamped parent" });
+    const authz = authzFromActor({
+      kind: "api-key",
+      apiKeyId: unclampedParent.id,
+      capabilities: null,
+    });
     await setApiKeyDataSourcesCommand(authz, key.id, [b.id]);
     expect(await apiKeyHasAccessToDataSource(key.id, b.id)).toBe(true);
   });

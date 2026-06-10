@@ -120,7 +120,7 @@ const ServerDescriptionLocaleSchema = z.enum(["sv", "en"]).catch("en");
 
 /**
  * Draft an operator-facing description for an existing MCP server. Works for
- * every server type (template-backed, freeform). `locale` is the
+ * every server type (template-backed, universal). `locale` is the
  * operator's current UI locale — the draft is human-facing chrome, so it's
  * written in their language rather than the English LLM-facing tool copy.
  */

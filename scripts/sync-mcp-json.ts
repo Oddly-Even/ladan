@@ -6,8 +6,9 @@
  * Behavior per server slug:
  *   - already in `.mcp.json` → URL is refreshed from PUBLIC_BASE_URL,
  *     Authorization header is preserved.
- *   - new (api_key-mode)     → mint a fresh restricted api_key scoped to
- *     just that server, write `Authorization: Bearer <cleartext>`.
+ *   - new (api_key-mode)     → mint a fresh mcp-surface api_key (plus the
+ *     explicit-only capability for privileged templates), write
+ *     `Authorization: Bearer <cleartext>`.
  *   - new (oauth-mode)       → write a TODO placeholder bearer; the OAuth
  *     flow can't be scripted from here.
  *   - new (none-mode)        → write the entry with an empty `headers` map.
@@ -128,7 +129,7 @@ async function main(): Promise<void> {
       continue;
     }
 
-    // api_key mode: mint a restricted key for just this server.
+    // api_key mode: mint an mcp-surface key for this entry.
     if (args.dryRun) {
       next[server.slug] = {
         type: "http",
@@ -139,11 +140,18 @@ async function main(): Promise<void> {
       continue;
     }
 
+    // Privileged templates are gated by explicit-only capabilities — mint them,
+    // or the synced entry's tools resolve to an empty surface.
+    const capabilities =
+      server.templateId === "management"
+        ? (["management"] as const)
+        : server.templateId === "openwebui-models"
+          ? (["openwebui_admin"] as const)
+          : undefined;
     const key = await createApiKey({
       name: `mcp.json sync (${server.slug})`,
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-      apiAccess: false,
+      surfaces: ["mcp"],
+      ...(capabilities ? { capabilities: [...capabilities] } : {}),
     });
     next[server.slug] = {
       type: "http",

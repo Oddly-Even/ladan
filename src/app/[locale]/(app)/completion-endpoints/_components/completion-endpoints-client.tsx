@@ -34,6 +34,11 @@ import {
   deleteCompletionEndpointAction,
   updateCompletionEndpointAction,
 } from "@/app/actions/completion-endpoints";
+import {
+  CAPABILITIES,
+  isExplicitOnlyCapability,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
 
 export type EndpointView = {
   id: string;
@@ -42,7 +47,9 @@ export type EndpointView = {
   description: string;
   completionModelId: string;
   enabled: boolean;
-  serverIds: string[];
+  /** Grant scope: collection ceiling ([] ⇒ all) + capability ceiling (null ⇒ all retrieval). */
+  collectionIds: string[];
+  capabilities: Capability[] | null;
   sessionTtlSeconds: number;
   rateLimitPerIp: number;
   rateLimitWindowSeconds: number;
@@ -52,13 +59,14 @@ export type EndpointView = {
   turnstileExpectedHostname: string | null;
 };
 export type ModelView = { id: string; name: string; modelName: string };
-export type ServerView = { id: string; slug: string; name: string; authMode: string };
+export type CollectionView = { id: string; slug: string; name: string };
 
 type FormState = {
   name: string;
   slug: string;
   completionModelId: string;
-  serverIds: string[];
+  collectionIds: string[];
+  capabilities: Capability[];
   enabled: boolean;
   sessionTtlSeconds: string;
   rateLimitPerIp: string;
@@ -74,11 +82,11 @@ const num = (s: string): number | undefined => (s.trim() === "" ? undefined : Nu
 export function CompletionEndpointsClient({
   endpoints,
   models,
-  servers,
+  collections,
 }: {
   endpoints: EndpointView[];
   models: ModelView[];
-  servers: ServerView[];
+  collections: CollectionView[];
 }) {
   const t = useTranslations("CompletionEndpoints");
   const router = useRouter();
@@ -91,7 +99,7 @@ export function CompletionEndpointsClient({
   const [pending, setPending] = useState(false);
 
   const modelById = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
-  const serverById = useMemo(() => new Map(servers.map((s) => [s.id, s])), [servers]);
+  const collectionById = useMemo(() => new Map(collections.map((c) => [c.id, c])), [collections]);
 
   const [form, setForm] = useState<FormState>(emptyForm(models[0]?.id ?? ""));
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
@@ -109,7 +117,8 @@ export function CompletionEndpointsClient({
       name: ep.name,
       slug: ep.slug,
       completionModelId: ep.completionModelId,
-      serverIds: [...ep.serverIds],
+      collectionIds: [...ep.collectionIds],
+      capabilities: [...(ep.capabilities ?? [])],
       enabled: ep.enabled,
       sessionTtlSeconds: String(ep.sessionTtlSeconds),
       rateLimitPerIp: String(ep.rateLimitPerIp),
@@ -125,8 +134,7 @@ export function CompletionEndpointsClient({
   const canSubmit =
     form.name.trim() !== "" &&
     (editing != null || form.slug.trim() !== "") &&
-    form.completionModelId !== "" &&
-    form.serverIds.length > 0;
+    form.completionModelId !== "";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -145,7 +153,8 @@ export function CompletionEndpointsClient({
         await updateCompletionEndpointAction(editing.slug, {
           name: form.name,
           completionModelId: form.completionModelId,
-          serverIds: form.serverIds,
+          collections: form.collectionIds,
+          ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
           ...access,
           // Only send the secret when the operator typed a new one.
           ...(form.turnstileSecret.trim() ? { turnstileSecret: form.turnstileSecret.trim() } : {}),
@@ -156,7 +165,8 @@ export function CompletionEndpointsClient({
           slug: form.slug,
           name: form.name,
           completionModelId: form.completionModelId,
-          serverIds: form.serverIds,
+          ...(form.collectionIds.length > 0 ? { collections: form.collectionIds } : {}),
+          ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
           ...access,
           ...(form.turnstileSecret.trim() ? { turnstileSecret: form.turnstileSecret.trim() } : {}),
         });
@@ -192,7 +202,7 @@ export function CompletionEndpointsClient({
         title={t("title")}
         subtitle={t("subtitle")}
         action={
-          <Button onClick={openNew} disabled={models.length === 0 || servers.length === 0}>
+          <Button onClick={openNew} disabled={models.length === 0}>
             {t("newButton")}
           </Button>
         }
@@ -202,17 +212,9 @@ export function CompletionEndpointsClient({
         <EmptyState
           icon={<MessagesSquare className="size-5" strokeWidth={1.5} />}
           title={t("emptyTitle")}
-          description={
-            models.length === 0
-              ? t("form.noModels")
-              : servers.length === 0
-                ? t("form.noServers")
-                : t("emptyDescription")
-          }
+          description={models.length === 0 ? t("form.noModels") : t("emptyDescription")}
           primaryAction={
-            models.length > 0 && servers.length > 0 ? (
-              <Button onClick={openNew}>{t("newButton")}</Button>
-            ) : undefined
+            models.length > 0 ? <Button onClick={openNew}>{t("newButton")}</Button> : undefined
           }
         />
       ) : (
@@ -236,8 +238,12 @@ export function CompletionEndpointsClient({
                     </span>
                     <span aria-hidden>·</span>
                     <span>
-                      {t("serversLabel")}:{" "}
-                      {ep.serverIds.map((id) => serverById.get(id)?.slug ?? id).join(", ") || "—"}
+                      {t("knowledgeLabel")}:{" "}
+                      {ep.collectionIds.length === 0
+                        ? t("allCollections")
+                        : ep.collectionIds
+                            .map((id) => collectionById.get(id)?.name ?? id)
+                            .join(", ")}
                     </span>
                   </div>
                 </div>
@@ -322,27 +328,46 @@ export function CompletionEndpointsClient({
           </Select>
         </div>
         <div className="grid gap-2">
-          <Label>{t("form.servers")}</Label>
+          <Label>{t("form.collections")}</Label>
           <SelectableList
-            items={servers.map((s) => ({
-              id: s.id,
-              label: s.name,
-              sublabel: `/${s.slug} · ${s.authMode}`,
-            }))}
-            selected={new Set(form.serverIds)}
+            items={collections.map((c) => ({ id: c.id, label: c.name, sublabel: c.slug }))}
+            selected={new Set(form.collectionIds)}
             onToggle={(id) =>
               set(
-                "serverIds",
-                form.serverIds.includes(id)
-                  ? form.serverIds.filter((x) => x !== id)
-                  : [...form.serverIds, id],
+                "collectionIds",
+                form.collectionIds.includes(id)
+                  ? form.collectionIds.filter((x) => x !== id)
+                  : [...form.collectionIds, id],
               )
             }
-            searchPlaceholder={t("form.searchServers")}
-            emptyText={t("form.noServers")}
-            countLabel={(n) => t("form.serversSelected", { count: n })}
+            searchPlaceholder={t("form.searchCollections")}
+            emptyText={t("form.noCollections")}
+            countLabel={(n) => t("form.collectionsSelected", { count: n })}
           />
-          <p className="text-muted-foreground text-xs">{t("form.serversHelp")}</p>
+          <p className="text-muted-foreground text-xs">{t("form.collectionsHelp")}</p>
+        </div>
+        <div className="grid gap-2">
+          <Label>{t("form.capabilities")}</Label>
+          <SelectableList
+            items={CAPABILITIES.filter((c) => !isExplicitOnlyCapability(c)).map((c) => ({
+              id: c,
+              label: t(`form.capability.${c}`),
+            }))}
+            selected={new Set(form.capabilities)}
+            onToggle={(id) =>
+              set(
+                "capabilities",
+                form.capabilities.includes(id as Capability)
+                  ? form.capabilities.filter((x) => x !== id)
+                  : [...form.capabilities, id as Capability],
+              )
+            }
+            searchPlaceholder=""
+            emptyText=""
+            monoSublabel={false}
+            searchThreshold={Number.POSITIVE_INFINITY}
+          />
+          <p className="text-muted-foreground text-xs">{t("form.capabilitiesHelp")}</p>
         </div>
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="ce-enabled">{t("form.enabled")}</Label>
@@ -444,7 +469,8 @@ function emptyForm(modelId: string): FormState {
     name: "",
     slug: "",
     completionModelId: modelId,
-    serverIds: [],
+    collectionIds: [],
+    capabilities: [],
     enabled: true,
     sessionTtlSeconds: "",
     rateLimitPerIp: "",
@@ -493,7 +519,7 @@ function EndpointTryPanel({ endpointId }: { endpointId: string }) {
   const busy = status === "submitted" || status === "streaming";
 
   // Same thread + composer (scrolling, focus, file upload) as the MCP-server
-  // "try in chat". The endpoint's model + servers are resolved server-side, so
+  // "try in chat". The endpoint's model + grant scope are resolved server-side, so
   // the request body only carries the session id and any attachments.
   return (
     <div className="flex h-[26rem] min-h-0 flex-col gap-3">

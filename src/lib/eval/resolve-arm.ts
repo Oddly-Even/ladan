@@ -17,11 +17,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, mcpServer } from "@/lib/db/schema";
-import {
-  apiKeyHasAccessToMcp,
-  resolveApiKeyCeiling,
-  type ApiKeyCeiling,
-} from "@/lib/auth/api-keys";
+import { loadApiKeyById, resolveApiKeyCeiling, type ApiKeyCeiling } from "@/lib/auth/api-keys";
 import {
   materializeServerToolConfigs,
   type MaterializedToolConfig,
@@ -114,8 +110,10 @@ export async function resolveArm(arm: EvalArm): Promise<ResolvedArm> {
   // Ceiling: a grant narrows; a raw endpoint is the unclamped universe.
   let ceiling: ApiKeyCeiling = { collectionIds: null, capabilities: null, toolExposure: "flat" };
   if (arm.source.kind === "grant") {
-    const hasAccess = await apiKeyHasAccessToMcp(arm.source.apiKeyId, server.id);
-    if (!hasAccess) throw new Error("this grant has no access to the selected endpoint");
+    const grant = await loadApiKeyById(arm.source.apiKeyId);
+    if (!grant?.surfaces.includes("mcp")) {
+      throw new Error("this grant's bearer is not valid on the MCP surface");
+    }
     ceiling = await resolveApiKeyCeiling(arm.source.apiKeyId);
   }
 

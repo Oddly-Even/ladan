@@ -246,7 +246,6 @@
     "enabled": "Aktiv",
     "disabled": "Inaktiv",
     "modelLabel": "Modell",
-    "serversLabel": "MCP-servrar",
     "edit": "Redigera",
     "delete": "Ta bort",
     "try": "Prova",
@@ -257,10 +256,6 @@
       "slug": "Slug",
       "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
       "model": "Chattmodell",
-      "servers": "MCP-servrar (skrivskyddat)",
-      "serversHelp": "En eller flera. Servrar som inte har auth 'none' exponeras publikt, skrivskyddat.",
-      "serversSelected": "{count} valda",
-      "searchServers": "Sök servrar…",
       "enabled": "Aktiv",
       "advanced": "Åtkomst & gränser",
       "sessionTtl": "Sessionstid (sekunder)",
@@ -275,7 +270,24 @@
       "save": "Spara",
       "saving": "Sparar…",
       "noModels": "Registrera en chattmodell först (Leverantörer & modeller).",
-      "noServers": "Skapa en MCP-server först."
+      "collections": "Kunskapsytor",
+      "collectionsHelp": "Chatten söker i exakt de här kunskapsytorna. Lämna tomt för alla.",
+      "searchCollections": "Sök kunskapsytor…",
+      "noCollections": "Inga kunskapsytor ännu.",
+      "collectionsSelected": "{count, plural, one {# vald} other {# valda}}",
+      "capabilities": "Förmågor",
+      "capabilitiesHelp": "Verktygspaketen chattens modell får använda. Lämna tomt för alla sökförmågor.",
+      "capability": {
+        "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
+        "deep_retrieve": "Fördjupad sökning",
+        "overview": "Översikt",
+        "deep_research": "Djupresearch",
+        "file_workbench": "Filverkstad",
+        "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
+        "feeds": "Flöden",
+        "eservices": "E-tjänster",
+        "introspection": "Insyn (ursprung, kostnadsuppskattning)"
+      }
     },
     "deleteConfirm": {
       "title": "Ta bort endpoint?",
@@ -294,7 +306,9 @@
       "send": "Fråga",
       "empty": "Ställ en fråga för att testa endpointens modell + servrar.",
       "error": "Något gick fel. Försök igen."
-    }
+    },
+    "knowledgeLabel": "Kunskap",
+    "allCollections": "Alla kunskapsytor"
   },
   "Dashboard": {
     "metaTitle": "Översikt",
@@ -412,7 +426,6 @@
         "none": "Ingen auth",
         "templateLabel": "Mall",
         "allTemplates": "Alla mallar",
-        "freeform": "Fri konfiguration",
         "ownerLabel": "Ägare",
         "allOwners": "Alla ägare",
         "operatorOwned": "Operatörsägd",
@@ -1269,18 +1282,18 @@
     },
     "keysWithAccess": {
       "title": "Åtkomster som använder den här endpointen",
-      "subtitle": "Åtkomster som får anropa den här endpointen — globala åtkomster plus eventuella begränsade åtkomster som listar den här sluggen.",
+      "subtitle": "Alla aktiva åtkomstbevis med MCP-ytan kan anropa den här endpointen. Vad varje bevis ser här begränsas av dess egen samlings- och funktionsomfattning.",
       "emptyTitle": "Ingen åtkomst når den här endpointen än",
       "emptyDescription": "Skapa en åtkomst under Åtkomst; välj den här endpointen i dess behörighet (eller använd en global åtkomst).",
       "manageLink": "Hantera under Åtkomst →",
       "colName": "Namn",
       "colToken": "Token",
       "colScope": "Behörighet",
-      "globalBadge": "global",
-      "restrictedBadge": "begränsad",
       "notGovernedTitle": "Styrs inte av åtkomster",
       "notGovernedPublic": "Den här endpointen är öppen (ingen autentisering) — vilken klient som helst kan nå den, så det finns inga åtkomster att hantera.",
-      "notGovernedOauth": "Den här endpointen skyddas av OAuth — anropare autentiserar med en OAuth-token, inte med en åtkomst."
+      "notGovernedOauth": "Den här endpointen skyddas av OAuth — anropare autentiserar med en OAuth-token, inte med en åtkomst.",
+      "scopedBadge": "Avgränsat",
+      "unscopedBadge": "Oavgränsat"
     }
   },
   "Collections": {
@@ -2144,9 +2157,6 @@
       "lastUsed": "Senast använd"
     },
     "list": {
-      "scopeAll": "Alla endpoints",
-      "scopeRestrictedCount": "{count, plural, one {# endpoint} other {# endpoints}}",
-      "scopeApi": "API",
       "scopeMore": "+{count}",
       "scopeMoreAria": "Visa {count} till",
       "preview": "token …{token}",
@@ -2166,7 +2176,13 @@
       "noMatches": "Inga åtkomster matchar din sökning.",
       "originLabel": "Källa",
       "tagLabel": "Taggar",
-      "totalCount": "{count, plural, one {# åtkomst} other {# åtkomster}}"
+      "totalCount": "{count, plural, one {# åtkomst} other {# åtkomster}}",
+      "surface": {
+        "mcp": "MCP",
+        "rest": "REST",
+        "provisioning": "Provisionering",
+        "chat": "Chatt"
+      }
     },
     "scope": {
       "collectionsLabel": "Kunskapsytor",
@@ -2199,7 +2215,27 @@
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
-        "introspection": "Insyn (ursprung, kostnadsuppskattning)"
+        "introspection": "Insyn (ursprung, kostnadsuppskattning)",
+        "management": "Administration",
+        "openwebui_admin": "OpenWebUI-administration"
+      },
+      "privilegedLabel": "Privilegierad åtkomst",
+      "privilegedHint": "Kontrollplanets funktioner ingår aldrig i ”Alla” — ett åtkomstbevis når dem bara när de uttryckligen bockas i här. De ger innehavaren administrativ makt över hela installationen.",
+      "privilegedSublabel": {
+        "management": "Full operatörsstyrning via MCP (samlingar, källor, åtkomstbevis, endpoints).",
+        "openwebui_admin": "Administrera den kopplade OpenWebUI-instansen (modeller, promptar, assistenter)."
+      },
+      "surfacesLabel": "Ytor",
+      "surfacesHint": "Var det här åtkomstbevisets nyckel gäller. MCP och REST kan kombineras fritt; provisionering är exklusiv.",
+      "surface": {
+        "mcp": "MCP",
+        "rest": "REST",
+        "provisioning": "Provisionering"
+      },
+      "surfaceHelp": {
+        "mcp": "MCP-endpointerna (/mcp/…) och deras OpenAPI-projektion — bevisets verktygsyta.",
+        "rest": "REST-dataplanet: filuppladdning och push-datakällor.",
+        "provisioning": "Provisionering av samlingar för en extern kunskapsleverantör — exklusiv: nyckeln gäller ingen annanstans."
       }
     },
     "tabs": {
@@ -2266,14 +2302,8 @@
       "allCapabilities": "Alla funktioner",
       "next": "Nästa",
       "back": "Tillbaka",
-      "reviewServerScope": "Endpoint-behörighet",
       "valueYes": "Ja",
       "valueNo": "Nej",
-      "serverSearchPlaceholder": "Sök endpoints…",
-      "noServerMatch": "Inga endpoints matchar din sökning.",
-      "serversSelected": "{count} valda",
-      "advanced": "Avancerat",
-      "advancedHint": "Som standard når den här åtkomsten alla endpoints i api_key-läge, och endpointen att ansluta till härleds från de kunskapsytor du väljer i nästa steg. Begränsa till specifika endpoints bara om du behöver en hård låsning.",
       "steps": {
         "basics": "Grundläggande",
         "basicsDescription": "Namn och API-åtkomst.",
@@ -2295,14 +2325,6 @@
       "description": "Välj ett namn och vilka endpoints den här åtkomsten får nå.",
       "nameLabel": "Namn",
       "namePlaceholder": "Utvecklardokumentation (Claude Code)",
-      "scopeLabel": "Behörighet",
-      "scopeAll": "Alla endpoints",
-      "scopeAllHelp": "Accepteras av samtliga endpoints i api_key-läge i den här installationen.",
-      "scopeRestricted": "Specifika endpoints",
-      "scopeRestrictedHelp": "Välj en eller flera endpoints nedan.",
-      "noServersAvailable": "Det finns inga endpoints i api_key-läge ännu. Skapa en först.",
-      "apiAccessLabel": "API-åtkomst",
-      "apiAccessHelp": "Tillåt den här åtkomsten att anropa REST API-endpoints som filuppladdning (/api/uploads).",
       "create": "Skapa åtkomst",
       "creating": "Skapar…"
     },
@@ -2351,6 +2373,8 @@
         "feeds": "Flöden",
         "eservices": "E-tjänster",
         "introspection": "Insyn",
+        "management": "Administration",
+        "openwebui_admin": "OpenWebUI-administration",
         "general": "Allmänt"
       }
     },
@@ -2363,8 +2387,6 @@
       "backLabel": "Åtkomst",
       "scopeSectionTitle": "Behörighet",
       "scopeSectionSubtitle": "Välj vilka endpoints den här åtkomsten får nå.",
-      "apiAccessLabel": "API-åtkomst",
-      "apiAccessHelp": "Tillåt den här åtkomsten att anropa REST API-endpoints som filuppladdning.",
       "renameSectionTitle": "Namn",
       "renameSubtitle": "Vad den här åtkomsten heter i gränssnittet.",
       "editNameAria": "Byt namn på åtkomst",
@@ -2406,13 +2428,13 @@
     },
     "errors": {
       "nameRequired": "Namn krävs.",
-      "scopeRequired": "Välj minst en endpoint för en begränsad åtkomst.",
       "notFound": "Åtkomsten hittades inte.",
       "alreadyRevoked": "Åtkomsten är redan spärrad.",
       "createFailed": "Kunde inte skapa åtkomsten.",
       "rotateFailed": "Kunde inte rotera token.",
       "revokeFailed": "Kunde inte spärra åtkomsten.",
-      "updateFailed": "Kunde inte uppdatera åtkomsten."
+      "updateFailed": "Kunde inte uppdatera åtkomsten.",
+      "surfacesRequired": "Välj minst en yta."
     },
     "toast": {
       "created": "Åtkomst skapad",
@@ -2439,6 +2461,11 @@
       "previous": "Föregående",
       "next": "Nästa",
       "page": "Sida {page}"
+    },
+    "chatGrant": {
+      "title": "Ägs av en chatt-endpoint",
+      "body": "Det här åtkomstbeviset avgränsar en publicerad chatt-endpoint. Nyckeln går inte att använda mot något API, och kunskaps-/förmågeomfånget redigeras från endpointen själv.",
+      "link": "Hantera chatt-endpoints"
     }
   },
   "Providers": {

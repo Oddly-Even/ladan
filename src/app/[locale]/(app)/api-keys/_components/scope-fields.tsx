@@ -2,14 +2,88 @@
 
 import { useTranslations } from "next-intl";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
-import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
+import {
+  CAPABILITIES,
+  isExplicitOnlyCapability,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
 export type CollectionOption = { id: string; slug: string; name: string };
 
 export type ToolExposure = "flat" | "discovery" | "code";
+
+/**
+ * Where the grant's bearer is valid. MCP + REST combine freely; provisioning
+ * is exclusive (a provisioning credential must not double as anything else),
+ * mirroring the server-side `assertValidSurfaces`. The internal `chat` surface
+ * is never offered here.
+ */
+export function SurfacesField({
+  surfaces,
+  onChange,
+}: {
+  surfaces: Set<ApiKeySurface>;
+  onChange: (next: Set<ApiKeySurface>) => void;
+}) {
+  const t = useTranslations("ApiKeys.scope");
+  const isProvisioning = surfaces.has("provisioning");
+
+  function toggle(surface: ApiKeySurface) {
+    const next = new Set(surfaces);
+    if (surface === "provisioning") {
+      next.clear();
+      if (isProvisioning) {
+        // Leaving provisioning mode falls back to the default pair.
+        next.add("mcp");
+        next.add("rest");
+      } else {
+        next.add("provisioning");
+      }
+    } else {
+      next.delete("provisioning");
+      if (next.has(surface)) next.delete(surface);
+      else next.add(surface);
+    }
+    onChange(next);
+  }
+
+  return (
+    <div className="grid gap-2">
+      <Label>{t("surfacesLabel")}</Label>
+      <p className="text-muted-foreground text-[11px]">{t("surfacesHint")}</p>
+      {(["mcp", "rest"] as const).map((surface) => (
+        <label key={surface} className="flex items-start gap-2 text-sm">
+          <Checkbox
+            checked={surfaces.has(surface)}
+            disabled={isProvisioning}
+            onCheckedChange={() => toggle(surface)}
+            className="mt-0.5"
+          />
+          <div className="grid gap-0.5">
+            <span className="font-medium">{t(`surface.${surface}`)}</span>
+            <span className="text-muted-foreground text-[11px]">{t(`surfaceHelp.${surface}`)}</span>
+          </div>
+        </label>
+      ))}
+      <label className="flex items-start gap-2 text-sm">
+        <Checkbox
+          checked={isProvisioning}
+          onCheckedChange={() => toggle("provisioning")}
+          className="mt-0.5"
+        />
+        <div className="grid gap-0.5">
+          <span className="font-medium">{t("surface.provisioning")}</span>
+          <span className="text-warning text-[11px]">{t("surfaceHelp.provisioning")}</span>
+        </div>
+      </label>
+    </div>
+  );
+}
 
 /**
  * The caller-scope axes on an api_key (collections + capabilities) plus the
@@ -44,11 +118,23 @@ export function ScopeFields({
     label: c.name,
     sublabel: c.slug,
   }));
-  const capabilityItems: SelectableItem[] = CAPABILITIES.map((cap) => ({
+  // Retrieval bundles in the main picker; the explicit-only control planes
+  // (management, openwebui_admin) live in their own admin-warned section —
+  // leaving the main picker empty ("All") never grants them.
+  const capabilityItems: SelectableItem[] = CAPABILITIES.filter(
+    (cap) => !isExplicitOnlyCapability(cap),
+  ).map((cap) => ({
     id: cap,
     label: t(`capability.${cap}`),
     sublabel: cap === "file_workbench" ? t("fileWorkbenchHint") : undefined,
   }));
+  const privilegedItems: SelectableItem[] = CAPABILITIES.filter(isExplicitOnlyCapability).map(
+    (cap) => ({
+      id: cap,
+      label: t(`capability.${cap}`),
+      sublabel: t(`privilegedSublabel.${cap}`),
+    }),
+  );
 
   return (
     <>
@@ -81,6 +167,20 @@ export function ScopeFields({
           emptyText=""
           monoSublabel={false}
           // The bundle set is small + fixed — no search box.
+          searchThreshold={Number.POSITIVE_INFINITY}
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label>{t("privilegedLabel")}</Label>
+        <p className="text-warning text-[11px]">{t("privilegedHint")}</p>
+        <SelectableList
+          items={privilegedItems}
+          selected={selectedCapabilities as Set<string>}
+          onToggle={(id) => onToggleCapability(id as Capability)}
+          searchPlaceholder=""
+          emptyText=""
+          monoSublabel={false}
           searchThreshold={Number.POSITIVE_INFINITY}
         />
       </div>

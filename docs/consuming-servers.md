@@ -32,7 +32,7 @@ to learn the organization's current date, language, and timezone before answerin
 date- or org-sensitive questions.
 ```
 
-The base prompt assumes the model sees the real tools directly. If you are connecting to a **gateway with progressive discovery**, also paste the [discovery add-on](#add-on-gateways-with-progressive-discovery). Otherwise the model only sees `search_tools` / `load_tools` and won't know to load the rest.
+The base prompt assumes the model sees the real tools directly. If you are connecting through **progressive discovery** (a grant with discovery exposure, or the management template), also paste the [discovery add-on](#add-on-progressive-discovery). Otherwise the model only sees `search_tools` / `load_tools` and won't know to load the rest.
 
 ## Modular add-ons
 
@@ -63,7 +63,7 @@ the right server for the file's topic, and keep the ingest and the follow-up qa/
 on the SAME server. A file id only works on the server it was ingested on.
 ```
 
-Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and hands the resulting temp URL to the model. The model ingests it server-side. The host never ingests. See [File uploads and file-workbench](./file-workbench.md). When you wire **two or more upload-capable servers** into one client, Ladan auto-scopes each server's ingest/qa descriptions so the model tells them apart. For hard name isolation, put them behind a [gateway](./mcp-servers.md#gateway-unified-servers) so each server's tools are prefixed. See [Multiple upload-capable servers on one client](./mcp-servers.md#multiple-upload-capable-servers-on-one-client).
+Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and hands the resulting temp URL to the model. The model ingests it server-side. The host never ingests. See [File uploads and file-workbench](./file-workbench.md). When you wire **two or more upload-capable servers** into one client, Ladan auto-scopes each server's ingest/qa descriptions so the model tells them apart. See [Multiple upload-capable servers on one client](./mcp-servers.md#multiple-upload-capable-servers-on-one-client).
 
 ### Add-on: audio (`audio-transcription`)
 
@@ -89,9 +89,9 @@ tool) instead of asking the user to upload it again.
 
 The URI is the contract: any host holding the server's bearer routes a `resource_link` to another tool, or even to a different Ladan server. See [Reusing one file across servers](./file-workbench.md#reusing-one-file-across-servers).
 
-### Add-on: gateways with progressive discovery
+### Add-on: progressive discovery
 
-Paste when connecting to a **gateway** server with discovery enabled, where `tools/list` starts with only `search_tools` and `load_tools`.
+Paste when connecting through **progressive discovery** (a discovery-exposure grant, or the management template), where `tools/list` starts with only `search_tools` and `load_tools`.
 
 ```text
 If the only tools available are "search_tools" and "load_tools", the real tools are hidden
@@ -107,8 +107,8 @@ Some behaviors can't live in the system prompt because they are host-code, not m
 
 - **Declare the `elicitation` capability** at `initialize` if you want native `ask_user` forms. Without it, `ask_user` falls back to an Apps card or a text option list, and the model still proceeds, though the user experience is poorer.
 - **Render and route `resource_link` content blocks**, not just text blocks. Pull the `uri` / `name` / `mimeType` out of tool results and (a) surface them to the user and (b) keep them available so the model can hand them to another tool.
-- **Echo `Mcp-Session-Id` on every request.** Capture the session id from the `initialize` response header and send it back on all subsequent calls, so session-scoped state (uploaded files, the loaded-tools set on a discovery gateway) persists across the conversation.
+- **Echo `Mcp-Session-Id` on every request.** Capture the session id from the `initialize` response header and send it back on all subsequent calls, so session-scoped state (uploaded files, the loaded-tools set under discovery) persists across the conversation.
 - **Optionally handle `notifications/progress`.** Long-running tools like `deep_retrieve` emit best-effort progress notifications keyed by `progressToken`. Display them if you can, but never depend on them for correctness, since some transports drop them.
-- **Authenticate per server.** Each server has its own bearer (or OAuth). Operator sessions and API keys are not valid for `/mcp/{slug}`. See [Integrations](./integrations.md).
+- **Authenticate per the endpoint's auth mode.** An `api_key`-mode endpoint takes any Access grant bearer whose surfaces include `mcp`. An `oauth` endpoint takes a verified JWT. Operator sessions are never valid for `/mcp/{slug}`. See [Access model](./access-model.md) and [Integrations](./integrations.md).
 
 Source: `src/app/api/mcp-playground/chat/route.ts` (the reference host prompt), `src/lib/mcp/tools/ask-user.ts`, `src/lib/mcp/tools/file-workbench/`, `src/lib/mcp/discovery.ts`.

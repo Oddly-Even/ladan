@@ -27,7 +27,7 @@ Per-server discriminator chosen at creation. Stored as plain `text` (TS-level en
 
 `none` mode short-circuits in `resolveMcpServerForRequest` before any header read. Intended for local dev and intentionally-public tool surfaces; the route still writes `mcp.tool.call` audit rows with `actor_kind='anonymous'` and `actor_ref=<mcp_server.id>` so per-server activity stays joinable. `required_scopes` is meaningless for `none` (and for `api_key`).
 
-The dialog at `/mcp-servers` (and `/api/mcp-servers`) accepts any of the three. The detail page only renders the "Keys with access" panel for `api_key` rows.
+The dialog at `/mcp-servers` (and `/api/mcp-servers`) accepts any of the three. The detail page only renders the grants panel for `api_key` rows (every active mcp-surface grant authorizes there).
 
 ## Authorization context (commands shared by UI + MCP)
 
@@ -40,16 +40,15 @@ Operator operations run through a transport-agnostic **command layer** (`src/lib
 
 `authz.require(...)` throws `AuthzError` (not a redirect); the MCP builder maps it to an `isError` result, the action lets it surface. RBAC is the same `abilityForRole` matrix as `requireCan`.
 
-**Management admin authority.** `ctx.actor` is threaded onto `ToolContext` by the `/mcp/{slug}` route (api_key → `{kind:"api-key"}`, oauth → `{kind:"oauth"}`, none → `null`) and by the playground (`{kind:"operator"}`). `authzFromActor` grants an **`api-key` actor full admin authority** — a key with access to the management server is itself an admin grant. `oauth` and a missing actor are **denied** (so a `none`-auth management server fails safe). Do not attach the `management` template to a `none`-auth server.
+**Management admin authority.** `ctx.actor` is threaded onto `ToolContext` by the `/mcp/{slug}` route (api_key → `{kind:"api-key", capabilities}`, oauth → `{kind:"oauth"}`, none → `null`) and by the playground (`{kind:"operator"}`). `authzFromActor(actor, { requireCapability: "management" })` grants an `api-key` actor admin authority **only when the grant literally carries the explicit-only `management` capability** (a `null` capability scope never confers it; same pattern for `openwebui_admin`). `oauth` and a missing actor are **denied** (so a `none`-auth management server fails safe). Do not attach the `management` template to a `none`-auth server.
 
 ## API keys (`src/lib/auth/api-keys.ts`)
 
 - Cleartext is returned **exactly once** at creation (`mintBearer()`); after that only the argon2 hash + 4-char preview persist.
 - Lookup is two-stage: indexed equality on `tokenLookupPrefix` (first 12 chars of cleartext), then argon2 verify of the surviving rows. Empty-prefix rows are the legacy-migration fallback bucket.
-- Two scope modes:
-  - `scopeKind: "all"` — accepted by any `api_key`-mode MCP server.
-  - `scopeKind: "restricted"` — only servers listed in `api_key_mcp_server`. Must have ≥1 join row.
-- Use `setApiKeyScope()` to change scope — it replaces join rows atomically. Never INSERT into `api_key_mcp_server` directly.
+- There is **no server axis**: any `api_key`-mode endpoint accepts any grant whose `surfaces` include `mcp`. A grant's reach is `surfaces` × collection ceiling (`api_key_collection`) × capability ceiling (`capabilityScope`) × end-user plane. See `src/lib/auth/surfaces.ts` and docs/access-model.md.
+- Surfaces: `mcp` (the /mcp endpoints + OpenAPI projection), `rest` (uploads + push sources), `provisioning` (exclusive), `chat` (internal, completion endpoints, exclusive).
+- Use `setApiKeyScope()` to change scope — every axis is a full replace when provided.
 - Revocation: set `revokedAt`. `resolveApiKey` filters revoked rows out.
 - `lastUsedAt` is touched fire-and-forget on resolve, debounced ≥1/min in the WHERE clause. Failures are swallowed — it's a hint, not an invariant.
 
@@ -84,7 +83,7 @@ Operator operations run through a transport-agnostic **command layer** (`src/lib
 `bun run mcp:sync` regenerates the repo-root `.mcp.json` from the DB's `mcp_server` rows so a host like Claude Code points at the live set of slugs.
 
 - Existing entries keep their `Authorization` header (api_key cleartext is unrecoverable from the argon2 hash — preserve, don't re-mint).
-- New `api_key`-mode rows → mints a **restricted** key scoped to just that server (`name: "mcp.json sync (<slug>)"`, `apiAccess: false`) and writes the cleartext bearer.
+- New `api_key`-mode rows → mints an mcp-surface key (`name: "mcp.json sync (<slug>)"`, `surfaces: ["mcp"]`) and writes the cleartext bearer. Privileged templates (management, openwebui-models) get the matching explicit-only capability — without it the synced entry resolves to an empty tool surface.
 - New `oauth`-mode rows → writes `Bearer TODO-replace-with-oauth-access-token` plus a stderr warning; OAuth bearer acquisition can't be scripted.
 - New `none`-mode rows → entry with empty `headers: {}`. No bearer.
 - Rows in `.mcp.json` but not in DB → kept with a warning; `--prune` drops them.

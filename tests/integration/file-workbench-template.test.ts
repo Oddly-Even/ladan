@@ -969,8 +969,8 @@ describe("file-workbench Phase 1", () => {
   });
 
   it("GET /api/uploads/[id]: download is scoped to the staging key", async () => {
-    const minter = await createApiKey({ name: "stage minter", scopeKind: "all" });
-    const other = await createApiKey({ name: "other integration", scopeKind: "all" });
+    const minter = await createApiKey({ name: "stage minter" });
+    const other = await createApiKey({ name: "other integration" });
     const file = new File(["scoped bytes"], "scoped.txt", { type: "text/plain" });
     const staged = await performStagedUpload(file, { mintedByApiKeyId: minter.id });
 

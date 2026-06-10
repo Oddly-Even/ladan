@@ -25,7 +25,6 @@ import { createApiKey } from "@/lib/auth/api-keys";
 import { db } from "@/lib/db/client";
 import { apiKeyDataSource, auditLog } from "@/lib/db/schema";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
-import { createMcpServer } from "@/lib/mcp/mcp-servers";
 import { createCollection } from "@/lib/providers/collections";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -39,7 +38,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE audit_log, api_key, api_key_data_source, api_key_mcp_server, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE audit_log, api_key, api_key_data_source, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -63,12 +62,13 @@ async function seedScopedKey() {
   const source = await createPushDataSourceForCollection(collection.slug, {
     name: "Push source",
   });
-  const server = await createMcpServer({ slug: "push-api-mcp", name: "Push API MCP" });
-  const key = await createApiKey({
-    name: "restricted push key",
-    scopeKind: "restricted",
-    mcpServerIds: [server.id],
+  const other = await createPushDataSourceForCollection(collection.slug, {
+    name: "Other source",
   });
+  const key = await createApiKey({ name: "scoped push key" });
+  // Rows present ⇒ the key reaches exactly those sources. Scope it to `other`
+  // so `source` starts out of scope (no rows at all would mean unrestricted).
+  await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: other.id });
   return { source, key };
 }
 
@@ -104,6 +104,36 @@ describe("push document REST API", () => {
     );
     expect(accepted.status).toBe(202);
     expect((await accepted.json()).status).toBe("pending");
+
+    // A rest-surface key with NO api_key_data_source rows is unrestricted.
+    const open = await createApiKey({ name: "open push key" });
+    const openRes = await POST(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${open.cleartext}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ externalId: "doc-2", text: "hello" }),
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(openRes.status).toBe(202);
+
+    // A key without the rest surface never reaches the push routes.
+    const mcpOnly = await createApiKey({ name: "mcp only", surfaces: ["mcp"] });
+    const noRest = await POST(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${mcpOnly.cleartext}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ externalId: "doc-3", text: "hello" }),
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(noRest.status).toBe(401);
 
     const [row] = await db
       .select()

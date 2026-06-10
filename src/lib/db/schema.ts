@@ -12,6 +12,7 @@ import type {
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { StoredRecipe } from "@/lib/recipes/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
@@ -530,16 +531,17 @@ export const collection = pgTable("collection", {
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
   /**
-   * The per-collection retrieval `api_key` minted when an external knowledge
+   * The per-collection retrieval grant minted when an external knowledge
    * provider (e.g. Eneo) provisioned this collection over `POST /api/collections`.
-   * That key is scoped to exactly this collection (its `api_key_collection`
-   * ceiling) so the bearer handed back to the provider only ever searches this
-   * collection through the shared universal endpoint. Recorded so the
-   * `GET /api/collections/{slug}/mcp` fallback can rotate + re-issue the token.
-   * `null` for operator-created collections. `set null` on key delete — the
-   * collection outlives a revoked token.
+   * A plain pointer to an ordinary, Access-page-visible `api_key` row — scoped
+   * to exactly this collection (its `api_key_collection` ceiling) so the bearer
+   * handed back to the provider only ever searches this collection through the
+   * shared universal endpoint. Recorded so the `GET /api/collections/{slug}/mcp`
+   * fallback can rotate + re-issue the token. `null` for operator-created
+   * collections. `set null` on grant delete — the collection outlives a revoked
+   * token.
    */
-  mcpApiKeyId: uuid("mcp_api_key_id").references((): AnyPgColumn => apiKey.id, {
+  provisionedGrantId: uuid("provisioned_grant_id").references((): AnyPgColumn => apiKey.id, {
     onDelete: "set null",
   }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -750,20 +752,27 @@ export const mcpServer = pgTable(
   },
   (t) => [
     // At most one universal endpoint per (embedding model, auth mode). Partial so
-    // it only constrains universal rows — template/freeform rows are unaffected.
+    // it only constrains universal rows — template rows are unaffected.
     uniqueIndex("mcp_server_universal_uq")
       .on(t.embeddingModelId, t.authMode)
       .where(sql`${t.kind} = 'universal'`),
+    // Endpoints are universal or template-backed — freeform rows (template kind
+    // without a templateId) no longer exist.
+    check(
+      "mcp_server_template_requires_template_id",
+      sql`${t.kind} <> 'template' OR ${t.templateId} IS NOT NULL`,
+    ),
   ],
 );
 
 /**
- * API key: a first-class bearer credential operators mint and manage from the
- * `/api-keys` page. Replaces the per-MCP `mcp_token_hash` model. A key is
- * either **global** (`scopeKind='all'` — accepted by any `api_key`-mode *data*
- * MCP server; system endpoints need an explicit `api_key_mcp_server` row) or
- * **restricted** (`scopeKind='restricted'` — accepted only by MCP servers
- * listed in `api_key_mcp_server`).
+ * API key (the **Access grant**): a first-class bearer credential operators
+ * mint and manage from the `/api-keys` page. THE access object — a grant's
+ * reach is its `surfaces` (where the bearer is valid) intersected with its
+ * collection ceiling (`api_key_collection`), capability ceiling
+ * (`capabilityScope`), and the end-user plane. Endpoints carry no per-grant
+ * access decisions: any `api_key`-mode endpoint accepts any grant whose
+ * surfaces include `mcp`, narrowed by the grant's own scope.
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext) is
  * an indexed equality probe; the surviving candidate row is then argon2-
@@ -783,8 +792,12 @@ export const apiKey = pgTable(
     tokenHash: text("token_hash").notNull(),
     tokenPreview: text("token_preview").notNull(),
     tokenLookupPrefix: text("token_lookup_prefix").notNull(),
-    scopeKind: text("scope_kind", { enum: ["all", "restricted"] }).notNull(),
-    apiAccess: boolean("api_access").notNull().default(true),
+    /**
+     * Where this grant's bearer is valid — a set, not an enum (a grant can
+     * serve MCP and REST at once). `provisioning` and `chat` are exclusive,
+     * enforced at the command layer. See `src/lib/auth/surfaces.ts`.
+     */
+    surfaces: jsonb("surfaces").$type<ApiKeySurface[]>().notNull().default(["mcp", "rest"]),
     /**
      * Tool-exposure mode for this grant's MCP endpoints — a per-client
      * compatibility property (a grant maps 1:1 to an integration):
@@ -807,22 +820,13 @@ export const apiKey = pgTable(
       .default("flat"),
     /**
      * Capability ceiling — the bundles (`knowledge`, `file_workbench`, …) this
-     * key may exercise. `null` ⇒ all capabilities (unscoped /
-     * legacy key). Composes with `scopeKind`/`api_key_mcp_server` (the server
-     * axis) and `api_key_collection` (the collection axis): server access first,
-     * then capability + collection narrowing at request build time. Lean jsonb —
-     * a small fixed enum with no FK. See `src/lib/mcp/tools/capabilities.ts`.
+     * key may exercise. `null` ⇒ all implicit capabilities (unscoped key) but
+     * never the explicit-only control planes (`management`, `openwebui_admin`),
+     * which require literal membership. Composes with `api_key_collection`
+     * (the collection axis) at request build time. Lean jsonb — a small fixed
+     * enum with no FK. See `src/lib/mcp/tools/capabilities.ts`.
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
-    /**
-     * Provisioning authority — a deployment-wide key an external knowledge
-     * provider (e.g. Eneo) presents to the collection-provisioning REST routes
-     * (`POST /api/collections`, `GET /api/collections/{slug}/mcp`). It is its own
-     * axis: a provisioning key carries NO MCP-server access (no
-     * `api_key_mcp_server` rows) and grants nothing on `/mcp/{slug}`. `false` for
-     * every ordinary grant. See `src/lib/auth/provisioning.ts`.
-     */
-    provisioning: boolean("provisioning").notNull().default(false),
     /**
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
@@ -893,6 +897,8 @@ export const apiKey = pgTable(
       "api_key_forwarded_profile_requires_trust",
       sql`${t.trustForwardedUser} OR ${t.forwardedHeaderProfile} IS NULL`,
     ),
+    // A grant with no surfaces would be a credential valid nowhere — reject.
+    check("api_key_surfaces_nonempty", sql`jsonb_array_length(${t.surfaces}) > 0`),
   ],
 );
 
@@ -900,9 +906,7 @@ export const apiKey = pgTable(
  * Collection ceiling for a key — the set of Collections a key's retrieval tools
  * may reach. Rows present ⇒ the key is restricted to exactly these collections
  * (retrieval configs are intersected with this set at request build time, and a
- * tool clamped to zero collections is dropped). **Absent ⇒ unrestricted**
- * (back-compat: today's keys have no rows here). Independent of `scopeKind`
- * (the server axis) — a key can be server-`all` yet collection-scoped.
+ * tool clamped to zero collections is dropped). **Absent ⇒ unrestricted.**
  */
 export const apiKeyCollection = pgTable(
   "api_key_collection",
@@ -944,61 +948,6 @@ export const apiKeyUserBinding = pgTable(
     uniqueIndex("api_key_user_binding_uq").on(t.apiKeyId, t.claimType, t.claimValue, t.tagKey),
     index("api_key_user_binding_key_idx").on(t.apiKeyId),
   ],
-);
-
-/**
- * Restricted-scope join: which MCP servers a given `api_key` row may
- * authorize. Only consulted when `apiKey.scopeKind = 'restricted'`. A key
- * with `scopeKind='all'` has no rows here and is accepted by every
- * `api_key`-mode MCP server.
- */
-export const apiKeyMcpServer = pgTable(
-  "api_key_mcp_server",
-  {
-    apiKeyId: uuid("api_key_id")
-      .references(() => apiKey.id, { onDelete: "cascade" })
-      .notNull(),
-    mcpServerId: uuid("mcp_server_id")
-      .references(() => mcpServer.id, { onDelete: "cascade" })
-      .notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.apiKeyId, t.mcpServerId] })],
-);
-
-/**
- * One tool exposed by an MCP server. `toolKind` is the implementation
- * (Phase 1: only `search_knowledge`); `toolName` is the wire-format name
- * that the MCP client sees in `tools/list`. Same kind can appear multiple
- * times on one server with different names + configs (e.g. two
- * search_knowledge instances pointing at different Collections).
- *
- * `config` is a per-kind JSON blob — `search_knowledge` requires
- * `{ collectionId }`; future kinds will validate their own shapes at
- * write time.
- */
-export const mcpServerTool = pgTable(
-  "mcp_server_tool",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    mcpServerId: uuid("mcp_server_id")
-      .references(() => mcpServer.id, { onDelete: "cascade" })
-      .notNull(),
-    toolKind: text("tool_kind").notNull(),
-    toolName: text("tool_name").notNull(),
-    title: text("title"),
-    /**
-     * What the MCP client sees in `tools/list` and what LLMs read to decide
-     * whether to invoke this tool. Critical when one MCP server exposes
-     * multiple instances of the same kind (e.g., several `search_knowledge`
-     * tools pointing at different Collections) — without per-instance
-     * descriptions, the LLM has only the wire name to disambiguate.
-     * Empty string ⇒ fall back to the kind's hardcoded default.
-     */
-    description: text("description").notNull().default(""),
-    config: jsonb("config").$type<Record<string, unknown>>().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [uniqueIndex("mcp_server_tool_name_uq").on(t.mcpServerId, t.toolName)],
 );
 
 export const crawlSource = pgTable(
@@ -2346,10 +2295,16 @@ export const evalResult = pgTable(
 /**
  * `completion_endpoint` — an operator-published inference surface. Unlike an
  * `mcp_server` (which exposes tools), a completion endpoint runs a completion
- * model over one or more attached MCP servers (read-only) and is what an
+ * model over the knowledge its **grant** scopes (read-only) and is what an
  * external site calls for a grounded chat. Access is public-by-slug, gated by
  * per-IP/per-session rate limits + optional Cloudflare Turnstile (secret
  * encrypted at rest, like provider credentials).
+ *
+ * The endpoint is a CONSUMER of the same access object as everything else: it
+ * owns a `chat`-surface grant whose collection + capability ceiling defines
+ * the tool surface its model gets. The grant's bearer is minted and discarded
+ * — every wire gate rejects the `chat` surface; only this endpoint's runtime
+ * consumes the scope.
  */
 export const completionEndpoint = pgTable("completion_endpoint", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2358,6 +2313,10 @@ export const completionEndpoint = pgTable("completion_endpoint", {
   description: text("description").notNull().default(""),
   completionModelId: uuid("completion_model_id")
     .references(() => completionModel.id, { onDelete: "restrict" })
+    .notNull(),
+  /** The chat-surface grant whose scope the endpoint's chat consumes. */
+  grantId: uuid("grant_id")
+    .references((): AnyPgColumn => apiKey.id, { onDelete: "restrict" })
     .notNull(),
   enabled: boolean("enabled").notNull().default(true),
   // Access policy.
@@ -2374,24 +2333,6 @@ export const completionEndpoint = pgTable("completion_endpoint", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
-
-/** MCP servers attached to a completion endpoint (ordered). Many-to-many. */
-export const completionEndpointServer = pgTable(
-  "completion_endpoint_server",
-  {
-    endpointId: uuid("endpoint_id")
-      .references(() => completionEndpoint.id, { onDelete: "cascade" })
-      .notNull(),
-    mcpServerId: uuid("mcp_server_id")
-      .references(() => mcpServer.id, { onDelete: "restrict" })
-      .notNull(),
-    position: integer("position").notNull().default(0),
-  },
-  (t) => [
-    primaryKey({ columns: [t.endpointId, t.mcpServerId] }),
-    index("completion_endpoint_server_endpoint_idx").on(t.endpointId),
-  ],
-);
 
 // ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at

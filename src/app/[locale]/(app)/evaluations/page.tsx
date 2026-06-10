@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { listEvalCollectionOptions, listEvalSets } from "@/lib/eval/store";
 import { listEvalSetGrantOptions } from "@/lib/eval/arm-options";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
@@ -71,22 +70,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EvaluationsPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "Evaluation");
   const params = await searchParams;
-  const [sets, collections, grants, servers, allCollections, t, tSort, tCommon] = await Promise.all(
-    [
-      listEvalSets(),
-      listEvalCollectionOptions(),
-      listEvalSetGrantOptions(),
-      listMcpServers(),
-      listCollections(),
-      getTranslations("Evaluations.index"),
-      getTranslations("Sort"),
-      getTranslations("Common"),
-    ],
-  );
+  const [sets, collections, grants, allCollections, t, tSort, tCommon] = await Promise.all([
+    listEvalSets(),
+    listEvalCollectionOptions(),
+    listEvalSetGrantOptions(),
+    listCollections(),
+    getTranslations("Evaluations.index"),
+    getTranslations("Sort"),
+    getTranslations("Common"),
+  ]);
   // For the embedded "New grant" dialog (mirrors the /api-keys page).
-  const apiKeyServers = servers
-    .filter((s) => s.authMode === "api_key")
-    .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
   const apiKeyCollections = allCollections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   const allRows: EvalSetRowView[] = sets.map((s) => ({
@@ -133,7 +126,6 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
           <NewEvalSetDialog
             collections={collections}
             grants={grants}
-            apiKeyServers={apiKeyServers}
             apiKeyCollections={apiKeyCollections}
             openButtonLabel={t("newSet")}
           />

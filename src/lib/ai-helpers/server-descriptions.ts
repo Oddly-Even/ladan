@@ -10,7 +10,7 @@
  */
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
-import { listToolsForMcpServer, type McpServerRow } from "@/lib/mcp/mcp-servers";
+import { type McpServerRow } from "@/lib/mcp/mcp-servers";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import {
   type HelperCompletionDeps,
@@ -35,7 +35,7 @@ export type ServerDescriptionDraft =
 type ServerDescriptionContext = {
   serverName: string;
   serverSlug: string;
-  kind: "template" | "freeform";
+  kind: "template" | "universal";
   templateName?: string;
   templateDescription?: string;
   tools: Array<{ name: string; title: string; kind: string; description: string }>;
@@ -113,27 +113,9 @@ export async function buildServerDescriptionContext(
     }
   }
 
-  // Freeform: read the persisted tool rows directly.
-  const rows = await listToolsForMcpServer(server.id);
-  const refs = new Set<string>();
-  for (const row of rows) {
-    const collectionId = (row.config as { collectionId?: unknown } | null)?.collectionId;
-    if (typeof collectionId === "string") refs.add(collectionId);
-  }
-  return {
-    ...base,
-    kind: "freeform",
-    tools: rows.map((row) => {
-      const meta = TOOL_KIND_METADATA[row.toolKind];
-      return {
-        name: row.toolName,
-        title: row.title ?? meta?.defaultTitle ?? row.toolName,
-        kind: row.toolKind,
-        description: row.description || meta?.defaultDescription || "",
-      };
-    }),
-    collections: await loadCollectionContexts([...refs]),
-  };
+  // Universal endpoints materialize dynamically — no static tool list to
+  // describe here; the base shape (name/slug) is all the prompt needs.
+  return { ...base, kind: "universal" };
 }
 
 export function buildServerDescriptionPrompt(

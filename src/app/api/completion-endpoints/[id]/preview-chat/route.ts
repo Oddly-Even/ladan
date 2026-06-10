@@ -59,7 +59,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return await runEndpointChat({
       model,
       resolved,
-      serverSlugs: ep.serverSlugs,
+      grantId: ep.grantId,
       sessionId: parsed.data.sessionId,
       modelMessages,
       attachments: parsed.data.attachments,

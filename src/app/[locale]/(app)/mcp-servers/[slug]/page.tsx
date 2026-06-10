@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
-import { listToolsForMcpServer, loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import {
   getMcpTemplate,
@@ -20,8 +20,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { McpServerActions } from "../mcp-server-actions";
 import { McpServerTitleEditor } from "./_components/mcp-server-title-editor";
-import { listApiKeysForMcpServer } from "@/lib/auth/api-keys";
-import { KeysWithAccessPanel } from "./_components/keys-with-access-panel";
+import { listApiKeys } from "@/lib/auth/api-keys";
+import { KeysWithAccessPanel, type GrantOnEndpointRow } from "./_components/keys-with-access-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { ManagementBadge } from "../management-badge";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
@@ -80,11 +80,22 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [usage, keysWithAccess, tags] = await Promise.all([
+  const [usage, allKeys, tags] = await Promise.all([
     mcpServerUsageSummary(server.id),
-    server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
+    server.authMode === "api_key" ? listApiKeys() : Promise.resolve([]),
     listResourceTagsById("mcp_server", server.id),
   ]);
+  // Every active mcp-surface grant authorizes on this endpoint; its own
+  // collection/capability ceiling decides what it sees here.
+  const keysWithAccess: GrantOnEndpointRow[] = allKeys
+    .filter((k) => k.revokedAt === null && k.surfaces.includes("mcp"))
+    .map((k) => ({
+      id: k.id,
+      name: k.name,
+      tokenPreview: k.tokenPreview,
+      revoked: k.revokedAt !== null,
+      ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
+    }));
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
@@ -94,8 +105,7 @@ export default async function McpServerDetailPage({
   // Read-only preview of the full (unclamped) tool surface. Template-backed:
   // materialize against the raw parameter values (pure function, display only —
   // the wire resolves slugs → ids). Universal: the dynamically-resolved defs
-  // over the endpoint's embedding model (same builder the wire uses). Freeform:
-  // the stored tool rows.
+  // over the endpoint's embedding model (same builder the wire uses).
   const tools: ToolSpecItem[] = template
     ? template.materialize(server.parameterValues ?? {}).map((td) => {
         const meta = TOOL_KIND_METADATA[td.kind];
@@ -127,17 +137,7 @@ export default async function McpServerDetailPage({
             params: meta?.params ?? [],
           };
         })
-      : (await listToolsForMcpServer(server.id)).map((row) => {
-          const meta = TOOL_KIND_METADATA[row.toolKind];
-          return {
-            name: row.toolName,
-            kind: row.toolKind,
-            title: row.title ?? defaultToolTitle(row.toolKind, locale) ?? row.toolKind,
-            description: row.description ?? meta?.defaultDescription ?? null,
-            annotations: meta?.defaultAnnotations ?? null,
-            params: meta?.params ?? [],
-          };
-        });
+      : [];
 
   const toolCards = tools.map((tool) => <ToolSpecDisclosure key={tool.name} tool={tool} />);
 

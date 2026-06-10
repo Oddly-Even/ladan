@@ -35,8 +35,6 @@ import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
 
-type WizardServerOption = { id: string; slug: string; name: string };
-
 type Counts = { pending: number; indexing: number; ready: number; failed: number };
 type DocStatus = keyof Counts;
 
@@ -62,7 +60,6 @@ export function PushSourceDetail({
   paused,
   counts,
   endpointPath,
-  wizardServers,
   wizardCollections,
 }: {
   id: string;
@@ -71,7 +68,6 @@ export function PushSourceDetail({
   paused: boolean;
   counts: Counts;
   endpointPath: string;
-  wizardServers: WizardServerOption[];
   wizardCollections: CollectionOption[];
 }) {
   const t = useTranslations("Sources.push");
@@ -246,7 +242,6 @@ export function PushSourceDetail({
             scope already authorizes pushes here, so it works as soon as the
             operator copies the revealed bearer. Still fully editable. */}
         <NewApiKeyDialog
-          servers={wizardServers}
           collections={wizardCollections}
           initialName={t("detail.grantNameDefault", { source: name })}
           initialCollectionIds={[collectionId]}

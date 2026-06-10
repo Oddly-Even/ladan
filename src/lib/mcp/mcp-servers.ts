@@ -1,23 +1,22 @@
 /**
- * Service layer for `mcp_server` + `mcp_server_tool`. An MCP server is an
- * independently-addressable endpoint at `/mcp/{slug}` with its own auth
- * mode (`api_key` or `oauth`) and tool list. Tool lists are dynamic: each
- * `mcp_server_tool` row binds a `toolKind` (the implementation) to a
- * wire-format `toolName` (what the MCP client sees in `tools/list`) and a
- * `config` JSON blob whose shape is validated per kind.
+ * Service layer for `mcp_server`. An MCP server is an independently-
+ * addressable endpoint at `/mcp/{slug}` with its own auth mode (`api_key`,
+ * `oauth`, or `none`). Endpoints are pure transport: **universal** (one per
+ * embedding model × auth mode, reaching all of that model's collections
+ * dynamically) or **template-backed** (tools materialized from the template's
+ * parameter values at request time). There are no per-row tool tables.
  *
- * api_key-mode servers are authorized by `api_key` rows minted from the
- * `/api-keys` UI — see `src/lib/auth/api-keys.ts`. oauth-mode servers are
- * authorized by JWTs validated against `OAUTH_ISSUER` — see
- * `src/lib/auth/oauth/`.
+ * api_key-mode servers accept any grant carrying the `mcp` surface — see
+ * `src/lib/auth/api-keys.ts`. oauth-mode servers are authorized by JWTs
+ * validated against `OAUTH_ISSUER` — see `src/lib/auth/oauth/`.
  */
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
+import { collection, mcpServer } from "@/lib/db/schema";
 import {
   narrowCollectionCeilingForSubject,
   resolveApiKey,
-  resolveApiKeyMcpGrant,
+  resolveApiKeyGrant,
   type ApiKeyCeiling,
 } from "@/lib/auth/api-keys";
 import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
@@ -51,7 +50,6 @@ import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
-export type McpServerToolRow = typeof mcpServerTool.$inferSelect;
 
 export type McpServerPublic = McpServerRow & {
   mcpEndpoint: string;
@@ -70,12 +68,6 @@ export type McpServerAuthInput =
   | { mode: "api_key" }
   | { mode: "oauth"; requiredScopes?: string[] | null }
   | { mode: "none" };
-
-export type CreateMcpServerInput = {
-  slug: string;
-  name: string;
-  auth?: McpServerAuthInput;
-};
 
 export function mcpEndpointFor(slug: string): string {
   const base = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
@@ -108,20 +100,6 @@ function buildAuthColumns(auth: McpServerAuthInput | undefined): AuthColumns {
     authMode: "oauth",
     requiredScopes: auth && auth.mode === "oauth" ? (auth.requiredScopes ?? null) : null,
   };
-}
-
-export async function createMcpServer(input: CreateMcpServerInput): Promise<McpServerPublic> {
-  const columns = buildAuthColumns(input.auth);
-  const [row] = await db
-    .insert(mcpServer)
-    .values({
-      slug: input.slug,
-      name: input.name,
-      ...columns,
-    })
-    .returning();
-  if (!row) throw new Error("insert returned no row");
-  return publicShape(row);
 }
 
 export type CreateMcpServerFromTemplateInput = {
@@ -353,8 +331,9 @@ export async function deleteMcpServerBySlug(slug: string): Promise<string | null
  * Per-request auth resolution for the `/mcp/{slug}` route handler.
  * Dispatches by the row's `auth_mode`:
  *   - `api_key`: looks up the bearer in `api_key` (prefix-indexed, argon2-
- *     verified), checks `apiKeyHasAccessToMcp(apiKeyId, row.id)`. On
- *     success returns `{ id, identity: null, apiKeyId }`.
+ *     verified) and requires the grant's `mcp` surface — there is no
+ *     per-server access check. On success returns `{ id, identity, apiKeyId,
+ *     keyCeiling }` with the grant's (ABAC-narrowed) ceiling.
  *   - `oauth`: validates the JWT against the deployment's OAUTH_ISSUER
  *     (audience derived per-resource from PUBLIC_BASE_URL + slug, or the
  *     OAUTH_AUDIENCE override), then enforces the row's effective
@@ -466,15 +445,28 @@ export async function resolveMcpServerForRequest(
         slug: row.slug,
       };
     }
+    // Surface gate: any api_key-mode endpoint accepts any grant whose bearer
+    // is valid on the MCP surface — what the caller then SEES is the grant's
+    // own collection/capability ceiling. provisioning/rest/chat-only keys are
+    // rejected here.
+    if (!resolved.surfaces.includes("mcp")) {
+      return {
+        ok: false,
+        code: "insufficient_scope",
+        message: "this grant's bearer is not valid on the MCP surface",
+        audience: null,
+        slug: row.slug,
+      };
+    }
     // One combined (and TTL-cached) load of everything the grant decides:
-    // server access, collection/capability ceiling, end-user policy, ABAC
-    // bindings. See resolveApiKeyMcpGrant + api-key-auth-cache.ts.
-    const grant = await resolveApiKeyMcpGrant(resolved.apiKeyId, row.id);
-    if (!grant || !grant.hasAccess) {
+    // collection/capability ceiling, end-user policy, ABAC bindings. See
+    // resolveApiKeyGrant + api-key-auth-cache.ts.
+    const grant = await resolveApiKeyGrant(resolved.apiKeyId);
+    if (!grant) {
       return {
         ok: false,
         code: "invalid_token",
-        message: "api key is not scoped to this mcp server",
+        message: "bearer not recognised or revoked",
         audience: null,
         slug: row.slug,
       };
@@ -677,107 +669,10 @@ export async function findUniqueTemplateServer(
   return { count: "many" };
 }
 
-// ---------------------------------------------------------------------------
-// Tools attached to an MCP server
-// ---------------------------------------------------------------------------
-
-export type AddMcpServerToolInput = {
-  mcpServerId: string;
-  toolKind: string;
-  toolName: string;
-  /** Empty string ⇒ fall back to the kind's default at register-time. */
-  description?: string;
-  config: Record<string, unknown>;
-};
-
-export async function addToolToMcpServer(input: AddMcpServerToolInput): Promise<McpServerToolRow> {
-  // Both kinds pin a set of collections that must share one embedding model.
-  if (input.toolKind === "search_knowledge" || input.toolKind === "deep_retrieve") {
-    await assertSearchKnowledgeConfig(input.config);
-  }
-  const [row] = await db
-    .insert(mcpServerTool)
-    .values({
-      mcpServerId: input.mcpServerId,
-      toolKind: input.toolKind,
-      toolName: input.toolName,
-      description: input.description ?? "",
-      config: input.config,
-    })
-    .returning();
-  if (!row) throw new Error("insert returned no row");
-  return row;
-}
-
 /**
- * Defense-in-depth check at the service layer: the schema validates shape
- * (`{ collectionIds: uuid[] }`) but the same-embedding-model invariant
- * spans rows so it needs a DB round-trip. Both sides matter: the schema
- * keeps malformed JSON out, this keeps semantically-impossible
- * combinations out.
- */
-async function assertSearchKnowledgeConfig(config: Record<string, unknown>): Promise<void> {
-  const raw = config.collectionIds;
-  if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error("search_knowledge config requires `collectionIds` (non-empty array of UUIDs)");
-  }
-  for (const v of raw) {
-    if (typeof v !== "string") {
-      throw new Error("search_knowledge `collectionIds` must contain UUID strings");
-    }
-  }
-  await assertCollectionsShareEmbeddingModel(raw as string[]);
-}
-
-export type UpdateMcpServerToolInput = {
-  description?: string;
-  config?: Record<string, unknown>;
-};
-
-export async function updateMcpServerTool(
-  id: string,
-  input: UpdateMcpServerToolInput,
-): Promise<McpServerToolRow | null> {
-  const patch: Partial<typeof mcpServerTool.$inferInsert> = {};
-  if (input.description !== undefined) patch.description = input.description;
-  if (input.config !== undefined) patch.config = input.config;
-  if (Object.keys(patch).length === 0) {
-    const [row] = await db.select().from(mcpServerTool).where(eq(mcpServerTool.id, id)).limit(1);
-    return row ?? null;
-  }
-
-  if (input.config !== undefined) {
-    // Re-validate the search_knowledge invariant on every config edit. We
-    // need the row's `toolKind` to know whether to apply this check.
-    const [existing] = await db
-      .select({ toolKind: mcpServerTool.toolKind })
-      .from(mcpServerTool)
-      .where(eq(mcpServerTool.id, id))
-      .limit(1);
-    if (!existing) return null;
-    if (existing.toolKind === "search_knowledge" || existing.toolKind === "deep_retrieve") {
-      await assertSearchKnowledgeConfig(input.config);
-    }
-  }
-
-  const [updated] = await db
-    .update(mcpServerTool)
-    .set(patch)
-    .where(eq(mcpServerTool.id, id))
-    .returning();
-  return updated ?? null;
-}
-
-export async function listToolsForMcpServer(mcpServerId: string): Promise<McpServerToolRow[]> {
-  return db.select().from(mcpServerTool).where(eq(mcpServerTool.mcpServerId, mcpServerId));
-}
-
-/**
- * Display-only summary of the tool surface exposed by a server. Resolves
- * tool names from EITHER the template's materialize output (for
- * template-backed servers — no `mcp_server_tool` rows exist for those) OR
- * the freeform `mcp_server_tool` rows. Use this for list-view summaries; for
- * actual tool registration on an `McpServer` instance, use
+ * Display-only summary of the tool surface exposed by a template-backed
+ * server (the template's materialize output). Use this for list-view
+ * summaries; for actual tool registration on an `McpServer` instance, use
  * `getToolsForMcpServer` from `tool-registry.ts`.
  */
 export async function listToolNamesForMcpServer(server: {
@@ -802,8 +697,8 @@ export async function listToolNamesForMcpServer(server: {
       return [];
     }
   }
-  const rows = await listToolsForMcpServer(server.id);
-  return rows.map((r) => r.toolName);
+  // Universal endpoints materialize dynamically; no static names to list here.
+  return [];
 }
 
 /**
@@ -830,8 +725,9 @@ export async function listToolKindsForMcpServer(server: {
       return [];
     }
   }
-  const rows = await listToolsForMcpServer(server.id);
-  return rows.map((r) => r.toolKind);
+  // Universal endpoints materialize dynamically; classify via their model
+  // elsewhere — no static kinds to list here.
+  return [];
 }
 
 export type McpServerExposingCollection = McpServerPublic & {
@@ -846,9 +742,9 @@ export type McpServerExposingCollection = McpServerPublic & {
 };
 
 /**
- * Find every MCP server that exposes the given Collection. Covers both
- * freeform servers (explicit `mcp_server_tool` rows with `collectionIds`)
- * and template-backed servers (collection slugs in `parameterValues`).
+ * Find every MCP server that exposes the given Collection: template-backed
+ * servers (collection slugs in `parameterValues`) and the universal
+ * endpoint(s) of the collection's embedding model.
  */
 export async function listMcpServersForCollection(
   collectionId: string,
@@ -856,67 +752,7 @@ export async function listMcpServersForCollection(
 ): Promise<McpServerExposingCollection[]> {
   const byServer = new Map<string, McpServerExposingCollection>();
 
-  // 1. Freeform servers with explicit mcp_server_tool rows.
-  const toolRows = await db
-    .select({
-      id: mcpServer.id,
-      slug: mcpServer.slug,
-      name: mcpServer.name,
-      description: mcpServer.description,
-      kind: mcpServer.kind,
-      embeddingModelId: mcpServer.embeddingModelId,
-      authMode: mcpServer.authMode,
-      requiredScopes: mcpServer.requiredScopes,
-      templateId: mcpServer.templateId,
-      parameterValues: mcpServer.parameterValues,
-      toolOverrides: mcpServer.toolOverrides,
-      externallyManaged: mcpServer.externallyManaged,
-      createdAt: mcpServer.createdAt,
-      toolId: mcpServerTool.id,
-      toolKind: mcpServerTool.toolKind,
-      toolName: mcpServerTool.toolName,
-      toolDescription: mcpServerTool.description,
-      toolConfig: mcpServerTool.config,
-    })
-    .from(mcpServerTool)
-    .innerJoin(mcpServer, eq(mcpServer.id, mcpServerTool.mcpServerId))
-    .where(
-      sql`${mcpServerTool.config}->'collectionIds' @> ${JSON.stringify([collectionId])}::jsonb`,
-    )
-    .orderBy(mcpServer.createdAt);
-
-  for (const r of toolRows) {
-    let server = byServer.get(r.id);
-    if (!server) {
-      server = {
-        id: r.id,
-        slug: r.slug,
-        name: r.name,
-        description: r.description,
-        kind: r.kind,
-        embeddingModelId: r.embeddingModelId,
-        authMode: r.authMode,
-        requiredScopes: r.requiredScopes,
-        templateId: r.templateId,
-        parameterValues: r.parameterValues,
-        toolOverrides: r.toolOverrides,
-        externallyManaged: r.externallyManaged,
-        createdAt: r.createdAt,
-        mcpEndpoint: mcpEndpointFor(r.slug),
-        tools: [],
-      };
-      byServer.set(r.id, server);
-    }
-    server.tools.push({
-      id: r.toolId,
-      toolKind: r.toolKind,
-      toolName: r.toolName,
-      description: r.toolDescription,
-      config: r.toolConfig,
-    });
-  }
-
-  // 2. Template-backed servers store collection refs as slugs in
+  // 1. Template-backed servers store collection refs as slugs in
   //    parameterValues (e.g. { collections: ["slug"] }). Match any JSONB
   //    value that contains the slug — covers both collection_list (array)
   //    and collection_single (scalar) parameter types.
@@ -973,7 +809,7 @@ export async function listMcpServersForCollection(
     }
   }
 
-  // 3. Universal endpoints expose every collection of an embedding model, with
+  // 2. Universal endpoints expose every collection of an embedding model, with
   //    no per-collection parameter row — match by the collection's embedding
   //    model. Tools are materialized dynamically at request time, so the listing
   //    shows the endpoint identity without an eager per-tool expansion (the
@@ -1013,8 +849,8 @@ function collectionSlugCandidates(parameterValues: Record<string, unknown>): str
 
 /**
  * Batched collection↔server exposure edges: the distinct set of MCP server ids
- * exposing each collection, mirroring the three exposure paths of
- * `listMcpServersForCollection`. Three queries total regardless of collection
+ * exposing each collection, mirroring the two exposure paths of
+ * `listMcpServersForCollection`. Two queries total regardless of collection
  * count — the building block both `countMcpServersForCollections` and
  * `mapCollectionRefsByServer` derive from, replacing per-collection N+1 loops.
  */
@@ -1025,7 +861,6 @@ async function exposingServerIdsByCollection(
   for (const c of collections) exposers.set(c.id, new Set());
   if (collections.length === 0) return exposers;
 
-  const idSet = new Set(collections.map((c) => c.id));
   const slugToId = new Map(collections.map((c) => [c.slug, c.id] as const));
   const idsByModel = new Map<string, string[]>();
   for (const c of collections) {
@@ -1036,19 +871,7 @@ async function exposingServerIdsByCollection(
   }
   const add = (collectionId: string, serverId: string) => exposers.get(collectionId)?.add(serverId);
 
-  // 1. Freeform servers: mcp_server_tool rows referencing collection ids.
-  const toolRows = await db
-    .select({ serverId: mcpServer.id, config: mcpServerTool.config })
-    .from(mcpServerTool)
-    .innerJoin(mcpServer, eq(mcpServer.id, mcpServerTool.mcpServerId))
-    .where(sql`${mcpServerTool.config}->'collectionIds' is not null`);
-  for (const r of toolRows) {
-    const refs = (r.config as { collectionIds?: unknown }).collectionIds;
-    if (!Array.isArray(refs)) continue;
-    for (const cid of refs) if (typeof cid === "string" && idSet.has(cid)) add(cid, r.serverId);
-  }
-
-  // 2. Template-backed servers: collection slugs in parameterValues.
+  // 1. Template-backed servers: collection slugs in parameterValues.
   const templateRows = await db
     .select({ id: mcpServer.id, parameterValues: mcpServer.parameterValues })
     .from(mcpServer)
@@ -1060,7 +883,7 @@ async function exposingServerIdsByCollection(
     }
   }
 
-  // 3. Universal endpoints: every collection sharing the endpoint's model.
+  // 2. Universal endpoints: every collection sharing the endpoint's model.
   if (idsByModel.size > 0) {
     const universalRows = await db
       .select({ id: mcpServer.id, embeddingModelId: mcpServer.embeddingModelId })
@@ -1110,19 +933,10 @@ export async function mapCollectionRefsByServer(
   return refsByServer;
 }
 
-export async function deleteMcpServerTool(id: string): Promise<boolean> {
-  const deleted = await db
-    .delete(mcpServerTool)
-    .where(eq(mcpServerTool.id, id))
-    .returning({ id: mcpServerTool.id });
-  return deleted.length > 0;
-}
-
 /**
- * Validate the multi-collection invariant for `search_knowledge` tools: all
- * `collectionIds` must reference existing Collections that share a single
- * `embedding_model_id`. Returns the shared `embeddingModelId` on success
- * for callers that want to surface it; throws with a clear message on
+ * Validate that all `collectionIds` reference existing Collections sharing a
+ * single `embedding_model_id`. Returns the shared `embeddingModelId` on
+ * success for callers that want to surface it; throws with a clear message on
  * mismatch or missing rows.
  */
 export async function assertCollectionsShareEmbeddingModel(

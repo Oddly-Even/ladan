@@ -1,4 +1,5 @@
 import type { ApiKeyWithScope } from "@/lib/auth/api-keys";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 
 /**
  * Serializable api-key row for the list/card UI. Counts (not id arrays) + ISO
@@ -9,9 +10,7 @@ export type ApiKeyListRow = {
   id: string;
   name: string;
   tokenPreview: string;
-  scopeKind: "all" | "restricted";
-  mcpServerCount: number;
-  apiAccess: boolean;
+  surfaces: ApiKeySurface[];
   capabilityCount: number | null;
   collectionCount: number;
   createdAt: string;
@@ -27,9 +26,7 @@ export function toApiKeyListRow(k: ApiKeyWithScope): ApiKeyListRow {
     id: k.id,
     name: k.name,
     tokenPreview: k.tokenPreview,
-    scopeKind: k.scopeKind,
-    mcpServerCount: k.mcpServerIds.length,
-    apiAccess: k.apiAccess,
+    surfaces: k.surfaces,
     capabilityCount: k.capabilities?.length ?? null,
     collectionCount: k.collectionIds.length,
     createdAt: k.createdAt.toISOString(),

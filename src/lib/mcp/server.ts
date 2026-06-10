@@ -122,15 +122,19 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   };
   // The resolved api_key's ceiling (api_key callers only). `collectionIds`
   // clamps retrieval at build time inside toolsForMcpServer; `capabilities`
-  // filters the built tool list below. Both null ⇒ unscoped/legacy key, oauth/
-  // none, or a non-route caller (playground) → no narrowing.
+  // filters the built tool list below. The filter applies only to key callers:
+  // a `null` key scope covers every implicit bundle but never the explicit-only
+  // control planes (management / openwebui_admin), while a keyless caller
+  // (operator playground, oauth, none) is not capability-gated at all — the
+  // privileged builders authorize the actor themselves.
+  const hasKeyCaller = Boolean(opts.access?.apiKeyId);
   const keyCapabilities = opts.access?.keyCeiling?.capabilities ?? null;
   const allTools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
     collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
   });
   // Capability scope: drop any tool whose kind's bundle the key wasn't granted.
-  // Un-bundled kinds (grounding, ask_user, the privileged op surfaces) pass
-  // through; a null ceiling allows everything. Disallowed tools are never
+  // Un-bundled kinds (grounding, ask_user) pass through; a null ceiling allows
+  // every implicit bundle but no explicit-only one. Disallowed tools are never
   // registered ⇒ tools/list, tools/call, and the REST projection all reject
   // them automatically.
   // Planning pass: keep only read-only tools, so even a code-mode `run_code` can
@@ -138,7 +142,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // REST/OpenAPI projection: drop excluded tools, and session tools unless the
   // caller (an api_key server) can derive a session id.
   const tools = allTools.filter((t) => {
-    if (!toolKindAllowedByCapabilities(t.kind ?? "", keyCapabilities)) return false;
+    if (hasKeyCaller && !toolKindAllowedByCapabilities(t.kind ?? "", keyCapabilities)) return false;
     if (opts.readOnlyToolsOnly && t.annotations?.readOnlyHint !== true) return false;
     if (opts.restProjectionOnly) {
       const proj = t.restProjection ?? "stateless";

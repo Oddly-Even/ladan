@@ -1,10 +1,11 @@
 /**
- * Service layer for `api_key` + `api_key_mcp_server`. An API key is a
- * first-class bearer credential operators mint from `/api-keys`. Each key
- * is either **global** (`scopeKind='all'` — accepted by any `api_key`-mode
- * *data* MCP server; system endpoints like `management` always require an
- * explicit `api_key_mcp_server` row) or **restricted** (`scopeKind='restricted'`
- * — accepted only by the MCP servers listed in `api_key_mcp_server`).
+ * Service layer for `api_key` — the **Access grant**, THE access object. A
+ * grant is a first-class bearer credential operators mint from `/api-keys`;
+ * its reach is its `surfaces` (where the bearer is valid: mcp / rest /
+ * provisioning / chat) intersected with its collection ceiling
+ * (`api_key_collection`), capability ceiling (`capabilityScope`), and the
+ * end-user plane. Any `api_key`-mode MCP endpoint accepts any grant whose
+ * surfaces include `mcp` — endpoints carry no per-grant access decisions.
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext)
  * is an indexed equality probe, then the surviving row's argon2 hash is
@@ -35,13 +36,11 @@ import {
   apiKey,
   apiKeyCollection,
   apiKeyDataSource,
-  apiKeyMcpServer,
   apiKeyUserBinding,
   collection,
-  mcpServer,
   resourceTag,
 } from "@/lib/db/schema";
-import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
+import { assertValidSurfaces, type ApiKeySurface } from "@/lib/auth/surfaces";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import {
   bearerCacheKey,
@@ -143,8 +142,6 @@ export type ApiKeyPublic = Omit<ApiKeyRow, "tokenHash" | "tokenLookupPrefix" | "
 export type ApiKeyTag = { key: string; label: string; kind: "system" | "user" };
 
 export type ApiKeyWithScope = ApiKeyPublic & {
-  scopeKind: "all" | "restricted";
-  mcpServerIds: string[];
   /**
    * Collection ceiling. `[]` ⇒ unrestricted (no `api_key_collection` rows);
    * a non-empty array ⇒ the key's retrieval is clamped to exactly these ids.
@@ -213,9 +210,12 @@ function prefixOf(cleartext: string): string {
 
 export type CreateApiKeyInput = {
   name: string;
-  scopeKind: "all" | "restricted";
-  /** Required when `scopeKind === 'restricted'`; ignored when `'all'`. */
-  mcpServerIds?: string[];
+  /**
+   * Where the bearer is valid (`mcp` / `rest` / `provisioning` / `chat`).
+   * Defaults to `["mcp", "rest"]`. `provisioning` and `chat` are exclusive
+   * (see `assertValidSurfaces`).
+   */
+  surfaces?: ApiKeySurface[];
   /**
    * Collection ceiling. Omit / empty ⇒ unrestricted. When non-empty, the key's
    * retrieval tools are clamped to exactly these collection ids at request time.
@@ -225,15 +225,6 @@ export type CreateApiKeyInput = {
   capabilities?: Capability[];
   /** Tool-exposure mode. Defaults to `flat` when omitted. */
   toolExposure?: "flat" | "discovery" | "code";
-  /** Defaults to `true` when omitted. */
-  apiAccess?: boolean;
-  /**
-   * Provisioning authority — grants the collection-provisioning REST routes
-   * (`POST /api/collections`, `GET /api/collections/{slug}/mcp`) and nothing
-   * else. Defaults to `false`. A provisioning-only key is minted as
-   * `scopeKind:'restricted'` with no `mcpServerIds` and `apiAccess:false`.
-   */
-  provisioning?: boolean;
   /** Who minted this grant (the navigation origin). Defaults to `"manual"`. */
   origin?: string;
   /** Grouping bucket (parent object). Omit / null ⇒ Ungrouped. */
@@ -247,25 +238,13 @@ export type CreateApiKeyInput = {
 };
 
 /**
- * Mint a fresh key + cleartext, persist hash/preview/prefix, and link the
- * requested mcp_server scope rows. Cleartext is returned exactly once;
- * callers must show it to the operator immediately and rely on rotation
- * for any future need.
+ * Mint a fresh key + cleartext and persist hash/preview/prefix. Cleartext is
+ * returned exactly once; callers must show it to the operator immediately and
+ * rely on rotation for any future need.
  */
 export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWithCleartext> {
-  const ids = input.scopeKind === "restricted" ? (input.mcpServerIds ?? []) : [];
-  const provisioning = input.provisioning ?? false;
-  // A restricted key must carry at least one authority axis. Besides MCP-server
-  // access it can grant REST API access (`apiAccess`) or provisioning — so a
-  // provisioning-only key (no servers) is valid and reaches no `/mcp/{slug}`.
-  if (
-    input.scopeKind === "restricted" &&
-    ids.length === 0 &&
-    input.apiAccess !== true &&
-    !provisioning
-  ) {
-    throw new Error("restricted api keys require at least one mcpServerId");
-  }
+  const surfaces = input.surfaces ?? ["mcp", "rest"];
+  assertValidSurfaces(surfaces);
   const collectionIds = input.collectionIds ?? [];
   const capabilities = input.capabilities ?? null;
 
@@ -279,25 +258,15 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenHash: bearer.hash,
         tokenPreview: bearer.preview,
         tokenLookupPrefix: prefixOf(bearer.cleartext),
-        scopeKind: input.scopeKind,
-        apiAccess: input.apiAccess ?? true,
+        surfaces,
         toolExposure: input.toolExposure ?? "flat",
         capabilityScope: capabilities,
-        provisioning,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
         ...(input.userPolicy ? userPolicyPatch(input.userPolicy) : {}),
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
-    if (ids.length > 0) {
-      await tx.insert(apiKeyMcpServer).values(
-        ids.map((mcpServerId) => ({
-          apiKeyId: inserted.id,
-          mcpServerId,
-        })),
-      );
-    }
     if (collectionIds.length > 0) {
       await tx.insert(apiKeyCollection).values(
         collectionIds.map((collectionId) => ({
@@ -328,17 +297,13 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
 }
 
 /**
- * Hydrate a page of raw `api_key` rows into `ApiKeyWithScope` — the
- * mcp-server + collection ceilings and the freeform tags, fetched for exactly
- * this page's ids (so the payload stays small even at thousands of grants).
+ * Hydrate a page of raw `api_key` rows into `ApiKeyWithScope` — the collection
+ * ceiling, ABAC bindings, and the freeform tags, fetched for exactly this
+ * page's ids (so the payload stays small even at thousands of grants).
  */
 async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const joins = await db
-    .select()
-    .from(apiKeyMcpServer)
-    .where(inArray(apiKeyMcpServer.apiKeyId, ids));
   const collJoins = await db
     .select()
     .from(apiKeyCollection)
@@ -354,12 +319,6 @@ async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
     arr.push({ claimType: b.claimType, claimValue: b.claimValue, tagKey: b.tagKey });
     bindingByKey.set(b.apiKeyId, arr);
   }
-  const byKey = new Map<string, string[]>();
-  for (const j of joins) {
-    const arr = byKey.get(j.apiKeyId) ?? [];
-    arr.push(j.mcpServerId);
-    byKey.set(j.apiKeyId, arr);
-  }
   const collByKey = new Map<string, string[]>();
   for (const j of collJoins) {
     const arr = collByKey.get(j.apiKeyId) ?? [];
@@ -369,8 +328,6 @@ async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
   const tagByKey = groupTagsByResourceId(tagRows);
   return rows.map((r) => ({
     ...publicShape(r),
-    scopeKind: r.scopeKind,
-    mcpServerIds: byKey.get(r.id) ?? [],
     collectionIds: collByKey.get(r.id) ?? [],
     capabilities: r.capabilityScope ?? null,
     tags: (tagByKey.get(r.id) ?? []).map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
@@ -477,9 +434,9 @@ async function queryApiKeyPage(
 /**
  * Active grants whose collection ceiling explicitly includes `collectionId`,
  * newest first — surfaced on the collection page's MCP tab so an operator can
- * see what already exposes the collection. Note: `scopeKind:'all'` grants with
- * no ceiling reach every collection globally and are intentionally NOT listed
- * here (they belong on `/api-keys`, not pinned to one collection).
+ * see what already exposes the collection. Note: grants with no ceiling reach
+ * every collection globally and are intentionally NOT listed here (they belong
+ * on `/api-keys`, not pinned to one collection).
  */
 export async function listApiKeysForCollection(collectionId: string): Promise<ApiKeyWithScope[]> {
   const rows = await db
@@ -541,10 +498,6 @@ export async function loadApiKeyById(id: string): Promise<ApiKeyPublic | null> {
 export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope | null> {
   const [row] = await db.select().from(apiKey).where(eq(apiKey.id, id)).limit(1);
   if (!row) return null;
-  const joins = await db
-    .select({ mcpServerId: apiKeyMcpServer.mcpServerId })
-    .from(apiKeyMcpServer)
-    .where(eq(apiKeyMcpServer.apiKeyId, id));
   const collJoins = await db
     .select({ collectionId: apiKeyCollection.collectionId })
     .from(apiKeyCollection)
@@ -553,8 +506,6 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
   const bindings = await loadApiKeyBindings(id);
   return {
     ...publicShape(row),
-    scopeKind: row.scopeKind,
-    mcpServerIds: joins.map((j) => j.mcpServerId),
     collectionIds: collJoins.map((j) => j.collectionId),
     capabilities: row.capabilityScope ?? null,
     tags: tagRows.map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
@@ -644,31 +595,28 @@ export async function loadApiKeyBindings(apiKeyId: string): Promise<ApiKeyUserBi
 }
 
 /**
- * Everything the MCP request path needs to know about a (key, server) pair,
- * loaded in one row read + three parallel join reads and cached for
- * `AUTH_CACHE_TTL_MS` (see api-key-auth-cache.ts). The ceiling here is the
- * grant's own, **un-narrowed** — ABAC narrowing happens per request via
+ * Everything the MCP request path needs to know about a grant, loaded in one
+ * row read + two parallel join reads and cached for `AUTH_CACHE_TTL_MS` (see
+ * api-key-auth-cache.ts). The ceiling here is the grant's own, **un-narrowed**
+ * — ABAC narrowing happens per request via
  * {@link narrowCollectionCeilingForSubject} because it depends on the
- * forwarded end-user identity.
+ * forwarded end-user identity. There is no per-server access decision: the
+ * `mcp` surface (checked by the route from `resolveApiKey`) is the only gate
+ * in front of an endpoint.
  */
-export type ApiKeyMcpGrant = {
-  hasAccess: boolean;
+export type ApiKeyGrant = {
   ceiling: ApiKeyCeiling;
   policy: UserPolicy;
   bindings: ApiKeyUserBinding[];
   unmappedUserAccess: "none" | "ceiling";
 };
 
-export async function resolveApiKeyMcpGrant(
-  apiKeyId: string,
-  mcpServerId: string,
-): Promise<ApiKeyMcpGrant | null> {
-  const cached = getCachedGrant(apiKeyId, mcpServerId);
+export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant | null> {
+  const cached = getCachedGrant(apiKeyId);
   if (cached) return cached;
 
   const [row] = await db
     .select({
-      scopeKind: apiKey.scopeKind,
       capabilityScope: apiKey.capabilityScope,
       toolExposure: apiKey.toolExposure,
       unmappedUserAccess: apiKey.unmappedUserAccess,
@@ -687,19 +635,7 @@ export async function resolveApiKeyMcpGrant(
     .limit(1);
   if (!row) return null;
 
-  const [serverJoin, serverRows, collRows, bindingRows] = await Promise.all([
-    db
-      .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
-      .from(apiKeyMcpServer)
-      .where(
-        and(eq(apiKeyMcpServer.apiKeyId, apiKeyId), eq(apiKeyMcpServer.mcpServerId, mcpServerId)),
-      )
-      .limit(1),
-    db
-      .select({ templateId: mcpServer.templateId })
-      .from(mcpServer)
-      .where(eq(mcpServer.id, mcpServerId))
-      .limit(1),
+  const [collRows, bindingRows] = await Promise.all([
     db
       .select({ collectionId: apiKeyCollection.collectionId })
       .from(apiKeyCollection)
@@ -707,13 +643,7 @@ export async function resolveApiKeyMcpGrant(
     loadApiKeyBindings(apiKeyId),
   ]);
 
-  // System endpoints (management, grounding) are never implicitly reachable:
-  // a global key gets data endpoints only, matching what the grant UI shows.
-  // Reaching a system endpoint requires an explicit api_key_mcp_server row.
-  const templateId = serverRows[0]?.templateId ?? null;
-  const isSystem = templateId != null && SYSTEM_TEMPLATE_IDS.has(templateId);
-  const grant: ApiKeyMcpGrant = {
-    hasAccess: (row.scopeKind === "all" && !isSystem) || serverJoin.length > 0,
+  const grant: ApiKeyGrant = {
     ceiling: {
       collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
       capabilities: row.capabilityScope ?? null,
@@ -723,7 +653,7 @@ export async function resolveApiKeyMcpGrant(
     bindings: bindingRows,
     unmappedUserAccess: row.unmappedUserAccess,
   };
-  putCachedGrant(apiKeyId, mcpServerId, grant);
+  putCachedGrant(apiKeyId, grant);
   return grant;
 }
 
@@ -735,12 +665,12 @@ export async function resolveApiKeyMcpGrant(
  * subject matching no binding gets `unmappedUserAccess` (`none` ⇒ no
  * collections; `ceiling` ⇒ the grant's own ceiling). Called once per request
  * after the bearer + policy resolve. Takes the preloaded bindings/unmapped
- * axes (from {@link resolveApiKeyMcpGrant}) — only the `resource_tag` lookup
+ * axes (from {@link resolveApiKeyGrant}) — only the `resource_tag` lookup
  * runs live, deliberately uncached: tag edits must narrow on the very next
  * request.
  */
 export async function narrowCollectionCeilingForSubject(
-  grant: Pick<ApiKeyMcpGrant, "bindings" | "unmappedUserAccess">,
+  grant: Pick<ApiKeyGrant, "bindings" | "unmappedUserAccess">,
   ceiling: ApiKeyCeiling,
   subject: CallerIdentity | null,
 ): Promise<ApiKeyCeiling> {
@@ -798,20 +728,17 @@ export async function updateApiKey(
 }
 
 /**
- * Replace the scope rows for a key atomically. Going from `restricted` to
- * `all` drops every join row; going the other way requires at least one
- * mcpServerId.
+ * Replace a key's scope atomically. Every axis is a full replace when
+ * provided; omit an axis to leave it untouched.
  */
 export async function setApiKeyScope(
   id: string,
   scope: {
-    scopeKind: "all" | "restricted";
-    mcpServerIds: string[];
-    apiAccess: boolean;
+    /** Surfaces — full replace when provided. **Omit** to leave untouched. */
+    surfaces?: ApiKeySurface[];
     /**
      * Collection ceiling — full replace when provided (empty ⇒ unrestricted,
-     * rows cleared). **Omit** to leave the existing collection rows untouched
-     * (back-compat callers that only manage the server axis).
+     * rows cleared). **Omit** to leave the existing collection rows untouched.
      */
     collectionIds?: string[];
     /**
@@ -827,18 +754,13 @@ export async function setApiKeyScope(
     bindings?: ApiKeyUserBinding[];
   },
 ): Promise<ApiKeyWithScope | null> {
-  if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0 && !scope.apiAccess) {
-    throw new Error("key must have at least one access grant (MCP servers or API)");
-  }
-  if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0) {
-    throw new Error("restricted scope requires at least one mcpServerId");
-  }
+  if (scope.surfaces !== undefined) assertValidSurfaces(scope.surfaces);
   const result = await db.transaction(async (tx) => {
     const [updated] = await tx
       .update(apiKey)
       .set({
-        scopeKind: scope.scopeKind,
-        apiAccess: scope.apiAccess,
+        // Only rewrite the surfaces when the caller passed them.
+        ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
         // Only rewrite the capability column when the caller passed it.
         ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
         // Only rewrite tool-exposure when the caller passed it.
@@ -849,15 +771,6 @@ export async function setApiKeyScope(
       .where(eq(apiKey.id, id))
       .returning();
     if (!updated) return null;
-    await tx.delete(apiKeyMcpServer).where(eq(apiKeyMcpServer.apiKeyId, id));
-    if (scope.scopeKind === "restricted" && scope.mcpServerIds.length > 0) {
-      await tx.insert(apiKeyMcpServer).values(
-        scope.mcpServerIds.map((mcpServerId) => ({
-          apiKeyId: id,
-          mcpServerId,
-        })),
-      );
-    }
     // Only touch the collection axis when the caller passed it (full replace).
     if (scope.collectionIds !== undefined) {
       await tx.delete(apiKeyCollection).where(eq(apiKeyCollection.apiKeyId, id));
@@ -894,8 +807,6 @@ export async function setApiKeyScope(
       .where(eq(apiKeyUserBinding.apiKeyId, id));
     return {
       ...publicShape(updated),
-      scopeKind: updated.scopeKind,
-      mcpServerIds: scope.scopeKind === "restricted" ? scope.mcpServerIds : [],
       collectionIds: collRows.map((r) => r.collectionId),
       capabilities: updated.capabilityScope ?? null,
       tags: tagRows,
@@ -968,8 +879,10 @@ export async function deleteApiKey(id: string): Promise<boolean> {
  * Resolve an inbound bearer string to an api_key id. Two-stage lookup:
  *   1. Indexed equality on `token_lookup_prefix = first 12 chars`.
  *   2. Argon2-verify each candidate's stored hash against the full candidate.
- * Falls back to scanning rows with `token_lookup_prefix = ''` for migrated
- * legacy keys whose plaintext we never recorded.
+ * A candidate matching no prefix costs no argon2 work, so failed-bearer
+ * floods stay cheap. (The former empty-prefix fallback bucket for keys
+ * migrated from the legacy per-MCP scheme is gone — pre-production there
+ * are no migrated rows.)
  *
  * Returns `null` when no row matches, the matching row is revoked, or the
  * argon2 verify fails on every candidate.
@@ -979,7 +892,7 @@ export async function deleteApiKey(id: string): Promise<boolean> {
  * Failures are swallowed — `last_used_at` is a usability hint, never a
  * correctness invariant.
  */
-export type ResolvedApiKey = { apiKeyId: string; apiAccess: boolean; provisioning: boolean };
+export type ResolvedApiKey = { apiKeyId: string; surfaces: ApiKeySurface[] };
 
 export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey | null> {
   if (candidate.length < TOKEN_LOOKUP_PREFIX_LEN) return null;
@@ -996,19 +909,13 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
 
   const prefix = prefixOf(candidate);
 
-  // Indexed equality probe only: an invalid random token misses the prefix
-  // index and costs no argon2 verify at all, so failed-bearer floods can't
-  // burn CPU. (The former empty-prefix fallback bucket for keys migrated from
-  // the legacy per-MCP scheme verified EVERY such row per miss — removed,
-  // pre-production there are no migrated rows.)
   const rows = await db
     .select({
       id: apiKey.id,
       tokenHash: apiKey.tokenHash,
       tokenLookupPrefix: apiKey.tokenLookupPrefix,
       revokedAt: apiKey.revokedAt,
-      apiAccess: apiKey.apiAccess,
-      provisioning: apiKey.provisioning,
+      surfaces: apiKey.surfaces,
     })
     .from(apiKey)
     .where(eq(apiKey.tokenLookupPrefix, prefix));
@@ -1017,11 +924,7 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
     if (row.revokedAt) continue;
     if (await verifyBearer(row.tokenHash, candidate)) {
       void touchLastUsed(row.id);
-      const resolved = {
-        apiKeyId: row.id,
-        apiAccess: row.apiAccess,
-        provisioning: row.provisioning,
-      };
+      const resolved = { apiKeyId: row.id, surfaces: row.surfaces };
       putCachedBearer(cacheKey, resolved);
       return resolved;
     }
@@ -1046,61 +949,20 @@ async function touchLastUsed(id: string): Promise<void> {
 }
 
 /**
- * True if the given api_key may access the given mcp_server: either the
- * key is global (`scope_kind='all'`) or there's an explicit join row.
- * Resolves a revoked-key check is the caller's responsibility — `resolveApiKey`
- * already filters revoked rows out.
+ * True if the given api_key may push to the given data source. Mirrors the
+ * collection-ceiling rule: **no `api_key_data_source` rows ⇒ unrestricted**;
+ * rows present ⇒ exactly those sources.
  */
-export async function apiKeyHasAccessToMcp(
-  apiKeyId: string,
-  mcpServerId: string,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ scopeKind: apiKey.scopeKind })
-    .from(apiKey)
-    .where(eq(apiKey.id, apiKeyId))
-    .limit(1);
-  if (!row) return false;
-  if (row.scopeKind === "all") {
-    // Same system-endpoint carve-out as resolveApiKeyMcpGrant: global scope
-    // covers data endpoints only; management/grounding need an explicit join.
-    const [server] = await db
-      .select({ templateId: mcpServer.templateId })
-      .from(mcpServer)
-      .where(eq(mcpServer.id, mcpServerId))
-      .limit(1);
-    const isSystem = server?.templateId != null && SYSTEM_TEMPLATE_IDS.has(server.templateId);
-    if (!isSystem) return true;
-  }
-  const [join] = await db
-    .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
-    .from(apiKeyMcpServer)
-    .where(
-      and(eq(apiKeyMcpServer.apiKeyId, apiKeyId), eq(apiKeyMcpServer.mcpServerId, mcpServerId)),
-    )
-    .limit(1);
-  return !!join;
-}
-
 export async function apiKeyHasAccessToDataSource(
   apiKeyId: string,
   dataSourceId: string,
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ scopeKind: apiKey.scopeKind })
-    .from(apiKey)
-    .where(eq(apiKey.id, apiKeyId))
-    .limit(1);
-  if (!row) return false;
-  if (row.scopeKind === "all") return true;
-  const [join] = await db
-    .select({ apiKeyId: apiKeyDataSource.apiKeyId })
+  const rows = await db
+    .select({ dataSourceId: apiKeyDataSource.dataSourceId })
     .from(apiKeyDataSource)
-    .where(
-      and(eq(apiKeyDataSource.apiKeyId, apiKeyId), eq(apiKeyDataSource.dataSourceId, dataSourceId)),
-    )
-    .limit(1);
-  return !!join;
+    .where(eq(apiKeyDataSource.apiKeyId, apiKeyId));
+  if (rows.length === 0) return true;
+  return rows.some((r) => r.dataSourceId === dataSourceId);
 }
 
 /** The data-source ids a restricted key is explicitly granted access to. */
@@ -1114,9 +976,9 @@ export async function getApiKeyDataSources(id: string): Promise<string[]> {
 
 /**
  * Replace a key's data-source grants with the given set (idempotent). Returns
- * the stored ids, or null when the key id is unknown. `scope_kind='all'` keys
- * ignore these grants (they reach every source) — the grants only matter for
- * `restricted` keys.
+ * the stored ids, or null when the key id is unknown. No rows ⇒ the key
+ * reaches every push source (mirrors the collection ceiling); rows ⇒ exactly
+ * those.
  */
 export async function setApiKeyDataSources(
   id: string,
@@ -1141,42 +1003,17 @@ export async function setApiKeyDataSources(
 }
 
 /**
- * List the api_keys that may authorize requests to the given mcp_server:
- * every `scope_kind='all'` key plus every key with an explicit join row.
- * Used by the MCP detail page's "Keys with access" panel.
+ * The active grants whose bearer authorizes on `api_key`-mode MCP endpoints —
+ * i.e. every non-revoked key carrying the `mcp` surface. There is no
+ * per-endpoint access list anymore; what such a grant *sees* on a given
+ * endpoint is its own collection/capability ceiling. Used by the endpoint
+ * detail page's grants panel.
  */
-export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiKeyPublic[]> {
+export async function listMcpSurfaceApiKeys(): Promise<ApiKeyPublic[]> {
   const rows = await db
-    .selectDistinct({
-      id: apiKey.id,
-      name: apiKey.name,
-      tokenHash: apiKey.tokenHash,
-      tokenPreview: apiKey.tokenPreview,
-      tokenLookupPrefix: apiKey.tokenLookupPrefix,
-      scopeKind: apiKey.scopeKind,
-      apiAccess: apiKey.apiAccess,
-      toolExposure: apiKey.toolExposure,
-      capabilityScope: apiKey.capabilityScope,
-      provisioning: apiKey.provisioning,
-      origin: apiKey.origin,
-      groupLabel: apiKey.groupLabel,
-      trustForwardedUser: apiKey.trustForwardedUser,
-      forwardedHeaderProfile: apiKey.forwardedHeaderProfile,
-      requireUser: apiKey.requireUser,
-      minAssurance: apiKey.minAssurance,
-      userAllowEmails: apiKey.userAllowEmails,
-      userAllowDomains: apiKey.userAllowDomains,
-      userDenyEmails: apiKey.userDenyEmails,
-      allowedTenants: apiKey.allowedTenants,
-      ipAllowCidrs: apiKey.ipAllowCidrs,
-      unmappedUserAccess: apiKey.unmappedUserAccess,
-      createdAt: apiKey.createdAt,
-      lastUsedAt: apiKey.lastUsedAt,
-      revokedAt: apiKey.revokedAt,
-    })
+    .select()
     .from(apiKey)
-    .leftJoin(apiKeyMcpServer, eq(apiKey.id, apiKeyMcpServer.apiKeyId))
-    .where(or(eq(apiKey.scopeKind, "all"), eq(apiKeyMcpServer.mcpServerId, mcpServerId)))
+    .where(and(isNull(apiKey.revokedAt), sql`${apiKey.surfaces} ? 'mcp'`))
     .orderBy(apiKey.createdAt);
   return rows.map(publicShape);
 }

@@ -28,7 +28,8 @@ import {
 } from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
 import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
-import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
+import { IMPLICIT_CAPABILITIES } from "@/lib/mcp/tools/capabilities";
+import { derivePairingScope } from "@/lib/mcp/pairing-scope";
 import {
   clearPairingState,
   getConnectionPublic,
@@ -120,7 +121,7 @@ export async function pairConnection(
   const exposed = await loadExposedServers(input.exposedServerIds);
   const client = createOpenWebUiClient(secret);
 
-  const key = await resolveCallbackKey(conn, input.exposedServerIds);
+  const key = await resolveCallbackKey(conn);
 
   // c. Register one OpenAPI tool server per exposed MCP server, idempotently.
   const existing = await client.getToolServers();
@@ -168,17 +169,29 @@ export async function pairConnection(
     }
   }
 
-  // f2. Gate file upload on the bridge. The file-workbench tools (ingest_urls /
-  // qa / summarize / …) and the `/api/uploads` staging endpoint are useless to
-  // OpenWebUI without the bridge, so scope the callback key to drop the
-  // `file_workbench` capability + API access when the bridge isn't present —
-  // enforced on the OpenAPI projection via the key's capability ceiling +
-  // apiAccess. Reconciled every pair so re-installing the bridge re-enables it.
+  // f2. Reconcile the callback key's full scope every pair:
+  //   - surfaces — the `rest` surface (the `/api/uploads` staging endpoint) is
+  //     gated on the bridge being present; without it OpenWebUI can't feed a
+  //     chat-attached file to Ladan's file-workbench tools.
+  //   - collection ceiling — derived from the exposed endpoints, so the key
+  //     reaches exactly the knowledge they serve (re-derived on re-pair).
+  //   - capabilities — `file_workbench` is dropped without the bridge; an
+  //     exposed openwebui-models endpoint implies its explicit-only
+  //     `openwebui_admin` capability (an array scope is exhaustive, so the
+  //     implicit bundles are then listed too).
+  const scope = await derivePairingScope(input.exposedServerIds);
+  const baseCapabilities = bridgePresent
+    ? IMPLICIT_CAPABILITIES
+    : IMPLICIT_CAPABILITIES.filter((c) => c !== "file_workbench");
   await setApiKeyScope(key.apiKeyId, {
-    scopeKind: "restricted",
-    mcpServerIds: input.exposedServerIds,
-    apiAccess: bridgePresent,
-    capabilities: bridgePresent ? null : CAPABILITIES.filter((c) => c !== "file_workbench"),
+    surfaces: bridgePresent ? ["mcp", "rest"] : ["mcp"],
+    collectionIds: scope.collectionIds ?? [],
+    capabilities:
+      scope.explicitCapabilities.length > 0
+        ? [...baseCapabilities, ...scope.explicitCapabilities]
+        : bridgePresent
+          ? null
+          : [...baseCapabilities],
   });
 
   // f. Best-effort: enable forwarded user-info headers. Export → merge the flag →
@@ -573,27 +586,18 @@ async function loadExposedServers(ids: string[]): Promise<ExposedServer[]> {
 }
 
 /**
- * Reuse the stored callback key if it's still live (reconciling its scope to
- * the current exposed set), else mint a fresh restricted key. On reuse the
- * cleartext is unrecoverable, so it's left undefined — callers must not rewrite
- * the OpenWebUI-side secret.
+ * Reuse the stored callback key if it's still live, else mint a fresh one.
+ * The key's full scope (surfaces, derived collection ceiling, capabilities) is
+ * reconciled in step f2 of every pair, so this only handles identity +
+ * grouping. On reuse the cleartext is unrecoverable, so it's left undefined —
+ * callers must not rewrite the OpenWebUI-side secret.
  */
 async function resolveCallbackKey(
   conn: OpenWebUiConnectionPublic,
-  exposedServerIds: string[],
 ): Promise<{ apiKeyId: string; cleartext?: string; reused: boolean }> {
   if (conn.callbackApiKeyId) {
     const existing = await loadApiKeyWithScope(conn.callbackApiKeyId);
     if (existing && !existing.revokedAt) {
-      const want = [...exposedServerIds].sort().join(",");
-      const have = [...existing.mcpServerIds].sort().join(",");
-      if (want !== have) {
-        await setApiKeyScope(existing.id, {
-          scopeKind: "restricted",
-          mcpServerIds: exposedServerIds,
-          apiAccess: existing.apiAccess,
-        });
-      }
       // Backfill grouping for keys minted before this feature (or relabeled).
       if (existing.origin !== "openwebui" || existing.groupLabel !== conn.label) {
         await setApiKeyGrouping(existing.id, { origin: "openwebui", groupLabel: conn.label });
@@ -603,8 +607,7 @@ async function resolveCallbackKey(
   }
   const minted = await createApiKey({
     name: `OpenWebUI pairing — ${conn.label}`,
-    scopeKind: "restricted",
-    mcpServerIds: exposedServerIds,
+    surfaces: ["mcp"],
     origin: "openwebui",
     groupLabel: conn.label,
   });

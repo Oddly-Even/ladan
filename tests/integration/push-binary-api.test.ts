@@ -53,7 +53,7 @@ async function seed() {
   const source = await createPushDataSourceForCollection(collection.slug, {
     name: "Binary source",
   });
-  const key = await createApiKey({ name: "binary key", scopeKind: "all" });
+  const key = await createApiKey({ name: "binary key" });
   await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: source.id });
   return { collection, source, key };
 }
@@ -224,9 +224,9 @@ describe("binary push REST API", () => {
     expect(again.status).toBe(404);
   });
 
-  it("rejects an out-of-scope bearer", async () => {
+  it("rejects a bearer without the rest surface", async () => {
     const { source } = await seed();
-    const stranger = await createApiKey({ name: "stranger", scopeKind: "all", apiAccess: false });
+    const stranger = await createApiKey({ name: "stranger", surfaces: ["mcp"] });
     const form = new FormData();
     form.set("file", new File(["x"], "x.txt", { type: "text/plain" }));
     const res = await FILE_PUSH(

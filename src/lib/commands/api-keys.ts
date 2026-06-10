@@ -1,9 +1,8 @@
 /**
- * API-key commands — shared controller for `src/app/actions/api-keys.ts` and
- * the management MCP tools. The validation schemas are discriminated unions
- * (scopeKind), so they can't be a flat MCP `inputSchema`; the `*WireShape`
- * constants give the management tool a flat shape while the union stays the
- * authoritative validator both adapters parse with.
+ * API-key (Access grant) commands — shared controller for
+ * `src/app/actions/api-keys.ts` and the management MCP tools. The schemas are
+ * flat objects, so the management tool's wire `inputSchema` is simply
+ * `Schema.shape` — one validator for both adapters.
  */
 import { z } from "@/lib/openapi/zod";
 import { withAudit } from "@/lib/audit/audited";
@@ -24,7 +23,12 @@ import {
 } from "@/lib/auth/api-keys";
 import { replaceResourceTags } from "@/lib/resource-tags";
 import { slugify } from "@/lib/text/slug";
-import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
+import {
+  CAPABILITIES,
+  isExplicitOnlyCapability,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
+import { OPERATOR_GRANT_SURFACES, type ApiKeySurface } from "@/lib/auth/surfaces";
 import { HEADER_PROFILES } from "@/lib/auth/identity/header-profiles";
 import { actorFields } from "./audit";
 
@@ -62,8 +66,7 @@ function toTagPairs(labels: string[]): { key: string; label: string }[] {
 /**
  * The two caller-scope axes (collections + capabilities), shared by create and
  * set-scope. Both narrow only: omit `collections` for "all collections", omit
- * `capabilities` for "all capabilities". They compose with the server axis
- * (scopeKind / mcpServerIds) — a key can be server-`all` yet collection-scoped.
+ * `capabilities` for "all retrieval capabilities".
  */
 const CollectionsField = z
   .array(z.string().uuid())
@@ -76,7 +79,7 @@ const CapabilitiesField = z
   .min(1)
   .optional()
   .describe(
-    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio).",
+    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
   );
 const ToolExposureField = z
   .enum(["flat", "discovery", "code"])
@@ -142,46 +145,33 @@ const BindingsField = z
   .optional()
   .describe("ABAC bindings: map an end-user role/group claim to a collection tag key.");
 
-export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
-  z.object({
-    name: NameSchema,
-    scopeKind: z.literal("all"),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    origin: OriginField,
-    groupLabel: GroupLabelField,
-    tags: TagsField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-  z.object({
-    name: NameSchema,
-    scopeKind: z.literal("restricted"),
-    mcpServerIds: z.array(z.string().uuid()).min(1),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    origin: OriginField,
-    groupLabel: GroupLabelField,
-    tags: TagsField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-]);
-export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
+/**
+ * Where the grant's bearer is valid. `chat` is internal-only (minted by the
+ * completion-endpoint service) and never settable here; `provisioning` is
+ * exclusive (refined below).
+ */
+const SurfacesField = z
+  .array(z.enum(OPERATOR_GRANT_SURFACES))
+  .min(1)
+  .describe(
+    "Where the bearer is valid: 'mcp' (the /mcp endpoints + their OpenAPI projection), 'rest' (upload staging + push data sources), 'provisioning' (collection-provisioning routes; exclusive — cannot combine with other surfaces).",
+  );
 
-/** Flat wire shape for the management tool; the union above is the validator. */
-export const ApiKeyCreateWireShape = {
+function refineSurfaces(surfaces: readonly string[] | undefined, ctx: z.RefinementCtx): void {
+  if (surfaces?.includes("provisioning") && surfaces.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["surfaces"],
+      message: "a provisioning grant is exclusive — it cannot carry other surfaces",
+    });
+  }
+}
+
+const ApiKeyCreateObject = z.object({
   name: NameSchema,
-  scopeKind: z.enum(["all", "restricted"]),
-  mcpServerIds: z
-    .array(z.string().uuid())
-    .optional()
-    .describe("Required (≥1) when scopeKind is 'restricted'; omit for 'all'."),
-  apiAccess: z.boolean().describe("Whether the key may call the REST API in addition to MCP."),
+  surfaces: SurfacesField.optional().describe(
+    "Where the bearer is valid. Omit for ['mcp','rest'].",
+  ),
   collections: CollectionsField,
   capabilities: CapabilitiesField,
   toolExposure: ToolExposureField,
@@ -190,7 +180,14 @@ export const ApiKeyCreateWireShape = {
   tags: TagsField,
   userPolicy: UserPolicyField,
   bindings: BindingsField,
-};
+});
+export const ApiKeyCreateSchema = ApiKeyCreateObject.superRefine((v, ctx) =>
+  refineSurfaces(v.surfaces, ctx),
+);
+export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
+
+/** Flat wire shape for the management tool (the refined schema is the validator). */
+export const ApiKeyCreateWireShape = ApiKeyCreateObject.shape;
 
 /** Set a grant's grouping axis (origin and/or group bucket). */
 export const ApiKeyGroupingSchema = z.object({
@@ -222,67 +219,51 @@ export const ApiKeyUpdateSchema = z.object({ name: NameSchema.optional() });
 export const ApiKeyUpdateShape = ApiKeyUpdateSchema.shape;
 export type ApiKeyUpdateInput = z.infer<typeof ApiKeyUpdateSchema>;
 
-export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
-  z.object({
-    scopeKind: z.literal("all"),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-  z.object({
-    scopeKind: z.literal("restricted"),
-    mcpServerIds: z.array(z.string().uuid()).min(1),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-]);
-export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
-
-export const ApiKeyScopeWireShape = {
-  scopeKind: z.enum(["all", "restricted"]),
-  mcpServerIds: z
-    .array(z.string().uuid())
-    .optional()
-    .describe("Required (≥1) when scopeKind is 'restricted'; omit for 'all'."),
-  apiAccess: z.boolean(),
+const ApiKeyScopeObject = z.object({
+  surfaces: SurfacesField,
   collections: CollectionsField,
   capabilities: CapabilitiesField,
   toolExposure: ToolExposureField,
   userPolicy: UserPolicyField,
   bindings: BindingsField,
-};
+});
+export const ApiKeyScopeSchema = ApiKeyScopeObject.superRefine((v, ctx) =>
+  refineSurfaces(v.surfaces, ctx),
+);
+export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
+
+export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
 
 /**
  * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
  * credential is itself an api-key, a newly minted/edited child scope must be
- * ⊆ the caller's own grant on EVERY axis — collections, capabilities, server
- * reach (`scopeKind` + `mcpServerIds`), and REST `apiAccess`. Operators (UI)
- * are unrestricted. This is the server-side gate behind the UI's picker
- * narrowing — defense-in-depth so a scoped key can never mint a broader one
- * (which would be a privilege-escalation hole). `provisioning` is not an input
- * on these commands at all — it is mintable only via the dedicated
- * operator-session command in `commands/eneo.ts`.
+ * ⊆ the caller's own grant on EVERY axis — surfaces, collections, and
+ * capabilities. Operators (UI) are unrestricted. This is the server-side gate
+ * behind the UI's picker narrowing — defense-in-depth so a scoped key can
+ * never mint a broader one (which would be a privilege-escalation hole).
+ * `provisioning` is never key-mintable at all — it is created only via the
+ * dedicated operator-session command in `commands/eneo.ts`.
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
-  child: {
-    collections?: string[];
-    capabilities?: Capability[];
-    scopeKind?: "all" | "restricted";
-    mcpServerIds?: string[];
-    apiAccess?: boolean;
-  },
+  child: { collections?: string[]; capabilities?: Capability[]; surfaces?: ApiKeySurface[] },
 ): Promise<void> {
   if (authz.actorKind !== "api-key" || !authz.actorRef) return;
+  // A provisioning credential creates collections — minting one is an
+  // operator-only act, never something a key can do to itself or a child.
+  if (child.surfaces?.includes("provisioning")) {
+    throw new Error("an api key cannot mint or edit a provisioning grant");
+  }
   const parent = await loadApiKeyWithScope(authz.actorRef);
   if (!parent) throw new Error("minting api key not found");
+  // Surfaces: the child's set must be ⊆ the parent's (an mcp-only key can't
+  // mint a rest-capable one). The default (omitted) child set is mcp+rest.
+  const childSurfaces = child.surfaces ?? ["mcp", "rest"];
+  const parentSurfaces = new Set(parent.surfaces);
+  const outsideSurfaces = childSurfaces.filter((surface) => !parentSurfaces.has(surface));
+  if (outsideSurfaces.length > 0) {
+    throw new Error(`surface(s) outside the minting key's grant: ${outsideSurfaces.join(", ")}`);
+  }
   if (parent.collectionIds.length > 0) {
     const childCols = child.collections ?? [];
     if (childCols.length === 0) {
@@ -308,19 +289,16 @@ async function assertWithinCallerCeiling(
     if (outside.length > 0) {
       throw new Error(`capabilit(ies) outside the minting key's ceiling: ${outside.join(", ")}`);
     }
-  }
-  if (parent.scopeKind === "restricted") {
-    if (child.scopeKind !== "restricted") {
-      throw new Error("a server-restricted api key cannot mint a key with global server scope");
+  } else {
+    // A `null` parent scope means "all implicit capabilities" — it never
+    // confers the explicit-only control planes, so a key can't escalate by
+    // minting a management-capable child it couldn't use itself.
+    const explicit = (child.capabilities ?? []).filter(isExplicitOnlyCapability);
+    if (explicit.length > 0) {
+      throw new Error(
+        `explicit-only capabilit(ies) not carried by the minting key: ${explicit.join(", ")}`,
+      );
     }
-    const allowed = new Set(parent.mcpServerIds);
-    const outside = (child.mcpServerIds ?? []).filter((id) => !allowed.has(id));
-    if (outside.length > 0) {
-      throw new Error(`mcp server(s) outside the minting key's scope: ${outside.join(", ")}`);
-    }
-  }
-  if (child.apiAccess && !parent.apiAccess) {
-    throw new Error("an api key without REST api access cannot mint a key that has it");
   }
 }
 
@@ -343,9 +321,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
       targetType: "api_key",
       params: {
         name: input.name,
-        scopeKind: input.scopeKind,
-        apiAccess: input.apiAccess,
-        ...(input.scopeKind === "restricted" ? { mcpServerIds: input.mcpServerIds } : {}),
+        surfaces: input.surfaces ?? ["mcp", "rest"],
         ...(input.collections ? { collections: input.collections } : {}),
         ...(input.capabilities ? { capabilities: input.capabilities } : {}),
         ...(input.toolExposure ? { toolExposure: input.toolExposure } : {}),
@@ -361,43 +337,20 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
-        scopeKind: input.scopeKind,
-        mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : undefined,
-        apiAccess: input.apiAccess,
+        surfaces: input.surfaces,
       });
-      const grouping = {
+      return createApiKey({
+        name: input.name,
+        surfaces: input.surfaces,
+        collectionIds: input.collections,
+        capabilities: input.capabilities,
+        toolExposure: input.toolExposure,
         origin: input.origin,
         groupLabel: input.groupLabel ?? null,
         tags: input.tags ? toTagPairs(input.tags) : undefined,
-      };
-      const subjectPlane = {
         userPolicy: input.userPolicy,
         bindings: input.bindings,
-      };
-      return createApiKey(
-        input.scopeKind === "restricted"
-          ? {
-              name: input.name,
-              scopeKind: "restricted",
-              mcpServerIds: input.mcpServerIds,
-              apiAccess: input.apiAccess,
-              collectionIds: input.collections,
-              capabilities: input.capabilities,
-              toolExposure: input.toolExposure,
-              ...grouping,
-              ...subjectPlane,
-            }
-          : {
-              name: input.name,
-              scopeKind: "all",
-              apiAccess: input.apiAccess,
-              collectionIds: input.collections,
-              capabilities: input.capabilities,
-              toolExposure: input.toolExposure,
-              ...grouping,
-              ...subjectPlane,
-            },
-      );
+      });
     },
   );
 }
@@ -476,14 +429,10 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
-        scopeKind: input.scopeKind,
-        mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : undefined,
-        apiAccess: input.apiAccess,
+        surfaces: input.surfaces,
       });
       const updated = await setApiKeyScope(id, {
-        scopeKind: input.scopeKind,
-        mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : [],
-        apiAccess: input.apiAccess,
+        surfaces: input.surfaces,
         // Both axes are a full replace from the UI/MCP caller — pass through
         // even when empty/absent so clearing a scope works (empty array ⇒
         // unrestricted collections; `null` capabilities ⇒ all capabilities).
@@ -524,14 +473,19 @@ export function setApiKeyDataSourcesCommand(
       params: { dataSourceIds },
     },
     async () => {
-      // Same attenuation as assertWithinCallerCeiling, on the data-source
-      // axis: a server-restricted minting key can only grant push sources it
-      // itself reaches (scopeKind='all' reaches every source — no clamp).
+      // Attenuation on the data-source axis: when the minting key is itself
+      // source-clamped (rows present), the child's set must be a non-empty
+      // subset — an empty set now means "every push source", which would
+      // widen past the parent.
       if (authz.actorKind === "api-key" && authz.actorRef) {
-        const parent = await loadApiKeyWithScope(authz.actorRef);
-        if (!parent) throw new Error("minting api key not found");
-        if (parent.scopeKind === "restricted") {
-          const allowed = new Set(await getApiKeyDataSources(authz.actorRef));
+        const parentSources = await getApiKeyDataSources(authz.actorRef);
+        if (parentSources.length > 0) {
+          if (dataSourceIds.length === 0) {
+            throw new Error(
+              "a source-clamped api key cannot grant unrestricted push-source access",
+            );
+          }
+          const allowed = new Set(parentSources);
           const outside = dataSourceIds.filter((dsId) => !allowed.has(dsId));
           if (outside.length > 0) {
             throw new Error(

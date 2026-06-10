@@ -22,16 +22,22 @@ import {
   type Subject,
   type UserRole,
 } from "@/lib/auth/rbac";
+// Type-only import — capabilities.ts is a pure-constants module, so this adds
+// nothing to the runtime graph (the module stays MCP-import-free at runtime).
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 
 /**
  * The acting principal behind an MCP tool call. Populated by the `/mcp/{slug}`
  * route (wire) or the playground connection (in-process) onto `ToolContext`.
  * `oauth` is carried for audit/forward-compat but rejected by the management
- * authz path in v1 (no sub→user→role mapping yet).
+ * authz path in v1 (no sub→user→role mapping yet). An api-key actor carries
+ * its grant's capability ceiling so privileged builders can require an
+ * explicit-only capability (`management`, `openwebui_admin`) — `null` means
+ * the all-implicit scope, which never includes those.
  */
 export type ToolCallerActor =
   | { kind: "operator"; userId: string; role: UserRole }
-  | { kind: "api-key"; apiKeyId: string }
+  | { kind: "api-key"; apiKeyId: string; capabilities: Capability[] | null }
   | { kind: "oauth"; sub: string };
 
 /** Thrown when an `AuthzContext` denies an action. Adapters map it to their surface. */
@@ -79,13 +85,18 @@ export function makeAuthzContext(input: {
  *
  * - `operator` → ability from the role threaded at connect time (playground is
  *   admin-gated; the role is DB-fresh from `requireCanApi`).
- * - `api-key`  → **admin** ability. Granting a key access to the management
- *   server is itself an admin-only act, so the key carries admin authority over
- *   the management commands. This is the documented "admin API key".
+ * - `api-key`  → **admin** ability, but only when the grant literally carries
+ *   the builder's `requireCapability` (granting `management` is itself an
+ *   admin-only act, so the capability conveys admin authority over the
+ *   management commands). Capability filtering already keeps these tools out
+ *   of a non-privileged grant's surface; this is the defense-in-depth gate.
  * - `oauth` / absent → deny. A management server misconfigured as `none`-auth
  *   (actor absent) therefore fails safe.
  */
-export function authzFromActor(actor: ToolCallerActor | null | undefined): AuthzContext {
+export function authzFromActor(
+  actor: ToolCallerActor | null | undefined,
+  opts?: { requireCapability?: Capability },
+): AuthzContext {
   if (!actor) {
     throw new AuthzError("manage", "all", "no authenticated actor for management tools");
   }
@@ -96,12 +107,21 @@ export function authzFromActor(actor: ToolCallerActor | null | undefined): Authz
         actorRef: actor.userId,
         ability: abilityForRole(actor.role),
       });
-    case "api-key":
+    case "api-key": {
+      const required = opts?.requireCapability;
+      if (required && !(actor.capabilities ?? []).includes(required)) {
+        throw new AuthzError(
+          "manage",
+          "all",
+          `this grant does not carry the '${required}' capability`,
+        );
+      }
       return makeAuthzContext({
         actorKind: "api-key",
         actorRef: actor.apiKeyId,
         ability: abilityForRole("admin"),
       });
+    }
     default:
       throw new AuthzError(
         "manage",

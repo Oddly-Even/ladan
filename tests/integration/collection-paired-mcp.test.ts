@@ -7,7 +7,7 @@
  *      (`kind='universal'`, api_key mode, deterministic `universal-<seq>` slug),
  *      and its `externallyManaged` flag is independent of the collection's.
  *   2. The endpoint's `/mcp` surface exposes `search_knowledge` over the model's
- *      collections, and a restricted api_key granting it works on the wire.
+ *      collections, and an mcp-surface api_key bearer resolves for it.
  *   3. Collections sharing a model reuse the *same* endpoint (idempotent upsert).
  *   4. Deleting a collection leaves the shared endpoint intact (no per-collection
  *      server to cascade — membership is dynamic).
@@ -22,7 +22,7 @@ import { mcpServer } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp, deleteCollectionBySlug } from "@/lib/providers/collections";
-import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
+import { createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled templates.
@@ -38,7 +38,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -99,7 +99,7 @@ describe("collection create → universal MCP endpoint", () => {
     expect(result.mcpServer.mcpEndpoint).toContain(`/mcp/${result.mcpServer.slug}`);
   });
 
-  it("the endpoint exposes search_knowledge and accepts a restricted api_key granting it", async () => {
+  it("the endpoint exposes search_knowledge and resolves an mcp-surface api_key bearer", async () => {
     const model = await makeEmbeddingModel();
     const result = await createCollectionWithPairedMcp({
       slug: "handbook",
@@ -109,12 +109,11 @@ describe("collection create → universal MCP endpoint", () => {
 
     const key = await createApiKey({
       name: "handbook access",
-      scopeKind: "restricted",
-      mcpServerIds: [result.mcpServer.id],
+      surfaces: ["mcp"],
     });
     const resolved = await resolveApiKey(key.cleartext);
     expect(resolved?.apiKeyId).toBe(key.id);
-    expect(await apiKeyHasAccessToMcp(key.id, result.mcpServer.id)).toBe(true);
+    expect(resolved?.surfaces).toEqual(["mcp"]);
     expect(await resolveApiKey("definitely-wrong-bearer-string-padding")).toBeNull();
 
     const client = await connectedClientFor(result.mcpServer.id, result.mcpServer.slug);

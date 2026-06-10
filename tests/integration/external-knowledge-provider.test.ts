@@ -23,12 +23,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import {
-  apiKeyHasAccessToMcp,
-  createApiKey,
-  resolveApiKey,
-  resolveApiKeyCeiling,
-} from "@/lib/auth/api-keys";
+import { createApiKey, resolveApiKey, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { resolveProvisioningBearer } from "@/lib/auth/provisioning";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
@@ -48,7 +43,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, api_key_collection, collection, collection_embedding_model, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, collection_embedding_model, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -71,9 +66,7 @@ async function makeDefaultEmbeddingModel() {
 async function mintProvisioningKey() {
   const key = await createApiKey({
     name: "Eneo provisioning key",
-    scopeKind: "restricted",
-    provisioning: true,
-    apiAccess: false,
+    surfaces: ["provisioning"],
   });
   return key.cleartext;
 }
@@ -139,12 +132,12 @@ describe("external knowledge provider — POST /api/collections (provisioning be
     expect(mcp.endpoint).toContain("/mcp/");
     expect(mcp.token).toBeTruthy();
 
-    // The token is a per-collection knowledge key, not itself a provisioning key.
+    // The token is a per-collection knowledge key (mcp surface), not itself a
+    // provisioning key.
     const resolved = await resolveApiKey(mcp.token);
-    expect(resolved?.provisioning).toBe(false);
+    expect(resolved?.surfaces).toEqual(["mcp"]);
     const endpoint = await loadMcpServerBySlug(slugOf(mcp.endpoint));
     expect(endpoint?.kind).toBe("universal");
-    expect(await apiKeyHasAccessToMcp(resolved!.apiKeyId, endpoint!.id)).toBe(true);
 
     // Conformance: the endpoint is live and exposes a retrieval tool + the
     // durable ingest tool (the token grants knowledge + ingest).
@@ -176,7 +169,7 @@ describe("external knowledge provider — POST /api/collections (provisioning be
     const bad = await POST(postRequest("not-a-real-bearer-string-padding", { name: "X" }));
     expect(bad.status).toBe(401);
 
-    const plain = await createApiKey({ name: "plain", scopeKind: "all" });
+    const plain = await createApiKey({ name: "plain" });
     const forbidden = await POST(postRequest(plain.cleartext, { name: "X" }));
     expect(forbidden.status).toBe(403);
   });

@@ -18,10 +18,12 @@ import { db } from "@/lib/db/client";
 import { createProviderCredential, loadProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServer } from "@/lib/mcp/mcp-servers";
-import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { decryptString } from "@/lib/crypto/encryption";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 beforeAll(async () => {
   // Sanity: globalSetup should have left us with empty tables.
@@ -83,10 +85,9 @@ describe("sub-task 2: bootstrap pipeline", () => {
   });
 
   it("issues an MCP-server bearer, returns it once, persists only the hash + preview, and verifies the right token (rejects wrong ones)", async () => {
-    // A Collection itself has no bearer anymore; the bearer lives on the
-    // mcp_server row that fronts it. Collections + MCP servers are now
-    // independent — a single MCP server might expose tools that target
-    // multiple Collections (or none).
+    // A Collection itself has no bearer anymore; access is granted by
+    // api_key rows presented to the mcp_server endpoint that fronts it. A
+    // single (template-backed) MCP server can expose multiple Collections.
     const cred = await createProviderCredential({
       kind: "openai",
       label: "C Provider",
@@ -104,9 +105,11 @@ describe("sub-task 2: bootstrap pipeline", () => {
       embeddingModelId: model.id,
     });
 
-    const server = await createMcpServer({
+    const server = await createMcpServerFromTemplate({
       slug: "sundsvall-public-mcp",
       name: "Sundsvall public MCP",
+      templateId: "knowledge",
+      parameterValues: { collections: ["sundsvall-public-test"] },
     });
 
     expect(server.authMode).toBe("api_key");
@@ -114,14 +117,13 @@ describe("sub-task 2: bootstrap pipeline", () => {
 
     const key = await createApiKey({
       name: "sundsvall-public access",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
+      surfaces: ["mcp"],
     });
     expect(key.cleartext).toMatch(/^[A-Za-z0-9_-]{40,}$/);
 
     const right = await resolveApiKey(key.cleartext);
     expect(right?.apiKeyId).toBe(key.id);
-    expect(await apiKeyHasAccessToMcp(key.id, server.id)).toBe(true);
+    expect(right?.surfaces).toEqual(["mcp"]);
 
     expect(await resolveApiKey("not-the-real-token")).toBeNull();
   });

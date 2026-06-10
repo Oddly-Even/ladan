@@ -17,10 +17,10 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerInstance } from "@/lib/mcp/server";
-import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
-import { SEARCH_KNOWLEDGE_KIND } from "@/lib/mcp/tools/search-knowledge";
-import { LIST_RECENT_CHANGES_KIND } from "@/lib/mcp/tools/list-recent-changes";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { promptDefsForToolKinds } from "@/lib/mcp/prompts";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 import { invalidateRecipeOverridesCache } from "@/lib/recipes/store";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
@@ -90,19 +90,14 @@ describe("MCP prompts over the wire", () => {
   });
 
   it("advertises prompts/list and fills prompts/get from the effective tools", async () => {
-    const c = await seedCollection("prompts-wire");
-    const server = await createMcpServer({ slug: "prompts-server", name: "Prompts server" });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: SEARCH_KNOWLEDGE_KIND,
-      toolName: "search_knowledge",
-      config: { collectionIds: [c.collectionId] },
-    });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: LIST_RECENT_CHANGES_KIND,
-      toolName: "list_recent_changes",
-      config: { collectionIds: [c.collectionId] },
+    await seedCollection("prompts-wire");
+    // Knowledge template: search_knowledge is always-on; enable_recent_changes
+    // adds list_recent_changes — together they gate grounded_answer + whats_new.
+    const server = await createMcpServerFromTemplate({
+      slug: "prompts-server",
+      name: "Prompts server",
+      templateId: "knowledge",
+      parameterValues: { collections: ["prompts-wire"], enable_recent_changes: true },
     });
 
     const instance = await createMcpServerInstance({

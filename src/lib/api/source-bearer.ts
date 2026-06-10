@@ -1,11 +1,12 @@
 /**
  * Shared bearer authorization for push data-source REST endpoints
- * (`/api/sources/{id}/documents*`). A caller needs an api_key with API access
- * that is in scope for the target data source (global keys always are;
- * restricted keys need an explicit `api_key_data_source` grant) AND — for the
- * mutating routes — the `ingest` capability in its ceiling (`null` ceiling =
- * legacy unscoped key = all capabilities). The read-only status route passes
- * `mutating: false` so a monitoring key without `ingest` can still poll.
+ * (`/api/sources/{id}/documents*`). A caller needs a grant whose surfaces
+ * include `rest` that is in scope for the target data source (no
+ * `api_key_data_source` rows ⇒ every source; rows ⇒ exactly those) AND — for
+ * the mutating routes — the `ingest` capability in its ceiling (`null`
+ * ceiling = unscoped key = all implicit capabilities). The read-only status
+ * route passes `mutating: false` so a monitoring key without `ingest` can
+ * still poll.
  */
 import {
   apiKeyHasAccessToDataSource,
@@ -31,7 +32,7 @@ export async function authorizeSourceBearer(
   const header = request.headers.get("authorization") ?? "";
   if (!header.startsWith("Bearer ")) return unauthorized;
   const resolved = await resolveApiKey(header.slice("Bearer ".length).trim());
-  if (!resolved?.apiAccess) return unauthorized;
+  if (!resolved?.surfaces.includes("rest")) return unauthorized;
   if (!(await apiKeyHasAccessToDataSource(resolved.apiKeyId, dataSourceId))) return unauthorized;
   if (opts.mutating) {
     const ceiling = await resolveApiKeyCeiling(resolved.apiKeyId);

@@ -25,6 +25,8 @@ import { RerankModelCreateShape } from "@/lib/schemas/rerank-model";
 import { TranscriptionModelCreateShape } from "@/lib/schemas/transcription-model";
 import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
 import { McpServerAuthSchema, McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
+import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
+import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 
 /** Drop one key from a zod raw shape without leaving an unused binding. */
 function omitKey<T extends Record<string, unknown>, K extends keyof T>(
@@ -112,43 +114,24 @@ export const SpecCrawlSourceSchema = z.object({
   runOnCreate: z.boolean().optional(),
 });
 
-const SpecMcpToolSchema = z.object({
-  toolKind: z.enum(["search_knowledge"]),
-  toolName: z
-    .string()
-    .min(1)
-    .max(120)
-    .regex(/^[a-z0-9_]+$/),
-  description: z.string().max(1000).optional(),
-  /** Collections (by slug) this tool searches; resolved to ids at apply time. */
-  collections: z.array(CollectionSlugSchema).min(1),
+export const SpecMcpServerSchema = z.object({
+  kind: z.literal("template"),
+  slug: CollectionSlugSchema,
+  name: z.string().min(1).max(200),
+  templateId: z.string().min(1).max(120),
+  parameterValues: z.record(z.string(), z.unknown()).default({}),
+  toolOverrides: McpToolOverridesSchema.optional(),
+  auth: McpServerAuthSchema.optional(),
 });
-
-export const SpecMcpServerSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("freeform"),
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    auth: McpServerAuthSchema.optional(),
-    tools: z.array(SpecMcpToolSchema).default([]),
-  }),
-  z.object({
-    kind: z.literal("template"),
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    templateId: z.string().min(1).max(120),
-    parameterValues: z.record(z.string(), z.unknown()).default({}),
-    toolOverrides: McpToolOverridesSchema.optional(),
-    auth: McpServerAuthSchema.optional(),
-  }),
-]);
 
 export const SpecApiKeySchema = z.object({
   name: z.string().min(1).max(120),
-  scopeKind: z.enum(["all", "restricted"]),
-  /** MCP server slugs this key is restricted to (required ≥1 when restricted). */
-  mcpServers: z.array(CollectionSlugSchema).default([]),
-  apiAccess: z.boolean().default(true),
+  /** Where the bearer is valid (mcp / rest / provisioning). Omitted ⇒ ['mcp','rest']. */
+  surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).default(["mcp", "rest"]),
+  /** Capability-bundle ceiling. Omitted ⇒ all retrieval capabilities (never the explicit-only control planes). */
+  capabilities: z.array(z.enum(CAPABILITIES)).min(1).optional(),
+  /** Collection slugs forming the grant's collection ceiling. Omitted ⇒ all collections. */
+  collections: z.array(CollectionSlugSchema).optional(),
   /** Optional explicit token via SecretRef; omitted ⇒ generated on create, kept on update. */
   tokenRef: SecretRefSchema.optional(),
   /** Navigation origin for the grant list. Omitted ⇒ `"config"`. */

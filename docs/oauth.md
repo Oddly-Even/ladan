@@ -1,8 +1,9 @@
 # OAuth resource-server setup
 
-Ladan runs each MCP server in one of two auth modes. **Static-bearer**
-(the default) mints an Argon2-hashed token at creation time, fine for
-machine-to-machine clients with no end-user identity. **OAuth** validates
+Ladan runs each MCP server in one of three auth modes. **`api_key`**
+(the default) accepts any Access grant whose surfaces include `mcp`
+(see [Access model](access-model.md)), fine for machine-to-machine
+clients with no end-user identity. **`none`** is open. **OAuth** validates
 inbound JWTs against the deployment's configured IdP, surfaces the caller's
 identity to tools, and gates per-server access by scope. This doc walks
 through the OAuth side end-to-end.
@@ -40,7 +41,7 @@ exchange tokens against.
 
 Use `auth_mode='oauth'` when the host wants tool calls to know which
 human is asking: caller-aware audit, per-user personalization, or
-future per-caller authorization. Use `static_bearer` when the caller is a
+future per-caller authorization. Use `api_key` when the caller is a
 backend service and no end-user identity is involved (cron job,
 provisioning script, an upstream host's own admin path).
 

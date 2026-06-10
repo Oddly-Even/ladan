@@ -37,7 +37,7 @@ Eneo's proposed **external knowledge server** concept lets an Eneo operator back
 
 ### Setup
 
-1. **Generate a provisioning key.** Ladan ▸ Integrations ▸ Eneo ▸ _Use Ladan as an external knowledge provider_ ▸ **Generate key**. The key is shown **once**. Copy it immediately. It is a Ladan `api_key` with the `provisioning` authority and nothing else (it cannot call `/mcp/{slug}`). Rotate or revoke it from the same card.
+1. **Generate a provisioning key.** Ladan ▸ Integrations ▸ Eneo ▸ _Use Ladan as an external knowledge provider_ ▸ **Generate key**. The key is shown **once**. Copy it immediately. It is a Ladan grant with `surfaces: ["provisioning"]`, an exclusive surface: it reaches the collection-provisioning routes and nothing else (it cannot call `/mcp/{slug}`). Rotate or revoke it from the same card.
 2. **Configure Eneo.** Set both env vars in Eneo's environment (both are required or the feature is inert):
 
    ```sh
@@ -65,9 +65,9 @@ Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
   The slug is derived from `name` when not supplied. The endpoint is the shared **universal endpoint** for the deployment's default embedding model and is live the instant it is returned (an `initialize` + `tools/list` handshake succeeds and exposes `search_knowledge`).
 
   Optional fields organize the minted grant in Ladan's `/api-keys` list (one grant is minted per provisioned collection, so a busy Eneo deployment produces many):
-  - `group` (string) — the grant's grouping bucket, typically the Eneo **assistant/space** the source belongs to. Grants sharing a `group` collapse under one header in the list.
-  - `tags` (string[]) — freeform tag labels used as filter facets (e.g. `["excel", "sales"]`).
-  - `origin` (string) — the navigation origin recorded on the grant. Defaults to `external-knowledge`; pass `eneo` to bucket these alongside Eneo's other grants.
+  - `group` (string): the grant's grouping bucket, typically the Eneo **assistant/space** the source belongs to. Grants sharing a `group` collapse under one header in the list.
+  - `tags` (string[]): freeform tag labels used as filter facets (e.g. `["excel", "sales"]`).
+  - `origin` (string): the navigation origin recorded on the grant. Defaults to `external-knowledge`. Pass `eneo` to bucket these alongside Eneo's other grants.
 
   ```json
   {
@@ -82,7 +82,7 @@ Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
 
 - **`PATCH /api/collections/{slug}/mcp`** `{"group": "<bucket>" | null, "tags": ["…"]}` → **200**. Re-group or re-tag an already-provisioned collection's grant **without** re-minting its token (the bearer can otherwise only set grouping at create time). Pass `group: null` to move the grant to Ungrouped; omit a field to leave it unchanged. **404** when the slug is unknown. Audited as `collection.regroup`.
 
-**Per-collection isolation.** The endpoint is shared across the model's collections, but the `token` is a dedicated `api_key` scoped to exactly the provisioned collection (its `api_key_collection` ceiling). Retrieval is clamped to that collection at request build time, so one source's token can never read another's. `Source:` [`src/lib/providers/external-knowledge.ts`](../src/lib/providers/external-knowledge.ts), [`src/lib/auth/provisioning.ts`](../src/lib/auth/provisioning.ts).
+**Per-collection isolation.** The endpoint is shared across the model's collections, but the `token` is a dedicated grant (`surfaces: ["mcp"]`) whose collection ceiling is exactly the provisioned collection. Retrieval is clamped to that collection at request build time, so one source's token can never read another's. The grant is an ordinary, Access-page-visible row, and its id is recorded on `collection.provisioned_grant_id` so the GET fallback can rotate + re-issue the token. `Source:` [`src/lib/providers/external-knowledge.ts`](../src/lib/providers/external-knowledge.ts), [`src/lib/auth/provisioning.ts`](../src/lib/auth/provisioning.ts).
 
 ### File ingest
 
@@ -125,7 +125,7 @@ The rest of this document covers the reverse direction: Ladan registering its ow
 
 A capable model left to itself answers org-specific questions from its training data and never calls a tool, exactly wrong for a grounded assistant. To fix that, the assistant needs one instruction: **use the tools, don't answer from memory.** Ladan gives you this two ways:
 
-- **Automatic (MCP `instructions`).** Every Ladan server returns a per-grant **steering prompt** in the MCP `initialize` response, built from exactly the tools that pairing exposes (files, ask_user, gateway discovery, …). A host that folds `instructions` into its system prompt picks this up with no extra step. Whether Eneo surfaces `instructions` to its model is an Eneo-side behaviour. Confirm it on your instance. If it doesn't, use the copy-paste below.
+- **Automatic (MCP `instructions`).** Every Ladan server returns a per-grant **steering prompt** in the MCP `initialize` response, built from exactly the tools that pairing exposes (files, ask_user, discovery, …). A host that folds `instructions` into its system prompt picks this up with no extra step. Whether Eneo surfaces `instructions` to its model is an Eneo-side behaviour. Confirm it on your instance. If it doesn't, use the copy-paste below.
 - **Copy-paste.** Each **paired** connection on Ladan ▸ Integrations ▸ Eneo shows the same generated prompt with a copy button (it's also on the grant's detail page). Paste it into the Eneo assistant's system prompt. It is regenerated from what that pairing exposes, so re-copy it after you change which servers are paired.
 
 The prompt is English (an LLM instruction, like tool descriptions). It tells the model to answer in the user's language, so Swedish end-users still get Swedish answers. `Source:` [`src/lib/mcp/steering-prompt.ts`](../src/lib/mcp/steering-prompt.ts), [`docs/consuming-servers.md`](./consuming-servers.md).
@@ -141,7 +141,7 @@ Per selected Ladan server, Ladan drives Eneo's four-call registration flow:
 
 **File tools on paired servers.** A server that carries session-scoped file-workbench tools (`ingest_urls`, `qa`, `query_table`, …) registers and syncs fine, but those tools fail when called from Eneo: the client must stage files or hand over file URLs, which a released Eneo cannot do (limitations 1 and 2 below). The pair dialog marks such servers with an **Experimental file tools** warning. Their other tools work normally.
 
-**Credential model.** The bearer Eneo presents to Ladan is a restricted Ladan `api_key` scoped to exactly the exposed servers. Ladan never stores api_key cleartext (only a hash), and Eneo never hands a stored credential back, so **a re-pair re-mints the callback key** and re-pushes it to every registered server, revoking the prior key first. **Unpair** deletes the registered Eneo servers and revokes the key.
+**Credential model.** The bearer Eneo presents to Ladan is a Ladan grant minted with `surfaces: ["mcp"]` and a **collection ceiling derived from the exposed endpoints' collections at pair time** (`derivePairingScope`). Exposing the Management endpoint additionally puts the explicit-only `management` capability on the grant. The ceiling is a snapshot, re-derived on every re-pair: a collection added to an embedding model after pairing is unreachable until you re-pair. Ladan never stores api_key cleartext (only a hash), and Eneo never hands a stored credential back, so **a re-pair re-mints the callback key** and re-pushes it to every registered server, revoking the prior key first. **Unpair** deletes the registered Eneo servers and revokes the key.
 
 **Resetting for tests (dev only).** `bun run eneo:clean` previews, `bun run eneo:clean --yes` tears down every stored connection (deletes the Ladan-registered Eneo servers, revokes the callback key, clears pairing state) so you exercise pairing from a clean slate. Remote calls are time-bounded, so an unreachable Eneo still clears the local state. `Source:` [`scripts/clean-eneo.ts`](../scripts/clean-eneo.ts).
 
@@ -153,7 +153,7 @@ Two paths let an Eneo assistant add and manage knowledge in Ladan. Both are deli
 
 ### Control plane
 
-Selecting the Management server gives the Eneo assistant Ladan's operator tools: create collections, add crawl/feed sources, link sources, trigger runs, and more. An api-key caller is granted admin authority over the management commands (granting a key access to the management server is itself an admin act), and every call is audit-logged with the api_key as actor. `Source:` [`src/lib/auth/authz-context.ts`](../src/lib/auth/authz-context.ts), [`src/lib/mcp/tools/management/registry.ts`](../src/lib/mcp/tools/management/registry.ts).
+Selecting the Management server gives the Eneo assistant Ladan's operator tools: create collections, add crawl/feed sources, link sources, trigger runs, and more. Exposing it puts the explicit-only `management` capability on the pairing's callback grant, so the assistant carries admin authority over the management commands (selecting it is itself an admin act), and every call is audit-logged with the api_key as actor. `Source:` [`src/lib/auth/authz-context.ts`](../src/lib/auth/authz-context.ts), [`src/lib/mcp/tools/management/registry.ts`](../src/lib/mcp/tools/management/registry.ts).
 
 ### Capturing a document from chat
 

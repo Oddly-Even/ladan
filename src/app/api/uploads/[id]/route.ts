@@ -43,8 +43,8 @@ export async function GET(request: Request, ctx: { params: Params }): Promise<Re
       error: "invalid bearer (api_key required)",
     });
   }
-  if (!resolved.apiAccess) {
-    return mcpJsonError(403, { error: "api key does not have API access" });
+  if (!resolved.surfaces.includes("rest")) {
+    return mcpJsonError(403, { error: "this grant's bearer is not valid on the REST surface" });
   }
 
   const row = await loadStagedFile(id);

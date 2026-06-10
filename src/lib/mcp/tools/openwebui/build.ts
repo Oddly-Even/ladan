@@ -7,8 +7,10 @@
  * fresh client and formats the result.
  *
  * Unlike the management builder there is no `AuthzContext`: these ops hit an
- * external system, not Ladan's DB. Access is gated by the MCP server's own
- * bearer auth — being able to call the tool is the authorization.
+ * external system, not Ladan's DB. An api-key caller must literally carry the
+ * explicit-only `openwebui_admin` capability (capability filtering already
+ * hides these tools from other grants; the handler re-checks as
+ * defense-in-depth). Operator (playground) actors pass.
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -81,6 +83,16 @@ export function buildOpenWebUiOpTool(args: BuildOpenWebUiOpToolArgs): ToolDefini
         args.toolName,
         { title, description, inputSchema, annotations },
         async (raw, extra) => {
+          if (
+            ctx.actor?.kind === "api-key" &&
+            !(ctx.actor.capabilities ?? []).includes("openwebui_admin")
+          ) {
+            return textResult(
+              "Forbidden: this grant does not carry the 'openwebui_admin' capability",
+              true,
+            );
+          }
+
           let parsed: unknown;
           try {
             parsed = op.parse(raw);

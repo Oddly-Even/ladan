@@ -148,16 +148,13 @@ function ScopeBadges({ row }: { row: ApiKeyTableRow }) {
   const t = useTranslations("ApiKeys");
 
   const labels = [
-    row.scopeKind === "all"
-      ? t("list.scopeAll")
-      : t("list.scopeRestrictedCount", { count: row.mcpServerCount }),
+    ...row.surfaces.map((s) => t(`list.surface.${s}`)),
     ...(row.capabilityCount !== null
       ? [t("scope.capabilitiesCount", { count: row.capabilityCount })]
       : []),
     ...(row.collectionCount > 0
       ? [t("scope.collectionsCount", { count: row.collectionCount })]
       : []),
-    ...(row.apiAccess ? [t("list.scopeApi")] : []),
   ];
   const shown = labels.slice(0, SCOPE_BADGE_CAP);
   const hidden = labels.slice(SCOPE_BADGE_CAP);

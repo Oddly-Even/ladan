@@ -15,10 +15,10 @@ over the existing one.
 
 **Prefer this over the imperative per-resource tools for structural or
 multi-resource changes**: changing a server's auth mode, connecting a server to
-collections, switching a server's kind, or editing several resources at once.
+collections, or editing several resources at once.
 `export → edit → apply` reconciles the whole set in one pass. The per-resource
 `create_*`/`update_*` tools are best for a single targeted edit, and some changes
-(connecting collections, changing kind) aren't expressible through them at all.
+(connecting collections) aren't expressible through them at all.
 
 ## The spec
 
@@ -27,27 +27,26 @@ A `LadanConfigSpec` (zod-validated, `src/lib/config-engine/spec.ts`) is one
 other by **natural key**, never by DB uuid, so a spec is portable across
 deployments:
 
-| Resource                                                                        | Natural key                                      |
-| ------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `providerCredentials`                                                           | `{kind, label}`                                  |
-| `embeddingModels` / `completionModels` / `rerankModels` / `transcriptionModels` | `{provider:{kind,label}, modelName}`             |
-| `collections`                                                                   | `slug`                                           |
-| `crawlSources`                                                                  | `url` (carries `collections: slug[]` membership) |
-| `mcpServers`                                                                    | `slug` (`kind`: freeform / template / unified)   |
-| `apiKeys`                                                                       | `name`                                           |
+| Resource                                                                        | Natural key                                       |
+| ------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `providerCredentials`                                                           | `{kind, label}`                                   |
+| `embeddingModels` / `completionModels` / `rerankModels` / `transcriptionModels` | `{provider:{kind,label}, modelName}`              |
+| `collections`                                                                   | `slug`                                            |
+| `crawlSources`                                                                  | `url` (carries `collections: slug[]` membership)  |
+| `mcpServers`                                                                    | `slug` (template-backed only, `kind: "template"`) |
+| `apiKeys`                                                                       | `name`                                            |
 
 The spec is structural. The commands enforce deep rules (pricing consistency,
 immutability, "one default per model family") at apply time, rather than
 duplicating them in the schema.
 
-**MCP server reconfiguration.** Apply updates a template server's
-`parameterValues` (e.g. the collections a knowledge server searches), `auth`
-mode, and `templateId` (e.g. `knowledge` → `open-eplatform`) **in place**. The
-row keeps its id, so api-key scopes and gateway memberships that reference it
-survive the change. A server's `kind` (freeform / template / unified) is
-**immutable**. Changing it is a plan error. Delete and recreate the server
-instead (its api-key scopes and gateway memberships do not carry over to the new
-server).
+**MCP server reconfiguration.** An `mcpServers` entry is a template-backed
+endpoint: `{ kind: "template", slug, name, templateId, parameterValues,
+toolOverrides?, auth? }`. Universal endpoints are auto-provisioned infra (one
+per embedding model) and are not spec resources: plan ignores them and export
+omits them. Apply updates a template server's `parameterValues` (e.g. the
+collections a knowledge server searches), `auth` mode, and `templateId` (e.g.
+`knowledge` → `open-eplatform`) **in place**, so the row keeps its id.
 
 A minimal example (`config/specs/example.json`):
 
@@ -144,9 +143,14 @@ resources, not `modules[]`, so a module-authored spec round-trips behaviorally
   error (register a new model and migrate).
 - `api_key.name` is not DB-unique. Two live keys with one name are flagged
   ambiguous, and you must resolve that before apply.
-- An `apiKeys` entry may carry optional `origin`, `group`, and `tags` (string
-  array) to place the minted grant in the `/api-keys` list. `origin` defaults to
-  `config` for declaratively-provisioned keys; `group` is the collapsible bucket
-  and `tags` are filter facets. They are set on create (not reconciled on
-  update). `Source:` [`src/lib/config-engine/spec.ts`](../src/lib/config-engine/spec.ts).
+- An `apiKeys` entry is `{ name, surfaces?, capabilities?, collections?,
+origin?, group?, tags? }`. `surfaces` defaults to `["mcp", "rest"]` (the
+  operator surfaces `mcp` / `rest` / `provisioning`, never `chat`).
+  `capabilities` is the capability-bundle ceiling (omitted ⇒ all retrieval
+  bundles, never the explicit-only `management` / `openwebui_admin`), and
+  `collections` lists collection slugs forming the collection ceiling (omitted
+  ⇒ all). `origin` defaults to `config` for declaratively-provisioned keys,
+  `group` is the collapsible bucket, and `tags` are filter facets. Origin,
+  group, and tags are set on create (not reconciled on update). `Source:`
+  [`src/lib/config-engine/spec.ts`](../src/lib/config-engine/spec.ts).
 - Export does not reconstruct `modules[]` (flat only).

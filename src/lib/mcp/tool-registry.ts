@@ -1,212 +1,27 @@
 /**
- * Tool registry — maps a `mcp_server_tool` row (kind + name + config) to a
- * concrete `ToolDefinition` ready to register on an McpServer instance.
+ * Tool resolution for an MCP server instance — routes by the server's shape:
+ *   - Universal endpoint (`kind='universal'`) → the full dynamic tool surface
+ *     over all collections of its embedding model
+ *     (`materializeUniversalServerTools`).
+ *   - Template-backed server (`template_id` set) → resolve operator parameters
+ *     and `template.materialize(...)` (`materializeServerTools`).
  *
- * Two paths through `toolsForMcpServer`:
- *   - Template-backed server (`mcp_server.template_id` is set) → look up the
- *     template, resolve operator parameters, call `template.materialize(...)`,
- *     and translate each emitted tool def via this module's builders.
- *   - Freeform server (`template_id` is null) → enumerate
- *     `mcp_server_tool` rows and dispatch through `TOOL_KIND_BUILDERS` directly.
- *
- * Adding a new tool kind means:
- *   1. Add an entry to `TOOL_KIND_BUILDERS` below.
- *   2. Define the kind's config schema + handler in `src/lib/mcp/tools/...`.
+ * Endpoints are pure transport; per-tool rows no longer exist. Adding a new
+ * tool kind means defining it in `src/lib/mcp/tools/...` and emitting it from
+ * a template (see `src/mcp-templates/`).
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
-import {
-  SEARCH_KNOWLEDGE_KIND,
-  SearchKnowledgeConfigSchema,
-  buildSearchKnowledgeTool,
-} from "./tools/search-knowledge";
-import {
-  SEARCH_ESERVICES_KIND,
-  SearchEservicesConfigSchema,
-  buildSearchEservicesTool,
-} from "./tools/search-eservices";
-import {
-  SEARCH_FEEDS_KIND,
-  SearchFeedsConfigSchema,
-  buildSearchFeedsTool,
-} from "./tools/search-feeds";
-import {
-  DEEP_RETRIEVE_KIND,
-  DeepRetrieveConfigSchema,
-  buildDeepRetrieveTool,
-} from "./tools/deep-retrieve";
-import {
-  LIST_RECENT_CHANGES_KIND,
-  ListRecentChangesConfigSchema,
-  buildListRecentChangesTool,
-} from "./tools/list-recent-changes";
-import {
-  BROWSE_DOCUMENTS_KIND,
-  BrowseDocumentsConfigSchema,
-  buildBrowseDocumentsTool,
-} from "./tools/browse-documents";
-import {
-  GET_DOCUMENT_KIND,
-  GetDocumentConfigSchema,
-  buildGetDocumentTool,
-} from "./tools/get-document";
-import { GET_LINEAGE_KIND, GetLineageConfigSchema, buildGetLineageTool } from "./tools/get-lineage";
-import { ESTIMATE_COST_KIND, buildEstimateCostTool } from "./tools/estimate-cost";
-import {
-  EXPAND_CONTEXT_KIND,
-  ExpandContextConfigSchema,
-  buildExpandContextTool,
-} from "./tools/expand-context";
-import { OVERVIEW_KIND, OverviewConfigSchema, buildOverviewTool } from "./tools/overview";
-import {
-  DEEP_RESEARCH_KIND,
-  DeepResearchConfigSchema,
-  buildDeepResearchTool,
-} from "./tools/deep-research";
-import { restProjectionForKind } from "./tools/tool-metadata";
-import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
 import { materializeUniversalServerTools } from "./templates/universal";
-import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
-import { loadConfig } from "@/lib/config";
 import type { ToolContext } from "./templates/types";
 import type { ToolDeps } from "./server";
 
 // Side-effect import: registers every built-in MCP template. Must run before
 // any request asks for a template-backed server's tools.
 import "@/mcp-templates";
-
-type ToolKindBuilder = (
-  toolName: string,
-  config: unknown,
-  description: string,
-  title: string | null,
-  ctx: ToolContext,
-  toolDeps: ToolDeps,
-) => ToolDefinition;
-
-const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
-  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, title, ctx, toolDeps) =>
-    buildSearchKnowledgeTool({
-      toolName,
-      config: SearchKnowledgeConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-      searchDeps: toolDeps.searchDeps,
-      rerankDeps: toolDeps.rerankDeps,
-      ctx,
-    }),
-  [SEARCH_ESERVICES_KIND]: (toolName, config, description, title, _ctx, toolDeps) =>
-    buildSearchEservicesTool({
-      toolName,
-      config: SearchEservicesConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-      searchDeps: toolDeps.searchDeps,
-    }),
-  [SEARCH_FEEDS_KIND]: (toolName, config, description, title, _ctx, toolDeps) =>
-    buildSearchFeedsTool({
-      toolName,
-      config: SearchFeedsConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-      searchDeps: toolDeps.searchDeps,
-    }),
-  [LIST_RECENT_CHANGES_KIND]: (toolName, config, description, title) =>
-    buildListRecentChangesTool({
-      toolName,
-      config: ListRecentChangesConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-    }),
-  [BROWSE_DOCUMENTS_KIND]: (toolName, config, description, title) =>
-    buildBrowseDocumentsTool({
-      toolName,
-      config: BrowseDocumentsConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-    }),
-  [GET_DOCUMENT_KIND]: (toolName, config, description, title) =>
-    buildGetDocumentTool({
-      toolName,
-      config: GetDocumentConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-    }),
-  [GET_LINEAGE_KIND]: (toolName, config, description, title) =>
-    buildGetLineageTool({
-      toolName,
-      config: GetLineageConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-    }),
-  [ESTIMATE_COST_KIND]: (toolName, _config, description, title) =>
-    buildEstimateCostTool({
-      toolName,
-      title: title || undefined,
-      description: description || undefined,
-    }),
-  [EXPAND_CONTEXT_KIND]: (toolName, config, description, title) =>
-    buildExpandContextTool({
-      toolName,
-      config: ExpandContextConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-    }),
-  [DEEP_RETRIEVE_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
-    const mergedGraphDeps = toolDeps.deepRetrieveGraphDeps ?? {};
-    const graphDeps =
-      toolDeps.searchDeps && !mergedGraphDeps.searchDeps
-        ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
-        : mergedGraphDeps;
-    return buildDeepRetrieveTool({
-      toolName,
-      config: DeepRetrieveConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-      ctx,
-      graphDeps,
-      rerankDeps: toolDeps.rerankDeps,
-    });
-  },
-  [OVERVIEW_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
-    const mergedGraphDeps = toolDeps.overviewGraphDeps ?? {};
-    const graphDeps =
-      toolDeps.searchDeps && !mergedGraphDeps.searchDeps
-        ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
-        : mergedGraphDeps;
-    return buildOverviewTool({
-      toolName,
-      config: OverviewConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-      ctx,
-      graphDeps,
-      rerankDeps: toolDeps.rerankDeps,
-    });
-  },
-  [DEEP_RESEARCH_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
-    const mergedGraphDeps = toolDeps.deepResearchGraphDeps ?? {};
-    const graphDeps =
-      toolDeps.searchDeps && !mergedGraphDeps.searchDeps
-        ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
-        : mergedGraphDeps;
-    return buildDeepResearchTool({
-      toolName,
-      config: DeepResearchConfigSchema.parse(config),
-      title: title || undefined,
-      description: description || undefined,
-      ctx,
-      graphDeps,
-    });
-  },
-};
-
-export function isKnownToolKind(kind: string): boolean {
-  return kind in TOOL_KIND_BUILDERS;
-}
 
 export type ToolsForServerOptions = {
   /**
@@ -224,8 +39,6 @@ export async function toolsForMcpServer(
   toolDeps: ToolDeps = {},
   opts: ToolsForServerOptions = {},
 ): Promise<ToolDefinition[]> {
-  // Look the server up first so we can route by shape. One round-trip we'd be
-  // doing anyway for any path (template lookup or tool rows).
   const [server] = await db
     .select({
       id: mcpServer.id,
@@ -242,7 +55,7 @@ export async function toolsForMcpServer(
 
   // Universal endpoint: full tool surface over all collections of its embedding
   // model, resolved dynamically. The api_key ceiling does the per-consumer
-  // narrowing. (No template/tool rows on these.)
+  // narrowing.
   if (server.kind === "universal" && server.embeddingModelId) {
     return materializeUniversalServerTools(
       { id: server.id, embeddingModelId: server.embeddingModelId },
@@ -266,50 +79,6 @@ export async function toolsForMcpServer(
     );
   }
 
-  // Freeform path.
-  const rows = await listToolsForMcpServer(mcpServerId);
-  const tools: ToolDefinition[] = [];
-  for (const row of rows) {
-    const build = TOOL_KIND_BUILDERS[row.toolKind];
-    if (!build) {
-      console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
-      continue;
-    }
-    // Clamp the freeform row's collectionIds to the key's ceiling before building;
-    // a retrieval tool clamped to zero collections is dropped (mirrors the
-    // template path in materialize.ts).
-    const clamp = clampLegacyConfig(row.toolKind, row.config, opts.collectionCeiling ?? null);
-    if (clamp.drop) continue;
-    const wireName = row.toolName;
-    // Localize the default title from the deployment locale; an explicit row title wins.
-    const title =
-      row.title ??
-      defaultToolTitle(row.toolKind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE) ??
-      null;
-    const def = build(wireName, clamp.config, row.description, title, ctx, toolDeps);
-    def.restProjection = restProjectionForKind(row.toolKind);
-    def.kind = row.toolKind;
-    tools.push(def);
-  }
-  return tools;
-}
-
-/**
- * Intersect a freeform `mcp_server_tool` row's `config.collectionIds` with the
- * key's collection ceiling. Returns `{ drop: true }` when a collection-bearing
- * tool clamps to zero (so the caller skips it). A `null` ceiling (unscoped key)
- * passes the config through untouched.
- */
-function clampLegacyConfig(
-  toolKind: string,
-  config: Record<string, unknown>,
-  ceiling: string[] | null,
-): { drop: false; config: Record<string, unknown> } | { drop: true } {
-  if (ceiling === null) return { drop: false, config };
-  const raw = config.collectionIds;
-  if (!Array.isArray(raw)) return { drop: false, config };
-  const allowed = new Set(ceiling);
-  const clamped = raw.filter((id): id is string => typeof id === "string" && allowed.has(id));
-  if (clamped.length === 0) return { drop: true };
-  return { drop: false, config: { ...config, collectionIds: clamped } };
+  // Endpoints are universal or template-backed — nothing else materializes.
+  return [];
 }

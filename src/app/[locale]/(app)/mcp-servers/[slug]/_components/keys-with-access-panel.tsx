@@ -12,15 +12,26 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { ApiKeyPublic } from "@/lib/auth/api-keys";
-
 type AuthMode = "api_key" | "oauth" | "none";
+
+/**
+ * A grant row for the endpoint panel. With no server axis, every active grant
+ * carrying the `mcp` surface authorizes here — `ceilinged` says whether its
+ * own collection/capability scope narrows what it sees.
+ */
+export type GrantOnEndpointRow = {
+  id: string;
+  name: string;
+  tokenPreview: string;
+  revoked: boolean;
+  ceilinged: boolean;
+};
 
 export async function KeysWithAccessPanel({
   keys,
   authMode,
 }: {
-  keys: ApiKeyPublic[];
+  keys: GrantOnEndpointRow[];
   authMode: AuthMode;
 }) {
   const t = await getTranslations("McpServers.keysWithAccess");
@@ -94,9 +105,9 @@ export async function KeysWithAccessPanel({
                   <TableCell className="px-4 text-right">
                     <span className="inline-flex items-center gap-2">
                       <Badge variant="soft" className="font-mono text-[10px]">
-                        {k.scopeKind === "all" ? t("globalBadge") : t("restrictedBadge")}
+                        {k.ceilinged ? t("scopedBadge") : t("unscopedBadge")}
                       </Badge>
-                      {k.revokedAt ? (
+                      {k.revoked ? (
                         <Badge variant="outline" className="font-mono text-[10px]">
                           {tList("revoked")}
                         </Badge>

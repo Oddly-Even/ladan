@@ -1,5 +1,5 @@
 {
-  "id": "bc6fb28e-1704-4457-a3c5-f809754b65f2",
+  "id": "91021f8f-4c2a-47f9-8b8c-3f2c3f1396f1",
   "prevId": "8c28c627-ad24-4582-b96b-fa25ab116fa7",
   "version": "7",
   "dialect": "postgresql",
@@ -39,6 +39,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "surfaces": {
+          "name": "surfaces",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[\"mcp\",\"rest\"]'::jsonb"
+        },
         "scope_kind": {
           "name": "scope_kind",
           "type": "text",
@@ -52,6 +59,13 @@
           "notNull": true,
           "default": true
         },
+        "provisioning": {
+          "name": "provisioning",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "tool_exposure": {
           "name": "tool_exposure",
           "type": "text",
@@ -64,13 +78,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
-        },
-        "provisioning": {
-          "name": "provisioning",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "origin": {
           "name": "origin",
@@ -230,6 +237,10 @@
         "api_key_forwarded_profile_requires_trust": {
           "name": "api_key_forwarded_profile_requires_trust",
           "value": "\"api_key\".\"trust_forwarded_user\" OR \"api_key\".\"forwarded_header_profile\" IS NULL"
+        },
+        "api_key_surfaces_nonempty": {
+          "name": "api_key_surfaces_nonempty",
+          "value": "jsonb_array_length(\"api_key\".\"surfaces\") > 0"
         }
       },
       "isRLSEnabled": false
@@ -4798,18 +4809,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "path": {
-          "name": "path",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "path_text": {
-          "name": "path_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "mime_type": {
           "name": "mime_type",
           "type": "text",
@@ -4834,12 +4833,6 @@
           "type": "bytea",
           "primaryKey": false,
           "notNull": true
-        },
-        "index_hash": {
-          "name": "index_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
         },
         "status": {
           "name": "status",
@@ -5035,28 +5028,6 @@
           ],
           "isUnique": false,
           "where": "status = 'pending'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "source_document_path_prefix_idx": {
-          "name": "source_document_path_prefix_idx",
-          "columns": [
-            {
-              "expression": "data_source_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "path_text",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "text_pattern_ops"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

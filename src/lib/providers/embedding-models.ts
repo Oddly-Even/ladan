@@ -12,7 +12,7 @@ import { db } from "@/lib/db/client";
 import {
   collection,
   embeddingModel,
-  mcpServerTool,
+  mcpServer,
   providerCredential,
   uploadedFile,
 } from "@/lib/db/schema";
@@ -213,8 +213,12 @@ export async function getEmbeddingModelUsage(id: string): Promise<EmbeddingModel
       .then((r) => r[0]?.n ?? 0),
     db
       .select({ n: count() })
-      .from(mcpServerTool)
-      .where(sql`${mcpServerTool.config}->>'embeddingModelId' = ${id}`)
+      .from(mcpServer)
+      .where(
+        sql`EXISTS (
+        SELECT 1 FROM jsonb_each_text(${mcpServer.parameterValues}) kv WHERE kv.value = ${id}
+      )`,
+      )
       .then((r) => r[0]?.n ?? 0),
   ]);
   return { collectionCount: collections, uploadedFileCount: files, toolCount: tools };
@@ -236,12 +240,15 @@ export async function listEmbeddingModelUsage(): Promise<Map<string, EmbeddingMo
       .groupBy(uploadedFile.embeddingModelId),
     db
       .select({
-        id: sql<string>`${mcpServerTool.config}->>'embeddingModelId'`.as("id"),
+        id: sql<string>`kv.value`.as("id"),
         n: count(),
       })
-      .from(mcpServerTool)
-      .where(sql`${mcpServerTool.config} ? 'embeddingModelId'`)
-      .groupBy(sql`${mcpServerTool.config}->>'embeddingModelId'`),
+      .from(mcpServer)
+      .innerJoin(
+        sql`LATERAL jsonb_each_text(${mcpServer.parameterValues}) kv`,
+        sql`kv.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
+      )
+      .groupBy(sql`kv.value`),
   ]);
 
   const usage = new Map<string, EmbeddingModelUsage>();

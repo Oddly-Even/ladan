@@ -3,20 +3,17 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { ChevronRight } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { setApiKeyScopeAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { UserPolicy } from "@/lib/auth/identity/policy";
 import {
   ScopeFields,
+  SurfacesField,
   type CollectionOption,
   type ToolExposure,
 } from "../../_components/scope-fields";
@@ -27,22 +24,17 @@ import {
   type AccessBindingRow,
   type AccessFormState,
 } from "../../_components/end-user-access-card";
-import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
-
-type ServerOption = { id: string; slug: string; name: string };
 
 /**
- * The grant's access configuration — scope (servers/collections/capabilities/
- * exposure/API access) plus the end-user identity & access policy and ABAC
- * bindings. One atomic Save persists all of it via `setApiKeyScopeAction`, so
- * scope and the end-user plane stay one tab with one button. Rotate/revoke/
- * delete live separately in `ApiKeyManageActions` (the Settings tab).
+ * The grant's access configuration — scope (surfaces/collections/capabilities/
+ * exposure) plus the end-user identity & access policy and ABAC bindings. One
+ * atomic Save persists all of it via `setApiKeyScopeAction`, so scope and the
+ * end-user plane stay one tab with one button. Rotate/revoke/delete live
+ * separately in `ApiKeyManageActions` (the Settings tab).
  */
 export function ApiKeyAccessEditor({
   apiKeyId,
-  scopeKind: initialScopeKind,
-  mcpServerIds: initialMcpServerIds,
-  apiAccess: initialApiAccess,
+  surfaces: initialSurfaces,
   collectionIds: initialCollectionIds,
   capabilities: initialCapabilities,
   toolExposure: initialToolExposure,
@@ -50,14 +42,11 @@ export function ApiKeyAccessEditor({
   unmappedUserAccess: initialUnmappedUserAccess,
   bindings: initialBindings,
   collectionTagOptions,
-  servers,
   collections,
   revoked,
 }: {
   apiKeyId: string;
-  scopeKind: "all" | "restricted";
-  mcpServerIds: string[];
-  apiAccess: boolean;
+  surfaces: ApiKeySurface[];
   collectionIds: string[];
   capabilities: Capability[] | null;
   toolExposure: ToolExposure;
@@ -65,31 +54,21 @@ export function ApiKeyAccessEditor({
   unmappedUserAccess: "none" | "ceiling";
   bindings: AccessBindingRow[];
   collectionTagOptions: { key: string; label: string }[];
-  servers: ServerOption[];
   collections: CollectionOption[];
   revoked: boolean;
 }) {
   const t = useTranslations("ApiKeys.detail");
   const tToast = useTranslations("ApiKeys.toast");
   const tErr = useTranslations("ApiKeys.errors");
-  const tnd = useTranslations("ApiKeys.newDialog");
-  const tw = useTranslations("ApiKeys.wizard");
-  const tList = useTranslations("ApiKeys.list");
   const router = useRouter();
 
-  const [scopeKind, setScopeKind] = useState<"all" | "restricted">(initialScopeKind);
-  // Endpoint scope is a power-user lockdown — tuck it behind Advanced like the
-  // create wizard. Open by default when the grant is already restricted so its
-  // existing endpoint config is never hidden.
-  const [advancedOpen, setAdvancedOpen] = useState(initialScopeKind === "restricted");
-  const [selected, setSelected] = useState<Set<string>>(new Set(initialMcpServerIds));
+  const [surfaces, setSurfaces] = useState<Set<ApiKeySurface>>(new Set(initialSurfaces));
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
     new Set(initialCollectionIds),
   );
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     new Set(initialCapabilities ?? []),
   );
-  const [apiAccess, setApiAccess] = useState(initialApiAccess);
   const [toolExposure, setToolExposure] = useState<ToolExposure>(initialToolExposure);
   const [access, setAccess] = useState<AccessFormState>({
     trustForwardedUser: initialUserPolicy.trustForwardedUser,
@@ -107,15 +86,6 @@ export function ApiKeyAccessEditor({
     bindings: initialBindings,
   });
   const [savingScope, setSavingScope] = useState(false);
-
-  function toggleServer(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
 
   function toggleCollection(id: string) {
     setSelectedCollections((prev) => {
@@ -135,15 +105,9 @@ export function ApiKeyAccessEditor({
     });
   }
 
-  const serverItems: SelectableItem[] = servers.map((s) => ({
-    id: s.id,
-    label: s.name,
-    sublabel: s.slug,
-  }));
-
   async function onSaveScope() {
-    if (scopeKind === "restricted" && selected.size === 0) {
-      toast.error(tErr("scopeRequired"));
+    if (surfaces.size === 0) {
+      toast.error(tErr("surfacesRequired"));
       return;
     }
     setSavingScope(true);
@@ -165,29 +129,14 @@ export function ApiKeyAccessEditor({
     };
     const bindings = access.bindings.filter((b) => b.claimValue.trim().length > 0 && b.tagKey);
     try {
-      await setApiKeyScopeAction(
-        apiKeyId,
-        scopeKind === "restricted"
-          ? {
-              scopeKind: "restricted",
-              mcpServerIds: [...selected],
-              apiAccess,
-              collections,
-              capabilities,
-              toolExposure,
-              userPolicy,
-              bindings,
-            }
-          : {
-              scopeKind: "all",
-              apiAccess,
-              collections,
-              capabilities,
-              toolExposure,
-              userPolicy,
-              bindings,
-            },
-      );
+      await setApiKeyScopeAction(apiKeyId, {
+        surfaces: [...surfaces],
+        collections,
+        capabilities,
+        toolExposure,
+        userPolicy,
+        bindings,
+      });
       toast.success(tToast("scopeSaved"));
       router.refresh();
     } catch (err) {
@@ -205,6 +154,8 @@ export function ApiKeyAccessEditor({
           <CardDescription>{t("scopeSectionSubtitle")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
+          <SurfacesField surfaces={surfaces} onChange={setSurfaces} />
+
           <ScopeFields
             collections={collections}
             selectedCollections={selectedCollections}
@@ -214,77 +165,6 @@ export function ApiKeyAccessEditor({
             toolExposure={toolExposure}
             onToolExposureChange={setToolExposure}
           />
-
-          <label className="flex items-start gap-2 text-sm">
-            <Checkbox
-              checked={apiAccess}
-              onCheckedChange={(checked) => setApiAccess(!!checked)}
-              className="mt-0.5"
-            />
-            <div className="grid gap-0.5">
-              <span className="font-medium">{t("apiAccessLabel")}</span>
-              <span className="text-muted-foreground text-[11px]">{t("apiAccessHelp")}</span>
-            </div>
-          </label>
-
-          {/* Endpoint (server) lockdown behind Advanced — matches the create
-              wizard so the mental model is the same in both surfaces. */}
-          <Collapsible
-            open={advancedOpen}
-            onOpenChange={setAdvancedOpen}
-            className="border-border-subtle rounded-lg border"
-          >
-            <CollapsibleTrigger
-              render={
-                <button
-                  type="button"
-                  className="group hover:bg-muted/40 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left"
-                >
-                  <ChevronRight
-                    className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-90"
-                    aria-hidden
-                  />
-                  <span className="flex-1 text-sm font-medium">{tw("advanced")}</span>
-                  <Badge variant="soft" className="font-mono text-[10px]">
-                    {scopeKind === "all"
-                      ? tList("scopeAll")
-                      : tList("scopeRestrictedCount", { count: selected.size })}
-                  </Badge>
-                </button>
-              }
-            />
-            <CollapsibleContent>
-              <div className="border-border-subtle grid gap-2 border-t p-3">
-                <p className="text-muted-foreground text-[11px]">{tw("advancedHint")}</p>
-                <RadioGroup
-                  value={scopeKind}
-                  onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
-                >
-                  <RadioGroupCard
-                    value="all"
-                    title={tnd("scopeAll")}
-                    description={tnd("scopeAllHelp")}
-                  />
-                  <RadioGroupCard
-                    value="restricted"
-                    title={tnd("scopeRestricted")}
-                    description={tnd("scopeRestrictedHelp")}
-                  />
-                </RadioGroup>
-                {scopeKind === "restricted" ? (
-                  <SelectableList
-                    items={serverItems}
-                    selected={selected}
-                    onToggle={toggleServer}
-                    searchPlaceholder={tw("serverSearchPlaceholder")}
-                    emptyText={tnd("noServersAvailable")}
-                    noMatchText={tw("noServerMatch")}
-                    countLabel={(n) => tw("serversSelected", { count: n })}
-                  />
-                ) : null}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
         </CardContent>
       </Card>
 

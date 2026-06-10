@@ -15,13 +15,12 @@ import {
   putCachedBearer,
   putCachedGrant,
 } from "@/lib/auth/api-key-auth-cache";
-import type { ApiKeyMcpGrant, ResolvedApiKey } from "@/lib/auth/api-keys";
+import type { ApiKeyGrant, ResolvedApiKey } from "@/lib/auth/api-keys";
 
-const KEY_A: ResolvedApiKey = { apiKeyId: "key-a", apiAccess: true, provisioning: false };
-const KEY_B: ResolvedApiKey = { apiKeyId: "key-b", apiAccess: false, provisioning: false };
+const KEY_A: ResolvedApiKey = { apiKeyId: "key-a", surfaces: ["mcp", "rest"] };
+const KEY_B: ResolvedApiKey = { apiKeyId: "key-b", surfaces: ["mcp"] };
 
-const GRANT: ApiKeyMcpGrant = {
-  hasAccess: true,
+const GRANT: ApiKeyGrant = {
   ceiling: { collectionIds: null, capabilities: null, toolExposure: "flat" },
   policy: {
     trustForwardedUser: false,
@@ -83,14 +82,13 @@ describe("bearer cache", () => {
 });
 
 describe("grant cache", () => {
-  it("round-trips per (apiKeyId, mcpServerId) and expires after the TTL", () => {
-    putCachedGrant("key-a", "srv-1", GRANT);
-    expect(getCachedGrant("key-a", "srv-1")).toEqual(GRANT);
-    expect(getCachedGrant("key-a", "srv-2")).toBeNull();
-    expect(getCachedGrant("key-b", "srv-1")).toBeNull();
+  it("round-trips per apiKeyId and expires after the TTL", () => {
+    putCachedGrant("key-a", GRANT);
+    expect(getCachedGrant("key-a")).toEqual(GRANT);
+    expect(getCachedGrant("key-b")).toBeNull();
 
     vi.advanceTimersByTime(61_000);
-    expect(getCachedGrant("key-a", "srv-1")).toBeNull();
+    expect(getCachedGrant("key-a")).toBeNull();
   });
 });
 
@@ -100,17 +98,15 @@ describe("invalidateApiKey", () => {
     const kb = bearerCacheKey("token-b");
     putCachedBearer(ka, KEY_A);
     putCachedBearer(kb, KEY_B);
-    putCachedGrant("key-a", "srv-1", GRANT);
-    putCachedGrant("key-a", "srv-2", GRANT);
-    putCachedGrant("key-b", "srv-1", GRANT);
+    putCachedGrant("key-a", GRANT);
+    putCachedGrant("key-b", GRANT);
 
     invalidateApiKey("key-a");
 
     expect(getCachedBearer(ka)).toBeNull();
     expect(getCachedBearer(kb)?.value).toEqual(KEY_B);
-    expect(getCachedGrant("key-a", "srv-1")).toBeNull();
-    expect(getCachedGrant("key-a", "srv-2")).toBeNull();
-    expect(getCachedGrant("key-b", "srv-1")).toEqual(GRANT);
+    expect(getCachedGrant("key-a")).toBeNull();
+    expect(getCachedGrant("key-b")).toEqual(GRANT);
   });
 });
 

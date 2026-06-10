@@ -13,8 +13,9 @@
  * bearer handed back only ever searches its own collection through the shared
  * endpoint.
  *
- * The minted key id is recorded on `collection.mcpApiKeyId` so the GET fallback
- * can rotate + re-issue the token (cleartext is never stored).
+ * The minted grant id is recorded on `collection.provisionedGrantId` — an
+ * ordinary, Access-page-visible grant — so the GET fallback can rotate +
+ * re-issue the token (cleartext is never stored).
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -78,33 +79,26 @@ function toProvision(
 }
 
 /**
- * Mint a per-collection retrieval key scoped to exactly this collection +
- * endpoint, record it on the collection row, and return the cleartext token.
- * `apiAccess:false` — the token is for `/mcp/{slug}` calls only, not the REST
- * surface.
+ * Mint a per-collection retrieval key scoped to exactly this collection,
+ * record it on the collection row, and return the cleartext token. Surfaces
+ * `["mcp"]` — the token is for `/mcp/{slug}` calls only, not the REST surface.
  */
 type GrantGrouping = { group?: string; tags?: string[]; origin?: string };
 
-async function mintCollectionToken(
-  col: CollectionRow,
-  mcpServerId: string,
-  grouping?: GrantGrouping,
-): Promise<string> {
+async function mintCollectionToken(col: CollectionRow, grouping?: GrantGrouping): Promise<string> {
   const key = await createApiKey({
     name: `External knowledge — ${col.name}`,
-    scopeKind: "restricted",
-    mcpServerIds: [mcpServerId],
+    surfaces: ["mcp"],
     collectionIds: [col.id],
     // `knowledge` = retrieval; `ingest` = durable file ingest into this
     // collection (the `ingest_documents` tool), so the host can add operator-
     // attached files via signed URL. Not `file_workbench` (ephemeral scratch).
     capabilities: ["knowledge", "ingest"],
-    apiAccess: false,
     origin: grouping?.origin ?? "external-knowledge",
     groupLabel: grouping?.group,
     tags: grouping?.tags?.map((t) => ({ key: slugify(t, "tag"), label: t })),
   });
-  await db.update(collection).set({ mcpApiKeyId: key.id }).where(eq(collection.id, col.id));
+  await db.update(collection).set({ provisionedGrantId: key.id }).where(eq(collection.id, col.id));
   return key.cleartext;
 }
 
@@ -134,7 +128,7 @@ export async function provisionExternalKnowledgeCollection(
     embeddingModelId: input.embeddingModelId,
     externallyManaged: true,
   });
-  const token = await mintCollectionToken(col, mcpServer.id, {
+  const token = await mintCollectionToken(col, {
     group: input.group,
     tags: input.tags,
     origin: input.origin,
@@ -154,14 +148,14 @@ export async function regroupProvisionedCollectionGrant(
   input: { group?: string | null; tags?: string[] },
 ): Promise<{ id: string; slug: string } | null> {
   const col = await loadCollectionBySlug(slug);
-  if (!col?.mcpApiKeyId) return null;
+  if (!col?.provisionedGrantId) return null;
   if (input.group !== undefined) {
-    await setApiKeyGrouping(col.mcpApiKeyId, { groupLabel: input.group });
+    await setApiKeyGrouping(col.provisionedGrantId, { groupLabel: input.group });
   }
   if (input.tags !== undefined) {
     await replaceResourceTags(
       "api_key",
-      col.mcpApiKeyId,
+      col.provisionedGrantId,
       input.tags.map((t) => ({ key: slugify(t, "tag"), label: t })),
     );
   }
@@ -183,11 +177,11 @@ export async function getExternalKnowledgeMcpBlock(
   if (!col) return null;
   const mcpServer = await ensureUniversalEndpointForEmbeddingModel(col.embeddingModelId, "api_key");
 
-  if (col.mcpApiKeyId) {
-    const rotated = await rotateApiKey(col.mcpApiKeyId);
+  if (col.provisionedGrantId) {
+    const rotated = await rotateApiKey(col.provisionedGrantId);
     if (rotated) return toProvision(col, mcpServer, rotated.cleartext);
     // The recorded key was deleted out from under us — mint a fresh one.
   }
-  const token = await mintCollectionToken(col, mcpServer.id);
+  const token = await mintCollectionToken(col);
   return toProvision(col, mcpServer, token);
 }

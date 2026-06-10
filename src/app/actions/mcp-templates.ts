@@ -243,9 +243,7 @@ export async function updateServerParametersAction(slug: string, input: unknown)
   const server = await loadMcpServerBySlug(slug);
   if (!server) throw new Error(`mcp_server ${slug} not found`);
   if (!server.templateId) {
-    throw new Error(
-      `cannot update parameters: mcp_server ${slug} is not template-backed (freeform server)`,
-    );
+    throw new Error(`cannot update parameters: mcp_server ${slug} is not template-backed`);
   }
   const template = getMcpTemplate(server.templateId);
   if (!template) throw new Error(`template ${server.templateId} not registered`);

@@ -12,25 +12,26 @@ Source: `src/lib/auth/identity/**`, `src/lib/mcp/mcp-servers.ts`
 
 ## The three planes
 
-1. **Operator plane** — the Ladan login (session or OIDC) plus the
+1. **Operator plane**: the Ladan login (session or OIDC) plus the
    admin/editor/viewer roles. Governs who configures Ladan. Covered by
    [Integrations, authentication, and roles](integrations.md) and
    [OAuth setup](oauth.md).
-2. **Grant plane** — the API key and its scope ceiling (servers, collections,
-   capabilities). Covered by [Integrations](integrations.md).
-3. **End-user plane** — the human behind a grant. The subject of this doc.
+2. **Grant plane**: the API key and its scope ceiling (surfaces, collections,
+   capabilities). Covered by [Access model](access-model.md) and
+   [Integrations](integrations.md).
+3. **End-user plane**: the human behind a grant. The subject of this doc.
 
 ## Assurance levels
 
 Every call resolves to one of three assurance levels for the end-user:
 
-- **none** — no end-user. A machine-to-machine call, or a grant that does not
+- **none**: no end-user. A machine-to-machine call, or a grant that does not
   trust forwarded identity.
-- **asserted** — the end-user was claimed by the integration via forwarded HTTP
+- **asserted**: the end-user was claimed by the integration via forwarded HTTP
   headers. This is only as strong as the bearer token's secrecy and the network
   path. Any client holding the bearer can forge the header. See the threat model
   below.
-- **verified** — the end-user presented a cryptographically verified OAuth2 JWT
+- **verified**: the end-user presented a cryptographically verified OAuth2 JWT
   (an `oauth`-mode server). The only spoof-proof tier.
 
 A grant sets a minimum assurance. Header-based grants reach `asserted` at most;
@@ -71,15 +72,15 @@ management MCP (`create_api_key` / `set_api_key_scope`, fields `userPolicy` and
 grants are unaffected.
 
 - **Trust forwarded user** plus a header profile. Off by default.
-- **Require an end-user** — reject calls with no identity (401
+- **Require an end-user**: reject calls with no identity (401
   `subject_required`).
-- **Minimum assurance** — `none` or `asserted`.
-- **Allowed email domains** and **allowed emails** — if set, the user must
+- **Minimum assurance**: `none` or `asserted`.
+- **Allowed email domains** and **allowed emails**: if set, the user must
   match one (403 `subject_forbidden`).
-- **Blocked emails** — always denied, overrides the allow rules.
-- **Allowed source IPs** — CIDR ranges. Binds the grant to the proxy's network
+- **Blocked emails**: always denied, overrides the allow rules.
+- **Allowed source IPs**: CIDR ranges. Binds the grant to the proxy's network
   (the strongest mitigation for the asserted tier).
-- **Allowed tenants** — Eneo tenant id or name. The single-tenant boundary for a
+- **Allowed tenants**: Eneo tenant id or name. The single-tenant boundary for a
   multi-tenant Eneo.
 
 ## Role and group access (ABAC)

@@ -246,7 +246,6 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "modelLabel": "Model",
-    "serversLabel": "MCP servers",
     "edit": "Edit",
     "delete": "Delete",
     "try": "Try",
@@ -257,10 +256,6 @@
       "slug": "Slug",
       "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
       "model": "Completion model",
-      "servers": "MCP servers (read-only)",
-      "serversHelp": "One or more. Servers that aren't 'none'-auth are exposed publicly, read-only.",
-      "serversSelected": "{count} selected",
-      "searchServers": "Search servers…",
       "enabled": "Enabled",
       "advanced": "Access & limits",
       "sessionTtl": "Session TTL (seconds)",
@@ -275,7 +270,24 @@
       "save": "Save",
       "saving": "Saving…",
       "noModels": "Register a completion model first (Providers & models).",
-      "noServers": "Create an MCP server first."
+      "collections": "Knowledge spaces",
+      "collectionsHelp": "The chat searches exactly these knowledge spaces. Leave empty for all.",
+      "searchCollections": "Search knowledge spaces…",
+      "noCollections": "No knowledge spaces yet.",
+      "collectionsSelected": "{count, plural, one {# selected} other {# selected}}",
+      "capabilities": "Abilities",
+      "capabilitiesHelp": "The tool bundles the chat's model may use. Leave empty for all retrieval abilities.",
+      "capability": {
+        "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
+        "deep_retrieve": "Deep retrieve",
+        "overview": "Overview",
+        "deep_research": "Deep research",
+        "file_workbench": "File workbench",
+        "ingest": "Add documents to the collection (durable)",
+        "feeds": "Feeds",
+        "eservices": "E-services",
+        "introspection": "Introspection (provenance, cost estimate)"
+      }
     },
     "deleteConfirm": {
       "title": "Delete endpoint?",
@@ -294,7 +306,9 @@
       "send": "Ask",
       "empty": "Ask a question to test the endpoint's model + servers.",
       "error": "Something went wrong. Try again."
-    }
+    },
+    "knowledgeLabel": "Knowledge",
+    "allCollections": "All knowledge spaces"
   },
   "Dashboard": {
     "metaTitle": "Dashboard",
@@ -412,7 +426,6 @@
         "none": "No auth",
         "templateLabel": "Template",
         "allTemplates": "All templates",
-        "freeform": "Freeform",
         "ownerLabel": "Owner",
         "allOwners": "All owners",
         "operatorOwned": "Operator-owned",
@@ -1269,18 +1282,18 @@
     },
     "keysWithAccess": {
       "title": "Grants using this endpoint",
-      "subtitle": "Access grants that can authorize requests to this endpoint — global grants plus any restricted grants scoped to this slug.",
+      "subtitle": "Every active grant with the MCP surface can call this endpoint. What each one sees here is narrowed by its own collection and capability scope.",
       "emptyTitle": "No grants reach this endpoint yet",
       "emptyDescription": "Create a grant on the Access page; pick this endpoint in its scope (or use a global grant).",
       "manageLink": "Manage in Access →",
       "colName": "Name",
       "colToken": "Token",
       "colScope": "Scope",
-      "globalBadge": "global",
-      "restrictedBadge": "restricted",
       "notGovernedTitle": "Not governed by Access grants",
       "notGovernedPublic": "This endpoint is public (no authentication) — any client can reach it, so there are no grants to manage.",
-      "notGovernedOauth": "This endpoint is OAuth-fronted — callers authenticate with an OAuth token, not an Access grant."
+      "notGovernedOauth": "This endpoint is OAuth-fronted — callers authenticate with an OAuth token, not an Access grant.",
+      "scopedBadge": "Scoped",
+      "unscopedBadge": "Unscoped"
     }
   },
   "SearchHits": {
@@ -2169,9 +2182,6 @@
       "lastUsed": "Last used"
     },
     "list": {
-      "scopeAll": "All endpoints",
-      "scopeRestrictedCount": "{count, plural, one {# endpoint} other {# endpoints}}",
-      "scopeApi": "API",
       "scopeMore": "+{count}",
       "scopeMoreAria": "Show {count} more",
       "preview": "token …{token}",
@@ -2191,7 +2201,13 @@
       "noMatches": "No grants match your search.",
       "originLabel": "Origin",
       "tagLabel": "Tags",
-      "totalCount": "{count, plural, one {# grant} other {# grants}}"
+      "totalCount": "{count, plural, one {# grant} other {# grants}}",
+      "surface": {
+        "mcp": "MCP",
+        "rest": "REST",
+        "provisioning": "Provisioning",
+        "chat": "Chat"
+      }
     },
     "scope": {
       "collectionsLabel": "Knowledge spaces",
@@ -2224,7 +2240,27 @@
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
-        "introspection": "Introspection (provenance, cost estimate)"
+        "introspection": "Introspection (provenance, cost estimate)",
+        "management": "Management",
+        "openwebui_admin": "OpenWebUI admin"
+      },
+      "privilegedLabel": "Privileged access",
+      "privilegedHint": "Control-plane capabilities are never included in “All” — a grant reaches them only when explicitly checked here. They give the bearer administrative power over this deployment.",
+      "privilegedSublabel": {
+        "management": "Full operator control plane over MCP (collections, sources, grants, endpoints).",
+        "openwebui_admin": "Administer the paired OpenWebUI instance (models, prompts, assistants)."
+      },
+      "surfacesLabel": "Surfaces",
+      "surfacesHint": "Where this grant's bearer is valid. MCP and REST combine freely; provisioning is exclusive.",
+      "surface": {
+        "mcp": "MCP",
+        "rest": "REST",
+        "provisioning": "Provisioning"
+      },
+      "surfaceHelp": {
+        "mcp": "The MCP endpoints (/mcp/…) and their OpenAPI tool projection — the grant's tool surface.",
+        "rest": "The REST data plane: upload staging and push data sources.",
+        "provisioning": "Collection provisioning for an external knowledge provider — exclusive: the bearer is valid nowhere else."
       }
     },
     "tabs": {
@@ -2291,14 +2327,8 @@
       "allCapabilities": "All capabilities",
       "next": "Next",
       "back": "Back",
-      "reviewServerScope": "Endpoint scope",
       "valueYes": "Yes",
       "valueNo": "No",
-      "serverSearchPlaceholder": "Search endpoints…",
-      "noServerMatch": "No endpoints match your search.",
-      "serversSelected": "{count} selected",
-      "advanced": "Advanced",
-      "advancedHint": "By default this access reaches all api_key-mode endpoints, and the endpoint to connect to is derived from the knowledge spaces you pick in the next step. Restrict it to specific endpoints only if you need a hard lockdown.",
       "steps": {
         "basics": "Basics",
         "basicsDescription": "Name and API access.",
@@ -2320,14 +2350,6 @@
       "description": "Pick a name and choose which endpoints this grant may reach.",
       "nameLabel": "Name",
       "namePlaceholder": "Developer docs (Claude Code)",
-      "scopeLabel": "Scope",
-      "scopeAll": "All endpoints",
-      "scopeAllHelp": "Accepted by every api_key-mode endpoint in this deployment.",
-      "scopeRestricted": "Specific endpoints",
-      "scopeRestrictedHelp": "Pick one or more endpoints below.",
-      "noServersAvailable": "No api_key-mode endpoints exist yet. Create one first.",
-      "apiAccessLabel": "API access",
-      "apiAccessHelp": "Allow this grant to call REST API endpoints such as file uploads (/api/uploads).",
       "create": "Create grant",
       "creating": "Creating…"
     },
@@ -2376,6 +2398,8 @@
         "feeds": "Feeds",
         "eservices": "E-services",
         "introspection": "Introspection",
+        "management": "Management",
+        "openwebui_admin": "OpenWebUI admin",
         "general": "General"
       }
     },
@@ -2388,8 +2412,6 @@
       "backLabel": "Access",
       "scopeSectionTitle": "Scope",
       "scopeSectionSubtitle": "Decide which endpoints this grant may reach.",
-      "apiAccessLabel": "API access",
-      "apiAccessHelp": "Allow this grant to call REST API endpoints such as file uploads.",
       "renameSectionTitle": "Name",
       "renameSubtitle": "What this grant is called in the UI.",
       "editNameAria": "Rename grant",
@@ -2431,13 +2453,13 @@
     },
     "errors": {
       "nameRequired": "Name is required.",
-      "scopeRequired": "Pick at least one endpoint for a restricted grant.",
       "notFound": "Access grant not found.",
       "alreadyRevoked": "This grant has already been revoked.",
       "createFailed": "Failed to create access grant.",
       "rotateFailed": "Failed to rotate token.",
       "revokeFailed": "Failed to revoke access grant.",
-      "updateFailed": "Failed to update access grant."
+      "updateFailed": "Failed to update access grant.",
+      "surfacesRequired": "Pick at least one surface."
     },
     "toast": {
       "created": "Access grant created",
@@ -2464,6 +2486,11 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Page {page}"
+    },
+    "chatGrant": {
+      "title": "Owned by a chat endpoint",
+      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/ability scope is edited from the endpoint itself.",
+      "link": "Manage chat endpoints"
     }
   },
   "Providers": {
