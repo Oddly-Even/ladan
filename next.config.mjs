@@ -73,6 +73,11 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "10mb",
     },
+    // Turbopack only persists a compiler cache to .next/cache when opted in
+    // (beta for builds). CI carries that dir across release builds via
+    // buildkit-cache-dance; without this flag it shuttles an empty dir and
+    // every `next build` compiles cold.
+    turbopackFileSystemCacheForBuild: true,
   },
 
   // Baseline security headers for every response. The cookie-authenticated
