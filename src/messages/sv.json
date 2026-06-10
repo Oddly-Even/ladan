@@ -176,6 +176,7 @@
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
       "apiDocs": "API-dokumentation",
+      "observability": "Telemetri",
       "audit": "Loggar",
       "usage": "Lagring & drift"
     },
@@ -229,6 +230,7 @@
       "completionEndpoints": "Chatt-endpoints",
       "config": "Konfiguration (plan/apply)",
       "usage": "Lagring & drift",
+      "observability": "Telemetri",
       "audit": "Loggar",
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
@@ -3474,6 +3476,93 @@
       "completion_model": "Kompletteringsmodell",
       "embedding_model": "Embedding-modell",
       "rerank_model": "Rerank-modell"
+    }
+  },
+  "Observability": {
+    "metaTitle": "Telemetri",
+    "title": "Telemetri",
+    "subtitle": "Spår och loggar från webb- och bakgrundsprocesserna, lagrade i den inbyggda telemetrilagringen.",
+    "tabs": {
+      "logs": "Loggar",
+      "traces": "Spår"
+    },
+    "severity": {
+      "debug": "Debug",
+      "info": "Info",
+      "warn": "Varning",
+      "error": "Fel"
+    },
+    "status": {
+      "ok": "OK",
+      "error": "Fel",
+      "unset": "—"
+    },
+    "filters": {
+      "reset": "Återställ",
+      "serviceLabel": "Tjänst",
+      "allServices": "Alla tjänster",
+      "periodLabel": "Period",
+      "allPeriods": "All tid",
+      "period1h": "Senaste timmen",
+      "period24h": "Senaste 24 timmarna",
+      "period7d": "Senaste 7 dagarna"
+    },
+    "logs": {
+      "emptyTitle": "Inga loggrader",
+      "emptyDescription": "Loggrader visas här när processerna exporterar telemetri till den inbyggda lagringen.",
+      "openTrace": "Öppna spår",
+      "columns": {
+        "time": "Tid",
+        "severity": "Nivå",
+        "service": "Tjänst",
+        "body": "Meddelande"
+      },
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Meddelande, tjänst eller spår-id…",
+        "results": "{count} loggrader",
+        "severityLabel": "Nivå",
+        "allSeverities": "Alla nivåer"
+      }
+    },
+    "traces": {
+      "emptyTitle": "Inga spår",
+      "emptyDescription": "Spår visas här när processerna exporterar telemetri till den inbyggda lagringen.",
+      "errorCount": "{count, plural, one {# fel} other {# fel}}",
+      "columns": {
+        "time": "Tid",
+        "name": "Namn",
+        "service": "Tjänst",
+        "duration": "Varaktighet",
+        "spans": "Spans",
+        "status": "Status"
+      },
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Namn, tjänst eller spår-id…",
+        "results": "{count} spår",
+        "statusLabel": "Status",
+        "allStatuses": "Alla statusar"
+      }
+    },
+    "trace": {
+      "metaTitle": "Spår",
+      "title": "Spår",
+      "back": "Tillbaka till telemetri",
+      "spansHeading": "Spans ({count})",
+      "logsHeading": "Loggrader ({count})",
+      "columns": {
+        "name": "Span",
+        "service": "Tjänst",
+        "time": "Start",
+        "duration": "Varaktighet",
+        "status": "Status"
+      }
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Sida {page}"
     }
   },
   "Roles": {

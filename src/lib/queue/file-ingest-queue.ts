@@ -20,6 +20,12 @@ export const CRAWL_FILE_JOB = "crawl-file" as const;
 export const MCP_CLEANUP_JOB = "cleanup-mcp-expired" as const;
 export const STAGED_CLEANUP_JOB = "cleanup-staged-expired" as const;
 /**
+ * Retention purge for the built-in telemetry store (`otel_span` / `otel_log`
+ * rows older than OTEL_RETENTION_DAYS). Rides this queue like the other
+ * cleanup passes — it's a single bounded DELETE, not worth a worker.
+ */
+export const OTEL_CLEANUP_JOB = "cleanup-otel-expired" as const;
+/**
  * Drain one push source's `pending` documents (chunk + embed + write chunks +
  * flip `ready`). Carries `{ dataSourceId }`. Rides this queue rather than a
  * dedicated worker: the file-ingest worker already owns the
@@ -153,6 +159,22 @@ export async function scheduleStagedCleanup(everyMs: number = 15 * 60_000): Prom
     { every: everyMs },
     {
       name: STAGED_CLEANUP_JOB,
+      data: {},
+      opts: { attempts: 1, removeOnComplete: true, removeOnFail: { count: 100 } },
+    },
+  );
+}
+
+/**
+ * Recurring telemetry-store retention purge. Hourly: the retention window is
+ * measured in days, so finer cadence buys nothing.
+ */
+export async function scheduleOtelCleanup(everyMs: number = 60 * 60_000): Promise<void> {
+  await fileIngestQueue().upsertJobScheduler(
+    "otel-cleanup",
+    { every: everyMs },
+    {
+      name: OTEL_CLEANUP_JOB,
       data: {},
       opts: { attempts: 1, removeOnComplete: true, removeOnFail: { count: 100 } },
     },

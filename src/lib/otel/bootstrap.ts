@@ -46,6 +46,7 @@ import {
 } from "@opentelemetry/semantic-conventions/incubating";
 import { LangfuseSpanProcessor, isDefaultExportSpan } from "@langfuse/otel";
 import { redactAuditParams } from "../audit/redact";
+import { SelfIngestSpanFilterProcessor, SuppressedContextLogFilterProcessor } from "./processors";
 
 let sdk: NodeSDK | null = null;
 
@@ -92,18 +93,30 @@ export function register(): void {
       ),
     );
   }
+  // Recursion guard for the built-in telemetry store (see src/lib/otel/
+  // processors.ts): when the endpoint is this deployment's own /api/otlp,
+  // the ingest requests' server/framework spans must never be exported —
+  // each batch would mint the next. Wrapping every processor keeps the
+  // guard backend-agnostic (and the spans are pure self-noise regardless
+  // of where they'd land).
+  const guardedSpanProcessors = spanProcessors.map((p) => new SelfIngestSpanFilterProcessor(p));
 
   sdk = new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: serviceName,
       [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: environment,
     }),
-    spanProcessors,
+    spanProcessors: guardedSpanProcessors,
     metricReader: new PeriodicExportingMetricReader({
       exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics`, headers }),
     }),
     logRecordProcessors: [
-      new BatchLogRecordProcessor(new OTLPLogExporter({ url: `${endpoint}/v1/logs`, headers })),
+      // The suppressed-context filter is the log half of the ingest recursion
+      // guard: pino lines emitted while handling an OTLP ingest request carry
+      // the handler's suppressTracing flag and are dropped from export.
+      new SuppressedContextLogFilterProcessor(
+        new BatchLogRecordProcessor(new OTLPLogExporter({ url: `${endpoint}/v1/logs`, headers })),
+      ),
     ],
     instrumentations: [
       getNodeAutoInstrumentations({

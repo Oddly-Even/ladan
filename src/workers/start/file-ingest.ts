@@ -17,10 +17,12 @@ import {
   FILE_INGEST_JOB,
   CRAWL_FILE_JOB,
   MCP_CLEANUP_JOB,
+  OTEL_CLEANUP_JOB,
   STAGED_CLEANUP_JOB,
   PUSH_DRAIN_JOB,
   PUSH_SWEEP_JOB,
   scheduleMcpCleanup,
+  scheduleOtelCleanup,
   scheduleStagedCleanup,
   schedulePushSweep,
   type FileIngestJobData,
@@ -30,6 +32,7 @@ import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
 import { processPushIngest, sweepPendingPushSources } from "@/lib/data-sources/process-push-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
+import { purgeExpiredOtel } from "@/lib/otel/store";
 import { logger } from "@/lib/logger";
 
 export function startFileIngestWorker(): Worker<FileIngestJobData> {
@@ -47,6 +50,11 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
         log.info("running staged cleanup pass");
         const r = await cleanupExpiredStagedFiles();
         log.info(r, "staged cleanup done");
+        return;
+      }
+      if (job.name === OTEL_CLEANUP_JOB) {
+        const r = await purgeExpiredOtel();
+        if (r.spans > 0 || r.logs > 0) log.info(r, "otel retention purge done");
         return;
       }
       if (job.name === PUSH_SWEEP_JOB) {
@@ -93,7 +101,8 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
       await scheduleMcpCleanup();
       await scheduleStagedCleanup();
       await schedulePushSweep();
-      logger.info("mcp + staged cleanup + push sweep schedulers registered");
+      await scheduleOtelCleanup();
+      logger.info("mcp + staged + otel cleanup + push sweep schedulers registered");
     } catch (err) {
       logger.error(
         { err: err instanceof Error ? err.message : err },

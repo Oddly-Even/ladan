@@ -22,6 +22,7 @@ import {
   boolean,
   check,
   customType,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -2333,6 +2334,94 @@ export const completionEndpoint = pgTable("completion_endpoint", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------------------
+// otel_span / otel_log — the built-in telemetry store.
+//
+// Ladan can act as its own OTLP/HTTP backend: point
+// OTEL_EXPORTER_OTLP_ENDPOINT at this deployment's /api/otlp and the ingest
+// routes (gated by OTEL_INGEST_KEY) decode the OTLP/JSON export requests from
+// the web + worker processes into these two tables. The /observability
+// operator page reads them; the recurring `cleanup-otel-expired` job on the
+// file-ingest worker prunes rows older than OTEL_RETENTION_DAYS. Volume is a
+// few MB/day (one app per deployment), so plain rows + jsonb beat a dedicated
+// columnar store — see docs/observability.md.
+// ---------------------------------------------------------------------------
+
+/** A decoded span event (`exception` events carry the stack trace). */
+export type OtelSpanEvent = {
+  /** ISO timestamp. */
+  time: string;
+  name: string;
+  attributes: Record<string, unknown>;
+};
+
+export const otelSpan = pgTable(
+  "otel_span",
+  {
+    /** W3C trace id — 32 lowercase hex chars (OTLP/JSON wire form). */
+    traceId: text("trace_id").notNull(),
+    /** Span id — 16 lowercase hex chars. */
+    spanId: text("span_id").notNull(),
+    /** Null for a trace's root span. */
+    parentSpanId: text("parent_span_id"),
+    name: text("name").notNull(),
+    /** OTLP SpanKind without the `SPAN_KIND_` prefix. */
+    kind: text("kind", {
+      enum: ["unspecified", "internal", "server", "client", "producer", "consumer"],
+    }).notNull(),
+    /** Resource `service.name` (e.g. `ladan`). */
+    service: text("service").notNull(),
+    /** Instrumentation-scope name (e.g. `next.js`). */
+    scope: text("scope"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+    durationMs: doublePrecision("duration_ms").notNull(),
+    /** OTLP status code without the `STATUS_CODE_` prefix. */
+    statusCode: text("status_code", { enum: ["unset", "ok", "error"] }).notNull(),
+    statusMessage: text("status_message"),
+    /** Decoded span attributes (OTLP AnyValue → plain JSON). */
+    attributes: jsonb("attributes").notNull().$type<Record<string, unknown>>(),
+    /** Decoded resource attributes minus the extracted `service.name`. */
+    resourceAttributes: jsonb("resource_attributes").notNull().$type<Record<string, unknown>>(),
+    /** Span events — exception details live here. */
+    events: jsonb("events").notNull().$type<OtelSpanEvent[]>(),
+  },
+  (t) => [
+    // Natural composite key doubles as the dedupe guard: an OTLP exporter
+    // retry that re-delivers a batch upserts with ON CONFLICT DO NOTHING.
+    primaryKey({ columns: [t.traceId, t.spanId] }),
+    index("otel_span_started_idx").on(t.startedAt),
+    // The trace list pages over root spans newest-first.
+    index("otel_span_root_started_idx")
+      .on(t.startedAt)
+      .where(sql`parent_span_id IS NULL`),
+  ],
+);
+
+export const otelLog = pgTable(
+  "otel_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ts: timestamp("ts", { withTimezone: true }).notNull(),
+    /** OTLP severity number 1–24 (5–8 debug, 9–12 info, 13–16 warn, 17–20 error, 21–24 fatal). */
+    severityNumber: integer("severity_number").notNull(),
+    severityText: text("severity_text"),
+    /** Log body — non-string OTLP bodies are JSON-stringified. */
+    body: text("body").notNull(),
+    traceId: text("trace_id"),
+    spanId: text("span_id"),
+    service: text("service").notNull(),
+    scope: text("scope"),
+    attributes: jsonb("attributes").notNull().$type<Record<string, unknown>>(),
+    resourceAttributes: jsonb("resource_attributes").notNull().$type<Record<string, unknown>>(),
+  },
+  (t) => [
+    index("otel_log_ts_idx").on(t.ts),
+    index("otel_log_severity_ts_idx").on(t.severityNumber, t.ts),
+    index("otel_log_trace_idx").on(t.traceId),
+  ],
+);
 
 // ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at

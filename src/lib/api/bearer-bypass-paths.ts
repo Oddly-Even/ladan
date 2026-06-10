@@ -12,7 +12,8 @@
  * handler ever runs.
  *
  * Source: src/app/api/collections/route.ts, src/app/api/collections/[slug]/mcp/route.ts,
- * src/app/api/sources/[id]/documents/**, src/app/api/sources/[id]/sync/**.
+ * src/app/api/sources/[id]/documents/**, src/app/api/sources/[id]/sync/**,
+ * src/app/api/otlp/v1/**.
  */
 
 /** Provisioning bearer: dual-mode collection create + paired-server lookup. */
@@ -25,6 +26,13 @@ const PROVISIONING_BEARER_PATH_RE = /^\/api\/collections(?:\/[^/]+\/mcp)?$/;
  */
 const SOURCE_BEARER_PATH_RE = /^\/api\/sources\/[^/]+\/(?:documents|sync)(?:\/.*)?$/;
 
+/** OTLP ingest bearer (`OTEL_INGEST_KEY`): the built-in telemetry store. */
+const OTLP_BEARER_PATH_RE = /^\/api\/otlp\/v1\/(?:traces|logs|metrics)$/;
+
 export function isBearerBypassPath(pathname: string): boolean {
-  return PROVISIONING_BEARER_PATH_RE.test(pathname) || SOURCE_BEARER_PATH_RE.test(pathname);
+  return (
+    PROVISIONING_BEARER_PATH_RE.test(pathname) ||
+    SOURCE_BEARER_PATH_RE.test(pathname) ||
+    OTLP_BEARER_PATH_RE.test(pathname)
+  );
 }
