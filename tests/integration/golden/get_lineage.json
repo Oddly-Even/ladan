@@ -1,0 +1,38 @@
+{
+  "name": "get_lineage",
+  "title": "Spåra ursprung",
+  "description": "Trace a search hit or document back to its origin — the provenance chain for verifying where retrieved content came from. Pass ONE of: `chunk_id` (from a hit's `_meta.ladan.chunkId`), `document_id` (from browse_documents / search_knowledge), or `url` (exact document URL). Returns the owning document (with content hash and index timestamps), its collection, the data source and crawl configuration that produced it, the crawl run that last saw it, and the recent per-URL fetch history (indexed / unchanged / errors). Exact read-only lookup, not a search. Use it to answer 'where does this information come from and how fresh is it?'.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chunk_id": {
+        "description": "The chunk id from a search hit's `_meta.ladan.chunkId` (a `ladan://…#chunk-{id}` citation URI also works).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "document_id": {
+        "description": "The document's id (as returned by browse_documents / search_knowledge).",
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "url": {
+        "description": "The document's canonical URL (exact match). Use for crawled pages.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      }
+    },
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

@@ -66,7 +66,14 @@
     "movePickerConfirm": "Lägg till",
     "toastSuccess": "{count, plural, one {# objekt uppdaterat} other {# objekt uppdaterade}}",
     "toastPartial": "{succeeded} av {total} lyckades",
-    "toastFailed": "Åtgärden misslyckades"
+    "toastFailed": "Åtgärden misslyckades",
+    "disable": "Inaktivera",
+    "enable": "Aktivera",
+    "confirmDeleteCollectionsBody": "De markerade kunskapsytorna och allt som indexerats i dem tas bort permanent. Detta kan inte ångras.",
+    "revoke": "Spärra",
+    "confirmRevokeTitle": "Spärra {count, plural, one {# åtkomst} other {# åtkomster}}?",
+    "confirmRevokeApiKeysBody": "Klienter som använder de markerade åtkomsterna förlorar åtkomsten omedelbart. En spärrad åtkomst kan inte återaktiveras.",
+    "confirmDeleteApiKeysBody": "De markerade åtkomsterna raderas permanent och klienter som använder dem förlorar åtkomsten omedelbart. Detta kan inte ångras."
   },
   "Sort": {
     "label": "Sortera efter",
@@ -368,6 +375,12 @@
     }
   },
   "McpServers": {
+    "columns": {
+      "name": "Namn",
+      "auth": "Autentisering",
+      "collections": "Kunskapsytor",
+      "tools": "Verktyg"
+    },
     "list": {
       "metaTitle": "MCP-endpoints",
       "header": {
@@ -387,7 +400,7 @@
         "searchLabel": "Sök",
         "searchPlaceholder": "Namn, slug, verktyg eller kunskapsyta",
         "reset": "Rensa",
-        "results": "{count, plural, one {# MCP} other {# MCP:s}} visas av {total}",
+        "results": "{count, plural, one {# endpoint} other {# endpoints}} visas av {total}",
         "collectionLabel": "Kunskapsyta",
         "allCollections": "Alla kunskapsytor",
         "authLabel": "Autentisering",
@@ -404,8 +417,8 @@
         "externallyManaged": "Externt hanterad",
         "tagLabel": "Tagg",
         "allTags": "Alla taggar",
-        "emptyTitle": "Inga MCP:s matchar",
-        "emptyDescription": "Justera filtren eller rensa dem för att se alla MCP:s igen."
+        "emptyTitle": "Inga endpoints matchar",
+        "emptyDescription": "Justera filtren eller rensa dem för att se alla endpoints igen."
       },
       "pagination": {
         "previous": "Föregående",
@@ -612,6 +625,8 @@
           "grounding": "Sammanställ dagens datum och den operatörskonfigurerade organisationskontexten.",
           "browse_documents": "Filtrera och sidindela kunskapsytans dokument efter metadata; returnera en sida plus totalt antal.",
           "get_document": "Slå upp ett enskilt dokument via id eller URL och returnera hela innehållet.",
+          "get_lineage": "Följ dokumentets ursprungskedja — kunskapsyta, källa, crawl-körning och hämtningshistorik per URL — och returnera den.",
+          "estimate_cost": "Bygg verktygets anropsplan per fas och prissätt varje fas utifrån driftsättningens användningshistorik.",
           "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
           "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
@@ -621,7 +636,8 @@
           "file_workbench_list_files": "Lista filerna som laddats upp i sessionen med id, typ, storlek och status.",
           "file_workbench_delete_file": "Ta bort en fil som laddats upp i sessionen.",
           "file_workbench_inspect_table": "Inspektera en tabellfils kolumner, radantal och några exempelrader.",
-          "file_workbench_query_table": "Kör en DuckDB-SQL-fråga mot tabellfilen (exponerad som tabellen `t`) och returnera raderna."
+          "file_workbench_query_table": "Kör en DuckDB-SQL-fråga mot tabellfilen (exponerad som tabellen `t`) och returnera raderna.",
+          "file_workbench_assert_table": "Kör varje deklarerad invariantkontroll (en SELECT vars första cell måste vara true) mot tabellfilen och returnera resultat per kontroll."
         },
         "dr": {
           "request": "Klienten anropar deep_retrieve med en fråga och valfritt top_k.",
@@ -1103,9 +1119,17 @@
               "label": "Exponera get_document",
               "description": "Lägg till ett get_document-verktyg som returnerar ett dokuments fulltext via exakt id eller URL. Kompletterar browse_documents (och search_knowledge) så att modellen kan läsa ett helt dokument efter att ha hittat det. Ingen modell krävs."
             },
+            "enable_get_lineage": {
+              "label": "Exponera get_lineage",
+              "description": "Lägg till ett get_lineage-verktyg som spårar en sökträff eller ett dokument tillbaka till sitt ursprung — dokumentet (med innehållshash och indexeringstidpunkter), kunskapsytan, källan, crawl-konfigurationen, den crawl-körning som senast såg det samt den senaste hämtningshistoriken per URL. Söktjänstens proveniens- och förtroendekomplement: 'varifrån kommer informationen och hur färsk är den?'. Exakt uppslagning, ingen modell krävs."
+            },
             "enable_expand_context": {
               "label": "Exponera expand_context",
               "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
+            },
+            "enable_estimate_cost": {
+              "label": "Exponera estimate_cost",
+              "description": "Lägg till ett estimate_cost-verktyg som prissätter ett anrop till ett sök- eller syntesverktyg (search_knowledge, deep_retrieve, overview, research, qa) utifrån driftsättningens egen användningshistorik — så att modellen kan välja den billigaste strategin som besvarar frågan i stället för att blint ta den dyraste. Endast läsning, ingen modell krävs."
             },
             "enable_file_ingest": {
               "label": "Exponera ingest_documents",
@@ -1259,6 +1283,15 @@
   },
   "Collections": {
     "metaTitle": "Kunskapsytor",
+    "columns": {
+      "name": "Namn",
+      "model": "Modell",
+      "sources": "Källor",
+      "files": "Filer",
+      "endpoints": "Endpoints",
+      "lastCrawl": "Senast indexerad",
+      "created": "Skapad"
+    },
     "header": {
       "title": "Kunskapsytor",
       "subtitle": "Kunskapsytor är ytorna där indexerat innehåll, filer och MCP-exponering hålls ihop."
@@ -1644,6 +1677,13 @@
     }
   },
   "Users": {
+    "columns": {
+      "name": "Namn",
+      "role": "Roll",
+      "source": "Källa",
+      "status": "Status",
+      "lastLogin": "Senaste inloggning"
+    },
     "pagination": {
       "previous": "Föregående",
       "next": "Nästa",
@@ -2054,12 +2094,21 @@
       "title": "Inga åtkomster ännu",
       "subtitle": "Skapa en för att låta en integration nå dina endpoints."
     },
+    "columns": {
+      "name": "Namn",
+      "token": "Token",
+      "scope": "Omfattning",
+      "status": "Status",
+      "created": "Skapad",
+      "lastUsed": "Senast använd"
+    },
     "list": {
+      "scopeMore": "+{count}",
+      "scopeMoreAria": "Visa {count} till",
       "preview": "token …{token}",
-      "created": "Skapad {date}",
       "lastUsedNever": "Aldrig använd",
-      "lastUsed": "Senast använd {date}",
       "revoked": "Spärrad",
+      "statusActive": "Aktiv",
       "manage": "Hantera",
       "searchLabel": "Sök",
       "searchPlaceholder": "Sök på namn eller token…",
@@ -2109,9 +2158,10 @@
         "overview": "Översikt",
         "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
-        "ingest": "Lägg till dokument (varaktig filinläsning)",
+        "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
+        "introspection": "Insyn (ursprung, kostnadsuppskattning)",
         "management": "Administration",
         "openwebui_admin": "OpenWebUI-administration"
       },
@@ -2265,9 +2315,10 @@
         "ingest": "Lägg till dokument",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
-        "general": "Allmänt",
+        "introspection": "Insyn",
         "management": "Administration",
-        "openwebui_admin": "OpenWebUI-administration"
+        "openwebui_admin": "OpenWebUI-administration",
+        "general": "Allmänt"
       }
     },
     "playground": {
@@ -2793,6 +2844,8 @@
         "notFoundDetail": "Den här push-källan finns inte eller är inte en push-källa.",
         "endpointTitle": "Dokument-endpoint",
         "endpointHelp": "Anropa denna endpoint med en API-nyckel som bearer och har API-åtkomst. Använd /bulk för batchar och /file för binära dokument.",
+        "createGrant": "Skapa push-åtkomst",
+        "grantNameDefault": "Push till {source}",
         "copy": "Kopiera",
         "pause": "Pausa",
         "resume": "Återuppta",

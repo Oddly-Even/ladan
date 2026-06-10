@@ -89,6 +89,7 @@ export function DataTable<TData, TValue>({
   emptyLabel,
   initialSorting,
   rowClassName,
+  groupHeader,
   footer,
   className,
   "aria-label": ariaLabel,
@@ -104,6 +105,12 @@ export function DataTable<TData, TValue>({
   emptyLabel?: string;
   initialSorting?: SortingState;
   rowClassName?: (row: TData) => string | undefined;
+  /**
+   * Called per row in render order; a non-null return renders a full-colspan
+   * section-header row above that row. Requires data pre-ordered by group —
+   * do not combine with sortable columns (client sort would scramble sections).
+   */
+  groupHeader?: (row: TData, index: number) => React.ReactNode | null;
   /** Rendered inside the card below the table — e.g. server-pagination controls. */
   footer?: React.ReactNode;
   className?: string;
@@ -192,22 +199,32 @@ export function DataTable<TData, TValue>({
               </TableCell>
             </TableRow>
           ) : (
-            table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} className={rowClassName?.(row.original)}>
-                {row.getVisibleCells().map((cell) => {
-                  const meta = cell.column.columnDef.meta;
-                  return (
-                    <TableCell
-                      key={cell.id}
-                      truncate={meta?.truncate}
-                      className={cn(meta?.align && alignClass[meta.align], meta?.cellClassName)}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            ))
+            table.getRowModel().rows.map((row, index) => {
+              const header = groupHeader?.(row.original, index);
+              return (
+                <React.Fragment key={row.id}>
+                  {header != null ? (
+                    <TableRow className="bg-surface-sunken hover:bg-surface-sunken">
+                      <TableCell colSpan={allColumns.length}>{header}</TableCell>
+                    </TableRow>
+                  ) : null}
+                  <TableRow className={rowClassName?.(row.original)}>
+                    {row.getVisibleCells().map((cell) => {
+                      const meta = cell.column.columnDef.meta;
+                      return (
+                        <TableCell
+                          key={cell.id}
+                          truncate={meta?.truncate}
+                          className={cn(meta?.align && alignClass[meta.align], meta?.cellClassName)}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                </React.Fragment>
+              );
+            })
           )}
         </TableBody>
       </Table>

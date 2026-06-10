@@ -27,13 +27,19 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_QUERY_TABLE_KIND = "file_workbench_query_table" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`.";
+  "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
 
 export const QueryTableInputSchema = z.object({
   file_id: FileRefSchema.describe(
     "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
   ),
   sql: z.string().min(1).max(10_000).describe("DuckDB SQL. Reference the data via the alias `t`."),
+  explain: z
+    .boolean()
+    .optional()
+    .describe(
+      "Dry-run: validate the SQL and return DuckDB's EXPLAIN plan (with estimated cardinalities) instead of executing. Use before an expensive query to see what it would do.",
+    ),
   // `z.preprocess` so the operator playground (which always submits a string)
   // can leave the field blank and have it round-trip as `undefined`.
   sheet: z
@@ -102,6 +108,7 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
               result = await executeTabularQuery({
                 storageKey: sheet.sheetStorageKey,
                 sql: input.sql,
+                explain: input.explain,
               });
             } catch (err) {
               // Bad SQL / timeout / OOM — surface the message to the LLM verbatim
@@ -116,6 +123,22 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
               };
             }
 
+            if (input.explain) {
+              // EXPLAIN rows are (key, plan-text) pairs; join into one plan string.
+              const plan = result.rows.map((r) => r.map((c) => String(c)).join("\n")).join("\n");
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: JSON.stringify({
+                      explain: plan,
+                      parsed_rows: result.parsedRows,
+                      rejected_rows: result.rejectedRows,
+                    }),
+                  },
+                ],
+              };
+            }
             return {
               content: [
                 {
@@ -126,6 +149,10 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
                     returned_rows: result.returnedRows,
                     truncated: result.truncated,
                     row_limit: tabularQueryLimits().rowLimit,
+                    // Coverage: how much of the file the query actually saw.
+                    // rejected_rows > 0 means the answer covers a partial view.
+                    parsed_rows: result.parsedRows,
+                    rejected_rows: result.rejectedRows,
                   }),
                 },
               ],

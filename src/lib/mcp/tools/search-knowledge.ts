@@ -20,7 +20,12 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
-import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
+import {
+  countDocumentsInScope,
+  searchKnowledge,
+  type SearchDeps,
+  type SearchHit,
+} from "@/lib/mcp/search-service";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
@@ -358,10 +363,15 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             hitCount = finalHits.length;
             // Hits arrive sorted by score desc, so the first hit's score is the top.
             topScore = finalHits[0]?.score ?? null;
-            return formatSearchKnowledgeResponse(
-              finalHits,
-              args.resultUi ? { query, resultUi: true } : undefined,
+            // Scope size for the coverage envelope (TTL-cached). Best-effort:
+            // a counting failure must not fail the search itself.
+            const scopeDocuments = await countDocumentsInScope(args.config.collectionIds).catch(
+              () => null,
             );
+            return formatSearchKnowledgeResponse(finalHits, {
+              ...(args.resultUi ? { query, resultUi: true } : {}),
+              ...(scopeDocuments !== null ? { coverage: { scopeDocuments } } : {}),
+            });
           } catch (err) {
             outcome = "error";
             throw err;
@@ -421,6 +431,15 @@ export type FormatSearchKnowledgeOptions = {
    * explicit value only to pin the cap in a test.
    */
   capBytes?: number;
+  /**
+   * Scope coverage for the result envelope: how many indexed documents the
+   * search ran over. When set, the result gains a trailing model-visible
+   * coverage line (hits / distinct sources / scope size) plus a
+   * `structuredContent.coverage` mirror — so the model can judge whether a
+   * top-k answer is exhaustive ("8 hits out of 12 documents") or a thin
+   * sample ("8 hits out of 40 000") instead of silently assuming the former.
+   */
+  coverage?: { scopeDocuments: number };
 };
 
 export function formatSearchKnowledgeResponse(
@@ -472,6 +491,13 @@ function structuredContentFor(
   // Elements' Sources view) renders a sources list without special-casing this
   // tool, identical to overview/deep_research/qa (see lib/mcp/citations.ts).
   const structured: Record<string, unknown> = { citations: hitsToCitations(hits) };
+  if (options?.coverage) {
+    structured.coverage = {
+      returned_hits: hits.length,
+      distinct_sources: distinctSourceCount(hits),
+      scope_documents: options.coverage.scopeDocuments,
+    };
+  }
   // The interactive search-results MCP App additionally reads `query` + `hits`
   // (title/uri/score/snippet cards); emit those only when the UI is opted in.
   if (options?.resultUi) {
@@ -484,6 +510,11 @@ function structuredContentFor(
     }));
   }
   return structured;
+}
+
+/** Distinct owning documents/files among the hits (a page and its chunks count once). */
+function distinctSourceCount(hits: SearchHit[]): number {
+  return new Set(hits.map((h) => h.sourceId)).size;
 }
 
 /**
@@ -529,6 +560,15 @@ function buildResult(
     ]),
     isError: false,
   };
+  if (options?.coverage) {
+    // Model-visible coverage line (hosts are not required to surface
+    // structuredContent / _meta to the model). English on purpose, like the
+    // "No matches." sentinel — a machine-readable marker, not UI chrome.
+    result.content.push({
+      type: "text",
+      text: `Coverage: ${hits.length} hits from ${distinctSourceCount(hits)} distinct sources, out of ${options.coverage.scopeDocuments} indexed documents in scope.`,
+    });
+  }
   result.structuredContent = structuredContentFor(hits, options);
   if (truncated) {
     result._meta = { "ladan.truncated": true };

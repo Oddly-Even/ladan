@@ -19,6 +19,8 @@ import { materializeAndRunQuery, type RunQueryResult } from "./duckdb";
 export async function executeTabularQuery(input: {
   storageKey: string;
   sql: string;
+  /** Dry-run: return the EXPLAIN plan (estimated cardinalities) instead of executing. */
+  explain?: boolean;
 }): Promise<RunQueryResult> {
   const limits = tabularQueryLimits();
   const spec: ExecQueryJobData = {
@@ -29,6 +31,7 @@ export async function executeTabularQuery(input: {
     memoryMb: limits.memoryMb,
     tempMb: limits.tempMb,
     threads: limits.threads,
+    explainOnly: input.explain === true,
   };
   if (loadConfig().EXEC_INLINE) {
     return materializeAndRunQuery(spec);

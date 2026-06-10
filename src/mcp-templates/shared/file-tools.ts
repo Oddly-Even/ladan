@@ -132,7 +132,8 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         });
         break;
       case "tabular":
-        // CSV/XLSX path is two tools: schema/sample inspection + SQL query.
+        // CSV/XLSX path is three tools: schema/sample inspection, SQL query,
+        // and invariant verification (the self-check oracle over the same sandbox).
         defs.push(
           {
             kind: "file_workbench_inspect_table",
@@ -143,6 +144,12 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
           {
             kind: "file_workbench_query_table",
             name: "query_table",
+            skipSessionCheck,
+            descriptionOverride,
+          },
+          {
+            kind: "file_workbench_assert_table",
+            name: "assert_table",
             skipSessionCheck,
             descriptionOverride,
           },

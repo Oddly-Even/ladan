@@ -1,0 +1,52 @@
+{
+  "name": "estimate_cost",
+  "title": "Uppskatta verktygskostnad",
+  "description": "Estimate what ONE call to a retrieval/synthesis tool is likely to cost, priced from this deployment's own usage history — use it to pick the cheapest strategy that answers the question (search_knowledge < deep_retrieve < overview < deep_research). Returns the per-phase plan (LLM/embedding calls one invocation makes), each phase's historical average cost, and the total with its currency. Phases with no usage history estimate null — more history, better estimates. Read-only and instant: no LLM call is made.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tool": {
+        "type": "string",
+        "enum": [
+          "search_knowledge",
+          "deep_retrieve",
+          "overview",
+          "deep_research",
+          "qa"
+        ],
+        "description": "The tool to price: search_knowledge, deep_retrieve, overview, deep_research, or qa."
+      },
+      "top_k": {
+        "description": "overview only: sources summarized in the map phase (default 8).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 25
+      },
+      "max_sub_questions": {
+        "description": "deep_research only: planned sub-questions (default 3).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5
+      },
+      "max_hops": {
+        "description": "deep_retrieve / deep_research: retrieve→grade rounds per question (default 2).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5
+      }
+    },
+    "required": [
+      "tool"
+    ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

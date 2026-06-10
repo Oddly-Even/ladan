@@ -145,6 +145,24 @@ It is an exact, ordered lookup: no embedding, no model, no cost. The response is
 
 **Opt‑in per server** on the `knowledge` template (`Expose expand_context`). No model required, and it's part of the `knowledge` capability bundle. Source: `src/lib/mcp/tools/expand-context.ts`.
 
+## Specialized: get_lineage
+
+Retrieval answers "what does the knowledge base say". `get_lineage` answers "where did that come from and how fresh is it". Given ONE of a `chunk_id` (from a hit's `_meta.ladan.chunkId`, a citation URI also parses), a `document_id`, or an exact `url`, it returns the full provenance chain the schema already maintains: the owning document (title, URL, type, a `content_sha256` that changes exactly when the content changes, fetch and index timestamps), its collection, the registered data source, the crawl source configuration (seed URL, crawl type, refresh cadence), the crawl run that last saw the document, and the most recent per-URL fetch history (`indexed` / `unchanged` / errors, newest first). A chunk that resolves to an uploaded file returns upload provenance instead (name, size, content hash, upload and processing timestamps).
+
+It is an exact, read-only lookup with no model and no embedding cost. Scope is the server's Collections like every retrieval tool, and out-of-scope anchors return not-found (scope-opaque). Use it when an answer needs a trust trail: verifying a quoted number's source, checking whether a page has changed since it was indexed, or explaining to an operator why a result is stale.
+
+**Opt‑in per server** on the `knowledge` template (`Expose get_lineage`), and **opt-in per grant** via the `introspection` capability bundle (a scoped grant must check it explicitly — "Kunskap" alone does not include it). Source: `src/lib/mcp/tools/get-lineage.ts`.
+
+## Result coverage
+
+Every `search_knowledge` result carries a coverage envelope so the model can judge how exhaustive a top‑k answer is. The content ends with a model-visible line, `Coverage: 8 hits from 5 distinct sources, out of 1243 indexed documents in scope.`, and `structuredContent.coverage` mirrors the same numbers (`returned_hits`, `distinct_sources`, `scope_documents`). "8 hits out of 12 documents" reads very differently from "8 hits out of 40 000": the former is close to an enumeration, the latter is a thin sample that should push the model toward `browse_documents` or a deeper strategy before claiming completeness. The scope count covers ready source documents plus collection-owned uploaded files and is TTL-cached per collection set (60 s), so it adds no per-search query in steady state. Source: `countDocumentsInScope()` in `src/lib/mcp/search-service.ts`, the coverage option in `src/lib/mcp/tools/search-knowledge.ts`.
+
+## Cost estimation: estimate_cost
+
+The ladder spans four price points (`search_knowledge` < `deep_retrieve` < `overview` < `research`), and a model that cannot see prices recurses into the most expensive strategy blind. `estimate_cost` is the dry-run price tag: given a tool name (plus optional `top_k`, `max_sub_questions`, `max_hops`), it builds the tool's per-phase call plan (which `usage_event.call_phase`s one invocation produces and how many) and prices each phase from the deployment's own usage history, averaging the last 30 days of the ledger. The answer reports per-phase baselines (samples, average tokens, average cost), the multiplied estimate, and a total with its currency. Totals never sum across currencies, and a phase with no history estimates `null` rather than guessing. Estimates are heuristics: phase plans model loops at their defaults and do not model retries.
+
+Read-only and instant (one aggregate query, no LLM call). **Opt‑in per server** on the `knowledge` template (`Expose estimate_cost`), **opt-in per grant** via the `introspection` capability bundle, and present on universal endpoints that expose the deep strategies (a scoped grant still needs the bundle to see it). Source: `src/lib/usage/estimate.ts`, `src/lib/mcp/tools/estimate-cost.ts`.
+
 ## Filtering by source type
 
 Every Collection holds several source kinds: `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
@@ -180,6 +198,8 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 | To list, count, or page documents by metadata               | `browse_documents`               |
 | To read one specific document in full                       | `get_document`                   |
 | The chunks before/after a search hit (verify, expand)       | `expand_context`                 |
+| Where a result came from and how fresh it is (provenance)   | `get_lineage`                    |
+| The likely cost of a strategy before running it             | `estimate_cost`                  |
 | Sharper ordering on precise / deep results                  | enable a rerank model            |
 | A trust score on a synthesized answer (flag hallucinations) | enable a groundedness model      |
 | To restrict a tool to certain source kinds                  | `types` config / `filters.types` |

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { listCollections } from "@/lib/providers/collections";
 import { loadPushSourceAction } from "@/app/actions/sources";
 import { PushSourceDetail } from "./push-source-detail";
 
@@ -25,10 +26,20 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function PushSourceDetailPage({ params }: { params: Params }) {
   const { id } = await params;
-  const [t, loaded] = await Promise.all([
+  const [t, loaded, allCollections] = await Promise.all([
     getTranslations("Sources.push"),
     loadPushSourceAction(id),
+    listCollections(),
   ]);
+
+  // Wizard inputs for "Create API key" from the push source page — mirrors the
+  // /api-keys + Collection MCP-tab flow: the collection picker offers every
+  // collection (this source's collection pre-checked).
+  const wizardCollections = allCollections.map((col) => ({
+    id: col.id,
+    slug: col.slug,
+    name: col.name,
+  }));
 
   if (!loaded) {
     return (
@@ -68,9 +79,12 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
 
       <PushSourceDetail
         id={id}
+        name={loaded.source.name}
+        collectionId={loaded.source.collectionId}
         paused={loaded.source.paused}
         counts={loaded.counts}
         endpointPath={`/api/sources/${id}/documents`}
+        wizardCollections={wizardCollections}
       />
     </div>
   );

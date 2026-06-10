@@ -201,13 +201,17 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       arguments: { query: text, top_k: 5 },
     });
 
-    // Spec-conformant envelope: all blocks are resources (no separate
-    // summary/index block — attribution rides in each resource's text), under cap.
+    // Spec-conformant envelope: every block is a resource (attribution rides
+    // in each resource's text) except the trailing coverage line, under cap.
     const serialized = JSON.stringify(result);
     expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(
       SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
     );
-    expect((result as CallToolPayload).content.every((b) => b.type === "resource")).toBe(true);
+    const blocks = (result as CallToolPayload).content;
+    expect(blocks.slice(0, -1).every((b) => b.type === "resource")).toBe(true);
+    const coverage = blocks[blocks.length - 1] as { type: string; text?: string };
+    expect(coverage.type).toBe("text");
+    expect(coverage.text).toMatch(/^Coverage: \d+ hits from \d+ distinct sources, out of \d+/);
 
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
@@ -282,8 +286,11 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       arguments: { query: "Stadshuset öppettider telefonväxel", top_k: 5 },
     });
 
-    // No separate index block — every content block is a resource.
-    expect((result as CallToolPayload).content.every((b) => b.type === "resource")).toBe(true);
+    // No separate index block — every content block is a resource, save the
+    // trailing coverage line.
+    expect(
+      (result as CallToolPayload).content.slice(0, -1).every((b) => b.type === "resource"),
+    ).toBe(true);
 
     // Response fits within the wire-format cap.
     const responseBytes = Buffer.byteLength(JSON.stringify(result), "utf8");

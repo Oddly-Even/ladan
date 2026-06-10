@@ -34,6 +34,8 @@ export function NewApiKeyDialog({
   collections,
   initialOpen = false,
   initialCollectionIds,
+  initialName,
+  initialCapabilities,
   onCreated,
   triggerLabel,
   triggerSize,
@@ -48,6 +50,17 @@ export function NewApiKeyDialog({
    * Still editable: the operator can add or remove collections before creating.
    */
   initialCollectionIds?: string[];
+  /**
+   * Pre-fill the name field — used when launching from a context that implies a
+   * sensible default (e.g. a push source page suggests "Push to <source>").
+   * Editable.
+   */
+  initialName?: string;
+  /**
+   * Pre-check these capabilities in step 2 — used to seed the abilities a grant
+   * needs for the launching context (e.g. `ingest` from a push source). Editable.
+   */
+  initialCapabilities?: Capability[];
   /**
    * When set, the dialog is embedded (e.g. the eval "New grant" flow): on create
    * it calls this with the new grant id instead of navigating to the key page,
@@ -65,21 +78,23 @@ export function NewApiKeyDialog({
 
   const [open, setOpen] = useState(initialOpen);
   const [step, setStep] = useState<WizardStep>(1);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName ?? "");
   const [surfaces, setSurfaces] = useState<Set<ApiKeySurface>>(() => new Set(["mcp", "rest"]));
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
     () => new Set(initialCollectionIds ?? []),
   );
-  const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(new Set());
+  const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
+    () => new Set(initialCapabilities ?? []),
+  );
   const [toolExposure, setToolExposure] = useState<ToolExposure>("flat");
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
     setStep(1);
-    setName("");
+    setName(initialName ?? "");
     setSurfaces(new Set(["mcp", "rest"]));
     setSelectedCollections(new Set(initialCollectionIds ?? []));
-    setSelectedCapabilities(new Set());
+    setSelectedCapabilities(new Set(initialCapabilities ?? []));
     setToolExposure("flat");
     setSubmitting(false);
   }

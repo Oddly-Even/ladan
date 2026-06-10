@@ -181,11 +181,12 @@ async function uploadXlsx(slug: string, sessionId: string, filename = "report.xl
 }
 
 describe("file-workbench tabular (Phase 1: CSV)", () => {
-  it("registers inspect_table + query_table alongside the existing tools", async () => {
+  it("registers inspect_table + query_table + assert_table alongside the existing tools", async () => {
     const { server } = await setupServer("workbench-tab-tools");
     const { client } = await connectedClient(server.id, server.slug, "session-tools");
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "assert_table",
       "delete_file",
       "ingest_urls",
       "inspect_table",
@@ -279,6 +280,67 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect(parsed.truncated).toBe(false);
   });
 
+  it("query_table: clean CSV reports full coverage (parsed_rows, rejected_rows: 0)", async () => {
+    const { server } = await setupServer("workbench-tab-cov-clean");
+    const sessionId = "session-cov-clean";
+    const upload = await uploadCsv(server.slug, sessionId);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const result = await client.callTool({
+      name: "query_table",
+      arguments: { file_id: upload.file_id, sql: "SELECT COUNT(*) AS n FROM t" },
+    });
+    const parsed = JSON.parse(textPayload(result)) as {
+      parsed_rows: number;
+      rejected_rows: number;
+    };
+    expect(parsed.parsed_rows).toBe(5);
+    expect(parsed.rejected_rows).toBe(0);
+  });
+
+  it("query_table + inspect_table: malformed CSV lines are skipped and reported, not fatal", async () => {
+    // A structurally bad line (wrong column count) would previously fail the
+    // whole scan; with store_rejects it is skipped and surfaced as coverage so
+    // the model can qualify its answer instead of silently treating the
+    // parsed subset as the whole file.
+    const messy = [
+      "name,salary",
+      "Alice,100",
+      "Bob,200,EXTRA,EXTRA", // 4 columns on a 2-column file → rejected
+      "Carol,300",
+    ].join("\n");
+    const { server } = await setupServer("workbench-tab-cov-messy");
+    const sessionId = "session-cov-messy";
+    const upload = await uploadCsv(server.slug, sessionId, "messy.csv", messy);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const result = await client.callTool({
+      name: "query_table",
+      arguments: { file_id: upload.file_id, sql: "SELECT COUNT(*) AS n FROM t" },
+    });
+    const ok = result as CallToolText;
+    expect(ok.isError).toBeFalsy();
+    const parsed = JSON.parse(textPayload(ok)) as {
+      rows: unknown[][];
+      parsed_rows: number;
+      rejected_rows: number;
+    };
+    expect(Number(parsed.rows[0]![0])).toBe(2);
+    expect(parsed.parsed_rows).toBe(2);
+    expect(parsed.rejected_rows).toBe(1);
+
+    // The ingest path recorded the same coverage into tabular_metadata.
+    const inspect = await client.callTool({
+      name: "inspect_table",
+      arguments: { file_id: upload.file_id },
+    });
+    const meta = JSON.parse(textPayload(inspect)) as {
+      sheet: { row_count: number; rejected_rows?: number };
+    };
+    expect(meta.sheet.row_count).toBe(2);
+    expect(meta.sheet.rejected_rows).toBe(1);
+  });
+
   it("query_table: SUM + GROUP BY returns the expected aggregate", async () => {
     const { server } = await setupServer("workbench-tab-agg");
     const sessionId = "session-agg";
@@ -327,6 +389,35 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect(Number(parsed.rows[0]![0])).toBe(5);
   });
 
+  it("query_table: explain=true returns the plan with estimated cardinality, without executing", async () => {
+    const { server } = await setupServer("workbench-tab-explain");
+    const sessionId = "session-explain";
+    const upload = await uploadCsv(server.slug, sessionId);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const result = await client.callTool({
+      name: "query_table",
+      arguments: {
+        file_id: upload.file_id,
+        sql: "SELECT department, SUM(salary) FROM t GROUP BY 1",
+        explain: true,
+      },
+    });
+    const ok = result as CallToolText;
+    expect(ok.isError).toBeFalsy();
+    const parsed = JSON.parse(textPayload(ok)) as {
+      explain: string;
+      parsed_rows: number;
+      rejected_rows: number;
+    };
+    // A physical plan, not result rows: mentions the aggregate operator and
+    // DuckDB's estimated cardinality annotation ("~N rows").
+    expect(parsed.explain).toMatch(/AGGREGATE/i);
+    expect(parsed.explain).toMatch(/~\d+ rows/i);
+    expect(parsed.parsed_rows).toBe(5);
+    expect(parsed.rejected_rows).toBe(0);
+  });
+
   it("query_table: DuckDB errors surface verbatim so the LLM can self-correct", async () => {
     const { server } = await setupServer("workbench-tab-err");
     const sessionId = "session-err";
@@ -342,6 +433,86 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     const parsed = JSON.parse(textPayload(errored)) as { error: string; sql: string };
     expect(parsed.error).toMatch(/nonexistent_column/i);
     expect(parsed.sql).toBe("SELECT nonexistent_column FROM t");
+  });
+
+  it("assert_table: runs every check and reports pass/fail with the failing value or error", async () => {
+    const { server } = await setupServer("workbench-tab-assert");
+    const sessionId = "session-assert";
+    const upload = await uploadCsv(server.slug, sessionId);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const result = await client.callTool({
+      name: "assert_table",
+      arguments: {
+        file_id: upload.file_id,
+        checks: [
+          { name: "five rows", sql: "SELECT COUNT(*) = 5 FROM t" },
+          { name: "no null salaries", sql: "SELECT COUNT(*) = 0 FROM t WHERE salary IS NULL" },
+          { name: "wrong total", sql: "SELECT SUM(salary) = 1 FROM t" },
+          { name: "broken sql", sql: "SELECT nonexistent_column FROM t" },
+        ],
+      },
+    });
+    const ok = result as CallToolText;
+    expect(ok.isError).toBeFalsy();
+    const parsed = JSON.parse(textPayload(ok)) as {
+      checks: Array<{ name: string; passed: boolean; value?: unknown; error?: string }>;
+      passed: number;
+      failed: number;
+      all_passed: boolean;
+    };
+    expect(parsed.checks.map((c) => [c.name, c.passed])).toEqual([
+      ["five rows", true],
+      ["no null salaries", true],
+      ["wrong total", false],
+      ["broken sql", false],
+    ]);
+    // A failing comparison reports the actual value; a broken check reports the error.
+    expect(parsed.checks[2]!.value).toBe(false);
+    expect(parsed.checks[3]!.error).toMatch(/nonexistent_column/i);
+    expect(parsed.passed).toBe(2);
+    expect(parsed.failed).toBe(2);
+    expect(parsed.all_passed).toBe(false);
+  });
+
+  it("assert_table: a NULL first cell fails the check (aggregate over zero rows)", async () => {
+    const { server } = await setupServer("workbench-tab-assert-null");
+    const sessionId = "session-assert-null";
+    const upload = await uploadCsv(server.slug, sessionId);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const result = await client.callTool({
+      name: "assert_table",
+      arguments: {
+        file_id: upload.file_id,
+        checks: [
+          // SUM over an empty filter is NULL — must read as failed, not passed.
+          { name: "null aggregate", sql: "SELECT SUM(salary) = 0 FROM t WHERE 1 = 0" },
+        ],
+      },
+    });
+    const parsed = JSON.parse(textPayload(result)) as {
+      checks: Array<{ name: string; passed: boolean; value?: unknown }>;
+      all_passed: boolean;
+    };
+    expect(parsed.checks[0]!.passed).toBe(false);
+    expect(parsed.checks[0]!.value).toBeNull();
+    expect(parsed.all_passed).toBe(false);
+  });
+
+  it("assert_table: refuses when the session header is missing", async () => {
+    const { server } = await setupServer("workbench-tab-assert-nosession");
+    const upload = await uploadCsv(server.slug, "session-assert-owner");
+
+    const { client } = await connectedClient(server.id, server.slug, undefined);
+    const result = (await client.callTool({
+      name: "assert_table",
+      arguments: {
+        file_id: upload.file_id,
+        checks: [{ name: "any", sql: "SELECT true" }],
+      },
+    })) as CallToolText;
+    expect(result.isError).toBe(true);
   });
 
   it("qa: rejects a tabular file_id with a pointer to query_table", async () => {

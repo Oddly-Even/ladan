@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { ArrowRight, Server } from "lucide-react";
+import { Server } from "lucide-react";
 import {
   listMcpServers,
   mapCollectionRefsByServer,
@@ -14,23 +14,17 @@ import { byDate, byString, sortRows, thenBy, type SortOption } from "@/lib/sort"
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { NewEndpointDialog } from "./_components/new-endpoint-dialog";
 import { loadTemplateFormOptions } from "./_components/load-template-form-options";
-import { loadConfig } from "@/lib/config";
-import { Item, ItemActions, ItemContent, ItemFooter, ItemTitle } from "@/components/ui/item";
-import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Link } from "@/i18n/navigation";
 import { ListFilterControls } from "../_components/list-filter-controls";
 import { ListPagination } from "../_components/list-pagination";
 import { ListTabs } from "../_components/list-tabs";
-import { ResourceTagBadges, resourceTagFilterOptions } from "../_components/resource-tag-badges";
-import { McpServerActions } from "./mcp-server-actions";
-import { AuthModeBadge } from "./auth-mode-badge";
-import { ManagementBadge } from "./management-badge";
+import { resourceTagFilterOptions } from "../_components/resource-tag-badges";
+import { McpServersList } from "./mcp-servers-list";
+import { type McpServerTableRow } from "./mcp-servers-table";
 
 export const dynamic = "force-dynamic";
 
-const SUMMARY_MAX_CHARS = 40;
 const PAGE_SIZE = 10;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -84,19 +78,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "McpServer");
   const params = await searchParams;
-  const [servers, templates, collectionRows, formOptions, t, tCard, tTags, tCommon] =
-    await Promise.all([
-      listMcpServers(),
-      listTemplatesAction(),
-      listCollections(),
-      loadTemplateFormOptions(),
-      getTranslations("McpServers.list"),
-      getTranslations("McpServers.card"),
-      getTranslations("ResourceTags"),
-      getTranslations("Common"),
-    ]);
+  const [servers, templates, collectionRows, formOptions, t, tTags, tCommon] = await Promise.all([
+    listMcpServers(),
+    listTemplatesAction(),
+    listCollections(),
+    loadTemplateFormOptions(),
+    getTranslations("McpServers.list"),
+    getTranslations("ResourceTags"),
+    getTranslations("Common"),
+  ]);
   const tSort = await getTranslations("Sort");
-  const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
   const toolNamesByServer: Record<string, string[]> = {};
   await Promise.all(
@@ -200,6 +191,22 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const toTableRow = ({
+    server,
+    toolNames,
+    collections,
+    tags,
+  }: (typeof filteredRows)[number]): McpServerTableRow => ({
+    slug: server.slug,
+    name: server.name,
+    templateId: server.templateId,
+    authMode: server.authMode,
+    requiredScopes: server.requiredScopes,
+    tags,
+    collectionCount: collections.length,
+    toolCount: toolNames.length,
+    isManagement: isManagementRow(server),
+  });
   const paginationParams = new URLSearchParams();
   for (const key of [
     "q",
@@ -333,19 +340,10 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
           />
 
           {pageRows.length > 0 ? (
-            <div className="grid gap-3">
-              {pageRows.map(({ server, toolNames, collections, tags }) => (
-                <ServerCard
-                  key={server.id}
-                  server={server}
-                  toolNames={toolNames}
-                  collections={collections}
-                  tags={tags}
-                  baseUrl={baseUrl}
-                  t={tCard}
-                />
-              ))}
-            </div>
+            <McpServersList
+              rows={pageRows.map(toTableRow)}
+              allRows={filteredRows.map(toTableRow)}
+            />
           ) : (
             <EmptyState
               icon={<Server className="size-5" strokeWidth={1.5} />}
@@ -368,114 +366,5 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
         </>
       )}
     </div>
-  );
-}
-
-function ServerCard({
-  server: s,
-  toolNames,
-  collections,
-  tags,
-  baseUrl,
-  t,
-}: {
-  server: McpServerPublic;
-  toolNames: string[];
-  collections: Array<{ slug: string; name: string }>;
-  tags: ResourceTagRow[];
-  baseUrl: string;
-  t: Awaited<ReturnType<typeof getTranslations<"McpServers.card">>>;
-}) {
-  const joined = toolNames.join(", ");
-  const summary =
-    joined.length <= SUMMARY_MAX_CHARS ? joined : `${joined.slice(0, SUMMARY_MAX_CHARS - 1)}…`;
-  return (
-    <Item variant="outline">
-      <ItemContent className="gap-2">
-        <Link href={`/mcp-servers/${s.slug}`} className="min-w-0 outline-none">
-          <div className="text-foreground flex items-center gap-2">
-            <ItemTitle className="tracking-[-0.005em]">{s.name}</ItemTitle>
-            {s.templateId === "management" ? (
-              <ManagementBadge label={t("managementBadge")} />
-            ) : s.templateId ? (
-              <Badge variant="soft" className="font-mono text-[10px]">
-                {s.templateId}
-              </Badge>
-            ) : null}
-            <ResourceTagBadges
-              tags={
-                s.templateId === "management"
-                  ? tags.filter((tag) => tag.key !== "template:management")
-                  : tags
-              }
-            />
-          </div>
-        </Link>
-        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
-          <span>{s.slug}</span>
-          <span aria-hidden>·</span>
-          <AuthModeBadge mode={s.authMode} />
-          <span aria-hidden>·</span>
-          <span className="truncate">
-            {baseUrl}/mcp/{s.slug}
-          </span>
-        </div>
-        {s.description ? (
-          <p className="text-muted-foreground line-clamp-2 text-[13px] leading-snug">
-            {s.description}
-          </p>
-        ) : null}
-        {collections.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {collections.map((collection) => (
-              <Link
-                key={collection.slug}
-                href={`/collections/${collection.slug}`}
-                className="focus-visible:ring-ring/50 min-w-0 rounded-full outline-none focus-visible:ring-[3px]"
-              >
-                <Badge
-                  variant="soft"
-                  className="hover:bg-brand-muted/80 max-w-52 truncate hover:underline"
-                >
-                  {collection.name}
-                </Badge>
-              </Link>
-            ))}
-          </div>
-        ) : null}
-      </ItemContent>
-      <ItemActions className="self-start">
-        <McpServerActions
-          slug={s.slug}
-          toolCount={toolNames.length}
-          authMode={s.authMode}
-          requiredScopes={s.requiredScopes}
-        />
-      </ItemActions>
-      <ItemFooter className="text-muted-foreground text-[12px]">
-        <span>
-          {toolNames.length === 0 ? (
-            <span className="italic">{t("noTools")}</span>
-          ) : (
-            <>
-              {t("toolCount", { count: toolNames.length })}
-              {summary ? (
-                <>
-                  {" · "}
-                  <span className="font-mono">{summary}</span>
-                </>
-              ) : null}
-            </>
-          )}
-        </span>
-        <Link
-          href={`/mcp-servers/${s.slug}`}
-          className="text-foreground hover:text-brand inline-flex items-center gap-1 transition-colors"
-        >
-          {t("manage")}
-          <ArrowRight className="size-3" aria-hidden />
-        </Link>
-      </ItemFooter>
-    </Item>
   );
 }

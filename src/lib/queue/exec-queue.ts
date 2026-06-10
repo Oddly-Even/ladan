@@ -29,6 +29,8 @@ export type ExecQueryJobData = {
   memoryMb: number;
   tempMb: number;
   threads: number;
+  /** Dry-run: return the EXPLAIN plan instead of executing. */
+  explainOnly: boolean;
 };
 
 let cachedQueue: Queue<ExecQueryJobData, RunQueryResult, string> | null = null;

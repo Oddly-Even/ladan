@@ -42,6 +42,15 @@ describe("capabilityForToolKind", () => {
     expect(capabilityForToolKind("ingest_collection_file")).toBe("ingest");
   });
 
+  it("maps the meta-tools to their own `introspection` bundle (≠ knowledge)", () => {
+    expect(capabilityForToolKind("get_lineage")).toBe("introspection");
+    expect(capabilityForToolKind("estimate_cost")).toBe("introspection");
+    // A knowledge-only grant must NOT silently grow them.
+    expect(toolKindAllowedByCapabilities("get_lineage", ["knowledge"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("estimate_cost", ["knowledge"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("get_lineage", ["introspection"])).toBe(true);
+  });
+
   it("maps the standalone bundles", () => {
     expect(capabilityForToolKind("deep_retrieve")).toBe("deep_retrieve");
     expect(capabilityForToolKind("overview")).toBe("overview");
@@ -103,6 +112,7 @@ describe("toolKindAllowedByCapabilities", () => {
         "feeds",
         "file_workbench",
         "ingest",
+        "introspection",
         "knowledge",
         "management",
         "openwebui_admin",

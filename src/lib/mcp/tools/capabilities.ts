@@ -37,6 +37,7 @@ export const SESSION_SCOPED_TOOL_KINDS: ReadonlySet<string> = new Set([
   "file_workbench_audio_metadata",
   "file_workbench_inspect_table",
   "file_workbench_query_table",
+  "file_workbench_assert_table",
 ]);
 
 export function isSessionScopedToolKind(kind: string): boolean {
@@ -76,6 +77,7 @@ export const CAPABILITIES = [
   "ingest",
   "feeds",
   "eservices",
+  "introspection",
   "management",
   "openwebui_admin",
 ] as const;
@@ -112,6 +114,11 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   get_document: "knowledge",
   expand_context: "knowledge",
   list_recent_changes: "knowledge",
+  // Meta-tools that explain the system itself (provenance, price tags) rather
+  // than retrieve content. Their own bundle so a grant opts in explicitly —
+  // a "Kunskap"-scoped integration doesn't silently grow them.
+  get_lineage: "introspection",
+  estimate_cost: "introspection",
   // Durable, collection-scoped file ingest (≠ the ephemeral file_workbench).
   ingest_collection_file: "ingest",
   deep_retrieve: "deep_retrieve",

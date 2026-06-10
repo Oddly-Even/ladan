@@ -10,7 +10,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
 import { NewCollectionDialog } from "../new-collection-dialog";
-import { CollectionCard } from "../_components/collection-card";
+import { CollectionsList } from "./collections-list";
+import { type CollectionTableRow } from "./collections-table";
 import { ListFilterControls } from "../_components/list-filter-controls";
 import { ListPagination } from "../_components/list-pagination";
 import { resourceTagFilterOptions } from "../_components/resource-tag-badges";
@@ -135,7 +136,27 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const sortedRows = sortRows(filteredRows, SORT_OPTIONS, sortValue, DEFAULT_SORT);
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
-  const pageRows = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageSlice = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const toTableRow = ({
+    collection: c,
+    needAttention,
+    mcpServerCount,
+  }: (typeof sortedRows)[number]): CollectionTableRow => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    modelName: c.modelName,
+    dim: c.dim,
+    sourceCount: c.sourceCount,
+    fileCount: c.fileCount,
+    mcpServerCount,
+    lastCrawlStartedAt: c.lastCrawlStartedAt ? c.lastCrawlStartedAt.toISOString() : null,
+    createdAt: c.createdAt.toISOString(),
+    tags: c.tags,
+    needAttention,
+  });
+  const pageRows = pageSlice.map(toTableRow);
+  const allRows = sortedRows.map(toTableRow);
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "model", "exposure", "status", "owner", "tag", "sort"] as const) {
     const value = firstParam(params[key]);
@@ -249,16 +270,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
           />
 
           {pageRows.length > 0 ? (
-            <div className="grid gap-3">
-              {pageRows.map(({ collection: c, needAttention, mcpServerCount }) => (
-                <CollectionCard
-                  key={c.id}
-                  collection={c}
-                  needAttention={needAttention}
-                  mcpServerCount={mcpServerCount}
-                />
-              ))}
-            </div>
+            <CollectionsList rows={pageRows} allRows={allRows} />
           ) : (
             <EmptyState
               icon={<Library className="size-5" strokeWidth={1.5} />}

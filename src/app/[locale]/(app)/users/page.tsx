@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import { Users as UsersIcon } from "lucide-react";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
-import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
 import { listUsers } from "@/lib/auth/users";
 import { byDate, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { NewUserDialog } from "./new-user-dialog";
+import { UsersList } from "./users-list";
+import { type UserTableRow } from "./users-table";
 
 export const dynamic = "force-dynamic";
 
@@ -71,10 +70,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
   await requireCan("manage", "User");
   const params = await searchParams;
   const t = await getTranslations("Users");
-  const tRoles = await getTranslations("Roles");
   const tSort = await getTranslations("Sort");
   const tCommon = await getTranslations("Common");
-  const fmt = await getFormatter();
   const allUsers = await listUsers();
 
   const query = firstParam(params.q);
@@ -97,7 +94,21 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
   const requestedPage = positiveInt(firstParam(params.page));
   const pageCount = Math.max(1, Math.ceil(users.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
-  const pageUsers = users.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const toTableRow = (u: (typeof users)[number]): UserTableRow => ({
+    id: u.id,
+    displayName: u.displayName,
+    username: u.username,
+    email: u.email,
+    role: u.role,
+    source: u.source,
+    lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
+    disabledAt: u.disabledAt ? u.disabledAt.toISOString() : null,
+    mustChangeCredentials: u.mustChangeCredentials,
+  });
+  const pageUsers = users
+    .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    .map(toTableRow);
+  const allRows = users.map(toTableRow);
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "sort"] as const) {
     const value = firstParam(params[key]);
@@ -146,51 +157,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
               title={t("list.noMatches")}
             />
           ) : (
-            <div className="grid gap-3">
-              {pageUsers.map((u) => (
-                <Item
-                  key={u.id}
-                  variant="outline"
-                  interactive
-                  render={<Link href={`/users/${u.id}`} />}
-                >
-                  <ItemContent className="gap-2">
-                    <div className="grid min-w-0 gap-0.5">
-                      <ItemTitle className="text-foreground line-clamp-none block w-auto min-w-0 truncate tracking-[-0.005em]">
-                        {u.displayName}
-                      </ItemTitle>
-                      <ItemDescription className="line-clamp-1 font-mono text-[11px]">
-                        {u.username}
-                        {u.email ? ` · ${u.email}` : ""}
-                      </ItemDescription>
-                    </div>
-                    <div className="text-muted-foreground font-mono text-[11px]">
-                      {u.lastLoginAt
-                        ? t("list.lastLogin", { date: fmt.relativeTime(u.lastLoginAt) })
-                        : t("list.lastLoginNever")}
-                    </div>
-                  </ItemContent>
-                  <ItemActions className="self-start">
-                    <Badge variant="soft" className="font-mono text-[10px]">
-                      {tRoles(u.role)}
-                    </Badge>
-                    <Badge variant="soft" className="font-mono text-[10px]">
-                      {u.source === "local" ? t("list.sourceLocal") : t("list.sourceIdp")}
-                    </Badge>
-                    {u.disabledAt ? (
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {t("list.disabled")}
-                      </Badge>
-                    ) : null}
-                    {u.mustChangeCredentials ? (
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {t("list.mustChange")}
-                      </Badge>
-                    ) : null}
-                  </ItemActions>
-                </Item>
-              ))}
-            </div>
+            <UsersList rows={pageUsers} allRows={allRows} />
           )}
 
           <ListPagination

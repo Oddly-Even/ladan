@@ -19,6 +19,7 @@ import {
   updateMcpServerCommand,
   updateToolCommand,
 } from "@/lib/commands/mcp-servers";
+import { runBulk, type BulkResult } from "@/lib/commands/bulk";
 
 export async function listMcpServersAction() {
   return listMcpServersCommand(await authzFromSession());
@@ -51,6 +52,16 @@ export async function deleteMcpServerAction(slug: string) {
   const res = await deleteMcpServerCommand(await authzFromSession(), slug);
   revalidatePath("/mcp-servers");
   return res;
+}
+
+/** Bulk delete — fans out over `deleteMcpServerCommand`; system-server guards
+ *  surface per-item in `failed`. Keyed by slug. */
+export async function bulkDeleteMcpServersAction(slugs: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("manage", "McpServer");
+  const result = await runBulk(slugs, (slug) => deleteMcpServerCommand(authz, slug));
+  revalidatePath("/mcp-servers");
+  return result;
 }
 
 export async function listToolsAction(mcpServerId: string) {

@@ -22,6 +22,7 @@ export const RECIPE_GATE_TOOL_KINDS = [
   "expand_context",
   "browse_documents",
   "get_document",
+  "get_lineage",
   "list_recent_changes",
   "search_feeds",
   "search_eservices",

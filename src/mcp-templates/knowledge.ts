@@ -183,11 +183,25 @@ export default defineMcpTemplate({
         "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required.",
       defaultValue: false,
     },
+    enable_get_lineage: {
+      type: "boolean",
+      label: "Expose get_lineage",
+      description:
+        "Add a get_lineage tool that traces a search hit or document back to its origin — owning document (with content hash and index timestamps), collection, data source, crawl configuration, the crawl run that last saw it, and the recent per-URL fetch history. The provenance/trust companion to search: 'where does this information come from and how fresh is it?'. Exact lookup, no model required.",
+      defaultValue: false,
+    },
     enable_expand_context: {
       type: "boolean",
       label: "Expose expand_context",
       description:
         "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required.",
+      defaultValue: false,
+    },
+    enable_estimate_cost: {
+      type: "boolean",
+      label: "Expose estimate_cost",
+      description:
+        "Add an estimate_cost tool that prices one call to a retrieval/synthesis tool (search_knowledge, deep_retrieve, overview, research, qa) from this deployment's own usage history — so the model can pick the cheapest strategy that answers the question instead of recursing into the most expensive one blind. Read-only, no model required.",
       defaultValue: false,
     },
     enable_file_ingest: {
@@ -346,10 +360,23 @@ export default defineMcpTemplate({
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }
+    if (params.enable_get_lineage === true) {
+      tools.push({
+        kind: "get_lineage",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
     if (params.enable_expand_context === true) {
       tools.push({
         kind: "expand_context",
         collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_estimate_cost === true) {
+      tools.push({
+        kind: "estimate_cost",
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

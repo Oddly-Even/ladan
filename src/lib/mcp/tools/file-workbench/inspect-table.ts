@@ -91,6 +91,11 @@ export function buildInspectTableTool(args: BuildInspectTableArgs): ToolDefiniti
                       name: sheet.name,
                       columns: sheet.columns,
                       row_count: sheet.rowCount,
+                      // Lines skipped at ingest as unparseable. Absent on rows
+                      // ingested before the coverage envelope existed.
+                      ...(sheet.rejectedRows !== undefined
+                        ? { rejected_rows: sheet.rejectedRows }
+                        : {}),
                       sample_rows: sheet.sampleRows,
                     },
                     available_sheets: file.tabularMetadata.sheets.map((s) => s.name),

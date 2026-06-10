@@ -32,6 +32,10 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   browse_documents:
     "Bläddrar och filtrerar dokument i kunskapsytan utan att göra en relevanssökning.",
   get_document: "Hämtar ett enskilt dokument i sin helhet med metadata.",
+  get_lineage:
+    "Spårar ett sökresultat tillbaka till sitt ursprung — dokument, källa, crawl och hämtningshistorik.",
+  estimate_cost:
+    "Uppskattar kostnaden för ett verktygsanrop utifrån driftsättningens egen användningshistorik.",
   list_recent_changes: "Listar dokument som nyligen lagts till eller ändrats i kunskapsytan.",
   ingest_collection_file: "Lägger till dokument permanent i kunskapsytan från angivna URL:er.",
   search_eservices: "Söker bland organisationens e-tjänster.",
@@ -48,6 +52,8 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   file_workbench_delete_file: "Tar bort en fil som laddats upp i den aktuella sessionen.",
   file_workbench_inspect_table: "Inspekterar kolumner och exempelrader i en uppladdad tabellfil.",
   file_workbench_query_table: "Kör en SQL-fråga mot en uppladdad tabellfil.",
+  file_workbench_assert_table:
+    "Verifierar deklarerade invarianter (kontroller) mot en uppladdad tabellfil.",
   search_docs: "Söker i code-mode-API:t efter tillgängliga funktioner.",
   run_code: "Kör orkestreringskod som anropar flera verktyg i en sandlåda.",
   search_tools: "Söker efter verktyg att aktivera (discovery-läge).",
@@ -67,6 +73,9 @@ const EN_DESCRIPTIONS: Record<string, string> = {
     "Gives the model today's date and organization-specific context at the start of a conversation.",
   browse_documents: "Lists and filters documents in the collection without a relevance search.",
   get_document: "Fetches a single document in full, with metadata.",
+  get_lineage:
+    "Traces a search hit back to its origin — document, source, crawl, and fetch history.",
+  estimate_cost: "Estimates the cost of one tool call from the deployment's own usage history.",
   list_recent_changes: "Lists documents recently added or changed in the collection.",
   ingest_collection_file: "Permanently adds documents to the collection from given URLs.",
   search_eservices: "Searches the organization's e-services.",
@@ -83,6 +92,8 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   file_workbench_delete_file: "Deletes a file uploaded in the current session.",
   file_workbench_inspect_table: "Inspects the columns and sample rows of an uploaded table file.",
   file_workbench_query_table: "Runs a SQL query against an uploaded table file.",
+  file_workbench_assert_table:
+    "Verifies declared invariants (checks) against an uploaded table file.",
   search_docs: "Searches the code-mode API for available functions.",
   run_code: "Runs orchestration code that calls several tools in a sandbox.",
   search_tools: "Searches for tools to enable (discovery mode).",

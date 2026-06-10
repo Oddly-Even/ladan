@@ -7,8 +7,10 @@ import {
   createCollectionCommand,
   deleteCollectionCommand,
   listCollectionsCommand,
+  setCollectionTagsCommand,
   updateCollectionCommand,
 } from "@/lib/commands/collections";
+import { runBulk, type BulkResult } from "@/lib/commands/bulk";
 
 export async function listCollectionsAction() {
   return listCollectionsCommand(await authzFromSession());
@@ -42,4 +44,29 @@ export async function deleteCollectionAction(slug: string) {
   revalidatePath("/");
   revalidatePath("/collections");
   return res;
+}
+
+/* Bulk actions — fan out over the single-item commands via `runBulk`, so each
+   collection keeps its own RBAC check + audit row. Collections are keyed by
+   slug. */
+
+export async function bulkDeleteCollectionsAction(slugs: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("delete", "Collection");
+  const result = await runBulk(slugs, (slug) => deleteCollectionCommand(authz, slug));
+  revalidatePath("/");
+  revalidatePath("/collections");
+  revalidatePath("/mcp-servers");
+  return result;
+}
+
+export async function bulkTagCollectionsAction(
+  slugs: string[],
+  tag: { key: string; label: string },
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Collection");
+  const result = await runBulk(slugs, (slug) => setCollectionTagsCommand(authz, slug, [tag]));
+  revalidatePath("/collections");
+  return result;
 }

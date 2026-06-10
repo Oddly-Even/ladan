@@ -48,7 +48,9 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
       "enable_feed_search",
       "enable_browse_documents",
       "enable_get_document",
+      "enable_get_lineage",
       "enable_expand_context",
+      "enable_estimate_cost",
       "enable_file_ingest",
     ]);
   });

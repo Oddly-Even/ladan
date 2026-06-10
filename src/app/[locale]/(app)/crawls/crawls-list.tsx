@@ -12,10 +12,7 @@ import { Pause, Play, Plus, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -25,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { resourceTagLabel } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { BulkActionBar, type BulkAction } from "@/app/[locale]/(app)/_components/bulk-action-bar";
+import { BulkTagPicker } from "@/app/[locale]/(app)/_components/bulk-tag-picker";
 import {
   bulkDeleteSourcesAction,
   bulkLinkSourcesToCollectionAction,
@@ -34,15 +32,6 @@ import {
   bulkTriggerRunSourcesAction,
 } from "@/app/actions/sources";
 import { CrawlsTable, type CrawlRow } from "./crawls-table";
-
-/** "Customer support" → "customer-support"; used as the tag key for a new tag. */
-function slugifyTagKey(label: string): string {
-  return label
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 export function CrawlsList({
   rows,
@@ -108,7 +97,7 @@ export function CrawlsList({
       label: t("tag"),
       icon: <Tag />,
       picker: ({ open, onCancel, onPick }) => (
-        <TagPicker
+        <BulkTagPicker
           open={open}
           count={count}
           existingTags={existingTags}
@@ -176,70 +165,6 @@ export function CrawlsList({
         onSelectAll={() => setSelectedIds(allIds)}
       />
     </>
-  );
-}
-
-/** Tag picker — pick an existing tag or type a new one. Emits a JSON `{key,label}`. */
-function TagPicker({
-  open,
-  count,
-  existingTags,
-  onCancel,
-  onPick,
-}: {
-  open: boolean;
-  count: number;
-  existingTags: { key: string; label: string }[];
-  onCancel: () => void;
-  onPick: (target: string) => void;
-}) {
-  const t = useTranslations("BulkActions");
-  const [value, setValue] = React.useState("");
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const label = value.trim();
-    if (!label) return;
-    onPick(JSON.stringify({ key: slugifyTagKey(label), label }));
-  }
-
-  return (
-    <FormDialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) onCancel();
-      }}
-      title={t("tagPickerTitle", { count })}
-      onSubmit={submit}
-      submitLabel={t("tagPickerConfirm")}
-      submitDisabled={value.trim().length === 0}
-    >
-      <div className="grid gap-2">
-        <Label htmlFor="bulk-tag-input">{t("tagPickerPlaceholder")}</Label>
-        <Input
-          id="bulk-tag-input"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={t("tagPickerPlaceholder")}
-          autoFocus
-        />
-      </div>
-      {existingTags.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {existingTags.map((tag) => (
-            <Button
-              key={tag.key}
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onPick(JSON.stringify(tag))}
-            >
-              {tag.label}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-    </FormDialog>
   );
 }
 

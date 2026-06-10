@@ -94,6 +94,8 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   grounding: simpleFlow("execute.grounding"),
   browse_documents: simpleFlow("execute.browse_documents"),
   get_document: simpleFlow("execute.get_document"),
+  get_lineage: simpleFlow("execute.get_lineage"),
+  estimate_cost: simpleFlow("execute.estimate_cost"),
   expand_context: simpleFlow("execute.expand_context"),
   list_recent_changes: simpleFlow("execute.list_recent_changes"),
   search_feeds: simpleFlow("execute.search_feeds"),
@@ -127,6 +129,7 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   file_workbench_delete_file: simpleFlow("execute.file_workbench_delete_file"),
   file_workbench_inspect_table: simpleFlow("execute.file_workbench_inspect_table"),
   file_workbench_query_table: simpleFlow("execute.file_workbench_query_table"),
+  file_workbench_assert_table: simpleFlow("execute.file_workbench_assert_table"),
 };
 
 /** The flow spec for a tool kind, falling back to the generic 3-node flow. */

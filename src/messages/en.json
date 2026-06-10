@@ -66,7 +66,14 @@
     "movePickerConfirm": "Add",
     "toastSuccess": "{count, plural, one {# item updated} other {# items updated}}",
     "toastPartial": "{succeeded} of {total} succeeded",
-    "toastFailed": "The action failed"
+    "toastFailed": "The action failed",
+    "disable": "Disable",
+    "enable": "Enable",
+    "confirmDeleteCollectionsBody": "The selected knowledge spaces and everything indexed in them are permanently deleted. This cannot be undone.",
+    "revoke": "Revoke",
+    "confirmRevokeTitle": "Revoke {count, plural, one {# grant} other {# grants}}?",
+    "confirmRevokeApiKeysBody": "Clients using the selected grants lose access immediately. A revoked grant cannot be re-enabled.",
+    "confirmDeleteApiKeysBody": "The selected grants are permanently deleted and clients using them lose access immediately. This cannot be undone."
   },
   "Sort": {
     "label": "Sort by",
@@ -368,6 +375,12 @@
     }
   },
   "McpServers": {
+    "columns": {
+      "name": "Name",
+      "auth": "Auth",
+      "collections": "Knowledge spaces",
+      "tools": "Tools"
+    },
     "list": {
       "metaTitle": "MCP endpoints",
       "header": {
@@ -612,6 +625,8 @@
           "grounding": "Assemble today's date and the operator-configured organization grounding context.",
           "browse_documents": "Filter and paginate the knowledge space's documents by metadata; return a page plus the total count.",
           "get_document": "Look up a single document by id or URL and return its full content.",
+          "get_lineage": "Walk the document's provenance chain — collection, source, crawl run, and per-URL fetch history — and return it.",
+          "estimate_cost": "Build the tool's per-phase call plan and price each phase from the deployment's usage history.",
           "expand_context": "Look up the chunks neighboring a search hit by chunk id or citation URI; return them in document order.",
           "list_recent_changes": "List the documents that changed in the requested window, newest first.",
           "search_feeds": "Search the configured feeds and return the matching entries.",
@@ -621,7 +636,8 @@
           "file_workbench_list_files": "List the files uploaded in the current session with their id, type, size, and status.",
           "file_workbench_delete_file": "Delete one file uploaded in the current session.",
           "file_workbench_inspect_table": "Inspect a tabular file's columns, row count, and a few sample rows.",
-          "file_workbench_query_table": "Run a DuckDB SQL query against the tabular file (exposed as table `t`) and return the rows."
+          "file_workbench_query_table": "Run a DuckDB SQL query against the tabular file (exposed as table `t`) and return the rows.",
+          "file_workbench_assert_table": "Run each declared invariant check (a SELECT whose first cell must be true) against the tabular file and return pass/fail per check."
         },
         "dr": {
           "request": "The client calls deep_retrieve with a query and optional top_k.",
@@ -1103,9 +1119,17 @@
               "label": "Expose get_document",
               "description": "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required."
             },
+            "enable_get_lineage": {
+              "label": "Expose get_lineage",
+              "description": "Add a get_lineage tool that traces a search hit or document back to its origin — owning document (with content hash and index timestamps), collection, data source, crawl configuration, the crawl run that last saw it, and the recent per-URL fetch history. The provenance/trust companion to search: 'where does this information come from and how fresh is it?'. Exact lookup, no model required."
+            },
             "enable_expand_context": {
               "label": "Expose expand_context",
               "description": "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required."
+            },
+            "enable_estimate_cost": {
+              "label": "Expose estimate_cost",
+              "description": "Add an estimate_cost tool that prices one call to a retrieval/synthesis tool (search_knowledge, deep_retrieve, overview, research, qa) from this deployment's own usage history — so the model can pick the cheapest strategy that answers the question instead of recursing into the most expensive one blind. Read-only, no model required."
             },
             "enable_file_ingest": {
               "label": "Expose ingest_documents",
@@ -1284,6 +1308,15 @@
   },
   "Collections": {
     "metaTitle": "Knowledge spaces",
+    "columns": {
+      "name": "Name",
+      "model": "Model",
+      "sources": "Sources",
+      "files": "Files",
+      "endpoints": "Endpoints",
+      "lastCrawl": "Last indexed",
+      "created": "Created"
+    },
     "header": {
       "title": "Knowledge spaces",
       "subtitle": "Knowledge spaces are the operator-facing spaces where data sources, files, and MCP exposure come together."
@@ -1669,6 +1702,13 @@
     }
   },
   "Users": {
+    "columns": {
+      "name": "Name",
+      "role": "Role",
+      "source": "Source",
+      "status": "Status",
+      "lastLogin": "Last login"
+    },
     "pagination": {
       "previous": "Previous",
       "next": "Next",
@@ -2079,12 +2119,21 @@
       "title": "No access grants yet",
       "subtitle": "Create one to let an integration reach your endpoints."
     },
+    "columns": {
+      "name": "Name",
+      "token": "Token",
+      "scope": "Scope",
+      "status": "Status",
+      "created": "Created",
+      "lastUsed": "Last used"
+    },
     "list": {
+      "scopeMore": "+{count}",
+      "scopeMoreAria": "Show {count} more",
       "preview": "token …{token}",
-      "created": "Created {date}",
       "lastUsedNever": "Never used",
-      "lastUsed": "Last used {date}",
       "revoked": "Revoked",
+      "statusActive": "Active",
       "manage": "Manage",
       "searchLabel": "Search",
       "searchPlaceholder": "Search by name or token…",
@@ -2134,9 +2183,10 @@
         "overview": "Overview",
         "deep_research": "Deep research",
         "file_workbench": "File workbench",
-        "ingest": "Add documents (durable file ingest)",
+        "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
+        "introspection": "Introspection (provenance, cost estimate)",
         "management": "Management",
         "openwebui_admin": "OpenWebUI admin"
       },
@@ -2290,9 +2340,10 @@
         "ingest": "Add documents",
         "feeds": "Feeds",
         "eservices": "E-services",
-        "general": "General",
+        "introspection": "Introspection",
         "management": "Management",
-        "openwebui_admin": "OpenWebUI admin"
+        "openwebui_admin": "OpenWebUI admin",
+        "general": "General"
       }
     },
     "playground": {
@@ -2818,6 +2869,8 @@
         "notFoundDetail": "This push source does not exist or is not a push source.",
         "endpointTitle": "Document endpoint",
         "endpointHelp": "Call this endpoint with an API key bearer that has API access. Use /bulk for batches and /file for binary documents.",
+        "createGrant": "Create push access",
+        "grantNameDefault": "Push to {source}",
         "copy": "Copy",
         "pause": "Pause",
         "resume": "Resume",
