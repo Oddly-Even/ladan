@@ -284,6 +284,7 @@
         "overview": "Översikt",
         "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
+        "audio": "Ljud (uppladdning, transkribering, ljudmetadata)",
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
@@ -646,11 +647,12 @@
           "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
           "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
-          "file_workbench_ingest_url": "Hämta varje URL, extrahera texten, dela upp den i stycken och vektorisera den för sökning; returnera ett file_id per URL.",
-          "file_workbench_transcribe": "Transkribera den uppladdade ljudfilen till text med tidsstämplar per segment.",
+          "ingest_url": "Hämta varje URL, extrahera texten, dela upp den i stycken och vektorisera den för sökning; returnera ett file_id per URL.",
+          "file_workbench_transcribe": "Starta transkriberingen av den uppladdade ljudfilen (debiteras per minut) eller hämta det färdiga transkriptet med tidsstämplar per segment.",
+          "file_workbench_transcription_status": "Läs av transkriberingens status (ej startad, pågår, klar eller misslyckad) och kostnadsuppskattningen — gratis, startar inget.",
           "file_workbench_audio_metadata": "Avläs den uppladdade ljudfilens tekniska metadata och inbäddade taggar — ingen transkribering.",
-          "file_workbench_list_files": "Lista filerna som laddats upp i sessionen med id, typ, storlek och status.",
-          "file_workbench_delete_file": "Ta bort en fil som laddats upp i sessionen.",
+          "list_files": "Lista filerna som laddats upp i sessionen med id, typ, storlek och status.",
+          "delete_file": "Ta bort en fil som laddats upp i sessionen.",
           "file_workbench_inspect_table": "Inspektera en tabellfils kolumner, radantal och några exempelrader.",
           "file_workbench_query_table": "Kör en DuckDB-SQL-fråga mot tabellfilen (exponerad som tabellen `t`) och returnera raderna.",
           "file_workbench_assert_table": "Kör varje deklarerad invariantkontroll (en SELECT vars första cell måste vara true) mot tabellfilen och returnera resultat per kontroll."
@@ -1209,7 +1211,7 @@
             },
             "transcription_model_id": {
               "label": "Transkriberingsmodell",
-              "description": "Registrerad transkriberingsmodell som omvandlar uppladdat ljud till text vid indexering (registrera en under Leverantörer — t.ex. Berget KB-Whisper för svenskt ljud)."
+              "description": "Registrerad transkriberingsmodell som omvandlar uppladdat ljud till text vid indexering (registrera en under Leverantörer — t.ex. KB-Whisper för svenskt ljud)."
             },
             "file_ttl_hours": {
               "label": "Fillivslängd (timmar)",
@@ -2198,7 +2200,7 @@
       "capabilitiesAllHint": "Alla funktioner. Välj för att begränsa åtkomsten till specifika verktygspaket.",
       "capabilitiesSomeHint": "Åtkomsten kan bara använda de valda funktionspaketen.",
       "capabilitiesCount": "{count, plural, one {# funktion} other {# funktioner}}",
-      "fileWorkbenchHint": "Inkluderar uppladdning, frågor och svar, sammanfattning, tabeller, ljud",
+      "fileWorkbenchHint": "Inkluderar uppladdning, frågor och svar, sammanfattning, tabeller",
       "capabilityRequires": {
         "introspection": "Kräver minst en av funktionerna ovan"
       },
@@ -2216,6 +2218,7 @@
         "overview": "Översikt",
         "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
+        "audio": "Ljud (uppladdning, transkribering, ljudmetadata)",
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
@@ -2373,6 +2376,7 @@
         "overview": "Översikt",
         "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
+        "audio": "Ljud",
         "ingest": "Lägg till dokument",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
@@ -2522,7 +2526,15 @@
       "toastDeleted": "Leverantör borttagen",
       "toastDeleteFailed": "Kunde inte ta bort",
       "rerankModelCount": "{count, plural, one {# rerank-modell} other {# rerank-modeller}}",
-      "transcriptionModelCount": "{count, plural, one {# transkriberingsmodell} other {# transkriberingsmodeller}}"
+      "transcriptionModelCount": "{count, plural, one {# transkriberingsmodell} other {# transkriberingsmodeller}}",
+      "editTooltip": "Redigera leverantörsuppgift",
+      "editTitle": "Redigera leverantörsuppgift",
+      "editDescription": "Byt etikett eller bas-URL, eller rotera API-nyckeln. Den sparade nyckeln behålls om fältet lämnas tomt.",
+      "apiKeyEditPlaceholder": "Lämna tomt för att behålla nuvarande nyckel",
+      "apiKeyEditHelp": "En ny nyckel krypteras direkt i vila och ersätter den gamla. Nyckeln kan inte visas igen.",
+      "toastUpdated": "Uppgift uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera uppgift",
+      "toastNothingChanged": "Inget ändrades"
     },
     "model": {
       "addButton": "+ Lägg till modell",
@@ -2684,9 +2696,9 @@
     "rerank": {
       "credentialLabel": "Leverantörsuppgift",
       "credentialPlaceholder": "Välj en uppgift…",
-      "noEligibleCredential": "Rerank kräver en OpenAI-kompatibel leverantör med en bas-URL (t.ex. Berget). Lägg till eller välj en sådan uppgift först.",
+      "noEligibleCredential": "Rerank kräver en OpenAI-kompatibel leverantör med en bas-URL. Lägg till eller välj en sådan uppgift först.",
       "displayNameLabel": "Visningsnamn",
-      "displayNamePlaceholder": "t.ex. Berget-reranker",
+      "displayNamePlaceholder": "t.ex. bge-reranker",
       "wireModelLabel": "Modell-id",
       "wireModelPlaceholder": "t.ex. bge-reranker-v2-m3",
       "maxTokensLabel": "Maximalt kontextfönster (tokens)",
@@ -2695,7 +2707,7 @@
       "pricingLabel": "Pris (per 1M input-tokens)",
       "pricePlaceholder": "t.ex. 0.1 (lämna tomt för inget pris)",
       "priceAria": "Pris per 1M input-tokens",
-      "pricingHelp": "Valfritt. Rerank debiteras per token (t.ex. Berget 0,1 EUR/MT). Tokenantalet hämtas från leverantörens svar; saknas det registreras anropet utan kostnad. Lämna tomt om du inte spårar rerank-kostnad.",
+      "pricingHelp": "Valfritt. Rerank debiteras per token (t.ex. 0,1 EUR per miljon tokens). Tokenantalet hämtas från leverantörens svar; saknas det registreras anropet utan kostnad. Lämna tomt om du inte spårar rerank-kostnad.",
       "registering": "Registrerar…",
       "registerButton": "Registrera rerank-modell",
       "toastRegistered": "Rerank-modell registrerad",
@@ -2732,7 +2744,7 @@
       "pricingLabel": "Prissättning (per ljudminut)",
       "pricePlaceholder": "t.ex. 0,003 (lämna tomt för inget pris)",
       "priceAria": "Pris per ljudminut",
-      "pricingHelp": "Valfritt. Transkribering debiteras per ljudminut (t.ex. Berget 0,003 EUR/min). Lämna tomt om du inte spårar transkriberingskostnad.",
+      "pricingHelp": "Valfritt. Transkribering debiteras per ljudminut (t.ex. 0,003 EUR/min). Lämna tomt om du inte spårar transkriberingskostnad.",
       "registering": "Registrerar…",
       "registerButton": "Registrera transkriberingsmodell",
       "toastRegistered": "Transkriberingsmodell registrerad",

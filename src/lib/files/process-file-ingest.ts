@@ -32,7 +32,8 @@ import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
 import { ensureManualUploadDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { getExtractor } from "./extractors";
-import type { TranscribeFn } from "./extract";
+import { probeAudioMetadata } from "./extractors/audio";
+import type { ExtractionResult, TranscribeFn } from "./extract";
 import { createImageSink, type ImageSink } from "./asset-store";
 import { embeddableText } from "./image-rewrite";
 import { getTabularKind } from "./tabular";
@@ -40,7 +41,7 @@ import { processTabularIngest } from "./tabular/process-tabular-ingest";
 import { chunkWithLocators } from "./chunk-with-locators";
 import { persistFileChunks } from "./persistence";
 import { s3GetBuffer } from "./storage";
-import { loadUploadedFile, updateFileStatus } from "./uploaded-files";
+import { loadUploadedFile, updateFileStatus, type UploadedFileRow } from "./uploaded-files";
 
 export type ProcessFileIngestDeps = {
   /** Inject a deterministic embedder in tests. */
@@ -80,6 +81,16 @@ export async function processFileIngest(
     return;
   }
 
+  // Audio: ingest only stores the bytes and probes container metadata (local,
+  // free). The billed transcription — and the chunk+embed indexing of the
+  // transcript — runs in the `transcribe-audio` job the MCP transcribe tool
+  // enqueues, so the metered provider call is always an explicit, approvable
+  // tool call. See process-audio-transcription.ts.
+  if (file.mimeType.startsWith("audio/")) {
+    await probeAudioIngest(file, deps);
+    return;
+  }
+
   const extractor = getExtractor(file.mimeType);
   if (!extractor) {
     await updateFileStatus(file.id, {
@@ -108,25 +119,10 @@ export async function processFileIngest(
   });
 
   try {
-    // ---- 2. Resolve embedder ---------------------------------------------
-    const [resolved] = await db
-      .select({ model: embeddingModel, providerKind: providerCredential.kind })
-      .from(embeddingModel)
-      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
-      .where(eq(embeddingModel.id, file.embeddingModelId))
-      .limit(1);
-    if (!resolved) throw new Error(`embedding_model ${file.embeddingModelId} not found`);
-    const model = resolved.model;
-    const providerKind = resolved.providerKind;
-
-    const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
-      ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
-      : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
-
-    // ---- 3. Fetch bytes --------------------------------------------------
+    // ---- 2. Fetch bytes --------------------------------------------------
     const bytes = deps.rawBytesOverride ?? (await s3GetBuffer(file.storageKey));
 
-    // ---- 4. Extract ------------------------------------------------------
+    // ---- 3. Extract ------------------------------------------------------
     // Image-bearing extractors (docx/pdf/markdown) rehost embedded images to S3
     // through this sink and rewrite the markdown to signed asset URLs.
     const imageSink =
@@ -154,97 +150,11 @@ export async function processFileIngest(
       return;
     }
 
-    // ---- 5. Chunk --------------------------------------------------------
-    const chunks = await chunkWithLocators(extraction.segments, {
-      chunkSize: model.chunkSize,
-      chunkOverlap: model.chunkOverlap,
-    });
+    // ---- 4. Chunk + embed + persist + finalize ---------------------------
+    const chunkCount = await indexExtractionForFile(file, extraction, deps);
+    if (chunkCount === null) return; // marked failed inside
 
-    if (chunks.length === 0) {
-      await updateFileStatus(file.id, {
-        status: "failed",
-        error: "extractor produced no chunkable segments",
-      });
-      return;
-    }
-
-    // ---- 6. Embed --------------------------------------------------------
-    // Embed a cleaned variant of each chunk (image markdown collapsed to its
-    // alt text) so signed asset URLs don't pollute the vector — but keep the
-    // cache keyed on the persisted `chunk.text` (the exact key the reconcile
-    // worker recomputes). The persisted text retains the inline `![alt](url)`
-    // so search hosts can still render images.
-    const embedResult = await withLlmSpan("file-ingest-embed", async () => {
-      const r = await embedAllCached(
-        chunks.map((c) => c.text),
-        embedder,
-        { modelKey: model.seq, passagePrefix: model.passagePrefix },
-        "file-ingest-embed",
-        {
-          uploadedFileId: file.id,
-          collectionId: file.collectionId,
-          mcpServerId: file.mcpServerId,
-          mcpSessionId: file.mcpSessionId,
-        },
-        {},
-        chunks.map((c) => embeddableText(c.text)),
-      );
-      await recordLlmUsage({
-        kind: "embed",
-        provider: providerKind,
-        modelKind: "embedding",
-        modelId: model.id,
-        modelName: model.modelName,
-        pricing: rowToEmbeddingPricing(model),
-        tokens: { inputTokens: r.inputTokens },
-        latencyMs: r.latencyMs,
-        attribution: {
-          phase: "file-ingest-embed",
-          uploadedFileId: file.id,
-          collectionId: file.collectionId,
-          mcpServerId: file.mcpServerId,
-          mcpSessionId: file.mcpSessionId,
-        },
-      });
-      return r;
-    });
-
-    // ---- 7. Persist ------------------------------------------------------
-    // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
-    void embedResult;
-    const manualUploadSource = file.collectionId
-      ? await ensureManualUploadDataSourceForCollection({ collectionId: file.collectionId })
-      : null;
-    await persistFileChunks({
-      uploadedFileId: file.id,
-      collectionId: file.collectionId,
-      dataSourceId: manualUploadSource?.id ?? null,
-      fileName: file.name,
-      mimeType: file.mimeType,
-      rawText: extraction.fullMarkdown,
-      contentHash: createHash("sha256").update(extraction.fullMarkdown).digest(),
-      chunks,
-      embeddingModelId: model.id,
-    });
-
-    // ---- 8. Finalize -----------------------------------------------------
-    await updateFileStatus(file.id, {
-      status: "ready",
-      extractedMarkdown: extraction.fullMarkdown,
-      pageCount: extraction.pageCount,
-      transcriptSegments: extraction.media?.segments ?? null,
-      transcriptLanguage: extraction.media?.language ?? null,
-      durationSeconds: extraction.media?.durationSeconds ?? null,
-      audioMetadata: extraction.media?.audioMetadata ?? null,
-    });
-
-    // Collection-owned files feed Tier-2; session/host MCP files have no
-    // collection and are searched directly over Tier-1, so skip reconcile.
-    if (file.collectionId) {
-      await enqueueReconcileForCollections([file.collectionId]);
-    }
-
-    log.info({ chunks: chunks.length, pageCount: extraction.pageCount }, "file ingest completed");
+    log.info({ chunks: chunkCount, pageCount: extraction.pageCount }, "file ingest completed");
 
     await recordAudit({
       action: "file.ingest.finish",
@@ -254,7 +164,7 @@ export async function processFileIngest(
       targetType: "uploaded_file",
       targetId: file.id,
       params: {
-        chunks: chunks.length,
+        chunks: chunkCount,
         pageCount: extraction.pageCount,
       },
       result: "ok",
@@ -264,6 +174,193 @@ export async function processFileIngest(
     const message = err instanceof Error ? err.message : String(err);
     await updateFileStatus(file.id, { status: "failed", error: message });
     log.error({ err }, "file ingest failed");
+    await recordAudit({
+      action: "file.ingest.finish",
+      actorKind: "worker",
+      actorRef: "file-ingest-worker",
+      sessionRef: file.mcpSessionId ?? null,
+      targetType: "uploaded_file",
+      targetId: file.id,
+      params: { mimeType: file.mimeType },
+      result: "error",
+      errorMessage: message.slice(0, 1000),
+      latencyMs: Date.now() - startedAt,
+    });
+    throw err;
+  }
+}
+
+/**
+ * Chunk → embed → persist → finalize-ready (+ reconcile) for an extraction
+ * result. Shared by the generic ingest above and the `transcribe-audio` job
+ * (`process-audio-transcription.ts`), which produces its extraction later than
+ * ingest. Returns the chunk count, or null when the file was marked `failed`
+ * (no chunkable segments).
+ */
+export async function indexExtractionForFile(
+  file: UploadedFileRow,
+  extraction: ExtractionResult,
+  deps: ProcessFileIngestDeps = {},
+): Promise<number | null> {
+  // ---- Resolve embedder ---------------------------------------------------
+  const [resolved] = await db
+    .select({ model: embeddingModel, providerKind: providerCredential.kind })
+    .from(embeddingModel)
+    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
+    .where(eq(embeddingModel.id, file.embeddingModelId))
+    .limit(1);
+  if (!resolved) throw new Error(`embedding_model ${file.embeddingModelId} not found`);
+  const model = resolved.model;
+  const providerKind = resolved.providerKind;
+
+  const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
+    ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
+    : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
+
+  // ---- Chunk ----------------------------------------------------------
+  const chunks = await chunkWithLocators(extraction.segments, {
+    chunkSize: model.chunkSize,
+    chunkOverlap: model.chunkOverlap,
+  });
+
+  if (chunks.length === 0) {
+    await updateFileStatus(file.id, {
+      status: "failed",
+      error: "extractor produced no chunkable segments",
+    });
+    return null;
+  }
+
+  // ---- Embed ----------------------------------------------------------
+  // Embed a cleaned variant of each chunk (image markdown collapsed to its
+  // alt text) so signed asset URLs don't pollute the vector — but keep the
+  // cache keyed on the persisted `chunk.text` (the exact key the reconcile
+  // worker recomputes). The persisted text retains the inline `![alt](url)`
+  // so search hosts can still render images.
+  const embedResult = await withLlmSpan("file-ingest-embed", async () => {
+    const r = await embedAllCached(
+      chunks.map((c) => c.text),
+      embedder,
+      { modelKey: model.seq, passagePrefix: model.passagePrefix },
+      "file-ingest-embed",
+      {
+        uploadedFileId: file.id,
+        collectionId: file.collectionId,
+        mcpServerId: file.mcpServerId,
+        mcpSessionId: file.mcpSessionId,
+      },
+      {},
+      chunks.map((c) => embeddableText(c.text)),
+    );
+    await recordLlmUsage({
+      kind: "embed",
+      provider: providerKind,
+      modelKind: "embedding",
+      modelId: model.id,
+      modelName: model.modelName,
+      pricing: rowToEmbeddingPricing(model),
+      tokens: { inputTokens: r.inputTokens },
+      latencyMs: r.latencyMs,
+      attribution: {
+        phase: "file-ingest-embed",
+        uploadedFileId: file.id,
+        collectionId: file.collectionId,
+        mcpServerId: file.mcpServerId,
+        mcpSessionId: file.mcpSessionId,
+      },
+    });
+    return r;
+  });
+
+  // ---- Persist --------------------------------------------------------
+  // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
+  void embedResult;
+  const manualUploadSource = file.collectionId
+    ? await ensureManualUploadDataSourceForCollection({ collectionId: file.collectionId })
+    : null;
+  await persistFileChunks({
+    uploadedFileId: file.id,
+    collectionId: file.collectionId,
+    dataSourceId: manualUploadSource?.id ?? null,
+    fileName: file.name,
+    mimeType: file.mimeType,
+    rawText: extraction.fullMarkdown,
+    contentHash: createHash("sha256").update(extraction.fullMarkdown).digest(),
+    chunks,
+    embeddingModelId: model.id,
+  });
+
+  // ---- Finalize -------------------------------------------------------
+  await updateFileStatus(file.id, {
+    status: "ready",
+    extractedMarkdown: extraction.fullMarkdown,
+    pageCount: extraction.pageCount,
+    transcriptSegments: extraction.media?.segments ?? null,
+    transcriptLanguage: extraction.media?.language ?? null,
+    durationSeconds: extraction.media?.durationSeconds ?? null,
+    audioMetadata: extraction.media?.audioMetadata ?? null,
+  });
+
+  // Collection-owned files feed Tier-2; session/host MCP files have no
+  // collection and are searched directly over Tier-1, so skip reconcile.
+  if (file.collectionId) {
+    await enqueueReconcileForCollections([file.collectionId]);
+  }
+
+  return chunks.length;
+}
+
+/**
+ * Ingest-time handling for audio: store-and-probe only. Marks the file `ready`
+ * with the probed container metadata; the transcript fields stay null until
+ * the `transcribe-audio` job fills them (null `transcriptSegments` on a ready
+ * audio file ⇔ not yet transcribed).
+ */
+async function probeAudioIngest(file: UploadedFileRow, deps: ProcessFileIngestDeps): Promise<void> {
+  const log = logger.child({ uploadedFileId: file.id });
+  await updateFileStatus(file.id, { status: "processing" });
+  const startedAt = Date.now();
+  await recordAudit({
+    action: "file.ingest.start",
+    actorKind: "worker",
+    actorRef: "file-ingest-worker",
+    sessionRef: file.mcpSessionId ?? null,
+    targetType: "uploaded_file",
+    targetId: file.id,
+    params: {
+      mimeType: file.mimeType,
+      collectionId: file.collectionId,
+      mcpServerId: file.mcpServerId,
+    },
+    result: "ok",
+  });
+  try {
+    const bytes = deps.rawBytesOverride ?? (await s3GetBuffer(file.storageKey));
+    const audioMetadata = await probeAudioMetadata(bytes, file.mimeType);
+    await updateFileStatus(file.id, {
+      status: "ready",
+      extractedMarkdown: "",
+      pageCount: null,
+      audioMetadata,
+      durationSeconds:
+        audioMetadata?.durationSeconds != null ? Math.round(audioMetadata.durationSeconds) : null,
+    });
+    log.info("audio ingest completed (probe only — transcription awaits the transcribe tool)");
+    await recordAudit({
+      action: "file.ingest.finish",
+      actorKind: "worker",
+      actorRef: "file-ingest-worker",
+      sessionRef: file.mcpSessionId ?? null,
+      targetType: "uploaded_file",
+      targetId: file.id,
+      params: { mimeType: file.mimeType, probed: audioMetadata != null },
+      result: "ok",
+      latencyMs: Date.now() - startedAt,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await updateFileStatus(file.id, { status: "failed", error: message });
+    log.error({ err }, "audio ingest failed");
     await recordAudit({
       action: "file.ingest.finish",
       actorKind: "worker",

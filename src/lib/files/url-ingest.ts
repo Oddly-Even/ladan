@@ -1,6 +1,6 @@
 /**
  * Fetch a file from a URL for MCP-driven ingestion. Used by the
- * `file_workbench_ingest_url` tool to download what a signed URL points
+ * `ingest_url` tool to download what a signed URL points
  * at and feed the bytes into the existing `performMcpUpload` pipeline.
  *
  * Threat model:

@@ -37,10 +37,7 @@ import { isFileIntakeToolKind } from "@/lib/mcp/tools/capabilities";
 import { logger } from "@/lib/logger";
 
 /** The materialized file-intake tool config — the upload path's source of truth. */
-type MaterializedIngestConfig = Extract<
-  MaterializedToolConfig,
-  { kind: "file_workbench_ingest_url" }
->;
+type MaterializedIngestConfig = Extract<MaterializedToolConfig, { kind: "ingest_url" }>;
 
 export class McpUploadError extends Error {
   readonly status: number;
@@ -107,7 +104,7 @@ async function resolveIntakeConfig(
   const intake = configs.find(
     // The file-intake capability set currently contains exactly this kind
     // (`capabilities.ts`); the kind equality both classifies and narrows.
-    (c): c is MaterializedIngestConfig => c.kind === "file_workbench_ingest_url",
+    (c): c is MaterializedIngestConfig => c.kind === "ingest_url",
   );
   if (!intake || !isFileIntakeToolKind(intake.kind)) {
     throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);

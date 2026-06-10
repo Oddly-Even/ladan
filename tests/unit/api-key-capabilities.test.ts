@@ -25,20 +25,41 @@ describe("capabilityForToolKind", () => {
     }
   });
 
-  it("maps the whole file-workbench cluster to file_workbench (all-or-nothing)", () => {
+  it("maps the file-workbench cluster to file_workbench (all-or-nothing)", () => {
     for (const kind of [
-      "file_workbench_ingest_url",
+      "ingest_url",
       "file_workbench_qa",
       "file_workbench_summarize",
-      "file_workbench_list_files",
-      "file_workbench_delete_file",
-      "file_workbench_transcribe",
-      "file_workbench_audio_metadata",
+      "list_files",
+      "delete_file",
       "file_workbench_inspect_table",
       "file_workbench_query_table",
     ]) {
       expect(capabilityForToolKind(kind)).toBe("file_workbench");
     }
+  });
+
+  it("maps the audio pair to its own standalone `audio` bundle (≠ file_workbench)", () => {
+    // transcribe starts a per-minute billed provider call — a "files" grant
+    // must not silently include metered speech-to-text.
+    expect(capabilityForToolKind("file_workbench_transcribe")).toBe("audio");
+    expect(capabilityForToolKind("file_workbench_audio_metadata")).toBe("audio");
+    expect(toolKindAllowedByCapabilities("file_workbench_transcribe", ["file_workbench"])).toBe(
+      false,
+    );
+    expect(toolKindAllowedByCapabilities("file_workbench_transcribe", ["audio"])).toBe(true);
+  });
+
+  it("the session-file plumbing belongs to BOTH file_workbench and audio (ANY-OF)", () => {
+    // An audio-only grant must be self-sufficient: ingest → list → transcribe.
+    for (const kind of ["ingest_url", "list_files", "delete_file"]) {
+      expect(toolKindAllowedByCapabilities(kind, ["audio"])).toBe(true);
+      expect(toolKindAllowedByCapabilities(kind, ["file_workbench"])).toBe(true);
+      expect(toolKindAllowedByCapabilities(kind, ["knowledge"])).toBe(false);
+    }
+    // qa/summarize/tables stay file_workbench-only.
+    expect(toolKindAllowedByCapabilities("file_workbench_qa", ["audio"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("file_workbench_summarize", ["audio"])).toBe(false);
   });
 
   it("maps durable file ingest to its own `ingest` bundle (≠ file_workbench)", () => {
@@ -76,7 +97,7 @@ describe("capabilityForToolKind", () => {
 describe("toolKindAllowedByCapabilities", () => {
   it("a null ceiling (unscoped/legacy key) allows every implicit bundle", () => {
     expect(toolKindAllowedByCapabilities("search_knowledge", null)).toBe(true);
-    expect(toolKindAllowedByCapabilities("file_workbench_ingest_url", null)).toBe(true);
+    expect(toolKindAllowedByCapabilities("ingest_url", null)).toBe(true);
     expect(toolKindAllowedByCapabilities("search_feeds", null)).toBe(true);
   });
 
@@ -96,7 +117,7 @@ describe("toolKindAllowedByCapabilities", () => {
     const allowed = ["knowledge"] as const;
     expect(toolKindAllowedByCapabilities("search_knowledge", allowed)).toBe(true);
     expect(toolKindAllowedByCapabilities("browse_documents", allowed)).toBe(true);
-    expect(toolKindAllowedByCapabilities("file_workbench_ingest_url", allowed)).toBe(false);
+    expect(toolKindAllowedByCapabilities("ingest_url", allowed)).toBe(false);
     expect(toolKindAllowedByCapabilities("file_workbench_qa", allowed)).toBe(false);
     expect(toolKindAllowedByCapabilities("search_feeds", allowed)).toBe(false);
   });
@@ -164,6 +185,7 @@ describe("toolKindAllowedByCapabilities", () => {
   it("CAPABILITIES is the closed enum the schemas validate against", () => {
     expect([...CAPABILITIES].sort()).toEqual(
       [
+        "audio",
         "deep_research",
         "deep_retrieve",
         "eservices",

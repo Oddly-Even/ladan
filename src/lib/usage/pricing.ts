@@ -72,6 +72,41 @@ export function rowToTranscriptionPricing(row: TranscriptionPricingColumns): Mod
 }
 
 /**
+ * Deterministic dry-run quote for transcribing one audio file: probed duration
+ * × the model's per-minute rate. Unlike the history-based `estimate_cost`
+ * heuristics this is exact (modulo provider rounding). `basis` says what the
+ * number means — or exactly why there isn't one — so clients can render
+ * "≈0.02 EUR" / "already transcribed (0)" / "length unknown" / "model has no
+ * price registered" instead of an opaque null.
+ */
+export type TranscriptionCostEstimate = {
+  amount: number | null;
+  currency: string | null;
+  basis: "quote" | "already_transcribed" | "unknown_duration" | "unpriced_model";
+};
+
+export function estimateTranscriptionCost(
+  durationSeconds: number | null | undefined,
+  pricing: ModelPricing,
+  opts: { transcribed?: boolean } = {},
+): TranscriptionCostEstimate {
+  if (opts.transcribed) {
+    // Sunk cost — calling transcribe again is a free read.
+    return { amount: 0, currency: pricing?.currency ?? null, basis: "already_transcribed" };
+  }
+  if (pricing == null || pricing.pricePerMinute == null) {
+    return { amount: null, currency: null, basis: "unpriced_model" };
+  }
+  if (durationSeconds == null) {
+    return { amount: null, currency: pricing.currency, basis: "unknown_duration" };
+  }
+  const amount = (durationSeconds / 60) * Number(pricing.pricePerMinute);
+  return Number.isFinite(amount)
+    ? { amount, currency: pricing.currency, basis: "quote" }
+    : { amount: null, currency: pricing.currency, basis: "unpriced_model" };
+}
+
+/**
  * Completion rows require currency + input + output set together.
  * `cachedInputPerMillion` is independently optional.
  */

@@ -277,7 +277,7 @@ export type SearchKnowledgeToolDef = {
  * never traverse MCP wire — only the URL string does.
  */
 export type FileWorkbenchIngestUrlToolDef = {
-  kind: "file_workbench_ingest_url";
+  kind: "ingest_url";
   name?: string;
   title?: string;
   description?: string;
@@ -408,13 +408,28 @@ export type FileWorkbenchSummarizeToolDef = {
 };
 
 /**
- * file-workbench: return an uploaded audio file's transcript (text with
- * inline [mm:ss] markers + structured per-segment timings). Transcription
- * runs at ingest via the default transcription model; this tool reads the
- * stored result. See `tools/file-workbench/transcribe.ts`.
+ * file-workbench: start-or-read transcription of an uploaded audio file. The
+ * first call starts the billed transcribe-audio job (with a cost quote); once
+ * done it returns the transcript (text with inline [mm:ss] markers +
+ * structured per-segment timings). See `tools/file-workbench/transcribe.ts`.
  */
 export type FileWorkbenchTranscribeToolDef = {
   kind: "file_workbench_transcribe";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
+};
+
+/**
+ * file-workbench: free read of an audio file's transcription state
+ * (not_started / transcribing / ready / failed + the cost estimate). The poll
+ * companion to transcribe. See `tools/file-workbench/transcription-status.ts`.
+ */
+export type FileWorkbenchTranscriptionStatusToolDef = {
+  kind: "file_workbench_transcription_status";
   name?: string;
   title?: string;
   description?: string;
@@ -441,7 +456,7 @@ export type FileWorkbenchAudioMetadataToolDef = {
 
 /** file-workbench: list the calling session's uploaded files. */
 export type FileWorkbenchListFilesToolDef = {
-  kind: "file_workbench_list_files";
+  kind: "list_files";
   name?: string;
   title?: string;
   description?: string;
@@ -452,7 +467,7 @@ export type FileWorkbenchListFilesToolDef = {
 
 /** file-workbench: delete a single file from the calling session. */
 export type FileWorkbenchDeleteFileToolDef = {
-  kind: "file_workbench_delete_file";
+  kind: "delete_file";
   name?: string;
   title?: string;
   description?: string;
@@ -736,6 +751,7 @@ export type TemplateToolDef =
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
   | FileWorkbenchTranscribeToolDef
+  | FileWorkbenchTranscriptionStatusToolDef
   | FileWorkbenchAudioMetadataToolDef
   | FileWorkbenchListFilesToolDef
   | FileWorkbenchDeleteFileToolDef

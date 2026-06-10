@@ -1,5 +1,5 @@
 /**
- * `file_workbench_delete_file` tool. Removes a single file from the current
+ * `delete_file` tool. Removes a single file from the current
  * session's scope before its TTL fires. Cross-session attempts get the
  * same "deleted: false" response as nonexistent ids — no probing.
  */
@@ -12,7 +12,7 @@ import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
-export const FILE_WORKBENCH_DELETE_FILE_KIND = "file_workbench_delete_file" as const;
+export const DELETE_FILE_KIND = "delete_file" as const;
 
 const DEFAULT_DESCRIPTION =
   "Delete a single uploaded file. Only files uploaded in the current chat session can be deleted. Pass the composite file_id from ingest_urls / list_files.";
@@ -35,7 +35,7 @@ export type BuildFileWorkbenchDeleteFileArgs = {
 export function buildFileWorkbenchDeleteFileTool(
   args: BuildFileWorkbenchDeleteFileArgs,
 ): ToolDefinition {
-  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_DELETE_FILE_KIND]!;
+  const meta = TOOL_KIND_METADATA[DELETE_FILE_KIND]!;
   const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
   const annotations = meta.defaultAnnotations;

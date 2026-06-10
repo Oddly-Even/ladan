@@ -59,9 +59,9 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
     const caps = deriveTemplateToolCapabilities(knowledgeTemplate, {});
     const fileUpload = toggle(caps, "enable_file_upload");
     expect(fileUpload?.toolDefs.map((d) => d.kind)).toEqual([
-      "file_workbench_ingest_url",
-      "file_workbench_list_files",
-      "file_workbench_delete_file",
+      "ingest_url",
+      "list_files",
+      "delete_file",
       "file_workbench_qa",
       "file_workbench_summarize",
     ]);

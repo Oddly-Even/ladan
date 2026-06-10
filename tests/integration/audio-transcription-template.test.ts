@@ -1,9 +1,11 @@
 /**
- * audio-transcription template — integration coverage. Exercises the full
- * path: ingest an audio file → the audio extractor transcribes it → the
- * `uploaded_file` carries the time-coded transcript → the `transcribe` MCP
- * tool returns text + structured timings, and a per-minute `usage_event` is
- * recorded.
+ * audio-transcription template — integration coverage for the lazy
+ * (consent-first) flow: ingest stores bytes + probes container metadata only;
+ * the `transcribe` MCP tool STARTS the billed transcription (with a
+ * deterministic cost quote) via the transcribe-audio job; once the job runs,
+ * `transcribe` returns text + structured timings and a per-minute
+ * `usage_event` is recorded. `qa`/`summarize` reject untranscribed audio with
+ * a pointer to transcribe.
  *
  * The transcription network call is stubbed via dependency injection
  * (`transcribeOverride`), NOT `vi.mock` — this repo runs vitest with
@@ -34,6 +36,8 @@ import {
   setTranscriptionModelDefault,
 } from "@/lib/providers/transcription-models";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
+import { processAudioTranscription } from "@/lib/files/process-audio-transcription";
+import { closeFileIngestQueueConnections } from "@/lib/queue/file-ingest-queue";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 // Side-effect: register the bundled templates (incl. audio-transcription).
 import "@/mcp-templates";
@@ -95,11 +99,20 @@ type TestHandler = (
   isError?: boolean;
 }>;
 
-function captureHandler(tool: ToolDefinition): TestHandler {
+function captureRegistration(tool: ToolDefinition): {
+  handler: TestHandler;
+  config: { outputSchema?: Record<string, unknown> };
+} {
   let captured: TestHandler | undefined;
+  let config: { outputSchema?: Record<string, unknown> } | undefined;
   const fakeServer = {
-    registerTool: (_n: string, _m: unknown, handler: TestHandler) => {
+    registerTool: (
+      _n: string,
+      cfg: { outputSchema?: Record<string, unknown> },
+      handler: TestHandler,
+    ) => {
       captured = handler;
+      config = cfg;
     },
     // transcribe also registers a ui:// resource; no-op it in the fake.
     registerResource: () => {},
@@ -107,8 +120,12 @@ function captureHandler(tool: ToolDefinition): TestHandler {
   // The real signature is `register(server: McpServer)`; our fake implements
   // only the two methods this tool touches.
   tool.register(fakeServer as unknown as Parameters<ToolDefinition["register"]>[0]);
-  if (!captured) throw new Error("tool did not register a handler");
-  return captured;
+  if (!captured || !config) throw new Error("tool did not register a handler");
+  return { handler: captured, config };
+}
+
+function captureHandler(tool: ToolDefinition): TestHandler {
+  return captureRegistration(tool).handler;
 }
 
 function tools() {
@@ -131,8 +148,8 @@ beforeAll(async () => {
   await db.insert(providerCredential).values({
     id: credentialId,
     kind: "openai-compatible",
-    label: "test-berget",
-    baseUrl: "https://api.berget.ai/v1",
+    label: "test-cred",
+    baseUrl: "https://llm.example/v1",
     apiKeyEncrypted: encryptString("sk-test"),
     apiKeyPreview: "test",
   });
@@ -192,52 +209,121 @@ afterAll(async () => {
   await db.delete(embeddingModel).where(eq(embeddingModel.id, embeddingModelId));
   await db.delete(completionModel).where(eq(completionModel.id, completionModelId));
   await db.delete(providerCredential).where(eq(providerCredential.id, credentialId));
+  // The transcribe tool's start path enqueues a real BullMQ job in tests.
+  await closeFileIngestQueueConnections();
 });
 
-async function ingestAudio(): Promise<string> {
+/** Ingest (store + probe only — no transcription happens here anymore). */
+async function ingestAudio(opts: { sessionId?: string; bytes?: Buffer; name?: string } = {}) {
   const fileId = randomUUID();
+  const sessionId = opts.sessionId ?? SESSION_ID;
+  const name = opts.name ?? "council-meeting.mp3";
   await createMcpUploadedFile({
     id: fileId,
     mcpServerId: serverId,
-    mcpSessionId: SESSION_ID,
-    name: "council-meeting.mp3",
-    mimeType: "audio/mpeg",
-    sizeBytes: 1024,
+    mcpSessionId: sessionId,
+    name,
+    mimeType: name.endsWith(".wav") ? "audio/wav" : "audio/mpeg",
+    sizeBytes: opts.bytes?.length ?? 1024,
     embeddingModelId,
     transcriptionModelId,
-    storageKey: `mcp/${serverId}/${SESSION_ID}/${fileId}/council-meeting.mp3`,
-    contentHash: Buffer.from("hash"),
+    storageKey: `mcp/${serverId}/${sessionId}/${fileId}/${name}`,
+    contentHash: Buffer.from(`hash-${fileId}`),
     expiresAt: new Date(Date.now() + 60 * 60 * 1000),
   });
   await processFileIngest(fileId, {
-    rawBytesOverride: Buffer.from("fake-mp3-bytes"),
+    rawBytesOverride: opts.bytes ?? Buffer.from("fake-mp3-bytes"),
     embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
-    transcribeOverride: stubTranscribe,
   });
   return fileId;
 }
 
+/** Run the transcribe-audio job inline (what the worker does after the tool's start). */
+async function runTranscriptionJob(fileId: string, bytes?: Buffer) {
+  await processAudioTranscription(fileId, {
+    rawBytesOverride: bytes ?? Buffer.from("fake-mp3-bytes"),
+    embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    transcribeOverride: stubTranscribe,
+  });
+}
+
 describe("audio-transcription template", () => {
-  it("transcribes on ingest and persists time-coded segments", async () => {
-    const fileId = await ingestAudio();
+  it("ingest stores + probes only — no transcription, no billing", async () => {
+    const wav = minimalWav();
+    const fileId = await ingestAudio({ bytes: wav, name: "tone.wav", sessionId: "sess-probe" });
     const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId)).limit(1);
     expect(row?.status).toBe("ready");
-    expect(row?.transcriptLanguage).toBe("sv");
-    expect(row?.durationSeconds).toBe(7);
-    expect(row?.transcriptSegments).toHaveLength(2);
-    expect(row?.transcriptSegments?.[0]).toMatchObject({ start: 0, end: 3 });
-    // Transcript text reached extracted_markdown with inline [mm:ss] markers.
-    expect(row?.extractedMarkdown).toContain("[0:00]");
-    expect(row?.extractedMarkdown).toContain("budgeten");
+    // Untranscribed: segments null, no transcript text, no language.
+    expect(row?.transcriptSegments).toBeNull();
+    expect(row?.transcriptLanguage).toBeNull();
+    expect(row?.extractedMarkdown).toBe("");
+    // Probed from the WAV header, locally and for free.
+    expect(row?.audioMetadata?.container).toBe("WAVE");
+    expect(row?.durationSeconds).toBe(1);
   });
 
-  it("records a per-minute transcription usage_event", async () => {
+  it("full flow: transcribe starts the job, then returns the transcript", async () => {
+    const fileId = await ingestAudio();
+    const handler = captureHandler((await tools()).find((t) => t.name === "transcribe")!);
+    const ref = `council-meeting.mp3#${fileId}`;
+
+    // 1st call: starts the billed job. Fake bytes defeat the probe, so the
+    // quote degrades to the explicit unknown_duration basis.
+    const started = await handler({ file_id: ref }, { sessionId: SESSION_ID });
+    expect(started.isError).toBeFalsy();
+    expect(started.content[0]?.text).toContain("transcription started");
+    expect(started.content[0]?.text).toContain("transcription_status");
+    const sc1 = started.structuredContent as {
+      status: string;
+      segments: unknown[];
+      estimated_cost: { amount: number | null; basis: string };
+    };
+    expect(sc1.status).toBe("started");
+    expect(sc1.segments).toEqual([]);
+    expect(sc1.estimated_cost.basis).toBe("unknown_duration");
+    expect(sc1.estimated_cost.amount).toBeNull();
+
+    // The claim flipped the row to processing → a second call says "in progress".
+    const polling = await handler({ file_id: ref }, { sessionId: SESSION_ID });
+    expect(polling.isError).toBe(true);
+    expect(polling.content[0]?.text).toContain("transcription is in progress");
+
+    // The worker runs the job.
+    await runTranscriptionJob(fileId);
+
+    // 3rd call: the transcript.
+    const done = await handler({ file_id: ref }, { sessionId: SESSION_ID });
+    expect(done.isError).toBeFalsy();
+    expect(done.content[0]?.text).toContain("[0:00] Hej och välkommen.");
+    expect(done.content[0]?.text).toContain("[0:03] Idag pratar vi om budgeten.");
+    const sc2 = done.structuredContent as {
+      file_id: string;
+      status: string;
+      language: string;
+      duration_seconds: number;
+      estimated_cost: { amount: number | null; basis: string };
+      segments: Array<{ start: number; end: number; text: string }>;
+    };
+    expect(sc2.status).toBe("ready");
+    expect(sc2.language).toBe("sv");
+    expect(sc2.duration_seconds).toBe(7);
+    expect(sc2.segments).toHaveLength(2);
+    expect(sc2.estimated_cost.basis).toBe("already_transcribed");
+    expect(sc2.estimated_cost.amount).toBe(0);
+    // structuredContent.file_id is the canonical composite, echoable through
+    // FileRefSchema by follow-up qa/summarize/delete calls.
+    expect(sc2.file_id).toBe(ref);
+
+    // Default-to-latest path also returns the composite, not a bare UUID.
+    const latest = await handler({}, { sessionId: SESSION_ID });
+    expect((latest.structuredContent as { file_id: string }).file_id).toBe(ref);
+
+    // The job (not ingest) recorded the per-minute usage event.
     const [evt] = await db
       .select()
       .from(usageEvent)
       .where(and(eq(usageEvent.modelId, transcriptionModelId), eq(usageEvent.kind, "transcribe")))
       .limit(1);
-    expect(evt).toBeTruthy();
     expect(evt?.modelKind).toBe("transcription");
     expect(evt?.audioSeconds).toBe(7);
     // 7s ÷ 60 × 0.003 EUR/min = 0.00035 EUR.
@@ -245,47 +331,93 @@ describe("audio-transcription template", () => {
     expect(Number(evt?.costTotal)).toBeCloseTo(0.00035, 8);
   });
 
-  it("the transcribe tool returns transcript text + structured timings", async () => {
-    const fileId = await ingestAudio();
-    const tool = (await tools()).find((t) => t.name === "transcribe");
-    expect(tool).toBeTruthy();
-    const handler = captureHandler(tool!);
-
-    // Explicit file_id.
-    const byId = await handler(
-      { file_id: `council-meeting.mp3#${fileId}` },
-      { sessionId: SESSION_ID },
-    );
-    expect(byId.isError).toBeFalsy();
-    expect(byId.content[0]?.text).toContain("[0:00] Hej och välkommen.");
-    expect(byId.content[0]?.text).toContain("[0:03] Idag pratar vi om budgeten.");
-    const sc = byId.structuredContent as {
-      file_id: string;
-      language: string;
-      duration_seconds: number;
-      segments: Array<{ start: number; end: number; text: string }>;
+  it("quotes a deterministic price when the duration is known", async () => {
+    const wav = minimalWav();
+    const fileId = await ingestAudio({ bytes: wav, name: "quoted.wav", sessionId: "sess-quote" });
+    const handler = captureHandler((await tools()).find((t) => t.name === "transcribe")!);
+    const res = await handler({ file_id: `quoted.wav#${fileId}` }, { sessionId: "sess-quote" });
+    const sc = res.structuredContent as {
+      status: string;
+      estimated_cost: { amount: number | null; currency: string | null; basis: string };
     };
-    expect(sc.language).toBe("sv");
-    expect(sc.duration_seconds).toBe(7);
-    expect(sc.segments).toHaveLength(2);
-    // structuredContent.file_id is the canonical composite, echoable through
-    // FileRefSchema by follow-up qa/summarize/delete calls.
-    expect(sc.file_id).toBe(`council-meeting.mp3#${fileId}`);
+    expect(sc.status).toBe("started");
+    expect(sc.estimated_cost.basis).toBe("quote");
+    // 1s ÷ 60 × 0.003 EUR/min
+    expect(sc.estimated_cost.amount).toBeCloseTo(0.00005, 8);
+    expect(sc.estimated_cost.currency).toBe("EUR");
+    expect(res.content[0]?.text).toContain("EUR");
+  });
 
-    // Default to latest audio file when file_id omitted.
-    const latest = await handler({}, { sessionId: SESSION_ID });
-    expect(latest.isError).toBeFalsy();
-    expect(latest.content[0]?.text).toContain("budgeten");
-    // Even the latest-file path returns the composite, not a bare UUID.
-    expect((latest.structuredContent as { file_id: string }).file_id).toBe(
-      `council-meeting.mp3#${fileId}`,
+  it("audio_metadata is a free dry-run: probed metadata + transcription quote", async () => {
+    const wav = minimalWav();
+    const fileId = await ingestAudio({ bytes: wav, name: "meta.wav", sessionId: "sess-meta" });
+    const handler = captureHandler((await tools()).find((t) => t.name === "audio_metadata")!);
+    const res = await handler({ file_id: `meta.wav#${fileId}` }, { sessionId: "sess-meta" });
+    expect(res.isError).toBeFalsy();
+    const sc = res.structuredContent as {
+      mime_type: string;
+      duration_seconds: number | null;
+      transcribed: boolean;
+      segment_count: number;
+      estimated_transcription_cost: { amount: number | null; basis: string };
+      audio: { container: string | null; sampleRate: number | null } | null;
+    };
+    expect(sc.mime_type).toBe("audio/wav");
+    expect(sc.audio?.container).toBe("WAVE");
+    expect(sc.audio?.sampleRate).toBe(8000);
+    expect(sc.duration_seconds).toBe(1);
+    expect(sc.transcribed).toBe(false);
+    expect(sc.segment_count).toBe(0);
+    expect(sc.estimated_transcription_cost.basis).toBe("quote");
+    expect(sc.estimated_transcription_cost.amount).toBeCloseTo(0.00005, 8);
+  });
+
+  it("qa and summarize reject untranscribed audio with a transcribe pointer", async () => {
+    const fileId = await ingestAudio({ sessionId: "sess-guard", name: "raw.mp3" });
+    const all = await tools();
+    const summarize = captureHandler(all.find((t) => t.name === "summarize")!);
+    const res = await summarize({ file_id: `raw.mp3#${fileId}` }, { sessionId: "sess-guard" });
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain("not transcribed yet");
+    expect(res.content[0]?.text).toContain("transcribe");
+
+    const qa = captureHandler(all.find((t) => t.name === "qa")!);
+    const qaRes = await qa(
+      { question: "Vad handlar mötet om?", file_ids: [`raw.mp3#${fileId}`] },
+      { sessionId: "sess-guard" },
     );
+    expect(qaRes.isError).toBe(true);
+    expect(qaRes.content[0]?.text).toContain("not transcribed yet");
+  });
+
+  it("renders SRT and VTT via the format param once transcribed", async () => {
+    const fileId = await ingestAudio({ sessionId: "sess-fmt", name: "fmt.mp3" });
+    await runTranscriptionJob(fileId);
+    const handler = captureHandler((await tools()).find((t) => t.name === "transcribe")!);
+    const ref = `fmt.mp3#${fileId}`;
+
+    const srt = await handler({ file_id: ref, format: "srt" }, { sessionId: "sess-fmt" });
+    expect(srt.isError).toBeFalsy();
+    expect(srt.content[0]?.text).toContain("1\n00:00:00,000 --> 00:00:03,000\nHej och välkommen.");
+    expect(srt.content[0]?.text).toContain("2\n00:00:03,000 --> 00:00:07,000");
+
+    const vtt = await handler({ file_id: ref, format: "vtt" }, { sessionId: "sess-fmt" });
+    expect(vtt.isError).toBeFalsy();
+    expect(vtt.content[0]?.text?.startsWith("WEBVTT\n\n")).toBe(true);
+    expect(vtt.content[0]?.text).toContain("00:00:00.000 --> 00:00:03.000");
+
+    // structuredContent stays canonical regardless of the text format.
+    for (const res of [srt, vtt]) {
+      const sc = res.structuredContent as { file_id: string; segments: unknown[] };
+      expect(sc.file_id).toBe(ref);
+      expect(sc.segments).toHaveLength(2);
+    }
   });
 
   it("the transcribe tool rejects a non-audio file id", async () => {
     // A text/PDF file id must not resolve through the audio-only lookup —
-    // otherwise transcribe would answer with an empty transcript for a file
-    // that was never transcribed.
+    // otherwise transcribe would try to start a billed job for a file that
+    // was never audio in the first place.
     const docId = randomUUID();
     await createMcpUploadedFile({
       id: docId,
@@ -305,54 +437,62 @@ describe("audio-transcription template", () => {
     expect(res.content[0]?.text).toContain("audio file not found");
   });
 
-  it("the audio_metadata tool returns probed technical metadata", async () => {
-    const wav = minimalWav();
+  it("transcribe and audio_metadata declare outputSchema on both surfaces", async () => {
+    const all = await tools();
+    for (const [name, keys] of [
+      [
+        "transcribe",
+        ["file_id", "name", "status", "language", "duration_seconds", "estimated_cost", "segments"],
+      ],
+      [
+        "audio_metadata",
+        [
+          "file_id",
+          "mime_type",
+          "transcribed",
+          "segment_count",
+          "estimated_transcription_cost",
+          "audio",
+        ],
+      ],
+    ] as const) {
+      const tool = all.find((t) => t.name === name)!;
+      // ToolDefinition.outputSchema feeds the code-mode search_docs signatures…
+      expect(tool.outputSchema).toBeDefined();
+      // …and the registerTool config feeds tools/list + SDK result validation.
+      const { config } = captureRegistration(tool);
+      expect(config.outputSchema).toBeDefined();
+      for (const key of keys) expect(config.outputSchema).toHaveProperty(key);
+    }
+  });
+
+  it("both tools return an error result while the file is still processing", async () => {
+    // Required by the SDK contract: with outputSchema declared, a non-error
+    // result without conforming structuredContent is rejected — so the
+    // poll-again path must be isError.
+    const sessionId = "sess-audio-processing";
     const fileId = randomUUID();
     await createMcpUploadedFile({
       id: fileId,
       mcpServerId: serverId,
-      mcpSessionId: SESSION_ID,
-      name: "tone.wav",
-      mimeType: "audio/wav",
-      sizeBytes: wav.length,
+      mcpSessionId: sessionId,
+      name: "pending.mp3",
+      mimeType: "audio/mpeg",
+      sizeBytes: 1024,
       embeddingModelId,
       transcriptionModelId,
-      storageKey: `mcp/${serverId}/${SESSION_ID}/${fileId}/tone.wav`,
-      contentHash: Buffer.from("wavhash"),
+      storageKey: `mcp/${serverId}/${sessionId}/${fileId}/pending.mp3`,
+      contentHash: Buffer.from("pendinghash"),
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     });
-    await processFileIngest(fileId, {
-      rawBytesOverride: wav,
-      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
-      transcribeOverride: stubTranscribe,
-    });
 
-    const tool = (await tools()).find((t) => t.name === "audio_metadata");
-    expect(tool).toBeTruthy();
-    const handler = captureHandler(tool!);
-    const res = await handler({ file_id: `tone.wav#${fileId}` }, { sessionId: SESSION_ID });
-    expect(res.isError).toBeFalsy();
-    const sc = res.structuredContent as {
-      file_id: string;
-      mime_type: string;
-      size_bytes: number;
-      duration_seconds: number | null;
-      audio: {
-        container: string | null;
-        sampleRate: number | null;
-        numberOfChannels: number | null;
-        durationSeconds: number | null;
-      } | null;
-    };
-    expect(sc.file_id).toBe(`tone.wav#${fileId}`);
-    expect(sc.mime_type).toBe("audio/wav");
-    expect(sc.size_bytes).toBe(wav.length);
-    // Probed from the WAV header at ingest — authoritative over the stub's 7s.
-    expect(sc.audio?.container).toBe("WAVE");
-    expect(sc.audio?.sampleRate).toBe(8000);
-    expect(sc.audio?.numberOfChannels).toBe(1);
-    expect(sc.audio?.durationSeconds).toBeCloseTo(1, 1);
-    expect(sc.duration_seconds).toBe(1);
+    const all = await tools();
+    for (const name of ["transcribe", "audio_metadata"] as const) {
+      const handler = captureHandler(all.find((t) => t.name === name)!);
+      const res = await handler({ file_id: `pending.mp3#${fileId}` }, { sessionId });
+      expect(res.isError).toBe(true);
+      expect(res.content[0]?.text).toMatch(/transcription_status|list_files/);
+    }
   });
 
   it("is self-contained: exposes the URL-ingest tool as ingest_audiofiles", async () => {
@@ -366,6 +506,7 @@ describe("audio-transcription template", () => {
         "ingest_audiofiles",
         "list_files",
         "transcribe",
+        "transcription_status",
         "audio_metadata",
         "qa",
         "summarize",
@@ -373,9 +514,68 @@ describe("audio-transcription template", () => {
     );
   });
 
+  it("transcription_status reports the lifecycle without starting anything", async () => {
+    const fileId = await ingestAudio({ sessionId: "sess-status", name: "status.mp3" });
+    const all = await tools();
+    const status = captureHandler(all.find((t) => t.name === "transcription_status")!);
+    const ref = `status.mp3#${fileId}`;
+
+    const before = await status({ file_id: ref }, { sessionId: "sess-status" });
+    expect(before.isError).toBeFalsy();
+    const sc = before.structuredContent as { status: string; estimated_cost: { basis: string } };
+    expect(sc.status).toBe("not_started");
+    // A pure read — the row stays untranscribed ready.
+    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId)).limit(1);
+    expect(row?.status).toBe("ready");
+    expect(row?.transcriptSegments).toBeNull();
+
+    const transcribe = captureHandler(all.find((t) => t.name === "transcribe")!);
+    await transcribe({ file_id: ref }, { sessionId: "sess-status" });
+    const during = await status({ file_id: ref }, { sessionId: "sess-status" });
+    expect((during.structuredContent as { status: string }).status).toBe("transcribing");
+
+    await runTranscriptionJob(fileId);
+    const after = await status({ file_id: ref }, { sessionId: "sess-status" });
+    const scAfter = after.structuredContent as {
+      status: string;
+      estimated_cost: { basis: string };
+    };
+    expect(scAfter.status).toBe("ready");
+    expect(scAfter.estimated_cost.basis).toBe("already_transcribed");
+  });
+
+  it("a failed transcription surfaces via status, and transcribe retries explicitly", async () => {
+    const fileId = await ingestAudio({ sessionId: "sess-fail", name: "fail.mp3" });
+    // Simulate a failed transcribe-audio job (one attempt, no silent retry).
+    await db
+      .update(uploadedFile)
+      .set({ status: "failed", error: "Invalid JSON response" })
+      .where(eq(uploadedFile.id, fileId));
+
+    const all = await tools();
+    const status = captureHandler(all.find((t) => t.name === "transcription_status")!);
+    const ref = `fail.mp3#${fileId}`;
+    const failed = await status({ file_id: ref }, { sessionId: "sess-fail" });
+    const sc = failed.structuredContent as { status: string; error: string | null };
+    expect(sc.status).toBe("failed");
+    expect(sc.error).toContain("Invalid JSON");
+
+    // Calling transcribe again on a failed file is the explicit, billed retry.
+    const transcribe = captureHandler(all.find((t) => t.name === "transcribe")!);
+    const retry = await transcribe({ file_id: ref }, { sessionId: "sess-fail" });
+    expect(retry.isError).toBeFalsy();
+    expect(retry.content[0]?.text).toContain("retrying");
+    expect((retry.structuredContent as { status: string }).status).toBe("started");
+
+    await runTranscriptionJob(fileId);
+    const done = await transcribe({ file_id: ref }, { sessionId: "sess-fail" });
+    expect(done.isError).toBeFalsy();
+    expect(done.content[0]?.text).toContain("budgeten");
+  });
+
   it("setTranscriptionModelDefault leaves the existing default intact for an unknown id", async () => {
     // A stale UI action / bad id must NOT clear every default and set none —
-    // that would break audio ingest with "no transcription model configured".
+    // that would break audio transcription with "no transcription model configured".
     const res = await setTranscriptionModelDefault(randomUUID());
     expect(res).toBeNull();
     const stillDefault = await resolveDefaultTranscriptionModel();

@@ -207,7 +207,8 @@ A grant carries two independent **caller-scope** axes that only ever _narrow_ wh
 - **Capabilities**: a set of all-or-nothing tool **bundles**. Absent (`null`) ⇒ all implicit retrieval bundles, never the explicit-only control planes. The bundles (defined in `src/lib/mcp/tools/capabilities.ts`):
   - `knowledge`: `search_knowledge`, `browse_documents`, `get_document`, `expand_context`, `list_recent_changes`
   - `deep_retrieve`: `deep_retrieve` · `overview`: `overview` · `deep_research`: `deep_research`
-  - `file_workbench`: the **whole** intake→qa→summarize→list→delete→table→transcribe cluster (granting it grants upload, and you can't get `qa` without `ingest`)
+  - `file_workbench`: the intake→qa→summarize→list→delete→table cluster (granting it grants upload, and you can't get `qa` without `ingest`)
+  - `audio`: `transcribe` + `audio_metadata`, plus the session-file plumbing (`ingest`, `list_files`, `delete_file`) it shares with `file_workbench` — so an audio-only grant is self-sufficient (ingest → transcribe). Split out of `file_workbench` because `transcribe` starts a per-minute billed provider call — granting "files" must not silently grant metered speech-to-text. The shared plumbing is ANY-OF: a grant holding both bundles sees one ingest tool, not two.
   - `ingest`: durable collection-scoped ingest (`ingest_documents`), distinct from the ephemeral `file_workbench` intake
   - `feeds`: `search_feeds` · `eservices`: `search_eservices` · `introspection`: `get_lineage`, `estimate_cost`
   - `management` and `openwebui_admin` are **explicit-only**: a grant reaches the `management_op` / `openwebui_op` control planes only when its capability array literally lists them. An unscoped grant never gets them.

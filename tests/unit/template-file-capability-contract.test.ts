@@ -60,7 +60,7 @@ describe("template file-intake capability contract", () => {
 
       it("every file-intake tool carries a resolved embedding model", () => {
         for (const def of defs) {
-          if (def.kind === "file_workbench_ingest_url") {
+          if (def.kind === "ingest_url") {
             expect(def.embeddingModelId).toBeTruthy();
           }
         }
@@ -71,7 +71,7 @@ describe("template file-intake capability contract", () => {
           (p) => p.type === "transcription_model_single",
         );
         for (const def of defs) {
-          if (def.kind === "file_workbench_ingest_url" && def.transcriptionModelId) {
+          if (def.kind === "ingest_url" && def.transcriptionModelId) {
             expect(hasTranscriptionParam).toBe(true);
           }
         }

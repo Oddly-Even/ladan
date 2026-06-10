@@ -34,6 +34,8 @@ export type AuditAction =
   | "crawl.file.indexed"
   | "file.ingest.start"
   | "file.ingest.finish"
+  | "file.transcribe.start"
+  | "file.transcribe.finish"
   | "admin.collection.create"
   | "admin.collection.update"
   | "admin.collection.delete"

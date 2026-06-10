@@ -15,6 +15,7 @@ import {
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
+import { assertNoUntranscribedAudio } from "./audio-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
@@ -82,6 +83,7 @@ export function buildFileWorkbenchSummarizeTool(
               args.ctx.mcpServerSlug,
             );
             await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);
+            await assertNoUntranscribedAudio([ref], args.ctx.mcpServerId, sessionId);
             const result = await runSummarize(
               {
                 fileId: ref.uuid,

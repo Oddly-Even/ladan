@@ -16,6 +16,13 @@ export const FILE_INGEST_QUEUE = "file-ingest";
  * right handler.
  */
 export const FILE_INGEST_JOB = "ingest" as const;
+/**
+ * Billed speech-to-text for one already-ingested audio file (transcribe →
+ * chunk → embed → ready). Enqueued by the MCP `transcribe` tool — never by
+ * ingest — so the metered provider call is always an explicit, approvable
+ * tool call. Rides this queue: it ends in the same chunk+embed spine.
+ */
+export const TRANSCRIBE_AUDIO_JOB = "transcribe-audio" as const;
 export const CRAWL_FILE_JOB = "crawl-file" as const;
 export const MCP_CLEANUP_JOB = "cleanup-mcp-expired" as const;
 export const STAGED_CLEANUP_JOB = "cleanup-staged-expired" as const;
@@ -93,6 +100,22 @@ export async function enqueueFileIngest(uploadedFileId: string): Promise<void> {
     FILE_INGEST_JOB,
     { uploadedFileId },
     { jobId: `file-${uploadedFileId}` }, // idempotent across retries
+  );
+}
+
+export async function enqueueAudioTranscription(uploadedFileId: string): Promise<void> {
+  await fileIngestQueue().add(
+    TRANSCRIBE_AUDIO_JOB,
+    { uploadedFileId },
+    {
+      // No fixed jobId: a failed job would block a same-id re-add, and the
+      // atomic status claim (`claimAudioTranscription`) already guarantees at
+      // most one start per file. One attempt: the provider call is billed per
+      // minute, so BullMQ must never silently re-transcribe. A failure
+      // surfaces via transcription_status; calling transcribe again retries
+      // explicitly.
+      attempts: 1,
+    },
   );
 }
 

@@ -16,7 +16,7 @@
  * inspect_table / query_table / transcribe only *consume* already-ingested
  * files, so they are deliberately NOT intake kinds.
  */
-export const FILE_INTAKE_TOOL_KINDS: ReadonlySet<string> = new Set(["file_workbench_ingest_url"]);
+export const FILE_INTAKE_TOOL_KINDS: ReadonlySet<string> = new Set(["ingest_url"]);
 
 export function isFileIntakeToolKind(kind: string): boolean {
   return FILE_INTAKE_TOOL_KINDS.has(kind);
@@ -28,12 +28,13 @@ export function isFileIntakeToolKind(kind: string): boolean {
  * dialogs run under the same session by default.
  */
 export const SESSION_SCOPED_TOOL_KINDS: ReadonlySet<string> = new Set([
-  "file_workbench_ingest_url",
-  "file_workbench_list_files",
-  "file_workbench_delete_file",
+  "ingest_url",
+  "list_files",
+  "delete_file",
   "file_workbench_qa",
   "file_workbench_summarize",
   "file_workbench_transcribe",
+  "file_workbench_transcription_status",
   "file_workbench_audio_metadata",
   "file_workbench_inspect_table",
   "file_workbench_query_table",
@@ -80,6 +81,7 @@ export const CAPABILITIES = [
   "deep_research",
   "introspection",
   "file_workbench",
+  "audio",
   "ingest",
   "feeds",
   "eservices",
@@ -136,13 +138,50 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
 };
 
 /**
- * The capability bundle a tool kind belongs to, or `null` for an always-on /
- * not-capability-gated kind (grounding, ask_user). A `null` result means the
- * kind is exempt from capability-scope filtering.
+ * The audio pair splits out of `file_workbench` into its own standalone
+ * bundle: transcribe starts a per-minute billed provider call, so granting
+ * "files" must not silently grant metered speech-to-text.
+ */
+const AUDIO_TOOL_KINDS: ReadonlySet<string> = new Set([
+  "file_workbench_transcribe",
+  "file_workbench_transcription_status",
+  "file_workbench_audio_metadata",
+]);
+
+/**
+ * Session-file plumbing BOTH `file_workbench` and `audio` carry: either bundle
+ * needs a way to get files into the session and manage them, so these kinds
+ * are members of both (ANY-OF at gate time). The tool materializes once per
+ * server — a grant holding both bundles sees one ingest tool, not two.
+ */
+const SHARED_FILE_PLUMBING_KINDS: ReadonlySet<string> = new Set([
+  "ingest_url",
+  "list_files",
+  "delete_file",
+]);
+
+/**
+ * Every capability bundle a tool kind belongs to (a kind can sit in more than
+ * one — the session-file plumbing above). Empty array ⇒ always-on /
+ * not-capability-gated (grounding, ask_user), exempt from capability-scope
+ * filtering. The FIRST entry is the kind's primary bundle, used for display
+ * grouping.
+ */
+export function capabilitiesForToolKind(kind: string): readonly Capability[] {
+  if (SHARED_FILE_PLUMBING_KINDS.has(kind)) return ["file_workbench", "audio"];
+  if (AUDIO_TOOL_KINDS.has(kind)) return ["audio"];
+  if (SESSION_SCOPED_TOOL_KINDS.has(kind)) return ["file_workbench"];
+  const single = CAPABILITY_BY_TOOL_KIND[kind];
+  return single ? [single] : [];
+}
+
+/**
+ * The kind's primary capability bundle (for display grouping), or `null` for
+ * an always-on / not-capability-gated kind. Gating uses the full
+ * `capabilitiesForToolKind` membership, not this.
  */
 export function capabilityForToolKind(kind: string): Capability | null {
-  if (SESSION_SCOPED_TOOL_KINDS.has(kind)) return "file_workbench";
-  return CAPABILITY_BY_TOOL_KIND[kind] ?? null;
+  return capabilitiesForToolKind(kind)[0] ?? null;
 }
 
 /**
@@ -204,24 +243,27 @@ export function pruneUnsatisfiedCapabilities(caps: readonly Capability[]): Capab
 
 /**
  * Whether a key whose capability ceiling is `allowed` may expose a tool of this
- * kind. `allowed === null` ⇒ every implicit bundle (legacy/unscoped key) — but
- * NEVER an explicit-only capability, which requires literal membership.
- * Un-bundled kinds (capability `null`) are always allowed. A bundled kind whose
- * bundle has an unsatisfied `CAPABILITY_REQUIRES` entry is blocked even when
- * the bundle itself is granted — the backstop for sets that predate the
- * dependency rule (write-time validation rejects them now). A null ceiling
- * satisfies every dependency by construction (it covers all implicit bundles).
+ * kind — satisfied by ANY of the kind's bundles. `allowed === null` ⇒ every
+ * implicit bundle (legacy/unscoped key) — but NEVER an explicit-only
+ * capability, which requires literal membership. Un-bundled kinds (empty
+ * membership) are always allowed. A bundle with an unsatisfied
+ * `CAPABILITY_REQUIRES` entry is blocked even when granted — the backstop for
+ * sets that predate the dependency rule (write-time validation rejects them
+ * now). A null ceiling satisfies every dependency by construction (it covers
+ * all implicit bundles).
  */
 export function toolKindAllowedByCapabilities(
   kind: string,
   allowed: readonly Capability[] | null,
 ): boolean {
-  const cap = capabilityForToolKind(kind);
-  if (cap === null) return true;
-  if (allowed === null) return !EXPLICIT_ONLY_CAPABILITIES.has(cap);
-  if (!allowed.includes(cap)) return false;
-  const requiresAnyOf = CAPABILITY_REQUIRES[cap];
-  return !requiresAnyOf || requiresAnyOf.some((r) => allowed.includes(r));
+  const caps = capabilitiesForToolKind(kind);
+  if (caps.length === 0) return true;
+  return caps.some((cap) => {
+    if (allowed === null) return !EXPLICIT_ONLY_CAPABILITIES.has(cap);
+    if (!allowed.includes(cap)) return false;
+    const requiresAnyOf = CAPABILITY_REQUIRES[cap];
+    return !requiresAnyOf || requiresAnyOf.some((r) => allowed.includes(r));
+  });
 }
 
 /**

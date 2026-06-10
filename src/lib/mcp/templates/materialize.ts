@@ -44,7 +44,7 @@ import {
   type DeepResearchConfig,
 } from "@/lib/mcp/tools/deep-research";
 import {
-  FILE_WORKBENCH_INGEST_URL_KIND,
+  INGEST_URL_KIND,
   buildFileWorkbenchIngestUrlTool,
 } from "@/lib/mcp/tools/file-workbench/ingest-url";
 import {
@@ -64,15 +64,19 @@ import {
   buildFileWorkbenchTranscribeTool,
 } from "@/lib/mcp/tools/file-workbench/transcribe";
 import {
+  FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND,
+  buildFileWorkbenchTranscriptionStatusTool,
+} from "@/lib/mcp/tools/file-workbench/transcription-status";
+import {
   FILE_WORKBENCH_AUDIO_METADATA_KIND,
   buildFileWorkbenchAudioMetadataTool,
 } from "@/lib/mcp/tools/file-workbench/audio-metadata";
 import {
-  FILE_WORKBENCH_LIST_FILES_KIND,
+  LIST_FILES_KIND,
   buildFileWorkbenchListFilesTool,
 } from "@/lib/mcp/tools/file-workbench/list-files";
 import {
-  FILE_WORKBENCH_DELETE_FILE_KIND,
+  DELETE_FILE_KIND,
   buildFileWorkbenchDeleteFileTool,
 } from "@/lib/mcp/tools/file-workbench/delete-file";
 import {
@@ -246,7 +250,7 @@ async function resolveParameters(
 
 /** Tool kinds that carry an auto-generated, server-scoped description suffix. */
 const SCOPED_FILE_TOOL_KINDS: ReadonlySet<string> = new Set([
-  FILE_WORKBENCH_INGEST_URL_KIND,
+  INGEST_URL_KIND,
   FILE_WORKBENCH_QA_KIND,
   FILE_WORKBENCH_SUMMARIZE_KIND,
 ]);
@@ -334,7 +338,7 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
-      kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
+      kind: typeof INGEST_URL_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
@@ -373,6 +377,13 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
+      kind: typeof FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
+      skipSessionCheck: boolean;
+    }
+  | {
       kind: typeof FILE_WORKBENCH_AUDIO_METADATA_KIND;
       name: string;
       title: string | undefined;
@@ -380,14 +391,14 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
-      kind: typeof FILE_WORKBENCH_LIST_FILES_KIND;
+      kind: typeof LIST_FILES_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
     }
   | {
-      kind: typeof FILE_WORKBENCH_DELETE_FILE_KIND;
+      kind: typeof DELETE_FILE_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
@@ -586,9 +597,9 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
-    case "file_workbench_ingest_url": {
+    case "ingest_url": {
       return {
-        kind: FILE_WORKBENCH_INGEST_URL_KIND,
+        kind: INGEST_URL_KIND,
         name: toolDef.name ?? "ingest_urls",
         title: toolDef.title,
         description: toolDef.description,
@@ -640,6 +651,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
+    case "file_workbench_transcription_status": {
+      return {
+        kind: FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND,
+        name: toolDef.name ?? "transcription_status",
+        title: toolDef.title,
+        description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
+      };
+    }
     case "file_workbench_audio_metadata": {
       return {
         kind: FILE_WORKBENCH_AUDIO_METADATA_KIND,
@@ -649,18 +669,18 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
-    case "file_workbench_list_files": {
+    case "list_files": {
       return {
-        kind: FILE_WORKBENCH_LIST_FILES_KIND,
+        kind: LIST_FILES_KIND,
         name: toolDef.name ?? "list_files",
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
-    case "file_workbench_delete_file": {
+    case "delete_file": {
       return {
-        kind: FILE_WORKBENCH_DELETE_FILE_KIND,
+        kind: DELETE_FILE_KIND,
         name: toolDef.name ?? "delete_file",
         title: toolDef.title,
         description: toolDef.description,
@@ -896,7 +916,7 @@ function toToolDefinition(
         graphDeps,
       });
     }
-    case FILE_WORKBENCH_INGEST_URL_KIND:
+    case INGEST_URL_KIND:
       return buildFileWorkbenchIngestUrlTool({
         toolName: mat.name,
         title: mat.title,
@@ -942,6 +962,14 @@ function toToolDefinition(
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
+    case FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND:
+      return buildFileWorkbenchTranscriptionStatusTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+        ctx,
+        skipSessionCheck: mat.skipSessionCheck,
+      });
     case FILE_WORKBENCH_AUDIO_METADATA_KIND:
       return buildFileWorkbenchAudioMetadataTool({
         toolName: mat.name,
@@ -950,7 +978,7 @@ function toToolDefinition(
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
-    case FILE_WORKBENCH_LIST_FILES_KIND:
+    case LIST_FILES_KIND:
       return buildFileWorkbenchListFilesTool({
         toolName: mat.name,
         title: mat.title,
@@ -958,7 +986,7 @@ function toToolDefinition(
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
-    case FILE_WORKBENCH_DELETE_FILE_KIND:
+    case DELETE_FILE_KIND:
       return buildFileWorkbenchDeleteFileTool({
         toolName: mat.name,
         title: mat.title,

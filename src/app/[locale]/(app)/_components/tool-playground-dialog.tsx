@@ -128,7 +128,7 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
     { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 5 },
   ],
-  file_workbench_ingest_url: [
+  ingest_url: [
     {
       name: "files",
       kind: "files",
@@ -144,14 +144,14 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
       rows: 3,
     },
   ],
-  file_workbench_list_files: [],
+  list_files: [],
   file_workbench_transcribe: [
     { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
   ],
   file_workbench_audio_metadata: [
     { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
   ],
-  file_workbench_delete_file: [{ name: "file_id", kind: "file_select", label: "file_id" }],
+  delete_file: [{ name: "file_id", kind: "file_select", label: "file_id" }],
   file_workbench_qa: [
     { name: "question", kind: "textarea", label: "Question", rows: 3, max: 2000 },
     { name: "file_ids", kind: "file_multi_select", label: "file_ids" },
@@ -253,7 +253,7 @@ export function ToolPlaygroundDialog({
     setError(null);
     try {
       const argsForRun = projectArgs(fields, values);
-      if (mode.toolKind === "file_workbench_ingest_url") {
+      if (mode.toolKind === "ingest_url") {
         // Picked files → stage each via `POST /api/uploads`, append the
         // resulting staging URL to the `urls` array. The MCP tool then
         // consumes each URL just like an LLM-driven flow would.

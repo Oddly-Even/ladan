@@ -17,6 +17,9 @@ import {
   loadMcpAudioFileForSession,
   type McpTranscriptFile,
 } from "@/lib/files/uploaded-files";
+import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
+import { estimateTranscriptionCost, type TranscriptionCostEstimate } from "@/lib/usage/pricing";
+import { TranscriptionCostEstimateSchema } from "./transcribe";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { buildFileRef, FileRefSchema, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
@@ -29,6 +32,42 @@ export const AudioMetadataInputSchema = z.object({
   ),
 });
 
+// Mirrors `metadataPayload` below field-for-field; the `audio` object mirrors
+// `AudioMetadata` in src/lib/files/extract.ts.
+export const AudioMetadataOutputSchema = z.object({
+  file_id: z
+    .string()
+    .describe("Composite '{name}#{uuid}' — echo into transcribe/qa/summarize calls."),
+  name: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number().int(),
+  status: z.string().describe('Always "ready" — non-ready files return an error result.'),
+  created_at: z.string(),
+  expires_at: z.string().nullable(),
+  duration_seconds: z.number().nullable(),
+  language: z.string().nullable(),
+  transcribed: z
+    .boolean()
+    .describe("False until the transcribe tool has been called and finished."),
+  segment_count: z.number().int(),
+  estimated_transcription_cost: TranscriptionCostEstimateSchema.describe(
+    "Deterministic dry-run for the transcribe tool: probed duration × the model's per-minute rate, with `basis` explaining any missing amount. Check it before calling transcribe.",
+  ),
+  audio: z
+    .object({
+      container: z.string().nullable(),
+      codec: z.string().nullable(),
+      durationSeconds: z.number().nullable(),
+      bitrate: z.number().nullable(),
+      sampleRate: z.number().nullable(),
+      numberOfChannels: z.number().nullable(),
+      lossless: z.boolean().nullable(),
+      tags: z.record(z.string(), z.union([z.string(), z.number()])).nullable(),
+    })
+    .nullable()
+    .describe("Probed container metadata — null when probing failed."),
+});
+
 export type BuildFileWorkbenchAudioMetadataArgs = {
   toolName: string;
   title?: string;
@@ -38,7 +77,10 @@ export type BuildFileWorkbenchAudioMetadataArgs = {
   skipSessionCheck?: boolean;
 };
 
-function metadataPayload(file: McpTranscriptFile) {
+function metadataPayload(
+  file: McpTranscriptFile,
+  estimatedTranscriptionCost: TranscriptionCostEstimate,
+) {
   return {
     file_id: buildFileRef(file.id, file.name),
     name: file.name,
@@ -49,7 +91,11 @@ function metadataPayload(file: McpTranscriptFile) {
     expires_at: file.expiresAt ? file.expiresAt.toISOString() : null,
     duration_seconds: file.durationSeconds,
     language: file.transcriptLanguage,
+    transcribed: file.transcriptSegments != null,
     segment_count: file.transcriptSegments?.length ?? 0,
+    // Free dry-run for the transcribe tool — `basis` explains a missing amount
+    // (already_transcribed / unknown_duration / unpriced_model).
+    estimated_transcription_cost: estimatedTranscriptionCost,
     // Container/codec/bitrate/sampleRate/channels/lossless/tags — null when the
     // probe failed or the format carried none.
     audio: file.audioMetadata,
@@ -70,10 +116,17 @@ export function buildFileWorkbenchAudioMetadataTool(
     description,
     annotations,
     inputSchema,
+    outputSchema: AudioMetadataOutputSchema,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations },
+        {
+          title,
+          description,
+          inputSchema,
+          outputSchema: AudioMetadataOutputSchema.shape,
+          annotations,
+        },
         async (input, extra) => {
           try {
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
@@ -100,6 +153,9 @@ export function buildFileWorkbenchAudioMetadataTool(
             }
 
             if (file.status !== "ready") {
+              // isError so the result is exempt from outputSchema validation —
+              // the SDK rejects any non-error result lacking conforming
+              // structuredContent once an output schema is declared.
               return {
                 content: [
                   {
@@ -107,10 +163,21 @@ export function buildFileWorkbenchAudioMetadataTool(
                     text: `audio "${file.name}" is still ${file.status} — poll list_files until status is "ready", then retry.`,
                   },
                 ],
+                isError: true,
               };
             }
 
-            const payload = metadataPayload(file);
+            const transcribed = file.transcriptSegments != null;
+            const resolved =
+              !transcribed && file.transcriptionModelId
+                ? await resolveTranscriptionModel(file.transcriptionModelId).catch(() => null)
+                : null;
+            const estimatedCost = estimateTranscriptionCost(
+              file.durationSeconds,
+              resolved?.pricing ?? null,
+              { transcribed },
+            );
+            const payload = metadataPayload(file, estimatedCost);
             return {
               content: [{ type: "text", text: JSON.stringify(payload) }],
               structuredContent: payload,

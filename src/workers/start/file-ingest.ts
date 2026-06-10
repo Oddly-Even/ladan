@@ -15,6 +15,7 @@ import { redisConnection } from "@/lib/queue/connection";
 import {
   FILE_INGEST_QUEUE,
   FILE_INGEST_JOB,
+  TRANSCRIBE_AUDIO_JOB,
   CRAWL_FILE_JOB,
   MCP_CLEANUP_JOB,
   OTEL_CLEANUP_JOB,
@@ -28,6 +29,7 @@ import {
   type FileIngestJobData,
 } from "@/lib/queue/file-ingest-queue";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
+import { processAudioTranscription } from "@/lib/files/process-audio-transcription";
 import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
 import { processPushIngest, sweepPendingPushSources } from "@/lib/data-sources/process-push-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
@@ -69,6 +71,14 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
         log.info({ dataSourceId: job.data.dataSourceId }, "draining push source");
         const r = await processPushIngest(job.data.dataSourceId);
         log.info(r, "push drain done");
+        return;
+      }
+      if (job.name === TRANSCRIBE_AUDIO_JOB) {
+        if (!job.data.uploadedFileId) {
+          throw new Error("transcribe-audio job missing uploadedFileId");
+        }
+        log.info({ uploadedFileId: job.data.uploadedFileId }, "transcribing audio file");
+        await processAudioTranscription(job.data.uploadedFileId);
         return;
       }
       if (job.name === FILE_INGEST_JOB || job.name === "ingest") {

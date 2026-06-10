@@ -1,5 +1,5 @@
 /**
- * `file_workbench_list_files` tool. Returns the calling session's
+ * `list_files` tool. Returns the calling session's
  * (mcpServerId, mcpSessionId) files. Sessionless calls error out — without
  * scoping, a list call would leak across all chat sessions sharing a bearer.
  */
@@ -11,7 +11,7 @@ import { listMcpFilesForServer, listMcpFilesForSession } from "@/lib/files/uploa
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
-export const FILE_WORKBENCH_LIST_FILES_KIND = "file_workbench_list_files" as const;
+export const LIST_FILES_KIND = "list_files" as const;
 
 const DEFAULT_DESCRIPTION =
   "List files uploaded in the current chat session. Returns each file_id with its name, MIME type, size, status, and expiry.";
@@ -31,7 +31,7 @@ export type BuildFileWorkbenchListFilesArgs = {
 export function buildFileWorkbenchListFilesTool(
   args: BuildFileWorkbenchListFilesArgs,
 ): ToolDefinition {
-  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_LIST_FILES_KIND]!;
+  const meta = TOOL_KIND_METADATA[LIST_FILES_KIND]!;
   const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
   const annotations = meta.defaultAnnotations;

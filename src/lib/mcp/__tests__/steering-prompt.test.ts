@@ -20,7 +20,7 @@ describe("buildAssistantSteeringPrompt", () => {
 
   it("adds the files + resource_link add-ons when a file-workbench kind is present", () => {
     const out = buildAssistantSteeringPrompt({
-      toolKinds: ["file_workbench_ingest_url", "file_workbench_qa"],
+      toolKinds: ["ingest_url", "file_workbench_qa"],
     });
     expect(out).toContain("The user may attach files.");
     expect(out).toContain("linked resource (a reusable URI)");

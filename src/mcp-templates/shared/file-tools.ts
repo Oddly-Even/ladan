@@ -23,6 +23,7 @@ export type FileToolConsumer =
   | "summarize"
   | "tabular"
   | "transcribe"
+  | "transcriptionStatus"
   | "audioMetadata";
 
 export type FileToolDefsOpts = {
@@ -81,7 +82,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
     switch (consumer) {
       case "ingest":
         defs.push({
-          kind: "file_workbench_ingest_url",
+          kind: "ingest_url",
           name: names.ingest ?? "ingest_urls",
           ...(ingestTitle ? { title: ingestTitle } : {}),
           ...(ingestDescription ? { description: ingestDescription } : {}),
@@ -95,7 +96,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         break;
       case "list":
         defs.push({
-          kind: "file_workbench_list_files",
+          kind: "list_files",
           name: names.list ?? "list_files",
           skipSessionCheck,
           descriptionOverride,
@@ -103,7 +104,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         break;
       case "delete":
         defs.push({
-          kind: "file_workbench_delete_file",
+          kind: "delete_file",
           name: names.delete ?? "delete_file",
           skipSessionCheck,
           descriptionOverride,
@@ -159,6 +160,14 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         defs.push({
           kind: "file_workbench_transcribe",
           name: names.transcribe ?? "transcribe",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "transcriptionStatus":
+        defs.push({
+          kind: "file_workbench_transcription_status",
+          name: names.transcriptionStatus ?? "transcription_status",
           skipSessionCheck,
           descriptionOverride,
         });

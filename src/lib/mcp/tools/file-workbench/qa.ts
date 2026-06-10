@@ -16,6 +16,7 @@ import { recordQuerySignal } from "@/lib/analytics/query-signal";
 import { createGroundednessScorer } from "@/lib/llm/groundedness";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
+import { assertNoUntranscribedAudio } from "./audio-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
@@ -106,6 +107,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               args.ctx.mcpServerSlug,
             );
             await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
+            await assertNoUntranscribedAudio(refs, args.ctx.mcpServerId, sessionId);
             const attribution = {
               mcpServerId: args.ctx.mcpServerId,
               mcpSessionId: sessionId,

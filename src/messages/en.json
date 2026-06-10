@@ -284,6 +284,7 @@
         "overview": "Overview",
         "deep_research": "Deep research",
         "file_workbench": "File workbench",
+        "audio": "Audio (upload, transcription, audio metadata)",
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
@@ -646,11 +647,12 @@
           "expand_context": "Look up the chunks neighboring a search hit by chunk id or citation URI; return them in document order.",
           "list_recent_changes": "List the documents that changed in the requested window, newest first.",
           "search_feeds": "Search the configured feeds and return the matching entries.",
-          "file_workbench_ingest_url": "Fetch each URL, extract its text, chunk and embed it for retrieval; return a file_id per URL.",
-          "file_workbench_transcribe": "Transcribe the uploaded audio file to text with per-segment timestamps.",
+          "ingest_url": "Fetch each URL, extract its text, chunk and embed it for retrieval; return a file_id per URL.",
+          "file_workbench_transcribe": "Start transcription of the uploaded audio file (billed per minute) or fetch the finished transcript with per-segment timestamps.",
+          "file_workbench_transcription_status": "Read the transcription status (not started, in progress, ready, or failed) and the cost estimate — free, starts nothing.",
           "file_workbench_audio_metadata": "Probe the uploaded audio file for technical metadata and embedded tags — no transcription.",
-          "file_workbench_list_files": "List the files uploaded in the current session with their id, type, size, and status.",
-          "file_workbench_delete_file": "Delete one file uploaded in the current session.",
+          "list_files": "List the files uploaded in the current session with their id, type, size, and status.",
+          "delete_file": "Delete one file uploaded in the current session.",
           "file_workbench_inspect_table": "Inspect a tabular file's columns, row count, and a few sample rows.",
           "file_workbench_query_table": "Run a DuckDB SQL query against the tabular file (exposed as table `t`) and return the rows.",
           "file_workbench_assert_table": "Run each declared invariant check (a SELECT whose first cell must be true) against the tabular file and return pass/fail per check."
@@ -1209,7 +1211,7 @@
             },
             "transcription_model_id": {
               "label": "Transcription model",
-              "description": "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. Berget KB-Whisper for Swedish audio)."
+              "description": "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. KB-Whisper for Swedish audio)."
             },
             "file_ttl_hours": {
               "label": "File TTL (hours)",
@@ -2223,7 +2225,7 @@
       "capabilitiesAllHint": "All capabilities. Select to limit this grant to specific tool bundles.",
       "capabilitiesSomeHint": "This grant can only use the selected capability bundles.",
       "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
-      "fileWorkbenchHint": "Includes upload, Q&A, summarize, tables, audio",
+      "fileWorkbenchHint": "Includes upload, Q&A, summarize, tables",
       "capabilityRequires": {
         "introspection": "Requires at least one of the capabilities above"
       },
@@ -2241,6 +2243,7 @@
         "overview": "Overview",
         "deep_research": "Deep research",
         "file_workbench": "File workbench",
+        "audio": "Audio (upload, transcription, audio metadata)",
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
@@ -2398,6 +2401,7 @@
         "overview": "Overview",
         "deep_research": "Deep research",
         "file_workbench": "File workbench",
+        "audio": "Audio",
         "ingest": "Add documents",
         "feeds": "Feeds",
         "eservices": "E-services",
@@ -2547,7 +2551,15 @@
       "toastDeleted": "Provider removed",
       "toastDeleteFailed": "Failed to delete",
       "rerankModelCount": "{count, plural, one {# rerank model} other {# rerank models}}",
-      "transcriptionModelCount": "{count, plural, one {# transcription model} other {# transcription models}}"
+      "transcriptionModelCount": "{count, plural, one {# transcription model} other {# transcription models}}",
+      "editTooltip": "Edit provider credential",
+      "editTitle": "Edit provider credential",
+      "editDescription": "Change the label or base URL, or rotate the API key. The stored key is kept if the field is left blank.",
+      "apiKeyEditPlaceholder": "Leave blank to keep the current key",
+      "apiKeyEditHelp": "A new key is encrypted at rest immediately and replaces the old one. The key cannot be shown again.",
+      "toastUpdated": "Credential updated",
+      "toastUpdateFailed": "Failed to update credential",
+      "toastNothingChanged": "Nothing changed"
     },
     "model": {
       "addButton": "+ Add model",
@@ -2709,9 +2721,9 @@
     "rerank": {
       "credentialLabel": "Provider credential",
       "credentialPlaceholder": "Select a credential…",
-      "noEligibleCredential": "Reranking needs an OpenAI-compatible provider with a base URL (e.g. Berget). Add or pick one of those credentials first.",
+      "noEligibleCredential": "Reranking needs an OpenAI-compatible provider with a base URL. Add or pick one of those credentials first.",
       "displayNameLabel": "Display name",
-      "displayNamePlaceholder": "e.g. Berget reranker",
+      "displayNamePlaceholder": "e.g. bge-reranker",
       "wireModelLabel": "Wire model id",
       "wireModelPlaceholder": "e.g. bge-reranker-v2-m3",
       "maxTokensLabel": "Max context window (tokens)",
@@ -2720,7 +2732,7 @@
       "pricingLabel": "Pricing (per 1M input tokens)",
       "pricePlaceholder": "e.g. 0.1 (leave blank for no price)",
       "priceAria": "Price per 1M input tokens",
-      "pricingHelp": "Optional. Reranking is billed per token (e.g. Berget 0.1 EUR/MT). The token count comes from the provider's response; if it's absent the call is recorded uncosted. Leave empty if you don't track rerank cost.",
+      "pricingHelp": "Optional. Reranking is billed per token (e.g. 0.1 EUR per million tokens). The token count comes from the provider's response; if it's absent the call is recorded uncosted. Leave empty if you don't track rerank cost.",
       "registering": "Registering…",
       "registerButton": "Register rerank model",
       "toastRegistered": "Rerank model registered",
@@ -2757,7 +2769,7 @@
       "pricingLabel": "Pricing (per minute of audio)",
       "pricePlaceholder": "e.g. 0.003 (leave blank for no price)",
       "priceAria": "Price per minute of audio",
-      "pricingHelp": "Optional. Transcription is billed per minute of audio (e.g. Berget 0.003 EUR/min). Leave empty if you don't track transcription cost.",
+      "pricingHelp": "Optional. Transcription is billed per minute of audio (e.g. 0.003 EUR/min). Leave empty if you don't track transcription cost.",
       "registering": "Registering…",
       "registerButton": "Register transcription model",
       "toastRegistered": "Transcription model registered",

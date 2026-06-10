@@ -1,5 +1,5 @@
 /**
- * `file_workbench_ingest_urls` tool. Batch ingestion: the LLM passes one
+ * `ingest_urls` tool. Batch ingestion: the LLM passes one
  * or more URLs (signed URLs from the host, or self-URLs we previously
  * minted via REST upload), and the tool fans out — fetching + indexing
  * each URL in parallel, blocking until every file reaches `status='ready'`
@@ -51,7 +51,7 @@ import { buildFileRef, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { findConnectionSecretForUrl } from "@/lib/openwebui/connection";
 
-export const FILE_WORKBENCH_INGEST_URL_KIND = "file_workbench_ingest_url" as const;
+export const INGEST_URL_KIND = "ingest_url" as const;
 
 const DEFAULT_DESCRIPTION =
   "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — into this chat session from (signed) HTTPS URLs, so you can ask about them with qa/summarize. Use this when the user attaches or links a file to work with. Returns a file_id per URL (the composite '{name}#{uuid}') to pass verbatim to qa/summarize/list_files/delete_file. Multiple URLs ingest in parallel; bytes never travel over MCP — only URLs do.";
@@ -247,7 +247,7 @@ async function runWithConcurrency<T, R>(
 export function buildFileWorkbenchIngestUrlTool(
   args: BuildFileWorkbenchIngestUrlArgs,
 ): ToolDefinition {
-  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_INGEST_URL_KIND]!;
+  const meta = TOOL_KIND_METADATA[INGEST_URL_KIND]!;
   const title = args.title ?? meta.defaultTitle;
   const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const annotations = meta.defaultAnnotations;

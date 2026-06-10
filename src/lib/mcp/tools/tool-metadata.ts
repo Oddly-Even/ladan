@@ -1,4 +1,5 @@
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { isSessionScopedToolKind } from "./capabilities";
 
 export type ToolParamMeta = {
   name: string;
@@ -204,7 +205,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
     },
     params: [],
   },
-  file_workbench_ingest_url: {
+  ingest_url: {
     defaultTitle: "Ingest files from URLs",
     defaultDescription:
       "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — from (signed) HTTPS URLs so you can ask about them with qa/summarize. Returns a file_id per URL usable by qa/summarize/list_files/delete_file in the same session.",
@@ -257,7 +258,32 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   file_workbench_transcribe: {
     defaultTitle: "Transcribe audio",
     defaultDescription:
-      "Return the transcript of an uploaded audio file with timestamps. Pass the composite file_id, or omit it to transcribe the most recent audio file in this session. Returns the transcript text with inline [mm:ss] markers plus structured per-segment timings, language, and duration.",
+      'Transcribe an uploaded audio file. Only call this when the user asks for the transcript or about the audio\'s content — uploading alone is NOT a reason to transcribe (billed per minute). Pass the composite file_id, or omit it for the most recent audio file in this session. The FIRST call starts the transcription (the response includes the estimated cost) — check transcription_status for progress, then call again for the transcript with inline [mm:ss] markers plus structured per-segment timings, language, and duration. Set format to "srt" or "vtt" for SubRip/WebVTT subtitles instead.',
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: false,
+        description: "file_id from ingest / list_files. Omit to use the latest audio file.",
+      },
+      {
+        name: "format",
+        type: "string",
+        required: false,
+        description: 'Transcript text format: "text" (default), "srt", or "vtt".',
+      },
+    ],
+  },
+  file_workbench_transcription_status: {
+    defaultTitle: "Transcription status",
+    defaultDescription:
+      "Check the transcription status of an uploaded audio file — free, never starts or re-runs anything. Returns not_started (with the estimated cost of transcribing), transcribing, ready, or failed (with the error). Use THIS to check progress after starting a transcription; call transcribe again only to fetch the finished transcript. Pass the composite file_id, or omit it for the most recent audio file in this session.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -276,7 +302,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   file_workbench_audio_metadata: {
     defaultTitle: "Audio metadata",
     defaultDescription:
-      "Return technical metadata for an uploaded audio file — duration, container, codec, bitrate, sample rate, channel count, plus file name/size/status and any embedded tags (title/artist/…). Pass the composite file_id, or omit it for the most recent audio file in this session. Probed from the file at ingest; no transcription is performed.",
+      "Return technical metadata for an uploaded audio file — duration, container, codec, bitrate, sample rate, channel count, plus file name/size/status, any embedded tags (title/artist/…), and the estimated cost of transcribing it. Pass the composite file_id, or omit it for the most recent audio file in this session. Probed from the file at ingest; free — no transcription is performed.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -317,7 +343,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
-  file_workbench_list_files: {
+  list_files: {
     defaultTitle: "List uploaded files",
     defaultDescription:
       "List files uploaded in the current chat session. Returns each file_id with its name, MIME type, size, status, and expiry.",
@@ -329,7 +355,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
     },
     params: [],
   },
-  file_workbench_delete_file: {
+  delete_file: {
     defaultTitle: "Delete a file",
     defaultDescription:
       "Delete a single uploaded file. Only files uploaded in the current chat session can be deleted. Pass the composite file_id from ingest_urls / list_files.",
@@ -467,7 +493,10 @@ const REST_EXCLUDED_TOOL_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 export function restProjectionForKind(kind: string): "stateless" | "session" | "excluded" {
-  if (kind.startsWith("file_workbench_")) return "session";
+  // The canonical session set — covers the renamed shared plumbing
+  // (ingest_url/list_files/delete_file) that no longer carries the
+  // file_workbench_ prefix.
+  if (isSessionScopedToolKind(kind)) return "session";
   if (REST_EXCLUDED_TOOL_KINDS.has(kind)) return "excluded";
   return "stateless";
 }

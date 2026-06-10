@@ -2,15 +2,20 @@
  * `audio-transcription` template — upload an audio file in chat, get it
  * transcribed, and ask questions over the transcript.
  *
- * Flow: the host uploads an mp3/m4a/wav via the file-upload endpoint (same
- * mechanism as `file-workbench`); the ingest worker transcribes it with the
- * deployment's **default transcription model** (register one under Providers —
- * e.g. Berget KB-Whisper for Swedish), chunks + embeds the transcript, and the
- * tools below operate on it:
- *   - `transcribe` — return the transcript text with timestamps + structured
- *     per-segment timings (the headline tool).
+ * Flow: ingest → transcribe → qa. The host uploads an mp3/m4a/wav via the
+ * file-upload endpoint (same mechanism as `file-workbench`); ingest stores the
+ * bytes and probes container metadata only. The billed (per-minute)
+ * transcription runs when the `transcribe` tool is called — so on
+ * manual-approval hosts the metered provider call is exactly the call the user
+ * approves — and the transcript is then chunked + embedded for `qa`/`summarize`:
+ *   - `transcribe` — first call starts the transcription (with a deterministic
+ *     cost quote); once ready, returns the transcript text with timestamps +
+ *     structured per-segment timings (the headline tool).
+ *   - `audio_metadata` — free read: container/codec/duration + the estimated
+ *     transcription cost (the dry-run before committing to transcribe).
  *   - `qa` / `summarize` — answer questions / summarize over the transcript
  *     (and any pinned collections), reusing the file-workbench graphs.
+ *     Untranscribed audio is rejected with a "call transcribe first" pointer.
  *   - `ingest_audiofiles` / `list_files` — pull audio from URLs, see session files.
  *
  * Self-contained: it builds its own tool set from the shared `fileToolDefs`
@@ -30,8 +35,9 @@ export default defineMcpTemplate({
   name: "Audio transcription",
   description:
     "Upload an audio file (mp3, m4a, wav, …) in chat and get it transcribed with timestamps, then ask questions or summarize. " +
-    "Transcription uses the transcription model selected for this server (register one under Providers — e.g. Berget KB-Whisper for Swedish audio). " +
-    "Upload bytes via the file endpoint; the LLM then calls `transcribe` (or `qa` / `summarize`) referencing the file by id. " +
+    "Transcription uses the transcription model selected for this server (register one under Providers — e.g. KB-Whisper for Swedish audio) " +
+    "and runs when the LLM calls `transcribe` — billed per minute, with the estimated cost quoted up front. " +
+    "Upload bytes via the file endpoint; the LLM calls `transcribe`, then `qa` / `summarize` once the transcript is ready, referencing the file by id. " +
     "Optional `Mcp-Session-Id` header chooses session-scoped (ephemeral, TTL) vs host-scoped (permanent) storage.",
   tags: [{ key: "template:audio-transcription", label: "Audio transcription", kind: "system" }],
   parameters: {
@@ -72,7 +78,7 @@ export default defineMcpTemplate({
       type: "transcription_model_single",
       label: "Transcription model",
       description:
-        "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. Berget KB-Whisper for Swedish audio).",
+        "Registered transcription model the `transcribe` tool turns uploaded audio into text with (register one under Providers — e.g. KB-Whisper for Swedish audio).",
       required: true,
       dependsOn: "enable_file_upload",
     },
@@ -128,7 +134,15 @@ export default defineMcpTemplate({
     // name + copy so an operator never has to also stand up a file-workbench
     // server to get audio in.
     return fileToolDefs({
-      consumers: ["ingest", "list", "transcribe", "audioMetadata", "qa", "summarize"],
+      consumers: [
+        "ingest",
+        "list",
+        "transcribe",
+        "transcriptionStatus",
+        "audioMetadata",
+        "qa",
+        "summarize",
+      ],
       embeddingModelId: embedding_model_id,
       completionModelId: completion_model_id,
       transcriptionModelId: transcription_model_id,
@@ -139,7 +153,7 @@ export default defineMcpTemplate({
       names: { ingest: "ingest_audiofiles" },
       ingestTitle: "Ingest audio files",
       ingestDescription:
-        "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. On ingest each file is transcribed and indexed so it's ready to use; this tool returns a file_id per URL (composite '{name}#{uuid}'), NOT the transcript. To read the transcript with timestamps call `transcribe`; to ask about or condense it call `qa` / `summarize` — pass the file_id verbatim. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
+        "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. Ingest only stores the file and probes its metadata — it does NOT transcribe (transcription is billed and starts only when `transcribe` is called). Returns a file_id per URL (composite '{name}#{uuid}'). After ingesting, just confirm the upload to the user — do NOT call transcribe unprompted; wait until they ask for the transcript or about the content. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
       // Operator-editable copy on top of the auto scope suffix (matches `knowledge`).
       descriptionOverride: { enabled: true, helperGeneration: true },
     });

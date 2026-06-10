@@ -321,6 +321,20 @@ export async function updateFileStatus(id: string, input: UpdateStatusInput): Pr
   await db.update(uploadedFile).set(patch).where(eq(uploadedFile.id, id));
 }
 
+/**
+ * Atomically claim an untranscribed audio file for transcription — flips
+ * `ready` (first start) or `failed` (explicit retry) → `processing`, so two
+ * racing transcribe calls start at most one billed job.
+ */
+export async function claimAudioTranscription(id: string): Promise<boolean> {
+  const rows = await db
+    .update(uploadedFile)
+    .set({ status: "processing", error: null })
+    .where(and(eq(uploadedFile.id, id), inArray(uploadedFile.status, ["ready", "failed"])))
+    .returning({ id: uploadedFile.id });
+  return rows.length > 0;
+}
+
 // ---------------------------------------------------------------------------
 // MCP-owned file helpers (file-workbench template)
 // ---------------------------------------------------------------------------
@@ -438,6 +452,8 @@ export type McpTranscriptFile = {
   transcriptLanguage: string | null;
   durationSeconds: number | null;
   audioMetadata: AudioMetadata | null;
+  /** Model the transcribe tool starts the billed job with (stamped at upload). */
+  transcriptionModelId: string | null;
   createdAt: Date;
   expiresAt: Date | null;
   /** Full transcript text — fallback when the provider returned no segments. */
@@ -455,6 +471,7 @@ const TRANSCRIPT_COLUMNS = {
   transcriptLanguage: uploadedFile.transcriptLanguage,
   durationSeconds: uploadedFile.durationSeconds,
   audioMetadata: uploadedFile.audioMetadata,
+  transcriptionModelId: uploadedFile.transcriptionModelId,
   createdAt: uploadedFile.createdAt,
   expiresAt: uploadedFile.expiresAt,
   extractedMarkdown: uploadedFile.extractedMarkdown,

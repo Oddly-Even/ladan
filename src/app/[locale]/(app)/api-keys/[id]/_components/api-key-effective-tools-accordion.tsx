@@ -14,6 +14,7 @@ import {
   SearchCheck,
   Wrench,
   Bot,
+  AudioLines,
   type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +40,7 @@ const CAPABILITY_ICON: Record<ToolGroupKey, LucideIcon> = {
   overview: ScrollText,
   deep_research: Microscope,
   file_workbench: Files,
+  audio: AudioLines,
   ingest: FileInput,
   feeds: Rss,
   eservices: Landmark,

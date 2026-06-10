@@ -19,7 +19,7 @@ export function resolveToolDescriptionOverridePolicy(
 export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | "name">): string {
   if (toolDef.name) return toolDef.name;
   switch (toolDef.kind) {
-    case "file_workbench_ingest_url":
+    case "ingest_url":
       return "ingest_urls";
     case "file_workbench_qa":
       return "qa";
@@ -27,11 +27,13 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "summarize";
     case "file_workbench_transcribe":
       return "transcribe";
+    case "file_workbench_transcription_status":
+      return "transcription_status";
     case "file_workbench_audio_metadata":
       return "audio_metadata";
-    case "file_workbench_list_files":
+    case "list_files":
       return "list_files";
-    case "file_workbench_delete_file":
+    case "delete_file":
       return "delete_file";
     case "file_workbench_inspect_table":
       return "inspect_table";

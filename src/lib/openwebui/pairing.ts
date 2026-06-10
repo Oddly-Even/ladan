@@ -180,9 +180,11 @@ export async function pairConnection(
   //     `openwebui_admin` capability (an array scope is exhaustive, so the
   //     implicit bundles are then listed too).
   const scope = await derivePairingScope(input.exposedServerIds);
+  // `audio` drops alongside `file_workbench`: without the bridge there is no
+  // upload path, so the audio tools could never see a file.
   const baseCapabilities = bridgePresent
     ? IMPLICIT_CAPABILITIES
-    : IMPLICIT_CAPABILITIES.filter((c) => c !== "file_workbench");
+    : IMPLICIT_CAPABILITIES.filter((c) => c !== "file_workbench" && c !== "audio");
   await setApiKeyScope(key.apiKeyId, {
     surfaces: bridgePresent ? ["mcp", "rest"] : ["mcp"],
     collectionIds: scope.collectionIds ?? [],

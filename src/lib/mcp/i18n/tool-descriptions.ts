@@ -42,14 +42,15 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   search_feeds: "Söker i bevakade flöden, till exempel nyheter och omvärldsbevakning.",
   ask_user: "Låter modellen ställa en flervalsfråga till användaren för att få mer information.",
   apps_demo_greeting: "Demoverktyg som visar ett hälsningskort (MCP App-demo).",
-  file_workbench_ingest_url:
-    "Läser in filer från URL:er i den aktuella sessionen så att de går att fråga om.",
+  ingest_url: "Läser in filer från URL:er i den aktuella sessionen så att de går att fråga om.",
   file_workbench_qa: "Besvarar frågor om uppladdade filer med källhänvisningar.",
   file_workbench_summarize: "Sammanfattar en uppladdad fil i valt format.",
   file_workbench_transcribe: "Transkriberar en uppladdad ljudfil med tidsstämplar.",
+  file_workbench_transcription_status:
+    "Visar transkriberingsstatus för en uppladdad ljudfil — gratis, startar inget.",
   file_workbench_audio_metadata: "Visar teknisk metadata för en uppladdad ljudfil.",
-  file_workbench_list_files: "Listar filer som laddats upp i den aktuella sessionen.",
-  file_workbench_delete_file: "Tar bort en fil som laddats upp i den aktuella sessionen.",
+  list_files: "Listar filer som laddats upp i den aktuella sessionen.",
+  delete_file: "Tar bort en fil som laddats upp i den aktuella sessionen.",
   file_workbench_inspect_table: "Inspekterar kolumner och exempelrader i en uppladdad tabellfil.",
   file_workbench_query_table: "Kör en SQL-fråga mot en uppladdad tabellfil.",
   file_workbench_assert_table:
@@ -82,14 +83,15 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   search_feeds: "Searches monitored feeds, such as news and external monitoring.",
   ask_user: "Lets the model ask the user a multiple-choice question to get more information.",
   apps_demo_greeting: "Demo tool that renders a greeting card (MCP App demo).",
-  file_workbench_ingest_url:
-    "Ingests files from URLs in the current session so they can be asked about.",
+  ingest_url: "Ingests files from URLs in the current session so they can be asked about.",
   file_workbench_qa: "Answers questions about uploaded files with citations.",
   file_workbench_summarize: "Summarizes an uploaded file in a chosen format.",
   file_workbench_transcribe: "Transcribes an uploaded audio file with timestamps.",
+  file_workbench_transcription_status:
+    "Shows the transcription status of an uploaded audio file — free, starts nothing.",
   file_workbench_audio_metadata: "Shows technical metadata for an uploaded audio file.",
-  file_workbench_list_files: "Lists files uploaded in the current session.",
-  file_workbench_delete_file: "Deletes a file uploaded in the current session.",
+  list_files: "Lists files uploaded in the current session.",
+  delete_file: "Deletes a file uploaded in the current session.",
   file_workbench_inspect_table: "Inspects the columns and sample rows of an uploaded table file.",
   file_workbench_query_table: "Runs a SQL query against an uploaded table file.",
   file_workbench_assert_table:
