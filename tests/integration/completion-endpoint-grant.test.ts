@@ -11,7 +11,9 @@
  *   - the chat bearer is rejected on the wire (`chat` is internal-only) and
  *     privileged capabilities are rejected at the store.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { _resetConfigCache } from "@/lib/config";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
@@ -182,5 +184,31 @@ describe("completion endpoints scope chat through a grant", () => {
         capabilities: ["management" as never],
       }),
     ).rejects.toThrow(/privileged/);
+  });
+
+  it("turnstile opt-in requires the deployment-wide TURNSTILE_* env", async () => {
+    const { completion } = await fixtures();
+    const base = { name: "Guarded chat", completionModelId: completion.id };
+
+    // Env unset (test default): enabling is refused at create and update.
+    await expect(
+      createCompletionEndpoint({ ...base, slug: "guarded", turnstileEnabled: true }),
+    ).rejects.toThrow(/TURNSTILE_SITE_KEY/);
+    const ep = await createCompletionEndpoint({ ...base, slug: "guarded" });
+    expect(ep.turnstileEnabled).toBe(false);
+    await expect(
+      updateCompletionEndpointBySlug("guarded", { turnstileEnabled: true }),
+    ).rejects.toThrow(/TURNSTILE_SITE_KEY/);
+
+    try {
+      vi.stubEnv("TURNSTILE_SITE_KEY", "0xsite");
+      vi.stubEnv("TURNSTILE_SECRET_KEY", "0xsecret");
+      _resetConfigCache();
+      const updated = await updateCompletionEndpointBySlug("guarded", { turnstileEnabled: true });
+      expect(updated?.turnstileEnabled).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      _resetConfigCache();
+    }
   });
 });

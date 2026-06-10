@@ -22,10 +22,11 @@ const accessShape = {
   rateLimitPerIp: z.number().int().min(1).max(10000).optional(),
   rateLimitWindowSeconds: z.number().int().min(60).max(86400).optional(),
   chatMaxPerSession: z.number().int().min(1).max(10000).optional(),
-  turnstileSitekey: z.string().max(200).nullable().optional(),
-  /** Plaintext Cloudflare Turnstile secret; encrypted at rest. `null` clears it. */
-  turnstileSecret: z.string().min(1).max(200).nullable().optional(),
-  turnstileExpectedHostname: z.string().max(255).nullable().optional(),
+  /**
+   * Require a Cloudflare Turnstile check on session mint. Only allowed when
+   * the deployment sets TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY.
+   */
+  turnstileEnabled: z.boolean().optional(),
 };
 
 export const CompletionEndpointCreateShape = {

@@ -1,16 +1,28 @@
 /**
- * Cloudflare Turnstile verification for a public completion endpoint's session
- * mint. Pure helper — the per-endpoint secret + expected hostname are passed in
- * (stored encrypted on the endpoint row), so there is no env coupling. When an
- * endpoint has no secret configured the route skips this entirely.
+ * Cloudflare Turnstile for a public completion endpoint's session mint. The
+ * widget keys are deployment-wide env (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY);
+ * each endpoint only opts in via its `turnstile_enabled` flag. Which hostnames
+ * may solve the widget is governed by the widget's domain allowlist in the
+ * Cloudflare dashboard.
  */
+import { loadConfig } from "@/lib/config";
+
 const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+export type TurnstileConfig = { sitekey: string; secret: string };
+
+/** The deployment's widget keys, or `null` when Turnstile is not configured. */
+export function turnstileConfig(): TurnstileConfig | null {
+  const cfg = loadConfig();
+  return cfg.TURNSTILE_SITE_KEY && cfg.TURNSTILE_SECRET_KEY
+    ? { sitekey: cfg.TURNSTILE_SITE_KEY, secret: cfg.TURNSTILE_SECRET_KEY }
+    : null;
+}
 
 export async function verifyTurnstile(
   secret: string,
   token: string | undefined,
   ip: string | undefined,
-  expectedHostname: string | null,
 ): Promise<boolean> {
   if (!token) return false;
   const form = new URLSearchParams({ secret, response: token });
@@ -23,12 +35,8 @@ export async function verifyTurnstile(
     });
     const data = (await res.json().catch(() => null)) as {
       success?: boolean;
-      hostname?: string;
     } | null;
-    if (data?.success !== true) return false;
-    // Reject a token solved on another site that shares this sitekey.
-    if (expectedHostname && data.hostname !== expectedHostname) return false;
-    return true;
+    return data?.success === true;
   } catch {
     return false;
   }

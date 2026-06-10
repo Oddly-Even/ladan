@@ -54,9 +54,7 @@ export type EndpointView = {
   rateLimitPerIp: number;
   rateLimitWindowSeconds: number;
   chatMaxPerSession: number;
-  turnstileSitekey: string | null;
-  turnstileSecretPreview: string | null;
-  turnstileExpectedHostname: string | null;
+  turnstileEnabled: boolean;
 };
 export type ModelView = { id: string; name: string; modelName: string };
 export type CollectionView = { id: string; slug: string; name: string };
@@ -72,9 +70,7 @@ type FormState = {
   rateLimitPerIp: string;
   rateLimitWindowSeconds: string;
   chatMaxPerSession: string;
-  turnstileSitekey: string;
-  turnstileSecret: string;
-  turnstileExpectedHostname: string;
+  turnstileEnabled: boolean;
 };
 
 const num = (s: string): number | undefined => (s.trim() === "" ? undefined : Number(s));
@@ -83,10 +79,13 @@ export function CompletionEndpointsClient({
   endpoints,
   models,
   collections,
+  turnstileAvailable,
 }: {
   endpoints: EndpointView[];
   models: ModelView[];
   collections: CollectionView[];
+  /** Whether the deployment carries TURNSTILE_* env — gates the opt-in switch. */
+  turnstileAvailable: boolean;
 }) {
   const t = useTranslations("CompletionEndpoints");
   const router = useRouter();
@@ -124,9 +123,7 @@ export function CompletionEndpointsClient({
       rateLimitPerIp: String(ep.rateLimitPerIp),
       rateLimitWindowSeconds: String(ep.rateLimitWindowSeconds),
       chatMaxPerSession: String(ep.chatMaxPerSession),
-      turnstileSitekey: ep.turnstileSitekey ?? "",
-      turnstileSecret: "",
-      turnstileExpectedHostname: ep.turnstileExpectedHostname ?? "",
+      turnstileEnabled: ep.turnstileEnabled,
     });
     setDialogOpen(true);
   }
@@ -145,8 +142,7 @@ export function CompletionEndpointsClient({
       rateLimitPerIp: num(form.rateLimitPerIp),
       rateLimitWindowSeconds: num(form.rateLimitWindowSeconds),
       chatMaxPerSession: num(form.chatMaxPerSession),
-      turnstileSitekey: form.turnstileSitekey.trim() || null,
-      turnstileExpectedHostname: form.turnstileExpectedHostname.trim() || null,
+      turnstileEnabled: form.turnstileEnabled,
     };
     try {
       if (editing) {
@@ -156,8 +152,6 @@ export function CompletionEndpointsClient({
           collections: form.collectionIds,
           ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
           ...access,
-          // Only send the secret when the operator typed a new one.
-          ...(form.turnstileSecret.trim() ? { turnstileSecret: form.turnstileSecret.trim() } : {}),
         });
         toast.success(t("toast.updated"));
       } else {
@@ -168,7 +162,6 @@ export function CompletionEndpointsClient({
           ...(form.collectionIds.length > 0 ? { collections: form.collectionIds } : {}),
           ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
           ...access,
-          ...(form.turnstileSecret.trim() ? { turnstileSecret: form.turnstileSecret.trim() } : {}),
         });
         toast.success(t("toast.created"));
       }
@@ -411,39 +404,19 @@ export function CompletionEndpointsClient({
                   onChange={(v) => set("chatMaxPerSession", v)}
                 />
               </div>
-              <div className="grid gap-3">
-                <div className="grid gap-2">
-                  <Label htmlFor="ce-ts-site">{t("form.turnstileSitekey")}</Label>
-                  <Input
-                    id="ce-ts-site"
-                    value={form.turnstileSitekey}
-                    onChange={(e) => set("turnstileSitekey", e.target.value)}
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="ce-turnstile">{t("form.turnstileEnabled")}</Label>
+                  <Switch
+                    id="ce-turnstile"
+                    checked={form.turnstileEnabled}
+                    onCheckedChange={(checked) => set("turnstileEnabled", checked)}
+                    disabled={!turnstileAvailable}
                   />
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="ce-ts-secret">{t("form.turnstileSecret")}</Label>
-                  <Input
-                    id="ce-ts-secret"
-                    type="password"
-                    autoComplete="off"
-                    placeholder={
-                      editing?.turnstileSecretPreview ? `••••${editing.turnstileSecretPreview}` : ""
-                    }
-                    value={form.turnstileSecret}
-                    onChange={(e) => set("turnstileSecret", e.target.value)}
-                  />
-                  {editing ? (
-                    <p className="text-muted-foreground text-xs">{t("form.turnstileSecretKeep")}</p>
-                  ) : null}
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="ce-ts-host">{t("form.turnstileHostname")}</Label>
-                  <Input
-                    id="ce-ts-host"
-                    value={form.turnstileExpectedHostname}
-                    onChange={(e) => set("turnstileExpectedHostname", e.target.value)}
-                  />
-                </div>
+                <p className="text-muted-foreground text-xs">
+                  {turnstileAvailable ? t("form.turnstileHelp") : t("form.turnstileUnavailable")}
+                </p>
               </div>
             </div>
           </CollapsibleContent>
@@ -476,9 +449,7 @@ function emptyForm(modelId: string): FormState {
     rateLimitPerIp: "",
     rateLimitWindowSeconds: "",
     chatMaxPerSession: "",
-    turnstileSitekey: "",
-    turnstileSecret: "",
-    turnstileExpectedHostname: "",
+    turnstileEnabled: false,
   };
 }
 

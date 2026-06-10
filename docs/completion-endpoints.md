@@ -47,16 +47,39 @@ universal endpoint's deployment defaults. The endpoint's own
 | `POST /api/public-chat/{slug}/chat`    | Streams the grounded chat. Bearer = the session token. |
 
 Access is public-by-slug, gated by per-IP and per-session rate limits plus an
-optional Cloudflare Turnstile check (secret encrypted at rest like provider
-keys):
+optional Cloudflare Turnstile check:
 
-| Setting                  | Default | Meaning                       |
-| ------------------------ | ------- | ----------------------------- |
-| `sessionTtlSeconds`      | 900     | Session-token lifetime.       |
-| `rateLimitPerIp`         | 20      | Sessions per IP per window.   |
-| `rateLimitWindowSeconds` | 3600    | The IP-rate window.           |
-| `chatMaxPerSession`      | 30      | Chat turns per session token. |
+| Setting                  | Default | Meaning                                  |
+| ------------------------ | ------- | ---------------------------------------- |
+| `sessionTtlSeconds`      | 900     | Session-token lifetime.                  |
+| `rateLimitPerIp`         | 20      | Sessions per IP per window.              |
+| `rateLimitWindowSeconds` | 3600    | The IP-rate window.                      |
+| `chatMaxPerSession`      | 30      | Chat turns per session token.            |
+| `turnstileEnabled`       | false   | Require a Turnstile check on token mint. |
+
+## Turnstile
+
+The widget keys are deployment-wide environment variables, `TURNSTILE_SITE_KEY`
+and `TURNSTILE_SECRET_KEY` (see `docs/configuration.md`). Each endpoint opts in
+with `turnstileEnabled`. Enabling is rejected unless the deployment carries the
+keys, and the operator UI disables the switch in that case. Which hostnames may
+solve the widget is the widget's domain allowlist in the Cloudflare dashboard.
+
+The mint flow for an opted-in endpoint:
+
+1. The client POSTs `.../session`. Without a valid `turnstileToken` in the
+   body the response is `403` with `{ "error": "human verification required",
+"turnstileSitekey": "..." }`.
+2. The client renders the widget with that sitekey, solves it, and retries the
+   mint with `{ "turnstileToken": "..." }`.
+3. Ladan verifies the token server-side against siteverify and mints the
+   session.
+
+An endpoint with `turnstileEnabled` on a deployment whose keys were removed
+fails closed: the mint returns `503` until the env is restored or the flag is
+turned off.
 
 Source: `src/lib/completion-endpoints/store.ts` (grant lifecycle),
 `src/lib/completion-endpoints/chat-runner.ts` (tool surface + streaming),
-`src/app/api/public-chat/[slug]/`, `src/lib/schemas/completion-endpoint.ts`.
+`src/lib/completion-endpoints/turnstile.ts`, `src/app/api/public-chat/[slug]/`,
+`src/lib/schemas/completion-endpoint.ts`.

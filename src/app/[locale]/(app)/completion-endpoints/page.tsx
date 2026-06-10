@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
+import { turnstileConfig } from "@/lib/completion-endpoints/turnstile";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listCollections } from "@/lib/providers/collections";
 import { CompletionEndpointsClient } from "./_components/completion-endpoints-client";
@@ -37,10 +38,9 @@ export default async function CompletionEndpointsPage() {
         rateLimitPerIp: e.rateLimitPerIp,
         rateLimitWindowSeconds: e.rateLimitWindowSeconds,
         chatMaxPerSession: e.chatMaxPerSession,
-        turnstileSitekey: e.turnstileSitekey,
-        turnstileSecretPreview: e.turnstileSecretPreview,
-        turnstileExpectedHostname: e.turnstileExpectedHostname,
+        turnstileEnabled: e.turnstileEnabled,
       }))}
+      turnstileAvailable={turnstileConfig() != null}
       models={models.map((m) => ({ id: m.id, name: m.name, modelName: m.modelName }))}
       collections={collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }))}
     />

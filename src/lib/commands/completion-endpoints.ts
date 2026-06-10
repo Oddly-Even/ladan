@@ -20,12 +20,6 @@ import {
 } from "@/lib/completion-endpoints/store";
 import { actorFields } from "./audit";
 
-/** Drop the plaintext Turnstile secret before it reaches the audit log. */
-function redactParams<T extends { turnstileSecret?: string | null }>(input: T): T {
-  if (input.turnstileSecret == null) return input;
-  return { ...input, turnstileSecret: "[redacted]" };
-}
-
 export function listCompletionEndpointsCommand(authz: AuthzContext) {
   authz.require("manage", "CompletionEndpoint");
   return listCompletionEndpoints();
@@ -47,7 +41,7 @@ export function createCompletionEndpointCommand(
       ...actorFields(authz),
       targetType: "completion_endpoint",
       resolveTargetId: (e) => e.id,
-      params: redactParams(input),
+      params: input,
     },
     () => createCompletionEndpoint(input),
   );
@@ -65,7 +59,7 @@ export function updateCompletionEndpointCommand(
       ...actorFields(authz),
       targetType: "completion_endpoint",
       resolveTargetId: (e) => e.id,
-      params: { slug, ...redactParams(input) },
+      params: { slug, ...input },
     },
     async () => {
       const updated = await updateCompletionEndpointBySlug(slug, input);
