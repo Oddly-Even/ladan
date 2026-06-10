@@ -20,8 +20,18 @@ export function defineMcpTemplate<T extends McpTemplate>(template: T): T {
 
 /** Side-effect registration — call from `src/mcp-templates/index.ts`. */
 export function registerMcpTemplate(template: McpTemplate): void {
-  if (registry.has(template.id)) {
-    logger.warn({ id: template.id }, "mcp template registered twice; the latest definition wins");
+  const existing = registry.get(template.id);
+  if (existing) {
+    // Dev HMR re-evaluates the template modules while this Map survives, so a
+    // re-registration of the same definition is routine noise (debug). Only a
+    // DIFFERENT definition claiming an existing id deserves the warning.
+    const sameDefinition =
+      existing.name === template.name && existing.description === template.description;
+    if (sameDefinition) {
+      logger.debug({ id: template.id }, "mcp template re-registered (HMR); latest wins");
+    } else {
+      logger.warn({ id: template.id }, "mcp template registered twice; the latest definition wins");
+    }
   }
   registry.set(template.id, template);
 }
