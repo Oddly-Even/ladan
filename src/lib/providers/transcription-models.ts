@@ -140,11 +140,13 @@ export async function updateTranscriptionModel(
  * Set (or clear, with null) the standby provider credential. Unlike
  * embeddings there is no automated same-weights probe — transcripts are not
  * identity-keyed, so the operator vouches that the standby serves the same
- * model.
+ * model. `standbyModelName` is the wire id the standby serves when it
+ * differs from the row's `modelName` (normalized to NULL when identical).
  */
 export async function setTranscriptionModelStandby(
   id: string,
   standbyProviderCredentialId: string | null,
+  standbyModelName: string | null = null,
 ): Promise<TranscriptionModelRow> {
   const model = await loadTranscriptionModel(id);
   if (!model) throw new Error(`transcription_model ${id} not found`);
@@ -159,9 +161,13 @@ export async function setTranscriptionModelStandby(
       .limit(1);
     if (!cred) throw new Error(`provider_credential ${standbyProviderCredentialId} not found`);
   }
+  const standbyWire =
+    standbyProviderCredentialId === null || standbyModelName === model.modelName
+      ? null
+      : standbyModelName;
   const [updated] = await db
     .update(transcriptionModel)
-    .set({ standbyProviderCredentialId })
+    .set({ standbyProviderCredentialId, standbyModelName: standbyWire })
     .where(eq(transcriptionModel.id, id))
     .returning();
   return updated!;
@@ -176,6 +182,7 @@ export async function swapTranscriptionModelProvider(id: string): Promise<Transc
   if (!model) throw new Error(`transcription_model ${id} not found`);
   const standby = model.standbyProviderCredentialId;
   if (!standby) throw new Error("no standby provider is configured for this model");
+  const standbyWire = model.standbyModelName ?? model.modelName;
 
   // Pre-empt the (credential, model_name) unique index with a clear error.
   const [collision] = await db
@@ -184,23 +191,26 @@ export async function swapTranscriptionModelProvider(id: string): Promise<Transc
     .where(
       and(
         eq(transcriptionModel.providerCredentialId, standby),
-        eq(transcriptionModel.modelName, model.modelName),
+        eq(transcriptionModel.modelName, standbyWire),
         ne(transcriptionModel.id, id),
       ),
     )
     .limit(1);
   if (collision) {
     throw new Error(
-      `cannot swap: "${collision.name}" already registers ${model.modelName} under the standby ` +
+      `cannot swap: "${collision.name}" already registers ${standbyWire} under the standby ` +
         `credential. Delete that duplicate row — the standby mechanism replaces it.`,
     );
   }
 
+  // Wire ids travel with their credentials (see swapEmbeddingModelProvider).
   const [updated] = await db
     .update(transcriptionModel)
     .set({
       providerCredentialId: standby,
       standbyProviderCredentialId: model.providerCredentialId,
+      modelName: standbyWire,
+      standbyModelName: model.standbyModelName !== null ? model.modelName : null,
       failoverAt: null,
     })
     .where(eq(transcriptionModel.id, id))

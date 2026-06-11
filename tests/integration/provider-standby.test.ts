@@ -47,12 +47,13 @@ let credA: string;
 let credB: string;
 
 /** Probe stub: both credentials serve the same weights. */
-const sameWeights: ProbeEmbedFn = async (_credentialId, texts) => texts.map((_, i) => vec(1, i));
+const sameWeights: ProbeEmbedFn = async (_credentialId, _modelName, texts) =>
+  texts.map((_, i) => vec(1, i));
 /** Probe stub: the standby serves different weights. */
-const differentWeights: ProbeEmbedFn = async (credentialId, texts) =>
+const differentWeights: ProbeEmbedFn = async (credentialId, _modelName, texts) =>
   texts.map((_, i) => vec(credentialId === credA ? 1 : 99, i));
 /** Probe stub: the standby returns a different dimension. */
-const wrongDim: ProbeEmbedFn = async (credentialId, texts) =>
+const wrongDim: ProbeEmbedFn = async (credentialId, _modelName, texts) =>
   texts.map((_, i) => vec(1, i, credentialId === credA ? DIM : DIM / 2));
 
 async function makeCredential(label: string): Promise<string> {
@@ -96,20 +97,20 @@ async function makeEmbeddingModel(): Promise<string> {
 describe("setEmbeddingModelStandby", () => {
   it("rejects the active credential and unknown credentials", async () => {
     const modelId = await makeEmbeddingModel();
-    await expect(setEmbeddingModelStandby(modelId, credA, sameWeights)).rejects.toThrow(
+    await expect(setEmbeddingModelStandby(modelId, credA, null, sameWeights)).rejects.toThrow(
       /must differ/,
     );
-    await expect(setEmbeddingModelStandby(modelId, randomUUID(), sameWeights)).rejects.toThrow(
-      /not found/,
-    );
+    await expect(
+      setEmbeddingModelStandby(modelId, randomUUID(), null, sameWeights),
+    ).rejects.toThrow(/not found/);
   });
 
   it("rejects a failing probe (different weights, wrong dimension)", async () => {
     const modelId = await makeEmbeddingModel();
-    await expect(setEmbeddingModelStandby(modelId, credB, differentWeights)).rejects.toThrow(
+    await expect(setEmbeddingModelStandby(modelId, credB, null, differentWeights)).rejects.toThrow(
       /cosine similarity/,
     );
-    await expect(setEmbeddingModelStandby(modelId, credB, wrongDim)).rejects.toThrow(
+    await expect(setEmbeddingModelStandby(modelId, credB, null, wrongDim)).rejects.toThrow(
       /dimensions differ/,
     );
     const [row] = await db.select().from(embeddingModel).where(eq(embeddingModel.id, modelId));
@@ -118,7 +119,7 @@ describe("setEmbeddingModelStandby", () => {
 
   it("stores a probed standby and clears it with null", async () => {
     const modelId = await makeEmbeddingModel();
-    const set = await setEmbeddingModelStandby(modelId, credB, sameWeights);
+    const set = await setEmbeddingModelStandby(modelId, credB, null, sameWeights);
     expect(set.model.standbyProviderCredentialId).toBe(credB);
     expect(set.probe?.pass).toBe(true);
     expect(set.probe?.minSimilarity).toBeCloseTo(1, 6);
@@ -127,12 +128,81 @@ describe("setEmbeddingModelStandby", () => {
     expect(cleared.model.standbyProviderCredentialId).toBeNull();
     expect(cleared.probe).toBeNull();
   });
+
+  it("stores a variant wire id, probes the standby with it, and clear nulls both columns", async () => {
+    const modelId = await makeEmbeddingModel();
+    const probeCalls: Array<{ credentialId: string; modelName: string }> = [];
+    const recording: ProbeEmbedFn = async (credentialId, modelName, texts) => {
+      probeCalls.push({ credentialId, modelName });
+      return texts.map((_, i) => vec(1, i));
+    };
+
+    const set = await setEmbeddingModelStandby(modelId, credB, "other-org/embed-v1", recording);
+    expect(set.model.standbyProviderCredentialId).toBe(credB);
+    expect(set.model.standbyModelName).toBe("other-org/embed-v1");
+    expect(probeCalls).toContainEqual({ credentialId: credA, modelName: "same-model/embed-v1" });
+    expect(probeCalls).toContainEqual({ credentialId: credB, modelName: "other-org/embed-v1" });
+
+    const cleared = await setEmbeddingModelStandby(modelId, null);
+    expect(cleared.model.standbyProviderCredentialId).toBeNull();
+    expect(cleared.model.standbyModelName).toBeNull();
+  });
+
+  it("normalizes a standby wire id equal to the active one to NULL", async () => {
+    const modelId = await makeEmbeddingModel();
+    const set = await setEmbeddingModelStandby(modelId, credB, "same-model/embed-v1", sameWeights);
+    expect(set.model.standbyModelName).toBeNull();
+  });
+
+  it("DB CHECKs reject orphan or duplicate standby wire ids", async () => {
+    // postgres.js wraps constraint errors in a generic "Failed query"
+    // message, so assert via the pg error code on the cause instead.
+    const constraintOf = async (insert: Promise<unknown>): Promise<string> => {
+      try {
+        await insert;
+        return "(insert unexpectedly succeeded)";
+      } catch (err) {
+        const cause = (err as Error).cause as { constraint_name?: string } | undefined;
+        return cause?.constraint_name ?? (err as Error).message;
+      }
+    };
+
+    // standby_model_name without a standby credential
+    expect(
+      await constraintOf(
+        db.insert(embeddingModel).values({
+          id: randomUUID(),
+          name: "orphan-wire-id",
+          providerCredentialId: credA,
+          modelName: "m",
+          standbyModelName: "m2",
+          dim: DIM,
+          seq: Math.floor(Math.random() * 1_000_000) + 994000,
+        }),
+      ),
+    ).toBe("embedding_model_standby_name_requires_standby");
+    // standby_model_name equal to model_name
+    expect(
+      await constraintOf(
+        db.insert(embeddingModel).values({
+          id: randomUUID(),
+          name: "same-wire-id",
+          providerCredentialId: credA,
+          standbyProviderCredentialId: credB,
+          modelName: "m",
+          standbyModelName: "m",
+          dim: DIM,
+          seq: Math.floor(Math.random() * 1_000_000) + 995000,
+        }),
+      ),
+    ).toBe("embedding_model_standby_name_distinct");
+  });
 });
 
 describe("swapEmbeddingModelProvider", () => {
   it("exchanges active and standby (re-probed), and swapping back restores", async () => {
     const modelId = await makeEmbeddingModel();
-    await setEmbeddingModelStandby(modelId, credB, sameWeights);
+    await setEmbeddingModelStandby(modelId, credB, null, sameWeights);
     // Simulate a prior automatic failover so the swap provably clears it.
     await db
       .update(embeddingModel)
@@ -149,11 +219,58 @@ describe("swapEmbeddingModelProvider", () => {
     expect(back.model.standbyProviderCredentialId).toBe(credB);
   });
 
+  it("exchanges wire ids alongside credentials, and swapping back restores them", async () => {
+    const modelId = await makeEmbeddingModel();
+    await setEmbeddingModelStandby(modelId, credB, "other-org/embed-v1", sameWeights);
+
+    const swapped = await swapEmbeddingModelProvider(modelId, sameWeights);
+    expect(swapped.model.providerCredentialId).toBe(credB);
+    expect(swapped.model.modelName).toBe("other-org/embed-v1");
+    expect(swapped.model.standbyProviderCredentialId).toBe(credA);
+    expect(swapped.model.standbyModelName).toBe("same-model/embed-v1");
+
+    const back = await swapEmbeddingModelProvider(modelId, sameWeights);
+    expect(back.model.modelName).toBe("same-model/embed-v1");
+    expect(back.model.standbyModelName).toBe("other-org/embed-v1");
+  });
+
+  it("keys the collision pre-empt on the standby wire id when one is set", async () => {
+    const modelId = await makeEmbeddingModel();
+    await setEmbeddingModelStandby(modelId, credB, "other-org/embed-v1", sameWeights);
+
+    // A row under credB with the ACTIVE wire id no longer collides — the
+    // post-swap row will carry the standby's wire id.
+    await db.insert(embeddingModel).values({
+      id: randomUUID(),
+      name: "active-id-under-standby",
+      providerCredentialId: credB,
+      modelName: "same-model/embed-v1",
+      dim: DIM,
+      seq: Math.floor(Math.random() * 1_000_000) + 996000,
+    });
+    const swapped = await swapEmbeddingModelProvider(modelId, sameWeights);
+    expect(swapped.model.modelName).toBe("other-org/embed-v1");
+
+    // But a row under the NEW standby (credA) with the wire id the row
+    // would take back blocks the return swap.
+    await db.insert(embeddingModel).values({
+      id: randomUUID(),
+      name: "blocks-swap-back",
+      providerCredentialId: credA,
+      modelName: "same-model/embed-v1",
+      dim: DIM,
+      seq: Math.floor(Math.random() * 1_000_000) + 997000,
+    });
+    await expect(swapEmbeddingModelProvider(modelId, sameWeights)).rejects.toThrow(
+      /already registers same-model\/embed-v1/,
+    );
+  });
+
   it("requires a standby, blocks failing probes, and pre-empts duplicate-row collisions", async () => {
     const modelId = await makeEmbeddingModel();
     await expect(swapEmbeddingModelProvider(modelId, sameWeights)).rejects.toThrow(/no standby/);
 
-    await setEmbeddingModelStandby(modelId, credB, sameWeights);
+    await setEmbeddingModelStandby(modelId, credB, null, sameWeights);
     await expect(swapEmbeddingModelProvider(modelId, differentWeights)).rejects.toThrow(
       /cosine similarity/,
     );
@@ -213,5 +330,28 @@ describe("transcription standby commands (audited path, no probe)", () => {
       "admin.model.swap_provider",
     ]);
     expect(rows.every((r) => r.targetType === "transcription_model")).toBe(true);
+  });
+
+  it("stores a variant wire id (audited) and the swap exchanges it", async () => {
+    const modelId = await makeTranscriptionModel();
+
+    const set = await setTranscriptionModelStandbyCommand(
+      ctx("admin"),
+      modelId,
+      credB,
+      "other-org/whisper-v1",
+    );
+    expect(set.standbyModelName).toBe("other-org/whisper-v1");
+
+    const [audit] = await db
+      .select({ params: auditLog.params })
+      .from(auditLog)
+      .orderBy(desc(auditLog.seq))
+      .limit(1);
+    expect(audit!.params).toMatchObject({ standbyModelName: "other-org/whisper-v1" });
+
+    const swapped = await swapTranscriptionModelProviderCommand(ctx("admin"), modelId);
+    expect(swapped.modelName).toBe("other-org/whisper-v1");
+    expect(swapped.standbyModelName).toBe("same-model/whisper-v1");
   });
 });

@@ -32,6 +32,7 @@ import {
   type EditableEmbeddingModel,
 } from "./edit-embedding-model-dialog";
 import { MigrateModelDialog, type MigrateTarget } from "./migrate-model-dialog";
+import { ProvidersCell } from "./providers-cell";
 
 export type EmbeddingModelUsageView = {
   collectionCount: number;
@@ -59,6 +60,9 @@ export function ModelRow({
   cost,
   migrateTargets,
   credentials,
+  providerLabel,
+  standbyProviderLabel,
+  standbyDuplicate,
 }: {
   model: EditableEmbeddingModel & { isDefault: boolean };
   usage: EmbeddingModelUsageView;
@@ -67,9 +71,14 @@ export function ModelRow({
   migrateTargets: MigrateTarget[];
   /** All provider credentials, for the standby-provider picker. */
   credentials: { id: string; label: string }[];
+  /** Active credential label. */
+  providerLabel: string;
+  /** Standby credential label, when one is configured. */
+  standbyProviderLabel: string | null;
+  /** The standby wire id is also a separate model row under the standby credential. */
+  standbyDuplicate: boolean;
 }) {
   const t = useTranslations("Providers.embedding.row");
-  const tStandby = useTranslations("Providers.standby");
   const tCommon = useTranslations("Common");
   const format = useFormatter();
   const router = useRouter();
@@ -142,11 +151,6 @@ export function ModelRow({
                     {t("defaultBadge")}
                   </Badge>
                 ) : null}
-                {model.standbyProviderCredentialId ? (
-                  <Badge variant="outline" className="shrink-0 text-[10px] tracking-wide uppercase">
-                    {tStandby("badge")}
-                  </Badge>
-                ) : null}
               </div>
               {model.modelName !== model.name ? (
                 <div className="text-muted-foreground truncate font-mono text-[11px]">
@@ -155,6 +159,23 @@ export function ModelRow({
               ) : null}
             </div>
           </div>
+        </TableCell>
+        <TableCell>
+          <ProvidersCell
+            providerLabel={providerLabel}
+            standby={
+              standbyProviderLabel
+                ? {
+                    label: standbyProviderLabel,
+                    kind: "embedding",
+                    modelDisplayName: model.name,
+                    activeModelName: model.modelName,
+                    standbyModelName: model.standbyModelName,
+                    duplicateRegistration: standbyDuplicate,
+                  }
+                : null
+            }
+          />
         </TableCell>
         <TableCell className="font-mono text-[12px]">{model.dim}</TableCell>
         <TableCell className="text-muted-foreground font-mono text-[12px]">

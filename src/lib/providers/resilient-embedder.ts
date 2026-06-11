@@ -27,6 +27,8 @@ export type EmbedderModelRef = {
   modelName: string;
   providerCredentialId: string;
   standbyProviderCredentialId: string | null;
+  /** Wire id the standby serves when it differs from `modelName`. */
+  standbyModelName: string | null;
 };
 
 /**
@@ -76,7 +78,7 @@ export function resilientEmbedder(
           },
           "embedding provider fault — rescuing the call on the standby credential",
         );
-        const standbyModel = await buildStandby(standby, row.modelName);
+        const standbyModel = await buildStandby(standby, row.standbyModelName ?? row.modelName);
         return standbyModel.doEmbed(options);
       }
     },

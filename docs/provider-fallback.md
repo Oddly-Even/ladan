@@ -8,11 +8,24 @@ A model row in Ladan can hold a **standby provider credential**: a second provid
 
 Available for embedding and transcription models (rescue and detection are embedding-only — that is where a failed call errors a live conversation).
 
-Source: `src/lib/providers/embedding-models.ts`, `src/lib/providers/transcription-models.ts`, `src/lib/providers/embedding-probe.ts`, `src/lib/providers/resilient-embedder.ts`, `src/lib/providers/provider-faults.ts`.
+Source: `src/lib/providers/embedding-models.ts`, `src/lib/providers/transcription-models.ts`, `src/lib/providers/embedding-probe.ts`, `src/lib/providers/provider-catalog.ts`, `src/lib/providers/resilient-embedder.ts`, `src/lib/providers/provider-faults.ts`.
 
 ## Why same-model only
 
-Vectors in the derived search tables are keyed by the embedding model row. A replacement provider must serve the exact same weights or every existing vector becomes garbage against new queries. The standby mechanism therefore never changes the model identity (`model_name`, dim, prefixes). It only changes which credential the calls go through. Chat models are out of scope: any chat model can answer, and per-grant model overrides already cover that case.
+Vectors in the derived search tables are keyed by the embedding model row. A replacement provider must serve the exact same weights or every existing vector becomes garbage against new queries. The standby mechanism therefore never changes the model identity (weights, dim, prefixes). It only changes which credential the calls go through. The wire id may differ per provider (see below). Chat models are out of scope: any chat model can answer, and per-grant model overrides already cover that case.
+
+## Catalog check and variant wire ids
+
+Picking a standby candidate in the edit dialog immediately queries that provider's `GET /models` catalog for the model. Four outcomes:
+
+- **Exact**: the provider lists the wire id. Save as usual.
+- **Variant**: the provider serves the model under a different wire id, for example `intfloat/multilingual-e5-large-instruct` where the active provider uses the bare name. The dialog shows the id it found. Saving stores it as `standby_model_name` and all standby calls use it.
+- **Not found**: the dialog warns but still allows saving. Gateway catalogs are often incomplete, and for embeddings the same-weights probe remains the authoritative gate.
+- **Unknown**: the catalog endpoint is unavailable or unreadable. Nothing was verified, saving behaves as before the check existed.
+
+The check is advisory and read-only. It is not audited and costs no tokens.
+
+`standby_model_name` is NULL when the standby serves the identical wire id. A swap exchanges it with `model_name` alongside the credentials, so the ids always travel with their providers and swapping back restores both. The per-call rescue builds the standby client with the standby wire id.
 
 ## The same-weights probe (embeddings)
 
@@ -24,7 +37,7 @@ Transcription standbys save without a probe. Transcripts are not identity-keyed,
 
 ## Operating it
 
-- **Configure**: open the model's edit dialog on `/providers`. The "Standby provider" section picks any other credential. Models with a standby show a badge in the list.
+- **Configure**: open the model's edit dialog on the Models page (`/providers`). The "Standby provider" section picks any other credential. The page lists models by kind, and each row's provider column shows the active credential plus, for models with a standby, a "Standby: …" line with an info popover (both wire ids, and a warning when the standby's wire id is also registered as a separate model under that credential — that duplicate blocks the swap).
 - **Swap**: the "Swap now" button in the same section, or the `swap_embedding_model_provider` / `swap_transcription_model_provider` management MCP ops. The swap is atomic and immediately effective for new calls. In-flight calls finish on the old provider.
 - A manual swap clears `failover_at`, the marker reserved for the future automatic-failover phase.
 - Swaps and standby changes are audited as `admin.model.swap_provider` and `admin.model.set_standby`, with the probe's measured similarity in the audit params.

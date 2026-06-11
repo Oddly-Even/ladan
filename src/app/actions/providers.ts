@@ -20,6 +20,7 @@ import {
   TranscriptionModelUpdateSchema,
 } from "@/lib/schemas/transcription-model";
 import {
+  checkStandbyModelCatalogCommand,
   cleanupModelMigrationCommand,
   discardModelMigrationCommand,
   createCompletionModelCommand,
@@ -162,14 +163,32 @@ export async function setEmbeddingModelDefaultAction(id: string) {
 export async function setEmbeddingModelStandbyAction(
   id: string,
   standbyProviderCredentialId: string | null,
+  standbyModelName: string | null = null,
 ) {
   const result = await setEmbeddingModelStandbyCommand(
     await authzFromSession(),
     id,
     standbyProviderCredentialId,
+    standbyModelName,
   );
   revalidatePath("/providers");
   return result;
+}
+
+/**
+ * Advisory standby-picker check: does the candidate credential's models
+ * catalog list this model, and under which wire id? Read-only — no
+ * revalidate.
+ */
+export async function checkStandbyModelCatalogAction(
+  standbyProviderCredentialId: string,
+  modelName: string,
+) {
+  return checkStandbyModelCatalogCommand(
+    await authzFromSession(),
+    standbyProviderCredentialId,
+    modelName,
+  );
 }
 
 export async function swapEmbeddingModelProviderAction(id: string) {
@@ -320,11 +339,13 @@ export async function setTranscriptionModelDefaultAction(id: string) {
 export async function setTranscriptionModelStandbyAction(
   id: string,
   standbyProviderCredentialId: string | null,
+  standbyModelName: string | null = null,
 ) {
   const updated = await setTranscriptionModelStandbyCommand(
     await authzFromSession(),
     id,
     standbyProviderCredentialId,
+    standbyModelName,
   );
   revalidatePath("/providers");
   return updated;

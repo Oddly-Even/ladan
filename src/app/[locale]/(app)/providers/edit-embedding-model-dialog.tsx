@@ -48,6 +48,7 @@ export type EditableEmbeddingModel = {
   inputPricePerMillion: string | null;
   providerCredentialId: string;
   standbyProviderCredentialId: string | null;
+  standbyModelName: string | null;
 };
 
 export function EditEmbeddingModelDialog(props: {
@@ -63,7 +64,10 @@ export function EditEmbeddingModelDialog(props: {
   // model gives a fresh state slate seeded from current props.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      {/* Wide two-column dialog: this form has enough sections that the
+          default narrow dialog scrolls forever. Capped to the viewport with
+          internal scroll so small screens never clip the header/footer. */}
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         {open ? <EditEmbeddingModelForm key={model.id} {...props} /> : null}
       </DialogContent>
     </Dialog>
@@ -193,114 +197,128 @@ function EditEmbeddingModelForm({
             }}
           />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="edit-name">{t("displayNameLabel")}</Label>
-          <Input id="edit-name" required value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="grid gap-2">
-            <Label htmlFor="edit-chunkSize">{t("chunkSizeLabel")}</Label>
-            <Input
-              id="edit-chunkSize"
-              type="number"
-              min={64}
-              max={8000}
-              value={chunkSize}
-              onChange={(e) => setChunkSize(Number.parseInt(e.target.value, 10))}
-            />
+        <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-x-6">
+          <div className="grid content-start gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="edit-name">{t("displayNameLabel")}</Label>
+              <Input
+                id="edit-name"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2">
+                <Label htmlFor="edit-chunkSize">{t("chunkSizeLabel")}</Label>
+                <Input
+                  id="edit-chunkSize"
+                  type="number"
+                  min={64}
+                  max={8000}
+                  value={chunkSize}
+                  onChange={(e) => setChunkSize(Number.parseInt(e.target.value, 10))}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-chunkOverlap">{t("chunkOverlapLabel")}</Label>
+                <Input
+                  id="edit-chunkOverlap"
+                  type="number"
+                  min={0}
+                  max={2000}
+                  value={chunkOverlap}
+                  onChange={(e) => setChunkOverlap(Number.parseInt(e.target.value, 10))}
+                />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("pricingLabel")}</Label>
+              <div className="grid grid-cols-[6rem_1fr] gap-2">
+                <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRICING_CURRENCIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={t("pricingPlaceholder")}
+                  value={inputPrice}
+                  onChange={(e) => setInputPrice(e.target.value)}
+                />
+              </div>
+              <p className="text-muted-foreground text-xs">{t("editPricingHelp")}</p>
+            </div>
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="edit-chunkOverlap">{t("chunkOverlapLabel")}</Label>
-            <Input
-              id="edit-chunkOverlap"
-              type="number"
-              min={0}
-              max={2000}
-              value={chunkOverlap}
-              onChange={(e) => setChunkOverlap(Number.parseInt(e.target.value, 10))}
-            />
-          </div>
-        </div>
-        <div className="grid gap-2">
-          <Label>{t("pricingLabel")}</Label>
-          <div className="grid grid-cols-[6rem_1fr] gap-2">
-            <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PRICING_CURRENCIES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              type="text"
-              inputMode="decimal"
-              placeholder={t("pricingPlaceholder")}
-              value={inputPrice}
-              onChange={(e) => setInputPrice(e.target.value)}
-            />
-          </div>
-          <p className="text-muted-foreground text-xs">{t("editPricingHelp")}</p>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="edit-prefixPreset">{t("prefixPresetLabel")}</Label>
-          <Select value={prefixPreset} onValueChange={(v) => v && applyPrefixPreset(v)}>
-            <SelectTrigger id="edit-prefixPreset" className="w-full">
-              <SelectValue placeholder={t("prefixPresetPlaceholder")} />
-            </SelectTrigger>
-            <SelectContent>
-              {PREFIX_PRESETS.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.label}
-                </SelectItem>
-              ))}
-              <SelectItem value={CUSTOM_PREFIX_ID}>{t("prefixCustom")}</SelectItem>
-            </SelectContent>
-          </Select>
-          {prefixPreset === CUSTOM_PREFIX_ID ? (
-            <p className="text-muted-foreground text-xs">{t("prefixCustomHelp")}</p>
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              {PREFIX_PRESETS.find((p) => p.id === prefixPreset)?.description}
-            </p>
-          )}
-        </div>
 
-        {prefixPreset === CUSTOM_PREFIX_ID ? (
-          <>
+          <div className="grid content-start gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="edit-passagePrefix">{t("passagePrefixLabel")}</Label>
-              <Textarea
-                id="edit-passagePrefix"
-                rows={2}
-                placeholder={t("passagePrefixPlaceholder")}
-                value={passagePrefix}
-                onChange={(e) => setPassagePrefix(e.target.value)}
-              />
+              <Label htmlFor="edit-prefixPreset">{t("prefixPresetLabel")}</Label>
+              <Select value={prefixPreset} onValueChange={(v) => v && applyPrefixPreset(v)}>
+                <SelectTrigger id="edit-prefixPreset" className="w-full">
+                  <SelectValue placeholder={t("prefixPresetPlaceholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {PREFIX_PRESETS.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={CUSTOM_PREFIX_ID}>{t("prefixCustom")}</SelectItem>
+                </SelectContent>
+              </Select>
+              {prefixPreset === CUSTOM_PREFIX_ID ? (
+                <p className="text-muted-foreground text-xs">{t("prefixCustomHelp")}</p>
+              ) : (
+                <p className="text-muted-foreground text-xs">
+                  {PREFIX_PRESETS.find((p) => p.id === prefixPreset)?.description}
+                </p>
+              )}
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-queryPrefix">{t("queryPrefixLabel")}</Label>
-              <Textarea
-                id="edit-queryPrefix"
-                rows={2}
-                placeholder={t("queryPrefixPlaceholder")}
-                value={queryPrefix}
-                onChange={(e) => setQueryPrefix(e.target.value)}
-              />
-              <p className="text-muted-foreground text-xs">{t("queryPrefixHelp")}</p>
-            </div>
-          </>
-        ) : null}
+
+            {prefixPreset === CUSTOM_PREFIX_ID ? (
+              <>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-passagePrefix">{t("passagePrefixLabel")}</Label>
+                  <Textarea
+                    id="edit-passagePrefix"
+                    rows={2}
+                    placeholder={t("passagePrefixPlaceholder")}
+                    value={passagePrefix}
+                    onChange={(e) => setPassagePrefix(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-queryPrefix">{t("queryPrefixLabel")}</Label>
+                  <Textarea
+                    id="edit-queryPrefix"
+                    rows={2}
+                    placeholder={t("queryPrefixPlaceholder")}
+                    value={queryPrefix}
+                    onChange={(e) => setQueryPrefix(e.target.value)}
+                  />
+                  <p className="text-muted-foreground text-xs">{t("queryPrefixHelp")}</p>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
 
         <StandbyProviderSection
           kind="embedding"
           modelId={model.id}
+          modelName={model.modelName}
           activeCredentialId={model.providerCredentialId}
           standbyCredentialId={model.standbyProviderCredentialId}
+          standbyModelName={model.standbyModelName}
           credentials={credentials}
         />
 

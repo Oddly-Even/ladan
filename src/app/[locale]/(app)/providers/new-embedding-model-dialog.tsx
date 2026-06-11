@@ -133,8 +133,15 @@ export function NewEmbeddingModelForm({
             onValueChange={(v) => v && setProviderCredentialId(v)}
             required
           >
-            <SelectTrigger id="credential">
-              <SelectValue placeholder={t("credentialPlaceholder")} />
+            <SelectTrigger id="credential" className="w-full">
+              {/* Base UI SelectValue renders the raw value (a UUID) without a
+                  render function — map it back to the credential label. */}
+              <SelectValue placeholder={t("credentialPlaceholder")}>
+                {(v: string) => {
+                  const cred = credentials.find((c) => c.id === v);
+                  return cred ? `${cred.label} · ${cred.kind}` : t("credentialPlaceholder");
+                }}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {credentials.map((c) => (

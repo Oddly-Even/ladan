@@ -1,5 +1,5 @@
 {
-  "id": "5abef65b-b361-4be6-8be6-4effdb9a472c",
+  "id": "c7b1a6cc-52e8-4a3e-bf4d-31466858b2a4",
   "prevId": "b15fae40-77d0-445a-a580-e9d6bd64afcd",
   "version": "7",
   "dialect": "postgresql",
@@ -936,12 +936,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "paired_mcp_server_id": {
-          "name": "paired_mcp_server_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -971,19 +965,6 @@
           "tableTo": "api_key",
           "columnsFrom": [
             "provisioned_grant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "collection_paired_mcp_server_id_mcp_server_id_fk": {
-          "name": "collection_paired_mcp_server_id_mcp_server_id_fk",
-          "tableFrom": "collection",
-          "tableTo": "mcp_server",
-          "columnsFrom": [
-            "paired_mcp_server_id"
           ],
           "columnsTo": [
             "id"
@@ -2274,6 +2255,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "standby_model_name": {
+          "name": "standby_model_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "failover_at": {
           "name": "failover_at",
           "type": "timestamp with time zone",
@@ -2377,6 +2364,14 @@
         "embedding_model_standby_distinct": {
           "name": "embedding_model_standby_distinct",
           "value": "\"embedding_model\".\"standby_provider_credential_id\" IS DISTINCT FROM \"embedding_model\".\"provider_credential_id\""
+        },
+        "embedding_model_standby_name_requires_standby": {
+          "name": "embedding_model_standby_name_requires_standby",
+          "value": "\"embedding_model\".\"standby_model_name\" IS NULL OR \"embedding_model\".\"standby_provider_credential_id\" IS NOT NULL"
+        },
+        "embedding_model_standby_name_distinct": {
+          "name": "embedding_model_standby_name_distinct",
+          "value": "\"embedding_model\".\"standby_model_name\" IS DISTINCT FROM \"embedding_model\".\"model_name\""
         },
         "embedding_model_pricing_currency_format": {
           "name": "embedding_model_pricing_currency_format",
@@ -3435,6 +3430,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'template'"
+        },
+        "embedding_model_id": {
+          "name": "embedding_model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "description": {
           "name": "description",
           "type": "text",
@@ -3459,14 +3467,13 @@
           "name": "template_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "parameter_values": {
           "name": "parameter_values",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
+          "notNull": false
         },
         "tool_overrides": {
           "name": "tool_overrides",
@@ -3490,8 +3497,45 @@
           "default": "now()"
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
+      "indexes": {
+        "mcp_server_universal_uq": {
+          "name": "mcp_server_universal_uq",
+          "columns": [
+            {
+              "expression": "embedding_model_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "auth_mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"mcp_server\".\"kind\" = 'universal'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_server_embedding_model_id_embedding_model_id_fk": {
+          "name": "mcp_server_embedding_model_id_embedding_model_id_fk",
+          "tableFrom": "mcp_server",
+          "tableTo": "embedding_model",
+          "columnsFrom": [
+            "embedding_model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mcp_server_slug_unique": {
@@ -3503,7 +3547,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "mcp_server_template_requires_template_id": {
+          "name": "mcp_server_template_requires_template_id",
+          "value": "\"mcp_server\".\"kind\" <> 'template' OR \"mcp_server\".\"template_id\" IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.model_migration": {
@@ -5771,6 +5820,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "standby_model_name": {
+          "name": "standby_model_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "failover_at": {
           "name": "failover_at",
           "type": "timestamp with time zone",
@@ -5859,6 +5914,14 @@
         "transcription_model_standby_distinct": {
           "name": "transcription_model_standby_distinct",
           "value": "\"transcription_model\".\"standby_provider_credential_id\" IS DISTINCT FROM \"transcription_model\".\"provider_credential_id\""
+        },
+        "transcription_model_standby_name_requires_standby": {
+          "name": "transcription_model_standby_name_requires_standby",
+          "value": "\"transcription_model\".\"standby_model_name\" IS NULL OR \"transcription_model\".\"standby_provider_credential_id\" IS NOT NULL"
+        },
+        "transcription_model_standby_name_distinct": {
+          "name": "transcription_model_standby_name_distinct",
+          "value": "\"transcription_model\".\"standby_model_name\" IS DISTINCT FROM \"transcription_model\".\"model_name\""
         },
         "transcription_model_pricing_currency_format": {
           "name": "transcription_model_pricing_currency_format",

@@ -11,7 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createProviderCredentialAction } from "@/app/actions/providers";
 
-export function NewCredentialDialog() {
+export function NewCredentialDialog({
+  variant = "default",
+}: {
+  /** "outline" when rendered next to the primary add-model button. */
+  variant?: "default" | "outline";
+}) {
   const t = useTranslations("Providers.credential");
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -51,7 +56,9 @@ export function NewCredentialDialog() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{t("newButton")}</Button>
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        {t("newButton")}
+      </Button>
       <FormDialog
         open={open}
         onOpenChange={(o) => (o ? setOpen(o) : close())}

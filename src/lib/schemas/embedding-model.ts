@@ -107,6 +107,15 @@ export const ModelStandbySchema = z.object({
     .describe(
       "Provider credential to keep as the same-model standby (must differ from the active credential), or null to clear.",
     ),
+  standbyModelName: z
+    .string()
+    .min(1)
+    .max(120)
+    .nullable()
+    .optional()
+    .describe(
+      "Wire model id the standby credential serves when it differs from the row's modelName (e.g. a vLLM host prefixing the same weights). Omit or null when identical.",
+    ),
 });
 export const ModelStandbyShape = ModelStandbySchema.shape;
 export type ModelStandbyInput = z.infer<typeof ModelStandbySchema>;
@@ -131,6 +140,10 @@ export const EmbeddingModelPublicSchema = z
     standbyProviderCredentialId: z.uuid().nullable().openapi({
       description:
         "Same-model standby provider credential, or null. Swapping exchanges it with providerCredentialId.",
+    }),
+    standbyModelName: z.string().nullable().openapi({
+      description:
+        "Wire model id the standby credential serves when it differs from modelName; null when identical. Swapping exchanges it with modelName.",
     }),
     failoverAt: z.iso.datetime().nullable().openapi({
       description: "Set when an automatic failover flipped the active credential; null otherwise.",

@@ -38,6 +38,7 @@ export type EditableTranscriptionModel = {
   pricePerMinute: string | null;
   providerCredentialId: string;
   standbyProviderCredentialId: string | null;
+  standbyModelName: string | null;
 };
 
 /** Strip trailing zeros so the editable field shows "0.003" not "0.00300000". */
@@ -183,8 +184,10 @@ export function EditTranscriptionModelDialog({
           <StandbyProviderSection
             kind="transcription"
             modelId={model.id}
+            modelName={model.modelName}
             activeCredentialId={model.providerCredentialId}
             standbyCredentialId={model.standbyProviderCredentialId}
+            standbyModelName={model.standbyModelName}
             credentials={credentials}
           />
 

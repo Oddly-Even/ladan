@@ -293,6 +293,14 @@ export const embeddingModel = pgTable(
       () => providerCredential.id,
     ),
     /**
+     * Wire-level model id the STANDBY credential serves, when it differs
+     * from `model_name` (vLLM-style hosts often prefix the same weights,
+     * e.g. `intfloat/multilingual-e5-large-instruct` vs the bare name).
+     * NULL means the standby serves the identical wire id. A swap
+     * exchanges this column with `model_name` alongside the credentials.
+     */
+    standbyModelName: text("standby_model_name"),
+    /**
      * Set when an automatic failover flipped the active credential
      * (reserved for the failover phase); cleared by a manual swap.
      */
@@ -304,6 +312,14 @@ export const embeddingModel = pgTable(
     check(
       "embedding_model_standby_distinct",
       sql`${t.standbyProviderCredentialId} IS DISTINCT FROM ${t.providerCredentialId}`,
+    ),
+    check(
+      "embedding_model_standby_name_requires_standby",
+      sql`${t.standbyModelName} IS NULL OR ${t.standbyProviderCredentialId} IS NOT NULL`,
+    ),
+    check(
+      "embedding_model_standby_name_distinct",
+      sql`${t.standbyModelName} IS DISTINCT FROM ${t.modelName}`,
     ),
     uniqueIndex("embedding_model_seq_uq").on(t.seq),
     uniqueIndex("embedding_model_one_default")
@@ -516,6 +532,12 @@ export const transcriptionModel = pgTable(
     standbyProviderCredentialId: uuid("standby_provider_credential_id").references(
       () => providerCredential.id,
     ),
+    /**
+     * Wire-level model id the standby credential serves when it differs
+     * from `model_name`. NULL means identical. Exchanged with `model_name`
+     * on swap, same semantics as `embedding_model.standby_model_name`.
+     */
+    standbyModelName: text("standby_model_name"),
     /** Reserved for the failover phase; cleared by a manual swap. */
     failoverAt: timestamp("failover_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -525,6 +547,14 @@ export const transcriptionModel = pgTable(
     check(
       "transcription_model_standby_distinct",
       sql`${t.standbyProviderCredentialId} IS DISTINCT FROM ${t.providerCredentialId}`,
+    ),
+    check(
+      "transcription_model_standby_name_requires_standby",
+      sql`${t.standbyModelName} IS NULL OR ${t.standbyProviderCredentialId} IS NOT NULL`,
+    ),
+    check(
+      "transcription_model_standby_name_distinct",
+      sql`${t.standbyModelName} IS DISTINCT FROM ${t.modelName}`,
     ),
     uniqueIndex("transcription_model_one_default")
       .on(t.isDefault)
