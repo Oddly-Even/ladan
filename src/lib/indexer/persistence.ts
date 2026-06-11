@@ -17,6 +17,7 @@ import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
+import { getPiiSafeSet } from "@/lib/pii/safe-list";
 
 export type PersistInput = {
   collectionId: string;
@@ -79,7 +80,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       ? input.page.metadata.link
       : input.page.url;
   const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
-  const pii = piiColumns(input.page.rawText);
+  const pii = piiColumns(input.page.rawText, await getPiiSafeSet());
   const maskedText = input.page.maskedText ?? null;
   const piiMaskConfig = maskConfigKey();
 
@@ -258,7 +259,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
     linkedFromTitle: input.page.linkedFromTitle,
   };
   const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
-  const pii = piiColumns(input.page.rawText);
+  const pii = piiColumns(input.page.rawText, await getPiiSafeSet());
   const maskedText = input.page.maskedText ?? null;
   const piiMaskConfig = maskConfigKey();
 

@@ -7,6 +7,7 @@ import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
 import { maskConfigKey, maskedTextOrNull, piiColumns } from "@/lib/pii/scan";
+import { getPiiSafeSet } from "@/lib/pii/safe-list";
 import { piiFlaggedSql } from "@/lib/pii/list";
 import type { PiiCounts } from "@/lib/pii/kinds";
 
@@ -201,7 +202,8 @@ export async function upsertPushDocumentRaw(
   // stored as raw_text and hashed below; the drain job chunks from
   // COALESCE(masked_text, raw_text). A masked-variant change flips the row
   // back to `pending` even when the content hash is unchanged.
-  const maskedText = maskedTextOrNull(rawText);
+  const safe = await getPiiSafeSet();
+  const maskedText = maskedTextOrNull(rawText, undefined, safe);
   const piiMaskConfig = maskConfigKey();
 
   const title = input.title ?? null;
@@ -224,7 +226,7 @@ export async function upsertPushDocumentRaw(
   // back to the write time when they don't (push has no fetch signal).
   const now = new Date();
   const effectiveDate = computeEffectiveDate(input.metadata ?? null, { updatedAt: now });
-  const pii = piiColumns(rawText);
+  const pii = piiColumns(rawText, safe);
 
   // In the conflict path `sourceDocument.indexHash` is the EXISTING row's value
   // (pre-update); a content change reverts to `pending` and clears the

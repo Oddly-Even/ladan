@@ -26,6 +26,7 @@ import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistPage, type PersistResult } from "@/lib/indexer/persistence";
 import { maskedTextOrNull, maskPii } from "@/lib/pii/scan";
+import { getPiiSafeSet } from "@/lib/pii/safe-list";
 
 const config = loadConfig();
 const log = logger.child({ mod: "embed-persist" });
@@ -106,10 +107,11 @@ export async function embedAndPersistPage(input: EmbedAndPersistInput): Promise<
   // Because every caller routes through here — live crawl, sub-scope
   // backfill, pii:remask — replaying a page re-masks it under the current
   // PII_MASK_KINDS.
-  const maskedText = maskedTextOrNull(page.rawText);
+  const safe = await getPiiSafeSet();
+  const maskedText = maskedTextOrNull(page.rawText, undefined, safe);
   const splitInputs = [
     maskedText ?? page.rawText,
-    ...(input.extraChunks ?? []).map((c) => maskPii(c)),
+    ...(input.extraChunks ?? []).map((c) => maskPii(c, undefined, safe)),
   ];
   const chunkLists = await Promise.all(
     splitInputs.map((text) =>

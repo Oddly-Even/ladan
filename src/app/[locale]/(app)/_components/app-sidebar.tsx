@@ -27,6 +27,7 @@ import {
   PlugZap,
   ScrollText,
   Server,
+  ShieldCheck,
   Sun,
   Users,
   Wand2,
@@ -109,6 +110,15 @@ const WEB_OPERATIONS: NavEntry[] = [
   { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse, can: ["read", "Health"] },
 ];
 
+const COMPLIANCE: NavEntry[] = [
+  {
+    href: "/compliance/personal-data",
+    labelKey: "nav.personalData",
+    icon: ShieldCheck,
+    can: ["read", "Source"],
+  },
+];
+
 const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
@@ -167,6 +177,7 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
   const knowledge = KNOWLEDGE.filter(visible);
   const operations = OPERATIONS.filter(visible);
   const webOps = WEB_OPERATIONS.filter(visible);
+  const compliance = COMPLIANCE.filter(visible);
   const admin = ADMIN.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
@@ -300,6 +311,14 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
                     })
                   : null}
               </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
+        {compliance.length > 0 ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("groups.compliance")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>{compliance.map(renderItem)}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}

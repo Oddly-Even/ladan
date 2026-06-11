@@ -22,15 +22,20 @@ Ladan scans every ingested document for personal data at write time. The scan is
 
 **Deliberate non-goal: phone numbers.** Swedish phone formats have no checksum and overlap with bankgiro and OCR references, and municipal pages list office numbers everywhere. Flagging them would mark nearly every page and destroy the signal.
 
-**What is stored:** kinds and unique-match counts only, on the document row (`pii_counts`, e.g. `{"personnummer": 2, "email": 5}`). The matched values are never stored. A register of extracted personnummer would itself be sensitive personal data, and even masked samples encode birth dates. Operators locate the matches through the existing document preview.
+**What is stored:** two columns on the document row.
+
+- `pii_counts` holds per-kind unique-match counts, e.g. `{"personnummer": 2, "email": 5}`, excluding [safe-listed values](#safe-values). It backs the badges and filters: a document whose only matches are safe counts as clean.
+- `pii_matches` holds the canonical matched values per kind, e.g. `{"email": ["kontakt@example.se"]}`. This is the per-document slice of the deployment-wide PII register: the Compliance page and the `list_pii_identifiers` op aggregate it, and a partial GIN index (`jsonb_path_ops`) serves the reverse lookup "every document containing identifier X". Identity numbers are stored century-resolved (`19121212-1212`), emails lowercased, so the 10- and 12-digit spellings of one number are one register entry.
+
+Storing the values is a deliberate trade-off. The register is itself a table of personal data, and a register of personnummer is sensitive by nature. It exists because the data-subject workflows start from exactly this lookup: an erasure or access request names an identifier, and the operator needs every document that contains it. Treat the register accordingly: it is visible only to authenticated operators (`read Source`), it never leaves the deployment through any MCP knowledge tool, and erasing a document erases its register entry with it (the column lives on the document row).
 
 **Where it surfaces:**
 
-- The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter.
-- The push source document panel has the same badge and filter.
-- The management MCP op `list_documents_with_pii` returns the deployment-wide inventory (document identity plus counts, never text), optionally per collection.
+- The **Compliance → Personal data** page (`/compliance/personal-data`): every distinct identifier with its document count and safe status, a per-identifier document list with links, and the safe-value list.
+- The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter. The push source document panel has the same badge and filter.
+- Management MCP ops: `list_pii_identifiers` (the register), `list_pii_identifier_documents` (drill-down by value), and `list_documents_with_pii` (per-document counts inventory, optionally per collection).
 
-**Backfill:** documents written before the scan existed have `pii_counts = NULL`. Run `bun run pii:backfill` once to sweep them. The sweep is idempotent and restartable. New writes scan inline, so the backfill never needs a second run.
+**Backfill:** documents written before the register existed have `pii_matches = NULL` (and pre-scan rows also `pii_counts = NULL`). Run `bun run pii:backfill` once to sweep them. The sweep is idempotent and restartable. If you ran the backfill before the register existed, run it once more: the cursor moved from `pii_counts` to `pii_matches`, so already-counted rows get their register entry too.
 
 ## Masking in indexed content
 
@@ -47,21 +52,40 @@ Details:
 
 - Only validated matches are masked (same Luhn + date gate as the scan), so invoice numbers and organisationsnummer pass through untouched.
 - Emails are not masked by default: contact addresses are real content on municipal pages and often the answer to the question. Add `email` to `PII_MASK_KINDS` to mask them too. An empty value disables masking.
+- [Safe-listed values](#safe-values) are never masked, regardless of `PII_MASK_KINDS`.
 - Masking is deterministic, so unchanged-content detection keeps working across re-crawls and re-pushes, and counts always come from the original text.
 
 **Remasking after a settings change.** Because the original is kept, changing `PII_MASK_KINDS` (in either direction, including unmasking) rebuilds retroactively. The `pii-remask` job on the file-ingest worker runs once at every worker start (a config change requires a restart, so it follows automatically) and on demand from the dashboard's "Personal-data masking" panel or the management MCP op `remask_pii`. The pass examines only rows whose `pii_mask_config` differs from the current setting:
 
 - Crawled pages and feed entries are re-chunked and re-embedded from the new mask immediately.
 - Push documents flip back to `pending` and the drain job rebuilds them.
-- File and e-service documents get the new `masked_text` for document-level reads right away, but their chunks carry locators or harvest-time structure that markdown alone cannot rebuild — they refresh on the next crawl run or file re-ingest. The job logs how many rows are in that state.
+- File and e-service documents get the new `masked_text` for document-level reads right away, but their chunks carry locators or harvest-time structure that markdown alone cannot rebuild. They refresh on the next crawl run or file re-ingest. The job logs how many rows are in that state.
 
 Source: `src/lib/pii/scan.ts` (`maskPii`, `maskedTextOrNull`, `maskConfigKey`), `src/lib/pii/remask.ts`, `src/lib/pii/mask-extraction.ts`, `src/lib/indexer/embed-persist.ts` (the crawl-page masking step), `src/lib/indexer/process-crawl-file.ts`, `src/lib/files/process-file-ingest.ts`, `src/lib/data-sources/documents.ts`, `src/lib/commands/health.ts` (`enqueuePiiRemaskCommand`).
+
+## Safe values
+
+The scan over-includes on purpose: a shared service mailbox (`kontakt@example.se` on every page footer) or a documentation example personnummer is a valid match but not personal data worth flagging or masking. The **safe list** (`pii_safe_value`) is the operator's vetting record for exactly those values. One global list per deployment.
+
+Effects of a safe value:
+
+- It stops counting toward `pii_counts`, so it no longer flags documents or inflates the badges.
+- `maskPii` leaves it readable in chunks, embeddings, and LLM-facing reads, even when its kind is in `PII_MASK_KINDS`.
+- `pii_matches` still records it. The register shows it with a "safe" badge instead of hiding it, and that raw record is what lets a later removal find the affected documents again.
+
+Values are canonicalized on entry (any standard personnummer spelling, any email casing) and validated: an invalid checksum or a coordination number entered under `personnummer` is rejected.
+
+**Resync on change.** Both mutations (add and remove) run the same sync: one bulk UPDATE marks every document whose scan matched the value as stale (the GIN containment probe on `pii_matches`), then the `pii-remask` job reconverges them, recomputing the mask, the counts, and re-chunking where the mask actually changed. The UI reports how many documents the change touched. In-flight ingests pick the new list up within seconds (a short-TTL cache), and the resync pass covers anything written under the old list.
+
+**Where to manage it:** the Compliance page (mark an identifier safe directly from the register, or add a value before it ever appears), or the management MCP ops `list_pii_safe_values`, `add_pii_safe_value`, `remove_pii_safe_value`. Mutations are admin-only and audited (`admin.pii.safe_value.create` / `delete`).
+
+Source: `src/lib/pii/safe-list.ts`, `src/lib/pii/register.ts`, `src/lib/commands/compliance.ts`, `src/app/[locale]/(app)/compliance/personal-data/`.
 
 ## Erasing content
 
 Deletion propagates through every storage tier:
 
-1. **Find the content.** Use the PII filter on the source's page list, `list_documents_with_pii`, or plain search.
+1. **Find the content.** Start from the Compliance page or `list_pii_identifier_documents` when the request names an identifier (it returns every document containing it). Otherwise use the PII filter on the source's page list, `list_documents_with_pii`, or plain search.
 2. **Delete it.** One crawled page: the row menu on the source detail page, or the `delete_crawled_page` management op. One pushed document: `DELETE /api/sources/{id}/documents/{externalId}`. One uploaded file: the collection's file list. A whole source: the source delete. Each lands its own audit row.
 3. **The chain cascades.** The document row, its chunks, and its per-collection search vectors (`ce_*` rows) delete in the same transaction via FK cascades. The affected collections reconcile so the derived search tables stay consistent.
 4. **Re-crawl protection.** Deleting a crawled page appends its URL to the source's exclude patterns by default, so the next crawl run does not re-ingest it. Feed entries are the exception: they re-appear while they remain in the feed.
@@ -81,4 +105,4 @@ End-user questions reach Ladan through MCP tool calls and completion endpoints. 
 
 The audit log is deliberately append-only forever: each row is hash-chained to the previous one, so pruning would break tamper evidence. Operators should treat the audit log as part of their own processing inventory. It stores actor references and (unless `AUDIT_MASK_IP` masks them to /24) caller IPs. Document it in the registerförteckning accordingly.
 
-Source: `src/lib/pii/**` (scan, backfill, inventory read), `src/lib/indexer/persistence.ts`, `src/lib/files/persistence.ts`, `src/lib/data-sources/documents.ts` (scan hooks), `src/lib/sources/crawl-sources.ts` (`deleteCrawledPage`), `src/lib/reconcile/purge-embedding-cache.ts`, `src/lib/analytics/query-signal.ts`, `src/lib/audit/redact.ts`.
+Source: `src/lib/pii/**` (scan, safe list, register, backfill, inventory read), `src/lib/indexer/persistence.ts`, `src/lib/files/persistence.ts`, `src/lib/data-sources/documents.ts` (scan hooks), `src/lib/sources/crawl-sources.ts` (`deleteCrawledPage`), `src/lib/reconcile/purge-embedding-cache.ts`, `src/lib/analytics/query-signal.ts`, `src/lib/audit/redact.ts`.

@@ -1,11 +1,15 @@
 /**
- * Retroactive PII remasking — reapply the current `PII_MASK_KINDS` to every
- * document whose stored mask predates it. Possible because `raw_text` always
- * holds the unmodified original (see scan.ts).
+ * Retroactive PII remasking — reapply the current `PII_MASK_KINDS` and the
+ * current safe list (`pii_safe_value`) to every document whose stored mask
+ * predates them. Possible because `raw_text` always holds the unmodified
+ * original (see scan.ts).
  *
  * Candidates are rows whose `pii_mask_config` differs from the current
- * `maskConfigKey()`, so a pass over an already-current corpus touches nothing.
- * Per kind:
+ * `maskConfigKey()` — a safe-list mutation NULLs the stamp on exactly the
+ * documents containing the value (`resyncDocumentsForSafeValue`), which lands
+ * them in the same candidate set. Every touched row also gets its
+ * `pii_counts` / `pii_matches` refreshed, so a value marked safe stops
+ * flagging its documents once the pass runs. Per kind:
  *
  * - `push` — recompute `masked_text`; when it changed, flip the row to
  *   `pending` and let the drain job rebuild chunks from the masked variant.
@@ -33,7 +37,8 @@ import { resolveEmbedModelForCollection } from "@/lib/indexer/resolve-embed-targ
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { logger } from "@/lib/logger";
-import { maskConfigKey, maskedTextOrNull } from "./scan";
+import { maskConfigKey, maskedTextOrNull, piiColumns } from "./scan";
+import { getPiiSafeSet, invalidatePiiSafeSetCache } from "./safe-list";
 
 const log = logger.child({ component: "pii-remask" });
 
@@ -63,6 +68,10 @@ export type RemaskResult = {
 
 export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResult> {
   const configKey = maskConfigKey();
+  // The pass is often enqueued by a safe-list mutation in another process —
+  // never reconverge against a stale cached set.
+  invalidatePiiSafeSetCache();
+  const safe = await getPiiSafeSet();
   const result: RemaskResult = { checked: 0, reindexedPages: 0, requeuedPush: 0, maskedOnly: 0 };
   const drainSources = new Set<string>();
   const reconcileCollections = new Set<string>();
@@ -98,7 +107,10 @@ export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResu
 
     for (const row of rows) {
       result.checked += 1;
-      const desired = maskedTextOrNull(row.rawText);
+      const desired = maskedTextOrNull(row.rawText, undefined, safe);
+      // Counts/matches refresh on every touched row — a safe-list change can
+      // alter the counts without altering the mask (emails, by default).
+      const pii = piiColumns(row.rawText, safe);
       const maskChanged = (row.maskedText ?? null) !== desired;
 
       if (!maskChanged) {
@@ -107,7 +119,7 @@ export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResu
         // candidate set.
         await db
           .update(sourceDocument)
-          .set({ piiMaskConfig: configKey })
+          .set({ piiMaskConfig: configKey, ...pii })
           .where(eq(sourceDocument.id, row.id));
         continue;
       }
@@ -122,6 +134,7 @@ export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResu
             error: null,
             indexedAt: null,
             updatedAt: new Date(),
+            ...pii,
           })
           .where(eq(sourceDocument.id, row.id));
         drainSources.add(row.dataSourceId);
@@ -158,7 +171,7 @@ export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResu
       // run / re-ingest.
       await db
         .update(sourceDocument)
-        .set({ maskedText: desired, piiMaskConfig: configKey, updatedAt: new Date() })
+        .set({ maskedText: desired, piiMaskConfig: configKey, updatedAt: new Date(), ...pii })
         .where(eq(sourceDocument.id, row.id));
       result.maskedOnly += 1;
     }

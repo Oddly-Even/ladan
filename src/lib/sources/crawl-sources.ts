@@ -1053,6 +1053,7 @@ export async function listPagesForSource(
       indexedAt: sourceDocument.indexedAt,
       effectiveDate: sourceDocument.effectiveDate,
       piiCounts: sourceDocument.piiCounts,
+      piiMatches: sourceDocument.piiMatches,
       piiScannedAt: sourceDocument.piiScannedAt,
       maskedText: sourceDocument.maskedText,
       piiMaskConfig: sourceDocument.piiMaskConfig,
