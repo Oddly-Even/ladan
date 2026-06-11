@@ -3308,9 +3308,16 @@
           "samordningsnummer": "{count, plural, one {# samordningsnummer} other {# samordningsnummer}}",
           "email": "{count, plural, one {# e-postadress} other {# e-postadresser}}"
         },
+        "kindLabel": {
+          "personnummer": "Personnummer",
+          "samordningsnummer": "Samordningsnummer",
+          "email": "E-postadresser"
+        },
+        "filter": {
+          "any": "Alla typer"
+        },
         "filterAvailable": "{count, plural, one {1 sida innehåller personuppgifter} other {# sidor innehåller personuppgifter}}",
-        "showFilter": "Visa dem",
-        "filterActive": "Visar bara sidor med personuppgifter",
+        "filterActive": "Visar sidor med personuppgifter",
         "clearFilter": "Visa alla sidor"
       },
       "delete": {

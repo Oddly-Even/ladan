@@ -8,7 +8,7 @@ import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
 import { maskConfigKey, maskedTextOrNull, piiColumns } from "@/lib/pii/scan";
 import { getPiiSafeSet } from "@/lib/pii/safe-list";
-import { piiFlaggedSql } from "@/lib/pii/list";
+import { piiFlaggedSql, type PiiFilter } from "@/lib/pii/list";
 import type { PiiCounts } from "@/lib/pii/kinds";
 
 export type UpsertSourceDocumentInput = {
@@ -441,8 +441,8 @@ export type ListPushDocumentsOptions = {
   status?: SourceDocumentStatus;
   /** Case-insensitive substring match against externalId + title. */
   search?: string;
-  /** Only documents whose PII scan found personal data. */
-  piiOnly?: boolean;
+  /** Only documents whose PII scan found personal data ("any" or one kind). */
+  pii?: PiiFilter;
   limit?: number;
   offset?: number;
 };
@@ -461,8 +461,8 @@ export async function listPushDocuments(
 
   const filters = [eq(sourceDocument.dataSourceId, dataSourceId)];
   if (opts.status) filters.push(eq(sourceDocument.status, opts.status));
-  if (opts.piiOnly) {
-    filters.push(piiFlaggedSql());
+  if (opts.pii) {
+    filters.push(piiFlaggedSql(opts.pii === "any" ? undefined : opts.pii));
   }
   const search = opts.search?.trim();
   if (search) {

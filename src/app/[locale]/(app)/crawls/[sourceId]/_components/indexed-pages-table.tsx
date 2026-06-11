@@ -26,7 +26,13 @@ export async function IndexedPagesTable({
   paginationHrefBase: string;
   paginationExtraParams?: Record<string, string | undefined>;
   fileFilter?: { active: boolean; clearHref: string };
-  piiFilter?: { active: boolean; toggleHref: string; total: number };
+  piiFilter?: {
+    /** Active filter value ("any" or a kind), or null when off. */
+    active: string | null;
+    total: number;
+    options: { value: string; href: string }[];
+    clearHref: string;
+  };
   linkedFiles?: Record<string, SerializedLinkedFile[]>;
   pageStatuses?: Record<string, string>;
 }) {
@@ -126,9 +132,14 @@ export async function IndexedPagesTable({
         clearFileFilter: t("clearFileFilter"),
         piiBadgeAria: t("pii.badgeAria"),
         piiFilterAvailable: piiFilter ? t("pii.filterAvailable", { count: piiFilter.total }) : "",
-        piiShowFilter: t("pii.showFilter"),
         piiFilterActive: t("pii.filterActive"),
         piiClearFilter: t("pii.clearFilter"),
+        piiOptionLabels: {
+          any: t("pii.filter.any"),
+          personnummer: t("pii.kindLabel.personnummer"),
+          samordningsnummer: t("pii.kindLabel.samordningsnummer"),
+          email: t("pii.kindLabel.email"),
+        },
         columnTitle: t("columnTitle"),
         columnUrl: t("columnUrl"),
         columnFetched: t("columnFetched"),

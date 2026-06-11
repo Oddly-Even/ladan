@@ -6,16 +6,21 @@
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
-import type { PiiCounts } from "./kinds";
+import type { PiiCounts, PiiKind } from "./kinds";
 
 /**
  * Predicate selecting documents whose scan found personal data — the single
  * source of truth for "flagged" (NULL = unscanned, `{}` = scanned and clean).
- * Matches the partial index `source_document_pii_idx` in schema.ts.
+ * Matches the partial index `source_document_pii_idx` in schema.ts. Pass a
+ * kind to narrow to documents containing that kind (jsonb key-exists).
  */
-export function piiFlaggedSql(): SQL {
+export function piiFlaggedSql(kind?: PiiKind): SQL {
+  if (kind) return sql`${sourceDocument.piiCounts} ? ${kind}`;
   return sql`${sourceDocument.piiCounts} IS NOT NULL AND ${sourceDocument.piiCounts} <> '{}'::jsonb`;
 }
+
+/** The wire/query vocabulary for PII filters: a specific kind, or any. */
+export type PiiFilter = PiiKind | "any";
 
 /**
  * The document text index-derived artifacts and LLM-facing reads must use:
@@ -42,6 +47,8 @@ export type DocumentWithPii = {
 
 export type ListDocumentsWithPiiOptions = {
   collectionId?: string;
+  /** Narrow to documents containing one specific kind. */
+  kind?: PiiKind;
   limit?: number;
   offset?: number;
 };
@@ -52,7 +59,7 @@ export async function listDocumentsWithPii(
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
 
-  const filters: SQL[] = [piiFlaggedSql()];
+  const filters: SQL[] = [piiFlaggedSql(opts.kind)];
   if (opts.collectionId) {
     filters.push(eq(sourceDocument.collectionId, opts.collectionId) as SQL);
   }

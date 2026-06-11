@@ -3333,9 +3333,16 @@
           "samordningsnummer": "{count, plural, one {# coordination number} other {# coordination numbers}}",
           "email": "{count, plural, one {# email address} other {# email addresses}}"
         },
+        "kindLabel": {
+          "personnummer": "Personal identity numbers",
+          "samordningsnummer": "Coordination numbers",
+          "email": "Email addresses"
+        },
+        "filter": {
+          "any": "All kinds"
+        },
         "filterAvailable": "{count, plural, one {1 page contains personal data} other {# pages contain personal data}}",
-        "showFilter": "Show them",
-        "filterActive": "Showing only pages with personal data",
+        "filterActive": "Showing pages with personal data",
         "clearFilter": "Show all pages"
       },
       "delete": {

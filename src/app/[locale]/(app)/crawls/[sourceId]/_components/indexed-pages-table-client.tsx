@@ -92,9 +92,10 @@ type Labels = {
   clearFileFilter: string;
   piiBadgeAria: string;
   piiFilterAvailable: string;
-  piiShowFilter: string;
   piiFilterActive: string;
   piiClearFilter: string;
+  /** Chip labels keyed by filter value ("any" + each kind). */
+  piiOptionLabels: Record<string, string>;
   columnTitle: string;
   columnUrl: string;
   columnFetched: string;
@@ -136,7 +137,12 @@ export function IndexedPagesTableClient({
     nextHref: string;
   };
   fileFilter?: { active: boolean; clearHref: string };
-  piiFilter?: { active: boolean; toggleHref: string; total: number };
+  piiFilter?: {
+    active: string | null;
+    total: number;
+    options: { value: string; href: string }[];
+    clearHref: string;
+  };
 }) {
   const tDelete = useTranslations("Sources.indexedPages.delete");
   const router = useRouter();
@@ -191,17 +197,35 @@ export function IndexedPagesTableClient({
 
   const piiBar =
     piiFilter && (piiFilter.active || piiFilter.total > 0) ? (
-      <div className="border-border-subtle bg-surface-2/60 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-[12px]">
+      <div className="border-border-subtle bg-surface-2/60 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-[12px]">
         <span className="text-muted-foreground inline-flex items-center gap-1.5">
           <ShieldAlert className="text-warning size-3.5 shrink-0" aria-hidden />
           {piiFilter.active ? labels.piiFilterActive : labels.piiFilterAvailable}
         </span>
-        <Link
-          href={piiFilter.toggleHref}
-          className="hover:text-brand shrink-0 font-medium transition-colors hover:underline"
-        >
-          {piiFilter.active ? labels.piiClearFilter : labels.piiShowFilter}
-        </Link>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {piiFilter.options.map((option) => (
+            <Link
+              key={option.value}
+              href={option.href}
+              className={cn(
+                "rounded-md border px-2 py-0.5 text-[11px] transition-colors",
+                piiFilter.active === option.value
+                  ? "border-warning/50 bg-warning/10 text-foreground font-medium"
+                  : "border-border-subtle text-muted-foreground hover:text-foreground hover:bg-surface-2",
+              )}
+            >
+              {labels.piiOptionLabels[option.value] ?? option.value}
+            </Link>
+          ))}
+        </span>
+        {piiFilter.active ? (
+          <Link
+            href={piiFilter.clearHref}
+            className="hover:text-brand ml-auto shrink-0 font-medium transition-colors hover:underline"
+          >
+            {labels.piiClearFilter}
+          </Link>
+        ) : null}
       </div>
     ) : null;
 

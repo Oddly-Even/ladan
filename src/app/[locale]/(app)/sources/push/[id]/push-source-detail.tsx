@@ -33,6 +33,7 @@ import {
 } from "@/app/actions/sources";
 import type { PushDocumentRow } from "@/lib/data-sources/documents";
 import { PII_KINDS, type PiiCounts } from "@/lib/pii/kinds";
+import type { PiiFilter } from "@/lib/pii/list";
 import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree";
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
@@ -101,7 +102,7 @@ export function PushSourceDetail({
 
   const [view, setView] = useState<DocView>("flat");
   const [statusFilter, setStatusFilter] = useState<DocStatus | "all">("all");
-  const [piiOnly, setPiiOnly] = useState(false);
+  const [piiFilter, setPiiFilter] = useState<PiiFilter | "off">("off");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [docs, setDocs] = useState<{ items: PushDocumentRow[]; total: number }>({
@@ -126,12 +127,12 @@ export function PushSourceDetail({
   const loadDocs = useCallback(async () => {
     return listPushDocumentsAction(id, {
       status: statusFilter === "all" ? undefined : statusFilter,
-      piiOnly: piiOnly || undefined,
+      pii: piiFilter === "off" ? undefined : piiFilter,
       search: search.trim() || undefined,
       limit: view === "tree" ? TREE_FETCH_LIMIT : PAGE_SIZE,
       offset: view === "tree" ? 0 : page * PAGE_SIZE,
     });
-  }, [id, statusFilter, piiOnly, search, page, view]);
+  }, [id, statusFilter, piiFilter, search, page, view]);
 
   useEffect(() => {
     let active = true;
@@ -369,18 +370,27 @@ export function PushSourceDetail({
               {s === "all" ? t("detail.statusAll") : t(`docStatus.${s}`)}
             </Button>
           ))}
-          <Button
-            variant={piiOnly ? "secondary" : "ghost"}
-            size="sm"
-            className="h-7 text-[12px]"
-            onClick={() => {
-              setPiiOnly((v) => !v);
-              setPage(0);
-            }}
-          >
-            <ShieldAlert className="size-3.5" aria-hidden />
-            {t("detail.piiFilter")}
-          </Button>
+          {(["any", ...PII_KINDS] as const).map((value) => (
+            <Button
+              key={value}
+              variant={piiFilter === value ? "secondary" : "ghost"}
+              size="sm"
+              className="h-7 text-[12px]"
+              onClick={() => {
+                setPiiFilter((current) => (current === value ? "off" : value));
+                setPage(0);
+              }}
+            >
+              {value === "any" ? (
+                <>
+                  <ShieldAlert className="size-3.5" aria-hidden />
+                  {t("detail.piiFilter")}
+                </>
+              ) : (
+                tPii(`kindLabel.${value}`)
+              )}
+            </Button>
+          ))}
         </div>
 
         {docs.items.length === 0 ? (

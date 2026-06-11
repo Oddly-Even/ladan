@@ -32,8 +32,8 @@ Storing the values is a deliberate trade-off. The register is itself a table of 
 **Where it surfaces:**
 
 - The **Compliance → Personal data** page (`/compliance/personal-data`): every distinct identifier with its document count and safe status, a per-identifier document list with links, and the safe-value list.
-- The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter. The push source document panel has the same badge and filter.
-- Management MCP ops: `list_pii_identifiers` (the register), `list_pii_identifier_documents` (drill-down by value), and `list_documents_with_pii` (per-document counts inventory, optionally per collection).
+- The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter, narrowable to one kind (`?pii=any|personnummer|samordningsnummer|email`). The push source document panel has the same badge plus per-kind filter chips.
+- Management MCP ops: `list_pii_identifiers` (the register), `list_pii_identifier_documents` (drill-down by value), and `list_documents_with_pii` (per-document counts inventory, optionally per collection and per kind).
 
 **Backfill:** documents written before the register existed have `pii_matches = NULL` (and pre-scan rows also `pii_counts = NULL`). The dashboard's "Personal-data scan" panel shows how many such rows remain and queues the sweep as the `pii-backfill` job on the file-ingest worker. The management MCP op `backfill_pii` does the same, and `bun run pii:backfill` runs the same pass inline from a shell. The sweep is idempotent and restartable. If you ran the backfill before the register existed, run it once more: the cursor moved from `pii_counts` to `pii_matches`, so already-counted rows get their register entry too.
 

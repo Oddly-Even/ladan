@@ -29,7 +29,7 @@ import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-source
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
 import { EXCLUDE_URL_PATTERN_MAX_LENGTH } from "@/lib/schemas/crawl-source";
-import { piiFlaggedSql } from "@/lib/pii/list";
+import { piiFlaggedSql, type PiiFilter } from "@/lib/pii/list";
 import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 
 import {
@@ -1006,15 +1006,11 @@ export async function syncRobotsForSource(sourceId: string): Promise<RobotsSnaps
  */
 export async function listPagesForSource(
   sourceId: string,
-  opts: { limit?: number; offset?: number; withLinkedFiles?: boolean; withPiiOnly?: boolean } = {},
+  opts: { limit?: number; offset?: number; withLinkedFiles?: boolean; pii?: PiiFilter } = {},
 ): Promise<PageRow[]> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
-  const filters = pageListFilters(
-    sourceId,
-    opts.withLinkedFiles ?? false,
-    opts.withPiiOnly ?? false,
-  );
+  const filters = pageListFilters(sourceId, opts.withLinkedFiles ?? false, opts.pii);
   return db
     .select({
       id: sourceDocument.id,
@@ -1063,19 +1059,17 @@ export async function listPagesForSource(
 
 export async function countPagesForSource(
   sourceId: string,
-  opts: { withLinkedFiles?: boolean; withPiiOnly?: boolean } = {},
+  opts: { withLinkedFiles?: boolean; pii?: PiiFilter } = {},
 ): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`COUNT(*)::int` })
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
-    .where(
-      and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false, opts.withPiiOnly ?? false)),
-    );
+    .where(and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false, opts.pii)));
   return row?.count ?? 0;
 }
 
-function pageListFilters(sourceId: string, withLinkedFiles: boolean, withPiiOnly = false) {
+function pageListFilters(sourceId: string, withLinkedFiles: boolean, pii?: PiiFilter) {
   const filters = [
     eq(dataSource.crawlSourceId, sourceId),
     inSourceDocumentKinds(["web_page", "e_service", "feed_entry"]),
@@ -1090,8 +1084,8 @@ function pageListFilters(sourceId: string, withLinkedFiles: boolean, withPiiOnly
         AND linked_document.kind = 'file'
     )`);
   }
-  if (withPiiOnly) {
-    filters.push(piiFlaggedSql());
+  if (pii) {
+    filters.push(piiFlaggedSql(pii === "any" ? undefined : pii));
   }
   return filters;
 }

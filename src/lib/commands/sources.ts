@@ -10,6 +10,7 @@ import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { addResourceTags } from "@/lib/resource-tags";
 import { listDocumentsWithPii } from "@/lib/pii/list";
+import { PII_KINDS } from "@/lib/pii/kinds";
 import type {
   CrawlPageDelete,
   CrawlSourceCreate,
@@ -204,6 +205,10 @@ export function listPushDocumentsCommand(
 
 export const ListDocumentsWithPiiShape = {
   collectionId: z.uuid().optional().describe("Restrict to one collection."),
+  kind: z
+    .enum(PII_KINDS)
+    .optional()
+    .describe("Restrict to documents containing one kind (default: any kind)."),
   limit: z.number().int().min(1).max(200).optional(),
   offset: z.number().int().min(0).optional(),
 };

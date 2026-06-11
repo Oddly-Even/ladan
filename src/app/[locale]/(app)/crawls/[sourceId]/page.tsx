@@ -5,6 +5,8 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PII_KINDS, type PiiKind } from "@/lib/pii/kinds";
+import type { PiiFilter } from "@/lib/pii/list";
 import { HealthBadge } from "@/components/health-badge";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { computeSourceHealth } from "@/lib/health/source-health";
@@ -52,7 +54,14 @@ export default async function SourceDetailPage({
   if (!source) notFound();
 
   const showFilePagesOnly = files === "1";
-  const showPiiPagesOnly = pii === "1";
+  // `?pii=1`/`?pii=any` filters to any personal data; `?pii=<kind>` narrows
+  // to one detected kind.
+  const piiParam: PiiFilter | undefined =
+    pii === "1" || pii === "any"
+      ? "any"
+      : (PII_KINDS as readonly string[]).includes(pii ?? "")
+        ? (pii as PiiKind)
+        : undefined;
   const pageNum = Math.max(parseInt(pageParam ?? "1", 10) || 1, 1);
   const offset = (pageNum - 1) * PAGES_PER_PAGE;
 
@@ -77,13 +86,13 @@ export default async function SourceDetailPage({
       limit: PAGES_PER_PAGE,
       offset,
       withLinkedFiles: showFilePagesOnly,
-      withPiiOnly: showPiiPagesOnly,
+      pii: piiParam,
     }),
     countPagesForSource(sourceId, {
       withLinkedFiles: showFilePagesOnly,
-      withPiiOnly: showPiiPagesOnly,
+      pii: piiParam,
     }),
-    countPagesForSource(sourceId, { withPiiOnly: true }),
+    countPagesForSource(sourceId, { pii: "any" }),
     listEmbeddingModelsForSource(sourceId),
     linkedFilesForSource(sourceId),
     lastRunStatusByUrl(sourceId),
@@ -129,22 +138,26 @@ export default async function SourceDetailPage({
   const fromCollection = from ? source.collections.find((c) => c.slug === from) : undefined;
   const backHref = fromCollection ? `/collections/${fromCollection.slug}` : "/crawls";
   const backLabel = fromCollection?.name ?? tSidebar("crawls");
-  const clearFileFilterParams = new URLSearchParams();
-  if (from) clearFileFilterParams.set("from", from);
-  if (showPiiPagesOnly) clearFileFilterParams.set("pii", "1");
-  const clearFileFilterQuery = clearFileFilterParams.toString();
-  const clearFileFilterHref = clearFileFilterQuery
-    ? `/crawls/${sourceId}?${clearFileFilterQuery}`
-    : `/crawls/${sourceId}`;
-  // Toggle href for the personal-data filter, preserving the other params.
-  const piiToggleParams = new URLSearchParams();
-  if (from) piiToggleParams.set("from", from);
-  if (showFilePagesOnly) piiToggleParams.set("files", "1");
-  if (!showPiiPagesOnly) piiToggleParams.set("pii", "1");
-  const piiToggleQuery = piiToggleParams.toString();
-  const piiToggleHref = piiToggleQuery
-    ? `/crawls/${sourceId}?${piiToggleQuery}`
-    : `/crawls/${sourceId}`;
+  function pageHref(params: Record<string, string | undefined>): string {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== "") qs.set(k, v);
+    }
+    const query = qs.toString();
+    return query ? `/crawls/${sourceId}?${query}` : `/crawls/${sourceId}`;
+  }
+  const clearFileFilterHref = pageHref({ from, pii: piiParam });
+  // One href per personal-data filter value (any kind + each specific kind),
+  // preserving the other params; clicking the active one clears the filter.
+  const piiOptions = (["any", ...PII_KINDS] as PiiFilter[]).map((value) => ({
+    value,
+    href: pageHref({
+      from,
+      files: showFilePagesOnly ? "1" : undefined,
+      pii: piiParam === value ? undefined : value,
+    }),
+  }));
+  const piiClearHref = pageHref({ from, files: showFilePagesOnly ? "1" : undefined });
   // For mutating actions (cadence/url/etc) the audit log + revalidate need
   // a collection scope. Use the explicit `from` slug when present, else
   // any linked collection. If the source has zero links the settings card
@@ -275,13 +288,18 @@ export default async function SourceDetailPage({
           paginationHrefBase={`/crawls/${sourceId}`}
           paginationExtraParams={{
             files: showFilePagesOnly ? "1" : undefined,
-            pii: showPiiPagesOnly ? "1" : undefined,
+            pii: piiParam,
             from,
           }}
           fileFilter={
             showFilePagesOnly ? { active: true, clearHref: clearFileFilterHref } : undefined
           }
-          piiFilter={{ active: showPiiPagesOnly, toggleHref: piiToggleHref, total: piiPagesTotal }}
+          piiFilter={{
+            active: piiParam ?? null,
+            total: piiPagesTotal,
+            options: piiOptions,
+            clearHref: piiClearHref,
+          }}
           linkedFiles={Object.fromEntries(
             Array.from(linkedFiles.entries()).map(([k, v]) => [
               k,

@@ -22,7 +22,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
-import { upsertPushDocumentRaw } from "@/lib/data-sources/documents";
+import { listPushDocuments, upsertPushDocumentRaw } from "@/lib/data-sources/documents";
 import { persistPage } from "@/lib/indexer/persistence";
 import { backfillPiiCounts, countStaleBackfillRows } from "@/lib/pii/backfill";
 import { maskConfigKey, PII_MASK_TOKENS } from "@/lib/pii/scan";
@@ -250,5 +250,25 @@ describe("PII scan at ingest", () => {
     expect(onlyA.total).toBe(1);
     expect(onlyA.items[0]?.externalId).toBe("a-1");
     expect(onlyA.items[0]?.piiCounts).toEqual({ personnummer: 1, email: 1 });
+  });
+
+  it("filters the inventory and the push listing by kind", async () => {
+    const { slug } = await bootstrap("pii-kind");
+    const source = await createPushDataSourceForCollection(slug, { name: "Push" });
+    await upsertPushDocumentRaw(source.id, { externalId: "pnr-doc", text: PII_TEXT });
+    await upsertPushDocumentRaw(source.id, {
+      externalId: "email-doc",
+      text: "Kontakta oss på info@example.se.",
+    });
+
+    const pnrOnly = await listDocumentsWithPiiCommand(adminCtx(), { kind: "personnummer" });
+    expect(pnrOnly.items.map((i) => i.externalId)).toEqual(["pnr-doc"]);
+    const emailOnly = await listDocumentsWithPiiCommand(adminCtx(), { kind: "email" });
+    expect(emailOnly.items.map((i) => i.externalId).sort()).toEqual(["email-doc", "pnr-doc"]);
+
+    const pushPnr = await listPushDocuments(source.id, { pii: "personnummer" });
+    expect(pushPnr.items.map((i) => i.externalId)).toEqual(["pnr-doc"]);
+    const pushAny = await listPushDocuments(source.id, { pii: "any" });
+    expect(pushAny.total).toBe(2);
   });
 });
