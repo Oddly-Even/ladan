@@ -95,7 +95,10 @@ export function CrawlsTable({
       id: "kind",
       header: t("columns.kind"),
       cell: ({ row }) => <SourceKindBadge crawlType={row.original.crawlType} />,
-      meta: { width: "w-28" },
+      // Fixed columns are sized to their widest real content (badge "Sitemap",
+      // "aldrig körd", "för 18 timmar sedan") — every spare pixel here is taken
+      // from the only flexible column, the URL.
+      meta: { width: "w-24" },
     },
     {
       id: "cadence",
@@ -118,7 +121,7 @@ export function CrawlsTable({
         ) : (
           <HealthBadge kind={row.original.healthKind} reason={row.original.healthReason} />
         ),
-      meta: { width: "w-28" },
+      meta: { width: "w-24" },
     },
     {
       id: "lastStatus",
@@ -153,7 +156,7 @@ export function CrawlsTable({
               : "—"}
         </span>
       ),
-      meta: { width: "w-36" },
+      meta: { width: "w-32" },
     },
     {
       id: "cost30d",
@@ -165,7 +168,7 @@ export function CrawlsTable({
             : "—"}
         </span>
       ),
-      meta: { width: "w-28" },
+      meta: { width: "w-24" },
     },
     {
       id: "collections",
