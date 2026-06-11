@@ -21,7 +21,6 @@ import {
   SurfacesField,
   transcriptionModelRelevant,
   type CollectionOption,
-  type ToolExposure,
 } from "./_components/scope-fields";
 import type { ModelSelectOption } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 import {
@@ -100,7 +99,6 @@ export function NewApiKeyDialog({
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     () => new Set(initialCapabilities ?? []),
   );
-  const [toolExposure, setToolExposure] = useState<ToolExposure>("flat");
   const [completionModelId, setCompletionModelId] = useState("");
   const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -112,7 +110,6 @@ export function NewApiKeyDialog({
     setSurfaces(new Set(["mcp", "rest"]));
     setSelectedCollections(new Set(initialCollectionIds ?? []));
     setSelectedCapabilities(new Set(initialCapabilities ?? []));
-    setToolExposure("flat");
     setCompletionModelId("");
     setTranscriptionModelId("");
     setSubmitting(false);
@@ -158,7 +155,6 @@ export function NewApiKeyDialog({
         surfaces: [...surfaces],
         collections: cols,
         capabilities: caps,
-        toolExposure,
         ...(effectiveCompletionModelId ? { completionModelId: effectiveCompletionModelId } : {}),
         ...(effectiveTranscriptionModelId
           ? { transcriptionModelId: effectiveTranscriptionModelId }
@@ -292,8 +288,6 @@ export function NewApiKeyDialog({
                       onToggleCollection={toggleCollection}
                       selectedCapabilities={selectedCapabilities}
                       onToggleCapability={toggleCapability}
-                      toolExposure={toolExposure}
-                      onToolExposureChange={setToolExposure}
                       modelOverrides={
                         showModelOverrides
                           ? {
@@ -360,16 +354,6 @@ export function NewApiKeyDialog({
                           }
                         />
                       ) : null}
-                      <WizardReviewRow
-                        label={t("scope.exposureLabel")}
-                        value={
-                          toolExposure === "discovery"
-                            ? t("scope.exposureDiscovery")
-                            : toolExposure === "code"
-                              ? t("scope.exposureCode")
-                              : t("scope.exposureFlat")
-                        }
-                      />
                     </div>
                     <p className="text-muted-foreground text-[12px] leading-snug">
                       {tw("reviewNextHint")}

@@ -308,9 +308,7 @@
       "failed": "Something went wrong"
     },
     "tryPanel": {
-      "title": "Try endpoint",
       "placeholder": "Ask a question…",
-      "send": "Ask",
       "empty": "Ask a question to test the endpoint's model + servers.",
       "error": "Something went wrong. Try again."
     },
@@ -625,6 +623,14 @@
       "launcherLabel": "Try in chat",
       "launcherClose": "Close chat preview",
       "modelPlaceholder": "Choose a model",
+      "exposureLabel": "Tool exposure",
+      "exposure": {
+        "default": "Default",
+        "flat": "Flat",
+        "discovery": "Discovery",
+        "code": "Code mode",
+        "flatCode": "Flat + code"
+      },
       "reset": "Reset chat",
       "copyContext": "Copy context",
       "contextCopied": "Conversation context copied",
@@ -983,6 +989,14 @@
         "subtitle": "This server is reachable over two protocols. Copy an endpoint into your client.",
         "mcpUrlLabel": "MCP endpoint",
         "mcpHint": "For MCP-native clients (Claude Desktop, OpenWebUI's native MCP, IDE agents). Works in all auth modes.",
+        "exposureTitle": "Tool exposure modes",
+        "exposureHintFlat": "The URL decides how tools are exposed. The plain URL lists every tool (flat). Append ?tools= to pick another mode — for example code mode, where the model orchestrates the tools by writing sandboxed JavaScript.",
+        "exposureHintDiscovery": "The URL decides how tools are exposed. The plain URL uses discovery (search_tools + load_tools). Append ?tools= to pick another mode — for example code mode, where the model orchestrates the tools by writing sandboxed JavaScript.",
+        "exposureCode": "Code mode (search_docs + run_code)",
+        "exposureFlatCode": "Flat + code mode (all tools and run_code)",
+        "exposureDiscoveryCode": "Discovery + code mode",
+        "exposureDiscovery": "Discovery (search_tools + load_tools)",
+        "exposureFlat": "Flat (every tool listed)",
         "openapiUrlLabel": "OpenAPI tool-server URL",
         "openapiHint": "For OpenWebUI and any OpenAPI tool host. For api_key servers, paste an API key with access to this server as the bearer token.",
         "oauthNoOpenapi": "OAuth servers are exposed over MCP only — they are not projected as an OpenAPI tool server.",
@@ -2294,16 +2308,8 @@
       "capabilityRequires": {
         "introspection": "Requires at least one of the capabilities above"
       },
-      "exposureLabel": "Tool exposure",
-      "exposureHint": "How tools appear to this integration. Discovery suits large surfaces and clients that support dynamic tool lists.",
-      "exposureFlat": "Flat",
-      "exposureFlatHelp": "All tools are listed up front. Broadest client compatibility.",
-      "exposureDiscovery": "Discovery",
-      "exposureDiscoveryHelp": "Only search_tools and load_tools are listed; the model loads tools on demand. Needs a client that supports dynamic tool lists.",
-      "exposureCode": "Code",
-      "exposureCodeHelp": "Only search_docs and run_code are listed; the model orchestrates the tools by writing sandboxed JS. Most token-efficient for a large tool set.",
-      "showAdvanced": "+ Show advanced (tool exposure + models)",
-      "hideAdvanced": "− Hide advanced (tool exposure + models)",
+      "showAdvanced": "+ Show advanced (models)",
+      "hideAdvanced": "− Hide advanced (models)",
       "modelsLabel": "Models",
       "modelsHint": "Pin which chat and transcription model this grant's tools use. Applies on universal endpoints only — servers with a pinned model configuration keep it. Empty = deployment default.",
       "chatModelLabel": "Chat model",

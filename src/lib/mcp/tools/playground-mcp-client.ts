@@ -20,6 +20,7 @@ import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
 import { loadApiKeyModelOverrides, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
+import type { ExposureMode } from "@/lib/mcp/exposure";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { AppLocale } from "@/i18n/routing";
@@ -47,12 +48,13 @@ export type ConnectPlaygroundMcpInput = {
    */
   sessionId?: string;
   /**
-   * Flatten discovery (expose every tool directly). Default
-   * `true` — the per-tool dialog and the catalog-enumeration path want the full
-   * set. The chat passes `false` so it drives the real `search_tools` /
-   * `load_tools` discovery flow (and surfaces those calls).
+   * Tool exposure for the in-process surface (mirrors the wire's `?tools=`
+   * param). Default `["flat"]` — the per-tool dialog and the
+   * catalog-enumeration path want the full set directly callable. Pass `null`
+   * for the server default (discovery templates keep their handshake), or an
+   * explicit set (e.g. `["code"]`) to drive that surface in the chat.
    */
-  flatten?: boolean;
+  exposure?: ExposureMode[] | null;
   /**
    * When set, the client advertises the `elicitation` capability and routes
    * server-initiated `elicitation/create` requests here (so `ask_user` can ask
@@ -103,12 +105,12 @@ export type ConnectInProcessMcpInput = {
   mcpServerId: string;
   /** Per-call tool context (caller identity, actor, locale, elicitation flag). */
   ctx: ToolContext;
-  /** Caller credential context — the resolved api_key ceiling (capabilities + collections + tool-exposure) that narrows the tool surface per grant. */
+  /** Caller credential context — the resolved api_key ceiling (capabilities + collections) that narrows the tool surface per grant. */
   access?: McpCallerAccess;
   /** Session id threaded to tools as `extra.sessionId`. Defaults to a random UUID. */
   sessionId?: string;
-  /** Expose the full tool list flat (skip the discovery handshake). Default `true`. */
-  flatten?: boolean;
+  /** Tool exposure (mirrors the wire's `?tools=`). Default `["flat"]`; `null` = server default. */
+  exposure?: ExposureMode[] | null;
   /** Expose only read-only tools (planning pass). */
   readOnlyToolsOnly?: boolean;
   /** Restrict to tools projectable over REST/OpenAPI (drops `excluded`). OpenAPI adapter. */
@@ -133,7 +135,7 @@ export async function connectInProcessMcpClient(
     mcpServerId: input.mcpServerId,
     ctx: input.ctx,
     access: input.access,
-    flattenDiscovery: input.flatten ?? true,
+    exposure: input.exposure === undefined ? ["flat"] : input.exposure,
     readOnlyToolsOnly: input.readOnlyToolsOnly,
     restProjectionOnly: input.restProjectionOnly,
     includeSessionTools: input.includeSessionTools,
@@ -215,9 +217,9 @@ export async function connectPlaygroundMcpClient(
     ctx,
     access,
     // Operator playground: expose the full tool catalog flat (per-tool dialog /
-    // catalog enumeration) — unless the caller wants the real discovery surface
-    // (the chat, to exercise + show search_tools / load_tools).
-    flatten: input.flatten ?? true,
+    // catalog enumeration) — unless the caller picked another surface (the
+    // chat's exposure selector, or `null` for the server default).
+    exposure: input.exposure === undefined ? ["flat"] : input.exposure,
     // Planning pass: read-only tools only (a code-mode run_code then reaches no
     // mutating op).
     readOnlyToolsOnly: input.readOnlyToolsOnly,

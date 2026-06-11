@@ -19,6 +19,13 @@ type IconComponent = React.ComponentType<{ className?: string; strokeWidth?: num
 
 type AuthMode = "api_key" | "oauth" | "none";
 
+type ExposureLabelKey =
+  | "exposureCode"
+  | "exposureFlatCode"
+  | "exposureDiscovery"
+  | "exposureDiscoveryCode"
+  | "exposureFlat";
+
 /**
  * The server's "Connect" surface — the same MCP server row exposed over two
  * protocols. Every row is reachable over the MCP wire (`/mcp/{slug}`); `api_key`
@@ -32,6 +39,7 @@ export function ConnectPanel({
   mcpEndpoint,
   openApiUrl,
   authMode,
+  defaultExposure,
   docsUrl,
   bridgeUrl,
   needsBridge,
@@ -39,12 +47,29 @@ export function ConnectPanel({
   mcpEndpoint: string;
   openApiUrl: string | null;
   authMode: AuthMode;
+  /** What the bare URL serves: discovery for discovery-default templates (management), flat otherwise. */
+  defaultExposure: "flat" | "discovery";
   docsUrl: string;
   bridgeUrl: string;
   needsBridge: boolean;
 }) {
   const t = useTranslations("McpServers.protocols.connect");
   const projectable = authMode !== "oauth";
+
+  // The non-default `?tools=` variants, copyable below the MCP URL. The bare
+  // URL already serves the default, so it is not repeated here.
+  const exposureVariants: { key: ExposureLabelKey; param: string }[] =
+    defaultExposure === "discovery"
+      ? [
+          { key: "exposureCode", param: "code" },
+          { key: "exposureDiscoveryCode", param: "discovery,code" },
+          { key: "exposureFlat", param: "flat" },
+        ]
+      : [
+          { key: "exposureCode", param: "code" },
+          { key: "exposureFlatCode", param: "flat,code" },
+          { key: "exposureDiscovery", param: "discovery" },
+        ];
 
   return (
     <Card className="mb-8 grid gap-4 px-4 py-4">
@@ -63,6 +88,29 @@ export function ConnectPanel({
           hint={t("mcpHint")}
           t={t}
         />
+
+        <Collapsible className="grid gap-1.5">
+          <CollapsibleTrigger className="text-foreground hover:text-brand group/exposure flex w-fit items-center gap-1 text-[12px] font-medium transition-colors [&[data-panel-open]_[data-chevron]]:rotate-90">
+            <ChevronRight data-chevron className="size-3.5 transition-transform" aria-hidden />
+            {t("exposureTitle")}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="grid gap-2 pt-1">
+              <p className="text-muted-foreground text-[12px] leading-snug">
+                {t(defaultExposure === "discovery" ? "exposureHintDiscovery" : "exposureHintFlat")}
+              </p>
+              {exposureVariants.map((v) => (
+                <ExposureRow
+                  key={v.param}
+                  label={t(v.key)}
+                  url={`${mcpEndpoint}?tools=${v.param}`}
+                  t={t}
+                />
+              ))}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+
         {openApiUrl ? (
           <EndpointRow
             icon={Braces}
@@ -121,6 +169,40 @@ export function ConnectPanel({
         </Collapsible>
       ) : null}
     </Card>
+  );
+}
+
+/** A compact labelled URL + copy row for one `?tools=` variant. */
+function ExposureRow({
+  label,
+  url,
+  t,
+}: {
+  label: string;
+  url: string;
+  t: ReturnType<typeof useTranslations<"McpServers.protocols.connect">>;
+}) {
+  function copy() {
+    void navigator.clipboard.writeText(url);
+    toast.success(t("toastCopied", { label }));
+  }
+
+  return (
+    <div className="grid gap-0.5">
+      <span className="text-muted-foreground text-[11px] font-medium">{label}</span>
+      <InputGroup className="bg-muted/50">
+        <InputGroupInput readOnly value={url} title={url} className="font-mono text-[12px]" />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            onClick={copy}
+            aria-label={t("copyAriaLabel", { label })}
+          >
+            <Copy />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
   );
 }
 

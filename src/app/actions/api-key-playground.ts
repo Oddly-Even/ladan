@@ -123,10 +123,10 @@ export async function apiKeyEffectiveToolsAction(
  * `manage ApiKey`; read-only, no audit.
  */
 export async function apiKeySteeringPromptAction(apiKeyId: string): Promise<string> {
-  const [endpoints, ceiling] = await Promise.all([
-    apiKeyEffectiveToolsAction(apiKeyId),
-    resolveApiKeyCeiling(apiKeyId),
-  ]);
+  const endpoints = await apiKeyEffectiveToolsAction(apiKeyId);
   const toolKinds = endpoints.flatMap((e) => e.tools.map((t) => t.kind ?? "")).filter(Boolean);
-  return buildAssistantSteeringPrompt({ toolKinds, exposureMode: ceiling.toolExposure });
+  // Exposure is a connect-time URL choice (`?tools=`), not a grant property, so
+  // the copy-paste prompt can't know it — omit the discovery add-on here; hosts
+  // that connect at `?tools=discovery` get it via the wire `instructions`.
+  return buildAssistantSteeringPrompt({ toolKinds });
 }

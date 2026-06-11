@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   CAPABILITIES,
   CAPABILITY_REQUIRES,
@@ -23,8 +22,6 @@ import {
 } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 
 export type CollectionOption = { id: string; slug: string; name: string };
-
-export type ToolExposure = "flat" | "discovery" | "code";
 
 /**
  * Where the grant's bearer is valid. MCP + REST combine freely; provisioning
@@ -95,9 +92,9 @@ export function SurfacesField({
 }
 
 /**
- * The caller-scope axes on an api_key (collections + capabilities) plus the
- * per-grant tool-exposure mode, shared by the create wizard and the detail
- * editor so both render identically. Empty selection on either narrowing axis
+ * The caller-scope axes on an api_key (collections + capabilities), shared by
+ * the create wizard and the detail editor so both render identically. Empty
+ * selection on either narrowing axis
  * means "All" (unrestricted) — those axes only ever narrow. Built on the
  * searchable {@link SelectableList} so the collections picker scales to hundreds
  * of rows. The server-side command + per-request enforcement are the real gate;
@@ -140,8 +137,6 @@ export function ScopeFields({
   onToggleCollection,
   selectedCapabilities,
   onToggleCapability,
-  toolExposure,
-  onToolExposureChange,
   modelOverrides,
 }: {
   collections: CollectionOption[];
@@ -150,24 +145,20 @@ export function ScopeFields({
   selectedCapabilities: Set<Capability>;
   /** Must be a pure membership flip (both consumers use functional set updates) — the dependency pruning below issues extra flips. */
   onToggleCapability: (cap: Capability) => void;
-  toolExposure: ToolExposure;
-  onToolExposureChange: (value: ToolExposure) => void;
   /**
-   * Model-override pickers, folded into the Advanced section together with
-   * tool exposure. Omitted by the embedded mint flows (collection tab, push
-   * source, eval) — those grants always use the deployment defaults.
+   * Model-override pickers, folded into the Advanced section. Omitted by the
+   * embedded mint flows (collection tab, push source, eval) — those grants
+   * always use the deployment defaults.
    */
   modelOverrides?: ModelOverrideProps;
 }) {
   const t = useTranslations("ApiKeys.scope");
-  // Advanced (exposure + model overrides) starts open only when something in
-  // it deviates from the defaults — otherwise it folds away to keep the
-  // common path at name → collections → capabilities.
+  // Advanced (model overrides) starts open only when something in it deviates
+  // from the defaults — otherwise it folds away to keep the common path at
+  // name → collections → capabilities.
   const [showAdvanced, setShowAdvanced] = useState(
     () =>
-      toolExposure !== "flat" ||
-      Boolean(modelOverrides?.completionModelId) ||
-      Boolean(modelOverrides?.transcriptionModelId),
+      Boolean(modelOverrides?.completionModelId) || Boolean(modelOverrides?.transcriptionModelId),
   );
 
   const collectionItems: SelectableItem[] = collections.map((c) => ({
@@ -289,53 +280,28 @@ export function ScopeFields({
         />
       </div>
 
-      <div className="grid justify-items-start gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground h-auto px-0 text-xs hover:bg-transparent"
-          onClick={() => setShowAdvanced((v) => !v)}
-        >
-          {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
-        </Button>
+      {modelOverrides ? (
+        <div className="grid justify-items-start gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground h-auto px-0 text-xs hover:bg-transparent"
+            onClick={() => setShowAdvanced((v) => !v)}
+          >
+            {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
+          </Button>
 
-        {showAdvanced ? (
-          <div className="grid w-full gap-4">
-            <div className="grid gap-2">
-              <Label>{t("exposureLabel")}</Label>
-              <p className="text-muted-foreground text-[11px]">{t("exposureHint")}</p>
-              <RadioGroup
-                value={toolExposure}
-                onValueChange={(v) => onToolExposureChange(v as ToolExposure)}
-              >
-                <RadioGroupCard
-                  value="flat"
-                  title={t("exposureFlat")}
-                  description={t("exposureFlatHelp")}
-                />
-                <RadioGroupCard
-                  value="discovery"
-                  title={t("exposureDiscovery")}
-                  description={t("exposureDiscoveryHelp")}
-                />
-                <RadioGroupCard
-                  value="code"
-                  title={t("exposureCode")}
-                  description={t("exposureCodeHelp")}
-                />
-              </RadioGroup>
-            </div>
-
-            {modelOverrides ? (
+          {showAdvanced ? (
+            <div className="grid w-full gap-4">
               <ModelOverrideFields
                 {...modelOverrides}
                 selectedCapabilities={selectedCapabilities}
               />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }

@@ -61,7 +61,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Endpoint detail — a **read-only infra registry** view. Endpoints are
  * auto-provisioned (universal) or rarely hand-built infra; their per-consumer
- * scope (collections, capabilities, tool exposure) lives on the Access grant,
+ * scope (collections, capabilities) lives on the Access grant,
  * and testing happens there too. So this page only shows: identity + auth +
  * tags, the Connect read-out, a read-only preview of the full (unclamped) tool
  * surface, and which grants reach this endpoint. The only mutations kept are
@@ -211,6 +211,7 @@ export default async function McpServerDetailPage({
         mcpEndpoint={endpoint}
         openApiUrl={server.authMode === "oauth" ? null : `${endpoint}/openapi.json`}
         authMode={server.authMode}
+        defaultExposure={template?.discoveryConfig?.enabled ? "discovery" : "flat"}
         docsUrl={DOCS_OPENWEBUI_URL}
         bridgeUrl={BRIDGE_ARTIFACT_URL}
         needsBridge={server.authMode === "api_key"}

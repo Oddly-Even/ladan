@@ -83,9 +83,7 @@ export function McpServerPlaygroundPanel({
           <PlaygroundFilesPanel serverSlug={serverSlug} />
         </div>
         <PlaygroundChatLauncher
-          serverSlug={serverSlug}
-          apiKeyId={apiKeyId}
-          completionModels={completionModels}
+          backend={{ kind: "mcp-playground", serverSlug, apiKeyId, completionModels }}
         />
       </PlaygroundSessionProvider>
     </section>

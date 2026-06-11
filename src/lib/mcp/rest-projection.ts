@@ -168,7 +168,7 @@ export async function connectRestProjectionClient(
       keyCeiling: ctx.resolved.keyCeiling,
       keyModelOverrides: ctx.resolved.keyModelOverrides,
     },
-    flatten: true,
+    exposure: ["flat"],
     restProjectionOnly: true,
     includeSessionTools: projectsSessionTools(ctx.resolved),
     sessionId: opts.sessionId ?? undefined,

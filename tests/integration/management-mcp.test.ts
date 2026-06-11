@@ -122,7 +122,10 @@ describe("management bearer gate (HTTP)", () => {
 describe("management authorization (in-memory)", () => {
   it("denies when there is no actor", async () => {
     await managementServer("mgmt-noactor");
-    const conn = await connectPlaygroundMcpClient({ serverSlug: "mgmt-noactor", flatten: true });
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-noactor",
+      exposure: ["flat"],
+    });
     try {
       const res = (await conn.client.callTool({
         name: "list_collections",
@@ -139,7 +142,7 @@ describe("management authorization (in-memory)", () => {
     await managementServer("mgmt-rbac");
     const conn = await connectPlaygroundMcpClient({
       serverSlug: "mgmt-rbac",
-      flatten: true,
+      exposure: ["flat"],
       operator: { userId: "v1", role: "viewer" },
     });
     try {
@@ -167,7 +170,7 @@ describe("management authorization (in-memory)", () => {
     await managementServer("mgmt-ce-viewer");
     const conn = await connectPlaygroundMcpClient({
       serverSlug: "mgmt-ce-viewer",
-      flatten: true,
+      exposure: ["flat"],
       operator: { userId: "v2", role: "viewer" },
     });
     try {
@@ -188,7 +191,7 @@ describe("management destructive confirmation (in-memory)", () => {
     await managementServer("mgmt-confirm-1");
     const conn = await connectPlaygroundMcpClient({
       serverSlug: "mgmt-confirm-1",
-      flatten: true,
+      exposure: ["flat"],
       operator: ADMIN,
     });
     try {
@@ -207,7 +210,7 @@ describe("management destructive confirmation (in-memory)", () => {
 
     const accepted = await connectPlaygroundMcpClient({
       serverSlug: "mgmt-confirm-2",
-      flatten: true,
+      exposure: ["flat"],
       operator: ADMIN,
       onElicit: async () => ({ action: "accept", content: { choice: "confirm" } }),
     });
@@ -224,7 +227,7 @@ describe("management destructive confirmation (in-memory)", () => {
 
     const cancelled = await connectPlaygroundMcpClient({
       serverSlug: "mgmt-confirm-2",
-      flatten: true,
+      exposure: ["flat"],
       operator: ADMIN,
       onElicit: async () => ({ action: "accept", content: { choice: "cancel" } }),
     });
@@ -243,7 +246,7 @@ describe("management destructive confirmation (in-memory)", () => {
     await managementServer("mgmt-confirm-3");
     const conn = await connectPlaygroundMcpClient({
       serverSlug: "mgmt-confirm-3",
-      flatten: true,
+      exposure: ["flat"],
       operator: ADMIN,
     });
     try {

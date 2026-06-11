@@ -17,7 +17,6 @@ import {
   SurfacesField,
   transcriptionModelRelevant,
   type CollectionOption,
-  type ToolExposure,
 } from "../../_components/scope-fields";
 import type { ModelSelectOption } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 import {
@@ -29,8 +28,7 @@ import {
 } from "../../_components/end-user-access-card";
 
 /**
- * The grant's access configuration — scope (surfaces/collections/capabilities/
- * exposure) plus the end-user identity & access policy and ABAC bindings. One
+ * The grant's access configuration — scope (surfaces/collections/capabilities) plus the end-user identity & access policy and ABAC bindings. One
  * atomic Save persists all of it via `setApiKeyScopeAction`, so scope and the
  * end-user plane stay one tab with one button. Rotate/revoke/delete live
  * separately in `ApiKeyManageActions` (the Settings tab).
@@ -40,7 +38,6 @@ export function ApiKeyAccessEditor({
   surfaces: initialSurfaces,
   collectionIds: initialCollectionIds,
   capabilities: initialCapabilities,
-  toolExposure: initialToolExposure,
   userPolicy: initialUserPolicy,
   unmappedUserAccess: initialUnmappedUserAccess,
   bindings: initialBindings,
@@ -56,7 +53,6 @@ export function ApiKeyAccessEditor({
   surfaces: ApiKeySurface[];
   collectionIds: string[];
   capabilities: Capability[] | null;
-  toolExposure: ToolExposure;
   userPolicy: UserPolicy;
   unmappedUserAccess: "none" | "ceiling";
   bindings: AccessBindingRow[];
@@ -80,7 +76,6 @@ export function ApiKeyAccessEditor({
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     new Set(initialCapabilities ?? []),
   );
-  const [toolExposure, setToolExposure] = useState<ToolExposure>(initialToolExposure);
   const [completionModelId, setCompletionModelId] = useState(initialCompletionModelId ?? "");
   const [transcriptionModelId, setTranscriptionModelId] = useState(
     initialTranscriptionModelId ?? "",
@@ -148,7 +143,6 @@ export function ApiKeyAccessEditor({
         surfaces: [...surfaces],
         collections,
         capabilities,
-        toolExposure,
         // Full replace: "" ⇒ null clears back to the deployment default. A
         // picker hidden by the capability selection clears too — a hidden
         // axis must never pin a model invisibly.
@@ -186,8 +180,6 @@ export function ApiKeyAccessEditor({
             onToggleCollection={toggleCollection}
             selectedCapabilities={selectedCapabilities}
             onToggleCapability={toggleCapability}
-            toolExposure={toolExposure}
-            onToolExposureChange={setToolExposure}
             modelOverrides={{
               completionModels,
               transcriptionModels,

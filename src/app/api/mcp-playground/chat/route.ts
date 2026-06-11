@@ -39,7 +39,7 @@ import {
   listToolsSafe,
   type McpToolDef,
 } from "@/lib/mcp/chat/mcp-tools-adapter";
-import { loadDiscoverySettings } from "@/lib/mcp/discovery";
+import { EXPOSURE_MODES, resolveExposureSettings } from "@/lib/mcp/exposure";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import type { CallPhase } from "@/lib/usage/types";
 import type { PlanStep, PlanUIData } from "@/lib/mcp/chat/plan-ui";
@@ -71,6 +71,17 @@ const BodySchema = z.object({
   attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(),
   /** Operator's active UI locale, so localized tool titles match the page chrome. */
   locale: z.enum(routing.locales).optional(),
+  /**
+   * Exposure picked in the chat panel (mirrors the wire's `?tools=`). Omitted →
+   * the server default (discovery templates keep their handshake, others flat).
+   */
+  exposure: z
+    .array(z.enum(EXPOSURE_MODES))
+    .min(1)
+    .optional()
+    .refine((m) => !m || !(m.includes("flat") && m.includes("discovery")), {
+      message: "flat and discovery are mutually exclusive",
+    }),
 });
 
 /** Cap the agentic loop so a misbehaving model can't run tools indefinitely.
@@ -210,6 +221,8 @@ export async function POST(request: Request) {
   }
   const { serverSlug, apiKeyId, completionModelId, sessionId, messages, attachments, locale } =
     parsed.data;
+  // Null = server default, mirroring the wire's "no ?tools= param".
+  const requestedExposure = parsed.data.exposure ?? null;
 
   // Grant-scoped runs are gated on `manage ApiKey` (the resource being tested is
   // the grant); the plain endpoint playground stays `manage McpServer`.
@@ -244,20 +257,23 @@ export async function POST(request: Request) {
     return promise;
   };
 
-  // Connect in *discovery* mode so the server runs the real search_tools /
-  // load_tools flow (and those calls show up in the chat). The live tool list
-  // starts as just those meta-tools (+ pinned); it grows as the model loads.
+  // Connect at the requested exposure (panel selector; null = server default)
+  // so the chat exercises the same surface a wire client at that `?tools=`
+  // would see — incl. the real search_tools / load_tools flow on a discovery
+  // surface, where the live tool list starts as just the meta-tools (+ pinned)
+  // and grows as the model loads.
   const connection = await connectPlaygroundMcpClient({
     serverSlug,
     apiKeyId,
     sessionId,
-    flatten: false,
+    exposure: requestedExposure,
     onElicit,
     operator,
     locale,
   });
   const liveDefs = await listToolsSafe(connection.client);
-  const discovery = await loadDiscoverySettings(connection.mcpServerId);
+  const settings = await resolveExposureSettings(connection.mcpServerId, requestedExposure);
+  const discovery = settings.modes.includes("discovery");
 
   // With discovery on, the hidden tools aren't in the live list yet, but the AI
   // SDK needs every tool defined up front (`activeTools` can only *narrow* the
@@ -270,7 +286,7 @@ export async function POST(request: Request) {
       serverSlug,
       apiKeyId,
       sessionId,
-      flatten: true,
+      exposure: ["flat"],
       operator,
       locale,
     });
@@ -383,7 +399,7 @@ export async function POST(request: Request) {
           serverSlug,
           apiKeyId,
           sessionId,
-          flatten: false,
+          exposure: requestedExposure,
           operator,
           locale,
           readOnlyToolsOnly: true,

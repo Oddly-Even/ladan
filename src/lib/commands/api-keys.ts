@@ -95,12 +95,6 @@ const CapabilitiesField = z
   .describe(
     "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices, introspection). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). introspection (get_lineage, estimate_cost) requires at least one retrieval bundle (knowledge, deep_retrieve, overview, or deep_research). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
   );
-const ToolExposureField = z
-  .enum(["flat", "discovery", "code"])
-  .optional()
-  .describe(
-    "How MCP tools are exposed to this integration: 'flat' (default) lists every tool up front — the broadest client compatibility; 'discovery' exposes only search_tools/load_tools so the model loads tools on demand (good for large surfaces; needs a client that supports tools/list_changed); 'code' exposes search_docs/run_code so the model orchestrates the tools by writing sandboxed JS (most token-efficient for large tool sets). Omit for 'flat'.",
-  );
 const CompletionModelField = z
   .string()
   .uuid()
@@ -204,7 +198,6 @@ const ApiKeyCreateObject = z.object({
   ),
   collections: CollectionsField,
   capabilities: CapabilitiesField,
-  toolExposure: ToolExposureField,
   completionModelId: CompletionModelField,
   transcriptionModelId: TranscriptionModelField,
   origin: OriginField,
@@ -255,7 +248,6 @@ const ApiKeyScopeObject = z.object({
   surfaces: SurfacesField,
   collections: CollectionsField,
   capabilities: CapabilitiesField,
-  toolExposure: ToolExposureField,
   completionModelId: CompletionModelField,
   transcriptionModelId: TranscriptionModelField,
   userPolicy: UserPolicyField,
@@ -363,7 +355,6 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         surfaces: input.surfaces ?? ["mcp", "rest"],
         ...(input.collections ? { collections: input.collections } : {}),
         ...(input.capabilities ? { capabilities: input.capabilities } : {}),
-        ...(input.toolExposure ? { toolExposure: input.toolExposure } : {}),
         ...(input.completionModelId ? { completionModelId: input.completionModelId } : {}),
         ...(input.transcriptionModelId ? { transcriptionModelId: input.transcriptionModelId } : {}),
         ...(input.origin ? { origin: input.origin } : {}),
@@ -386,7 +377,6 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         surfaces: input.surfaces,
         collectionIds: input.collections,
         capabilities: input.capabilities,
-        toolExposure: input.toolExposure,
         completionModelId: input.completionModelId ?? null,
         transcriptionModelId: input.transcriptionModelId ?? null,
         origin: input.origin,
@@ -483,8 +473,6 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         // unrestricted collections; `null` capabilities ⇒ all capabilities).
         collectionIds: input.collections ?? [],
         capabilities: input.capabilities ?? null,
-        // Full replace too: omitting resets to the default flat exposure.
-        toolExposure: input.toolExposure ?? "flat",
         // Model overrides: full replace — omitting clears back to the
         // deployment default (configuration, not access).
         completionModelId: input.completionModelId ?? null,

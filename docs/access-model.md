@@ -31,7 +31,7 @@ The fan-out from `api_key`:
 api_key (a grant)
   ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / provisioning / chat
   ├─ api_key_collection ─────▶ collection              the collection ceiling (absent ⇒ all)
-  ├─ capabilityScope (jsonb), toolExposure (enum)      tool bundles + exposure mode, inline
+  ├─ capabilityScope (jsonb)                           tool bundles, inline
   ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: role/group claim → tagKey
   ├─ end-user policy columns                           trustForwardedUser, minAssurance, ip/email rules
   └─ resource_tag (resourceType='api_key')             freeform grant tags, separate from groupLabel
@@ -108,7 +108,6 @@ request-build time:
 | **Surfaces**        | `surfaces` (jsonb)                              | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **Collection**      | `api_key_collection`                            | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                                                                                                                                                                                                                                |
 | **Capability**      | `capabilityScope` (jsonb)                       | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop.                                                      |
-| **Tool exposure**   | `toolExposure`                                  | `flat` (list all), `discovery` (Tool Search handshake), or `code` (code-mode sandbox). Per-client property.                                                                                                                                                                                                                                                                                                                                                 |
 | **Model overrides** | `completion_model_id`, `transcription_model_id` | Configuration, not access: pin which registered chat/transcription model the grant's tools run on. Null ⇒ deployment default. Applied on universal endpoints only (template-backed servers keep their pinned parameters), and deliberately exempt from creator-ceiling attenuation — a scoped child grant may pin any registered model. An override also surfaces the gated tools (qa/deep_retrieve/audio trio) on a deployment with no default registered. |
 | **End-user**        | inline policy columns + `api_key_user_binding`  | Which human behind the integration calls, and what they see. See below.                                                                                                                                                                                                                                                                                                                                                                                     |
 
@@ -220,8 +219,9 @@ For an `api_key`-mode `/mcp/{slug}` call:
 5. **End-user gate**: if the grant trusts/requires a subject, resolve identity,
    enforce assurance/email/IP/tenant rules, then apply `api_key_user_binding`
    ABAC to further intersect the collection set.
-6. **Exposure**: present the surviving tools per `toolExposure`
-   (`flat`/`discovery`/`code`).
+6. **Exposure**: present the surviving tools per the endpoint URL's
+   `?tools=` param (`flat`/`discovery`/`code`, the client's connect-time
+   choice, see [MCP servers](./mcp-servers.md)).
 
 Each axis only ever **removes** access. A grant never reaches a collection
 outside its ceiling, and a binding never widens past it.

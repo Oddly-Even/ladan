@@ -108,7 +108,7 @@ export async function resolveArm(arm: EvalArm): Promise<ResolvedArm> {
   if (!server) throw new Error(`endpoint ${arm.source.mcpServerId} not found`);
 
   // Ceiling: a grant narrows; a raw endpoint is the unclamped universe.
-  let ceiling: ApiKeyCeiling = { collectionIds: null, capabilities: null, toolExposure: "flat" };
+  let ceiling: ApiKeyCeiling = { collectionIds: null, capabilities: null };
   if (arm.source.kind === "grant") {
     const grant = await loadApiKeyById(arm.source.apiKeyId);
     if (!grant?.surfaces.includes("mcp")) {

@@ -67,7 +67,7 @@ function ceiling(
   collectionIds: string[],
   capabilities: ApiKeyCeiling["capabilities"],
 ): ApiKeyCeiling {
-  return { collectionIds, capabilities, toolExposure: "flat" };
+  return { collectionIds, capabilities };
 }
 
 async function connect(

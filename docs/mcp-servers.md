@@ -153,20 +153,20 @@ A large tool surface floods `tools/list`. **Progressive tool discovery** is Lada
 
 The loaded set is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, matching the MCP session idle window), so the stateless OAuth reconstitute path re-enables the same tools on a rebuilt server instance without the model re-calling `load_tools`.
 
-Discovery comes from two layers, server-forced first:
+Discovery is selected in two ways:
 
-- **Template-forced.** A template intrinsically declares discovery (the `management` template, whose ~80 tools sit behind it, with two pinned orientation tools). This is a property of the endpoint and wins regardless of the grant.
-- **Per-grant.** A grant with `tool_exposure='discovery'` puts _any_ otherwise-flat endpoint it reaches behind the same handshake, with no pins (see [Tool exposure](#caller-scoped-api-keys-collections--capabilities) below). A grant cannot turn a template-forced surface off.
+- **Template default.** A template declares discovery as its default surface (the `management` template, whose ~80 tools sit behind it, with two pinned orientation tools). The bare endpoint URL then serves discovery, and the `?tools=` param overrides it.
+- **Client choice.** Any client puts any endpoint behind the handshake by connecting to `/mcp/{slug}?tools=discovery`, with no pins (see [Tool exposure](#caller-scoped-api-keys-collections--capabilities) below).
 
-Source: `src/lib/mcp/discovery.ts` (`loadDiscoverySettings`), `src/lib/mcp/tool-registry.ts`, `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling.toolExposure`), schema column `api_key.tool_exposure`.
+Source: `src/lib/mcp/exposure.ts` (`resolveExposureSettings`), `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`.
 
 ## Code mode
 
-Discovery is one of three **tool-exposure** modes (`flat` / `discovery` / `code`), chosen per grant or forced by a template. The third, **code mode**, exposes
+Discovery is one of three **tool-exposure** modes (`flat` / `discovery` / `code`), chosen by the client through the endpoint URL's `?tools=` param. The third, **code mode**, exposes
 `search_docs` + `run_code` instead of listing tools: the model reads the tools'
 TypeScript signatures and writes a short JavaScript program that orchestrates
 them in one call. Best for large, fine-grained tool surfaces where many round trips
-hurt. A grant opts in with `tool_exposure='code'`. See [Code mode](./codemode.md).
+hurt. A client opts in by connecting to `/mcp/{slug}?tools=code`, or combines surfaces with `?tools=flat,code`. See [Code mode](./codemode.md).
 
 ## The `ask_user` tool
 
@@ -216,13 +216,13 @@ A grant carries two independent **caller-scope** axes that only ever _narrow_ wh
 
 Both axes are enforced once, at the per-request server build (`createMcpServerInstance`), so the MCP wire **and** the OpenAPI projection inherit them: disallowed tools are never registered, so `tools/list`, `tools/call`, and the REST surface all reject them automatically.
 
-**Tool exposure (per-grant).** A third, non-narrowing axis: `tool_exposure` decides how the grant's resolved tools are _presented_, a per-client compatibility property (a grant maps 1:1 to an integration):
+**Tool exposure (per-URL).** A third, non-narrowing axis: the `?tools=` query param on the endpoint URL decides how the resolved tools are _presented_. It is the client's connect-time choice, not a stored grant property, and works on every auth mode:
 
 - `flat` (default): every resolved tool is listed up front. Broadest client compatibility.
-- `discovery`: the endpoint exposes only `search_tools` + `load_tools` and the model loads tools on demand (the [progressive discovery](#progressive-tool-discovery) handshake). Useful when a grant resolves to a large surface and the client supports `notifications/tools/list_changed`.
-- `code`: the endpoint exposes `search_docs` + `run_code` instead, so the model orchestrates the resolved tools by writing sandboxed JS (the [code-mode](./codemode.md) engine). The most token-efficient surface for a large tool set, for clients able to drive it.
+- `discovery` (`?tools=discovery`): the endpoint exposes only `search_tools` + `load_tools` and the model loads tools on demand (the [progressive discovery](#progressive-tool-discovery) handshake). Useful when a grant resolves to a large surface and the client supports `notifications/tools/list_changed`.
+- `code` (`?tools=code`): the endpoint exposes `search_docs` + `run_code` instead, so the model orchestrates the resolved tools by writing sandboxed JS (the [code-mode](./codemode.md) engine). The most token-efficient surface for a large tool set, for clients able to drive it.
 
-A server/template that intrinsically forces a managed surface (the `management` template) still wins. The grant toggle only _changes_ the exposure of an otherwise-flat endpoint. It cannot turn a forced surface off. Set it from the `/api-keys` UI (Tool exposure radio, alongside Collections + Capabilities) or via the management `create_api_key` / `set_api_key_scope` ops (`toolExposure` field).
+Modes combine with a comma (`?tools=flat,code` serves both surfaces). The pair `flat,discovery` is rejected, and any invalid value is an HTTP 400 rather than a silent fallback. A template that declares discovery (the `management` template) makes it the bare-URL default, and the param overrides it. The endpoint detail page's Connect card lists the variant URLs with copy buttons.
 
 **Where the universe lives.** The endpoint holds the capability _universe_ + infra (model bindings, file TTLs, the `types` ceiling, auth mode, addressable URL) and its collection set is the _ceiling_. The grant is the _selection_ within it. You mint a **grant** per consumer, never a server. Servers still multiply only on bounded infra axes (a different embedding model, a different auth mode).
 

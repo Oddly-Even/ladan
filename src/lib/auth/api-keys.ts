@@ -184,14 +184,6 @@ type ListPage = { offset: number; limit: number };
 export type ApiKeyCeiling = {
   collectionIds: string[] | null;
   capabilities: Capability[] | null;
-  /**
-   * Tool-exposure mode for this grant. `flat` (default) lists every resolved
-   * tool; `discovery` puts the endpoint behind the `search_tools`/`load_tools`
-   * handshake; `code` exposes `search_docs`/`run_code` (the code-mode engine).
-   * Threaded into the per-request server build alongside the collection +
-   * capability axes. See `src/lib/mcp/discovery.ts`.
-   */
-  toolExposure: "flat" | "discovery" | "code";
 };
 
 /**
@@ -238,8 +230,6 @@ export type CreateApiKeyInput = {
   collectionIds?: string[];
   /** Capability ceiling. Omit ⇒ all capabilities; otherwise the granted bundles. */
   capabilities?: Capability[];
-  /** Tool-exposure mode. Defaults to `flat` when omitted. */
-  toolExposure?: "flat" | "discovery" | "code";
   /** Who minted this grant (the navigation origin). Defaults to `"manual"`. */
   origin?: string;
   /** Grouping bucket (parent object). Omit / null ⇒ Ungrouped. */
@@ -278,7 +268,6 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenPreview: bearer.preview,
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         surfaces,
-        toolExposure: input.toolExposure ?? "flat",
         capabilityScope: capabilities,
         completionModelId: input.completionModelId ?? null,
         transcriptionModelId: input.transcriptionModelId ?? null,
@@ -609,7 +598,7 @@ export async function loadApiKeyModelOverrides(apiKeyId: string): Promise<ApiKey
 
 export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
   const [row] = await db
-    .select({ capabilityScope: apiKey.capabilityScope, toolExposure: apiKey.toolExposure })
+    .select({ capabilityScope: apiKey.capabilityScope })
     .from(apiKey)
     .where(eq(apiKey.id, apiKeyId))
     .limit(1);
@@ -620,7 +609,6 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
   return {
     collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
     capabilities: row?.capabilityScope ?? null,
-    toolExposure: row?.toolExposure ?? "flat",
   };
 }
 
@@ -688,7 +676,6 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
   const [row] = await db
     .select({
       capabilityScope: apiKey.capabilityScope,
-      toolExposure: apiKey.toolExposure,
       completionModelId: apiKey.completionModelId,
       transcriptionModelId: apiKey.transcriptionModelId,
       unmappedUserAccess: apiKey.unmappedUserAccess,
@@ -719,7 +706,6 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
     ceiling: {
       collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
       capabilities: row.capabilityScope ?? null,
-      toolExposure: row.toolExposure ?? "flat",
     },
     modelOverrides: {
       completionModelId: row.completionModelId ?? null,
@@ -822,8 +808,6 @@ export async function setApiKeyScope(
      * capabilities). **Omit** (`undefined`) to leave the column untouched.
      */
     capabilities?: Capability[] | null;
-    /** Tool-exposure mode. **Omit** (`undefined`) to leave the column untouched. */
-    toolExposure?: "flat" | "discovery" | "code";
     /** Chat-model override — `null` clears (deployment default). **Omit** to leave untouched. */
     completionModelId?: string | null;
     /** Transcription-model override — `null` clears. **Omit** to leave untouched. */
@@ -843,8 +827,6 @@ export async function setApiKeyScope(
         ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
         // Only rewrite the capability column when the caller passed it.
         ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
-        // Only rewrite tool-exposure when the caller passed it.
-        ...(scope.toolExposure !== undefined ? { toolExposure: scope.toolExposure } : {}),
         // Only rewrite the model overrides when the caller passed them (null clears).
         ...(scope.completionModelId !== undefined
           ? { completionModelId: scope.completionModelId }

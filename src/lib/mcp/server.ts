@@ -26,12 +26,13 @@ import type { IngestUrlDeps } from "./tools/session-files/ingest-url";
 import type { IngestDocumentsDeps } from "./tools/ingest-documents";
 import type { ToolContext } from "./templates/types";
 import type { McpCallerAccess } from "./mcp-servers";
-import { loadDiscoverySettings, registerServerWithDiscovery } from "./discovery";
+import { registerDiscoveryMetaTools } from "./discovery";
 import {
   codeModeInstructions,
   codeModeLimitsFromConfig,
-  registerServerWithCodeMode,
+  registerCodeModeMetaTools,
 } from "./code-mode";
+import { captureMemberTools, resolveExposureSettings, type ExposureMode } from "./exposure";
 
 /**
  * Per-tool-kind test-injection seams. Production callers (the MCP route
@@ -62,8 +63,8 @@ export type CreateMcpServerOptions = {
   toolDeps?: ToolDeps;
   /**
    * Caller credential context — the resolved api_key ceiling (capabilities +
-   * collections + tool-exposure) that narrows the tool surface per grant. Omit
-   * for tests / non-route callers (oauth/none/playground) → no narrowing.
+   * collections) that narrows the tool surface per grant. Omit for tests /
+   * non-route callers (oauth/none/playground) → no narrowing.
    */
   access?: McpCallerAccess;
   /**
@@ -74,14 +75,13 @@ export type CreateMcpServerOptions = {
    */
   sessionId?: string;
   /**
-   * Skip the discovery handshake and register every tool flat. The operator
-   * playground sets this so the surface is fully testable in-process (the model
-   * / per-tool dialog can call any tool directly, without the `search_tools` /
-   * `load_tools` handshake — a wire optimization the in-process surface doesn't
-   * need). The real `/mcp/{slug}` endpoint never sets it, so the wire still uses
-   * discovery.
+   * The connect-time exposure choice, parsed from the endpoint URL's `?tools=`
+   * param (`parseToolsParam`). Null/undefined → the server default (template
+   * `discoveryConfig` → discovery, else flat). In-process callers pass an
+   * explicit value: the operator playground and per-tool dialog use
+   * `["flat"]` so every tool is directly testable.
    */
-  flattenDiscovery?: boolean;
+  exposure?: ExposureMode[] | null;
   /**
    * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
    * Used by the playground's planning pass so the model can research live state —
@@ -152,31 +152,22 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     }
     return true;
   });
-  // A managed exposure hides the flat tool list behind a handshake: `discovery`
-  // (search_tools / load_tools) or `code` (search_docs / run_code). It's chosen
-  // by the endpoint (management template, code-mode server) OR opted into by
-  // the calling grant (`toolExposure='discovery'`, resolved just below).
-  // Everything else registers flat. The operator playground opts out of the
-  // discovery handshake (`flattenDiscovery`) so tools are directly testable —
-  // but code mode is the operator's chosen surface, so it still applies there.
-  // The grant's tool-exposure preference (api_key callers only) can put an
-  // otherwise-flat endpoint behind the discovery handshake; a server-forced
-  // surface (management template, code-mode server) still wins. Null for
-  // oauth/none/playground ⇒ server config decides.
-  const exposure = await loadDiscoverySettings(
-    opts.mcpServerId,
-    opts.access?.keyCeiling?.toolExposure ?? null,
-  );
-
-  // Code-mode servers advertise a names-only index of the whole `codemode.*`
-  // surface in `instructions`, so the model sees what exists at `initialize`
-  // (the member tools aren't listed as wire tools). Computed before construction
-  // because the SDK reads `instructions` only from the constructor options.
-  // The REST/OpenAPI projection always registers the filtered flat tool list:
+  // Exposure is the connect-time client choice from the endpoint URL
+  // (`?tools=flat,code`), or the server default when no param was given
+  // (template `discoveryConfig` → discovery + pins, else flat). The
+  // REST/OpenAPI projection always registers the filtered flat tool list:
   // code mode's `run_code` and discovery's `load_tools` are stateful, MCP-only
   // affordances (and run_code could reach non-rest-safe members), so they are
   // suppressed when projecting over REST.
-  const managedExposure = opts.restProjectionOnly ? undefined : exposure;
+  const settings = await resolveExposureSettings(
+    opts.mcpServerId,
+    opts.restProjectionOnly ? ["flat"] : (opts.exposure ?? null),
+  );
+  const modes = new Set<ExposureMode>(settings.modes);
+  // Code-mode servers advertise a names-only index of the whole `codemode.*`
+  // surface in `instructions`, so the model sees what exists at `initialize`.
+  // Computed before construction because the SDK reads `instructions` only from
+  // the constructor options.
   // Steer the host LLM to USE the grant's tools (the single most important
   // instruction for a grounded assistant — see steering-prompt.ts). Generated
   // from the same capability-filtered `tools` + exposure mode, so it is grant-
@@ -185,9 +176,13 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // playground, likely Eneo) get this with no copy-paste.
   const steering = buildAssistantSteeringPrompt({
     toolKinds: tools.map((t) => t.kind ?? "").filter(Boolean),
-    exposureMode: managedExposure?.mode,
+    exposureMode: modes.has("discovery") ? "discovery" : modes.has("code") ? "code" : "flat",
   });
-  const codeIndex = managedExposure?.mode === "code" ? codeModeInstructions(tools) : undefined;
+  const codeIndex = modes.has("code")
+    ? codeModeInstructions(tools, {
+        wireSurface: modes.has("flat") ? "flat" : modes.has("discovery") ? "discovery" : "none",
+      })
+    : undefined;
   const instructions = [codeIndex, steering].filter(Boolean).join("\n\n") || undefined;
 
   // Identify the server by slug so a client connected to several Ladan MCP
@@ -200,19 +195,29 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // Patch registerTool so every tool handler runs inside a
   // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
   instrumentToolHandlers(server);
-  if (managedExposure?.mode === "code") {
-    registerServerWithCodeMode(server, tools, {
-      sessionId: opts.sessionId,
-      limits: codeModeLimitsFromConfig(),
-      locale: opts.ctx.locale,
+  // Union registration over the resolved modes. Flat-only registers members
+  // directly; any managed mode goes through one capture pass — members land on
+  // the wire when flat or discovery is present (code-only keeps them off), and
+  // the same captured handler map backs the code-mode sandbox.
+  if (modes.has("discovery") || modes.has("code")) {
+    const captured = captureMemberTools(server, tools, {
+      onWire: modes.has("flat") || modes.has("discovery"),
     });
-  } else if (managedExposure && !opts.flattenDiscovery) {
-    await registerServerWithDiscovery(server, tools, {
-      pinned: managedExposure.pinned,
-      serverId: opts.mcpServerId,
-      sessionId: opts.sessionId,
-      locale: opts.ctx.locale,
-    });
+    if (modes.has("discovery")) {
+      await registerDiscoveryMetaTools(server, tools, captured.handles, {
+        pinned: settings.pinned,
+        serverId: opts.mcpServerId,
+        sessionId: opts.sessionId,
+        locale: opts.ctx.locale,
+      });
+    }
+    if (modes.has("code")) {
+      registerCodeModeMetaTools(server, tools, captured.handlers, {
+        sessionId: opts.sessionId,
+        limits: codeModeLimitsFromConfig(),
+        locale: opts.ctx.locale,
+      });
+    }
   } else {
     for (const tool of tools) tool.register(server);
   }

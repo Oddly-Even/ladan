@@ -1,14 +1,21 @@
 /**
- * Grant-level tool-exposure toggle: an api_key's `toolExposure` decides whether
- * an otherwise-flat MCP endpoint lists its tools up front (`flat`) or hides them
- * behind the `search_tools`/`load_tools` discovery handshake (`discovery`).
+ * Connect-time tool exposure: the `exposure` option on
+ * `createMcpServerInstance` (the in-process mirror of the wire's `?tools=`
+ * query param) decides whether an otherwise-flat MCP endpoint lists its tools
+ * up front (`flat`), hides them behind the `search_tools`/`load_tools`
+ * discovery handshake (`discovery`), exposes the code-mode
+ * `search_docs`/`run_code` surface (`code`), or a combination.
  *
  * Verified at the per-request server build against a real `knowledge` template
- * server (which carries no server-level discoveryConfig, so the grant is the
- * sole driver):
- *   - `flat` ⇒ tools/list shows the materialized tools, no meta-tools;
- *   - `discovery` ⇒ tools/list shows only search_tools + load_tools, and the
- *     real tools appear after load_tools activates them.
+ * server (which carries no template discoveryConfig, so the requested exposure
+ * is the sole driver):
+ *   - `["flat"]` ⇒ tools/list shows the materialized tools, no meta-tools;
+ *   - `["discovery"]` ⇒ tools/list shows only search_tools + load_tools, and
+ *     the real tools appear after load_tools activates them;
+ *   - `["code"]` ⇒ only search_docs + run_code;
+ *   - `["flat","code"]` ⇒ the union: members AND the code meta-tools, with
+ *     run_code reaching the same members;
+ *   - `["discovery","code"]` ⇒ both handshakes over hidden members.
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -21,6 +28,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
+import type { ExposureMode } from "@/lib/mcp/exposure";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 
@@ -60,7 +68,7 @@ async function makeServer(): Promise<McpServerPublic> {
 
 async function withClient<T>(
   server: McpServerPublic,
-  toolExposure: "flat" | "discovery" | "code",
+  exposure: ExposureMode[] | null,
   fn: (client: Client) => Promise<T>,
 ): Promise<T> {
   const instance = await createMcpServerInstance({
@@ -74,8 +82,9 @@ async function withClient<T>(
     access: {
       apiKeyId: "11111111-1111-1111-1111-111111111111",
       identity: null,
-      keyCeiling: { collectionIds: null, capabilities: null, toolExposure },
+      keyCeiling: { collectionIds: null, capabilities: null },
     },
+    exposure,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await instance.connect(serverTransport);
@@ -88,10 +97,10 @@ async function withClient<T>(
   }
 }
 
-describe("grant-level tool-exposure toggle", () => {
-  it("flat exposure lists the materialized tools and no discovery meta-tools", async () => {
+describe("connect-time tool exposure", () => {
+  it("flat exposure lists the materialized tools and no meta-tools", async () => {
     const server = await makeServer();
-    const names = await withClient(server, "flat", async (client) => {
+    const names = await withClient(server, ["flat"], async (client) => {
       const tools = await client.listTools();
       return tools.tools.map((t) => t.name);
     });
@@ -99,11 +108,23 @@ describe("grant-level tool-exposure toggle", () => {
     expect(names).toContain("browse_documents");
     expect(names).not.toContain("search_tools");
     expect(names).not.toContain("load_tools");
+    expect(names).not.toContain("run_code");
+  });
+
+  it("the server default for a non-discovery template is flat", async () => {
+    const server = await makeServer();
+    const names = await withClient(server, null, async (client) => {
+      const tools = await client.listTools();
+      return tools.tools.map((t) => t.name);
+    });
+    expect(names).toContain("search_knowledge");
+    expect(names).not.toContain("search_tools");
+    expect(names).not.toContain("run_code");
   });
 
   it("discovery exposure hides the tools behind search_tools/load_tools until loaded", async () => {
     const server = await makeServer();
-    await withClient(server, "discovery", async (client) => {
+    await withClient(server, ["discovery"], async (client) => {
       const initial = (await client.listTools()).tools.map((t) => t.name);
       expect(initial).toEqual(expect.arrayContaining(["search_tools", "load_tools"]));
       expect(initial).not.toContain("search_knowledge");
@@ -119,12 +140,50 @@ describe("grant-level tool-exposure toggle", () => {
 
   it("code exposure replaces the tools with the code-mode search_docs/run_code surface", async () => {
     const server = await makeServer();
-    const names = await withClient(server, "code", async (client) => {
+    const names = await withClient(server, ["code"], async (client) => {
       const tools = await client.listTools();
       return tools.tools.map((t) => t.name);
     });
     expect(names).toEqual(expect.arrayContaining(["search_docs", "run_code"]));
     expect(names).not.toContain("search_knowledge");
     expect(names).not.toContain("browse_documents");
+  });
+
+  it("flat,code exposes the union and run_code reaches the members", async () => {
+    const server = await makeServer();
+    await withClient(server, ["flat", "code"], async (client) => {
+      const names = (await client.listTools()).tools.map((t) => t.name);
+      expect(names).toEqual(expect.arrayContaining(["search_docs", "run_code"]));
+      expect(names).toContain("search_knowledge");
+      expect(names).toContain("browse_documents");
+
+      // The sandbox bridges the same members: browse_documents takes no
+      // required args and hits only the (empty) DB, so it runs end-to-end.
+      const res = (await client.callTool({
+        name: "run_code",
+        arguments: { code: "return await codemode.browse_documents({});" },
+      })) as { isError?: boolean };
+      expect(res.isError ?? false).toBe(false);
+
+      // The combined instructions must not claim the members are off the wire.
+      const instructions = client.getInstructions() ?? "";
+      expect(instructions).toContain("also exposed as individual wire tools");
+    });
+  });
+
+  it("discovery,code keeps members hidden but adds the code meta-tools", async () => {
+    const server = await makeServer();
+    await withClient(server, ["discovery", "code"], async (client) => {
+      const names = (await client.listTools()).tools.map((t) => t.name);
+      expect(names).toEqual(
+        expect.arrayContaining(["search_tools", "load_tools", "search_docs", "run_code"]),
+      );
+      expect(names).not.toContain("search_knowledge");
+
+      // load_tools still works on the hidden handles.
+      await client.callTool({ name: "load_tools", arguments: { names: ["search_knowledge"] } });
+      const afterLoad = (await client.listTools()).tools.map((t) => t.name);
+      expect(afterLoad).toContain("search_knowledge");
+    });
   });
 });

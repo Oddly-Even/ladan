@@ -145,7 +145,6 @@ describe("api-key model overrides", () => {
     } satisfies ApiKeyModelOverrides);
 
     // Scope PATCH: omitting the fields clears back to the deployment default
-    // (full-replace semantics, like toolExposure).
     await setApiKeyScopeCommand(
       operator,
       created.id,
@@ -190,7 +189,7 @@ describe("api-key model overrides", () => {
         access: {
           apiKeyId: key.id,
           identity: null,
-          keyCeiling: { collectionIds: null, capabilities: null, toolExposure: "flat" },
+          keyCeiling: { collectionIds: null, capabilities: null },
           keyModelOverrides: overrides,
         },
       });

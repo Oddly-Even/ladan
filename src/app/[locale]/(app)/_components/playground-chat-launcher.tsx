@@ -23,21 +23,20 @@ import { useTranslations } from "next-intl";
 import { MessageCircle, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { PlaygroundChatPanel, type PlaygroundChatModelOption } from "./playground-chat-panel";
+import { PlaygroundChatPanel, type PlaygroundChatBackend } from "./playground-chat-panel";
 
 export function PlaygroundChatLauncher({
-  serverSlug,
-  completionModels,
-  apiKeyId,
+  backend,
+  defaultOpen = false,
 }: {
-  serverSlug: string;
-  completionModels: PlaygroundChatModelOption[];
-  /** When set, the chat runs under this Access grant's effective scope (forwarded to the panel). */
-  apiKeyId?: string;
+  /** Which preview route the panel talks to — forwarded verbatim. */
+  backend: PlaygroundChatBackend;
+  /** Open the panel immediately on mount (e.g. an explicit "Try" click mounted it). */
+  defaultOpen?: boolean;
 }) {
   const t = useTranslations("McpServers.chat");
-  const [open, setOpen] = useState(false);
-  const [hasOpened, setHasOpened] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  const [hasOpened, setHasOpened] = useState(defaultOpen);
   // Render into <body> so the `fixed` panel + bubble anchor to the viewport, not
   // to the animated `max-w-5xl` page wrapper — a transformed ancestor would
   // otherwise become their containing block and pin them to the centered column
@@ -80,11 +79,7 @@ export function PlaygroundChatLauncher({
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3">
-            <PlaygroundChatPanel
-              serverSlug={serverSlug}
-              apiKeyId={apiKeyId}
-              completionModels={completionModels}
-            />
+            <PlaygroundChatPanel backend={backend} />
           </div>
         </div>
       ) : null}

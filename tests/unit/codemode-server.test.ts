@@ -10,8 +10,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { codeModeInstructions, registerServerWithCodeMode } from "@/lib/mcp/code-mode";
+import { codeModeInstructions, registerCodeModeMetaTools } from "@/lib/mcp/code-mode";
+import { captureMemberTools } from "@/lib/mcp/exposure";
 import type { ToolDefinition } from "@/lib/mcp/types";
+
+/** Code-only exposure: members stay off the wire, handlers feed the sandbox. */
+function registerCodeOnly(server: McpServer, memberTools: ToolDefinition[]): void {
+  const { handlers } = captureMemberTools(server, memberTools, { onWire: false });
+  registerCodeModeMetaTools(server, memberTools, handlers);
+}
 
 function def(
   name: string,
@@ -75,7 +82,7 @@ const members: ToolDefinition[] = [
 
 async function connect(memberTools: ToolDefinition[]) {
   const server = new McpServer({ name: "test-gateway", version: "0.0.0" });
-  registerServerWithCodeMode(server, memberTools);
+  registerCodeOnly(server, memberTools);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: "test-client", version: "0.0.0" });
@@ -106,7 +113,7 @@ describe("code-mode gateway surface", () => {
       { name: "test-gateway", version: "0.0.0" },
       { instructions: codeModeInstructions(members) },
     );
-    registerServerWithCodeMode(server, members);
+    registerCodeOnly(server, members);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: "test-client", version: "0.0.0" });
@@ -231,6 +238,33 @@ describe("code-mode gateway surface", () => {
     expect(text).toContain("- codemode.billing: findCustomer, listInvoices, totals, deny, ingest");
     // index only — no full signatures
     expect(text).not.toContain("function findCustomer(");
+  });
+
+  it("combined exposure (onWire) registers members AND the code meta-tools", async () => {
+    const server = new McpServer({ name: "test-gateway", version: "0.0.0" });
+    const { handlers } = captureMemberTools(server, members, { onWire: true });
+    registerCodeModeMetaTools(server, members, handlers);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "test-client", version: "0.0.0" });
+    await client.connect(clientTransport);
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    expect(names).toContain("run_code");
+    expect(names).toContain("search_docs");
+    expect(names).toContain("billing__findCustomer");
+    // Both paths reach the same member: directly on the wire...
+    const direct = (await client.callTool({
+      name: "billing__totals",
+      arguments: {},
+    })) as CallToolResult;
+    expect(direct.isError ?? false).toBe(false);
+    // ...and from inside the sandbox.
+    const viaCode = await callText(client, "run_code", {
+      code: `return await codemode.billing.totals();`,
+    });
+    expect(JSON.parse(viaCode.text)).toEqual([10, 20]);
+    await client.close();
   });
 
   it("propagates a member tool error message to a guest catch", async () => {

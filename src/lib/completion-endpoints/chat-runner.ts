@@ -156,7 +156,7 @@ export async function buildEndpointChatToolSurface(input: {
         // The merged ToolSet is static for the stream — force the flat surface
         // (a discovery handshake could never add tools mid-stream) and scope
         // every tool to the grant's ceiling, read-only.
-        flatten: true,
+        exposure: ["flat"],
         readOnlyToolsOnly: true,
         apiKeyId: input.grantId,
         locale: input.locale,

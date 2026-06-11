@@ -308,9 +308,7 @@
       "failed": "Något gick fel"
     },
     "tryPanel": {
-      "title": "Prova endpoint",
       "placeholder": "Ställ en fråga…",
-      "send": "Fråga",
       "empty": "Ställ en fråga för att testa endpointens modell + servrar.",
       "error": "Något gick fel. Försök igen."
     },
@@ -625,6 +623,14 @@
       "launcherLabel": "Testa i chatten",
       "launcherClose": "Stäng chattförhandsvisning",
       "modelPlaceholder": "Välj en modell",
+      "exposureLabel": "Verktygsexponering",
+      "exposure": {
+        "default": "Standard",
+        "flat": "Platt",
+        "discovery": "Discovery",
+        "code": "Kodläge",
+        "flatCode": "Platt + kod"
+      },
       "reset": "Återställ chatten",
       "copyContext": "Kopiera kontext",
       "contextCopied": "Konversationskontext kopierad",
@@ -983,6 +989,14 @@
         "subtitle": "Den här servern nås via två protokoll. Kopiera en endpoint till din klient.",
         "mcpUrlLabel": "MCP-endpoint",
         "mcpHint": "För MCP-native klienter (Claude Desktop, OpenWebUI:s inbyggda MCP, IDE-agenter). Fungerar i alla autentiseringslägen.",
+        "exposureTitle": "Exponeringslägen för verktyg",
+        "exposureHintFlat": "URL:en avgör hur verktygen exponeras. Den vanliga URL:en listar alla verktyg (platt). Lägg till ?tools= för att välja ett annat läge — till exempel kodläge, där modellen orkestrerar verktygen genom att skriva JavaScript i en sandlåda.",
+        "exposureHintDiscovery": "URL:en avgör hur verktygen exponeras. Den vanliga URL:en använder discovery (search_tools + load_tools). Lägg till ?tools= för att välja ett annat läge — till exempel kodläge, där modellen orkestrerar verktygen genom att skriva JavaScript i en sandlåda.",
+        "exposureCode": "Kodläge (search_docs + run_code)",
+        "exposureFlatCode": "Platt + kodläge (alla verktyg och run_code)",
+        "exposureDiscoveryCode": "Discovery + kodläge",
+        "exposureDiscovery": "Discovery (search_tools + load_tools)",
+        "exposureFlat": "Platt (alla verktyg listas)",
         "openapiUrlLabel": "URL för OpenAPI-verktygsserver",
         "openapiHint": "För OpenWebUI och andra OpenAPI-värdar. För api_key-servrar klistrar du in en API-nyckel med åtkomst till den här servern som bearer-token.",
         "oauthNoOpenapi": "OAuth-servrar exponeras endast via MCP – de projiceras inte som OpenAPI-verktygsserver.",
@@ -2269,16 +2283,8 @@
       "capabilityRequires": {
         "introspection": "Kräver minst en av funktionerna ovan"
       },
-      "exposureLabel": "Verktygsexponering",
-      "exposureHint": "Hur verktygen visas för den här integrationen. Discovery passar stora verktygsytor och klienter som stöder dynamiska verktygslistor.",
-      "exposureFlat": "Platt",
-      "exposureFlatHelp": "Alla verktyg listas direkt. Bredast klientkompatibilitet.",
-      "exposureDiscovery": "Discovery",
-      "exposureDiscoveryHelp": "Endast search_tools och load_tools listas; modellen laddar verktyg vid behov. Kräver en klient som stöder dynamiska verktygslistor.",
-      "exposureCode": "Code",
-      "exposureCodeHelp": "Endast search_docs och run_code listas; modellen orkestrerar verktygen genom att skriva sandlådekörd JS. Mest tokeneffektivt för många verktyg.",
-      "showAdvanced": "+ Visa avancerat (verktygsexponering + modeller)",
-      "hideAdvanced": "− Dölj avancerat (verktygsexponering + modeller)",
+      "showAdvanced": "+ Visa avancerat (modeller)",
+      "hideAdvanced": "− Dölj avancerat (modeller)",
       "modelsLabel": "Modeller",
       "modelsHint": "Välj vilka modeller den här åtkomstens verktyg använder. Gäller endast universella endpoints — servrar med fast modellkonfiguration behåller den. Tomt = deploymentens standard.",
       "chatModelLabel": "Chattmodell",

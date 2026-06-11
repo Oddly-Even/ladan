@@ -838,26 +838,6 @@ export const apiKey = pgTable(
      */
     surfaces: jsonb("surfaces").$type<ApiKeySurface[]>().notNull().default(["mcp", "rest"]),
     /**
-     * Tool-exposure mode for this grant's MCP endpoints — a per-client
-     * compatibility property (a grant maps 1:1 to an integration):
-     *   - `flat` — every tool the grant resolves to is listed up front. The
-     *     default; the broadest client compatibility.
-     *   - `discovery` — the endpoint exposes only `search_tools` + `load_tools`
-     *     and the model loads tools on demand (the MCP-native Tool Search
-     *     handshake). Useful when the grant resolves to a large surface (e.g. a
-     *     universal endpoint) and the client supports `tools/list_changed`.
-     *   - `code` — the endpoint exposes `search_docs` + `run_code` instead, so
-     *     the model writes JS that orchestrates the resolved tools in a sandbox
-     *     (the code-mode engine, `src/lib/codemode/**`). The most token-efficient
-     *     surface for a large tool set, for clients that can drive it.
-     * A server/template that intrinsically forces a managed surface (the
-     * management template) still wins — this only changes the exposure of an
-     * otherwise-flat endpoint. See `src/lib/mcp/discovery.ts`.
-     */
-    toolExposure: text("tool_exposure", { enum: ["flat", "discovery", "code"] })
-      .notNull()
-      .default("flat"),
-    /**
      * Capability ceiling — the bundles (`knowledge`, `file_workbench`, …) this
      * key may exercise. `null` ⇒ all implicit capabilities (unscoped key) but
      * never the explicit-only control planes (`management`, `openwebui_admin`),

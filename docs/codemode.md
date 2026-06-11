@@ -1,7 +1,7 @@
 # Code mode (tool exposure)
 
-A grant presents an endpoint's tools in one of three **tool-exposure** modes
-(`api_key.tool_exposure`). **Code mode** is the third, alongside flat and
+The client chooses how an endpoint presents its tools with the `?tools=` query
+param on the endpoint URL. **Code mode** is the third mode, alongside flat and
 discovery:
 
 | Mode          | Wire surface                                              | Use when                                 |
@@ -9,6 +9,10 @@ discovery:
 | **Flat**      | every tool listed                                         | few tools                                |
 | **Discovery** | `search_tools` + `load_tools` (tools hidden until loaded) | many tools, one-at-a-time calls          |
 | **Code**      | `search_docs` + `run_code`                                | many fine-grained tools, multi-step work |
+
+Exposure is presentation, not authorization. `run_code` calls the same member
+tools under the same grant ceiling as a direct wire call, so the choice is the
+client's to make per connection.
 
 In code mode the model doesn't call the tools directly. It reads their
 TypeScript signatures with `search_docs`, then writes a short JavaScript program
@@ -57,18 +61,34 @@ Source: `src/lib/mcp/code-mode.ts`, `src/lib/codemode/**`, `src/lib/mcp/server.t
   A tool that errors throws inside the program, so a `try/catch` catches it.
   `console.log` output is captured (bounded) and returned alongside the result.
 
-## Enabling it
+## Choosing it
 
-Code mode is a **per-grant** setting. Set the grant's **Tool exposure** to
-**Code** on the `/api-keys` UI (alongside the Collections + Capabilities
-pickers) or via the management `create_api_key` / `set_api_key_scope` ops
-(`toolExposure: "code"`). It is stored as `api_key.tool_exposure`. The grant
-toggle only changes the exposure of an otherwise-flat endpoint: a
-template-forced surface (the `management` template's discovery) wins.
+Code mode is a **connect-time URL choice**, not a stored setting. Append
+`?tools=` to the endpoint URL:
 
-The operator playground exercises code mode directly: pick the grant in the
-playground chat and the model sees `search_docs` + `run_code`, so you can test
-the flow before pointing a real client at `/mcp/<slug>`.
+| URL                                | Surface                                                           |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `/mcp/<slug>`                      | server default (flat, or discovery for templates that declare it) |
+| `/mcp/<slug>?tools=code`           | `search_docs` + `run_code` only                                   |
+| `/mcp/<slug>?tools=flat,code`      | every tool, plus `search_docs` + `run_code`                       |
+| `/mcp/<slug>?tools=discovery`      | `search_tools` + `load_tools`                                     |
+| `/mcp/<slug>?tools=discovery,code` | both handshakes over hidden member tools                          |
+
+Modes are comma-combinable, except `flat,discovery` (flat lists everything,
+discovery hides everything, so the pair contradicts itself). An invalid or
+unknown value is a hard HTTP 400, never a silent fallback to flat. Templates
+with a discovery default (the `management` template) honor the param too: the
+default is a default, not a lock.
+
+The endpoint detail page lists the variant URLs with copy buttons under
+"Tool exposure modes" in the Connect card. This works on every auth mode
+(`api_key`, `oauth`, `none`) because the choice rides on the URL, not on a
+grant.
+
+The operator playground exercises code mode directly: pick **Code** in the
+"Try in chat" exposure selector and the model sees `search_docs` + `run_code`,
+so you can test the flow before pointing a real client at
+`/mcp/<slug>?tools=code`.
 
 **Plan-then-act.** On state-changing surfaces (a code-mode exposure, or any
 server exposing a destructive tool), the playground chat routes each turn through

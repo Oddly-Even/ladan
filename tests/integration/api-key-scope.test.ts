@@ -82,12 +82,8 @@ async function knowledgeServerOver(slugs: string[]): Promise<McpServerPublic> {
 
 async function toolNamesFor(
   server: McpServerPublic,
-  // These tests exercise the collection + capability axes; tool-exposure
-  // defaults to flat so the call sites stay focused on what they assert.
-  partialCeiling: Omit<ApiKeyCeiling, "toolExposure"> | null,
+  keyCeiling: ApiKeyCeiling | null,
 ): Promise<string[]> {
-  const keyCeiling: ApiKeyCeiling | null =
-    partialCeiling === null ? null : { ...partialCeiling, toolExposure: "flat" };
   const instance = await createMcpServerInstance({
     mcpServerId: server.id,
     ctx: {

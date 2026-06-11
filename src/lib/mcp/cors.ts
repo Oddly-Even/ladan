@@ -46,7 +46,7 @@ export function withMcpCors(response: Response): Response {
 
 export function mcpJsonError(
   status: number,
-  body: { error: string },
+  body: { error: string; error_description?: string },
   extraHeaders?: Record<string, string>,
 ): Response {
   return withMcpCors(

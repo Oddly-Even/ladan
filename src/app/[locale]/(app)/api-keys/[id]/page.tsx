@@ -195,7 +195,6 @@ export default async function ApiKeyDetailPage({
                 surfaces={key.surfaces}
                 collectionIds={key.collectionIds}
                 capabilities={key.capabilities}
-                toolExposure={key.toolExposure}
                 completionModelId={key.completionModelId}
                 transcriptionModelId={key.transcriptionModelId}
                 completionModels={completionModels.map((m) => ({ id: m.id, label: m.name }))}

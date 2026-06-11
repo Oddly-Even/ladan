@@ -9,10 +9,12 @@
  *   - `run_code` — runs model-written JS in the QuickJS sandbox, with member
  *     tools bridged in as `codemode.<member>.<tool>(args)`.
  *
- * Member tool handlers are captured by intercepting `registerTool` (the same
- * trick as `registerServerWithDiscovery`) but, unlike discovery, the
- * member tools are NOT registered on the wire — only their handlers are held,
- * to be invoked from inside the sandbox.
+ * Member tool handlers are captured by intercepting `registerTool`
+ * (`captureMemberTools` in `exposure.ts`). In code-only exposure the member
+ * tools are NOT registered on the wire — only their handlers are held, to be
+ * invoked from inside the sandbox. In a combined exposure (`flat,code` /
+ * `discovery,code`) the members are also on the wire and the same handler map
+ * backs the sandbox.
  *
  * Auth is not re-implemented: calls run the member handlers, which already
  * carry the server's per-tool authorization. Audit/tracing is coarser, though —
@@ -28,6 +30,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppLocale } from "@/i18n/routing";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import type { ToolDefinition } from "./types";
+import type { ToolHandler } from "./exposure";
 import { argProblemHint } from "./arg-hints";
 import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
 import {
@@ -53,8 +56,6 @@ export function codeModeLimitsFromConfig(): Partial<SandboxLimits> {
 
 /** Above this many characters, `search_docs` with no query nudges instead of dumping the whole API. */
 const FULL_API_CHAR_BUDGET = 4000;
-
-type ToolHandler = (args: Record<string, unknown>, extra: unknown) => unknown;
 
 type McpContentBlock = { type: string; text?: string };
 type McpToolResult = {
@@ -100,39 +101,6 @@ function textResult(text: string, isError = false) {
 
 function logsBlock(logs: string[] | undefined): string {
   return logs && logs.length > 0 ? `\n\nLogs:\n${logs.join("\n")}` : "";
-}
-
-const NOOP_HANDLE = {
-  enable() {
-    return NOOP_HANDLE;
-  },
-  disable() {
-    return NOOP_HANDLE;
-  },
-  remove() {},
-  update() {
-    return NOOP_HANDLE;
-  },
-};
-
-/** Capture member tool handlers without exposing the tools on the wire. */
-function captureHandlers(
-  server: McpServer,
-  memberTools: ToolDefinition[],
-): Map<string, ToolHandler> {
-  const handlers = new Map<string, ToolHandler>();
-  type Variadic = (...args: unknown[]) => unknown;
-  const original = (server.registerTool as unknown as Variadic).bind(server);
-  const capturing: Variadic = (...args: unknown[]) => {
-    const name = args[0] as string;
-    const handler = args[args.length - 1] as ToolHandler;
-    handlers.set(name, handler);
-    return NOOP_HANDLE;
-  };
-  (server as unknown as { registerTool: Variadic }).registerTool = capturing;
-  for (const tool of memberTools) tool.register(server);
-  (server as unknown as { registerTool: Variadic }).registerTool = original;
-  return handlers;
 }
 
 /**
@@ -207,28 +175,49 @@ export type CodeModeOptions = {
  * this, so a client folds it into the model's context up front — the model sees
  * every available tool name (where to start) before it calls `search_docs` for a
  * signature or writes `run_code`. English only, like every MCP-wire surface.
+ *
+ * `wireSurface` adapts the first paragraph to the exposure combo: `"none"`
+ * (code-only — members exist only inside the sandbox), `"flat"` (members are
+ * also individual wire tools), or `"discovery"` (members are also reachable
+ * via the `search_tools`/`load_tools` handshake).
  */
-export function codeModeInstructions(memberTools: ToolDefinition[]): string {
+export function codeModeInstructions(
+  memberTools: ToolDefinition[],
+  opts: { wireSurface?: "none" | "flat" | "discovery" } = {},
+): string {
   const docs: ToolDocInput[] = memberTools.map((t) => ({
     name: t.name,
     description: t.description,
     inputSchema: t.inputSchema,
     outputSchema: t.outputSchema,
   }));
+  const surface = opts.wireSurface ?? "none";
+  const membersClause =
+    surface === "flat"
+      ? "The member tools are also exposed as individual wire tools, but for any multi-step task prefer ONE `run_code` program (`await codemode.<member>.<tool>(args)`) over many separate tool calls."
+      : surface === "discovery"
+        ? "The member tools are also reachable individually via the `search_tools`/`load_tools` handshake, but for any multi-step task prefer ONE `run_code` program (`await codemode.<member>.<tool>(args)`) over many separate tool calls."
+        : "Don't expect the member tools as individual wire tools — call them from inside `run_code` as `await codemode.<member>.<tool>(args)`.";
   return [
-    `This server runs in code mode. It exposes two tools: \`search_docs\` (look up a tool's TypeScript signature) and \`run_code\` (run ONE async JavaScript program that orchestrates the tools below via the \`codemode.*\` API). Don't expect the member tools as individual wire tools — call them from inside \`run_code\` as \`await codemode.<member>.<tool>(args)\`.`,
+    `This server runs in code mode. It exposes \`search_docs\` (look up a tool's TypeScript signature) and \`run_code\` (run ONE async JavaScript program that orchestrates the tools below via the \`codemode.*\` API). ${membersClause}`,
     ``,
     `Available tools (${docs.length}) — call \`search_docs\` with a keyword for a tool's full signature before using it:`,
     renderSymbolIndex(docs),
   ].join("\n");
 }
 
-export function registerServerWithCodeMode(
+/**
+ * Register the `search_docs` + `run_code` meta-tools over an already-captured
+ * member handler map (`captureMemberTools` in `exposure.ts`). Whether the
+ * members are also on the wire is the caller's concern — the sandbox bridge
+ * is the same either way.
+ */
+export function registerCodeModeMetaTools(
   server: McpServer,
   memberTools: ToolDefinition[],
+  handlers: Map<string, ToolHandler>,
   opts: CodeModeOptions = {},
 ): void {
-  const handlers = captureHandlers(server, memberTools);
   const catalog = buildCatalog(memberTools);
   const docs: ToolDocInput[] = memberTools.map((t) => ({
     name: t.name,

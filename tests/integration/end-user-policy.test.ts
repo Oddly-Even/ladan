@@ -194,7 +194,6 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
   const OPEN_CEILING: ApiKeyCeiling = {
     collectionIds: null,
     capabilities: null,
-    toolExposure: "flat",
   };
 
   async function makeModel(): Promise<string> {

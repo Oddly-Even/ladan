@@ -1,7 +1,7 @@
 /**
  * file-workbench under code mode — the cohesive flow:
  *
- * A grant with `toolExposure: "code"` collapses the file-workbench tool surface
+ * Connecting at code exposure (the wire's `?tools=code`) collapses the file-workbench tool surface
  * to the two code-mode meta-tools (`search_docs` + `run_code`). The model then
  * writes ONE `run_code` program that orchestrates the file tools via the
  * `codemode.*` API — here it inspects a tabular file, runs an aggregate SQL via
@@ -100,7 +100,7 @@ async function setupServer(slug: string) {
   });
 }
 
-/** Connect a code-mode client (grant `toolExposure: "code"`) with a session. */
+/** Connect a code-mode client (exposure `["code"]`) with a session. */
 async function codeModeClient(serverId: string, slug: string, sessionId: string | undefined) {
   const instance = await createMcpServerInstance({
     mcpServerId: serverId,
@@ -113,8 +113,9 @@ async function codeModeClient(serverId: string, slug: string, sessionId: string 
     access: {
       apiKeyId: "11111111-1111-1111-1111-111111111111",
       identity: null,
-      keyCeiling: { collectionIds: null, capabilities: null, toolExposure: "code" },
+      keyCeiling: { collectionIds: null, capabilities: null },
     },
+    exposure: ["code"],
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   if (sessionId) serverTransport.sessionId = sessionId;

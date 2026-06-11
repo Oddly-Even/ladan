@@ -4,16 +4,13 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
 import { ChevronDown, MessagesSquare, Pencil, Play, Trash2 } from "lucide-react";
 
-import { randomUUID } from "@/lib/uuid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog, ConfirmDialog } from "@/components/ui/form-dialog";
@@ -27,8 +24,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { SelectableList } from "@/components/ui/selectable-list";
-import { ChatThread } from "@/app/[locale]/(app)/_components/chat-thread";
-import { ChatComposer } from "@/app/[locale]/(app)/_components/chat-composer";
+import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
+import { PlaygroundChatLauncher } from "@/app/[locale]/(app)/_components/playground-chat-launcher";
 import {
   createCompletionEndpointAction,
   deleteCompletionEndpointAction,
@@ -241,7 +238,11 @@ export function CompletionEndpointsClient({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setTrying(ep)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setTrying((cur) => (cur?.id === ep.id ? null : ep))}
+                  >
                     <Play className="size-3.5" /> {t("try")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => openEdit(ep)}>
@@ -257,15 +258,22 @@ export function CompletionEndpointsClient({
                   </Button>
                 </div>
               </CardHeader>
-              {trying?.id === ep.id ? (
-                <CardContent className="border-t py-4">
-                  <EndpointTryPanel endpointId={ep.id} />
-                </CardContent>
-              ) : null}
             </Card>
           ))}
         </div>
       )}
+
+      {/* Shared "try in chat" experience (same launcher + panel as the MCP
+          endpoint pages), opened immediately by the Try button and re-keyed
+          per endpoint so switching targets starts a fresh session. */}
+      {trying ? (
+        <PlaygroundSessionProvider key={trying.id}>
+          <PlaygroundChatLauncher
+            backend={{ kind: "completion-endpoint", endpointId: trying.id }}
+            defaultOpen
+          />
+        </PlaygroundSessionProvider>
+      ) : null}
 
       <FormDialog
         open={dialogOpen}
@@ -475,33 +483,6 @@ function NumField({
         inputMode="numeric"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
-}
-
-function EndpointTryPanel({ endpointId }: { endpointId: string }) {
-  const t = useTranslations("CompletionEndpoints.tryPanel");
-  const [sessionId] = useState(() => randomUUID());
-  const [transport] = useState(
-    () => new DefaultChatTransport({ api: `/api/completion-endpoints/${endpointId}/preview-chat` }),
-  );
-  const { messages, sendMessage, status, error } = useChat({ transport });
-  const busy = status === "submitted" || status === "streaming";
-
-  // Same thread + composer (scrolling, focus, file upload) as the MCP-server
-  // "try in chat". The endpoint's model + grant scope are resolved server-side, so
-  // the request body only carries the session id and any attachments.
-  return (
-    <div className="flex h-[26rem] min-h-0 flex-col gap-3">
-      <ChatThread messages={messages} status={status} emptyText={t("empty")} />
-      {error ? <p className="text-destructive text-[12px]">{t("error")}</p> : null}
-      <ChatComposer
-        busy={busy}
-        placeholder={t("placeholder")}
-        onSend={(text, attachments) => {
-          void sendMessage({ text }, { body: { sessionId, attachments } });
-        }}
       />
     </div>
   );
