@@ -19,6 +19,7 @@ import {
   resyncDocumentsForSafeValue,
 } from "@/lib/pii/safe-list";
 import { actorFields } from "./audit";
+import { PageShape } from "./pagination";
 
 export const ListPiiIdentifiersShape = {
   kind: z.enum(PII_KINDS).optional().describe("Restrict to one identifier kind."),
@@ -28,8 +29,7 @@ export const ListPiiIdentifiersShape = {
     .max(200)
     .optional()
     .describe("Case-insensitive substring filter on the identifier value."),
-  limit: z.number().int().min(1).max(200).optional(),
-  offset: z.number().int().min(0).optional(),
+  ...PageShape,
 };
 export const ListPiiIdentifiersSchema = z.object(ListPiiIdentifiersShape);
 export type ListPiiIdentifiersInput = z.infer<typeof ListPiiIdentifiersSchema>;
@@ -50,8 +50,7 @@ export const ListPiiIdentifierDocumentsShape = {
     .min(1)
     .max(320)
     .describe("The identifier, in any standard spelling — canonicalized before lookup."),
-  limit: z.number().int().min(1).max(200).optional(),
-  offset: z.number().int().min(0).optional(),
+  ...PageShape,
 };
 export const ListPiiIdentifierDocumentsSchema = z.object(ListPiiIdentifierDocumentsShape);
 export type ListPiiIdentifierDocumentsInput = z.infer<typeof ListPiiIdentifierDocumentsSchema>;

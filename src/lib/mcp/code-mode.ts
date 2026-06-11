@@ -31,7 +31,7 @@ import type { AppLocale } from "@/i18n/routing";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import type { ToolDefinition } from "./types";
 import type { ToolHandler } from "./exposure";
-import { argProblemHint } from "./arg-hints";
+import { argProblemHint, unexpectedArgKeys } from "./arg-hints";
 import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
 import {
   renderCatalogSummary,
@@ -111,6 +111,13 @@ function logsBlock(logs: string[] | undefined): string {
  * a tool declares (e.g. `ingest_urls`' 1..20 URL array) would not hold.
  */
 function parseToolArgs(name: string, schema: z.ZodType, args: unknown): Record<string, unknown> {
+  // Reject keys the tool doesn't declare BEFORE parsing. zod strip mode drops
+  // them silently, so a guessed pagination field (`cursor` instead of `offset`)
+  // would otherwise validate fine and return page 1 again with no feedback.
+  const fieldKeys = schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
+  if (unexpectedArgKeys(fieldKeys, args).length > 0) {
+    throw new Error(`invalid arguments for ${name}: ${argProblemHint(fieldKeys, args)}`);
+  }
   try {
     return schema.parse(args ?? {}) as Record<string, unknown>;
   } catch (err) {

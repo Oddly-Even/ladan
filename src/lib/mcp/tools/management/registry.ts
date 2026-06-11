@@ -152,6 +152,7 @@ import {
   listCompletionEndpointsCommand,
   updateCompletionEndpointCommand,
 } from "@/lib/commands/completion-endpoints";
+import { PageShape } from "@/lib/commands/pagination";
 import {
   cancelRunCommand,
   captureDocumentCommand,
@@ -1591,8 +1592,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         .optional()
         .describe("Filter to one document status."),
       search: z.string().optional().describe("Case-insensitive match over external id + title."),
-      limit: z.number().int().min(1).max(200).optional().describe("Page size (default 50)."),
-      offset: z.number().int().min(0).optional().describe("Page offset (default 0)."),
+      ...PageShape,
     },
     parse: (raw) =>
       z
@@ -1600,8 +1600,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
           sourceId: z.string().uuid(),
           status: z.enum(["pending", "indexing", "ready", "failed"]).optional(),
           search: z.string().optional(),
-          limit: z.number().int().min(1).max(200).optional(),
-          offset: z.number().int().min(0).optional(),
+          ...PageShape,
         })
         .parse(raw),
     run: (authz, a) =>

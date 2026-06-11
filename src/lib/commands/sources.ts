@@ -60,6 +60,7 @@ import {
   runPageCountsForRuns,
 } from "@/lib/sources/crawl-runs";
 import { actorFields } from "./audit";
+import { PageShape } from "./pagination";
 
 export function listSourcesCommand(authz: AuthzContext, collectionSlug: string) {
   authz.require("read", "Source");
@@ -209,8 +210,7 @@ export const ListDocumentsWithPiiShape = {
     .enum(PII_KINDS)
     .optional()
     .describe("Restrict to documents containing one kind (default: any kind)."),
-  limit: z.number().int().min(1).max(200).optional(),
-  offset: z.number().int().min(0).optional(),
+  ...PageShape,
 };
 export const ListDocumentsWithPiiSchema = z.object(ListDocumentsWithPiiShape);
 export type ListDocumentsWithPiiInput = z.infer<typeof ListDocumentsWithPiiSchema>;

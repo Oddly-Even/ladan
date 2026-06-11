@@ -9,13 +9,19 @@
  * Shared by the direct MCP path (`tools/management/build.ts`) and the code-mode
  * path (`code-mode.ts`), since both validate args against the tool schema.
  */
+export function unexpectedArgKeys(fieldKeys: Iterable<string>, raw: unknown): string[] {
+  const known = new Set(fieldKeys);
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return Object.keys(obj).filter((k) => !known.has(k));
+}
+
 export function argProblemHint(fieldKeys: Iterable<string>, raw: unknown): string | null {
   const keys = [...fieldKeys];
   const known = new Set(keys);
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const parts: string[] = [];
 
-  const unexpected = Object.keys(obj).filter((k) => !known.has(k));
+  const unexpected = unexpectedArgKeys(keys, raw);
   if (unexpected.length > 0) {
     parts.push(
       `unexpected argument(s) ${unexpected.map((k) => `\`${k}\``).join(", ")} — not a parameter of this tool (expected: ${keys.map((k) => `\`${k}\``).join(", ") || "none"})`,

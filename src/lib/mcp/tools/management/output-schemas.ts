@@ -60,10 +60,22 @@ import type {
   PreviewHit as PreviewHitType,
   EvalRunProgress as EvalRunProgressType,
 } from "@/lib/eval/types";
+import { PII_KINDS } from "@/lib/pii/kinds";
+import type {
+  PiiIdentifier as PiiIdentifierType,
+  PiiIdentifierDocument as PiiIdentifierDocumentType,
+} from "@/lib/pii/register";
+import type { DocumentWithPii as DocumentWithPiiType } from "@/lib/pii/list";
+import type { PushDocumentRow } from "@/lib/data-sources/documents";
 
 const jsonRecord = z.record(z.string(), z.unknown());
 const foundResult = z.object({ found: z.boolean() });
 const foundWithId = z.object({ found: z.boolean(), id: z.string().nullable() });
+// Offset-paginated list envelope: the echoed limit/offset make the paging
+// contract visible in the rendered return type (page until offset +
+// items.length reaches total).
+const paged = <T extends z.ZodTypeAny>(items: T) =>
+  z.object({ items: z.array(items), total: z.number(), limit: z.number(), offset: z.number() });
 
 // ---- collections ----------------------------------------------------------
 const Collection = createSelectSchema(collection) satisfies z.ZodType<CollectionPublic>;
@@ -264,6 +276,57 @@ const UploadedFile = createSelectSchema(uploadedFile, {
 });
 const UploadedFilePreview = UploadedFile.extend({ extractedMarkdown: z.string().nullable() });
 
+// ---- PII register / inventory ----------------------------------------------
+const PiiCountsSchema = z.partialRecord(z.enum(PII_KINDS), z.number());
+const PiiIdentifier = z.object({
+  kind: z.enum(PII_KINDS),
+  value: z.string(),
+  documentCount: z.number(),
+  safeId: z.string().nullable(),
+  safeComment: z.string().nullable(),
+}) satisfies z.ZodType<PiiIdentifierType>;
+const PiiIdentifierDocument = z.object({
+  id: z.string(),
+  externalId: z.string(),
+  title: z.string().nullable(),
+  uri: z.string().nullable(),
+  kind: z.string(),
+  collectionSlug: z.string(),
+  collectionName: z.string(),
+  dataSourceId: z.string(),
+  dataSourceKind: z.string(),
+  crawlSourceId: z.string().nullable(),
+  updatedAt: z.date(),
+}) satisfies z.ZodType<PiiIdentifierDocumentType>;
+const DocumentWithPii = z.object({
+  id: z.string(),
+  externalId: z.string(),
+  title: z.string().nullable(),
+  uri: z.string().nullable(),
+  kind: z.string(),
+  collectionId: z.string(),
+  collectionSlug: z.string(),
+  collectionName: z.string(),
+  piiCounts: PiiCountsSchema,
+  piiScannedAt: z.date().nullable(),
+}) satisfies z.ZodType<DocumentWithPiiType>;
+
+// ---- push documents ---------------------------------------------------------
+const PushDocument = z.object({
+  id: z.string(),
+  externalId: z.string(),
+  title: z.string().nullable(),
+  uri: z.string().nullable(),
+  path: z.array(z.string()).nullable(),
+  mimeType: z.string(),
+  status: z.enum(["pending", "indexing", "ready", "failed"]),
+  error: z.string().nullable(),
+  piiCounts: PiiCountsSchema.nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  indexedAt: z.date().nullable(),
+}) satisfies z.ZodType<PushDocumentRow>;
+
 // ---- evaluations ----------------------------------------------------------
 const idResult = z.object({ id: z.string() });
 const PreviewHit = z.object({
@@ -403,6 +466,11 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   list_runs_with_counts: z.array(CrawlRunWithCounts),
   list_run_pages: z.array(CrawlRunPage),
   live_runs: LiveRunsAggregate.nullable(),
+  list_push_documents: paged(PushDocument),
+  // compliance (PII register)
+  list_documents_with_pii: paged(DocumentWithPii),
+  list_pii_identifiers: paged(PiiIdentifier),
+  list_pii_identifier_documents: paged(PiiIdentifierDocument),
   // uploaded files
   list_files: z.array(UploadedFile),
   get_file_preview: UploadedFilePreview,

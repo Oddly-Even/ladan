@@ -455,7 +455,7 @@ export type ListPushDocumentsOptions = {
 export async function listPushDocuments(
   dataSourceId: string,
   opts: ListPushDocumentsOptions = {},
-): Promise<{ items: PushDocumentRow[]; total: number }> {
+): Promise<{ items: PushDocumentRow[]; total: number; limit: number; offset: number }> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
 
@@ -498,7 +498,7 @@ export async function listPushDocuments(
     .from(sourceDocument)
     .where(where);
 
-  return { items, total };
+  return { items, total, limit, offset };
 }
 
 /**

@@ -78,6 +78,16 @@ const members: ToolDefinition[] = [
       content: [{ type: "text", text: JSON.stringify({ count: (args.urls as string[]).length }) }],
     }),
   ),
+  // All-optional params: with nothing required, zod strip mode would accept an
+  // invented key without error — the unknown-key rejection must still fire.
+  def(
+    "billing__listCharges",
+    "List charges, paged.",
+    { limit: z.number().optional(), offset: z.number().optional() },
+    (args) => ({
+      content: [{ type: "text", text: JSON.stringify({ page: args.offset ?? 0 }) }],
+    }),
+  ),
 ];
 
 async function connect(memberTools: ToolDefinition[]) {
@@ -120,7 +130,7 @@ describe("code-mode gateway surface", () => {
     await client.connect(clientTransport);
     const instructions = client.getInstructions();
     expect(instructions).toContain(
-      "- codemode.billing: findCustomer, listInvoices, totals, deny, ingest",
+      "- codemode.billing: findCustomer, listInvoices, totals, deny, ingest, listCharges",
     );
     expect(instructions).toContain("search_docs");
     await client.close();
@@ -154,7 +164,9 @@ describe("code-mode gateway surface", () => {
     const { client, close } = await connect(members);
     const { text } = await callText(client, "search_docs", { query: "zzz-nonexistent-capability" });
     expect(text).toContain("COMPLETE");
-    expect(text).toContain("- codemode.billing: findCustomer, listInvoices, totals, deny, ingest");
+    expect(text).toContain(
+      "- codemode.billing: findCustomer, listInvoices, totals, deny, ingest, listCharges",
+    );
     // index only — not a "try broader keywords" dead end, and not full signatures
     expect(text).not.toContain("try broader");
     expect(text).not.toContain("function findCustomer(");
@@ -220,6 +232,21 @@ describe("code-mode gateway surface", () => {
     await close();
   });
 
+  it("rejects an invented key even when every declared param is optional", async () => {
+    const { client, close } = await connect(members);
+    // The pagination trap: `cursor` isn't a param of listCharges, and with
+    // limit/offset both optional a strip-mode parse would succeed silently —
+    // returning page 1 again instead of erroring.
+    const { text } = await callText(client, "run_code", {
+      code: `try { await codemode.billing.listCharges({ cursor: null }); return "NO ERROR"; }
+             catch (e) { return e.message; }`,
+    });
+    expect(text).not.toContain("NO ERROR");
+    expect(text).toContain("unexpected argument(s) `cursor`");
+    expect(text).toContain("expected: `limit`, `offset`");
+    await close();
+  });
+
   it("passes schema-valid input through to the handler", async () => {
     const { client, close } = await connect(members);
     const { text } = await callText(client, "run_code", {
@@ -235,7 +262,9 @@ describe("code-mode gateway surface", () => {
     expect(text).toContain("search_docs");
     expect(text).toContain("run_code");
     expect(text).toContain(`Available tools (${members.length})`);
-    expect(text).toContain("- codemode.billing: findCustomer, listInvoices, totals, deny, ingest");
+    expect(text).toContain(
+      "- codemode.billing: findCustomer, listInvoices, totals, deny, ingest, listCharges",
+    );
     // index only — no full signatures
     expect(text).not.toContain("function findCustomer(");
   });

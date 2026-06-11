@@ -33,7 +33,7 @@ const flagged = () =>
 
 export async function listPiiIdentifiers(
   opts: ListPiiIdentifiersOptions = {},
-): Promise<{ items: PiiIdentifier[]; total: number }> {
+): Promise<{ items: PiiIdentifier[]; total: number; limit: number; offset: number }> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
 
@@ -88,7 +88,7 @@ export async function listPiiIdentifiers(
       safeComment: r.safe_comment,
     }));
 
-  return { items, total: totals[0]?.total ?? 0 };
+  return { items, total: totals[0]?.total ?? 0, limit, offset };
 }
 
 export type PiiIdentifierDocument = {
@@ -110,7 +110,7 @@ export async function listDocumentsForPiiValue(
   kind: PiiKind,
   value: string,
   opts: { limit?: number; offset?: number } = {},
-): Promise<{ items: PiiIdentifierDocument[]; total: number }> {
+): Promise<{ items: PiiIdentifierDocument[]; total: number; limit: number; offset: number }> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
   const probe = JSON.stringify({ [kind]: [value] });
@@ -143,5 +143,5 @@ export async function listDocumentsForPiiValue(
     .from(sourceDocument)
     .where(where);
 
-  return { items, total };
+  return { items, total, limit, offset };
 }

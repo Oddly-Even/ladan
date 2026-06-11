@@ -55,7 +55,7 @@ export type ListDocumentsWithPiiOptions = {
 
 export async function listDocumentsWithPii(
   opts: ListDocumentsWithPiiOptions = {},
-): Promise<{ items: DocumentWithPii[]; total: number }> {
+): Promise<{ items: DocumentWithPii[]; total: number; limit: number; offset: number }> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
 
@@ -92,5 +92,5 @@ export async function listDocumentsWithPii(
     .from(sourceDocument)
     .where(where);
 
-  return { items, total };
+  return { items, total, limit, offset };
 }

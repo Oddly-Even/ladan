@@ -113,7 +113,7 @@ export type ListQuerySignalsOptions = {
 /** Paginated per-query log (newest first) — backs `/insights/queries`. */
 export async function listQuerySignals(
   opts: ListQuerySignalsOptions = {},
-): Promise<{ items: QuerySignalRow[]; total: number }> {
+): Promise<{ items: QuerySignalRow[]; total: number; limit: number; offset: number }> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
   const filters: SQL[] = [];
@@ -145,7 +145,7 @@ export async function listQuerySignals(
     .from(querySignal)
     .where(where);
 
-  return { items, total };
+  return { items, total, limit, offset };
 }
 
 export async function recordQuerySignal(input: RecordQuerySignalInput): Promise<void> {

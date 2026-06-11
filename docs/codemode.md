@@ -151,6 +151,9 @@ execution to the `exec` worker, and the QuickJS glue stays inline. See
   against that tool's own input schema before its handler runs, so the bounds,
   defaults, and coercions a tool declares hold the same as a direct wire call.
   A schema violation throws inside the program (catchable with `try/catch`).
+  Keys the tool does not declare are rejected, not silently stripped: a guessed
+  argument name (`cursor` on an offset-paginated tool) throws an error naming
+  the unexpected key and the expected parameter set.
 - **Elicitation is unavailable.** Code mode is non-interactive orchestration.
   Tools that rely on `elicitation` (e.g. `ask_user`) don't work inside
   `run_code`.
