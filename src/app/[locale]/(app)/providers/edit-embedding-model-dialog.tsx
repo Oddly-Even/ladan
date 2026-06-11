@@ -32,6 +32,7 @@ import {
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { CUSTOM_PREFIX_ID, PREFIX_PRESETS, matchPrefixPreset } from "./embedding-prefix-presets";
 import { formatPriceForInput } from "./format-price";
+import { StandbyProviderSection, type StandbyCredentialOption } from "./standby-provider-section";
 
 export type EditableEmbeddingModel = {
   id: string;
@@ -44,10 +45,13 @@ export type EditableEmbeddingModel = {
   queryPrefix: string;
   pricingCurrency: string | null;
   inputPricePerMillion: string | null;
+  providerCredentialId: string;
+  standbyProviderCredentialId: string | null;
 };
 
 export function EditEmbeddingModelDialog(props: {
   model: EditableEmbeddingModel & { isDefault: boolean };
+  credentials: StandbyCredentialOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -65,9 +69,11 @@ export function EditEmbeddingModelDialog(props: {
 
 function EditEmbeddingModelForm({
   model,
+  credentials,
   onOpenChange,
 }: {
   model: EditableEmbeddingModel & { isDefault: boolean };
+  credentials: StandbyCredentialOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -284,6 +290,14 @@ function EditEmbeddingModelForm({
             </div>
           </>
         ) : null}
+
+        <StandbyProviderSection
+          kind="embedding"
+          modelId={model.id}
+          activeCredentialId={model.providerCredentialId}
+          standbyCredentialId={model.standbyProviderCredentialId}
+          credentials={credentials}
+        />
 
         <p className="text-muted-foreground text-xs">{t("editFootnote")}</p>
         <DialogFooter>

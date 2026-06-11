@@ -166,6 +166,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Observability and audit log](docs/observability.md)
 - [Personal data and GDPR (PII scan, erasure chain, retention)](docs/personal-data.md)
 - [Model cost tracking and cost caps](docs/cost-tracking.md)
+- [Same-model provider fallback (standby + swap)](docs/provider-fallback.md)
 - [Storage metering (platform hosting cost)](docs/storage-metering.md)
 - [Integrations, authentication, and roles](docs/integrations.md)
 - [Architecture](docs/architecture.md)

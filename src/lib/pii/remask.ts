@@ -33,7 +33,7 @@ import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
 import { embedAndPersistPage, type EmbedTarget } from "@/lib/indexer/embed-persist";
-import { resolveEmbedModelForCollection } from "@/lib/indexer/resolve-embed-target";
+import { resolveEmbeddingModel } from "@/lib/providers/resolve-embedding-model";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { logger } from "@/lib/logger";
@@ -211,10 +211,7 @@ async function resolveTarget(
     cache.set(cacheKey, null);
     return null;
   }
-  const resolved = await resolveEmbedModelForCollection(
-    col.embeddingModelId,
-    deps.embeddingModelFactory,
-  );
+  const resolved = await resolveEmbeddingModel(col.embeddingModelId, deps.embeddingModelFactory);
   const target = resolved ? { collectionId, dataSourceId, ...resolved } : null;
   cache.set(cacheKey, target);
   return target;

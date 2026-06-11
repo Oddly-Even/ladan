@@ -9,7 +9,7 @@
  * the next audio ingest fail with a clear "no transcription model configured"
  * error (hard-remove posture — see CLAUDE.md).
  */
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { providerCredential, transcriptionModel } from "@/lib/db/schema";
 import { rowToTranscriptionPricing } from "@/lib/usage/pricing";
@@ -134,6 +134,78 @@ export async function updateTranscriptionModel(
     .where(eq(transcriptionModel.id, id))
     .returning();
   return updated ?? null;
+}
+
+/**
+ * Set (or clear, with null) the standby provider credential. Unlike
+ * embeddings there is no automated same-weights probe — transcripts are not
+ * identity-keyed, so the operator vouches that the standby serves the same
+ * model.
+ */
+export async function setTranscriptionModelStandby(
+  id: string,
+  standbyProviderCredentialId: string | null,
+): Promise<TranscriptionModelRow> {
+  const model = await loadTranscriptionModel(id);
+  if (!model) throw new Error(`transcription_model ${id} not found`);
+  if (standbyProviderCredentialId !== null) {
+    if (standbyProviderCredentialId === model.providerCredentialId) {
+      throw new Error("standby credential must differ from the active credential");
+    }
+    const [cred] = await db
+      .select({ id: providerCredential.id })
+      .from(providerCredential)
+      .where(eq(providerCredential.id, standbyProviderCredentialId))
+      .limit(1);
+    if (!cred) throw new Error(`provider_credential ${standbyProviderCredentialId} not found`);
+  }
+  const [updated] = await db
+    .update(transcriptionModel)
+    .set({ standbyProviderCredentialId })
+    .where(eq(transcriptionModel.id, id))
+    .returning();
+  return updated!;
+}
+
+/**
+ * Atomically EXCHANGE the active and standby credentials — swapping back is
+ * the same call again. Clears `failover_at`.
+ */
+export async function swapTranscriptionModelProvider(id: string): Promise<TranscriptionModelRow> {
+  const model = await loadTranscriptionModel(id);
+  if (!model) throw new Error(`transcription_model ${id} not found`);
+  const standby = model.standbyProviderCredentialId;
+  if (!standby) throw new Error("no standby provider is configured for this model");
+
+  // Pre-empt the (credential, model_name) unique index with a clear error.
+  const [collision] = await db
+    .select({ id: transcriptionModel.id, name: transcriptionModel.name })
+    .from(transcriptionModel)
+    .where(
+      and(
+        eq(transcriptionModel.providerCredentialId, standby),
+        eq(transcriptionModel.modelName, model.modelName),
+        ne(transcriptionModel.id, id),
+      ),
+    )
+    .limit(1);
+  if (collision) {
+    throw new Error(
+      `cannot swap: "${collision.name}" already registers ${model.modelName} under the standby ` +
+        `credential. Delete that duplicate row — the standby mechanism replaces it.`,
+    );
+  }
+
+  const [updated] = await db
+    .update(transcriptionModel)
+    .set({
+      providerCredentialId: standby,
+      standbyProviderCredentialId: model.providerCredentialId,
+      failoverAt: null,
+    })
+    .where(eq(transcriptionModel.id, id))
+    .returning();
+  return updated!;
 }
 
 export type DeleteTranscriptionModelResult =

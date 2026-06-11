@@ -55,8 +55,7 @@ import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { chunkHeaderLabel } from "@/lib/indexer/embed-persist";
 import { indexedTextSql } from "@/lib/pii/list";
 import { enqueueReconcileForModel } from "@/lib/reconcile/enqueue";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
-import { loadProviderCredential } from "@/lib/providers/credentials";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 import type { ProviderKind } from "@/lib/usage/types";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
@@ -89,9 +88,7 @@ async function resolveEmbedder(
   if (deps.embeddingModelFactory) {
     return deps.embeddingModelFactory(model.providerCredentialId, model.modelName);
   }
-  const cred = await loadProviderCredential(model.providerCredentialId);
-  if (!cred) throw new Error(`provider_credential ${model.providerCredentialId} not found`);
-  return embeddingModelForCredential(cred, model.modelName);
+  return embedderForCredentialId(model.providerCredentialId, model.modelName);
 }
 
 /**

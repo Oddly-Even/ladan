@@ -26,8 +26,7 @@ import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
-import { loadProviderCredential } from "@/lib/providers/credentials";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
@@ -53,15 +52,6 @@ type ClaimedRow = {
   title: string | null;
   raw_text: string;
 };
-
-async function defaultEmbedderFactory(
-  credentialId: string,
-  modelName: string,
-): Promise<EmbeddingModelV3> {
-  const cred = await loadProviderCredential(credentialId);
-  if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
-  return embeddingModelForCredential(cred, modelName);
-}
 
 /** Slice a flat array into fixed-size batches. */
 function batchInto<T>(items: T[], size: number): T[][] {
@@ -150,7 +140,7 @@ export async function processPushIngest(
   // the returned vectors.
   const embedder = deps.embeddingModelFactory
     ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
-    : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
+    : await embedderForCredentialId(model.providerCredentialId, model.modelName);
 
   await withLlmSpan("push-ingest-embed", async () => {
     for (const slice of batchInto(flat, batchSize)) {

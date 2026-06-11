@@ -58,14 +58,18 @@ export function ModelRow({
   usage,
   cost,
   migrateTargets,
+  credentials,
 }: {
   model: EditableEmbeddingModel & { isDefault: boolean };
   usage: EmbeddingModelUsageView;
   cost: ModelCostView;
   /** Other embedding models this one can be migrated to (retire A → B). */
   migrateTargets: MigrateTarget[];
+  /** All provider credentials, for the standby-provider picker. */
+  credentials: { id: string; label: string }[];
 }) {
   const t = useTranslations("Providers.embedding.row");
+  const tStandby = useTranslations("Providers.standby");
   const tCommon = useTranslations("Common");
   const format = useFormatter();
   const router = useRouter();
@@ -136,6 +140,11 @@ export function ModelRow({
                 {model.isDefault ? (
                   <Badge variant="soft" className="shrink-0 text-[10px] tracking-wide uppercase">
                     {t("defaultBadge")}
+                  </Badge>
+                ) : null}
+                {model.standbyProviderCredentialId ? (
+                  <Badge variant="outline" className="shrink-0 text-[10px] tracking-wide uppercase">
+                    {tStandby("badge")}
                   </Badge>
                 ) : null}
               </div>
@@ -244,7 +253,12 @@ export function ModelRow({
           </DropdownMenu>
         </TableCell>
       </TableRow>
-      <EditEmbeddingModelDialog model={model} open={open} onOpenChange={setOpen} />
+      <EditEmbeddingModelDialog
+        model={model}
+        credentials={credentials}
+        open={open}
+        onOpenChange={setOpen}
+      />
       {canMigrate ? (
         <MigrateModelDialog
           fromModel={{ id: model.id, name: model.name, dim: model.dim }}

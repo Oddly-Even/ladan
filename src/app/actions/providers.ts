@@ -44,9 +44,13 @@ import {
   setCompletionModelDefaultCommand,
   setCompletionModelHelperDefaultCommand,
   setEmbeddingModelDefaultCommand,
+  setEmbeddingModelStandbyCommand,
   setRerankModelDefaultCommand,
   setTranscriptionModelDefaultCommand,
+  setTranscriptionModelStandbyCommand,
   startModelMigrationCommand,
+  swapEmbeddingModelProviderCommand,
+  swapTranscriptionModelProviderCommand,
   updateCompletionModelCommand,
   updateEmbeddingModelCommand,
   updateProviderCredentialCommand,
@@ -153,6 +157,25 @@ export async function setEmbeddingModelDefaultAction(id: string) {
   revalidatePath("/providers");
   revalidatePath("/");
   return updated;
+}
+
+export async function setEmbeddingModelStandbyAction(
+  id: string,
+  standbyProviderCredentialId: string | null,
+) {
+  const result = await setEmbeddingModelStandbyCommand(
+    await authzFromSession(),
+    id,
+    standbyProviderCredentialId,
+  );
+  revalidatePath("/providers");
+  return result;
+}
+
+export async function swapEmbeddingModelProviderAction(id: string) {
+  const result = await swapEmbeddingModelProviderCommand(await authzFromSession(), id);
+  revalidatePath("/providers");
+  return result;
 }
 
 export async function listModelMigrationsAction() {
@@ -291,5 +314,24 @@ export async function setTranscriptionModelDefaultAction(id: string) {
   const updated = await setTranscriptionModelDefaultCommand(await authzFromSession(), id);
   revalidatePath("/providers");
   revalidatePath("/mcp-servers");
+  return updated;
+}
+
+export async function setTranscriptionModelStandbyAction(
+  id: string,
+  standbyProviderCredentialId: string | null,
+) {
+  const updated = await setTranscriptionModelStandbyCommand(
+    await authzFromSession(),
+    id,
+    standbyProviderCredentialId,
+  );
+  revalidatePath("/providers");
+  return updated;
+}
+
+export async function swapTranscriptionModelProviderAction(id: string) {
+  const updated = await swapTranscriptionModelProviderCommand(await authzFromSession(), id);
+  revalidatePath("/providers");
   return updated;
 }

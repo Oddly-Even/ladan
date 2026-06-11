@@ -61,8 +61,7 @@ import {
   pruneSourceDocumentsNotSeenInRun,
   removeSourceDocumentByUrl,
 } from "@/lib/indexer/source-documents";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
-import { loadProviderCredential } from "@/lib/providers/credentials";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
@@ -574,7 +573,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             target.model.providerCredentialId,
             target.model.modelName,
           )
-        : await defaultEmbedderFactory(target.model.providerCredentialId, target.model.modelName);
+        : await embedderForCredentialId(target.model.providerCredentialId, target.model.modelName);
       resolvedModels.push({
         model: target.model,
         collectionId: target.collectionId,
@@ -1514,15 +1513,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === "AbortError";
-}
-
-async function defaultEmbedderFactory(
-  credentialId: string,
-  modelName: string,
-): Promise<EmbeddingModelV3> {
-  const cred = await loadProviderCredential(credentialId);
-  if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
-  return embeddingModelForCredential(cred, modelName);
 }
 
 async function resolveHttpAuth(

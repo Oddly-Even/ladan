@@ -2532,6 +2532,24 @@
     }
   },
   "Providers": {
+    "standby": {
+      "sectionLabel": "Reservleverantör",
+      "help": "En andra leverantörsuppgift som serverar exakt samma modell. När du sparar körs en likhetskontroll mot båda leverantörerna; växla med ett klick när den aktiva leverantören har problem.",
+      "helpTranscription": "En andra leverantörsuppgift som serverar samma modell. Ingen automatisk kontroll — säkerställ att båda leverantörerna har samma modell innan du växlar.",
+      "none": "Ingen",
+      "save": "Spara reserv",
+      "saving": "Sparar…",
+      "activeInfo": "Aktiv: {label}",
+      "swap": "Växla nu",
+      "swapConfirm": "Växla till reservleverantören? Den nuvarande leverantören blir reserv — att växla tillbaka är ett klick.",
+      "toastVerified": "Reserven verifierad och sparad (likhet {sim})",
+      "toastSaved": "Reservleverantören sparades",
+      "toastCleared": "Reservleverantören togs bort",
+      "toastSwapped": "Leverantör växlad",
+      "toastSaveFailed": "Kunde inte spara reservleverantören",
+      "toastSwapFailed": "Kunde inte växla leverantör",
+      "badge": "Reserv"
+    },
     "page": {
       "metaTitle": "Leverantörer",
       "title": "Leverantörer, embedding- & chattmodeller",

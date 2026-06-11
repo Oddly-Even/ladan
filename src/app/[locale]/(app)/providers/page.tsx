@@ -231,7 +231,10 @@ export default async function ProvidersPage() {
                                     pricingCurrency: m.pricingCurrency,
                                     inputPricePerMillion: m.inputPricePerMillion,
                                     isDefault: m.isDefault,
+                                    providerCredentialId: m.providerCredentialId,
+                                    standbyProviderCredentialId: m.standbyProviderCredentialId,
                                   }}
+                                  credentials={credentialOptions}
                                   usage={
                                     embeddingUsage.get(m.id) ?? {
                                       collectionCount: 0,
@@ -399,8 +402,11 @@ export default async function ProvidersPage() {
                                     pricingCurrency: m.pricingCurrency,
                                     pricePerMinute: m.pricePerMinute,
                                     isDefault: m.isDefault,
+                                    providerCredentialId: m.providerCredentialId,
+                                    standbyProviderCredentialId: m.standbyProviderCredentialId,
                                   }}
                                   cost={modelCosts.get(m.id) ?? null}
+                                  credentials={credentialOptions}
                                 />
                               ))}
                             </TableBody>

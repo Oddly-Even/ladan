@@ -28,6 +28,7 @@ import {
   updateTranscriptionModelAction,
 } from "@/app/actions/providers";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
+import { StandbyProviderSection, type StandbyCredentialOption } from "./standby-provider-section";
 
 export type EditableTranscriptionModel = {
   id: string;
@@ -35,6 +36,8 @@ export type EditableTranscriptionModel = {
   modelName: string;
   pricingCurrency: string | null;
   pricePerMinute: string | null;
+  providerCredentialId: string;
+  standbyProviderCredentialId: string | null;
 };
 
 /** Strip trailing zeros so the editable field shows "0.003" not "0.00300000". */
@@ -45,10 +48,12 @@ function formatPriceForInput(v: string | null): string {
 
 export function EditTranscriptionModelDialog({
   model,
+  credentials,
   open,
   onOpenChange,
 }: {
   model: EditableTranscriptionModel & { isDefault: boolean };
+  credentials: StandbyCredentialOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -174,6 +179,14 @@ export function EditTranscriptionModelDialog({
             </div>
             <p className="text-muted-foreground text-[11px]">{t("editPricingHelp")}</p>
           </div>
+
+          <StandbyProviderSection
+            kind="transcription"
+            modelId={model.id}
+            activeCredentialId={model.providerCredentialId}
+            standbyCredentialId={model.standbyProviderCredentialId}
+            credentials={credentials}
+          />
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

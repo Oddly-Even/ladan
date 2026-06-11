@@ -69,6 +69,8 @@ export type AuditAction =
   | "admin.model.update"
   | "admin.model.delete"
   | "admin.model.set_default"
+  | "admin.model.set_standby"
+  | "admin.model.swap_provider"
   | "admin.model.migrate.start"
   | "admin.model.migrate.rollback"
   | "admin.model.migrate.cleanup"

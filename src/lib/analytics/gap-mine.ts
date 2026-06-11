@@ -22,7 +22,7 @@ import { z } from "zod";
 
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel, gapCluster, gapMineState, querySignal } from "@/lib/db/schema";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
@@ -324,9 +324,7 @@ async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Pro
     .limit(1);
   if (!row) throw new Error(`embedding_model ${embeddingModelId} not found`);
   await assertCostCapAllows("embedding");
-  const cred = await loadProviderCredential(row.providerCredentialId);
-  if (!cred) throw new Error(`provider_credential ${row.providerCredentialId} not found`);
-  const embedder = embeddingModelForCredential(cred, row.modelName);
+  const embedder = await embedderForCredentialId(row.providerCredentialId, row.modelName);
   const values = row.queryPrefix ? texts.map((t) => `${row.queryPrefix}${t}`) : texts;
   const { embeddings } = await embedMany({ model: embedder, values });
   return embeddings;

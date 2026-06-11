@@ -2557,6 +2557,24 @@
     }
   },
   "Providers": {
+    "standby": {
+      "sectionLabel": "Standby provider",
+      "help": "A second credential serving the exact same model. Saving runs a similarity probe through both providers; swap with one click when the active provider has problems.",
+      "helpTranscription": "A second credential serving the same model. No automatic check — make sure both providers host the same model before swapping.",
+      "none": "None",
+      "save": "Save standby",
+      "saving": "Saving…",
+      "activeInfo": "Active: {label}",
+      "swap": "Swap now",
+      "swapConfirm": "Swap to the standby provider? The current provider becomes the standby — swapping back is one click.",
+      "toastVerified": "Standby verified and saved (similarity {sim})",
+      "toastSaved": "Standby provider saved",
+      "toastCleared": "Standby provider removed",
+      "toastSwapped": "Provider swapped",
+      "toastSaveFailed": "Could not save the standby provider",
+      "toastSwapFailed": "Could not swap provider",
+      "badge": "Standby"
+    },
     "page": {
       "metaTitle": "Providers",
       "title": "Providers, embedding & chat models",

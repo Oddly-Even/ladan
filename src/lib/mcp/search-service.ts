@@ -52,8 +52,7 @@ import {
   PAGE_TYPES,
   type PageType,
 } from "@/lib/db/chunk-embedding-tables";
-import { loadProviderCredential } from "@/lib/providers/credentials";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -1180,9 +1179,7 @@ async function defaultEmbedQuery(
   attribution: Omit<UsageAttribution, "phase"> | undefined,
 ): Promise<{ embedding: number[]; inputTokens: number; latencyMs: number }> {
   await assertCostCapAllows("embedding");
-  const cred = await loadProviderCredential(providerCredentialId);
-  if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
-  const model: EmbeddingModelV3 = embeddingModelForCredential(cred, modelName);
+  const model: EmbeddingModelV3 = await embedderForCredentialId(providerCredentialId, modelName);
   const startedAt = Date.now();
   const result = await embed({
     model,

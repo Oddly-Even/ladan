@@ -7,7 +7,7 @@
  * static table and derived tables are created lazily by the reconcile worker
  * when a tuple first has data. So creating a model is a plain row insert.
  */
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   collection,
@@ -17,6 +17,12 @@ import {
   uploadedFile,
 } from "@/lib/db/schema";
 import { listProviderCredentials } from "./credentials";
+import {
+  PROBE_MIN_SIMILARITY,
+  probeSameModel,
+  type ProbeEmbedFn,
+  type SameModelProbeResult,
+} from "./embedding-probe";
 import type { EmbeddingModelRow } from "./types";
 
 export type CreateEmbeddingModelInput = {
@@ -267,6 +273,135 @@ export async function listEmbeddingModelUsage(): Promise<Map<string, EmbeddingMo
     if (r.id) bump(r.id, "toolCount", r.n);
   }
   return usage;
+}
+
+// ---------------------------------------------------------------------------
+// Same-model standby provider
+// ---------------------------------------------------------------------------
+
+export type StandbyProbeOutcome = {
+  model: EmbeddingModelRow;
+  /** Null when the standby was cleared (no probe runs for a clear). */
+  probe: SameModelProbeResult | null;
+};
+
+function describeProbeFailure(probe: SameModelProbeResult): string {
+  if (probe.minSimilarity === null) {
+    return (
+      `standby provider does not serve the same model: embedding dimensions differ ` +
+      `(${probe.dimActive} vs ${probe.dimStandby})`
+    );
+  }
+  return (
+    `standby provider does not serve the same model: cosine similarity ` +
+    `${probe.minSimilarity.toFixed(4)} is below the ${PROBE_MIN_SIMILARITY} bar. ` +
+    `Same weights behind two hosts score ~1.0; this looks like different weights.`
+  );
+}
+
+/**
+ * Set (or clear, with null) the standby provider credential. Setting runs
+ * the same-weights probe through BOTH credentials and rejects on mismatch —
+ * a lookalike model would silently corrupt retrieval, so this fails loudly
+ * at configuration time.
+ */
+export async function setEmbeddingModelStandby(
+  id: string,
+  standbyProviderCredentialId: string | null,
+  embedTexts?: ProbeEmbedFn,
+): Promise<StandbyProbeOutcome> {
+  const model = await loadEmbeddingModel(id);
+  if (!model) throw new Error(`embedding_model ${id} not found`);
+
+  if (standbyProviderCredentialId === null) {
+    const [updated] = await db
+      .update(embeddingModel)
+      .set({ standbyProviderCredentialId: null })
+      .where(eq(embeddingModel.id, id))
+      .returning();
+    return { model: updated!, probe: null };
+  }
+
+  if (standbyProviderCredentialId === model.providerCredentialId) {
+    throw new Error("standby credential must differ from the active credential");
+  }
+  const [cred] = await db
+    .select({ id: providerCredential.id })
+    .from(providerCredential)
+    .where(eq(providerCredential.id, standbyProviderCredentialId))
+    .limit(1);
+  if (!cred) throw new Error(`provider_credential ${standbyProviderCredentialId} not found`);
+
+  const probe = await probeSameModel(
+    model.providerCredentialId,
+    standbyProviderCredentialId,
+    model.modelName,
+    embedTexts,
+  );
+  if (!probe.pass) throw new Error(describeProbeFailure(probe));
+
+  const [updated] = await db
+    .update(embeddingModel)
+    .set({ standbyProviderCredentialId })
+    .where(eq(embeddingModel.id, id))
+    .returning();
+  return { model: updated!, probe };
+}
+
+/**
+ * Atomically EXCHANGE the active and standby credentials. Re-probes first
+ * (the swap moment is when correctness matters most). Swapping back is the
+ * same call again. Clears `failover_at` — a deliberate operator action
+ * supersedes any automatic flip.
+ */
+export async function swapEmbeddingModelProvider(
+  id: string,
+  embedTexts?: ProbeEmbedFn,
+): Promise<StandbyProbeOutcome> {
+  const model = await loadEmbeddingModel(id);
+  if (!model) throw new Error(`embedding_model ${id} not found`);
+  const standby = model.standbyProviderCredentialId;
+  if (!standby) throw new Error("no standby provider is configured for this model");
+
+  // The (credential, model_name) unique index would reject the swap if the
+  // operator also registered the same wire model as a SEPARATE row under
+  // the standby credential. Surface that clearly instead of a constraint error.
+  const [collision] = await db
+    .select({ id: embeddingModel.id, name: embeddingModel.name })
+    .from(embeddingModel)
+    .where(
+      and(
+        eq(embeddingModel.providerCredentialId, standby),
+        eq(embeddingModel.modelName, model.modelName),
+        ne(embeddingModel.id, id),
+      ),
+    )
+    .limit(1);
+  if (collision) {
+    throw new Error(
+      `cannot swap: "${collision.name}" already registers ${model.modelName} under the standby ` +
+        `credential. Delete that duplicate row — the standby mechanism replaces it.`,
+    );
+  }
+
+  const probe = await probeSameModel(
+    model.providerCredentialId,
+    standby,
+    model.modelName,
+    embedTexts,
+  );
+  if (!probe.pass) throw new Error(describeProbeFailure(probe));
+
+  const [updated] = await db
+    .update(embeddingModel)
+    .set({
+      providerCredentialId: standby,
+      standbyProviderCredentialId: model.providerCredentialId,
+      failoverAt: null,
+    })
+    .where(eq(embeddingModel.id, id))
+    .returning();
+  return { model: updated!, probe };
 }
 
 export type DeleteEmbeddingModelResult =

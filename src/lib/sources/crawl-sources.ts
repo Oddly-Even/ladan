@@ -30,8 +30,7 @@ import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
 import { EXCLUDE_URL_PATTERN_MAX_LENGTH } from "@/lib/schemas/crawl-source";
 import { piiFlaggedSql } from "@/lib/pii/list";
-import { loadProviderCredential } from "@/lib/providers/credentials";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 
 import {
   buildRobotsSnapshot,
@@ -453,11 +452,7 @@ async function backfillPagesForLink(args: {
 
   const embedder = args.deps.embeddingModelFactory
     ? await args.deps.embeddingModelFactory(modelRow.providerCredentialId, modelRow.modelName)
-    : await (async () => {
-        const c = await loadProviderCredential(modelRow.providerCredentialId);
-        if (!c) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
-        return embeddingModelForCredential(c, modelRow.modelName);
-      })();
+    : await embedderForCredentialId(modelRow.providerCredentialId, modelRow.modelName);
 
   const seen = new Set<string>();
   let backfilledPages = 0;

@@ -30,6 +30,8 @@ import {
   deleteEmbeddingModel,
   listEmbeddingModels,
   setEmbeddingModelDefault,
+  setEmbeddingModelStandby,
+  swapEmbeddingModelProvider,
   updateEmbeddingModel,
 } from "@/lib/providers/embedding-models";
 import {
@@ -52,6 +54,8 @@ import {
   deleteTranscriptionModel,
   listTranscriptionModels,
   setTranscriptionModelDefault,
+  setTranscriptionModelStandby,
+  swapTranscriptionModelProvider,
   updateTranscriptionModel,
 } from "@/lib/providers/transcription-models";
 import {
@@ -235,6 +239,60 @@ export function setEmbeddingModelDefaultCommand(authz: AuthzContext, id: string)
       const updated = await setEmbeddingModelDefault(id);
       if (!updated) throw new Error(`embedding_model ${id} not found`);
       return updated;
+    },
+  );
+}
+
+/**
+ * Set or clear (null) the same-model standby provider. Setting runs the
+ * cosine same-weights probe; the measured similarity lands in the audit
+ * params so the verification is on the record.
+ */
+export function setEmbeddingModelStandbyCommand(
+  authz: AuthzContext,
+  id: string,
+  standbyProviderCredentialId: string | null,
+) {
+  authz.require("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.set_standby",
+      ...actorFields(authz),
+      targetType: "embedding_model",
+      targetId: id,
+      params: { kind: "embedding", standbyProviderCredentialId },
+    },
+    async () => {
+      const result = await setEmbeddingModelStandby(id, standbyProviderCredentialId);
+      return {
+        model: result.model,
+        probe: result.probe
+          ? { minSimilarity: result.probe.minSimilarity, dim: result.probe.dimActive }
+          : null,
+      };
+    },
+  );
+}
+
+/** Exchange active and standby providers (re-probed). Swap back = same call. */
+export function swapEmbeddingModelProviderCommand(authz: AuthzContext, id: string) {
+  authz.require("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.swap_provider",
+      ...actorFields(authz),
+      targetType: "embedding_model",
+      targetId: id,
+      params: { kind: "embedding", id },
+    },
+    async () => {
+      const result = await swapEmbeddingModelProvider(id);
+      return {
+        model: result.model,
+        probe: result.probe
+          ? { minSimilarity: result.probe.minSimilarity, dim: result.probe.dimActive }
+          : null,
+      };
     },
   );
 }
@@ -519,6 +577,40 @@ export function setTranscriptionModelDefaultCommand(authz: AuthzContext, id: str
       if (!updated) throw new Error(`transcription_model ${id} not found`);
       return updated;
     },
+  );
+}
+
+/** Set or clear (null) the standby provider. No weight probe (see service). */
+export function setTranscriptionModelStandbyCommand(
+  authz: AuthzContext,
+  id: string,
+  standbyProviderCredentialId: string | null,
+) {
+  authz.require("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.set_standby",
+      ...actorFields(authz),
+      targetType: "transcription_model",
+      targetId: id,
+      params: { kind: "transcription", standbyProviderCredentialId },
+    },
+    () => setTranscriptionModelStandby(id, standbyProviderCredentialId),
+  );
+}
+
+/** Exchange active and standby providers. Swap back = same call. */
+export function swapTranscriptionModelProviderCommand(authz: AuthzContext, id: string) {
+  authz.require("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.swap_provider",
+      ...actorFields(authz),
+      targetType: "transcription_model",
+      targetId: id,
+      params: { kind: "transcription", id },
+    },
+    () => swapTranscriptionModelProvider(id),
   );
 }
 

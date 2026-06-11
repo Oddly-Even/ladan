@@ -14,6 +14,7 @@
 import { createOpenAI, openai as openaiDefault } from "@ai-sdk/openai";
 import type { EmbeddingModelV3, TranscriptionModelV3 } from "@ai-sdk/provider";
 import { decryptString } from "@/lib/crypto/encryption";
+import { loadProviderCredential } from "./credentials";
 import type { ProviderCredentialRow } from "./types";
 
 export function embeddingModelForCredential(
@@ -41,6 +42,23 @@ export function embeddingModelForCredential(
       );
     }
   }
+}
+
+/**
+ * Load + decrypt a credential by id and return a live embedder client.
+ * The canonical default behind every embedding call site's injectable
+ * `embeddingModelFactory` seam — provider standby/failover logic hooks in
+ * here once instead of at each call site. Throws when the credential row
+ * is gone (callers that must tolerate teardown use `resolveEmbeddingModel`,
+ * which returns null instead).
+ */
+export async function embedderForCredentialId(
+  credentialId: string,
+  modelName: string,
+): Promise<EmbeddingModelV3> {
+  const cred = await loadProviderCredential(credentialId);
+  if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
+  return embeddingModelForCredential(cred, modelName);
 }
 
 /**

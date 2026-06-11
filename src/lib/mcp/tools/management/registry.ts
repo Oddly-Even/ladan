@@ -23,6 +23,8 @@ import {
   EmbeddingModelCreateShape,
   EmbeddingModelUpdateSchema,
   EmbeddingModelUpdateShape,
+  ModelStandbySchema,
+  ModelStandbyShape,
 } from "@/lib/schemas/embedding-model";
 import {
   CompletionModelCreateSchema,
@@ -132,9 +134,13 @@ import {
   setCompletionModelDefaultCommand,
   setCompletionModelHelperDefaultCommand,
   setEmbeddingModelDefaultCommand,
+  setEmbeddingModelStandbyCommand,
   setRerankModelDefaultCommand,
   setTranscriptionModelDefaultCommand,
+  setTranscriptionModelStandbyCommand,
   startModelMigrationCommand,
+  swapEmbeddingModelProviderCommand,
+  swapTranscriptionModelProviderCommand,
   updateCompletionModelCommand,
   updateEmbeddingModelCommand,
   updateRerankModelCommand,
@@ -885,6 +891,38 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {},
     (authz, id) => setEmbeddingModelDefaultCommand(authz, id),
   ),
+  pathBodyOp(
+    {
+      name: "set_embedding_model_standby",
+      resource: "providers",
+      title: "Set embedding model standby provider",
+      description:
+        "Configure (or clear, with null) a same-model standby provider credential for an embedding model. Setting runs a same-weights probe: a few fixture strings are embedded through both credentials and the cosine similarity must be >= 0.99 — a different model is rejected because vectors are keyed by the model row.",
+    },
+    "id",
+    uuid("Embedding model id (UUID)."),
+    ModelStandbySchema,
+    ModelStandbyShape,
+    {},
+    (authz, id, body) =>
+      setEmbeddingModelStandbyCommand(authz, id, body.standbyProviderCredentialId),
+  ),
+  argOp(
+    {
+      name: "swap_embedding_model_provider",
+      resource: "providers",
+      title: "Swap embedding model provider",
+      description:
+        "Exchange an embedding model's active and standby provider credentials (re-probed first). Use when the active provider has problems; calling it again swaps back. Existing vectors stay valid — the standby serves the same weights.",
+    },
+    "id",
+    uuid("Embedding model id (UUID)."),
+    {
+      confirmSummary: () =>
+        "Swap this embedding model to its standby provider (the current provider becomes the standby).",
+    },
+    (authz, id) => swapEmbeddingModelProviderCommand(authz, id),
+  ),
 
   // Completion models
   listOp(
@@ -1131,6 +1169,38 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("Transcription model id (UUID)."),
     {},
     (authz, id) => setTranscriptionModelDefaultCommand(authz, id),
+  ),
+  pathBodyOp(
+    {
+      name: "set_transcription_model_standby",
+      resource: "providers",
+      title: "Set transcription model standby provider",
+      description:
+        "Configure (or clear, with null) a same-model standby provider credential for a transcription model. No automated weight probe — the operator vouches the standby serves the same model.",
+    },
+    "id",
+    uuid("Transcription model id (UUID)."),
+    ModelStandbySchema,
+    ModelStandbyShape,
+    {},
+    (authz, id, body) =>
+      setTranscriptionModelStandbyCommand(authz, id, body.standbyProviderCredentialId),
+  ),
+  argOp(
+    {
+      name: "swap_transcription_model_provider",
+      resource: "providers",
+      title: "Swap transcription model provider",
+      description:
+        "Exchange a transcription model's active and standby provider credentials. Use when the active provider has problems; calling it again swaps back.",
+    },
+    "id",
+    uuid("Transcription model id (UUID)."),
+    {
+      confirmSummary: () =>
+        "Swap this transcription model to its standby provider (the current provider becomes the standby).",
+    },
+    (authz, id) => swapTranscriptionModelProviderCommand(authz, id),
   ),
 
   // Embedding-model migrations

@@ -281,10 +281,30 @@ export const embeddingModel = pgTable(
      * so toggling never violates the constraint.
      */
     isDefault: boolean("is_default").notNull().default(false),
+    /**
+     * Optional same-model standby provider. Must serve the EXACT same
+     * weights as the active credential (vectors in the `ce_*` tables are
+     * keyed by this model) — validated by the cosine probe in
+     * `src/lib/providers/embedding-probe.ts` when set and again before
+     * every swap. A swap atomically EXCHANGES this column with
+     * `provider_credential_id`, so swapping back is the same operation.
+     */
+    standbyProviderCredentialId: uuid("standby_provider_credential_id").references(
+      () => providerCredential.id,
+    ),
+    /**
+     * Set when an automatic failover flipped the active credential
+     * (reserved for the failover phase); cleared by a manual swap.
+     */
+    failoverAt: timestamp("failover_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    check(
+      "embedding_model_standby_distinct",
+      sql`${t.standbyProviderCredentialId} IS DISTINCT FROM ${t.providerCredentialId}`,
+    ),
     uniqueIndex("embedding_model_seq_uq").on(t.seq),
     uniqueIndex("embedding_model_one_default")
       .on(t.isDefault)
@@ -486,10 +506,26 @@ export const transcriptionModel = pgTable(
     pricePerMinute: numeric("price_per_minute", { precision: 18, scale: 8 }),
     /** At most one row may be the default; enforced by the partial unique index. */
     isDefault: boolean("is_default").notNull().default(false),
+    /**
+     * Optional same-model standby provider (e.g. KB-Whisper on a second
+     * host). A swap atomically EXCHANGES this column with
+     * `provider_credential_id`. Unlike embeddings there is no automated
+     * weight probe — transcripts are not identity-keyed, so the operator
+     * vouches that the standby serves the same model.
+     */
+    standbyProviderCredentialId: uuid("standby_provider_credential_id").references(
+      () => providerCredential.id,
+    ),
+    /** Reserved for the failover phase; cleared by a manual swap. */
+    failoverAt: timestamp("failover_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("transcription_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    check(
+      "transcription_model_standby_distinct",
+      sql`${t.standbyProviderCredentialId} IS DISTINCT FROM ${t.providerCredentialId}`,
+    ),
     uniqueIndex("transcription_model_one_default")
       .on(t.isDefault)
       .where(sql`${t.isDefault} = true`),

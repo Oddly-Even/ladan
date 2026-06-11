@@ -26,7 +26,7 @@ import type { EmbeddingModelV3, LanguageModelV3 } from "@ai-sdk/provider";
 
 import { db } from "@/lib/db/client";
 import { embeddingModel, providerCredential } from "@/lib/db/schema";
-import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
@@ -169,7 +169,7 @@ async function embedQueryNode(
 
   const embedder = deps.buildEmbedder
     ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
-    : await buildDefaultEmbedder(modelRow.providerCredentialId, modelRow.modelName);
+    : await embedderForCredentialId(modelRow.providerCredentialId, modelRow.modelName);
 
   await assertCostCapAllows("embedding");
 
@@ -325,15 +325,6 @@ async function synthesizeNode(
 // ---------------------------------------------------------------------------
 // Default factories
 // ---------------------------------------------------------------------------
-
-async function buildDefaultEmbedder(
-  providerCredentialId: string,
-  modelName: string,
-): Promise<EmbeddingModelV3> {
-  const cred = await loadProviderCredential(providerCredentialId);
-  if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
-  return embeddingModelForCredential(cred, modelName);
-}
 
 async function buildDefaultChatModel(
   providerCredentialId: string,

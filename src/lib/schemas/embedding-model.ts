@@ -95,6 +95,22 @@ export const EmbeddingModelUpdateSchema = refineEmbeddingPricing(
 
 export type EmbeddingModelUpdate = z.infer<typeof EmbeddingModelUpdateSchema>;
 
+/**
+ * Body for the set-standby ops (embedding + transcription models share the
+ * shape). `null` clears the standby. For embedding models the server runs
+ * the same-weights cosine probe before accepting.
+ */
+export const ModelStandbySchema = z.object({
+  standbyProviderCredentialId: z
+    .uuid()
+    .nullable()
+    .describe(
+      "Provider credential to keep as the same-model standby (must differ from the active credential), or null to clear.",
+    ),
+});
+export const ModelStandbyShape = ModelStandbySchema.shape;
+export type ModelStandbyInput = z.infer<typeof ModelStandbySchema>;
+
 export const EmbeddingModelPublicSchema = z
   .object({
     id: z.uuid(),
@@ -111,6 +127,13 @@ export const EmbeddingModelPublicSchema = z
     isDefault: z.boolean().openapi({
       description:
         "True for the single embedding model pre-selected in collection-create and template-pick dialogs. At most one row per table is default at a time.",
+    }),
+    standbyProviderCredentialId: z.uuid().nullable().openapi({
+      description:
+        "Same-model standby provider credential, or null. Swapping exchanges it with providerCredentialId.",
+    }),
+    failoverAt: z.iso.datetime().nullable().openapi({
+      description: "Set when an automatic failover flipped the active credential; null otherwise.",
     }),
     createdAt: z.iso.datetime(),
   })

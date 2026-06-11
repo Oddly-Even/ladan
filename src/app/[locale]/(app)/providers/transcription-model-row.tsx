@@ -37,9 +37,12 @@ import {
 export function TranscriptionModelRow({
   model,
   cost,
+  credentials,
 }: {
   model: EditableTranscriptionModel & { isDefault: boolean };
   cost: ModelCostView;
+  /** All provider credentials, for the standby-provider picker. */
+  credentials: { id: string; label: string }[];
 }) {
   const t = useTranslations("Providers.transcription.row");
   const tCommon = useTranslations("Common");
@@ -148,7 +151,12 @@ export function TranscriptionModelRow({
           </DropdownMenu>
         </TableCell>
       </TableRow>
-      <EditTranscriptionModelDialog model={model} open={open} onOpenChange={setOpen} />
+      <EditTranscriptionModelDialog
+        model={model}
+        credentials={credentials}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </>
   );
 }
