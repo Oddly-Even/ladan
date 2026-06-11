@@ -94,6 +94,7 @@ export type AuditAction =
   | "admin.index.reconcile"
   | "admin.queue.retry_failed"
   | "admin.pii.remask"
+  | "admin.pii.backfill"
   | "admin.pii.safe_value.create"
   | "admin.pii.safe_value.delete"
   | "admin.eval_set.create"

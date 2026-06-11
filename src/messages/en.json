@@ -399,6 +399,15 @@
       "run": "Run remasking",
       "enqueued": "{count, plural, one {Remask queued: # document} other {Remask queued: # documents}}",
       "enqueueFailed": "Could not queue the remask pass"
+    },
+    "piiBackfill": {
+      "title": "Personal-data scan",
+      "current": "Every document scanned",
+      "stale": "Unscanned documents remain",
+      "staleBadge": "{count, plural, one {# document} other {# documents}}",
+      "run": "Run scan",
+      "enqueued": "{count, plural, one {Scan queued: # document} other {Scan queued: # documents}}",
+      "enqueueFailed": "Could not queue the scan pass"
     }
   },
   "McpServers": {

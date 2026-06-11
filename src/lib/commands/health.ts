@@ -7,7 +7,8 @@
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { loadQueueHealth, retryFailedQueueJobs, type SurfacedQueue } from "@/lib/queue/health";
-import { enqueuePiiRemask } from "@/lib/queue/file-ingest-queue";
+import { enqueuePiiBackfill, enqueuePiiRemask } from "@/lib/queue/file-ingest-queue";
+import { countStaleBackfillRows } from "@/lib/pii/backfill";
 import { countStaleMaskRows } from "@/lib/pii/remask";
 import { maskConfigKey } from "@/lib/pii/scan";
 import { actorFields } from "./audit";
@@ -34,6 +35,30 @@ export function enqueuePiiRemaskCommand(authz: AuthzContext) {
     async () => {
       const staleCount = await countStaleMaskRows();
       await enqueuePiiRemask();
+      return { enqueued: true, staleCount };
+    },
+  );
+}
+
+/**
+ * Enqueue a PII scan backfill (`pii-backfill` on the file-ingest worker): fill
+ * `pii_counts` / `pii_matches` for rows that have never been scanned
+ * (`pii_matches IS NULL`). New writes scan inline at upsert, so this is
+ * on-demand only — there is no boot or recurring trigger.
+ */
+export function enqueuePiiBackfillCommand(authz: AuthzContext) {
+  authz.require("manage", "Health");
+  return withAudit(
+    {
+      action: "admin.pii.backfill",
+      ...actorFields(authz),
+      targetType: "source_document",
+      // The pass takes no input, but audit_log.params is NOT NULL.
+      params: {},
+    },
+    async () => {
+      const staleCount = await countStaleBackfillRows();
+      await enqueuePiiBackfill();
       return { enqueued: true, staleCount };
     },
   );

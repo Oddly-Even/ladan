@@ -44,7 +44,8 @@ import { Separator } from "@/components/ui/separator";
 import { NewCollectionDialog } from "./new-collection-dialog";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
-import { PiiMaskPanel } from "./_components/pii-mask-panel";
+import { PiiBackfillPanel, PiiMaskPanel } from "./_components/pii-panels";
+import { countStaleBackfillRows } from "@/lib/pii/backfill";
 import { countStaleMaskRows } from "@/lib/pii/remask";
 
 export const dynamic = "force-dynamic";
@@ -98,6 +99,8 @@ export default async function DashboardPage() {
   const canManageHealth = auth.ability.can("manage", "Health");
   // Documents masked under an older PII_MASK_KINDS setting (0 = current).
   const staleMaskCount = canReadHealth ? await countStaleMaskRows() : null;
+  // Documents the PII scan has never seen (pii_matches IS NULL).
+  const staleBackfillCount = canReadHealth ? await countStaleBackfillRows() : null;
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -324,8 +327,11 @@ export default async function DashboardPage() {
 
       {queueHealth ? <QueueHealthPanel rows={queueHealth} canManage={canManageHealth} /> : null}
 
-      {staleMaskCount !== null ? (
-        <PiiMaskPanel staleCount={staleMaskCount} canManage={canManageHealth} />
+      {staleMaskCount !== null && staleBackfillCount !== null ? (
+        <section className="grid items-stretch gap-4 lg:grid-cols-2">
+          <PiiMaskPanel staleCount={staleMaskCount} canManage={canManageHealth} />
+          <PiiBackfillPanel staleCount={staleBackfillCount} canManage={canManageHealth} />
+        </section>
       ) : null}
 
       {storage ? (

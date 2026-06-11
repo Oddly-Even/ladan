@@ -19,6 +19,7 @@ import {
   CRAWL_FILE_JOB,
   MCP_CLEANUP_JOB,
   OTEL_CLEANUP_JOB,
+  PII_BACKFILL_JOB,
   PII_REMASK_JOB,
   STAGED_CLEANUP_JOB,
   PUSH_DRAIN_JOB,
@@ -37,6 +38,7 @@ import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
 import { processPushIngest, sweepPendingPushSources } from "@/lib/data-sources/process-push-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
+import { backfillPiiCounts } from "@/lib/pii/backfill";
 import { remaskDocuments } from "@/lib/pii/remask";
 import { purgeExpiredOtel } from "@/lib/otel/store";
 import { logger } from "@/lib/logger";
@@ -73,6 +75,11 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
         // pass that never ran (which bit us once during a deploy handover).
         const r = await remaskDocuments();
         log.info(r, "pii remask pass done");
+        return;
+      }
+      if (job.name === PII_BACKFILL_JOB) {
+        const r = await backfillPiiCounts();
+        log.info(r, "pii backfill pass done");
         return;
       }
       if (job.name === PUSH_DRAIN_JOB) {
