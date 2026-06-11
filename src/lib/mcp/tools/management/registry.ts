@@ -256,6 +256,19 @@ import {
   loadQueueHealthCommand,
   retryFailedQueueJobsCommand,
 } from "@/lib/commands/health";
+import {
+  addPiiSafeValueCommand,
+  AddPiiSafeValueSchema,
+  AddPiiSafeValueShape,
+  listPiiIdentifierDocumentsCommand,
+  ListPiiIdentifierDocumentsSchema,
+  ListPiiIdentifierDocumentsShape,
+  listPiiIdentifiersCommand,
+  ListPiiIdentifiersSchema,
+  ListPiiIdentifiersShape,
+  listPiiSafeValuesCommand,
+  removePiiSafeValueCommand,
+} from "@/lib/commands/compliance";
 // Import the queue list from the leaf module (not `queue/health`) so the
 // eval-time `z.enum(SURFACED_QUEUES)` below can't hit the registry↔health cycle.
 import { SURFACED_QUEUES, type SurfacedQueue } from "@/lib/queue/surfaced";
@@ -1394,7 +1407,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "sources",
       title: "List documents with personal data",
       description:
-        "List indexed documents the programmatic PII scan flagged as containing personal data (Swedish personnummer, samordningsnummer, email addresses). Returns document identity plus per-kind counts — never the matched values or the document text. Backs GDPR right-to-information and erasure workflows.",
+        "List indexed documents the programmatic PII scan flagged as containing personal data (Swedish personnummer, samordningsnummer, email addresses). Returns document identity plus per-kind counts, not the document text. For the value-level register use list_pii_identifiers.",
     },
     ListDocumentsWithPiiSchema,
     ListDocumentsWithPiiShape,
@@ -2039,6 +2052,68 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     parse: () => ({}),
     run: (authz) => enqueuePiiRemaskCommand(authz),
   }),
+  bodyOp(
+    {
+      name: "list_pii_identifiers",
+      resource: "compliance",
+      title: "List personal-data identifiers",
+      description:
+        "The deployment-wide PII register: every distinct identifier (personnummer, samordningsnummer, email) the ingest scan matched, with how many documents contain it and whether it is on the safe list. Backs GDPR right-to-information and erasure workflows. Filter by kind or value substring.",
+    },
+    ListPiiIdentifiersSchema,
+    ListPiiIdentifiersShape,
+    { readOnly: true },
+    (authz, input) => listPiiIdentifiersCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "list_pii_identifier_documents",
+      resource: "compliance",
+      title: "List documents containing one identifier",
+      description:
+        "Every indexed document whose scan matched one identifier (the value is accepted in any standard spelling). The starting point for an erasure request: locate the documents, then delete them via delete_crawled_page / the push document delete.",
+    },
+    ListPiiIdentifierDocumentsSchema,
+    ListPiiIdentifierDocumentsShape,
+    { readOnly: true },
+    (authz, input) => listPiiIdentifierDocumentsCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "list_pii_safe_values",
+      resource: "compliance",
+      title: "List PII safe values",
+      description:
+        "The global safe list: identifiers vetted as not-really-personal-data (shared mailboxes, documentation example numbers). Safe values do not flag documents and are never masked.",
+    },
+    (authz) => listPiiSafeValuesCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "add_pii_safe_value",
+      resource: "compliance",
+      title: "Add PII safe value",
+      description:
+        "Vet one identifier as safe: it stops counting as personal data and masking leaves it readable. Already-indexed documents containing it are resynced automatically (pii-remask pass). Idempotent — re-adding updates the comment.",
+    },
+    AddPiiSafeValueSchema,
+    AddPiiSafeValueShape,
+    {},
+    (authz, input) => addPiiSafeValueCommand(authz, input),
+  ),
+  argOp(
+    {
+      name: "remove_pii_safe_value",
+      resource: "compliance",
+      title: "Remove PII safe value",
+      description:
+        "Un-vet a safe value. Documents containing it count as flagged again and the configured masking reapplies, via the automatic resync pass.",
+    },
+    "id",
+    uuid("Safe value id (UUID) — from list_pii_safe_values."),
+    {},
+    (authz, id) => removePiiSafeValueCommand(authz, id),
+  ),
 ];
 
 export const MANAGEMENT_OPS_BY_NAME: Map<string, ManagementOp> = new Map(

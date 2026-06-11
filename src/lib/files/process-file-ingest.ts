@@ -206,7 +206,7 @@ export async function indexExtractionForFile(
   // Chunks and embeddings derive from the MASKED variant; the original
   // markdown persists unmodified (rawText, extracted_markdown) with the
   // masked text alongside — see docs/personal-data.md.
-  const masked = maskExtractionPii(extraction);
+  const masked = await maskExtractionPii(extraction);
 
   // ---- Resolve embedder ---------------------------------------------------
   const [resolved] = await db

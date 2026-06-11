@@ -14,7 +14,7 @@ import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { StoredRecipe } from "@/lib/recipes/types";
-import type { PiiCounts } from "@/lib/pii/kinds";
+import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
@@ -1277,12 +1277,23 @@ export const sourceDocument = pgTable(
     effectiveDate: timestamp("effective_date", { withTimezone: true }).notNull(),
     /**
      * Programmatic personal-data scan result (src/lib/pii/scan.ts): unique-match
-     * counts per kind, e.g. `{"personnummer": 2, "email": 5}`. `{}` = scanned
-     * and clean. `NULL` = written before the scan existed (the backfill cursor,
-     * see `bun run pii:backfill`). Kinds + counts only — matched values are
-     * deliberately never stored.
+     * counts per kind, e.g. `{"personnummer": 2, "email": 5}`, EXCLUDING
+     * safe-listed values (`pii_safe_value`) — a document whose only matches
+     * are safe counts as clean. `{}` = scanned and clean. `NULL` = written
+     * before the scan existed (the backfill cursor, see `bun run pii:backfill`).
      */
     piiCounts: jsonb("pii_counts").$type<PiiCounts>(),
+    /**
+     * The canonical unique matched values per kind, e.g.
+     * `{"email": ["kontakt@example.se"], "personnummer": ["19121212-1212"]}` —
+     * the per-document slice of the PII register (Compliance UI, safe-list
+     * resync). Always the RAW scan result including safe-listed values, so a
+     * safe-list removal can find affected documents via the `@>` containment
+     * probe (GIN-indexed below). `{}` = scanned and clean, `NULL` = predates
+     * the register (backfill cursor). See docs/personal-data.md for why the
+     * values are stored at all.
+     */
+    piiMatches: jsonb("pii_matches").$type<PiiMatches>(),
     piiScannedAt: timestamp("pii_scanned_at", { withTimezone: true }),
   },
   (t) => [
@@ -1292,6 +1303,13 @@ export const sourceDocument = pgTable(
     index("source_document_pii_idx")
       .on(t.collectionId)
       .where(sql`pii_counts IS NOT NULL AND pii_counts <> '{}'::jsonb`),
+    // Backs the register's "documents containing identifier X" containment
+    // probe (`pii_matches @> '{"email": ["..."]}'`) — both the Compliance
+    // drill-down and the safe-list resync. `jsonb_path_ops` because the only
+    // operator we run is `@>`; partial because most rows are clean.
+    index("source_document_pii_matches_gin")
+      .using("gin", t.piiMatches.op("jsonb_path_ops"))
+      .where(sql`pii_matches IS NOT NULL AND pii_matches <> '{}'::jsonb`),
     index("source_document_collection_status_idx").on(t.collectionId, t.status),
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
@@ -1335,6 +1353,32 @@ export const sourceDocumentRelation = pgTable(
     index("source_document_relation_child_idx").on(t.childDocumentId),
     index("source_document_relation_type_idx").on(t.relationType),
   ],
+);
+
+/**
+ * Global PII safe list — identifiers the scan matches but the operator has
+ * vetted as "not really personal data" (a shared mailbox like
+ * kontakt@example.se, a documentation example personnummer). One deployment-
+ * wide list; per-collection scoping can come later if a real need shows up.
+ *
+ * `value` is canonical (`canonicalizePiiValue` in src/lib/pii/scan.ts), the
+ * same form `pii_matches` stores, so membership checks are exact string
+ * equality. Effects of a row: the value stops counting toward `pii_counts`
+ * (badges/filters) and `maskPii` leaves it readable in chunks and answers.
+ * Mutations resync the affected documents via the pii-remask job — see
+ * `resyncDocumentsForSafeValue` in src/lib/pii/safe-list.ts.
+ */
+export const piiSafeValue = pgTable(
+  "pii_safe_value",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: PII_KINDS }).notNull(),
+    value: text("value").notNull(),
+    /** Operator-facing motivation ("shared service mailbox"), shown in the UI. */
+    comment: text("comment"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("pii_safe_value_kind_value_uq").on(t.kind, t.value)],
 );
 
 export const apiKeyDataSource = pgTable(

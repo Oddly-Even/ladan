@@ -150,6 +150,7 @@
     "groups": {
       "knowledge": "Kunskap",
       "operations": "Datakällor",
+      "compliance": "Regelefterlevnad",
       "administration": "Administration",
       "reference": "Referens"
     },
@@ -163,6 +164,7 @@
       "web": "Webb",
       "webSources": "Källor",
       "webHealth": "Hälsa",
+      "personalData": "Personuppgifter",
       "crawls": "Webbkällor",
       "mcpServers": "Endpoints",
       "prompts": "Prompts",
@@ -3414,7 +3416,103 @@
       "noData": "Otillräckligt med data för att visa detta diagram"
     }
   },
+  "Compliance": {
+    "metaTitle": "Personuppgifter",
+    "title": "Personuppgifter",
+    "subtitle": "Alla identifierare som skanningen hittat i indexerat innehåll, med dokumenten som innehåller dem. Markera ofarliga värden som betrodda – de räknas inte längre som personuppgifter och maskeras aldrig.",
+    "emptyTitle": "Inga identifierare hittades",
+    "emptyDescription": "Skanningen har inte hittat några personuppgifter i indexerat innehåll, eller så matchar det aktuella filtret ingenting.",
+    "kinds": {
+      "personnummer": "Personnummer",
+      "samordningsnummer": "Samordningsnummer",
+      "email": "E-postadress"
+    },
+    "filters": {
+      "all": "Alla typer",
+      "searchPlaceholder": "Sök värde…",
+      "searchLabel": "Sök identifierare"
+    },
+    "table": {
+      "columnKind": "Typ",
+      "columnValue": "Identifierare",
+      "columnDocuments": "Dokument",
+      "columnStatus": "Status",
+      "safeBadge": "Betrodd",
+      "flaggedBadge": "Flaggad",
+      "markSafe": "Markera som betrodd",
+      "removeSafe": "Ta bort betrodd status"
+    },
+    "markSafeDialog": {
+      "title": "Markera som betrodd",
+      "description": "Värdet räknas inte längre som en personuppgift: det flaggar inga dokument och maskeringen lämnar det läsbart. Dokument som innehåller värdet synkas om i bakgrunden.",
+      "commentLabel": "Kommentar (valfritt)",
+      "commentPlaceholder": "Varför är värdet ofarligt?",
+      "submit": "Markera som betrodd",
+      "toastAdded": "{count, plural, =0 {Markerat som betrott. Inga indexerade dokument berörs.} one {Markerat som betrott. # dokument synkas om.} other {Markerat som betrott. # dokument synkas om.}}",
+      "toastFailed": "Kunde inte markera värdet som betrott."
+    },
+    "removeSafeDialog": {
+      "title": "Ta bort betrodd status",
+      "description": "Värdet räknas som en personuppgift igen: dokument som innehåller det flaggas och den konfigurerade maskeringen tillämpas på nytt i bakgrunden.",
+      "confirm": "Ta bort",
+      "toastRemoved": "{count, plural, =0 {Borttaget från betrodda värden. Inga indexerade dokument berörs.} one {Borttaget från betrodda värden. # dokument synkas om.} other {Borttaget från betrodda värden. # dokument synkas om.}}",
+      "toastFailed": "Kunde inte ta bort värdet."
+    },
+    "documents": {
+      "count": "{count, plural, one {# dokument} other {# dokument}}",
+      "clear": "Stäng",
+      "columnTitle": "Dokument",
+      "columnCollection": "Kunskapsyta",
+      "columnKind": "Typ",
+      "columnUpdated": "Uppdaterad",
+      "open": "Öppna källdokument",
+      "noTitle": "Namnlös",
+      "paginationLabel": "Sidnavigering för dokument"
+    },
+    "docKinds": {
+      "web_page": "Webbsida",
+      "e_service": "E-tjänst",
+      "file": "Fil",
+      "feed_entry": "Flödesinlägg",
+      "push": "Push",
+      "manual_upload": "Uppladdning"
+    },
+    "safeList": {
+      "title": "Betrodda värden",
+      "subtitle": "Granskade identifierare som inte behandlas som personuppgifter.",
+      "add": "Lägg till betrott värde",
+      "empty": "Inga betrodda värden ännu. Markera en identifierare ovan som betrodd, eller lägg till ett värde här.",
+      "columnKind": "Typ",
+      "columnValue": "Värde",
+      "columnComment": "Kommentar",
+      "columnAdded": "Tillagd",
+      "remove": "Ta bort",
+      "toastAdded": "{count, plural, =0 {Betrott värde tillagt. Inga indexerade dokument berörs.} one {Betrott värde tillagt. # dokument synkas om.} other {Betrott värde tillagt. # dokument synkas om.}}",
+      "toastRemoved": "{count, plural, =0 {Betrott värde borttaget. Inga indexerade dokument berörs.} one {Betrott värde borttaget. # dokument synkas om.} other {Betrott värde borttaget. # dokument synkas om.}}",
+      "toastFailed": "Något gick fel.",
+      "addDialog": {
+        "title": "Lägg till betrott värde",
+        "description": "Värdet räknas inte som en personuppgift: det flaggar inga dokument och maskeringen lämnar det läsbart. Redan indexerade dokument synkas om i bakgrunden.",
+        "kindLabel": "Typ",
+        "valueLabel": "Värde",
+        "commentLabel": "Kommentar (valfritt)",
+        "commentPlaceholder": "Varför är värdet ofarligt?",
+        "submit": "Lägg till"
+      },
+      "removeDialog": {
+        "title": "Ta bort betrott värde",
+        "description": "Värdet räknas som en personuppgift igen: dokument som innehåller det flaggas och den konfigurerade maskeringen tillämpas på nytt i bakgrunden.",
+        "confirm": "Ta bort"
+      }
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Sida {page}"
+    }
+  },
   "Errors": {
+    "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
     "templateNotFound": "Mallen hittades inte.",
     "templateSetupUnsupported": "Den här mallen stöder inte guidat upplägg.",
     "templateSetupCollectionRequired": "Välj eller skapa en kunskapsyta för den här mallen.",

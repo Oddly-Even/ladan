@@ -112,7 +112,7 @@ export async function processCrawlFile(
   // Chunks (and the embeddings below) derive from the MASKED variant; the
   // original markdown persists as rawText with the masked text alongside —
   // see docs/personal-data.md.
-  const masked = maskExtractionPii(extraction);
+  const masked = await maskExtractionPii(extraction);
   const locatedChunks = await chunkWithLocators(masked.segments, {
     chunkSize: data.chunkSize,
     chunkOverlap: data.chunkOverlap,

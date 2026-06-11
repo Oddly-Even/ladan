@@ -12,6 +12,7 @@ import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
+import { getPiiSafeSet } from "@/lib/pii/safe-list";
 import type { LocatedChunk } from "./chunk-with-locators";
 
 export type PersistFileChunksInput = {
@@ -52,7 +53,7 @@ export async function persistFileChunks(
       const effectiveDate = computeEffectiveDate(null, { updatedAt: now });
       // The legacy uploadedFileId-only branch below has no source_document row,
       // so there is nowhere to store PII flags for it.
-      const pii = piiColumns(input.rawText);
+      const pii = piiColumns(input.rawText, await getPiiSafeSet());
       const maskedText = input.maskedText ?? null;
       const piiMaskConfig = maskConfigKey();
       const [doc] = await tx

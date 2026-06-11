@@ -150,6 +150,7 @@
     "groups": {
       "knowledge": "Knowledge",
       "operations": "Data sources",
+      "compliance": "Compliance",
       "administration": "Administration",
       "reference": "Reference"
     },
@@ -163,6 +164,7 @@
       "web": "Web",
       "webSources": "Sources",
       "webHealth": "Health",
+      "personalData": "Personal data",
       "crawls": "Web crawls",
       "mcpServers": "Endpoints",
       "prompts": "Prompts",
@@ -3414,7 +3416,103 @@
       "noData": "Not enough data to render this chart"
     }
   },
+  "Compliance": {
+    "metaTitle": "Personal data",
+    "title": "Personal data",
+    "subtitle": "Every identifier the ingest scan matched in indexed content, with the documents that contain it. Vet harmless values as safe — they stop counting as personal data and are never masked.",
+    "emptyTitle": "No identifiers found",
+    "emptyDescription": "The scan has not matched any personal data in indexed content, or the current filter matches nothing.",
+    "kinds": {
+      "personnummer": "Personnummer",
+      "samordningsnummer": "Coordination number",
+      "email": "Email address"
+    },
+    "filters": {
+      "all": "All kinds",
+      "searchPlaceholder": "Search value…",
+      "searchLabel": "Search identifiers"
+    },
+    "table": {
+      "columnKind": "Kind",
+      "columnValue": "Identifier",
+      "columnDocuments": "Documents",
+      "columnStatus": "Status",
+      "safeBadge": "Safe",
+      "flaggedBadge": "Flagged",
+      "markSafe": "Mark as safe",
+      "removeSafe": "Remove safe status"
+    },
+    "markSafeDialog": {
+      "title": "Mark as safe",
+      "description": "The value stops counting as personal data: it no longer flags documents and masking leaves it readable. Documents that contain it are resynced in the background.",
+      "commentLabel": "Comment (optional)",
+      "commentPlaceholder": "Why is this value safe?",
+      "submit": "Mark as safe",
+      "toastAdded": "{count, plural, =0 {Marked as safe. No indexed documents affected.} one {Marked as safe. # document is being resynced.} other {Marked as safe. # documents are being resynced.}}",
+      "toastFailed": "Could not mark the value as safe."
+    },
+    "removeSafeDialog": {
+      "title": "Remove safe status",
+      "description": "The value counts as personal data again: documents that contain it are flagged and the configured masking reapplies in the background.",
+      "confirm": "Remove",
+      "toastRemoved": "{count, plural, =0 {Removed from the safe list. No indexed documents affected.} one {Removed from the safe list. # document is being resynced.} other {Removed from the safe list. # documents are being resynced.}}",
+      "toastFailed": "Could not remove the value."
+    },
+    "documents": {
+      "count": "{count, plural, one {# document} other {# documents}}",
+      "clear": "Close",
+      "columnTitle": "Document",
+      "columnCollection": "Knowledge space",
+      "columnKind": "Type",
+      "columnUpdated": "Updated",
+      "open": "Open source document",
+      "noTitle": "Untitled",
+      "paginationLabel": "Documents pagination"
+    },
+    "docKinds": {
+      "web_page": "Web page",
+      "e_service": "E-service",
+      "file": "File",
+      "feed_entry": "Feed entry",
+      "push": "Push",
+      "manual_upload": "Upload"
+    },
+    "safeList": {
+      "title": "Safe values",
+      "subtitle": "Vetted identifiers that are not treated as personal data.",
+      "add": "Add safe value",
+      "empty": "No safe values yet. Mark an identifier above as safe, or add one here.",
+      "columnKind": "Kind",
+      "columnValue": "Value",
+      "columnComment": "Comment",
+      "columnAdded": "Added",
+      "remove": "Remove",
+      "toastAdded": "{count, plural, =0 {Safe value added. No indexed documents affected.} one {Safe value added. # document is being resynced.} other {Safe value added. # documents are being resynced.}}",
+      "toastRemoved": "{count, plural, =0 {Safe value removed. No indexed documents affected.} one {Safe value removed. # document is being resynced.} other {Safe value removed. # documents are being resynced.}}",
+      "toastFailed": "Something went wrong.",
+      "addDialog": {
+        "title": "Add safe value",
+        "description": "The value stops counting as personal data: it no longer flags documents and masking leaves it readable. Already-indexed documents are resynced in the background.",
+        "kindLabel": "Kind",
+        "valueLabel": "Value",
+        "commentLabel": "Comment (optional)",
+        "commentPlaceholder": "Why is this value safe?",
+        "submit": "Add"
+      },
+      "removeDialog": {
+        "title": "Remove safe value",
+        "description": "The value counts as personal data again: documents that contain it are flagged and the configured masking reapplies in the background.",
+        "confirm": "Remove"
+      }
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
+    }
+  },
   "Errors": {
+    "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",
     "templateSetupUnsupported": "This template does not support guided setup.",
     "templateSetupCollectionRequired": "Choose or create a knowledge space for this template.",
