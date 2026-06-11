@@ -16,7 +16,11 @@ import {
   loadApiKeyWithScope,
   resolveApiKeyCeiling,
 } from "@/lib/auth/api-keys";
-import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
+import {
+  grantReachesSystemEndpoint,
+  isSystemEndpoint,
+  listMcpServers,
+} from "@/lib/mcp/mcp-servers";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import { operatorToolDescription } from "@/lib/mcp/i18n/tool-descriptions";
@@ -59,9 +63,13 @@ export async function apiKeyEffectiveToolsAction(
   ]);
 
   // Exclude system endpoints (management, grounding) — infrastructure, not the
-  // grant's own data endpoints. Mirrors the grant detail page's reachable list.
+  // grant's own data endpoints — unless the grant's capability ceiling reaches
+  // one (a `management`-carrying grant gets the control plane listed like any
+  // endpoint). Mirrors `resolveGrantConnections` on the grant detail page.
   const reachable = (await listMcpServers()).filter(
-    (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
+    (s) =>
+      s.authMode === "api_key" &&
+      (!isSystemEndpoint(s) || grantReachesSystemEndpoint(s, ceiling.capabilities)),
   );
 
   const locale = (await getLocale()) as AppLocale;

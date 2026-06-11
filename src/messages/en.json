@@ -1000,6 +1000,10 @@
       }
     },
     "playground": {
+      "title": "Try in chat",
+      "subtitle": "Chat against this endpoint. Full access sees the whole tool surface; pick a grant to see exactly what its bearer sees.",
+      "fullAccess": "Full access",
+      "scopePlaceholder": "Pick a scope",
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",
         "generating": "Generating…",

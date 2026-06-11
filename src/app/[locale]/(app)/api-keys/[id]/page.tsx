@@ -107,9 +107,13 @@ export default async function ApiKeyDetailPage({
   // bases, resolve those collections to the universal endpoint(s) actually
   // serving them (a grant whose collections span >1 embedding model resolves to
   // >1 endpoint); otherwise fall back to the server axis. `spansMultipleModels`
-  // drives the explainer in the Connect panel.
+  // drives the explainer in the Connect panel. Then drop endpoints where the
+  // grant's capability ceiling clamps to zero tools (it authenticates there but
+  // sees nothing — a management-only grant shouldn't be pointed at a data
+  // endpoint): the effective-tools action already computed exactly that set.
   const connections = await resolveGrantConnections(key, servers);
-  const connectEndpoints = connections.endpoints;
+  const effectiveSlugs = new Set(effectiveEndpoints.map((e) => e.slug));
+  const connectEndpoints = connections.endpoints.filter((e) => effectiveSlugs.has(e.slug));
   const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
   const playgroundEndpoints = connectEndpoints.map((s) => ({ slug: s.slug, name: s.name }));
 

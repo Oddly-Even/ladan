@@ -55,7 +55,9 @@ Source: `src/lib/mcp/tools/management/confirm.ts`, `build.ts`.
 2. Mint a grant at `/api-keys` whose capability scope includes `management`. Store the token securely, since it has admin authority. In a dev checkout, `bun run mcp:sync` mints this grant for the management entry in `.mcp.json` automatically.
 3. Point an MCP client at `/mcp/<slug>` with `Authorization: Bearer <token>`, or open the in-app playground chat against the server (no token needed, it uses your operator session).
 
+A grant carrying `management` lists the management endpoint on its Access detail page like any data endpoint: the Connect tab shows the `/mcp/management` URL, the Effective tools tab lists the management ops the grant reaches, and the playground chat can target the endpoint under the grant's scope. Grants without the capability never see the endpoint there — for them it stays a hidden system endpoint, as does the grounding endpoint for everyone. Source: `src/lib/mcp/grant-connections.ts` (`grantReachesSystemEndpoint` in `src/lib/mcp/mcp-servers.ts`).
+
 ## Notes
 
 - Tool descriptions and `.describe()` text are English only (MCP surfaces are out of scope for the operator UI's i18n).
-- The per-tool "Test" dialog dispatches via `runTool`, which doesn't implement `management_op`. Test management tools through the playground chat instead.
+- The per-tool "Test" dialog and the playground chat both thread the operator's id + role onto the actor, so management ops authorize against the operator's RBAC role in either surface.

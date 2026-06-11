@@ -184,7 +184,7 @@ Source: `src/lib/mcp/tools/ask-user.ts`, `src/mcp-apps/ask-user/view.ts`, `src/a
 
 ## Playground & chat preview
 
-Each server's detail page has a **playground** for verifying tools before a client ever connects, in two complementary forms:
+Each server's detail page has a **playground** ("Try in chat") for verifying tools before a client ever connects, in two complementary forms below. A scope selector picks who the playground impersonates: **Full access** (default) sees the endpoint's whole tool surface, or pick one of the grants that reach the endpoint to see exactly what that bearer sees — its collection and capability ceiling applied, the same clamp as the wire. The Access grant detail page hosts the mirror image (grant fixed, endpoint selected). The completion model is picked inside the chat panel itself.
 
 - **Per-tool inspector** (the tool surface): pick a tool, hand-fill its arguments, and read back the raw MCP response. Deterministic and free. Use it for _"does this tool return the right rows for these exact arguments?"_, debugging retrieval, file ingestion, or SQL table queries.
 - **Chat preview**: a floating chat widget launched from the bottom-right chat bubble, styled like a deployed website chatbot. Pick a completion model and ask a natural question. The model **discovers and calls the server's tools itself** and synthesizes an answer, exactly how a chat host (e.g. a downstream assistant) would drive the server. This is the only way to validate the **tool descriptions** (the model chooses tools from those descriptions) and the end-to-end answer quality. Each tool call is shown as a collapsible step (title, input, output). Minimizing the widget preserves the conversation. On an endpoint behind **discovery** (the `management` template), the chat runs the real handshake. The model first sees only `search_tools` / `load_tools`, calls them (visible as steps), and the loaded tools become callable, so the discovery flow itself is testable end-to-end. (The per-tool **Test** dialog instead flattens discovery, exposing every tool directly for one-off calls.)
@@ -193,7 +193,7 @@ The chat composer has an **attach-file** button. Attaching stages the bytes thro
 
 Both modes run through the **same in-memory MCP transport** as production tool code (`caller: null`, no bearer), so behaviour matches the wire. The chat shares the page's session id, so files ingested via the staging/files panels are reachable from the chat too. Chat token usage is recorded to `usage_event` under phase `mcp-chat-synth`, attributed to the server.
 
-Source: `src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/chat/mcp-tools-adapter.ts`, `src/lib/mcp/tools/playground-mcp-client.ts`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/playground-chat-launcher.tsx` + `…/playground-chat-panel.tsx`.
+Source: `src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/chat/mcp-tools-adapter.ts`, `src/lib/mcp/tools/playground-mcp-client.ts`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/mcp-server-playground-panel.tsx`, `src/app/[locale]/(app)/_components/playground-chat-launcher.tsx` + `…/playground-chat-panel.tsx`.
 
 ## Auth, bearers, and rotation
 

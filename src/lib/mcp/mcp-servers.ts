@@ -48,6 +48,7 @@ import {
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
 import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
@@ -59,10 +60,26 @@ export type McpServerPublic = McpServerRow & {
 /**
  * True for the code-seeded system endpoints (management, grounding). They're
  * deployment-wide infrastructure, not a grant's data endpoints, so the Access
- * grant page filters them out of the reachable-endpoint lists.
+ * grant page filters them out of the reachable-endpoint lists — except where
+ * `grantReachesSystemEndpoint` says otherwise.
  */
 export function isSystemEndpoint(s: { templateId: string | null }): boolean {
   return s.templateId != null && SYSTEM_TEMPLATE_IDS.has(s.templateId);
+}
+
+/**
+ * Whether a grant's capability ceiling reaches a system endpoint's tool
+ * surface. The management control plane is gated by the explicit-only
+ * `management` capability, so a grant carrying it gets `/mcp/management` in
+ * its reachable/effective/connect lists like any data endpoint. Grounding
+ * stays internal: its tool kinds are un-bundled (every grant would pass a
+ * capability check), and the endpoint exists only for paired chat surfaces.
+ */
+export function grantReachesSystemEndpoint(
+  s: { templateId: string | null },
+  capabilities: readonly Capability[] | null,
+): boolean {
+  return s.templateId === "management" && (capabilities?.includes("management") ?? false);
 }
 
 export type McpServerAuthInput =

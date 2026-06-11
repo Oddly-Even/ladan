@@ -41,8 +41,10 @@ export async function runToolOnServerAction(input: {
    */
   apiKeyId?: string;
 }): Promise<PlaygroundResult> {
-  await requireCan("manage", input.apiKeyId ? "ApiKey" : "McpServer");
-  return runToolViaMcp(input);
+  const user = await requireCan("manage", input.apiKeyId ? "ApiKey" : "McpServer");
+  // Thread the operator onto ctx.actor (same wiring as the playground chat
+  // route) so privileged tools — management ops — are testable here too.
+  return runToolViaMcp({ ...input, operator: { userId: user.id, role: user.role } });
 }
 
 /**

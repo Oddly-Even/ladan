@@ -16,13 +16,23 @@
  *  - **Unrestricted grant** (no collection rows): every `api_key`-mode data
  *    endpoint (any mcp-surface grant authorizes on all of them).
  *
- * System endpoints (management, grounding) are deployment infrastructure, never
- * a grant's own data endpoints, so they're filtered out throughout.
+ * System endpoints (management, grounding) are deployment infrastructure, not
+ * data endpoints, so they're filtered out — except the management control
+ * plane for a grant that explicitly carries the `management` capability: that
+ * grant's whole point is `/mcp/management`, so it resolves there too,
+ * regardless of any collection ceiling (the capability axis is orthogonal to
+ * the collection axis).
  */
 import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
-import { isSystemEndpoint, mcpEndpointFor, type McpServerPublic } from "@/lib/mcp/mcp-servers";
+import {
+  grantReachesSystemEndpoint,
+  isSystemEndpoint,
+  mcpEndpointFor,
+  type McpServerPublic,
+} from "@/lib/mcp/mcp-servers";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 
 /** One connectable endpoint, shaped for the Connect panel (`ConnectEndpoint`). */
 export type GrantEndpoint = {
@@ -46,6 +56,8 @@ export type GrantConnections = {
 export type GrantConnectionInput = {
   /** Collection ceiling. `[]` ⇒ unrestricted on the collection axis. */
   collectionIds: string[];
+  /** Capability ceiling. `null` ⇒ every implicit bundle, no explicit-only one. */
+  capabilities: Capability[] | null;
 };
 
 function toEndpoint(s: McpServerPublic): GrantEndpoint {
@@ -69,12 +81,21 @@ export async function resolveGrantConnections(
 ): Promise<GrantConnections> {
   // Every api_key-mode data endpoint (system endpoints excluded) accepts any
   // mcp-surface grant; what the grant SEES there is its own ceiling.
-  const dataServers = servers.filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s));
+  const keyedServers = servers.filter((s) => s.authMode === "api_key");
+  const dataServers = keyedServers.filter((s) => !isSystemEndpoint(s));
+  // The management control plane, for grants that explicitly carry it —
+  // reachable on the capability axis, independent of the collection ceiling.
+  const systemEndpoints = keyedServers.filter(
+    (s) => isSystemEndpoint(s) && grantReachesSystemEndpoint(s, grant.capabilities),
+  );
 
   // No collection ceiling ⇒ the grant isn't anchored to knowledge bases; the
   // best we can say is "every data endpoint".
   if (grant.collectionIds.length === 0) {
-    return { endpoints: dataServers.map(toEndpoint), spansMultipleModels: false };
+    return {
+      endpoints: [...dataServers, ...systemEndpoints].map(toEndpoint),
+      spansMultipleModels: false,
+    };
   }
 
   // The universal endpoint per model the grant's collections live on.
@@ -84,7 +105,7 @@ export async function resolveGrantConnections(
   );
 
   return {
-    endpoints: endpoints.map(toEndpoint),
+    endpoints: [...endpoints, ...systemEndpoints].map(toEndpoint),
     spansMultipleModels: modelIds.size > 1,
   };
 }

@@ -4,7 +4,9 @@
  * connects to. The interesting case is a grant whose collections span more than
  * one embedding model: each model has its own universal endpoint, so the grant
  * resolves to more than one URL (`spansMultipleModels`). A grant with no
- * collection ceiling resolves to every api_key-mode data endpoint.
+ * collection ceiling resolves to every api_key-mode data endpoint. System
+ * endpoints stay out of the lists, except the management control plane for a
+ * grant that explicitly carries the `management` capability.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -15,6 +17,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { ensureSystemTemplateServers } from "@/lib/mcp/provisioning";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
@@ -130,5 +133,51 @@ describe("resolveGrantConnections", () => {
 
     expect(conn.endpoints.map((e) => e.slug)).toEqual([epA.slug]);
     expect(conn.spansMultipleModels).toBe(false);
+  });
+
+  it("keeps system endpoints out for grants without the management capability", async () => {
+    await ensureSystemTemplateServers();
+    const model = await makeEmbeddingModel("Sys", "text-embedding-3-small", 1536);
+    const { mcpServer: ep } = await createCollectionWithPairedMcp({
+      slug: "data",
+      name: "Data",
+      embeddingModelId: model.id,
+    });
+
+    // Null capability ceiling = every implicit bundle, but never the
+    // explicit-only management bundle — the control plane stays hidden.
+    const grant = await createApiKey({ name: "unscoped" });
+    const conn = await connectionsFor(grant.id);
+
+    expect(conn.endpoints.map((e) => e.slug)).toEqual([ep.slug]);
+  });
+
+  it("includes the management endpoint for a grant carrying the management capability", async () => {
+    await ensureSystemTemplateServers();
+    const model = await makeEmbeddingModel("Mgmt", "text-embedding-3-small", 1536);
+    const { collection: c, mcpServer: ep } = await createCollectionWithPairedMcp({
+      slug: "kb",
+      name: "KB",
+      embeddingModelId: model.id,
+    });
+
+    // Management-only grant: reaches the control plane (and, having no
+    // collection ceiling, every data endpoint) — but never grounding.
+    const admin = await createApiKey({ name: "admin", capabilities: ["management"] });
+    const adminConn = await connectionsFor(admin.id);
+    expect(adminConn.endpoints.map((e) => e.slug).sort()).toEqual(["management", ep.slug].sort());
+    expect(adminConn.endpoints.find((e) => e.slug === "management")?.mcpUrl).toContain(
+      "/mcp/management",
+    );
+
+    // Collection-ceilinged grant: management rides along on the capability
+    // axis, orthogonal to the collection resolution.
+    const scoped = await createApiKey({
+      name: "scoped admin",
+      collectionIds: [c.id],
+      capabilities: ["knowledge", "management"],
+    });
+    const scopedConn = await connectionsFor(scoped.id);
+    expect(scopedConn.endpoints.map((e) => e.slug).sort()).toEqual(["management", ep.slug].sort());
   });
 });

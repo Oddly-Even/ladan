@@ -21,7 +21,9 @@ import { Card } from "@/components/ui/card";
 import { McpServerActions } from "../mcp-server-actions";
 import { McpServerTitleEditor } from "./_components/mcp-server-title-editor";
 import { listApiKeys } from "@/lib/auth/api-keys";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { KeysWithAccessPanel, type GrantOnEndpointRow } from "./_components/keys-with-access-panel";
+import { McpServerPlaygroundPanel } from "./_components/mcp-server-playground-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { ManagementBadge } from "../management-badge";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
@@ -81,11 +83,13 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [usage, allKeys, tags] = await Promise.all([
+  const [usage, allKeys, tags, completionModelRows] = await Promise.all([
     mcpServerUsageSummary(server.id),
     server.authMode === "api_key" ? listApiKeys() : Promise.resolve([]),
     listResourceTagsById("mcp_server", server.id),
+    listCompletionModels(),
   ]);
+  const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
   const template = server.templateId ? getMcpTemplate(server.templateId) : null;
@@ -222,20 +226,32 @@ export default async function McpServerDetailPage({
         />
       ) : null}
 
-      <section className="mt-8 grid min-w-0 gap-3">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
-        <p className="text-muted-foreground text-[11px] leading-snug">
-          {t("toolSurfaceReadonlyHint")}
-        </p>
-        {tools.length === 0 ? (
-          <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
-        ) : (
-          <ToolListReveal
-            pinned={toolCards.slice(0, TOOL_PREVIEW_VISIBLE)}
-            collapsible={toolCards.slice(TOOL_PREVIEW_VISIBLE)}
+      {/* Tool surface (left) + try-in-chat playground (right) — the same
+          two-column layout as the grant page's Tools tab, with the scope
+          (Full access / a grant) chosen here instead of the endpoint. */}
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="grid min-w-0 gap-3">
+          <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
+          <p className="text-muted-foreground text-[11px] leading-snug">
+            {t("toolSurfaceReadonlyHint")}
+          </p>
+          {tools.length === 0 ? (
+            <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
+          ) : (
+            <ToolListReveal
+              pinned={toolCards.slice(0, TOOL_PREVIEW_VISIBLE)}
+              collapsible={toolCards.slice(TOOL_PREVIEW_VISIBLE)}
+            />
+          )}
+        </section>
+        {tools.length > 0 ? (
+          <McpServerPlaygroundPanel
+            serverSlug={server.slug}
+            grants={keysWithAccess.map((k) => ({ id: k.id, name: k.name }))}
+            completionModels={completionModels}
           />
-        )}
-      </section>
+        ) : null}
+      </div>
 
       <div className="mt-8">
         <KeysWithAccessPanel keys={keysWithAccess} authMode={server.authMode} />

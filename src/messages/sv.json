@@ -1000,6 +1000,10 @@
       }
     },
     "playground": {
+      "title": "Testa i chatt",
+      "subtitle": "Chatta mot den här endpointen. Full åtkomst ser hela verktygsytan; välj en åtkomst för att se exakt vad dess innehavare ser.",
+      "fullAccess": "Full åtkomst",
+      "scopePlaceholder": "Välj omfattning",
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",
         "generating": "Genererar…",

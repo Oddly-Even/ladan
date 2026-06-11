@@ -16,6 +16,7 @@
  *     plus an `isError` flag the SDK already surfaces.
  */
 import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
+import type { UserRole } from "@/lib/auth/rbac";
 
 export type PlaygroundResult = {
   /** Concatenated text content from the MCP tool response. */
@@ -46,6 +47,12 @@ export type RunToolViaMcpInput = {
    * plain endpoint playground.
    */
   apiKeyId?: string;
+  /**
+   * The operator running the test, threaded onto `ctx.actor` so privileged
+   * tools (management ops) authorize against their RBAC role — the same wiring
+   * the playground chat route uses. Absent ⇒ those tools deny.
+   */
+  operator?: { userId: string; role: UserRole };
 };
 
 export async function runToolViaMcp(input: RunToolViaMcpInput): Promise<PlaygroundResult> {
@@ -53,6 +60,7 @@ export async function runToolViaMcp(input: RunToolViaMcpInput): Promise<Playgrou
     serverSlug: input.serverSlug,
     sessionId: input.sessionId,
     apiKeyId: input.apiKeyId,
+    operator: input.operator,
   });
 
   try {
