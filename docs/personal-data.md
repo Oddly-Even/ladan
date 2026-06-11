@@ -35,7 +35,7 @@ Storing the values is a deliberate trade-off. The register is itself a table of 
 - The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter. The push source document panel has the same badge and filter.
 - Management MCP ops: `list_pii_identifiers` (the register), `list_pii_identifier_documents` (drill-down by value), and `list_documents_with_pii` (per-document counts inventory, optionally per collection).
 
-**Backfill:** documents written before the register existed have `pii_matches = NULL` (and pre-scan rows also `pii_counts = NULL`). Run `bun run pii:backfill` once to sweep them. The sweep is idempotent and restartable. If you ran the backfill before the register existed, run it once more: the cursor moved from `pii_counts` to `pii_matches`, so already-counted rows get their register entry too.
+**Backfill:** documents written before the register existed have `pii_matches = NULL` (and pre-scan rows also `pii_counts = NULL`). The dashboard's "Personal-data scan" panel shows how many such rows remain and queues the sweep as the `pii-backfill` job on the file-ingest worker. The management MCP op `backfill_pii` does the same, and `bun run pii:backfill` runs the same pass inline from a shell. The sweep is idempotent and restartable. If you ran the backfill before the register existed, run it once more: the cursor moved from `pii_counts` to `pii_matches`, so already-counted rows get their register entry too.
 
 ## Masking in indexed content
 
@@ -105,4 +105,4 @@ End-user questions reach Ladan through MCP tool calls and completion endpoints. 
 
 The audit log is deliberately append-only forever: each row is hash-chained to the previous one, so pruning would break tamper evidence. Operators should treat the audit log as part of their own processing inventory. It stores actor references and (unless `AUDIT_MASK_IP` masks them to /24) caller IPs. Document it in the registerförteckning accordingly.
 
-Source: `src/lib/pii/**` (scan, safe list, register, backfill, inventory read), `src/lib/indexer/persistence.ts`, `src/lib/files/persistence.ts`, `src/lib/data-sources/documents.ts` (scan hooks), `src/lib/sources/crawl-sources.ts` (`deleteCrawledPage`), `src/lib/reconcile/purge-embedding-cache.ts`, `src/lib/analytics/query-signal.ts`, `src/lib/audit/redact.ts`.
+Source: `src/lib/pii/**` (scan, safe list, register, backfill, inventory read), `src/lib/commands/health.ts` (`enqueuePiiBackfillCommand`), `src/lib/indexer/persistence.ts`, `src/lib/files/persistence.ts`, `src/lib/data-sources/documents.ts` (scan hooks), `src/lib/sources/crawl-sources.ts` (`deleteCrawledPage`), `src/lib/reconcile/purge-embedding-cache.ts`, `src/lib/analytics/query-signal.ts`, `src/lib/audit/redact.ts`.

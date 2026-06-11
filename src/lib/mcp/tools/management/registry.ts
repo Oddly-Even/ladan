@@ -252,6 +252,7 @@ import {
   UpdateGapStatusShape,
 } from "@/lib/commands/insights";
 import {
+  enqueuePiiBackfillCommand,
   enqueuePiiRemaskCommand,
   loadQueueHealthCommand,
   retryFailedQueueJobsCommand,
@@ -2051,6 +2052,17 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     inputSchema: {},
     parse: () => ({}),
     run: (authz) => enqueuePiiRemaskCommand(authz),
+  }),
+  defineOp<Record<string, never>>({
+    name: "backfill_pii",
+    resource: "health",
+    title: "Backfill the PII scan",
+    description:
+      "Scan documents written before the ingest PII scan or the matches register existed (pii_matches IS NULL) and fill their pii_counts / pii_matches. Enqueues the pii-backfill pass on the file-ingest worker and returns how many documents are stale. New writes scan inline at upsert, so this is on-demand only.",
+    readOnly: false,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (authz) => enqueuePiiBackfillCommand(authz),
   }),
   bodyOp(
     {

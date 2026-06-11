@@ -5,15 +5,17 @@
  *      `pii_scanned_at` at write time; a re-upsert with cleaned text resets the
  *      flags to `{}`.
  *   2. `backfillPiiCounts` fills `NULL` rows (pre-scan writes) and is
- *      idempotent.
+ *      idempotent; `countStaleBackfillRows` backs the dashboard panel.
  *   3. `listDocumentsWithPiiCommand` returns flagged documents (kinds + counts,
  *      no raw text) and honours the collection filter.
+ *   4. `enqueuePiiBackfillCommand` reports the stale count, queues the
+ *      `pii-backfill` job, and lands an audit row.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { collection, dataSource, sourceDocument } from "@/lib/db/schema";
+import { auditLog, collection, dataSource, sourceDocument } from "@/lib/db/schema";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createProviderCredential } from "@/lib/providers/credentials";
@@ -22,10 +24,12 @@ import { createCollection } from "@/lib/providers/collections";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { upsertPushDocumentRaw } from "@/lib/data-sources/documents";
 import { persistPage } from "@/lib/indexer/persistence";
-import { backfillPiiCounts } from "@/lib/pii/backfill";
+import { backfillPiiCounts, countStaleBackfillRows } from "@/lib/pii/backfill";
 import { maskConfigKey, PII_MASK_TOKENS } from "@/lib/pii/scan";
 import { invalidatePiiSafeSetCache } from "@/lib/pii/safe-list";
+import { enqueuePiiBackfillCommand } from "@/lib/commands/health";
 import { listDocumentsWithPiiCommand } from "@/lib/commands/sources";
+import { closeFileIngestQueueConnections, fileIngestQueue } from "@/lib/queue/file-ingest-queue";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 const DIM = 1536;
@@ -33,6 +37,7 @@ const PII_TEXT = "Sökanden 19121212-1212 nås på tolvan@example.se.";
 
 afterAll(async () => {
   await closeQueueConnections();
+  await closeFileIngestQueueConnections();
 });
 
 beforeEach(async () => {
@@ -177,8 +182,10 @@ describe("PII scan at ingest", () => {
       .insert(sourceDocument)
       .values([seed("legacy-pii", PII_TEXT), seed("legacy-clean", "ingenting känsligt här")]);
 
+    await expect(countStaleBackfillRows()).resolves.toBe(2);
     const first = await backfillPiiCounts({ batchSize: 1 });
     expect(first).toEqual({ scanned: 2, flagged: 1 });
+    await expect(countStaleBackfillRows()).resolves.toBe(0);
 
     const second = await backfillPiiCounts();
     expect(second).toEqual({ scanned: 0, flagged: 0 });
@@ -193,6 +200,36 @@ describe("PII scan at ingest", () => {
       .from(sourceDocument)
       .where(eq(sourceDocument.externalId, "legacy-clean"));
     expect(cleanRow?.piiCounts).toEqual({});
+  });
+
+  it("enqueuePiiBackfillCommand queues the job, reports the stale count, and audits", async () => {
+    const { collectionId, embeddingModelId } = await bootstrap("pii-backfill-cmd");
+    const [ds] = await db
+      .insert(dataSource)
+      .values({ collectionId, kind: "push", name: "legacy" })
+      .returning({ id: dataSource.id });
+    if (!ds) throw new Error("test setup: data_source insert failed");
+    await db.insert(sourceDocument).values({
+      collectionId,
+      dataSourceId: ds.id,
+      kind: "push",
+      externalId: "legacy-unscanned",
+      rawText: PII_TEXT,
+      contentHash: Buffer.from("legacy-unscanned"),
+      embeddingModelId,
+      effectiveDate: new Date(),
+    });
+
+    const res = await enqueuePiiBackfillCommand(adminCtx());
+    expect(res).toEqual({ enqueued: true, staleCount: 1 });
+
+    const job = await fileIngestQueue().getJob("pii-backfill");
+    expect(job?.name).toBe("pii-backfill");
+    await job?.remove();
+
+    const rows = await db.select().from(auditLog).where(eq(auditLog.action, "admin.pii.backfill"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.result).toBe("ok");
   });
 
   it("lists flagged documents with counts only, honouring the collection filter", async () => {

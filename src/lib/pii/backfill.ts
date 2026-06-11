@@ -51,3 +51,12 @@ export async function backfillPiiCounts(
 
   return { scanned, flagged };
 }
+
+/** How many rows the next backfill pass would scan — backs the operator UI. */
+export async function countStaleBackfillRows(): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`COUNT(*)::int` })
+    .from(sourceDocument)
+    .where(isNull(sourceDocument.piiMatches));
+  return row?.count ?? 0;
+}

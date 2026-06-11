@@ -54,6 +54,13 @@ export const PUSH_SWEEP_JOB = "push-sweep" as const;
  * operator UI / management MCP. No-ops when nothing is stale.
  */
 export const PII_REMASK_JOB = "pii-remask" as const;
+/**
+ * PII scan backfill (`backfillPiiCounts`): fill `pii_counts` / `pii_matches`
+ * for rows whose `pii_matches` is still NULL (written before the ingest scan
+ * or the matches register existed). On-demand only — new writes scan inline
+ * at upsert, so there is nothing for a recurring pass to find.
+ */
+export const PII_BACKFILL_JOB = "pii-backfill" as const;
 
 export type CrawlFileJobData = {
   fileUrl: string;
@@ -175,6 +182,25 @@ export async function enqueuePiiRemask(opts: { delayMs?: number } = {}): Promise
 
 /** Boot-trigger grace: outlives kamal's old-container drain window. */
 export const PII_REMASK_BOOT_DELAY_MS = 90_000;
+
+/**
+ * Enqueue one PII backfill pass. Same shape as `enqueuePiiRemask`: the fixed
+ * `jobId` coalesces concurrent triggers, `removeOnComplete: true` keeps the
+ * next trigger unblocked, and one attempt — the pass is idempotent, so a
+ * failure is retried by pressing the button again, not by BullMQ.
+ */
+export async function enqueuePiiBackfill(): Promise<void> {
+  await fileIngestQueue().add(
+    PII_BACKFILL_JOB,
+    {},
+    {
+      jobId: "pii-backfill",
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: { count: 10 },
+    },
+  );
+}
 
 /**
  * Register the recurring push-pending sweep scheduler. Idempotent — safe to
