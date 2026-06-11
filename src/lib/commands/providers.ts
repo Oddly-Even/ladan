@@ -25,6 +25,7 @@ import {
   listProviderCredentials,
   updateProviderCredential,
 } from "@/lib/providers/credentials";
+import { checkStandbyModelCatalog } from "@/lib/providers/provider-catalog";
 import {
   createEmbeddingModel,
   deleteEmbeddingModel,
@@ -244,14 +245,30 @@ export function setEmbeddingModelDefaultCommand(authz: AuthzContext, id: string)
 }
 
 /**
+ * Advisory check whether a standby candidate lists the model in its
+ * `GET /models` catalog (classifying variant wire ids). Read-only — no
+ * audit, mirroring the list commands.
+ */
+export function checkStandbyModelCatalogCommand(
+  authz: AuthzContext,
+  standbyProviderCredentialId: string,
+  modelName: string,
+) {
+  authz.require("manage", "Provider");
+  return checkStandbyModelCatalog(standbyProviderCredentialId, modelName);
+}
+
+/**
  * Set or clear (null) the same-model standby provider. Setting runs the
  * cosine same-weights probe; the measured similarity lands in the audit
- * params so the verification is on the record.
+ * params so the verification is on the record. `standbyModelName` is the
+ * standby's wire id when it differs from the row's.
  */
 export function setEmbeddingModelStandbyCommand(
   authz: AuthzContext,
   id: string,
   standbyProviderCredentialId: string | null,
+  standbyModelName: string | null = null,
 ) {
   authz.require("manage", "Provider");
   return withAudit(
@@ -260,10 +277,14 @@ export function setEmbeddingModelStandbyCommand(
       ...actorFields(authz),
       targetType: "embedding_model",
       targetId: id,
-      params: { kind: "embedding", standbyProviderCredentialId },
+      params: { kind: "embedding", standbyProviderCredentialId, standbyModelName },
     },
     async () => {
-      const result = await setEmbeddingModelStandby(id, standbyProviderCredentialId);
+      const result = await setEmbeddingModelStandby(
+        id,
+        standbyProviderCredentialId,
+        standbyModelName,
+      );
       return {
         model: result.model,
         probe: result.probe
@@ -585,6 +606,7 @@ export function setTranscriptionModelStandbyCommand(
   authz: AuthzContext,
   id: string,
   standbyProviderCredentialId: string | null,
+  standbyModelName: string | null = null,
 ) {
   authz.require("manage", "Provider");
   return withAudit(
@@ -593,9 +615,9 @@ export function setTranscriptionModelStandbyCommand(
       ...actorFields(authz),
       targetType: "transcription_model",
       targetId: id,
-      params: { kind: "transcription", standbyProviderCredentialId },
+      params: { kind: "transcription", standbyProviderCredentialId, standbyModelName },
     },
-    () => setTranscriptionModelStandby(id, standbyProviderCredentialId),
+    () => setTranscriptionModelStandby(id, standbyProviderCredentialId, standbyModelName),
   );
 }
 

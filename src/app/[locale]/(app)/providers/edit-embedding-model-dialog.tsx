@@ -48,6 +48,7 @@ export type EditableEmbeddingModel = {
   inputPricePerMillion: string | null;
   providerCredentialId: string;
   standbyProviderCredentialId: string | null;
+  standbyModelName: string | null;
 };
 
 export function EditEmbeddingModelDialog(props: {
@@ -299,8 +300,10 @@ function EditEmbeddingModelForm({
         <StandbyProviderSection
           kind="embedding"
           modelId={model.id}
+          modelName={model.modelName}
           activeCredentialId={model.providerCredentialId}
           standbyCredentialId={model.standbyProviderCredentialId}
+          standbyModelName={model.standbyModelName}
           credentials={credentials}
         />
 

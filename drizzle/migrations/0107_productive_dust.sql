@@ -1,0 +1,6 @@
+ALTER TABLE "embedding_model" ADD COLUMN "standby_model_name" text;--> statement-breakpoint
+ALTER TABLE "transcription_model" ADD COLUMN "standby_model_name" text;--> statement-breakpoint
+ALTER TABLE "embedding_model" ADD CONSTRAINT "embedding_model_standby_name_requires_standby" CHECK ("embedding_model"."standby_model_name" IS NULL OR "embedding_model"."standby_provider_credential_id" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "embedding_model" ADD CONSTRAINT "embedding_model_standby_name_distinct" CHECK ("embedding_model"."standby_model_name" IS DISTINCT FROM "embedding_model"."model_name");--> statement-breakpoint
+ALTER TABLE "transcription_model" ADD CONSTRAINT "transcription_model_standby_name_requires_standby" CHECK ("transcription_model"."standby_model_name" IS NULL OR "transcription_model"."standby_provider_credential_id" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "transcription_model" ADD CONSTRAINT "transcription_model_standby_name_distinct" CHECK ("transcription_model"."standby_model_name" IS DISTINCT FROM "transcription_model"."model_name");

@@ -898,7 +898,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "providers",
       title: "Set embedding model standby provider",
       description:
-        "Configure (or clear, with null) a same-model standby provider credential for an embedding model. Setting runs a same-weights probe: a few fixture strings are embedded through both credentials and the cosine similarity must be >= 0.99 — a different model is rejected because vectors are keyed by the model row.",
+        "Configure (or clear, with null) a same-model standby provider credential for an embedding model. Setting runs a same-weights probe: a few fixture strings are embedded through both credentials and the cosine similarity must be >= 0.99 — a different model is rejected because vectors are keyed by the model row. Pass standbyModelName when the standby serves the same weights under a different wire id.",
     },
     "id",
     uuid("Embedding model id (UUID)."),
@@ -906,7 +906,12 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ModelStandbyShape,
     {},
     (authz, id, body) =>
-      setEmbeddingModelStandbyCommand(authz, id, body.standbyProviderCredentialId),
+      setEmbeddingModelStandbyCommand(
+        authz,
+        id,
+        body.standbyProviderCredentialId,
+        body.standbyModelName ?? null,
+      ),
   ),
   argOp(
     {
@@ -1177,7 +1182,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "providers",
       title: "Set transcription model standby provider",
       description:
-        "Configure (or clear, with null) a same-model standby provider credential for a transcription model. No automated weight probe — the operator vouches the standby serves the same model.",
+        "Configure (or clear, with null) a same-model standby provider credential for a transcription model. No automated weight probe — the operator vouches the standby serves the same model. Pass standbyModelName when the standby serves it under a different wire id.",
     },
     "id",
     uuid("Transcription model id (UUID)."),
@@ -1185,7 +1190,12 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ModelStandbyShape,
     {},
     (authz, id, body) =>
-      setTranscriptionModelStandbyCommand(authz, id, body.standbyProviderCredentialId),
+      setTranscriptionModelStandbyCommand(
+        authz,
+        id,
+        body.standbyProviderCredentialId,
+        body.standbyModelName ?? null,
+      ),
   ),
   argOp(
     {

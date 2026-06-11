@@ -57,6 +57,7 @@ function modelRef(overrides: Partial<Parameters<typeof resilientEmbedder>[1]> = 
     modelName: "same-model/embed-v1",
     providerCredentialId: randomUUID(),
     standbyProviderCredentialId: randomUUID() as string | null,
+    standbyModelName: null as string | null,
     ...overrides,
   };
 }
@@ -86,6 +87,18 @@ describe("resilientEmbedder", () => {
 
     // One fault is below the banner threshold but recorded.
     expect(await listProviderFaultFlags()).toHaveLength(0);
+  });
+
+  it("builds the standby with its own wire id when one is set", async () => {
+    const ref = modelRef({ standbyModelName: "other-org/embed-v1" });
+    let builtWith: string | null = null;
+    const wrapped = resilientEmbedder(failingEmbedder(503), ref, (_credentialId, modelName) => {
+      builtWith = modelName;
+      return deterministicEmbedder(DIM, "standby");
+    });
+
+    await wrapped.doEmbed({ values: ["hello"] });
+    expect(builtWith).toBe("other-org/embed-v1");
   });
 
   it("rethrows non-faults without touching the standby", async () => {

@@ -303,11 +303,14 @@ function describeProbeFailure(probe: SameModelProbeResult): string {
  * Set (or clear, with null) the standby provider credential. Setting runs
  * the same-weights probe through BOTH credentials and rejects on mismatch —
  * a lookalike model would silently corrupt retrieval, so this fails loudly
- * at configuration time.
+ * at configuration time. `standbyModelName` is the wire id the standby
+ * serves when it differs from the row's `modelName` (normalized to NULL
+ * when identical); the probe embeds each side with its own id.
  */
 export async function setEmbeddingModelStandby(
   id: string,
   standbyProviderCredentialId: string | null,
+  standbyModelName: string | null = null,
   embedTexts?: ProbeEmbedFn,
 ): Promise<StandbyProbeOutcome> {
   const model = await loadEmbeddingModel(id);
@@ -316,7 +319,7 @@ export async function setEmbeddingModelStandby(
   if (standbyProviderCredentialId === null) {
     const [updated] = await db
       .update(embeddingModel)
-      .set({ standbyProviderCredentialId: null })
+      .set({ standbyProviderCredentialId: null, standbyModelName: null })
       .where(eq(embeddingModel.id, id))
       .returning();
     return { model: updated!, probe: null };
@@ -332,17 +335,19 @@ export async function setEmbeddingModelStandby(
     .limit(1);
   if (!cred) throw new Error(`provider_credential ${standbyProviderCredentialId} not found`);
 
+  const standbyWire = standbyModelName === model.modelName ? null : standbyModelName;
   const probe = await probeSameModel(
     model.providerCredentialId,
     standbyProviderCredentialId,
     model.modelName,
+    standbyWire ?? model.modelName,
     embedTexts,
   );
   if (!probe.pass) throw new Error(describeProbeFailure(probe));
 
   const [updated] = await db
     .update(embeddingModel)
-    .set({ standbyProviderCredentialId })
+    .set({ standbyProviderCredentialId, standbyModelName: standbyWire })
     .where(eq(embeddingModel.id, id))
     .returning();
   return { model: updated!, probe };
@@ -362,24 +367,26 @@ export async function swapEmbeddingModelProvider(
   if (!model) throw new Error(`embedding_model ${id} not found`);
   const standby = model.standbyProviderCredentialId;
   if (!standby) throw new Error("no standby provider is configured for this model");
+  const standbyWire = model.standbyModelName ?? model.modelName;
 
   // The (credential, model_name) unique index would reject the swap if the
-  // operator also registered the same wire model as a SEPARATE row under
-  // the standby credential. Surface that clearly instead of a constraint error.
+  // operator also registered the standby's wire model as a SEPARATE row
+  // under the standby credential. Surface that clearly instead of a
+  // constraint error.
   const [collision] = await db
     .select({ id: embeddingModel.id, name: embeddingModel.name })
     .from(embeddingModel)
     .where(
       and(
         eq(embeddingModel.providerCredentialId, standby),
-        eq(embeddingModel.modelName, model.modelName),
+        eq(embeddingModel.modelName, standbyWire),
         ne(embeddingModel.id, id),
       ),
     )
     .limit(1);
   if (collision) {
     throw new Error(
-      `cannot swap: "${collision.name}" already registers ${model.modelName} under the standby ` +
+      `cannot swap: "${collision.name}" already registers ${standbyWire} under the standby ` +
         `credential. Delete that duplicate row — the standby mechanism replaces it.`,
     );
   }
@@ -388,15 +395,21 @@ export async function swapEmbeddingModelProvider(
     model.providerCredentialId,
     standby,
     model.modelName,
+    standbyWire,
     embedTexts,
   );
   if (!probe.pass) throw new Error(describeProbeFailure(probe));
 
+  // The wire ids travel with their credentials: after the swap the standby's
+  // id becomes the row's model_name and the old active id is retained as
+  // standby_model_name (NULL when the ids are identical).
   const [updated] = await db
     .update(embeddingModel)
     .set({
       providerCredentialId: standby,
       standbyProviderCredentialId: model.providerCredentialId,
+      modelName: standbyWire,
+      standbyModelName: model.standbyModelName !== null ? model.modelName : null,
       failoverAt: null,
     })
     .where(eq(embeddingModel.id, id))

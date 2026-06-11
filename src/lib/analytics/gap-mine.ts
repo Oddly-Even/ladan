@@ -318,6 +318,7 @@ async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Pro
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
       standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
+      standbyModelName: embeddingModel.standbyModelName,
       queryPrefix: embeddingModel.queryPrefix,
     })
     .from(embeddingModel)

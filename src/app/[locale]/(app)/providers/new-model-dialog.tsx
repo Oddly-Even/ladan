@@ -25,12 +25,8 @@ import { NewTranscriptionModelForm } from "./new-transcription-model-dialog";
  */
 export function NewModelDialog({
   credentials,
-  defaultCredentialId,
-  triggerSize = "default",
 }: {
   credentials: { id: string; label: string; kind: string }[];
-  defaultCredentialId?: string;
-  triggerSize?: "default" | "sm";
 }) {
   const t = useTranslations("Providers.model");
   const [open, setOpen] = useState(false);
@@ -45,12 +41,7 @@ export function NewModelDialog({
 
   return (
     <>
-      <Button
-        size={triggerSize === "sm" ? "sm" : "default"}
-        variant={triggerSize === "sm" ? "outline" : "default"}
-        onClick={() => setOpen(true)}
-        disabled={credentials.length === 0}
-      >
+      <Button onClick={() => setOpen(true)} disabled={credentials.length === 0}>
         {t("addButton")}
       </Button>
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
@@ -70,33 +61,21 @@ export function NewModelDialog({
               <TabsTrigger value="transcription">{t("tabTranscription")}</TabsTrigger>
             </TabsList>
             <TabsContent value="embedding" className="pt-2">
-              <NewEmbeddingModelForm
-                credentials={credentials}
-                defaultCredentialId={defaultCredentialId}
-                onSuccess={close}
-                onCancel={close}
-              />
+              <NewEmbeddingModelForm credentials={credentials} onSuccess={close} onCancel={close} />
             </TabsContent>
             <TabsContent value="chat" className="pt-2">
               <NewCompletionModelForm
                 credentials={credentials}
-                defaultCredentialId={defaultCredentialId}
                 onSuccess={close}
                 onCancel={close}
               />
             </TabsContent>
             <TabsContent value="rerank" className="pt-2">
-              <NewRerankModelForm
-                credentials={credentials}
-                defaultCredentialId={defaultCredentialId}
-                onSuccess={close}
-                onCancel={close}
-              />
+              <NewRerankModelForm credentials={credentials} onSuccess={close} onCancel={close} />
             </TabsContent>
             <TabsContent value="transcription" className="pt-2">
               <NewTranscriptionModelForm
                 credentials={credentials}
-                defaultCredentialId={defaultCredentialId}
                 onSuccess={close}
                 onCancel={close}
               />

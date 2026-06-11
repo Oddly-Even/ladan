@@ -236,6 +236,7 @@ export async function searchKnowledge(
     modelName: string;
     providerCredentialId: string;
     standbyProviderCredentialId: string | null;
+    standbyModelName: string | null;
     dim: number;
     modelKey: number;
     queryPrefix: string | null;
@@ -253,6 +254,7 @@ export async function searchKnowledge(
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
         standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
+        standbyModelName: embeddingModel.standbyModelName,
         dim: embeddingModel.dim,
         modelKey: embeddingModel.seq,
         queryPrefix: embeddingModel.queryPrefix,
@@ -278,6 +280,7 @@ export async function searchKnowledge(
       modelName: firstRow.modelName,
       providerCredentialId: firstRow.providerCredentialId,
       standbyProviderCredentialId: firstRow.standbyProviderCredentialId,
+      standbyModelName: firstRow.standbyModelName,
       dim: firstRow.dim,
       modelKey: firstRow.modelKey,
       queryPrefix: firstRow.queryPrefix,
@@ -308,6 +311,7 @@ export async function searchKnowledge(
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
         standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
+        standbyModelName: embeddingModel.standbyModelName,
         dim: embeddingModel.dim,
         modelKey: embeddingModel.seq,
         queryPrefix: embeddingModel.queryPrefix,
@@ -329,6 +333,7 @@ export async function searchKnowledge(
       modelName: firstFile.modelName,
       providerCredentialId: firstFile.providerCredentialId,
       standbyProviderCredentialId: firstFile.standbyProviderCredentialId,
+      standbyModelName: firstFile.standbyModelName,
       dim: firstFile.dim,
       modelKey: firstFile.modelKey,
       queryPrefix: firstFile.queryPrefix,
@@ -367,6 +372,7 @@ export async function searchKnowledge(
           modelName: meta.modelName,
           providerCredentialId: meta.providerCredentialId,
           standbyProviderCredentialId: meta.standbyProviderCredentialId,
+          standbyModelName: meta.standbyModelName,
         },
         prefixedQuery,
         options.attribution,
@@ -1003,6 +1009,7 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
       standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
+      standbyModelName: embeddingModel.standbyModelName,
       dim: embeddingModel.dim,
       modelKey: embeddingModel.seq,
       queryPrefix: embeddingModel.queryPrefix,
@@ -1023,6 +1030,7 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
     modelName: firstRow.modelName,
     providerCredentialId: firstRow.providerCredentialId,
     standbyProviderCredentialId: firstRow.standbyProviderCredentialId,
+    standbyModelName: firstRow.standbyModelName,
     dim: firstRow.dim,
     modelKey: firstRow.modelKey,
     queryPrefix: firstRow.queryPrefix,
@@ -1068,6 +1076,7 @@ export async function kNNOverCollections(
             modelName: meta.modelName,
             providerCredentialId: meta.providerCredentialId,
             standbyProviderCredentialId: meta.standbyProviderCredentialId,
+            standbyModelName: meta.standbyModelName,
           },
           prefixedQuery,
           undefined,

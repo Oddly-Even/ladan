@@ -27,6 +27,7 @@ import {
   EditTranscriptionModelDialog,
   type EditableTranscriptionModel,
 } from "./edit-transcription-model-dialog";
+import { ProvidersCell } from "./providers-cell";
 
 /**
  * One row in a provider's transcription-model table. Whole row opens the edit
@@ -38,11 +39,20 @@ export function TranscriptionModelRow({
   model,
   cost,
   credentials,
+  providerLabel,
+  standbyProviderLabel,
+  standbyDuplicate,
 }: {
   model: EditableTranscriptionModel & { isDefault: boolean };
   cost: ModelCostView;
   /** All provider credentials, for the standby-provider picker. */
   credentials: { id: string; label: string }[];
+  /** Active credential label. */
+  providerLabel: string;
+  /** Standby credential label, when one is configured. */
+  standbyProviderLabel: string | null;
+  /** The standby wire id is also a separate model row under the standby credential. */
+  standbyDuplicate: boolean;
 }) {
   const t = useTranslations("Providers.transcription.row");
   const tCommon = useTranslations("Common");
@@ -110,6 +120,23 @@ export function TranscriptionModelRow({
               ) : null}
             </div>
           </div>
+        </TableCell>
+        <TableCell>
+          <ProvidersCell
+            providerLabel={providerLabel}
+            standby={
+              standbyProviderLabel
+                ? {
+                    label: standbyProviderLabel,
+                    kind: "transcription",
+                    modelDisplayName: model.name,
+                    activeModelName: model.modelName,
+                    standbyModelName: model.standbyModelName,
+                    duplicateRegistration: standbyDuplicate,
+                  }
+                : null
+            }
+          />
         </TableCell>
         <TableCell className="text-muted-foreground text-right font-mono text-[12px]">
           {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}

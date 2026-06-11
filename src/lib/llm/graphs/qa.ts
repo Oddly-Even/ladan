@@ -138,6 +138,7 @@ async function embedQueryNode(
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
       standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
+      standbyModelName: embeddingModel.standbyModelName,
       queryPrefix: embeddingModel.queryPrefix,
       dim: embeddingModel.dim,
       pricingCurrency: embeddingModel.pricingCurrency,

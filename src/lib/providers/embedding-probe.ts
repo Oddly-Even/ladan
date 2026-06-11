@@ -35,7 +35,11 @@ export type SameModelProbeResult = {
 };
 
 /** Test seam: embed `texts` through the credential and return raw vectors. */
-export type ProbeEmbedFn = (credentialId: string, texts: string[]) => Promise<number[][]>;
+export type ProbeEmbedFn = (
+  credentialId: string,
+  modelName: string,
+  texts: string[],
+) => Promise<number[][]>;
 
 export function cosineSimilarity(a: number[], b: number[]): number {
   let dot = 0;
@@ -50,27 +54,30 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-function defaultProbeEmbed(modelName: string): ProbeEmbedFn {
-  return async (credentialId, texts) => {
-    const cred = await loadProviderCredential(credentialId);
-    if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
-    const model = embeddingModelForCredential(cred, modelName);
-    const { embeddings } = await embedMany({ model, values: texts });
-    return embeddings;
-  };
-}
+const defaultProbeEmbed: ProbeEmbedFn = async (credentialId, modelName, texts) => {
+  const cred = await loadProviderCredential(credentialId);
+  if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
+  const model = embeddingModelForCredential(cred, modelName);
+  const { embeddings } = await embedMany({ model, values: texts });
+  return embeddings;
+};
 
+/**
+ * Each side embeds with its OWN wire id: the standby may publish the same
+ * weights under a different model id (`standby_model_name`).
+ */
 export async function probeSameModel(
   activeCredentialId: string,
   standbyCredentialId: string,
-  modelName: string,
+  activeModelName: string,
+  standbyModelName: string,
   embedTexts?: ProbeEmbedFn,
 ): Promise<SameModelProbeResult> {
-  const embed = embedTexts ?? defaultProbeEmbed(modelName);
+  const embed = embedTexts ?? defaultProbeEmbed;
   const texts = [...PROBE_TEXTS];
   const [active, standby] = await Promise.all([
-    embed(activeCredentialId, texts),
-    embed(standbyCredentialId, texts),
+    embed(activeCredentialId, activeModelName, texts),
+    embed(standbyCredentialId, standbyModelName, texts),
   ]);
 
   const dimActive = active[0]?.length ?? 0;

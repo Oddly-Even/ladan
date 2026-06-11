@@ -34,10 +34,13 @@ export function RerankModelRow({
   model,
   usage,
   cost,
+  providerLabel,
 }: {
   model: EditableRerankModel & { isDefault: boolean };
   usage: RerankModelUsageView;
   cost: ModelCostView;
+  /** Active credential label. */
+  providerLabel: string;
 }) {
   const t = useTranslations("Providers.rerank.row");
   const tCommon = useTranslations("Common");
@@ -111,6 +114,7 @@ export function RerankModelRow({
             </div>
           </div>
         </TableCell>
+        <TableCell className="truncate text-[12px]">{providerLabel}</TableCell>
         <TableCell className="text-muted-foreground text-right font-mono text-[12px]">
           {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}
         </TableCell>
