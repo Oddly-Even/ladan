@@ -30,7 +30,7 @@ import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
 import { EXCLUDE_URL_PATTERN_MAX_LENGTH } from "@/lib/schemas/crawl-source";
 import { piiFlaggedSql, type PiiFilter } from "@/lib/pii/list";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 
 import {
   buildRobotsSnapshot,
@@ -452,7 +452,7 @@ async function backfillPagesForLink(args: {
 
   const embedder = args.deps.embeddingModelFactory
     ? await args.deps.embeddingModelFactory(modelRow.providerCredentialId, modelRow.modelName)
-    : await embedderForCredentialId(modelRow.providerCredentialId, modelRow.modelName);
+    : await embedderForModelRow(modelRow);
 
   const seen = new Set<string>();
   let backfilledPages = 0;

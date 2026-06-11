@@ -1,8 +1,14 @@
 # Same-model provider fallback
 
-A model row in Ladan can hold a **standby provider credential**: a second provider serving the exact same model. When the active provider has an outage or degrades, the operator swaps to the standby with one click. Swapping exchanges the active and standby credentials on the row, so swapping back is the same click. Available for embedding and transcription models.
+A model row in Ladan can hold a **standby provider credential**: a second provider serving the exact same model. When the active provider has an outage or degrades, three layers keep retrieval alive:
 
-Source: `src/lib/providers/embedding-models.ts`, `src/lib/providers/transcription-models.ts`, `src/lib/providers/embedding-probe.ts`.
+1. **Per-call rescue** (automatic): an embedding call that fails with a provider fault is retried once on the standby, so a search that would have errored succeeds anyway.
+2. **Detection** (automatic): repeated faults raise a dashboard banner naming the failing model.
+3. **Swap** (one click, human): the operator exchanges active and standby. Swapping back is the same click.
+
+Available for embedding and transcription models (rescue and detection are embedding-only — that is where a failed call errors a live conversation).
+
+Source: `src/lib/providers/embedding-models.ts`, `src/lib/providers/transcription-models.ts`, `src/lib/providers/embedding-probe.ts`, `src/lib/providers/resilient-embedder.ts`, `src/lib/providers/provider-faults.ts`.
 
 ## Why same-model only
 
@@ -29,6 +35,10 @@ Transcription standbys save without a probe. Transcripts are not identity-keyed,
 - One standby per model. Chains of fallbacks are intentionally not supported.
 - If the same wire model is also registered as a separate model row under the standby credential, the swap is rejected with a pointer to delete the duplicate. The standby mechanism replaces the two-row pattern.
 
-## Not yet built
+## Per-call rescue and fault detection
 
-Automatic failover (classify provider faults, retry a failing batch on the standby, flip after repeated faults with a dashboard banner) is planned as a follow-up phase. Until then the swap is a manual, operator-driven action.
+Every embedding client is wrapped (`resilient-embedder.ts`). When a call fails with a **classified provider fault** — 408/429/5xx, a request that never got an HTTP answer, a timeout, or a connection-level error — and the model has a standby, the same call is retried once on the standby credential. Auth and validation errors (401/403/404/422) never trigger the rescue: failing over on a 401 would mask a rotated key.
+
+Each fault also bumps a consecutive-fault streak per model in the shared Redis (web and workers feed the same counter); the first successful primary call clears it. At 3 consecutive faults the dashboard shows a warning banner naming the model, whether calls are being rescued, and a pointer to /providers. The flags are fail-open: a Redis hiccup never breaks an embed call.
+
+**The swap stays a human decision.** Ladan deliberately does not flip the active credential by itself: self-mutating configuration during an incident is harder to reason about than a banner plus a one-click swap, and the rescue already keeps retrieval working while the operator decides. The rescue does pay one failed primary attempt per call while the banner is up — swapping removes that latency.

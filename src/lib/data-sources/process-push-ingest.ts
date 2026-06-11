@@ -26,7 +26,7 @@ import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
@@ -140,7 +140,7 @@ export async function processPushIngest(
   // the returned vectors.
   const embedder = deps.embeddingModelFactory
     ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
-    : await embedderForCredentialId(model.providerCredentialId, model.modelName);
+    : await embedderForModelRow(model);
 
   await withLlmSpan("push-ingest-embed", async () => {
     for (const slice of batchInto(flat, batchSize)) {

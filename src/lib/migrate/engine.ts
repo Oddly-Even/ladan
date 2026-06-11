@@ -55,7 +55,7 @@ import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { chunkHeaderLabel } from "@/lib/indexer/embed-persist";
 import { indexedTextSql } from "@/lib/pii/list";
 import { enqueueReconcileForModel } from "@/lib/reconcile/enqueue";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import type { ProviderKind } from "@/lib/usage/types";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
@@ -88,7 +88,7 @@ async function resolveEmbedder(
   if (deps.embeddingModelFactory) {
     return deps.embeddingModelFactory(model.providerCredentialId, model.modelName);
   }
-  return embedderForCredentialId(model.providerCredentialId, model.modelName);
+  return embedderForModelRow(model);
 }
 
 /**

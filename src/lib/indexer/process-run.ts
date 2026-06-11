@@ -61,7 +61,7 @@ import {
   pruneSourceDocumentsNotSeenInRun,
   removeSourceDocumentByUrl,
 } from "@/lib/indexer/source-documents";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
@@ -573,7 +573,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             target.model.providerCredentialId,
             target.model.modelName,
           )
-        : await embedderForCredentialId(target.model.providerCredentialId, target.model.modelName);
+        : await embedderForModelRow(target.model);
       resolvedModels.push({
         model: target.model,
         collectionId: target.collectionId,

@@ -49,6 +49,8 @@ import { NewCollectionDialog } from "./new-collection-dialog";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
 import { PiiBackfillPanel, PiiMaskPanel } from "./_components/pii-panels";
+import { ProviderFaultPanel } from "./_components/provider-fault-panel";
+import { listProviderFaultBanners } from "@/lib/providers/provider-faults";
 import { countStaleBackfillRows } from "@/lib/pii/backfill";
 import { countStaleMaskRows } from "@/lib/pii/remask";
 
@@ -110,6 +112,8 @@ export default async function DashboardPage() {
   const staleMaskCount = canReadHealth ? await countStaleMaskRows() : null;
   // Documents the PII scan has never seen (pii_matches IS NULL).
   const staleBackfillCount = canReadHealth ? await countStaleBackfillRows() : null;
+  // Embedding providers with a consecutive-fault streak (detection banner).
+  const providerFaults = canReadHealth ? await listProviderFaultBanners() : [];
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -349,6 +353,8 @@ export default async function DashboardPage() {
           </div>
         </Card>
       </section>
+
+      <ProviderFaultPanel banners={providerFaults} />
 
       {queueHealth ? <QueueHealthPanel rows={queueHealth} canManage={canManageHealth} /> : null}
 

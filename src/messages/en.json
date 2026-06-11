@@ -458,6 +458,13 @@
       "run": "Run scan",
       "enqueued": "{count, plural, one {Scan queued: # document} other {Scan queued: # documents}}",
       "enqueueFailed": "Could not queue the scan pass"
+    },
+    "providerFaults": {
+      "title": "Embedding provider failing",
+      "action": "Open providers",
+      "line": "{model}: {count, plural, one {# consecutive fault} other {# consecutive faults}} · latest {last}",
+      "rescued": "Calls are being rescued via the standby provider — swap to make it primary.",
+      "noStandby": "No standby provider configured — these calls fail until the provider recovers."
     }
   },
   "McpServers": {

@@ -458,6 +458,13 @@
       "run": "Kör skanning",
       "enqueued": "{count, plural, one {Skanning köad: # dokument} other {Skanning köad: # dokument}}",
       "enqueueFailed": "Kunde inte köa skanningen"
+    },
+    "providerFaults": {
+      "title": "Embedding-leverantören sviktar",
+      "action": "Öppna leverantörer",
+      "line": "{model}: {count, plural, one {# fel i rad} other {# fel i rad}} · senaste {last}",
+      "rescued": "Anrop räddas via reservleverantören – växla för att göra den primär.",
+      "noStandby": "Ingen reservleverantör konfigurerad – dessa anrop misslyckas tills leverantören återhämtar sig."
     }
   },
   "McpServers": {

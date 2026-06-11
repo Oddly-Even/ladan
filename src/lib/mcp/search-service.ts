@@ -52,7 +52,7 @@ import {
   PAGE_TYPES,
   type PageType,
 } from "@/lib/db/chunk-embedding-tables";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow, type EmbedderModelRef } from "@/lib/providers/resilient-embedder";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -235,6 +235,7 @@ export async function searchKnowledge(
     embeddingModelId: string;
     modelName: string;
     providerCredentialId: string;
+    standbyProviderCredentialId: string | null;
     dim: number;
     modelKey: number;
     queryPrefix: string | null;
@@ -251,6 +252,7 @@ export async function searchKnowledge(
         embeddingModelId: collection.embeddingModelId,
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
+        standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
         dim: embeddingModel.dim,
         modelKey: embeddingModel.seq,
         queryPrefix: embeddingModel.queryPrefix,
@@ -275,6 +277,7 @@ export async function searchKnowledge(
       embeddingModelId: firstRow.embeddingModelId,
       modelName: firstRow.modelName,
       providerCredentialId: firstRow.providerCredentialId,
+      standbyProviderCredentialId: firstRow.standbyProviderCredentialId,
       dim: firstRow.dim,
       modelKey: firstRow.modelKey,
       queryPrefix: firstRow.queryPrefix,
@@ -304,6 +307,7 @@ export async function searchKnowledge(
         embeddingModelId: sql<string>`uploaded_file.embedding_model_id`,
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
+        standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
         dim: embeddingModel.dim,
         modelKey: embeddingModel.seq,
         queryPrefix: embeddingModel.queryPrefix,
@@ -324,6 +328,7 @@ export async function searchKnowledge(
       embeddingModelId: firstFile.embeddingModelId,
       modelName: firstFile.modelName,
       providerCredentialId: firstFile.providerCredentialId,
+      standbyProviderCredentialId: firstFile.standbyProviderCredentialId,
       dim: firstFile.dim,
       modelKey: firstFile.modelKey,
       queryPrefix: firstFile.queryPrefix,
@@ -357,8 +362,12 @@ export async function searchKnowledge(
   } else {
     queryVec = await withLlmSpan("search-embed", async () => {
       const embedResult = await defaultEmbedQuery(
-        meta.providerCredentialId,
-        meta.modelName,
+        {
+          id: meta.embeddingModelId,
+          modelName: meta.modelName,
+          providerCredentialId: meta.providerCredentialId,
+          standbyProviderCredentialId: meta.standbyProviderCredentialId,
+        },
         prefixedQuery,
         options.attribution,
       );
@@ -993,6 +1002,7 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
       embeddingModelId: collection.embeddingModelId,
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
+      standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
       dim: embeddingModel.dim,
       modelKey: embeddingModel.seq,
       queryPrefix: embeddingModel.queryPrefix,
@@ -1012,6 +1022,7 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
     embeddingModelId: firstRow.embeddingModelId,
     modelName: firstRow.modelName,
     providerCredentialId: firstRow.providerCredentialId,
+    standbyProviderCredentialId: firstRow.standbyProviderCredentialId,
     dim: firstRow.dim,
     modelKey: firstRow.modelKey,
     queryPrefix: firstRow.queryPrefix,
@@ -1050,8 +1061,18 @@ export async function kNNOverCollections(
   const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
   const queryVec = deps.embedQuery
     ? await deps.embedQuery(firstCollectionId, prefixedQuery)
-    : (await defaultEmbedQuery(meta.providerCredentialId, meta.modelName, prefixedQuery, undefined))
-        .embedding;
+    : (
+        await defaultEmbedQuery(
+          {
+            id: meta.embeddingModelId,
+            modelName: meta.modelName,
+            providerCredentialId: meta.providerCredentialId,
+            standbyProviderCredentialId: meta.standbyProviderCredentialId,
+          },
+          prefixedQuery,
+          undefined,
+        )
+      ).embedding;
 
   if (queryVec.length !== meta.dim) {
     throw new Error(
@@ -1173,13 +1194,12 @@ export async function listRecentFeedEntries(
 }
 
 async function defaultEmbedQuery(
-  providerCredentialId: string,
-  modelName: string,
+  modelRef: EmbedderModelRef,
   query: string,
   attribution: Omit<UsageAttribution, "phase"> | undefined,
 ): Promise<{ embedding: number[]; inputTokens: number; latencyMs: number }> {
   await assertCostCapAllows("embedding");
-  const model: EmbeddingModelV3 = await embedderForCredentialId(providerCredentialId, modelName);
+  const model: EmbeddingModelV3 = await embedderForModelRow(modelRef);
   const startedAt = Date.now();
   const result = await embed({
     model,

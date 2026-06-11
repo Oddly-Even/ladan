@@ -22,7 +22,7 @@ import { z } from "zod";
 
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel, gapCluster, gapMineState, querySignal } from "@/lib/db/schema";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
@@ -317,6 +317,7 @@ async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Pro
     .select({
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
+      standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
       queryPrefix: embeddingModel.queryPrefix,
     })
     .from(embeddingModel)
@@ -324,7 +325,7 @@ async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Pro
     .limit(1);
   if (!row) throw new Error(`embedding_model ${embeddingModelId} not found`);
   await assertCostCapAllows("embedding");
-  const embedder = await embedderForCredentialId(row.providerCredentialId, row.modelName);
+  const embedder = await embedderForModelRow({ id: embeddingModelId, ...row });
   const values = row.queryPrefix ? texts.map((t) => `${row.queryPrefix}${t}`) : texts;
   const { embeddings } = await embedMany({ model: embedder, values });
   return embeddings;

@@ -12,6 +12,7 @@ import { db } from "@/lib/db/client";
 import { embeddingModel, providerCredential } from "@/lib/db/schema";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { resilientEmbedder } from "@/lib/providers/resilient-embedder";
 import type { ProviderKind } from "@/lib/usage/types";
 
 export type ResolvedEmbeddingModel = {
@@ -50,6 +51,10 @@ export async function resolveEmbeddingModel(
   return {
     model: resolved.model,
     providerKind: resolved.providerKind,
-    embedder: embeddingModelForCredential(cred, resolved.model.modelName),
+    // Wrapped for fault accounting + the one-shot standby rescue.
+    embedder: resilientEmbedder(
+      embeddingModelForCredential(cred, resolved.model.modelName),
+      resolved.model,
+    ),
   };
 }

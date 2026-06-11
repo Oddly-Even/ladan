@@ -26,7 +26,7 @@ import type { EmbeddingModelV3, LanguageModelV3 } from "@ai-sdk/provider";
 
 import { db } from "@/lib/db/client";
 import { embeddingModel, providerCredential } from "@/lib/db/schema";
-import { embedderForCredentialId } from "@/lib/providers/ai-sdk-factory";
+import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
@@ -137,6 +137,7 @@ async function embedQueryNode(
     .select({
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
+      standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
       queryPrefix: embeddingModel.queryPrefix,
       dim: embeddingModel.dim,
       pricingCurrency: embeddingModel.pricingCurrency,
@@ -169,7 +170,7 @@ async function embedQueryNode(
 
   const embedder = deps.buildEmbedder
     ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
-    : await embedderForCredentialId(modelRow.providerCredentialId, modelRow.modelName);
+    : await embedderForModelRow({ id: state.embeddingModelId, ...modelRow });
 
   await assertCostCapAllows("embedding");
 
