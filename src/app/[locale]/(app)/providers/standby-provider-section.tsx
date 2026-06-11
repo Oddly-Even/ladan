@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { ArrowLeftRight, CircleAlert, CircleCheck, Info, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { InlineConfirm } from "@/components/ui/inline-confirm";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -63,6 +64,7 @@ export function StandbyProviderSection({
   credentials: StandbyCredentialOption[];
 }) {
   const t = useTranslations("Providers.standby");
+  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [selection, setSelection] = useState<string>(standbyCredentialId ?? NONE);
   const [busy, setBusy] = useState(false);
@@ -147,7 +149,6 @@ export function StandbyProviderSection({
   }
 
   async function onSwap() {
-    if (!confirm(t("swapConfirm"))) return;
     setBusy(true);
     try {
       if (kind === "embedding") {
@@ -272,10 +273,19 @@ export function StandbyProviderSection({
             <p className="text-muted-foreground text-xs">
               {t("activeInfo", { label: activeLabel })}
             </p>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onSwap}>
-              <ArrowLeftRight />
-              {t("swap")}
-            </Button>
+            <InlineConfirm
+              label={
+                <>
+                  <ArrowLeftRight />
+                  {t("swap")}
+                </>
+              }
+              prompt={t("swapConfirmTitle")}
+              confirmLabel={t("swap")}
+              cancelLabel={tCommon("cancel")}
+              disabled={busy}
+              onConfirm={() => void onSwap()}
+            />
           </div>
         </div>
       ) : null}

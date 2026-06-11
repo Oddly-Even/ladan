@@ -2568,7 +2568,6 @@
       "saving": "Sparar…",
       "activeInfo": "Aktiv: {label}",
       "swap": "Växla nu",
-      "swapConfirm": "Växla till reservleverantören? Den nuvarande leverantören blir reserv — att växla tillbaka är ett klick.",
       "toastVerified": "Reserven verifierad och sparad (likhet {sim})",
       "toastSaved": "Reservleverantören sparades",
       "toastCleared": "Reservleverantören togs bort",
@@ -2592,7 +2591,8 @@
       "infoStandbyWireId": "Modellnamn här",
       "infoSameWireId": "Samma som aktivt",
       "infoDuplicateWarning": "Modellnamnet är även registrerat som en egen modell hos den här leverantören. Växling blockeras tills dubbletten tas bort — reservmekanismen ersätter dubbelregistrering.",
-      "standbyInfo": "Reserv: {label}"
+      "standbyInfo": "Reserv: {label}",
+      "swapConfirmTitle": "Växla leverantör?"
     },
     "page": {
       "metaTitle": "Modeller",

@@ -2593,7 +2593,6 @@
       "saving": "Saving…",
       "activeInfo": "Active: {label}",
       "swap": "Swap now",
-      "swapConfirm": "Swap to the standby provider? The current provider becomes the standby — swapping back is one click.",
       "toastVerified": "Standby verified and saved (similarity {sim})",
       "toastSaved": "Standby provider saved",
       "toastCleared": "Standby provider removed",
@@ -2617,7 +2616,8 @@
       "infoStandbyWireId": "Wire id here",
       "infoSameWireId": "Same as active",
       "infoDuplicateWarning": "This wire id is also registered as a separate model on this provider. Swapping is blocked until the duplicate is removed — the standby mechanism replaces double registration.",
-      "standbyInfo": "Standby: {label}"
+      "standbyInfo": "Standby: {label}",
+      "swapConfirmTitle": "Swap provider?"
     },
     "page": {
       "metaTitle": "Models",
