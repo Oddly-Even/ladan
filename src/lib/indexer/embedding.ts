@@ -16,6 +16,7 @@
  */
 import { embedMany, type EmbeddingModel } from "ai";
 
+import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 
@@ -50,6 +51,11 @@ export async function embedAll(
   if (texts.length === 0) {
     return { embeddings: [], inputTokens: 0, latencyMs: 0 };
   }
+  // Pre-flight cost-cap gate for every batch embedding path (crawl, file
+  // ingest, push, migrate). Throwing here fails the surrounding job; the
+  // failed job is retryable from the queue-health panel once the cap is
+  // raised.
+  await assertCostCapAllows("embedding");
   throwIfAborted(options.abortSignal);
   const values = passagePrefix ? texts.map((t) => `${passagePrefix}${t}`) : texts;
   const startedAt = Date.now();

@@ -312,6 +312,40 @@
     "knowledgeLabel": "Knowledge",
     "allCollections": "All knowledge spaces"
   },
+  "Costs": {
+    "heading": "Cost (last 30 days)",
+    "colScope": "Scope",
+    "colSpend": "Spend 30 d",
+    "colCap": "Cap",
+    "colUsed": "Of cap",
+    "scope": {
+      "total": "Total",
+      "embedding": "Embedding",
+      "completion": "Chat",
+      "transcription": "Transcription",
+      "rerank": "Rerank"
+    },
+    "disabled": "Off",
+    "noCap": "No cap",
+    "blockedBadge": "Blocked",
+    "setCap": "Set cap",
+    "unpriced": "{count, plural, one {# call} other {# calls}} without a registered price (not counted)",
+    "dialog": {
+      "title": "Cost cap: {scope}",
+      "description": "Hard limit over a rolling 30-day window. When spend reaches the cap, new model calls of this scope are blocked until you raise the cap, disable it, or spend rolls off. Enforcement can lag spend by about 30 seconds.",
+      "amountLabel": "Cap amount per 30 days",
+      "amountPlaceholder": "e.g. 100",
+      "amountHelp": "Only spend recorded in the selected currency counts toward the cap.",
+      "enabledLabel": "Enabled",
+      "enabledHelp": "When off, the cap is kept but nothing is blocked.",
+      "remove": "Remove cap",
+      "editAria": "Edit the {scope} cost cap",
+      "toastSaved": "Cost cap saved",
+      "toastSaveFailed": "Could not save the cost cap",
+      "toastRemoved": "Cost cap removed",
+      "toastRemoveFailed": "Could not remove the cost cap"
+    }
+  },
   "Dashboard": {
     "metaTitle": "Dashboard",
     "header": {
@@ -361,6 +395,22 @@
       "auditDetail": "{count, number} events · {last}",
       "tracingOn": "Exporting to Langfuse · {env}",
       "tracingOff": "Off — set OTEL_ENABLED + Langfuse keys"
+    },
+    "costs": {
+      "title": "Costs (30 days)",
+      "viewDetails": "View cost details",
+      "total": "Total",
+      "kind": {
+        "embedding": "Embedding",
+        "completion": "Chat",
+        "transcription": "Transcription",
+        "rerank": "Rerank"
+      },
+      "unpriced": "{count, plural, one {# call} other {# calls}} without a registered price",
+      "empty": "No model calls in the last 30 days",
+      "capUsed": "{pct} of cap",
+      "blocked": "Blocked",
+      "blockedDetail": "{count, plural, one {# cost cap reached — new calls are blocked} other {# cost caps reached — new calls are blocked}}"
     },
     "storage": {
       "title": "Storage",

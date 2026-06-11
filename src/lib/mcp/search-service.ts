@@ -55,6 +55,7 @@ import {
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
+import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -1178,6 +1179,7 @@ async function defaultEmbedQuery(
   query: string,
   attribution: Omit<UsageAttribution, "phase"> | undefined,
 ): Promise<{ embedding: number[]; inputTokens: number; latencyMs: number }> {
+  await assertCostCapAllows("embedding");
   const cred = await loadProviderCredential(providerCredentialId);
   if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
   const model: EmbeddingModelV3 = embeddingModelForCredential(cred, modelName);

@@ -97,6 +97,8 @@ export type AuditAction =
   | "admin.pii.backfill"
   | "admin.pii.safe_value.create"
   | "admin.pii.safe_value.delete"
+  | "admin.cost_cap.upsert"
+  | "admin.cost_cap.delete"
   | "admin.eval_set.create"
   | "admin.eval_set.update"
   | "admin.eval_set.delete"

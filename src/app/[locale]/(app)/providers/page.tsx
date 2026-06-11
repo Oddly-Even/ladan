@@ -17,6 +17,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ModelKindIcon } from "@/components/model-kind-icon";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -180,7 +181,10 @@ export default async function ProvidersPage() {
                   <Accordion multiple defaultValue={defaultOpenSections}>
                     <AccordionItem value="embedding">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
-                        {t("embeddingSectionTitle")}
+                        <span className="flex items-center gap-1.5">
+                          <ModelKindIcon kind="embedding" className="size-3.5" strokeWidth={1.5} />
+                          {t("embeddingSectionTitle")}
+                        </span>
                       </AccordionTrigger>
                       <AccordionContent className="pb-1">
                         {provEmbeddings.length === 0 ? (
@@ -253,7 +257,10 @@ export default async function ProvidersPage() {
 
                     <AccordionItem value="chat">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
-                        {t("chatSectionTitle")}
+                        <span className="flex items-center gap-1.5">
+                          <ModelKindIcon kind="completion" className="size-3.5" strokeWidth={1.5} />
+                          {t("chatSectionTitle")}
+                        </span>
                       </AccordionTrigger>
                       <AccordionContent className="pb-1">
                         {provCompletions.length === 0 ? (
@@ -302,7 +309,10 @@ export default async function ProvidersPage() {
 
                     <AccordionItem value="rerank">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
-                        {t("rerankSectionTitle")}
+                        <span className="flex items-center gap-1.5">
+                          <ModelKindIcon kind="rerank" className="size-3.5" strokeWidth={1.5} />
+                          {t("rerankSectionTitle")}
+                        </span>
                       </AccordionTrigger>
                       <AccordionContent className="pb-1">
                         {provReranks.length === 0 ? (
@@ -349,7 +359,14 @@ export default async function ProvidersPage() {
 
                     <AccordionItem value="transcription">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
-                        {t("transcriptionSectionTitle")}
+                        <span className="flex items-center gap-1.5">
+                          <ModelKindIcon
+                            kind="transcription"
+                            className="size-3.5"
+                            strokeWidth={1.5}
+                          />
+                          {t("transcriptionSectionTitle")}
+                        </span>
                       </AccordionTrigger>
                       <AccordionContent className="pb-1">
                         {provTranscriptions.length === 0 ? (

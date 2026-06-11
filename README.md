@@ -165,6 +165,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [End-user authentication and access policy](docs/end-user-auth.md)
 - [Observability and audit log](docs/observability.md)
 - [Personal data and GDPR (PII scan, erasure chain, retention)](docs/personal-data.md)
+- [Model cost tracking and cost caps](docs/cost-tracking.md)
 - [Storage metering (platform hosting cost)](docs/storage-metering.md)
 - [Integrations, authentication, and roles](docs/integrations.md)
 - [Architecture](docs/architecture.md)

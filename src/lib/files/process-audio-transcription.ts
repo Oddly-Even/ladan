@@ -18,6 +18,7 @@ import { s3GetBuffer } from "./storage";
 import { loadUploadedFile, updateFileStatus } from "./uploaded-files";
 import { recordAudit } from "@/lib/audit/recorder";
 import { logger } from "@/lib/logger";
+import { assertCostCapAllows, CostCapExceededError } from "@/lib/usage/cost-caps";
 
 export async function processAudioTranscription(
   uploadedFileId: string,
@@ -60,6 +61,10 @@ export async function processAudioTranscription(
   });
 
   try {
+    // Re-check the cost cap at execution time — the tool gates pre-enqueue,
+    // but spend may have crossed the cap while the job sat in the queue.
+    await assertCostCapAllows("transcription");
+
     const bytes = deps.rawBytesOverride ?? (await s3GetBuffer(file.storageKey));
     const extraction = await audioExtractor({
       bytes,
@@ -131,6 +136,11 @@ export async function processAudioTranscription(
       errorMessage: message.slice(0, 1000),
       latencyMs: Date.now() - startedAt,
     });
+    // Cap-exceeded stays failed until the operator raises the cap — return
+    // instead of rethrowing so BullMQ doesn't burn its retry attempts on a
+    // job that would re-fail against the cached guard anyway. Calling the
+    // transcribe tool again after raising the cap restarts it.
+    if (err instanceof CostCapExceededError) return;
     throw err;
   }
 }

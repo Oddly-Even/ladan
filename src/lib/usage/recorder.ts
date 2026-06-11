@@ -28,6 +28,7 @@ import { db } from "@/lib/db/client";
 import { usageEvent } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { computeCost } from "./cost";
+import { noteSpend } from "./cost-caps";
 import type { ModelKind, ModelPricing, ProviderKind, UsageAttribution, UsageTokens } from "./types";
 
 const log = logger.child({ component: "usage-recorder" });
@@ -141,6 +142,10 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       spanId,
       error: input.error ?? null,
     });
+
+    // Bump the cost-cap module's warm spend cache so a high-volume batch
+    // trips its cap within the cache TTL instead of one refresh late.
+    noteSpend(input.modelKind, cost.currency, cost.costTotal);
   } catch (err) {
     // Fail-open: never let billing bookkeeping fail the user's request.
     log.error(

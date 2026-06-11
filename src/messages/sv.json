@@ -312,6 +312,40 @@
     "knowledgeLabel": "Kunskap",
     "allCollections": "Alla kunskapsytor"
   },
+  "Costs": {
+    "heading": "Kostnad (senaste 30 dagarna)",
+    "colScope": "Omfattning",
+    "colSpend": "Förbrukning 30 d",
+    "colCap": "Kostnadstak",
+    "colUsed": "Av taket",
+    "scope": {
+      "total": "Totalt",
+      "embedding": "Embedding",
+      "completion": "Chatt",
+      "transcription": "Transkribering",
+      "rerank": "Rerank"
+    },
+    "disabled": "Av",
+    "noCap": "Inget tak",
+    "blockedBadge": "Spärrad",
+    "setCap": "Sätt tak",
+    "unpriced": "{count, plural, one {# anrop} other {# anrop}} utan registrerat pris (räknas inte)",
+    "dialog": {
+      "title": "Kostnadstak: {scope}",
+      "description": "Hård gräns över ett rullande 30-dagarsfönster. När förbrukningen når taket spärras nya modellanrop i den här omfattningen tills du höjer taket, stänger av det eller förbrukning rullar ur fönstret. Spärren kan släpa efter förbrukningen med cirka 30 sekunder.",
+      "amountLabel": "Takbelopp per 30 dagar",
+      "amountPlaceholder": "t.ex. 100",
+      "amountHelp": "Endast förbrukning registrerad i den valda valutan räknas mot taket.",
+      "enabledLabel": "Aktiverat",
+      "enabledHelp": "När det är av behålls taket men inget spärras.",
+      "remove": "Ta bort taket",
+      "editAria": "Redigera kostnadstaket för {scope}",
+      "toastSaved": "Kostnadstaket sparades",
+      "toastSaveFailed": "Kunde inte spara kostnadstaket",
+      "toastRemoved": "Kostnadstaket togs bort",
+      "toastRemoveFailed": "Kunde inte ta bort kostnadstaket"
+    }
+  },
   "Dashboard": {
     "metaTitle": "Översikt",
     "header": {
@@ -361,6 +395,22 @@
       "auditDetail": "{count, number} händelser · {last}",
       "tracingOn": "Exporterar till Langfuse · {env}",
       "tracingOff": "Av – sätt OTEL_ENABLED + Langfuse-nycklar"
+    },
+    "costs": {
+      "title": "Kostnad (30 dagar)",
+      "viewDetails": "Visa kostnadsdetaljer",
+      "total": "Totalt",
+      "kind": {
+        "embedding": "Embedding",
+        "completion": "Chatt",
+        "transcription": "Transkribering",
+        "rerank": "Rerank"
+      },
+      "unpriced": "{count, plural, one {# anrop} other {# anrop}} utan registrerat pris",
+      "empty": "Inga modellanrop senaste 30 dagarna",
+      "capUsed": "{pct} av taket",
+      "blocked": "Spärrad",
+      "blockedDetail": "{count, plural, one {# kostnadstak nått – nya anrop spärras} other {# kostnadstak nådda – nya anrop spärras}}"
     },
     "storage": {
       "title": "Lagring",

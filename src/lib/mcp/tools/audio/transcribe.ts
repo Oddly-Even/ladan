@@ -28,6 +28,7 @@ import {
 } from "@/lib/files/uploaded-files";
 import { enqueueAudioTranscription } from "@/lib/queue/file-ingest-queue";
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
+import { assertCostCapAllows, CostCapExceededError } from "@/lib/usage/cost-caps";
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
 import { formatTimestamp } from "@/lib/files/extractors/audio";
 import { segmentsToSrt, segmentsToVtt } from "@/lib/files/transcript-formats";
@@ -205,6 +206,17 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
                   isError: true,
                 };
               }
+              // Cost-cap gate BEFORE the claim, so a capped budget never
+              // flips the file into processing or enqueues the billed job.
+              try {
+                await assertCostCapAllows("transcription");
+              } catch (err) {
+                if (err instanceof CostCapExceededError) {
+                  return { content: [{ type: "text", text: err.message }], isError: true };
+                }
+                throw err;
+              }
+
               const previousError = file.status === "failed" ? (file.error ?? null) : null;
               const claimed = await claimAudioTranscription(file.id);
               if (claimed) await enqueueAudioTranscription(file.id);

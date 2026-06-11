@@ -20,6 +20,7 @@ import { completionModel, providerCredential } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import type { ProviderCredentialRow, ProviderKind } from "@/lib/providers/types";
+import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { rowToCompletionPricing } from "@/lib/usage/pricing";
 import type { ModelPricing } from "@/lib/usage/types";
 
@@ -65,6 +66,10 @@ export type ResolvedCompletionModel = {
 export async function resolveCompletionModel(
   completionModelId: string,
 ): Promise<ResolvedCompletionModel> {
+  // Every completion call site resolves its model here, so this is the one
+  // pre-flight choke point for the rolling 30-day completion cost cap.
+  await assertCostCapAllows("completion");
+
   // Join against provider_credential to surface `kind` (USD/SEK billing
   // requires the recorder to know whether this is OpenAI/Anthropic/etc.).
   const [row] = await db

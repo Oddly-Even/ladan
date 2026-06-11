@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CheckCircle2,
   CircleDashed,
+  Coins,
   Database,
   ExternalLink,
   Gauge,
@@ -34,6 +35,9 @@ import { auditLogStats } from "@/lib/audit/queries";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
 import { authorize } from "@/lib/auth/authz";
 import { loadStorageSummary } from "@/lib/storage-metrics/summary";
+import { totalUsageCostSummary } from "@/lib/usage/summary";
+import { listCapStatuses, type CapStatus } from "@/lib/usage/cost-caps";
+import type { ModelKind } from "@/lib/usage/types";
 import { formatBytes, formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
@@ -51,6 +55,8 @@ import { countStaleMaskRows } from "@/lib/pii/remask";
 export const dynamic = "force-dynamic";
 
 type Trend = "up" | "down" | "flat";
+
+const COST_KIND_ORDER: ModelKind[] = ["embedding", "completion", "transcription", "rerank"];
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Dashboard");
@@ -89,9 +95,12 @@ export default async function DashboardPage() {
   ]);
   const langfuse = langfuseExportStatus();
 
-  // The full storage breakdown lives on /usage (gated on `read` Usage); only
-  // summarize it here for operators who can see that page.
-  const storage = auth.ability.can("read", "Usage") ? await loadStorageSummary() : null;
+  // The full storage and cost breakdowns live on /usage (gated on `read`
+  // Usage); only summarize them here for operators who can see that page.
+  const canReadUsage = auth.ability.can("read", "Usage");
+  const [storage, costs, costCaps] = canReadUsage
+    ? await Promise.all([loadStorageSummary(), totalUsageCostSummary(), listCapStatuses()])
+    : [null, null, null];
 
   // Processing health (per job-type queue counts + failed-job affected work).
   const canReadHealth = auth.ability.can("read", "Health");
@@ -131,6 +140,22 @@ export default async function DashboardPage() {
 
   const pagesPoints = pages.map((p) => p.pages);
   const costPoints = cost.map((p) => p.cost);
+
+  // 30-day cost rollup. Every currency is first-class — amounts are never
+  // converted or summed together, so a SEK+EUR deployment sees one figure
+  // per currency on every line instead of a "dominant" headline.
+  const costTotals = costs?.totalsByCurrency ?? [];
+  const costKindRows = costs
+    ? COST_KIND_ORDER.map((kind) => ({
+        kind,
+        amounts: costs.buckets
+          .filter((b) => b.modelKind === kind)
+          .map((b) => ({ currency: b.currency, costTotal: b.costTotal }))
+          .sort((a, b) => b.costTotal - a.costTotal),
+      })).filter((row) => row.amounts.length > 0)
+    : [];
+  const enabledCaps = (costCaps ?? []).filter((cap) => cap.enabled);
+  const blockedCaps = enabledCaps.filter((cap) => cap.exceeded);
 
   // Status-board headline: lead with whether anything needs the operator's eyes.
   const attentionCount = attentionCollections.length;
@@ -334,6 +359,91 @@ export default async function DashboardPage() {
         </section>
       ) : null}
 
+      {costs ? (
+        <Card className="grid gap-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <PanelHeading icon={Coins} title={t("costs.title")} />
+              {blockedCaps.length > 0 ? (
+                <Link href="/usage">
+                  <Badge variant="destructive" className="gap-1">
+                    <AlertTriangle className="size-3" strokeWidth={1.75} />
+                    {t("costs.blocked")}
+                  </Badge>
+                </Link>
+              ) : null}
+            </div>
+            <Link
+              href="/usage"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px] transition-colors"
+            >
+              {t("costs.viewDetails")}
+              <ArrowRight className="size-3.5" strokeWidth={1.75} />
+            </Link>
+          </div>
+          {costTotals.length > 0 ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <FeaturedMetric
+                  label={t("costs.total")}
+                  value={joinCosts(costTotals, format)}
+                  points={[]}
+                  trend="flat"
+                />
+                {costKindRows.map((row) => (
+                  <FeaturedMetric
+                    key={row.kind}
+                    label={t(`costs.kind.${row.kind}`)}
+                    value={joinCosts(row.amounts, format)}
+                    points={[]}
+                    trend="flat"
+                  />
+                ))}
+              </div>
+              {costs.unpricedCalls > 0 || enabledCaps.length > 0 ? (
+                <>
+                  <Separator />
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+                    {enabledCaps.map((cap) => (
+                      <span
+                        key={`${cap.scope}:${cap.currency}`}
+                        className={cn(
+                          "inline-flex items-center gap-1",
+                          cap.exceeded
+                            ? "text-destructive"
+                            : cap.warning
+                              ? "text-warning"
+                              : "text-muted-foreground",
+                        )}
+                      >
+                        {capScopeLabel(cap, t)} ({cap.currency}) ·{" "}
+                        {t("costs.capUsed", {
+                          pct: format.number(cap.ratio, {
+                            style: "percent",
+                            maximumFractionDigits: 0,
+                          }),
+                        })}
+                      </span>
+                    ))}
+                    {costs.unpricedCalls > 0 ? (
+                      <span className="text-muted-foreground">
+                        {t("costs.unpriced", { count: costs.unpricedCalls })}
+                      </span>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-muted-foreground text-[12px]">
+              {costs.unpricedCalls > 0
+                ? t("costs.unpriced", { count: costs.unpricedCalls })
+                : t("costs.empty")}
+            </p>
+          )}
+        </Card>
+      ) : null}
+
       {storage ? (
         <Card className="grid gap-4 p-5">
           <div className="flex items-center justify-between gap-3">
@@ -435,6 +545,18 @@ export default async function DashboardPage() {
       </Card>
     </div>
   );
+}
+
+/** One formatted amount per currency, joined — currencies are never summed. */
+function joinCosts(
+  amounts: Array<{ currency: string; costTotal: number }>,
+  format: { number: (...args: never[]) => string },
+): string {
+  return amounts.map((a) => formatCost(a.costTotal, a.currency, format)).join(" · ");
+}
+
+function capScopeLabel(cap: CapStatus, t: (key: string) => string): string {
+  return cap.scope === "total" ? t("costs.total") : t(`costs.kind.${cap.scope}`);
 }
 
 function mostRecentByCrawl(collections: CollectionWithStats[]): CollectionWithStats | null {

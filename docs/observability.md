@@ -5,7 +5,7 @@ Ladan ships two complementary layers for visibility:
 1. **OpenTelemetry**: live traces, metrics, and structured logs. Operator-facing. Vendor-neutral OTLP/HTTP, so you export to any backend. An optional [Langfuse](#langfuse-llm-native-traces) integration adds an LLM-native trace view on the same spans.
 2. **`audit_log` table**: hash-chained, append-only, compliance-grade record of every mutating action. Auditor-facing.
 
-Both are off by default. The cost-tracking `usage_event` table (Phase 1) writes regardless.
+Both are off by default. The cost-tracking `usage_event` table (Phase 1) writes regardless. See [Model cost tracking and cost caps](./cost-tracking.md) for the operator surfaces and caps built on that ledger.
 
 ---
 

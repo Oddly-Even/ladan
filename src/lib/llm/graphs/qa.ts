@@ -33,6 +33,7 @@ import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/sear
 import type { RetrievalCitation } from "@/lib/mcp/citations";
 import { toRetrievedSources, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
+import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -169,6 +170,8 @@ async function embedQueryNode(
   const embedder = deps.buildEmbedder
     ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
     : await buildDefaultEmbedder(modelRow.providerCredentialId, modelRow.modelName);
+
+  await assertCostCapAllows("embedding");
 
   return withLlmSpan("qa-embed", async () => {
     const startedAt = Date.now();

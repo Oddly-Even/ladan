@@ -7,7 +7,7 @@ Ladan meters cost in **two distinct layers**. They answer different questions an
 | **1: Model inference**  | What did the LLM/embedding calls cost?     | `usage_event` rows (`src/lib/usage/**`), priced in the model's currency |
 | **2: Platform hosting** | What does it cost to _host_ this instance? | Postgres size + S3 object bytes/counts (`src/lib/storage-metrics/**`)   |
 
-Layer 1 is the customer's spend on their bring-your-own provider keys. Layer 2, described here, is the storage footprint that an operator (e.g. Oddly Even running Ladan as a hosted service) pays for: object storage and database disk, both of which grow with every crawl, file upload, and collection.
+Layer 1 is the customer's spend on their bring-your-own provider keys, covered in [Model cost tracking and cost caps](./cost-tracking.md). Layer 2, described here, is the storage footprint that an operator (e.g. Oddly Even running Ladan as a hosted service) pays for: object storage and database disk, both of which grow with every crawl, file upload, and collection.
 
 This is **metering, not pricing.** Ladan measures and exposes the footprint. It does not (yet) apply rate cards, plan tiers, or generate invoices. Those layer on top once real usage numbers exist.
 

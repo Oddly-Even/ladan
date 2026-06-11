@@ -270,6 +270,17 @@ import {
   listPiiSafeValuesCommand,
   removePiiSafeValueCommand,
 } from "@/lib/commands/compliance";
+import {
+  deleteCostCapCommand,
+  listCostCapStatusCommand,
+  upsertCostCapCommand,
+} from "@/lib/commands/cost-caps";
+import {
+  CostCapDeleteSchema,
+  CostCapDeleteShape,
+  CostCapUpsertSchema,
+  CostCapUpsertShape,
+} from "@/lib/schemas/cost-cap";
 // Import the queue list from the leaf module (not `queue/health`) so the
 // eval-time `z.enum(SURFACED_QUEUES)` below can't hit the registry↔health cycle.
 import { SURFACED_QUEUES, type SurfacedQueue } from "@/lib/queue/surfaced";
@@ -2125,6 +2136,53 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("Safe value id (UUID) — from list_pii_safe_values."),
     {},
     (authz, id) => removePiiSafeValueCommand(authz, id),
+  ),
+
+  // -------------------------------------------------------------------------
+  // Cost caps
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_cost_caps",
+      resource: "cost-caps",
+      title: "List cost caps",
+      description:
+        "Configured rolling-30-day cost caps (total + per model kind) with their current spend, ratio, and blocked state, plus the deployment-wide 30-day cost summary per model kind and currency.",
+    },
+    (authz) => listCostCapStatusCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "set_cost_cap",
+      resource: "cost-caps",
+      title: "Set cost cap",
+      description:
+        "Create or replace the cost cap for one (scope, currency) pair — scope is total | embedding | completion | rerank | transcription, and a scope can hold one cap per currency. Caps are hard blocks: once trailing-30-day spend in the cap's currency reaches the amount, new LLM calls of that scope are refused until the cap is raised, disabled, or spend rolls off. Enforcement lags spend by up to ~30 seconds.",
+    },
+    CostCapUpsertSchema,
+    CostCapUpsertShape,
+    {
+      confirmSummary: (input) =>
+        `Set the ${input.scope} (${input.currency}) cost cap to ${input.amount} ${input.currency} per rolling 30 days (${input.enabled ? "enabled — new calls block at the cap" : "disabled"}).`,
+    },
+    (authz, input) => upsertCostCapCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "delete_cost_cap",
+      resource: "cost-caps",
+      title: "Delete cost cap",
+      description:
+        "Remove the cost cap for one (scope, currency) pair. Spending of that scope in that currency becomes unlimited.",
+    },
+    CostCapDeleteSchema,
+    CostCapDeleteShape,
+    {
+      destructive: true,
+      confirmSummary: (input) =>
+        `Delete the ${input.scope} (${input.currency}) cost cap — that spending becomes unlimited.`,
+    },
+    (authz, input) => deleteCostCapCommand(authz, input),
   ),
 ];
 

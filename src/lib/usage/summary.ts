@@ -10,6 +10,7 @@
 import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { usageEvent } from "@/lib/db/schema";
+import type { ModelKind } from "@/lib/usage/types";
 
 export type UsageSummaryRow = {
   phase: string;
@@ -70,6 +71,74 @@ export function mcpServerUsageSummary(
   sinceDays?: number,
 ): Promise<UsageSummary> {
   return summaryFor(usageEvent.mcpServerId, mcpServerId, sinceDays);
+}
+
+export type TotalCostBucket = {
+  modelKind: ModelKind;
+  currency: string;
+  costTotal: number;
+  calls: number;
+};
+
+export type TotalCostSummary = {
+  sinceDays: number;
+  /** Priced rows only, one bucket per (modelKind, currency). */
+  buckets: TotalCostBucket[];
+  /** Calls in the window whose model carries no registered price. */
+  unpricedCalls: number;
+  /** Per-currency totals, largest first. Each currency is first-class — never converted or summed together. */
+  totalsByCurrency: Array<{ currency: string; costTotal: number }>;
+};
+
+/**
+ * Deployment-wide cost rollup across ALL call phases and kinds — the
+ * dashboard "Costs (30 days)" card. One grouped pass bounded by the
+ * `usage_event(ts)` index.
+ */
+export async function totalUsageCostSummary(
+  sinceDays = DEFAULT_WINDOW_DAYS,
+): Promise<TotalCostSummary> {
+  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      modelKind: usageEvent.modelKind,
+      currency: usageEvent.costCurrency,
+      calls: sql<number>`count(*)::int`,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(gte(usageEvent.ts, since))
+    .groupBy(usageEvent.modelKind, usageEvent.costCurrency)
+    .orderBy(usageEvent.modelKind, usageEvent.costCurrency);
+
+  const buckets: TotalCostBucket[] = [];
+  let unpricedCalls = 0;
+  const byCurrency = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.currency) {
+      unpricedCalls += r.calls;
+      continue;
+    }
+    buckets.push({
+      modelKind: r.modelKind as ModelKind,
+      currency: r.currency,
+      costTotal: r.costTotal,
+      calls: r.calls,
+    });
+    byCurrency.set(r.currency, (byCurrency.get(r.currency) ?? 0) + r.costTotal);
+  }
+
+  const totalsByCurrency = [...byCurrency.entries()]
+    .map(([currency, costTotal]) => ({ currency, costTotal }))
+    .sort((a, b) => b.costTotal - a.costTotal);
+
+  return {
+    sinceDays,
+    buckets,
+    unpricedCalls,
+    totalsByCurrency,
+  };
 }
 
 export type ModelCostBucket = {

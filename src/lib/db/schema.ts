@@ -1920,6 +1920,36 @@ export const usageEvent = pgTable(
   ],
 );
 
+/**
+ * Operator-configured spending caps over the `usage_event` ledger. One row
+ * per (scope, currency): `total` caps the whole deployment, the kind scopes
+ * cap one model kind, and a multi-currency deployment holds one cap per
+ * currency under the same scope (Ladan never sums or converts across
+ * currencies — each cap counts only spend in its own currency). The window
+ * is a rolling 30 days. Enforcement is pre-flight via
+ * `src/lib/usage/cost-caps.ts` and approximate by design (short-TTL cached
+ * spend), so a few calls may land past the boundary.
+ */
+export const costCap = pgTable(
+  "cost_cap",
+  {
+    scope: text("scope", {
+      enum: ["total", "embedding", "completion", "rerank", "transcription"],
+    }).notNull(),
+    /** ISO-4217. Part of the key: one cap per currency per scope. */
+    currency: text("currency").notNull(),
+    amount: numeric("amount", { precision: 18, scale: 8 }).notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.scope, t.currency] }),
+    check("cost_cap_amount_positive", sql`${t.amount} > 0`),
+    check("cost_cap_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // audit_log — compliance-grade append-only record.
 //

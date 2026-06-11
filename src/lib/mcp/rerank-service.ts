@@ -16,6 +16,7 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
 import { resolveRerankModel } from "@/lib/providers/rerank-models";
 import { rerankerForCredential, type RerankClient } from "@/lib/providers/reranker";
 import type { SearchHit } from "@/lib/mcp/search-service";
+import { assertCostCapAllows, CostCapExceededError } from "@/lib/usage/cost-caps";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
@@ -70,6 +71,20 @@ export async function rerankHits(
 ): Promise<SearchHit[]> {
   const { query, hits, topN } = input;
   if (hits.length === 0) return [];
+
+  // Cost-cap gate. Reranking is a best-effort quality boost, so a capped
+  // budget degrades to dense order quietly instead of erroring the search —
+  // an explicit pre-check (not the catch below) to avoid a noisy error log
+  // on every call while capped.
+  try {
+    await assertCostCapAllows("rerank");
+  } catch (err) {
+    if (err instanceof CostCapExceededError) {
+      log.info({ scope: err.scope }, "rerank cost cap reached; falling back to dense order");
+      return hits.slice(0, topN);
+    }
+    throw err;
+  }
 
   try {
     return await withLlmSpan("rerank", async () => {

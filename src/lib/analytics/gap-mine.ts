@@ -28,6 +28,7 @@ import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-mod
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 
 const log = logger.child({ component: "gap-mine" });
 
@@ -322,6 +323,7 @@ async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Pro
     .where(eq(embeddingModel.id, embeddingModelId))
     .limit(1);
   if (!row) throw new Error(`embedding_model ${embeddingModelId} not found`);
+  await assertCostCapAllows("embedding");
   const cred = await loadProviderCredential(row.providerCredentialId);
   if (!cred) throw new Error(`provider_credential ${row.providerCredentialId} not found`);
   const embedder = embeddingModelForCredential(cred, row.modelName);
