@@ -24,6 +24,7 @@ import { upsertPushDocumentRaw } from "@/lib/data-sources/documents";
 import { persistPage } from "@/lib/indexer/persistence";
 import { backfillPiiCounts } from "@/lib/pii/backfill";
 import { maskConfigKey, PII_MASK_TOKENS } from "@/lib/pii/scan";
+import { invalidatePiiSafeSetCache } from "@/lib/pii/safe-list";
 import { listDocumentsWithPiiCommand } from "@/lib/commands/sources";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
@@ -36,8 +37,12 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, pii_safe_value, audit_log RESTART IDENTITY CASCADE`,
   );
+  // Counts and masking consult the safe list — start from an empty one even
+  // when another file (pii-safe-list) ran before us in this worker, and don't
+  // trust its still-warm TTL cache.
+  invalidatePiiSafeSetCache();
 });
 
 function adminCtx(): AuthzContext {

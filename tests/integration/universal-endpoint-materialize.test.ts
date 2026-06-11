@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   providerCredential,
@@ -57,6 +57,15 @@ async function toolNames(
 }
 
 beforeAll(async () => {
+  // This file seeds with beforeAll, not the per-test truncate convention, so
+  // it inherits whatever the previous file in this worker DB left behind.
+  // The isDefault inserts below collide with a leftover default model
+  // (completion_model_one_default is a global unique), so clear the tables
+  // this file writes first.
+  await db.execute(
+    sql`TRUNCATE mcp_server, resource_tag, collection, completion_model, transcription_model, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+  );
+
   credentialId = randomUUID();
   await db.insert(providerCredential).values({
     id: credentialId,

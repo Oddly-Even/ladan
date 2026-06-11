@@ -22,6 +22,7 @@ import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sourc
 import { upsertPushDocumentRaw } from "@/lib/data-sources/documents";
 import { countStaleMaskRows, remaskDocuments } from "@/lib/pii/remask";
 import { maskConfigKey, PII_MASK_TOKENS } from "@/lib/pii/scan";
+import { invalidatePiiSafeSetCache } from "@/lib/pii/safe-list";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
@@ -34,8 +35,10 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, pii_safe_value, audit_log RESTART IDENTITY CASCADE`,
   );
+  // Masking consults the safe list — see the matching note in pii-scan.test.ts.
+  invalidatePiiSafeSetCache();
 });
 
 async function bootstrap(slug: string) {
