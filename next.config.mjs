@@ -69,6 +69,14 @@ const nextConfig = {
     "@opentelemetry/semantic-conventions",
   ],
 
+  // tsc over the whole repo is the largest serial chunk of `next build`
+  // (~17 s of a ~43 s warm build). CI runs `tsc --noEmit` on every PR and
+  // `bun run typecheck` covers local work, so the in-build check only
+  // duplicates an existing gate.
+  typescript: {
+    ignoreBuildErrors: true,
+  },
+
   experimental: {
     serverActions: {
       bodySizeLimit: "10mb",
@@ -78,6 +86,11 @@ const nextConfig = {
     // buildkit-cache-dance; without this flag it shuttles an empty dir and
     // every `next build` compiles cold.
     turbopackFileSystemCacheForBuild: true,
+    // Static-gen worker bound: os.cpus() sees all VM cores inside the dev
+    // container, so the default of cores-1 spawns 9 Node workers — too many
+    // for the container's memory budget and far more than the static page
+    // count needs. Also applies in the release image build.
+    cpus: 4,
   },
 
   // Baseline security headers for every response. The cookie-authenticated

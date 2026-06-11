@@ -48,23 +48,33 @@ services:
       # OTLP/Langfuse endpoints are inert. To restore tracing: flip this back to
       # "true", uncomment the env lines, and uncomment the sidecars + volumes.
       OTEL_ENABLED: "false"
+      # Cap the V8 heap of next dev/build below the container limit. Turbopack's
+      # Rust allocations live outside V8, so mem_limit above is the true
+      # ceiling; this just makes the JS side die with a readable heap error
+      # instead of an opaque cgroup OOM kill.
+      NODE_OPTIONS: --max-old-space-size=3584
       # OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       # LANGFUSE_BASEURL: http://langfuse-web:3000
       # LANGFUSE_PUBLIC_KEY: pk-lf-ladan-dev
       # LANGFUSE_SECRET_KEY: sk-lf-ladan-dev
       # LANGFUSE_HOST: http://localhost:3100
       # LANGFUSE_PROJECT_ID: ladan-dev
-    # Contain the Turbopack dev server. `next dev --turbo` on this app holds
-    # ~14 GB resident and peaks ~15 GB during the route-graph compile. Without a
-    # ceiling it fills the VM and pages to disk, swapping out Postgres/Redis and
-    # thrashing the whole machine. The ceiling sits above the observed peak (so
-    # it isn't a guillotine) and an equal memswap_limit forbids container-level
-    # swap — a compile spike OOM-restarts the dev server instead of dragging
-    # everything down. cpus caps it at 6 of the VM's 8 cores so warmup/HMR can't
-    # fully peg the VM and starve the sibling containers.
+    # mem_limit is a cgroup ceiling, not a reservation — the container only
+    # uses what its processes actually allocate. 22g sits above the Docker
+    # Desktop VM's ~7.65 GiB RAM on purpose: the VM itself is the effective
+    # ceiling, and we prefer that over OOM-killing the dev server at an
+    # artificial cap. Measured June 2026 (Next 16: Turbopack persists its dev
+    # cache to .next/dev and evicts in-memory cache data by default, so the
+    # old "~14-15 GB resident" OrbStack era is gone): ~4.5 GiB dev server
+    # after compiling the operator shell + several routes, ~1.3 GiB for all
+    # `workers:dev` processes combined, ~5.2 GiB peak during `bun run build`.
+    # Dev + workers fit the VM with headroom; running `bun run build` while
+    # both are up brushes the VM's budget — stop one of them first. An equal
+    # memswap_limit forbids container-level swap. cpus caps it at 8 of the
+    # VM's 10 cores so warmup/HMR can't starve the sibling containers.
     mem_limit: 22g
     memswap_limit: 22g
-    cpus: 6
+    cpus: 8
     # tini as PID 1 (instead of bare `sleep infinity`) reaps reparented
     # zombies — bun --watch reloads and esbuild/bash subprocesses otherwise
     # pile up as <defunct> forever — and forwards signals correctly.

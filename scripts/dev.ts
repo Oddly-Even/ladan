@@ -27,7 +27,7 @@ if (process.env.DEV_MCP_APPS === "1") {
   );
 }
 
-const next = spawn("node_modules/.bin/next", ["dev", "--turbo", "-p", "3001", "-H", "0.0.0.0"], {
+const next = spawn("node_modules/.bin/next", ["dev", "-p", "3001", "-H", "0.0.0.0"], {
   stdio: "inherit",
 });
 

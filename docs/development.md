@@ -114,6 +114,30 @@ The suite is split into two Vitest projects (`vitest.config.ts`):
 
 Worker count is `TEST_WORKERS` (default 4, capped at 15, because Redis exposes logical DBs 0-15 and index 0 is the dev worker's). The full suite is ~55 s parallel vs ~3.5 min serial. CI runs `TEST_WORKERS=$(nproc) bun run test`. While iterating, prefer `bun run test:unit` or `bun run test:changed`. Run the full `bun run test` before committing.
 
+## Dev performance and memory budget
+
+The dev container shares one Docker VM with Postgres, Redis and MinIO. The compose `mem_limit` (22g) sits above the VM's memory on purpose: it is a ceiling, not a reservation, so the VM's own size (~8 GiB by default in Docker Desktop) is the effective budget. The compose file caps the dev service at 8 CPUs so warmup and HMR never starve the sibling containers. The `NODE_OPTIONS=--max-old-space-size=3584` env in the compose file makes a runaway V8 heap fail with a readable heap error instead of an opaque OOM kill.
+
+Turbopack persists its dev compiler cache to `.next/dev` (a named volume, native VM filesystem). Cold and warm numbers differ a lot, measured June 2026:
+
+| Metric                              | Cold cache | Warm cache |
+| ----------------------------------- | ---------- | ---------- |
+| First compile of an operator page   | 2.3-5.0 s  | 0.8-1.8 s  |
+| Fast Refresh after an edit          | ~125 ms    | ~125 ms    |
+| `bun run build`                     | minutes    | ~15 s      |
+| Dev server memory after a few pages | ~4.5 GiB   | ~3.1 GiB   |
+| All `workers:dev` processes         | ~1.3 GiB   | ~1.3 GiB   |
+
+The usual pairing of `bun run dev` plus `bun run workers:dev` fits the VM with room for compile spikes and `bun --watch` reloads. Running `bun run build` on top of both brushes the VM's budget and starts swapping. Stop the workers (or the dev server) before building inside the container.
+
+To reproduce these numbers: start the dev server, watch `docker stats ladan-dev` in a second terminal, load a few operator pages in a logged-in browser, and read the per-request compile times from the dev log. For builds, `docker exec ladan-dev bash -lc "cd /workspace && time bun run build"`.
+
+`next build` does **not** typecheck (`typescript.ignoreBuildErrors` in `next.config.mjs`). CI runs `tsc --noEmit` on every PR and `bun run typecheck` is the local gate, so the in-build check only duplicated them. A build that succeeds locally does not prove the types are clean.
+
+If everything in the VM feels slow at once (tests, psql, the dev server), the VM is swapping: combined usage crossed its total memory. Stop one of the big consumers, or give the Docker VM more memory in Docker Desktop settings.
+
+Source: `.devcontainer/docker-compose.yml`, `next.config.mjs`, `scripts/dev.ts`.
+
 ## Inspecting the MCP server
 
 The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) drives a running server interactively: list tools, call them, read resources, and (in its web UI) render the MCP Apps widgets a host like Claude Desktop would show.
