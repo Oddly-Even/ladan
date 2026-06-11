@@ -1,6 +1,6 @@
 {
-  "id": "cfc52838-8a59-4655-851f-ec76379255e4",
-  "prevId": "a457caed-fc70-4bdf-abb8-bcec867beec1",
+  "id": "8b5fb5d2-808b-4a0e-860b-64bca6ad3bb8",
+  "prevId": "b2b54cd9-9bb0-46fb-ac85-2631784f20f9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4207,6 +4207,73 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.pii_safe_value": {
+      "name": "pii_safe_value",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "comment": {
+          "name": "comment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pii_safe_value_kind_value_uq": {
+          "name": "pii_safe_value_kind_value_uq",
+          "columns": [
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "value",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.provider_credential": {
       "name": "provider_credential",
       "schema": "",
@@ -5107,6 +5174,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pii_matches": {
+          "name": "pii_matches",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "pii_scanned_at": {
           "name": "pii_scanned_at",
           "type": "timestamp with time zone",
@@ -5150,6 +5223,23 @@
           "where": "pii_counts IS NOT NULL AND pii_counts <> '{}'::jsonb",
           "concurrently": false,
           "method": "btree",
+          "with": {}
+        },
+        "source_document_pii_matches_gin": {
+          "name": "source_document_pii_matches_gin",
+          "columns": [
+            {
+              "expression": "pii_matches",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "jsonb_path_ops"
+            }
+          ],
+          "isUnique": false,
+          "where": "pii_matches IS NOT NULL AND pii_matches <> '{}'::jsonb",
+          "concurrently": false,
+          "method": "gin",
           "with": {}
         },
         "source_document_collection_status_idx": {
