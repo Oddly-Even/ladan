@@ -90,6 +90,7 @@ export function DataTable<TData, TValue>({
   initialSorting,
   rowClassName,
   groupHeader,
+  rowDetail,
   footer,
   className,
   "aria-label": ariaLabel,
@@ -111,6 +112,11 @@ export function DataTable<TData, TValue>({
    * do not combine with sortable columns (client sort would scramble sections).
    */
   groupHeader?: (row: TData, index: number) => React.ReactNode | null;
+  /**
+   * Called per row; a non-null return renders a full-colspan detail row below
+   * that row — e.g. an expanded drill-down panel for the selected row.
+   */
+  rowDetail?: (row: TData, index: number) => React.ReactNode | null;
   /** Rendered inside the card below the table — e.g. server-pagination controls. */
   footer?: React.ReactNode;
   className?: string;
@@ -201,6 +207,7 @@ export function DataTable<TData, TValue>({
           ) : (
             table.getRowModel().rows.map((row, index) => {
               const header = groupHeader?.(row.original, index);
+              const detail = rowDetail?.(row.original, index);
               return (
                 <React.Fragment key={row.id}>
                   {header != null ? (
@@ -222,6 +229,13 @@ export function DataTable<TData, TValue>({
                       );
                     })}
                   </TableRow>
+                  {detail != null ? (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={allColumns.length} className="bg-surface-sunken p-0">
+                        {detail}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
                 </React.Fragment>
               );
             })

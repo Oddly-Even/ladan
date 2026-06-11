@@ -31,7 +31,7 @@ Storing the values is a deliberate trade-off. The register is itself a table of 
 
 **Where it surfaces:**
 
-- The **Compliance → Personal data** page (`/compliance/personal-data`): every distinct identifier with its document count and safe status, a per-identifier document list with links, and the safe-value list.
+- The **Compliance → Personal data** page (`/compliance/personal-data`): every distinct identifier with its document count and safe status, and the safe-value list. Each register row expands to the first 10 documents containing the identifier, with a link to the full paginated list at `/compliance/personal-data/documents`.
 - The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter, narrowable to one kind (`?pii=any|personnummer|samordningsnummer|email`). The push source document panel has the same badge plus per-kind filter chips.
 - Management MCP ops: `list_pii_identifiers` (the register), `list_pii_identifier_documents` (drill-down by value), and `list_documents_with_pii` (per-document counts inventory, optionally per collection and per kind).
 

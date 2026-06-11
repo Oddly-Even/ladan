@@ -2287,7 +2287,7 @@
       "exposureCode": "Code",
       "exposureCodeHelp": "Only search_docs and run_code are listed; the model orchestrates the tools by writing sandboxed JS. Most token-efficient for a large tool set.",
       "showAdvanced": "+ Show advanced (tool exposure + models)",
-      "hideAdvanced": "\u2212 Hide advanced (tool exposure + models)",
+      "hideAdvanced": "− Hide advanced (tool exposure + models)",
       "modelsLabel": "Models",
       "modelsHint": "Pin which chat and transcription model this grant's tools use. Applies on universal endpoints only — servers with a pinned model configuration keep it. Empty = deployment default.",
       "chatModelLabel": "Chat model",
@@ -3544,14 +3544,17 @@
     },
     "documents": {
       "count": "{count, plural, one {# document} other {# documents}}",
-      "clear": "Close",
       "columnTitle": "Document",
       "columnCollection": "Knowledge space",
       "columnKind": "Type",
       "columnUpdated": "Updated",
       "open": "Open source document",
       "noTitle": "Untitled",
-      "paginationLabel": "Documents pagination"
+      "showAll": "Show all {count, plural, one {# document} other {# documents}}"
+    },
+    "documentsPage": {
+      "metaTitle": "Documents with personal data",
+      "back": "Personal data"
     },
     "docKinds": {
       "web_page": "Web page",

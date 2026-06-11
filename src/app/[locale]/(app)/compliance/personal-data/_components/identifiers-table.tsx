@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { FileSearch, ShieldCheck, ShieldOff } from "lucide-react";
+import { ChevronDown, ChevronRight, FileSearch, ShieldCheck, ShieldOff } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link, useRouter } from "@/i18n/navigation";
@@ -24,17 +24,23 @@ export type IdentifierRowView = {
   documentCount: number;
   safeId: string | null;
   safeComment: string | null;
-  /** Same page with `vkind`/`value` set — renders the documents drill-down. */
-  documentsHref: string;
-  selected: boolean;
+  /**
+   * Same page with `vkind`/`value` toggled — expands the row's documents
+   * preview, or collapses it when the row is already expanded.
+   */
+  toggleHref: string;
+  expanded: boolean;
 };
 
 export function IdentifiersTable({
   rows,
   canManage,
+  expandedContent,
 }: {
   rows: IdentifierRowView[];
   canManage: boolean;
+  /** Server-rendered documents preview for the expanded row, if any. */
+  expandedContent?: React.ReactNode;
 }) {
   const t = useTranslations("Compliance");
   const router = useRouter();
@@ -96,14 +102,20 @@ export function IdentifiersTable({
       header: t("table.columnValue"),
       cell: ({ row }) => (
         <Link
-          href={row.original.documentsHref}
+          href={row.original.toggleHref}
+          scroll={false}
           className={cn(
-            "hover:text-brand block truncate font-mono text-[12px] transition-colors",
-            row.original.selected ? "text-brand font-medium" : "",
+            "hover:text-brand flex items-center gap-1.5 truncate font-mono text-[12px] transition-colors",
+            row.original.expanded ? "text-brand font-medium" : "",
           )}
           title={row.original.value}
         >
-          {row.original.value}
+          {row.original.expanded ? (
+            <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+          )}
+          <span className="truncate">{row.original.value}</span>
         </Link>
       ),
       meta: { width: "w-[40%]", truncate: true },
@@ -113,7 +125,8 @@ export function IdentifiersTable({
       header: t("table.columnDocuments"),
       cell: ({ row }) => (
         <Link
-          href={row.original.documentsHref}
+          href={row.original.toggleHref}
+          scroll={false}
           className="text-muted-foreground hover:text-brand inline-flex items-center gap-1 font-mono text-[12px] tabular-nums transition-colors"
         >
           <FileSearch className="size-3.5" aria-hidden />
@@ -196,7 +209,8 @@ export function IdentifiersTable({
         columns={columns}
         data={rows}
         getRowId={(r) => `${r.kind}:${r.value}`}
-        rowClassName={(r) => (r.selected ? "bg-surface-2" : "hover:bg-surface-2")}
+        rowClassName={(r) => (r.expanded ? "bg-surface-2" : "hover:bg-surface-2")}
+        rowDetail={(r) => (r.expanded ? expandedContent : null)}
       />
 
       <FormDialog

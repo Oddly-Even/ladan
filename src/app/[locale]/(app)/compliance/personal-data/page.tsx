@@ -11,17 +11,17 @@ import { listPiiSafeValues } from "@/lib/pii/safe-list";
 import { canonicalizePiiValue } from "@/lib/pii/scan";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { IdentifiersTable, type IdentifierRowView } from "./_components/identifiers-table";
-import {
-  IdentifierDocumentsCard,
-  type IdentifierDocumentView,
-} from "./_components/identifier-documents-card";
+import { IdentifierDocumentsPanel } from "./_components/identifier-documents-panel";
+import type { IdentifierDocumentView } from "./_components/identifier-documents-table";
 import { SafeValuesCard, type SafeValueRowView } from "./_components/safe-values-card";
 import { RegisterFilters } from "./_components/register-filters";
+import { documentDetailHref } from "./document-detail-href";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
-const DOCS_PAGE_SIZE = 25;
+/** Documents shown inline under an expanded register row. */
+const DOCS_PREVIEW_SIZE = 10;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -48,12 +48,11 @@ export default async function PersonalDataPage({ searchParams }: { searchParams:
   const search = firstParam(params.q).trim() || undefined;
   const requestedPage = Math.max(Number.parseInt(firstParam(params.page), 10) || 1, 1);
 
-  // Drill-down selection: which documents contain one identifier.
-  const selectedKind = asKind(firstParam(params.vkind));
-  const selectedRaw = firstParam(params.value);
-  const selectedValue =
-    selectedKind && selectedRaw ? canonicalizePiiValue(selectedKind, selectedRaw) : null;
-  const docsPage = Math.max(Number.parseInt(firstParam(params.dpage), 10) || 1, 1);
+  // Expanded row: which identifier's documents preview is open.
+  const expandedKind = asKind(firstParam(params.vkind));
+  const expandedRaw = firstParam(params.value);
+  const expandedValue =
+    expandedKind && expandedRaw ? canonicalizePiiValue(expandedKind, expandedRaw) : null;
 
   const [{ items, total }, safeValues, t, format] = await Promise.all([
     listPiiIdentifiers({
@@ -68,10 +67,9 @@ export default async function PersonalDataPage({ searchParams }: { searchParams:
   ]);
 
   const documents =
-    selectedKind && selectedValue
-      ? await listDocumentsForPiiValue(selectedKind, selectedValue, {
-          limit: DOCS_PAGE_SIZE,
-          offset: (docsPage - 1) * DOCS_PAGE_SIZE,
+    expandedKind && expandedValue
+      ? await listDocumentsForPiiValue(expandedKind, expandedValue, {
+          limit: DOCS_PREVIEW_SIZE,
         })
       : null;
 
@@ -81,18 +79,23 @@ export default async function PersonalDataPage({ searchParams }: { searchParams:
   if (search) baseParams.set("q", search);
   if (requestedPage > 1) baseParams.set("page", String(requestedPage));
 
+  const collapseHref = baseParams.toString()
+    ? `/compliance/personal-data?${baseParams.toString()}`
+    : "/compliance/personal-data";
+
   const rows: IdentifierRowView[] = items.map((r) => {
-    const docParams = new URLSearchParams(baseParams);
-    docParams.set("vkind", r.kind);
-    docParams.set("value", r.value);
+    const expanded = r.kind === expandedKind && r.value === expandedValue;
+    const expandParams = new URLSearchParams(baseParams);
+    expandParams.set("vkind", r.kind);
+    expandParams.set("value", r.value);
     return {
       kind: r.kind,
       value: r.value,
       documentCount: r.documentCount,
       safeId: r.safeId,
       safeComment: r.safeComment,
-      documentsHref: `/compliance/personal-data?${docParams.toString()}`,
-      selected: r.kind === selectedKind && r.value === selectedValue,
+      toggleHref: expanded ? collapseHref : `/compliance/personal-data?${expandParams.toString()}`,
+      expanded,
     };
   });
 
@@ -111,28 +114,16 @@ export default async function PersonalDataPage({ searchParams }: { searchParams:
     docKind: d.kind,
     collectionName: d.collectionName,
     updatedAt: format.dateTime(d.updatedAt, { dateStyle: "medium" }),
-    detailHref:
-      d.crawlSourceId !== null
-        ? `/crawls/${d.crawlSourceId}`
-        : d.dataSourceKind === "push"
-          ? `/sources/push/${d.dataSourceId}`
-          : `/collections/${d.collectionSlug}`,
+    detailHref: documentDetailHref(d),
   }));
 
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const docsPageCount = documents ? Math.max(1, Math.ceil(documents.total / DOCS_PAGE_SIZE)) : 1;
-
-  // The documents pagination must keep the selection; the register pagination
-  // must drop it (a different page no longer shows the selected row).
-  const docsParams = new URLSearchParams(baseParams);
-  if (selectedKind && selectedValue) {
-    docsParams.set("vkind", selectedKind);
-    docsParams.set("value", selectedValue);
+  const allDocumentsParams = new URLSearchParams();
+  if (expandedKind && expandedValue) {
+    allDocumentsParams.set("kind", expandedKind);
+    allDocumentsParams.set("value", expandedValue);
   }
 
-  const selectionClearHref = baseParams.toString()
-    ? `/compliance/personal-data?${baseParams.toString()}`
-    : "/compliance/personal-data";
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="grid gap-6">
@@ -148,7 +139,19 @@ export default async function PersonalDataPage({ searchParams }: { searchParams:
           />
         ) : (
           <>
-            <IdentifiersTable rows={rows} canManage={canManage} />
+            <IdentifiersTable
+              rows={rows}
+              canManage={canManage}
+              expandedContent={
+                documents ? (
+                  <IdentifierDocumentsPanel
+                    rows={documentRows}
+                    total={documents.total}
+                    allDocumentsHref={`/compliance/personal-data/documents?${allDocumentsParams.toString()}`}
+                  />
+                ) : undefined
+              }
+            />
             <ListPagination
               pathname="/compliance/personal-data"
               searchParams={new URLSearchParams([...baseParams].filter(([key]) => key !== "page"))}
@@ -163,33 +166,6 @@ export default async function PersonalDataPage({ searchParams }: { searchParams:
           </>
         )}
       </section>
-
-      {documents && selectedKind && selectedValue ? (
-        <IdentifierDocumentsCard
-          kind={selectedKind}
-          value={selectedValue}
-          total={documents.total}
-          rows={documentRows}
-          clearHref={selectionClearHref}
-          pagination={{
-            currentPage: Math.min(docsPage, docsPageCount),
-            pageCount: docsPageCount,
-            // The drill-down paginates on `dpage` so it composes with the
-            // register's own `page` param.
-            hrefFor: (page: number) => {
-              const p = new URLSearchParams(docsParams);
-              p.delete("dpage");
-              if (page > 1) p.set("dpage", String(page));
-              return `/compliance/personal-data?${p.toString()}`;
-            },
-            labels: {
-              previous: t("pagination.previous"),
-              next: t("pagination.next"),
-              page: (page: number) => t("pagination.page", { page }),
-            },
-          }}
-        />
-      ) : null}
 
       <SafeValuesCard rows={safeRows} canManage={canManage} />
     </div>

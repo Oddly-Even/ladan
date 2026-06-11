@@ -2262,7 +2262,7 @@
       "exposureCode": "Code",
       "exposureCodeHelp": "Endast search_docs och run_code listas; modellen orkestrerar verktygen genom att skriva sandlådekörd JS. Mest tokeneffektivt för många verktyg.",
       "showAdvanced": "+ Visa avancerat (verktygsexponering + modeller)",
-      "hideAdvanced": "\u2212 D\u00f6lj avancerat (verktygsexponering + modeller)",
+      "hideAdvanced": "− Dölj avancerat (verktygsexponering + modeller)",
       "modelsLabel": "Modeller",
       "modelsHint": "Välj vilka modeller den här åtkomstens verktyg använder. Gäller endast universella endpoints — servrar med fast modellkonfiguration behåller den. Tomt = deploymentens standard.",
       "chatModelLabel": "Chattmodell",
@@ -3544,14 +3544,17 @@
     },
     "documents": {
       "count": "{count, plural, one {# dokument} other {# dokument}}",
-      "clear": "Stäng",
       "columnTitle": "Dokument",
       "columnCollection": "Kunskapsyta",
       "columnKind": "Typ",
       "columnUpdated": "Uppdaterad",
       "open": "Öppna källdokument",
       "noTitle": "Namnlös",
-      "paginationLabel": "Sidnavigering för dokument"
+      "showAll": "Visa alla {count, plural, one {# dokument} other {# dokument}}"
+    },
+    "documentsPage": {
+      "metaTitle": "Dokument med personuppgifter",
+      "back": "Personuppgifter"
     },
     "docKinds": {
       "web_page": "Webbsida",
