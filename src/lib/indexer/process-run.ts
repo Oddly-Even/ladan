@@ -25,6 +25,7 @@ import {
   crawlRun,
   crawlRunPage,
   crawlSource,
+  dataSource,
   embeddingModel,
   providerCredential,
   sourceDocument,
@@ -584,6 +585,34 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       });
     }
 
+    // Targets whose data_source was deleted mid-run (operator unlinked the
+    // source from a collection while the crawl was running). The target list
+    // above is frozen at run start, so without this every subsequent page
+    // would fail its insert with an FK violation — and, because targets
+    // sharing a model are processed serially, poison the surviving targets'
+    // writes too. A dead target is dropped for the rest of the run; the
+    // unlink path already cleans up its documents and derived tables.
+    const deadDataSourceIds = new Set<string>();
+    async function isDeadTargetError(rm: ResolvedModel, err: unknown): Promise<boolean> {
+      if (!isForeignKeyViolation(err)) return false;
+      const [row] = await db
+        .select({ id: dataSource.id })
+        .from(dataSource)
+        .where(eq(dataSource.id, rm.dataSourceId))
+        .limit(1);
+      return !row;
+    }
+    function markTargetDead(rm: ResolvedModel): void {
+      deadDataSourceIds.add(rm.dataSourceId);
+      log.warn(
+        { dataSourceId: rm.dataSourceId, collectionId: rm.collectionId },
+        "target data_source deleted mid-run (source unlinked from collection); dropping target",
+      );
+      if (resolvedModels.every((m) => deadDataSourceIds.has(m.dataSourceId))) {
+        abortController.abort(new Error("every collection link was removed mid-run"));
+      }
+    }
+
     // ---- 4. Crawl + index (streaming) --------------------------------------
     // Pages are embedded and persisted as they arrive from the crawler, so
     // the UI reflects progress in near-real-time instead of waiting for the
@@ -978,12 +1007,20 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             [...byModel.values()].map(async (indices) => {
               for (const idx of indices) {
                 if (abortController.signal.aborted) break;
-                outcomes[idx] = await processModel(resolvedModels[idx]!);
+                const rm = resolvedModels[idx]!;
+                if (deadDataSourceIds.has(rm.dataSourceId)) continue;
+                try {
+                  outcomes[idx] = await processModel(rm);
+                } catch (err) {
+                  if (!(await isDeadTargetError(rm, err))) throw err;
+                  markTargetDead(rm);
+                }
               }
             }),
           );
           const firstFailure = settled.find((s) => s.status === "rejected");
           if (firstFailure && firstFailure.status === "rejected") throw firstFailure.reason;
+          if (abortController.signal.aborted) return;
           for (const outcome of outcomes) {
             if (!outcome) continue;
             if (outcome.existingPageId) {
@@ -1071,6 +1108,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         let representative: ExistingPageState | null = null;
 
         for (const rm of resolvedModels) {
+          if (deadDataSourceIds.has(rm.dataSourceId)) continue;
           if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, u.url)) continue;
           const existingPage = await loadExistingPageState(rm.dataSourceId, u.url);
           if (!existingPage) continue;
@@ -1099,6 +1137,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               sourceDocumentId ??= result.sourceDocumentId;
             } catch (err) {
               if (abortController.signal.aborted || isAbortError(err)) break;
+              if (await isDeadTargetError(rm, err)) {
+                markTargetDead(rm);
+                continue;
+              }
               log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
             }
           }
@@ -1302,6 +1344,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
       for (const file of discovered.slice(0, maxFiles)) {
         for (const rm of resolvedModels) {
+          if (deadDataSourceIds.has(rm.dataSourceId)) continue;
           // A sub-scope only ingests files linked from pages under its prefix.
           if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, file.linkedFromUrl)) continue;
           try {
@@ -1513,6 +1556,20 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === "AbortError";
+}
+
+/**
+ * Postgres `foreign_key_violation` (23503), possibly wrapped — drizzle
+ * surfaces postgres.js errors as the `cause` of a DrizzleQueryError, so the
+ * code is matched anywhere on the (depth-capped) cause chain.
+ */
+function isForeignKeyViolation(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; current && depth < 5; depth++) {
+    if ((current as { code?: unknown }).code === "23503") return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 async function resolveHttpAuth(
