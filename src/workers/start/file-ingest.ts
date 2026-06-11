@@ -24,6 +24,7 @@ import {
   PUSH_DRAIN_JOB,
   PUSH_SWEEP_JOB,
   enqueuePiiRemask,
+  PII_REMASK_BOOT_DELAY_MS,
   scheduleMcpCleanup,
   scheduleOtelCleanup,
   scheduleStagedCleanup,
@@ -68,8 +69,10 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
         return;
       }
       if (job.name === PII_REMASK_JOB) {
+        // Always logged — a silent no-op pass is indistinguishable from a
+        // pass that never ran (which bit us once during a deploy handover).
         const r = await remaskDocuments();
-        if (r.checked > 0) log.info(r, "pii remask pass done");
+        log.info(r, "pii remask pass done");
         return;
       }
       if (job.name === PUSH_DRAIN_JOB) {
@@ -122,7 +125,8 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
       await scheduleOtelCleanup();
       // One remask pass per boot: a PII_MASK_KINDS change requires a restart,
       // so the sweep follows it automatically; with nothing stale it no-ops.
-      await enqueuePiiRemask();
+      // Delayed so a deploy's outgoing worker can't consume it first.
+      await enqueuePiiRemask({ delayMs: PII_REMASK_BOOT_DELAY_MS });
       logger.info("mcp + staged + otel cleanup + push sweep schedulers + pii remask registered");
     } catch (err) {
       logger.error(

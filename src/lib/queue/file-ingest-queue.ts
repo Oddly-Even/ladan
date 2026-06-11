@@ -152,14 +152,29 @@ export async function enqueuePushDrain(dataSourceId: string): Promise<void> {
  * triggers (worker boot + operator button); `removeOnComplete: true` means a
  * finished pass never blocks the next trigger. One attempt — the pass is
  * idempotent and re-runs at the next boot or button press anyway.
+ *
+ * `delayMs` matters for the boot trigger: during a zero-downtime deploy the
+ * OUTGOING worker still consumes this queue while the new one boots, so an
+ * immediate enqueue gets processed by the old container under the old config
+ * (or, on the deploy that introduces a job kind, skipped as unknown). The
+ * delay holds the job until the old container has drained.
  */
-export async function enqueuePiiRemask(): Promise<void> {
+export async function enqueuePiiRemask(opts: { delayMs?: number } = {}): Promise<void> {
   await fileIngestQueue().add(
     PII_REMASK_JOB,
     {},
-    { jobId: "pii-remask", attempts: 1, removeOnComplete: true, removeOnFail: { count: 10 } },
+    {
+      jobId: "pii-remask",
+      attempts: 1,
+      delay: opts.delayMs ?? 0,
+      removeOnComplete: true,
+      removeOnFail: { count: 10 },
+    },
   );
 }
+
+/** Boot-trigger grace: outlives kamal's old-container drain window. */
+export const PII_REMASK_BOOT_DELAY_MS = 90_000;
 
 /**
  * Register the recurring push-pending sweep scheduler. Idempotent — safe to

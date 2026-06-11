@@ -72,6 +72,8 @@ async function seedStaleDoc(args: {
   dataSourceKind: "web" | "push";
   externalId: string;
   withChunk?: boolean;
+  /** Defaults to "" (the "masking off" era); pass null for pre-masking rows. */
+  staleConfig?: string | null;
 }) {
   const [ds] = await db
     .insert(dataSource)
@@ -89,7 +91,7 @@ async function seedStaleDoc(args: {
       title: "Handling",
       rawText: PII_TEXT,
       maskedText: null,
-      piiMaskConfig: "", // masked under "masking off"
+      piiMaskConfig: args.staleConfig === undefined ? "" : args.staleConfig,
       contentHash: Buffer.from("v1"),
       status: "ready",
       embeddingModelId: args.embeddingModelId,
@@ -152,6 +154,29 @@ describe("remaskDocuments", () => {
     await expect(countStaleMaskRows()).resolves.toBe(0);
     // A second pass finds nothing to do.
     await expect(remaskDocuments(deps)).resolves.toMatchObject({ checked: 0 });
+  });
+
+  it("treats rows that predate masking (NULL config) as stale", async () => {
+    const { collectionId, embeddingModelId } = await bootstrap("remask-null");
+    const docId = await seedStaleDoc({
+      collectionId,
+      embeddingModelId,
+      kind: "web_page",
+      dataSourceKind: "web",
+      externalId: "https://example.com/legacy",
+      withChunk: true,
+      staleConfig: null,
+    });
+
+    await expect(countStaleMaskRows()).resolves.toBe(1);
+    const result = await remaskDocuments(deps);
+    expect(result).toMatchObject({ checked: 1, reindexedPages: 1 });
+
+    const [doc] = await db
+      .select({ piiMaskConfig: sourceDocument.piiMaskConfig })
+      .from(sourceDocument)
+      .where(eq(sourceDocument.id, docId));
+    expect(doc?.piiMaskConfig).toBe(maskConfigKey());
   });
 
   it("flips a stale push document to pending for the drain job", async () => {
