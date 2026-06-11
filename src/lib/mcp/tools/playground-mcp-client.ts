@@ -18,10 +18,10 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
-import { loadApiKeyModelOverrides, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import type { ExposureMode } from "@/lib/mcp/exposure";
-import { createMcpServerInstance } from "@/lib/mcp/server";
+import { createMcpServerInstance, type CreateMcpServerOptions } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { AppLocale } from "@/i18n/routing";
 
@@ -127,6 +127,12 @@ export type ConnectInProcessMcpInput = {
   includeSessionTools?: boolean;
   /** Wire a server→client elicitation handler (advertises the `elicitation` capability). */
   onElicit?: ElicitationHandler;
+  /**
+   * Override the tool source (see `CreateMcpServerOptions.resolveTools`). The
+   * grant chat surface passes a virtual, grant-scoped resolver with no
+   * `mcp_server` row behind it.
+   */
+  resolveTools?: CreateMcpServerOptions["resolveTools"];
 };
 
 /**
@@ -148,6 +154,7 @@ export async function connectInProcessMcpClient(
     planMode: input.planMode,
     restProjectionOnly: input.restProjectionOnly,
     includeSessionTools: input.includeSessionTools,
+    resolveTools: input.resolveTools,
     // Discovery's per-session loaded set keys off this id (Redis restore).
     sessionId,
   });
@@ -217,7 +224,6 @@ export async function connectPlaygroundMcpClient(
         apiKeyId: input.apiKeyId!,
         identity: null,
         keyCeiling: await resolveApiKeyCeiling(input.apiKeyId!),
-        keyModelOverrides: await loadApiKeyModelOverrides(input.apiKeyId!),
       }
     : undefined;
 

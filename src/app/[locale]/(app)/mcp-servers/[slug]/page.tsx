@@ -4,7 +4,6 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
-import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import {
   getMcpTemplate,
   resolveToolDescriptionOverridePolicy,
@@ -59,13 +58,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Endpoint detail — a **read-only infra registry** view. Endpoints are
- * auto-provisioned (universal) or rarely hand-built infra; their per-consumer
- * scope (collections, capabilities) lives on the Access grant,
- * and testing happens there too. So this page only shows: identity + auth +
- * tags, the Connect read-out, a read-only preview of the full (unclamped) tool
- * surface, and which grants reach this endpoint. The only mutations kept are
- * the infra ones — rename / edit description / delete.
+ * Endpoint detail — a **read-only infra registry** view (plus the template
+ * config form). An endpoint's per-consumer scope (collections, capabilities)
+ * lives on the Access grant, and testing happens there too. So this page
+ * shows: identity + auth + tags, the Connect read-out, the template
+ * configuration, a read-only preview of the full (unclamped) tool surface,
+ * and which grants reach this endpoint.
  */
 export default async function McpServerDetailPage({
   params,
@@ -92,13 +90,12 @@ export default async function McpServerDetailPage({
   const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
-  const template = server.templateId ? getMcpTemplate(server.templateId) : null;
+  const template = getMcpTemplate(server.templateId) ?? null;
   const isManagement = server.templateId === "management";
 
-  // Read-only preview of the full (unclamped) tool surface. Template-backed:
-  // materialize against the raw parameter values (pure function, display only —
-  // the wire resolves slugs → ids). Universal: the dynamically-resolved defs
-  // over the endpoint's embedding model (same builder the wire uses).
+  // Read-only preview of the full (unclamped) tool surface: materialize
+  // against the raw parameter values (pure function, display only — the wire
+  // resolves slugs → ids).
   const tools: ToolSpecItem[] = template
     ? template.materialize(server.parameterValues ?? {}).map((td) => {
         const meta = TOOL_KIND_METADATA[td.kind];
@@ -118,19 +115,7 @@ export default async function McpServerDetailPage({
           params: meta?.params ?? [],
         };
       })
-    : server.kind === "universal" && server.embeddingModelId
-      ? (await materializeUniversalServerToolConfigs(server.embeddingModelId)).map((mat) => {
-          const meta = TOOL_KIND_METADATA[mat.kind];
-          return {
-            name: mat.name,
-            kind: mat.kind,
-            title: mat.title ?? defaultToolTitle(mat.kind, locale) ?? mat.kind,
-            description: mat.description ?? meta?.defaultDescription ?? null,
-            annotations: meta?.defaultAnnotations ?? null,
-            params: meta?.params ?? [],
-          };
-        })
-      : [];
+    : [];
 
   const toolCards = tools.map((tool) => <ToolSpecDisclosure key={tool.name} tool={tool} />);
 
@@ -154,15 +139,14 @@ export default async function McpServerDetailPage({
       ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
     }));
 
-  // The editable surface on this read-only page: a template-backed server's
-  // tool + model configuration (toggles, synthesis / judge / rerank /
-  // groundedness model pickers, sampling, strings). The `TemplateForUi` carries
-  // the capability grouping the config form lays out from. Hidden templates
-  // (management / openwebui-models) and universal endpoints aren't in the list,
-  // so they get no card — which is correct.
-  const templateForUi = server.templateId
-    ? ((await listTemplatesAction()).find((x) => x.id === server.templateId) ?? null)
-    : null;
+  // The editable surface on this read-only page: the server's tool + model
+  // configuration (toggles, synthesis / judge / rerank / groundedness model
+  // pickers, sampling, strings). The `TemplateForUi` carries the capability
+  // grouping the config form lays out from. Hidden templates
+  // (management / openwebui-models) aren't in the list, so they get no card —
+  // which is correct.
+  const templateForUi =
+    (await listTemplatesAction()).find((x) => x.id === server.templateId) ?? null;
   const formOptions = templateForUi ? await loadTemplateFormOptions() : null;
 
   return (
@@ -179,11 +163,11 @@ export default async function McpServerDetailPage({
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               {isManagement ? (
                 <ManagementBadge label={t("managementBadge")} />
-              ) : server.templateId ? (
+              ) : (
                 <Badge variant="soft" className="font-mono">
                   {t("templateLabel", { templateId: server.templateId })}
                 </Badge>
-              ) : null}
+              )}
               <AuthModeBadge mode={server.authMode} />
               <ResourceTagBadges
                 tags={isManagement ? tags.filter((tag) => tag.key !== "template:management") : tags}

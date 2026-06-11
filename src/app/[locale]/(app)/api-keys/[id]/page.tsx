@@ -104,13 +104,12 @@ export default async function ApiKeyDetailPage({
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   // Endpoints this grant can reach. When it's anchored to specific knowledge
-  // bases, resolve those collections to the universal endpoint(s) actually
-  // serving them (a grant whose collections span >1 embedding model resolves to
-  // >1 endpoint); otherwise fall back to the server axis. `spansMultipleModels`
-  // drives the explainer in the Connect panel. Then drop endpoints where the
-  // grant's capability ceiling clamps to zero tools (it authenticates there but
-  // sees nothing — a management-only grant shouldn't be pointed at a data
-  // endpoint): the effective-tools action already computed exactly that set.
+  // bases, resolve those collections to the endpoints whose template parameters
+  // reference them; otherwise fall back to the server axis. Then drop endpoints
+  // where the grant's capability ceiling clamps to zero tools (it authenticates
+  // there but sees nothing — a management-only grant shouldn't be pointed at a
+  // data endpoint): the effective-tools action already computed exactly that
+  // set.
   const connections = await resolveGrantConnections(key, servers);
   const effectiveSlugs = new Set(effectiveEndpoints.map((e) => e.slug));
   const connectEndpoints = connections.endpoints.filter((e) => effectiveSlugs.has(e.slug));
@@ -180,7 +179,6 @@ export default async function ApiKeyDetailPage({
                   name={key.name}
                   ceilinged={key.collectionIds.length > 0}
                   endpoints={connectEndpoints}
-                  spansMultipleModels={connections.spansMultipleModels}
                 />
                 <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
               </div>

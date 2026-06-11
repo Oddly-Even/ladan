@@ -6,9 +6,9 @@
  *   - create + scope round-trip persists, replaces, and clears (omit ⇒ null)
  *     the overrides, and `resolveApiKeyGrant` carries them (the column-select
  *     regression guard);
- *   - on the wire, a grant override against a universal endpoint surfaces the
- *     gated tools even when NO deployment default exists (the audio-only-grant
- *     case);
+ *   - on the grant chat surface (the only consumer of the overrides), a grant
+ *     override surfaces the gated tools even when NO deployment default exists
+ *     (the audio-only-grant case);
  *   - the upload pipeline stamps the override model onto `uploaded_file` and
  *     accepts audio without an intake transcription model;
  *   - attenuation: a collection/capability-scoped minting key CAN set model
@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { completionModel, mcpServer, transcriptionModel, uploadedFile } from "@/lib/db/schema";
+import { completionModel, transcriptionModel, uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
@@ -33,6 +33,12 @@ import {
   type ApiKeyModelOverrides,
 } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
+import {
+  GRANT_CHAT_SERVER_ID,
+  GRANT_CHAT_SLUG,
+  grantChatToolResolver,
+} from "@/lib/completion-endpoints/grant-tool-surface";
+import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import {
   ApiKeyCreateSchema,
@@ -56,18 +62,6 @@ beforeEach(async () => {
     sql`TRUNCATE mcp_server, api_key, api_key_collection, uploaded_file, collection, completion_model, transcription_model, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
-
-async function makeUniversalServer(slug: string, embeddingModelId: string) {
-  const id = randomUUID();
-  await db.insert(mcpServer).values({
-    id,
-    slug,
-    name: slug,
-    kind: "universal",
-    embeddingModelId,
-  });
-  return { id, slug };
-}
 
 async function fixtures() {
   const cred = await createProviderCredential({
@@ -168,9 +162,8 @@ describe("api-key model overrides", () => {
     expect(row?.transcriptionModelId).toBe(transcription.id);
   });
 
-  it("on the wire: overrides surface the gated tools on a universal endpoint with no defaults", async () => {
-    const { embedding, completion, transcription } = await fixtures();
-    const server = await makeUniversalServer("override-universal", embedding.id);
+  it("on the grant chat surface: overrides surface the gated tools with no defaults", async () => {
+    const { completion, transcription } = await fixtures();
     const key = await createApiKey({
       name: "override-wire",
       completionModelId: completion.id,
@@ -179,10 +172,10 @@ describe("api-key model overrides", () => {
 
     async function namesWith(overrides: ApiKeyModelOverrides | null): Promise<string[]> {
       const instance = await createMcpServerInstance({
-        mcpServerId: server.id,
+        mcpServerId: GRANT_CHAT_SERVER_ID,
         ctx: {
-          mcpServerId: server.id,
-          mcpServerSlug: server.slug,
+          mcpServerId: GRANT_CHAT_SERVER_ID,
+          mcpServerSlug: GRANT_CHAT_SLUG,
           publicBaseUrl: "http://localhost:3001",
           caller: null,
         },
@@ -190,8 +183,8 @@ describe("api-key model overrides", () => {
           apiKeyId: key.id,
           identity: null,
           keyCeiling: { collectionIds: null, capabilities: null },
-          keyModelOverrides: overrides,
         },
+        resolveTools: grantChatToolResolver(overrides),
       });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
       await instance.connect(serverTransport);
@@ -220,12 +213,20 @@ describe("api-key model overrides", () => {
   });
 
   it("the upload pipeline stamps the override model and accepts audio without an intake model", async () => {
-    const { embedding, transcription } = await fixtures();
-    const server = await makeUniversalServer("override-upload", embedding.id);
+    const { embedding, completion, transcription } = await fixtures();
+    const server = await provisionMcpFromTemplate({
+      slug: "override-upload",
+      name: "override-upload",
+      templateId: "file-workbench",
+      parameterValues: {
+        embedding_model_id: embedding.id,
+        completion_model_id: completion.id,
+      },
+    });
 
     const audio = new File([new Uint8Array([1, 2, 3, 4])], "clip.mp3", { type: "audio/mpeg" });
 
-    // Without the override the universal intake has no transcription model
+    // Without the override the intake has no transcription model
     // (no deployment default) → audio is rejected.
     await expect(performMcpUpload(server.slug, "sess-ovr", audio)).rejects.toMatchObject({
       status: 415,

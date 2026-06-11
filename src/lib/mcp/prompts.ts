@@ -6,7 +6,7 @@
  *
  * Recipes are filtered to the server's effective tool kinds (the same list the
  * steering prompt is built from in `server.ts`), so capability/collection scoping
- * and universal-endpoint support come for free, and a recipe never references a
+ * support comes for free, and a recipe never references a
  * tool the grant didn't expose. Operator overrides + request locale are threaded
  * in by the caller (`server.ts`).
  */

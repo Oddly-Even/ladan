@@ -19,7 +19,7 @@ export default defineMcpTemplate({
     collections: {
       type: "collection_list",
       label: "Collections",
-      description: "Collections this server searches over. Must share an embedding model.",
+      description: "Collections this server searches over.",
       required: true,
       minItems: 1,
     },

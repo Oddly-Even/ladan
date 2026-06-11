@@ -191,7 +191,7 @@ export type ApiKeyCeiling = {
  * sibling of {@link ApiKeyCeiling}, never inside it: the ceiling is the
  * security boundary (attenuated on child mints), while these merely pick
  * WHICH registered model the grant's tools run on. Null = deployment
- * default. Applied on universal endpoints only — template-backed servers
+ * default. Applied on the grant's public chat surface only — MCP servers
  * keep their pinned model parameters.
  */
 export type ApiKeyModelOverrides = {

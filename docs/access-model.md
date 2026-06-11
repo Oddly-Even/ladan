@@ -17,13 +17,15 @@ narrow them. It is the reference companion to the prose in
 One sentence each:
 
 - An **Endpoint** is pure transport: a mount point with an auth mode. It
-  carries **no per-grant access decisions**. You create one only for a new auth
-  mode or a new template surface. Universal endpoints appear by themselves.
+  carries **no per-grant access decisions**. Paired knowledge endpoints appear
+  by themselves at collection creation. You create one by hand only for a new
+  collection grouping, auth mode, or template surface.
 - A **grant** is THE access object and the day-to-day per-integration row. One
   grant maps 1:1 to one AI client (an assistant, an OpenWebUI connection, an
   agent, a published chat). Everything about "who reaches what" lives here.
-- A **Collection** joins its embedding model's universal endpoint implicitly by
-  sharing the model. There is no endpoint↔collection join row.
+- A **Collection** is referenced by endpoints explicitly: its slug sits in
+  their template `parameterValues`. Its paired endpoint is recorded on
+  `collection.paired_mcp_server_id`.
 
 The fan-out from `api_key`:
 
@@ -37,8 +39,8 @@ api_key (a grant)
   └─ resource_tag (resourceType='api_key')             freeform grant tags, separate from groupLabel
 
 mcp_server (Endpoint)
-  └─ embeddingModelId ─▶ embedding_model ◀─ embedding_model_id ─ collection
-     (a universal endpoint reaches every collection of its embedding model, no join row)
+  └─ parameterValues.collections ─▶ collection slugs (explicit, per template)
+collection ─ pairedMcpServerId ─▶ mcp_server            the knowledge endpoint minted with the collection
 
 completion_endpoint ─ grantId ─▶ api_key               a published chat consumes the same scope object
 collection ─ provisionedGrantId ─▶ api_key             the grant minted for an externally provisioned collection
@@ -66,13 +68,12 @@ bearer is minted and discarded: only the endpoint's runtime consumes its scope.
 
 ## Endpoint (`mcp_server`)
 
-A separately-addressable MCP endpoint at `/mcp/{slug}`. Two kinds:
+A separately-addressable MCP endpoint at `/mcp/{slug}`. Every endpoint is
+template-backed:
 
-- **`universal`** auto-provisions, keyed by `embeddingModelId` (+ `authMode`).
-  It exposes the full tool surface over **all** collections of that model,
-  resolved dynamically at request time. At most one exists per
-  `(embedding_model_id, auth_mode)` (partial unique index). This is what most
-  grants reach.
+- **Paired knowledge endpoints** auto-provision with their collection
+  (`ensurePairedKnowledgeEndpoint`, slug `kb-<collection-slug>`), scoped to
+  exactly that collection. This is what most grants reach.
 - **`template`** is driven by `templateId` + `parameterValues` (the
   `management` control plane, `file-workbench`, `feeds`, …).
 
@@ -85,7 +86,6 @@ Key columns:
 | ------------------- | ---------------------------------------------------------------------------------------------- |
 | `authMode`          | `api_key` (bearer), `oauth` (JWT against `OAUTH_ISSUER`), or `none` (open).                    |
 | `requiredScopes`    | OAuth scope gate. `NULL` inherits `OAUTH_DEFAULT_SCOPES`, `[]` means any authenticated caller. |
-| `embeddingModelId`  | Set only for `universal` rows. The model whose collections this endpoint searches.             |
 | `externallyManaged` | Lifecycle hint (a paired/provisioned row). Not an authz gate.                                  |
 
 Only `api_key`-mode endpoints are governed by grants. `oauth` and `none`
@@ -103,13 +103,13 @@ atomically.
 A grant narrows access on **independent** axes, all intersected at
 request-build time:
 
-| Axis                | Columns / tables                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Surfaces**        | `surfaces` (jsonb)                              | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Collection**      | `api_key_collection`                            | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                                                                                                                                                                                                                                |
-| **Capability**      | `capabilityScope` (jsonb)                       | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop.                                                      |
-| **Model overrides** | `completion_model_id`, `transcription_model_id` | Configuration, not access: pin which registered chat/transcription model the grant's tools run on. Null ⇒ deployment default. Applied on universal endpoints only (template-backed servers keep their pinned parameters), and deliberately exempt from creator-ceiling attenuation — a scoped child grant may pin any registered model. An override also surfaces the gated tools (qa/deep_retrieve/audio trio) on a deployment with no default registered. |
-| **End-user**        | inline policy columns + `api_key_user_binding`  | Which human behind the integration calls, and what they see. See below.                                                                                                                                                                                                                                                                                                                                                                                     |
+| Axis                | Columns / tables                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Surfaces**        | `surfaces` (jsonb)                              | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Collection**      | `api_key_collection`                            | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                                                                                                                                                                                                                               |
+| **Capability**      | `capabilityScope` (jsonb)                       | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop.                                                     |
+| **Model overrides** | `completion_model_id`, `transcription_model_id` | Configuration, not access: pin which registered chat/transcription model the grant's tools run on. Null ⇒ deployment default. Applied on the grant's public chat surface only (MCP servers keep their pinned parameters), and deliberately exempt from creator-ceiling attenuation: a scoped child grant may pin any registered model. An override also surfaces the gated tools (qa/deep_retrieve/audio trio) on a deployment with no default registered. |
+| **End-user**        | inline policy columns + `api_key_user_binding`  | Which human behind the integration calls, and what they see. See below.                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Explicit-only capabilities (the control planes)
 
@@ -178,8 +178,12 @@ access model:
 
 ## Collection (`collection`)
 
-The knowledge universe. Bound to exactly one active `embedding_model_id`, which
-determines the universal endpoint it is reachable through. Notable columns:
+The knowledge universe. Bound to exactly one active `embedding_model_id` (the
+model its vectors live in). Notable columns:
+
+- `pairedMcpServerId`: the knowledge endpoint minted with the collection.
+  Deleting the collection deletes the endpoint, deleting the endpoint nulls
+  the pointer.
 
 - `externallyManaged`: provisioned by an upstream integration. The operator
   still edits/deletes, but the UI collapses these rows into an accordion.
@@ -211,8 +215,8 @@ For an `api_key`-mode `/mcp/{slug}` call:
 1. **Authenticate** the bearer → an `api_key` row (prefix probe + argon2).
 2. **Surface check**: the grant's `surfaces` must include `mcp`. Otherwise
    403 `insufficient_scope`. There is no per-endpoint access list.
-3. **Resolve the tool surface** for the endpoint (universal ⇒ all collections of
-   its embedding model, template ⇒ materialized tools).
+3. **Resolve the tool surface** for the endpoint (the template's materialized
+   tools over its parameter collections).
 4. **Narrow** by the grant's `capabilityScope` (bundles, with explicit-only
    capabilities requiring literal membership) and `api_key_collection`
    (collections). A tool clamped to zero collections is dropped.

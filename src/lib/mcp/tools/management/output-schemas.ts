@@ -84,7 +84,7 @@ const Collection = createSelectSchema(collection) satisfies z.ZodType<Collection
 // jsonb columns refined to their `$type` so the rendered shape is precise.
 const McpServer = createSelectSchema(mcpServer, {
   requiredScopes: z.array(z.string()).nullable(),
-  parameterValues: jsonRecord.nullable(),
+  parameterValues: jsonRecord,
   toolOverrides: jsonRecord,
 }).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
 const CollectionWithMcp = z.object({

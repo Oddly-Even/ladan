@@ -65,7 +65,7 @@ async function makeCredential() {
 async function insertTemplateServer(slug: string, parameterValues: Record<string, unknown>) {
   const [row] = await db
     .insert(mcpServer)
-    .values({ slug, name: slug, kind: "template", templateId: "knowledge", parameterValues })
+    .values({ slug, name: slug, templateId: "knowledge", parameterValues })
     .returning();
   if (!row) throw new Error("mcp_server insert returned no row");
   return row;

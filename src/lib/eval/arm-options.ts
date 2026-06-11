@@ -9,7 +9,6 @@
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { materializeServerToolConfigs } from "@/lib/mcp/templates/materialize";
-import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import type { EvalToolKind } from "./types";
 
@@ -47,15 +46,12 @@ export type EvalArmOptions = {
 
 /** The eval-relevant tools an endpoint materializes (deduped, ordered). */
 async function endpointEvalTools(server: McpServerPublic): Promise<EvalToolKind[]> {
-  const configs =
-    server.kind === "universal" && server.embeddingModelId
-      ? await materializeUniversalServerToolConfigs(server.embeddingModelId)
-      : await materializeServerToolConfigs({
-          id: server.id,
-          templateId: server.templateId ?? "",
-          parameterValues: server.parameterValues ?? {},
-          toolOverrides: server.toolOverrides ?? null,
-        });
+  const configs = await materializeServerToolConfigs({
+    id: server.id,
+    templateId: server.templateId,
+    parameterValues: server.parameterValues ?? {},
+    toolOverrides: server.toolOverrides ?? null,
+  });
   const present = new Set(configs.map((c) => c.kind));
   return EVAL_TOOLS.filter((t) => present.has(t));
 }

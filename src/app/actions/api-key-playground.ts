@@ -11,11 +11,7 @@ import { getLocale } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
-import {
-  loadApiKeyModelOverrides,
-  loadApiKeyWithScope,
-  resolveApiKeyCeiling,
-} from "@/lib/auth/api-keys";
+import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import {
   grantReachesSystemEndpoint,
   isSystemEndpoint,
@@ -57,10 +53,7 @@ export async function apiKeyEffectiveToolsAction(
 
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) return [];
-  const [ceiling, modelOverrides] = await Promise.all([
-    resolveApiKeyCeiling(apiKeyId),
-    loadApiKeyModelOverrides(apiKeyId),
-  ]);
+  const ceiling = await resolveApiKeyCeiling(apiKeyId);
 
   // Exclude system endpoints (management, grounding) — infrastructure, not the
   // grant's own data endpoints — unless the grant's capability ceiling reaches
@@ -90,10 +83,7 @@ export async function apiKeyEffectiveToolsAction(
       server.id,
       ctx,
       {},
-      {
-        collectionCeiling: ceiling.collectionIds,
-        modelOverrides,
-      },
+      { collectionCeiling: ceiling.collectionIds },
     );
     const effective = tools
       .filter((t) => toolKindAllowedByCapabilities(t.kind ?? "", ceiling.capabilities))

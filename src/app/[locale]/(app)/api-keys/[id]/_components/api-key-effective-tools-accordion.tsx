@@ -73,8 +73,8 @@ function groupByCapability(
 
 /**
  * The per-endpoint tool list. A grant reaching a single endpoint (the common
- * case — one collection, one universal endpoint) renders the tools **flat**, so
- * the operator never sees an infra-flavored "Universal — <model>" group header
+ * case — one collection, one paired endpoint) renders the tools **flat**, so
+ * the operator never sees a redundant single group header
  * that adds nothing. A grant that genuinely spans multiple endpoints keeps the
  * accordion (one collapsible row per endpoint, the first open) so an "all" grant
  * stays scannable. Each tool is testable under the grant's real ceiling (the

@@ -8,8 +8,8 @@
  * capability). Re-derived on every re-pair, so the ceiling tracks the exposed
  * set rather than silently widening to the whole deployment.
  *
- * Note the semantic: the ceiling is a snapshot. A collection added to an
- * embedding model AFTER pairing is not reachable until the next re-pair —
+ * Note the semantic: the ceiling is a snapshot. A collection wired into an
+ * exposed endpoint AFTER pairing is not reachable until the next re-pair —
  * the price of not handing integrations an unbounded grant.
  */
 import { inArray } from "drizzle-orm";
@@ -45,9 +45,7 @@ export async function derivePairingScope(serverIds: string[]): Promise<DerivedPa
     db
       .select({
         id: mcpServer.id,
-        kind: mcpServer.kind,
         templateId: mcpServer.templateId,
-        embeddingModelId: mcpServer.embeddingModelId,
         parameterValues: mcpServer.parameterValues,
       })
       .from(mcpServer)
@@ -56,32 +54,21 @@ export async function derivePairingScope(serverIds: string[]): Promise<DerivedPa
       .select({
         id: collection.id,
         slug: collection.slug,
-        embeddingModelId: collection.embeddingModelId,
       })
       .from(collection),
   ]);
 
-  const idsByModel = new Map<string, string[]>();
   const idBySlug = new Map<string, string>();
-  for (const c of collections) {
-    idBySlug.set(c.slug, c.id);
-    const arr = idsByModel.get(c.embeddingModelId);
-    if (arr) arr.push(c.id);
-    else idsByModel.set(c.embeddingModelId, [c.id]);
-  }
+  for (const c of collections) idBySlug.set(c.slug, c.id);
 
   const collectionIds = new Set<string>();
   const explicit = new Set<Capability>();
   for (const s of servers) {
     if (s.templateId === "management") explicit.add("management");
     if (s.templateId === "openwebui-models") explicit.add("openwebui_admin");
-    if (s.kind === "universal" && s.embeddingModelId) {
-      for (const id of idsByModel.get(s.embeddingModelId) ?? []) collectionIds.add(id);
-    } else if (s.templateId) {
-      for (const slug of parameterSlugCandidates(s.parameterValues ?? {})) {
-        const id = idBySlug.get(slug);
-        if (id) collectionIds.add(id);
-      }
+    for (const slug of parameterSlugCandidates(s.parameterValues ?? {})) {
+      const id = idBySlug.get(slug);
+      if (id) collectionIds.add(id);
     }
   }
 

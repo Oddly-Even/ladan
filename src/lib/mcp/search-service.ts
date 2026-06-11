@@ -33,12 +33,15 @@
  * Read-path invariants (apply to both functions):
  *   1. Collection + type scope is encoded in which derived table is queried;
  *      a table only contains chunks of that type owned by that collection.
- *   2. Multi-collection / multi-table: same `(modelKey, dim)` ⇒ same vector
- *      space ⇒ results are merged + re-ranked across tables. All collections
- *      in one call must share the embedding model (enforced at write time,
- *      re-verified here as defense in depth) — no cross-model score merging.
+ *   2. Multi-collection / multi-table: the targets are grouped by embedding
+ *      model; the query is embedded once per model and each group's tables
+ *      are kNN'd with that group's vector. Within a group (same `(modelKey,
+ *      dim)` ⇒ same vector space) raw cosine scores merge directly; across
+ *      groups the per-group ranked lists are fused with rank-based RRF —
+ *      raw cosine is NEVER compared across models.
  *   3. Explicit `uploadedFileIds` with no collection (file-workbench session
- *      QA) have no derived table; they kNN directly over the Tier-1 cache.
+ *      QA) have no derived table; they kNN directly over the Tier-1 cache,
+ *      each file searched in its own model's group.
  */
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import { embed } from "ai";
@@ -199,9 +202,9 @@ export type SearchKnowledgeOptions = {
    */
   expand?: boolean;
   /**
-   * Required when `collectionIds` is empty. When `collectionIds` is set the
-   * embedding model is derived from those rows and this field, if supplied,
-   * must match — caught as defense in depth.
+   * Required when `collectionIds` is empty. The embedding models are
+   * otherwise derived per collection / file row; this field, when supplied,
+   * must match one of the derived models — caught as defense in depth.
    */
   embeddingModelId?: string;
   /**
@@ -225,13 +228,12 @@ export async function searchKnowledge(
     throw new Error("searchKnowledge requires at least one collectionId or uploadedFileId");
   }
 
-  // Resolve the embedding model. Two ways in:
-  //   - via `collectionIds` (existing behavior — each collection pins a
-  //     model, all must agree).
-  //   - via `uploadedFileIds` only (file-workbench QA — each file pins a
-  //     model directly, all must agree; the explicit `embeddingModelId`
-  //     option still has to match).
-  let meta: {
+  // Resolve the embedding model(s). Targets are grouped by model:
+  //   - each collection pins a model (`collection.embedding_model_id`);
+  //   - each uploaded file pins its own (`uploaded_file.embedding_model_id`).
+  // The query is embedded once per group below; collections and files on the
+  // same model share one group (and one embed call).
+  type GroupMeta = {
     embeddingModelId: string;
     modelName: string;
     providerCredentialId: string;
@@ -243,7 +245,35 @@ export async function searchKnowledge(
     providerKind: ProviderKind;
     pricing: ModelPricing;
   };
-  let probeCollectionId: string | null = null;
+  type ModelGroup = {
+    meta: GroupMeta;
+    collectionIds: string[];
+    uploadedFileIds: string[];
+    /** First collection of the group — handed to deps.embedQuery in tests. */
+    probeCollectionId: string | null;
+    /** pgvector literal of the group's query embedding (filled below). */
+    literal: string;
+  };
+  const groups = new Map<string, ModelGroup>();
+  const groupFor = (meta: GroupMeta): ModelGroup => {
+    const existing = groups.get(meta.embeddingModelId);
+    if (existing) return existing;
+    const fresh: ModelGroup = {
+      meta,
+      collectionIds: [],
+      uploadedFileIds: [],
+      probeCollectionId: null,
+      literal: "",
+    };
+    groups.set(meta.embeddingModelId, fresh);
+    return fresh;
+  };
+
+  if (collectionIds.length === 0 && !options.embeddingModelId) {
+    throw new Error(
+      "searchKnowledge with only uploadedFileIds requires an explicit embeddingModelId",
+    );
+  }
 
   if (collectionIds.length > 0) {
     const rows = await db
@@ -272,38 +302,28 @@ export async function searchKnowledge(
       throw new Error(`collection(s) not found: ${missing.join(", ")}`);
     }
 
-    const firstRow = rows[0]!;
-    meta = {
-      embeddingModelId: firstRow.embeddingModelId,
-      modelName: firstRow.modelName,
-      providerCredentialId: firstRow.providerCredentialId,
-      standbyProviderCredentialId: firstRow.standbyProviderCredentialId,
-      dim: firstRow.dim,
-      modelKey: firstRow.modelKey,
-      queryPrefix: firstRow.queryPrefix,
-      passagePrefix: firstRow.passagePrefix,
-      providerKind: firstRow.providerKind,
-      pricing: rowToEmbeddingPricing(firstRow),
-    };
-    probeCollectionId = firstRow.collectionId;
-
     for (const r of rows) {
-      if (r.embeddingModelId !== meta.embeddingModelId) {
-        throw new Error(
-          `multi-collection search_knowledge requires all collections to share the same embedding_model_id; ` +
-            `mismatch on collection ${r.collectionId}`,
-        );
-      }
+      const group = groupFor({
+        embeddingModelId: r.embeddingModelId,
+        modelName: r.modelName,
+        providerCredentialId: r.providerCredentialId,
+        standbyProviderCredentialId: r.standbyProviderCredentialId,
+        dim: r.dim,
+        modelKey: r.modelKey,
+        queryPrefix: r.queryPrefix,
+        passagePrefix: r.passagePrefix,
+        providerKind: r.providerKind,
+        pricing: rowToEmbeddingPricing(r),
+      });
+      group.collectionIds.push(r.collectionId);
+      group.probeCollectionId ??= r.collectionId;
     }
-  } else {
-    // Files-only path. Derive the model from the file rows themselves.
-    if (!options.embeddingModelId) {
-      throw new Error(
-        "searchKnowledge with only uploadedFileIds requires an explicit embeddingModelId",
-      );
-    }
+  }
+
+  if (uploadedFileIds.length > 0) {
     const fileRows = await db
       .select({
+        fileId: sql<string>`uploaded_file.id`,
         embeddingModelId: sql<string>`uploaded_file.embedding_model_id`,
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
@@ -320,78 +340,75 @@ export async function searchKnowledge(
       .innerJoin(embeddingModel, sql`uploaded_file.embedding_model_id = ${embeddingModel.id}`)
       .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
       .where(sql`uploaded_file.id = ANY(${sql.raw(idArrayLiteralFor(uploadedFileIds))})`);
-    if (fileRows.length === 0) {
+    if (collectionIds.length === 0 && fileRows.length === 0) {
       throw new Error(`uploaded_file(s) not found: ${uploadedFileIds.join(", ")}`);
     }
-    const firstFile = fileRows[0]!;
-    meta = {
-      embeddingModelId: firstFile.embeddingModelId,
-      modelName: firstFile.modelName,
-      providerCredentialId: firstFile.providerCredentialId,
-      standbyProviderCredentialId: firstFile.standbyProviderCredentialId,
-      dim: firstFile.dim,
-      modelKey: firstFile.modelKey,
-      queryPrefix: firstFile.queryPrefix,
-      passagePrefix: firstFile.passagePrefix,
-      providerKind: firstFile.providerKind,
-      pricing: rowToEmbeddingPricing(firstFile),
-    };
-    for (const r of fileRows) {
-      if (r.embeddingModelId !== meta.embeddingModelId) {
-        throw new Error(
-          `all uploadedFileIds must share the same embedding_model_id; mismatch detected`,
-        );
-      }
+    for (const f of fileRows) {
+      const group = groupFor({
+        embeddingModelId: f.embeddingModelId,
+        modelName: f.modelName,
+        providerCredentialId: f.providerCredentialId,
+        standbyProviderCredentialId: f.standbyProviderCredentialId,
+        dim: f.dim,
+        modelKey: f.modelKey,
+        queryPrefix: f.queryPrefix,
+        passagePrefix: f.passagePrefix,
+        providerKind: f.providerKind,
+        pricing: rowToEmbeddingPricing(f),
+      });
+      group.uploadedFileIds.push(f.fileId);
     }
   }
 
-  // If collectionIds and an explicit embeddingModelId are both provided,
-  // assert they agree — protects against an upstream params bug.
-  if (options.embeddingModelId && options.embeddingModelId !== meta.embeddingModelId) {
+  // If an explicit embeddingModelId is provided, assert it is among the
+  // derived models — protects against an upstream params bug.
+  if (options.embeddingModelId && !groups.has(options.embeddingModelId)) {
     throw new Error(
-      `embeddingModelId ${options.embeddingModelId} does not match the derived embedding model ${meta.embeddingModelId}`,
+      `embeddingModelId ${options.embeddingModelId} does not match any derived embedding model`,
     );
   }
 
-  const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
-  let queryVec: number[];
-  if (deps.embedQuery) {
-    // Test path / upstream-recorded path (e.g. qa graph). Skip usage
-    // recording here — the caller is responsible.
-    queryVec = await deps.embedQuery(probeCollectionId ?? "(files-only)", prefixedQuery);
-  } else {
-    queryVec = await withLlmSpan("search-embed", async () => {
-      const embedResult = await defaultEmbedQuery(
-        {
-          id: meta.embeddingModelId,
-          modelName: meta.modelName,
-          providerCredentialId: meta.providerCredentialId,
-          standbyProviderCredentialId: meta.standbyProviderCredentialId,
-        },
-        prefixedQuery,
-        options.attribution,
-      );
-      await recordLlmUsage({
-        kind: "embed",
-        provider: meta.providerKind,
-        modelKind: "embedding",
-        modelId: meta.embeddingModelId,
-        modelName: meta.modelName,
-        pricing: meta.pricing,
-        tokens: { inputTokens: embedResult.inputTokens },
-        latencyMs: embedResult.latencyMs,
-        attribution: { ...(options.attribution ?? {}), phase: "search-embed" },
+  // Embed the query once per model group, applying that model's query prefix.
+  const groupList = [...groups.values()];
+  for (const group of groupList) {
+    const m = group.meta;
+    const prefixedQuery = m.queryPrefix ? `${m.queryPrefix}${query}` : query;
+    let queryVec: number[];
+    if (deps.embedQuery) {
+      // Test path / upstream-recorded path. Skip usage recording here — the
+      // caller is responsible.
+      queryVec = await deps.embedQuery(group.probeCollectionId ?? "(files-only)", prefixedQuery);
+    } else {
+      queryVec = await withLlmSpan("search-embed", async () => {
+        const embedResult = await defaultEmbedQuery(
+          {
+            id: m.embeddingModelId,
+            modelName: m.modelName,
+            providerCredentialId: m.providerCredentialId,
+            standbyProviderCredentialId: m.standbyProviderCredentialId,
+          },
+          prefixedQuery,
+          options.attribution,
+        );
+        await recordLlmUsage({
+          kind: "embed",
+          provider: m.providerKind,
+          modelKind: "embedding",
+          modelId: m.embeddingModelId,
+          modelName: m.modelName,
+          pricing: m.pricing,
+          tokens: { inputTokens: embedResult.inputTokens },
+          latencyMs: embedResult.latencyMs,
+          attribution: { ...(options.attribution ?? {}), phase: "search-embed" },
+        });
+        return embedResult.embedding;
       });
-      return embedResult.embedding;
-    });
+    }
+    if (queryVec.length !== m.dim) {
+      throw new Error(`query vector dim ${queryVec.length} != embedding model dim ${m.dim}`);
+    }
+    group.literal = "[" + queryVec.join(",") + "]";
   }
-
-  if (queryVec.length !== meta.dim) {
-    throw new Error(`query vector dim ${queryVec.length} != embedding model dim ${meta.dim}`);
-  }
-
-  const literal = "[" + queryVec.join(",") + "]";
-
   // Validate UUID inputs before string interpolation (defense in depth — the
   // upstream Zod schemas already check uuid()).
   for (const id of collectionIds) {
@@ -418,32 +435,37 @@ export async function searchKnowledge(
   // Resolve which Tier-2 derived tables exist for (collection × type), keeping
   // only those that physically exist. Collection / model / type scope is
   // encoded in the table identity, so each per-table query needs no membership
-  // join and no embedding_model_id filter. The same table list is reused for
-  // both the dense and keyword passes (hybrid `precise` mode).
+  // join and no embedding_model_id filter. Tables carry their model group so
+  // the dense pass kNNs each with its group's query vector; the same table
+  // list is reused for the keyword pass (hybrid `precise` mode).
   const requestedTypes = options.types ?? PAGE_TYPES;
-  const candidates: { name: string; collectionId: string; type: PageType }[] = [];
-  for (const collectionId of collectionIds) {
-    for (const type of requestedTypes) {
-      const name = derivedTableName({
-        collectionId,
-        modelKey: meta.modelKey,
-        dim: meta.dim,
-        type,
-      });
-      candidates.push({ name, collectionId, type });
+  const candidates: { name: string; collectionId: string; type: PageType; group: ModelGroup }[] =
+    [];
+  for (const group of groupList) {
+    for (const collectionId of group.collectionIds) {
+      for (const type of requestedTypes) {
+        const name = derivedTableName({
+          collectionId,
+          modelKey: group.meta.modelKey,
+          dim: group.meta.dim,
+          type,
+        });
+        candidates.push({ name, collectionId, type, group });
+      }
     }
   }
   const existing = await filterExistingTables(candidates.map((c) => c.name));
   const derivedTables = candidates.filter((c) => existing.has(c.name));
 
-  const derivedParts = (ranking: Ranking): SQL[] =>
-    derivedTables.map(({ name, collectionId, type }) =>
-      type === "file"
-        ? fileTableSelect(name, collectionId, ranking, innerLimit, sdFilter, meta.dim)
-        : type === "document"
-          ? documentTableSelect(name, collectionId, ranking, innerLimit, sdFilter, meta.dim)
-          : pageTableSelect(name, collectionId, ranking, innerLimit, sdFilter, meta.dim),
-    );
+  const tablePart = (
+    { name, collectionId, type, group }: (typeof derivedTables)[number],
+    ranking: Ranking,
+  ): SQL =>
+    type === "file"
+      ? fileTableSelect(name, collectionId, ranking, innerLimit, sdFilter, group.meta.dim)
+      : type === "document"
+        ? documentTableSelect(name, collectionId, ranking, innerLimit, sdFilter, group.meta.dim)
+        : pageTableSelect(name, collectionId, ranking, innerLimit, sdFilter, group.meta.dim);
 
   const runUnion = async (parts: SQL[]): Promise<SearchRow[]> => {
     if (parts.length === 0) return [];
@@ -456,29 +478,38 @@ export async function searchKnowledge(
     return hits as unknown as SearchRow[];
   };
 
-  // Dense pass — cosine kNN over every derived table, plus the Tier-1 cache
-  // path for explicit uploaded files that have no derived table (file-workbench
-  // QA over session/host files). Cache-file hits ride along in the dense pass
-  // only; the keyword pass is derived-table scoped.
-  const denseParts = derivedParts({ mode: "dense", literal });
+  // Dense pass — one union PER MODEL GROUP: cosine scores are comparable only
+  // within a vector space, so each group's tables are kNN'd with that group's
+  // query vector and ranked among themselves. Cross-group merging happens by
+  // rank (RRF) below. Each group's union also carries the Tier-1 cache path
+  // for its explicit uploaded files that have no derived table (file-workbench
+  // QA over session/host files); cache-file hits ride along in the dense pass
+  // only — the keyword pass is derived-table scoped.
+  //
   // Session/host cache files have no source_document and thus no
   // effective_date or path; a date or folder filter is a source-document query
   // that can't apply to them, so drop them from the union when either is set.
   const dateFilterActive = !!(options.dateFrom || options.dateTo);
   const pathFilterActive = normalizePath(options.pathPrefix).length > 0;
-  if (uploadedFileIds.length > 0 && !dateFilterActive && !pathFilterActive) {
-    denseParts.push(
-      cacheFileSelect(
-        uploadedFileIds,
-        meta.modelKey,
-        meta.passagePrefix,
-        meta.embeddingModelId,
-        literal,
-        innerLimit,
-      ),
-    );
+  const denseListByGroup: SearchRow[][] = [];
+  for (const group of groupList) {
+    const parts = derivedTables
+      .filter((t) => t.group === group)
+      .map((t) => tablePart(t, { mode: "dense", literal: group.literal }));
+    if (group.uploadedFileIds.length > 0 && !dateFilterActive && !pathFilterActive) {
+      parts.push(
+        cacheFileSelect(
+          group.uploadedFileIds,
+          group.meta.modelKey,
+          group.meta.passagePrefix,
+          group.meta.embeddingModelId,
+          group.literal,
+          innerLimit,
+        ),
+      );
+    }
+    denseListByGroup.push(await runUnion(parts));
   }
-  const denseRows = await runUnion(denseParts);
 
   // Emit the ranking + result as a Langfuse "retriever" observation so the
   // trace shows the query and which chunks fed the answer. Nests under the
@@ -493,18 +524,26 @@ export async function searchKnowledge(
       "langfuse.observation.input": query,
     },
     async (span) => {
-      // `precise` mode is hybrid: fuse the dense ranking with a keyword (Swedish
-      // full-text) ranking over the same derived tables via Reciprocal Rank Fusion,
-      // returning chunk-level hits. `broad` mode (expand !== false) stays pure
-      // dense + page expansion — the long-standing behavior. The keyword pass uses
-      // the raw `query`, not the embedding-prefixed string.
+      // `precise` mode is hybrid: fuse the per-group dense rankings with one
+      // keyword (Swedish full-text) ranking over the same derived tables via
+      // Reciprocal Rank Fusion, returning chunk-level hits. (ts_rank is one
+      // scale, so the keyword pass is a single cross-table list.) `broad` mode
+      // (expand !== false) stays pure dense + page expansion for a single
+      // model group — the long-standing behavior — and rank-fuses the
+      // per-group dense lists first when the targets span models. The keyword
+      // pass uses the raw `query`, not the embedding-prefixed string.
       let rankedHits: SearchHit[];
       if (options.expand === false) {
         const keywordRows =
-          derivedTables.length > 0 ? await runUnion(derivedParts({ mode: "keyword", query })) : [];
-        rankedHits = fuseRrf(denseRows, keywordRows, topK, sort);
+          derivedTables.length > 0
+            ? await runUnion(derivedTables.map((t) => tablePart(t, { mode: "keyword", query })))
+            : [];
+        rankedHits = fuseRrf([...denseListByGroup, keywordRows], topK, sort);
       } else {
-        const rawHits: SearchHit[] = denseRows.map((r) => rowToHit(r));
+        const rawHits: SearchHit[] =
+          denseListByGroup.length === 1
+            ? denseListByGroup[0]!.map((r) => rowToHit(r))
+            : fuseRrf(denseListByGroup, innerLimit, "relevance");
         rankedHits = await expandSourceDocumentHits(rawHits, topK, sort);
       }
 
@@ -633,37 +672,32 @@ function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
 }
 
 /**
- * Reciprocal Rank Fusion of two ranked candidate lists keyed by chunk id. Each
- * list contributes `1 / (RRF_K + rank)` (1-based rank) to a chunk's score; a
- * chunk in both lists sums both contributions. The fused `score` replaces the
- * per-ranker score — cosine and ts_rank live on different scales and must not
- * be compared directly — and is informational only (display / telemetry),
- * never a threshold. Chunk ids are unique within each pass (a chunk belongs to
- * exactly one collection × type table), so ranks are unambiguous. A chunk that
- * appears in only one list still competes on that list's contribution alone,
- * so an empty keyword list degrades gracefully to dense-only ordering.
+ * Reciprocal Rank Fusion of N ranked candidate lists keyed by chunk id —
+ * one dense list per model group, plus (in `precise` mode) one keyword list.
+ * Each list contributes `1 / (RRF_K + rank)` (1-based rank) to a chunk's
+ * score; a chunk in several lists sums the contributions. The fused `score`
+ * replaces the per-ranker score — cosine scores from different models, and
+ * ts_rank, live on different scales and must not be compared directly — and
+ * is informational only (display / telemetry), never a threshold. Chunk ids
+ * are unique within each pass (a chunk belongs to exactly one collection ×
+ * type table), so ranks are unambiguous. A chunk that appears in only one
+ * list still competes on that list's contribution alone, so an empty keyword
+ * list degrades gracefully to dense-only ordering.
  *
  * `sort: "recency"` reorders the fused hits by `effective_date` (the fused RRF
  * score is preserved on each hit either way) before trimming to topK, so a
  * temporal query returns the most recent of the relevant candidates.
  */
-function fuseRrf(
-  denseRows: SearchRow[],
-  keywordRows: SearchRow[],
-  topK: number,
-  sort: SortMode,
-): SearchHit[] {
+function fuseRrf(lists: SearchRow[][], topK: number, sort: SortMode): SearchHit[] {
   const fused = new Map<string, { row: SearchRow; rrf: number }>();
-  const accumulate = (rows: SearchRow[]) => {
+  for (const rows of lists) {
     rows.forEach((row, i) => {
       const contribution = 1 / (RRF_K + i + 1);
       const existing = fused.get(row.chunk_id);
       if (existing) existing.rrf += contribution;
       else fused.set(row.chunk_id, { row, rrf: contribution });
     });
-  };
-  accumulate(denseRows);
-  accumulate(keywordRows);
+  }
   const hits = [...fused.values()]
     .sort((a, b) => b.rrf - a.rrf)
     .map(({ row, rrf }) => rowToHit(row, rrf));
@@ -980,15 +1014,29 @@ async function expandSourceDocumentHits(
 }
 
 /**
- * Resolve every collection's pinned embedding model and assert they share
- * one. Returns the shared model metadata + the first collection id (used
- * as the probe collection for deps.embedQuery in tests).
+ * Resolve every collection's pinned embedding model, grouped by model — one
+ * group per distinct `embedding_model_id` among the collections, each with a
+ * probe collection (handed to deps.embedQuery in tests).
  *
  * Surfaced as its own helper because `kNNOverCollections` (and any future
  * crawler-document tool) needs this preflight; `searchKnowledge` has its own
- * variant that also supports the uploaded-files-only path.
+ * variant that also supports the uploaded-files path.
  */
-async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
+async function resolveCollectionModelGroups(collectionIds: string[]): Promise<
+  Array<{
+    meta: {
+      embeddingModelId: string;
+      modelName: string;
+      providerCredentialId: string;
+      standbyProviderCredentialId: string | null;
+      dim: number;
+      modelKey: number;
+      queryPrefix: string | null;
+    };
+    collectionIds: string[];
+    probeCollectionId: string;
+  }>
+> {
   if (collectionIds.length === 0) {
     throw new Error("kNNOverCollections requires at least one collectionId");
   }
@@ -1017,26 +1065,35 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
     throw new Error(`collection(s) not found: ${missing.join(", ")}`);
   }
 
-  const firstRow = rows[0]!;
-  const meta = {
-    embeddingModelId: firstRow.embeddingModelId,
-    modelName: firstRow.modelName,
-    providerCredentialId: firstRow.providerCredentialId,
-    standbyProviderCredentialId: firstRow.standbyProviderCredentialId,
-    dim: firstRow.dim,
-    modelKey: firstRow.modelKey,
-    queryPrefix: firstRow.queryPrefix,
-  };
+  const groups = new Map<
+    string,
+    Awaited<ReturnType<typeof resolveCollectionModelGroups>>[number]
+  >();
   for (const r of rows) {
-    if (r.embeddingModelId !== meta.embeddingModelId) {
-      throw new Error(
-        `multi-collection search requires all collections to share the same embedding_model_id; ` +
-          `mismatch on collection ${r.collectionId}`,
-      );
+    const existing = groups.get(r.embeddingModelId);
+    if (existing) {
+      existing.collectionIds.push(r.collectionId);
+      continue;
     }
+    groups.set(r.embeddingModelId, {
+      meta: {
+        embeddingModelId: r.embeddingModelId,
+        modelName: r.modelName,
+        providerCredentialId: r.providerCredentialId,
+        standbyProviderCredentialId: r.standbyProviderCredentialId,
+        dim: r.dim,
+        modelKey: r.modelKey,
+        queryPrefix: r.queryPrefix,
+      },
+      collectionIds: [r.collectionId],
+      probeCollectionId: r.collectionId,
+    });
   }
-  return { meta, firstCollectionId: firstRow.collectionId };
+  return [...groups.values()];
 }
+
+/** Internal row shape of the kNN union — `chunk_id` keys the RRF fusion. */
+type RawSearchRow = RawSearchHit & { chunk_id: string };
 
 /**
  * Run a kNN query over the union of the requested collections' crawler-document
@@ -1048,6 +1105,12 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
  * `embedding <=> :vec` is pgvector's cosine-distance operator; lower =
  * closer, so we ORDER BY ASC. Score is `1 - distance` so larger = more
  * relevant in the response.
+ *
+ * Collections spanning embedding models are handled like `searchKnowledge`:
+ * the query is embedded once per model, each group's tables are ranked among
+ * themselves, and the per-group lists are rank-fused (RRF) — raw cosine is
+ * never compared across models. With one group (the common case) the raw
+ * cosine ordering and scores are returned unchanged.
  */
 export async function kNNOverCollections(
   collectionIds: string[],
@@ -1056,89 +1119,118 @@ export async function kNNOverCollections(
   deps: SearchDeps = {},
   types: PageType[] = [...PAGE_TYPES],
 ): Promise<RawSearchHit[]> {
-  const { meta, firstCollectionId } = await resolveCollectionsEmbeddingModel(collectionIds);
+  const groups = await resolveCollectionModelGroups(collectionIds);
 
-  const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
-  const queryVec = deps.embedQuery
-    ? await deps.embedQuery(firstCollectionId, prefixedQuery)
-    : (
-        await defaultEmbedQuery(
-          {
-            id: meta.embeddingModelId,
-            modelName: meta.modelName,
-            providerCredentialId: meta.providerCredentialId,
-            standbyProviderCredentialId: meta.standbyProviderCredentialId,
-          },
-          prefixedQuery,
-          undefined,
-        )
-      ).embedding;
+  const rowsByGroup: RawSearchRow[][] = [];
+  for (const { meta, collectionIds: groupCollectionIds, probeCollectionId } of groups) {
+    const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
+    const queryVec = deps.embedQuery
+      ? await deps.embedQuery(probeCollectionId, prefixedQuery)
+      : (
+          await defaultEmbedQuery(
+            {
+              id: meta.embeddingModelId,
+              modelName: meta.modelName,
+              providerCredentialId: meta.providerCredentialId,
+              standbyProviderCredentialId: meta.standbyProviderCredentialId,
+            },
+            prefixedQuery,
+            undefined,
+          )
+        ).embedding;
 
-  if (queryVec.length !== meta.dim) {
-    throw new Error(
-      `query vector dim ${queryVec.length} != collections' embedding model dim ${meta.dim}`,
-    );
-  }
-
-  const literal = "[" + queryVec.join(",") + "]";
-  const dist = cosineKnnDistance(sql`d.embedding`, literal, meta.dim);
-
-  // Select the existing (collection × type) derived tables. Each table's
-  // identity encodes collection + model + type, so the kNN needs no scoping
-  // join. Source-document only (`page_metadata` is what callers project), so the
-  // `file` type's uploaded-file rows are skipped via the INNER JOIN to source_document.
-  const candidates: string[] = [];
-  for (const collectionId of collectionIds) {
-    for (const type of types) {
-      candidates.push(
-        derivedTableName({ collectionId, modelKey: meta.modelKey, dim: meta.dim, type }),
+    if (queryVec.length !== meta.dim) {
+      throw new Error(
+        `query vector dim ${queryVec.length} != collections' embedding model dim ${meta.dim}`,
       );
     }
-  }
-  const existing = await filterExistingTables(candidates);
-  const parts: SQL[] = [];
-  for (const collectionId of collectionIds) {
-    for (const type of types) {
-      const name = derivedTableName({
-        collectionId,
-        modelKey: meta.modelKey,
-        dim: meta.dim,
-        type,
-      });
-      if (!existing.has(name)) continue;
-      parts.push(sql`(
-        SELECT
-          c.text AS text,
-          COALESCE(sd.uri, sd.external_id) AS source_url,
-          sd.title AS title,
-          sd.metadata AS page_metadata,
-          (1 - (${dist}))::float8 AS score
-        FROM ${sql.raw(`"${name}"`)} d
-        INNER JOIN chunk c ON c.id = d.chunk_id
-        INNER JOIN source_document sd ON sd.id = c.source_document_id
-        WHERE sd.kind IN ('e_service', 'web_page', 'feed_entry')
-          AND sd.status = 'ready'
-        ORDER BY ${dist} ASC
-        LIMIT ${topK}
-      )`);
+
+    const literal = "[" + queryVec.join(",") + "]";
+    const dist = cosineKnnDistance(sql`d.embedding`, literal, meta.dim);
+
+    // Select the existing (collection × type) derived tables. Each table's
+    // identity encodes collection + model + type, so the kNN needs no scoping
+    // join. Source-document only (`page_metadata` is what callers project), so the
+    // `file` type's uploaded-file rows are skipped via the INNER JOIN to source_document.
+    const candidates: string[] = [];
+    for (const collectionId of groupCollectionIds) {
+      for (const type of types) {
+        candidates.push(
+          derivedTableName({ collectionId, modelKey: meta.modelKey, dim: meta.dim, type }),
+        );
+      }
     }
+    const existing = await filterExistingTables(candidates);
+    const parts: SQL[] = [];
+    for (const collectionId of groupCollectionIds) {
+      for (const type of types) {
+        const name = derivedTableName({
+          collectionId,
+          modelKey: meta.modelKey,
+          dim: meta.dim,
+          type,
+        });
+        if (!existing.has(name)) continue;
+        parts.push(sql`(
+          SELECT
+            c.text AS text,
+            COALESCE(sd.uri, sd.external_id) AS source_url,
+            sd.title AS title,
+            sd.metadata AS page_metadata,
+            (1 - (${dist}))::float8 AS score,
+            c.id::text AS chunk_id
+          FROM ${sql.raw(`"${name}"`)} d
+          INNER JOIN chunk c ON c.id = d.chunk_id
+          INNER JOIN source_document sd ON sd.id = c.source_document_id
+          WHERE sd.kind IN ('e_service', 'web_page', 'feed_entry')
+            AND sd.status = 'ready'
+          ORDER BY ${dist} ASC
+          LIMIT ${topK}
+        )`);
+      }
+    }
+
+    if (parts.length === 0) {
+      rowsByGroup.push([]);
+      continue;
+    }
+
+    const unioned = sql.join(parts, sql` UNION ALL `);
+    const hits = await db.execute(sql`
+      SELECT * FROM (${unioned}) AS u
+      ORDER BY score DESC
+      LIMIT ${topK}
+    `);
+    rowsByGroup.push(hits as unknown as RawSearchRow[]);
   }
 
-  if (parts.length === 0) return [];
+  // One model group: raw cosine ordering + scores, unchanged. Several:
+  // rank-fuse the per-group lists (RRF keyed by chunk id), score = fused RRF.
+  let ranked: { row: RawSearchRow; score: number }[];
+  if (rowsByGroup.length === 1) {
+    ranked = rowsByGroup[0]!.map((row) => ({ row, score: row.score }));
+  } else {
+    const fused = new Map<string, { row: RawSearchRow; rrf: number }>();
+    for (const rows of rowsByGroup) {
+      rows.forEach((row, i) => {
+        const contribution = 1 / (RRF_K + i + 1);
+        const existing = fused.get(row.chunk_id);
+        if (existing) existing.rrf += contribution;
+        else fused.set(row.chunk_id, { row, rrf: contribution });
+      });
+    }
+    ranked = [...fused.values()]
+      .sort((a, b) => b.rrf - a.rrf)
+      .slice(0, topK)
+      .map(({ row, rrf }) => ({ row, score: rrf }));
+  }
 
-  const unioned = sql.join(parts, sql` UNION ALL `);
-  const hits = await db.execute(sql`
-    SELECT * FROM (${unioned}) AS u
-    ORDER BY score DESC
-    LIMIT ${topK}
-  `);
-
-  return (hits as unknown as RawSearchHit[]).map((r) => ({
-    text: r.text,
-    source_url: r.source_url,
-    title: r.title,
-    page_metadata: r.page_metadata ?? null,
-    score: r.score,
+  return ranked.map(({ row, score }) => ({
+    text: row.text,
+    source_url: row.source_url,
+    title: row.title,
+    page_metadata: row.page_metadata ?? null,
+    score,
   }));
 }
 

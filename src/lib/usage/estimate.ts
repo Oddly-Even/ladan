@@ -83,8 +83,11 @@ export function phasePlanFor(tool: EstimatableTool, params: EstimateParams = {})
       ];
     }
     case "qa":
+      // The qa graph's query embedding runs inside searchKnowledge, so it
+      // accrues under search-embed (one call per embedding model among the
+      // targets; estimated as one).
       return [
-        { phase: "qa-embed", calls: 1 },
+        { phase: "search-embed", calls: 1 },
         { phase: "qa-synth", calls: 1 },
       ];
   }

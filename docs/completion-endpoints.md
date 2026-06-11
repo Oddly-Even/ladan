@@ -26,18 +26,18 @@ keep the grant in lockstep.
 
 ## How the chat builds its tools
 
-At chat time the runner resolves the grant's ceiling to embedding models:
-one universal endpoint per model of the ceiling's collections (every model
-that has collections when the ceiling is empty). It opens one grant-scoped,
-read-only in-process MCP connection per endpoint. The grant's collection +
-capability ceiling clamps each connection through the same per-request build
-the wire uses. Tools merge into one set with a per-endpoint slug prefix
-(`universal_1__search_knowledge`), so a ceiling spanning two embedding models
-yields two distinct search tools the model targets by name.
+At chat time the runner opens ONE grant-scoped, read-only in-process MCP
+connection over a **virtual tool surface** built straight from the grant: no
+`mcp_server` row sits behind it. The surface spans the ceiling's collections
+(every collection when the ceiling is empty), and the grant's collection +
+capability ceiling clamps it through the same per-request build the wire
+uses. A ceiling spanning several embedding models still yields a single
+`search_knowledge`: search groups the collections by model at query time and
+fuses the rankings.
 
 Model bindings for the heavier tools (deep retrieve, overview) come from the
-universal endpoint's deployment defaults. The endpoint's own
-`completionModelId` is the chat's synthesis model.
+grant's model overrides, falling back to the deployment defaults. The
+endpoint's own `completionModelId` is the chat's synthesis model.
 
 ## Wire surface
 

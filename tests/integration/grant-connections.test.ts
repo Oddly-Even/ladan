@@ -1,12 +1,11 @@
 /**
- * `resolveGrantConnections` — the collection → embedding-model → universal
- * endpoint resolution that tells an operator which URL(s) a grant actually
- * connects to. The interesting case is a grant whose collections span more than
- * one embedding model: each model has its own universal endpoint, so the grant
- * resolves to more than one URL (`spansMultipleModels`). A grant with no
- * collection ceiling resolves to every api_key-mode data endpoint. System
- * endpoints stay out of the lists, except the management control plane for a
- * grant that explicitly carries the `management` capability.
+ * `resolveGrantConnections` — the collection → endpoint resolution that tells
+ * an operator which URL(s) a grant actually connects to: every api_key-mode
+ * data endpoint whose template parameters reference a ceiling collection (the
+ * paired knowledge endpoint at minimum). A grant with no collection ceiling
+ * resolves to every api_key-mode data endpoint. System endpoints stay out of
+ * the lists, except the management control plane for a grant that explicitly
+ * carries the `management` capability.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -45,7 +44,7 @@ async function connectionsFor(id: string) {
 }
 
 describe("resolveGrantConnections", () => {
-  it("resolves collections on different embedding models to separate endpoints", async () => {
+  it("resolves each ceiling collection to its paired endpoint", async () => {
     const modelA = await makeEmbeddingModel("Model A", "text-embedding-3-small", 1536);
     const modelB = await makeEmbeddingModel("Model B", "text-embedding-3-large", 3072);
     const { collection: cA, mcpServer: epA } = await createCollectionWithPairedMcp({
@@ -61,40 +60,13 @@ describe("resolveGrantConnections", () => {
     expect(epA.slug).not.toBe(epB.slug);
 
     const grant = await createApiKey({
-      name: "spans two models",
+      name: "spans two collections",
       collectionIds: [cA.id, cB.id],
     });
     const conn = await connectionsFor(grant.id);
 
-    expect(conn.spansMultipleModels).toBe(true);
     expect(conn.endpoints.map((e) => e.slug).sort()).toEqual([epA.slug, epB.slug].sort());
     expect(conn.endpoints.find((e) => e.slug === epA.slug)?.mcpUrl).toContain(`/mcp/${epA.slug}`);
-  });
-
-  it("resolves collections sharing one model to a single endpoint", async () => {
-    const model = await makeEmbeddingModel("Shared", "text-embedding-3-small", 1536);
-    const { collection: c1, mcpServer: ep } = await createCollectionWithPairedMcp({
-      slug: "one",
-      name: "One",
-      embeddingModelId: model.id,
-    });
-    const { collection: c2, mcpServer: ep2 } = await createCollectionWithPairedMcp({
-      slug: "two",
-      name: "Two",
-      embeddingModelId: model.id,
-    });
-    // Same model ⇒ the universal endpoint is the same idempotent row.
-    expect(ep2.slug).toBe(ep.slug);
-
-    const grant = await createApiKey({
-      name: "one model",
-      collectionIds: [c1.id, c2.id],
-    });
-    const conn = await connectionsFor(grant.id);
-
-    expect(conn.spansMultipleModels).toBe(false);
-    expect(conn.endpoints).toHaveLength(1);
-    expect(conn.endpoints[0]?.slug).toBe(ep.slug);
   });
 
   it("resolves an unceilinged (no-collection) grant to every api_key-mode data endpoint", async () => {
@@ -108,12 +80,11 @@ describe("resolveGrantConnections", () => {
     const grant = await createApiKey({ name: "global" });
     const conn = await connectionsFor(grant.id);
 
-    expect(conn.spansMultipleModels).toBe(false);
-    // Every api_key-mode data endpoint is reachable — here just the one universal.
+    // Every api_key-mode data endpoint is reachable — here the paired endpoint.
     expect(conn.endpoints.map((e) => e.slug)).toContain(ep.slug);
   });
 
-  it("clamps a collection-ceilinged grant to its collections' universal endpoints", async () => {
+  it("clamps a collection-ceilinged grant to its collections' endpoints", async () => {
     const modelA = await makeEmbeddingModel("A", "text-embedding-3-small", 1536);
     const modelB = await makeEmbeddingModel("B", "text-embedding-3-large", 3072);
     const { collection: cA, mcpServer: epA } = await createCollectionWithPairedMcp({
@@ -123,8 +94,8 @@ describe("resolveGrantConnections", () => {
     });
     await createCollectionWithPairedMcp({ slug: "b", name: "B", embeddingModelId: modelB.id });
 
-    // Ceilinged to collection A — even though a model-B universal endpoint
-    // exists, the grant resolves to A's endpoint alone.
+    // Ceilinged to collection A — even though B's paired endpoint exists,
+    // the grant resolves to A's endpoint alone.
     const grant = await createApiKey({
       name: "ceilinged to A",
       collectionIds: [cA.id],
@@ -132,7 +103,6 @@ describe("resolveGrantConnections", () => {
     const conn = await connectionsFor(grant.id);
 
     expect(conn.endpoints.map((e) => e.slug)).toEqual([epA.slug]);
-    expect(conn.spansMultipleModels).toBe(false);
   });
 
   it("keeps system endpoints out for grants without the management capability", async () => {

@@ -166,7 +166,6 @@ export async function connectRestProjectionClient(
       apiKeyId: ctx.resolved.apiKeyId,
       identity: ctx.resolved.identity,
       keyCeiling: ctx.resolved.keyCeiling,
-      keyModelOverrides: ctx.resolved.keyModelOverrides,
     },
     exposure: ["flat"],
     restProjectionOnly: true,

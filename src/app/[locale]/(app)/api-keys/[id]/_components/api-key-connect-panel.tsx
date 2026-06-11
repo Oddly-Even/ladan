@@ -72,22 +72,19 @@ export function ApiKeyConnectPanel({
   name,
   ceilinged,
   endpoints,
-  spansMultipleModels = false,
 }: {
   apiKeyId: string;
   name: string;
   /** True when the grant has a collection ceiling (its endpoint list is anchored + short). */
   ceilinged: boolean;
   endpoints: ConnectEndpoint[];
-  /** Grant's collections span >1 embedding model ⇒ explain the multiple URLs. */
-  spansMultipleModels?: boolean;
 }) {
   const t = useTranslations("ApiKeys.connect");
   const [bearer, setBearer] = useState<string | null>(null);
   // An unceilinged grant reaches every data endpoint, which is noise on this
   // page — collapse the list to the summary line and let the operator expand on
-  // demand. A ceilinged grant's endpoints are few (the universal endpoint(s) of
-  // its collections' models), so we list them inline.
+  // demand. A ceilinged grant's endpoints are few (the endpoints wired to its
+  // collections), so we list them inline.
   const isAll = !ceilinged;
   const [expanded, setExpanded] = useState(!isAll);
   const showEndpointBlocks = !isAll || expanded;
@@ -134,10 +131,6 @@ export function ApiKeyConnectPanel({
         <span className="text-muted-foreground text-[12px] font-medium">
           {isAll ? t("reachesAll") : t("reachesCount", { count: endpoints.length })}
         </span>
-
-        {spansMultipleModels ? (
-          <p className="text-muted-foreground text-[12px]">{t("multiModelNote")}</p>
-        ) : null}
 
         {endpoints.length === 0 ? (
           <p className="text-muted-foreground text-[12px] italic">{t("noEndpoints")}</p>

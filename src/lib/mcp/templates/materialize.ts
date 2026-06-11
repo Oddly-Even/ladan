@@ -345,7 +345,7 @@ export type MaterializedToolConfig =
        * Resolved upload-pipeline config (see `FileWorkbenchIngestUrlToolDef`).
        * The upload path reads these off the server's materialized intake tool.
        * `transcriptionModelId` is ALSO passed into the built tool: it carries
-       * the request-effective model (per-grant override on universal
+       * the request-effective model (per-grant override on the grant chat
        * endpoints, pinned param on template servers) into the upload so the
        * audio gate + `uploaded_file` stamp can't drift from the advertised
        * tool surface.
@@ -1255,11 +1255,11 @@ export async function materializeServerTools(
  * into live `ToolDefinition`s. The single place where the description-override
  * policy, localized default title, file-tool scope suffix, REST projection, and
  * kind stamp are applied — shared by `materializeServerTools` (template-backed
- * rows) and the universal materializer so the two can't drift.
+ * rows) and the grant chat surface so the two can't drift.
  *
  * `overrideFor(baseName)` supplies an operator description override for a tool
  * (by its unprefixed wire name); it's only consulted when the def's policy
- * enables overrides. The universal materializer passes a no-op (universal rows
+ * enables overrides. The grant chat surface passes a no-op (it
  * carry no per-tool overrides).
  */
 export function buildToolDefinitions(

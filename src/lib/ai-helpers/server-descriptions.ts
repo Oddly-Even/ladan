@@ -35,7 +35,6 @@ export type ServerDescriptionDraft =
 type ServerDescriptionContext = {
   serverName: string;
   serverSlug: string;
-  kind: "template" | "universal";
   templateName?: string;
   templateDescription?: string;
   tools: Array<{ name: string; title: string; kind: string; description: string }>;
@@ -80,42 +79,38 @@ export async function buildServerDescriptionContext(
     collections: [] as CollectionContext[],
   };
 
-  // Template-backed: materialize the tool surface from the operator's params.
-  if (server.templateId) {
-    const template = getMcpTemplate(server.templateId);
-    if (template) {
-      let toolDefs: ReturnType<typeof template.materialize> = [];
-      try {
-        toolDefs = template.materialize(server.parameterValues ?? {});
-      } catch {
-        toolDefs = [];
-      }
-      const refs = new Set<string>();
-      const tools = toolDefs.map((def) => {
-        const name = def.name ?? def.kind;
-        const meta = TOOL_KIND_METADATA[def.kind];
-        for (const ref of collectionRefsForTool(def)) refs.add(ref);
-        return {
-          name,
-          title: def.title ?? meta?.defaultTitle ?? name,
-          kind: def.kind,
-          description: meta?.defaultDescription ?? def.description ?? "",
-        };
-      });
-      return {
-        ...base,
-        kind: "template",
-        templateName: template.name,
-        templateDescription: template.description,
-        tools,
-        collections: await loadCollectionContexts([...refs]),
-      };
+  // Materialize the tool surface from the operator's params.
+  const template = getMcpTemplate(server.templateId);
+  if (template) {
+    let toolDefs: ReturnType<typeof template.materialize> = [];
+    try {
+      toolDefs = template.materialize(server.parameterValues ?? {});
+    } catch {
+      toolDefs = [];
     }
+    const refs = new Set<string>();
+    const tools = toolDefs.map((def) => {
+      const name = def.name ?? def.kind;
+      const meta = TOOL_KIND_METADATA[def.kind];
+      for (const ref of collectionRefsForTool(def)) refs.add(ref);
+      return {
+        name,
+        title: def.title ?? meta?.defaultTitle ?? name,
+        kind: def.kind,
+        description: meta?.defaultDescription ?? def.description ?? "",
+      };
+    });
+    return {
+      ...base,
+      templateName: template.name,
+      templateDescription: template.description,
+      tools,
+      collections: await loadCollectionContexts([...refs]),
+    };
   }
 
-  // Universal endpoints materialize dynamically — no static tool list to
-  // describe here; the base shape (name/slug) is all the prompt needs.
-  return { ...base, kind: "universal" };
+  // Unknown template id — the base shape (name/slug) is all the prompt needs.
+  return base;
 }
 
 export function buildServerDescriptionPrompt(
@@ -143,7 +138,7 @@ export function buildServerDescriptionPrompt(
           return `- ${c.name} (${c.slug}); source types: ${types}; sources: ${urls}`;
         });
 
-  const lines = [`Server: ${ctx.serverName} (/mcp/${ctx.serverSlug})`, `Type: ${ctx.kind}`];
+  const lines = [`Server: ${ctx.serverName} (/mcp/${ctx.serverSlug})`];
   if (ctx.templateName) {
     lines.push(`Template: ${ctx.templateName} — ${ctx.templateDescription ?? ""}`);
   }

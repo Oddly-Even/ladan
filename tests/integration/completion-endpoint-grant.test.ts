@@ -4,9 +4,9 @@
  *
  *   - create mints an Access-page-visible chat-surface grant (exclusive
  *     `chat`; collection + capability ceiling from the form);
- *   - the chat tool surface is built from the grant: one universal endpoint
- *     per embedding model of the ceiling (slug-prefixed, merged), with the
- *     capability ceiling clamping the merged ToolSet;
+ *   - the chat tool surface is built from the grant: ONE virtual surface over
+ *     the ceiling's collections (models resolved per collection at query
+ *     time), with the capability ceiling clamping the ToolSet;
  *   - update reconciles the grant's scope + name; delete removes the grant;
  *   - the chat bearer is rejected on the wire (`chat` is internal-only) and
  *     privileged capabilities are rejected at the store.
@@ -94,13 +94,14 @@ describe("completion endpoints scope chat through a grant", () => {
     expect(grant!.origin).toBe("completion-endpoint");
   });
 
-  it("builds the tool surface from the grant: per-model endpoints, capability-clamped", async () => {
+  it("builds ONE tool surface from the grant, capability-clamped, across models", async () => {
     const { completion, a, b } = await fixtures();
     await createCompletionEndpoint({
       slug: "wide",
       name: "Wide chat",
       completionModelId: completion.id,
-      // Spans two embedding models → two universal endpoints, merged.
+      // Spans two embedding models → still ONE surface, one search_knowledge
+      // (search groups the collections by model at query time).
       collections: [a.id, b.id],
       capabilities: ["knowledge"],
     });
@@ -112,11 +113,8 @@ describe("completion endpoints scope chat through a grant", () => {
     });
     try {
       const names = Object.keys(surface.tools).sort();
-      // One prefixed search_knowledge per embedding model's universal endpoint.
-      const searches = names.filter((n) => n.endsWith("__search_knowledge"));
-      expect(searches).toHaveLength(2);
-      expect(new Set(searches).size).toBe(2);
-      // The knowledge-only capability ceiling clamps the merged set: no
+      expect(names.filter((n) => n === "search_knowledge")).toHaveLength(1);
+      // The knowledge-only capability ceiling clamps the set: no
       // feeds/file-workbench tools survive.
       expect(names.some((n) => n.includes("search_feeds"))).toBe(false);
       expect(names.some((n) => n.includes("ingest"))).toBe(false);
@@ -125,7 +123,7 @@ describe("completion endpoints scope chat through a grant", () => {
     }
   });
 
-  it("a single-model ceiling resolves to exactly one endpoint's tools", async () => {
+  it("a single-collection ceiling gets the same single surface", async () => {
     const { completion, a } = await fixtures();
     await createCompletionEndpoint({
       slug: "narrow",
@@ -140,7 +138,7 @@ describe("completion endpoints scope chat through a grant", () => {
       locale: "en",
     });
     try {
-      const searches = Object.keys(surface.tools).filter((n) => n.endsWith("__search_knowledge"));
+      const searches = Object.keys(surface.tools).filter((n) => n === "search_knowledge");
       expect(searches).toHaveLength(1);
     } finally {
       await surface.closeAll();

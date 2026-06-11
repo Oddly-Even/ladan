@@ -160,8 +160,10 @@ export async function createEvalSet(input: {
   if (input.collectionIds.length === 0) {
     throw new Error("an eval set must target at least one collection");
   }
-  // All collections must share one embedding model — a single search can't cross
-  // vector spaces. Validate up front for a clean error instead of a runtime mismatch.
+  // All collections must share one embedding model. Live search can span
+  // models (per-model query embedding + rank fusion), but an eval set pins one
+  // model so its scores stay comparable across runs. Validate up front for a
+  // clean error instead of a runtime mismatch.
   const models = await db
     .select({ embeddingModelId: collection.embeddingModelId })
     .from(collection)

@@ -10,9 +10,9 @@
  * template and is the natural choke point for future cross-cutting
  * concerns (audit, rate-limit, tenant tagging).
  */
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { type DB, db } from "@/lib/db/client";
-import { embeddingModel, mcpServer } from "@/lib/db/schema";
+import { collection, mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import {
   assertUniqueTemplateToolNames,
@@ -239,69 +239,76 @@ export async function ensureSystemTemplateServers(executor: Executor = db): Prom
 }
 
 /**
- * Idempotent upsert of the **universal endpoint** for an embedding model — one
- * per `(embeddingModelId, authMode)`. A universal endpoint exposes the full tool
- * surface over *all* collections of its model, resolved dynamically at request
- * time (see `src/lib/mcp/templates/universal.ts`), so a collection "joins" it
- * simply by sharing the model — there is no per-collection row to create or
- * delete. Called when a collection is created so the endpoint always exists for
- * any model that has collections; safe to call repeatedly (returns the existing
- * row). The slug is deterministic from the model's `seq` so it's stable across
- * restarts and an operator can address it.
+ * The collection fields the paired-endpoint ensure needs. Matches both the
+ * full `collection` row and the slim shapes service callers carry.
  */
-export async function ensureUniversalEndpointForEmbeddingModel(
-  embeddingModelId: string,
-  authMode: "api_key" | "oauth" | "none" = "api_key",
+export type PairedEndpointCollection = {
+  id: string;
+  slug: string;
+  name: string;
+  externallyManaged: boolean;
+};
+
+/**
+ * Ensure the **paired knowledge endpoint** for a collection: a plain
+ * template-backed `mcp_server` (template `knowledge`, search-only defaults)
+ * scoped to exactly this collection, recorded on
+ * `collection.paired_mcp_server_id`. Called in the same transaction as the
+ * collection insert so a fresh collection is reachable the instant the create
+ * returns; also safe to call later (returns the existing endpoint when the
+ * pointer is set, e.g. to re-pair after an operator deleted the endpoint).
+ * `externallyManaged` is inherited from the collection so an
+ * integration-provisioned collection's endpoint collapses in the UI too.
+ */
+export async function ensurePairedKnowledgeEndpoint(
+  col: PairedEndpointCollection,
   executor: Executor = db,
 ): Promise<McpServerPublic> {
-  const find = async (): Promise<McpServerPublic | null> => {
+  const [current] = await executor
+    .select({ pairedMcpServerId: collection.pairedMcpServerId })
+    .from(collection)
+    .where(eq(collection.id, col.id))
+    .limit(1);
+  if (!current) throw new Error(`collection ${col.id} not found`);
+  if (current.pairedMcpServerId) {
     const [row] = await executor
       .select()
       .from(mcpServer)
-      .where(
-        and(
-          eq(mcpServer.kind, "universal"),
-          eq(mcpServer.embeddingModelId, embeddingModelId),
-          eq(mcpServer.authMode, authMode),
-        ),
-      )
+      .where(eq(mcpServer.id, current.pairedMcpServerId))
       .limit(1);
-    return row ? { ...row, mcpEndpoint: mcpEndpointFor(row.slug) } : null;
-  };
+    if (row) return { ...row, mcpEndpoint: mcpEndpointFor(row.slug) };
+  }
 
-  const existing = await find();
-  if (existing) return existing;
+  // `kb-` prefix keeps the namespace clear of operator-picked and system slugs
+  // (`management`, `grounding`); suffix loop resolves the rare collision.
+  const base = `kb-${col.slug}`;
+  let slug = base;
+  for (let i = 2; ; i++) {
+    const [existing] = await executor
+      .select({ id: mcpServer.id })
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, slug))
+      .limit(1);
+    if (!existing) break;
+    slug = `${base.slice(0, 76)}-${i}`;
+  }
 
-  const [model] = await executor
-    .select({ name: embeddingModel.name, seq: embeddingModel.seq })
-    .from(embeddingModel)
-    .where(eq(embeddingModel.id, embeddingModelId))
-    .limit(1);
-  if (!model) throw new Error(`embedding_model ${embeddingModelId} not found`);
-
-  // Slug is keyed on the model's stable seq; the auth mode is part of the
-  // identity so the (rare) oauth/none universal endpoints don't collide with
-  // the api_key one.
-  const slug =
-    authMode === "api_key" ? `universal-${model.seq}` : `universal-${model.seq}-${authMode}`;
-
-  const inserted = await executor
-    .insert(mcpServer)
-    .values({
+  const server = await provisionMcpFromTemplate(
+    {
       slug,
-      name: `Universal — ${model.name}`,
-      kind: "universal",
-      embeddingModelId,
-      authMode,
-      requiredScopes: null,
-    })
-    // The partial unique index on (embedding_model_id, auth_mode) where
-    // kind='universal' makes a concurrent create a no-op; re-select below.
-    .onConflictDoNothing()
-    .returning();
-  if (inserted[0]) return { ...inserted[0], mcpEndpoint: mcpEndpointFor(inserted[0].slug) };
-
-  const raced = await find();
-  if (!raced) throw new Error("universal endpoint upsert returned no row");
-  return raced;
+      name: col.name,
+      templateId: "knowledge",
+      // Search + durable URL ingest — the external-provider handshake surface
+      // (the minted token's `knowledge` + `ingest` capabilities gate the
+      // tools per grant). Operators opt into more from the endpoint page.
+      parameterValues: { collections: [col.slug], enable_file_ingest: true },
+      externallyManaged: col.externallyManaged,
+    },
+    executor,
+  );
+  await executor
+    .update(collection)
+    .set({ pairedMcpServerId: server.id })
+    .where(eq(collection.id, col.id));
+  return server;
 }

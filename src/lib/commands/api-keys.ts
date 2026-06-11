@@ -101,7 +101,7 @@ const CompletionModelField = z
   .nullable()
   .optional()
   .describe(
-    "Pin the chat/completion model behind this grant's qa, summarize, deep_retrieve, overview, and deep_research tools. Configuration, not access — exempt from creator-ceiling attenuation. Applies on universal endpoints only; template-backed servers keep their configured model. Omit/null for the deployment default.",
+    "Pin the chat/completion model behind this grant's qa, summarize, deep_retrieve, overview, and deep_research tools on the public chat surface. Configuration, not access — exempt from creator-ceiling attenuation. MCP servers keep their configured model. Omit/null for the deployment default.",
   );
 const TranscriptionModelField = z
   .string()
@@ -109,7 +109,7 @@ const TranscriptionModelField = z
   .nullable()
   .optional()
   .describe(
-    "Pin the transcription model behind this grant's audio uploads and transcribe tools. Configuration, not access — exempt from creator-ceiling attenuation. Applies on universal endpoints only; template-backed servers keep their configured model. Omit/null for the deployment default.",
+    "Pin the transcription model behind this grant's audio uploads and transcribe tools on the public chat surface. Configuration, not access — exempt from creator-ceiling attenuation. MCP servers keep their configured model. Omit/null for the deployment default.",
   );
 
 /**

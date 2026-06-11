@@ -1,24 +1,22 @@
 /**
  * Service layer for `mcp_server`. An MCP server is an independently-
  * addressable endpoint at `/mcp/{slug}` with its own auth mode (`api_key`,
- * `oauth`, or `none`). Endpoints are pure transport: **universal** (one per
- * embedding model × auth mode, reaching all of that model's collections
- * dynamically) or **template-backed** (tools materialized from the template's
- * parameter values at request time). There are no per-row tool tables.
+ * `oauth`, or `none`). Endpoints are pure transport — every server is
+ * template-backed (tools materialized from the template's parameter values at
+ * request time). There are no per-row tool tables.
  *
  * api_key-mode servers accept any grant carrying the `mcp` surface — see
  * `src/lib/auth/api-keys.ts`. oauth-mode servers are authorized by JWTs
  * validated against `OAUTH_ISSUER` — see `src/lib/auth/oauth/`.
  */
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, mcpServer } from "@/lib/db/schema";
+import { mcpServer } from "@/lib/db/schema";
 import {
   narrowCollectionCeilingForSubject,
   resolveApiKey,
   resolveApiKeyGrant,
   type ApiKeyCeiling,
-  type ApiKeyModelOverrides,
 } from "@/lib/auth/api-keys";
 import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
 import { evaluateUserPolicy } from "@/lib/auth/identity/policy";
@@ -378,13 +376,6 @@ export type ResolveMcpServerSuccess = {
    * capabilities: null }` (both axes unrestricted).
    */
   keyCeiling: ApiKeyCeiling | null;
-  /**
-   * The resolved key's model overrides (api_key mode only; null otherwise).
-   * Configuration, not part of the security ceiling — they pick WHICH
-   * registered chat/transcription model the grant's universal-endpoint tools
-   * run on, and are exempt from creator-ceiling attenuation.
-   */
-  keyModelOverrides: ApiKeyModelOverrides | null;
   /** Audience that the JWT was validated against (oauth only). */
   audience: string | null;
   /** Effective scopes the JWT had to carry (oauth only). */
@@ -442,7 +433,6 @@ export async function resolveMcpServerForRequest(
       identity: null,
       apiKeyId: null,
       keyCeiling: null,
-      keyModelOverrides: null,
       audience: null,
       effectiveScopes: [],
     };
@@ -530,7 +520,6 @@ export async function resolveMcpServerForRequest(
       identity,
       apiKeyId: resolved.apiKeyId,
       keyCeiling: narrowedCeiling,
-      keyModelOverrides: grant.modelOverrides,
       audience: null,
       effectiveScopes: [],
     };
@@ -600,7 +589,6 @@ export async function resolveMcpServerForRequest(
       identity,
       apiKeyId: null,
       keyCeiling: null,
-      keyModelOverrides: null,
       audience,
       effectiveScopes: effectiveRequiredScopes,
     };
@@ -647,12 +635,6 @@ export type McpCallerAccess = {
    * non-route caller like the playground that bypasses scope).
    */
   keyCeiling?: ApiKeyCeiling | null;
-  /**
-   * The resolved key's model overrides (api_key callers only). Configuration,
-   * not part of the security ceiling — exempt from attenuation; applied on
-   * universal endpoints only. Null/absent ⇒ deployment defaults.
-   */
-  keyModelOverrides?: ApiKeyModelOverrides | null;
 };
 
 /**
@@ -731,7 +713,6 @@ export async function listToolNamesForMcpServer(server: {
       return [];
     }
   }
-  // Universal endpoints materialize dynamically; no static names to list here.
   return [];
 }
 
@@ -759,8 +740,6 @@ export async function listToolKindsForMcpServer(server: {
       return [];
     }
   }
-  // Universal endpoints materialize dynamically; classify via their model
-  // elsewhere — no static kinds to list here.
   return [];
 }
 
@@ -776,31 +755,27 @@ export type McpServerExposingCollection = McpServerPublic & {
 };
 
 /**
- * Find every MCP server that exposes the given Collection: template-backed
- * servers (collection slugs in `parameterValues`) and the universal
- * endpoint(s) of the collection's embedding model.
+ * Find every MCP server that exposes the given Collection — servers store
+ * collection refs as slugs in their template `parameterValues`.
  */
 export async function listMcpServersForCollection(
-  collectionId: string,
   collectionSlug: string,
 ): Promise<McpServerExposingCollection[]> {
   const byServer = new Map<string, McpServerExposingCollection>();
 
-  // 1. Template-backed servers store collection refs as slugs in
-  //    parameterValues (e.g. { collections: ["slug"] }). Match any JSONB
-  //    value that contains the slug — covers both collection_list (array)
-  //    and collection_single (scalar) parameter types.
+  // Servers store collection refs as slugs in parameterValues (e.g.
+  // { collections: ["slug"] }). Match any JSONB value that contains the slug —
+  // covers both collection_list (array) and collection_single (scalar)
+  // parameter types. NOTE: this matches any string parameter equal to the
+  // slug, a pre-existing (accepted) false-positive surface.
   const templateRows = await db
     .select()
     .from(mcpServer)
     .where(
-      and(
-        isNotNull(mcpServer.templateId),
-        sql`EXISTS (
-          SELECT 1 FROM jsonb_each(${mcpServer.parameterValues}) kv
-          WHERE kv.value @> to_jsonb(${collectionSlug}::text)
-        )`,
-      ),
+      sql`EXISTS (
+        SELECT 1 FROM jsonb_each(${mcpServer.parameterValues}) kv
+        WHERE kv.value @> to_jsonb(${collectionSlug}::text)
+      )`,
     )
     .orderBy(mcpServer.createdAt);
 
@@ -843,36 +818,16 @@ export async function listMcpServersForCollection(
     }
   }
 
-  // 2. Universal endpoints expose every collection of an embedding model, with
-  //    no per-collection parameter row — match by the collection's embedding
-  //    model. Tools are materialized dynamically at request time, so the listing
-  //    shows the endpoint identity without an eager per-tool expansion (the
-  //    detail page renders the full surface via the Access "Effective tools"
-  //    path instead).
-  const [coll] = await db
-    .select({ embeddingModelId: collection.embeddingModelId })
-    .from(collection)
-    .where(eq(collection.id, collectionId))
-    .limit(1);
-  if (coll) {
-    const universalRows = await db
-      .select()
-      .from(mcpServer)
-      .where(
-        and(eq(mcpServer.kind, "universal"), eq(mcpServer.embeddingModelId, coll.embeddingModelId)),
-      )
-      .orderBy(mcpServer.createdAt);
-    for (const r of universalRows) {
-      if (byServer.has(r.id)) continue;
-      byServer.set(r.id, { ...r, mcpEndpoint: mcpEndpointFor(r.slug), tools: [] });
-    }
-  }
-
   return [...byServer.values()];
 }
 
-/** Top-level string values in `parameterValues` (scalars + array elements). */
-function collectionSlugCandidates(parameterValues: Record<string, unknown>): string[] {
+/**
+ * Top-level string values in `parameterValues` (scalars + array elements) —
+ * the collection-slug candidates a server's parameters may reference. NOTE:
+ * any string parameter equal to a collection slug matches; a pre-existing
+ * (accepted) false-positive surface shared by every exposure resolver.
+ */
+export function collectionSlugCandidates(parameterValues: Record<string, unknown>): string[] {
   const out: string[] = [];
   for (const value of Object.values(parameterValues)) {
     if (typeof value === "string") out.push(value);
@@ -888,44 +843,24 @@ function collectionSlugCandidates(parameterValues: Record<string, unknown>): str
  * count — the building block both `countMcpServersForCollections` and
  * `mapCollectionRefsByServer` derive from, replacing per-collection N+1 loops.
  */
-async function exposingServerIdsByCollection(
-  collections: Array<{ id: string; slug: string; embeddingModelId: string | null }>,
+export async function exposingServerIdsByCollection(
+  collections: Array<{ id: string; slug: string }>,
 ): Promise<Map<string, Set<string>>> {
   const exposers = new Map<string, Set<string>>();
   for (const c of collections) exposers.set(c.id, new Set());
   if (collections.length === 0) return exposers;
 
   const slugToId = new Map(collections.map((c) => [c.slug, c.id] as const));
-  const idsByModel = new Map<string, string[]>();
-  for (const c of collections) {
-    if (!c.embeddingModelId) continue;
-    const arr = idsByModel.get(c.embeddingModelId);
-    if (arr) arr.push(c.id);
-    else idsByModel.set(c.embeddingModelId, [c.id]);
-  }
   const add = (collectionId: string, serverId: string) => exposers.get(collectionId)?.add(serverId);
 
-  // 1. Template-backed servers: collection slugs in parameterValues.
+  // Servers reference collections as slugs in parameterValues.
   const templateRows = await db
     .select({ id: mcpServer.id, parameterValues: mcpServer.parameterValues })
-    .from(mcpServer)
-    .where(isNotNull(mcpServer.templateId));
+    .from(mcpServer);
   for (const r of templateRows) {
     for (const slug of collectionSlugCandidates(r.parameterValues ?? {})) {
       const cid = slugToId.get(slug);
       if (cid) add(cid, r.id);
-    }
-  }
-
-  // 2. Universal endpoints: every collection sharing the endpoint's model.
-  if (idsByModel.size > 0) {
-    const universalRows = await db
-      .select({ id: mcpServer.id, embeddingModelId: mcpServer.embeddingModelId })
-      .from(mcpServer)
-      .where(eq(mcpServer.kind, "universal"));
-    for (const r of universalRows) {
-      const cids = r.embeddingModelId ? idsByModel.get(r.embeddingModelId) : undefined;
-      if (cids) for (const cid of cids) add(cid, r.id);
     }
   }
 
@@ -938,7 +873,7 @@ async function exposingServerIdsByCollection(
  * collections. Replaces the per-collection N+1 in the collections list.
  */
 export async function countMcpServersForCollections(
-  collections: Array<{ id: string; slug: string; embeddingModelId: string | null }>,
+  collections: Array<{ id: string; slug: string }>,
 ): Promise<Map<string, number>> {
   const exposers = await exposingServerIdsByCollection(collections);
   return new Map([...exposers].map(([cid, set]) => [cid, set.size]));
@@ -950,7 +885,7 @@ export async function countMcpServersForCollections(
  * where each card shows which collections its server is wired to.
  */
 export async function mapCollectionRefsByServer(
-  collections: Array<{ id: string; slug: string; name: string; embeddingModelId: string | null }>,
+  collections: Array<{ id: string; slug: string; name: string }>,
 ): Promise<Map<string, Array<{ slug: string; name: string }>>> {
   const exposers = await exposingServerIdsByCollection(collections);
   const byId = new Map(collections.map((c) => [c.id, c] as const));
@@ -965,36 +900,4 @@ export async function mapCollectionRefsByServer(
     }
   }
   return refsByServer;
-}
-
-/**
- * Validate that all `collectionIds` reference existing Collections sharing a
- * single `embedding_model_id`. Returns the shared `embeddingModelId` on
- * success for callers that want to surface it; throws with a clear message on
- * mismatch or missing rows.
- */
-export async function assertCollectionsShareEmbeddingModel(
-  collectionIds: string[],
-): Promise<{ embeddingModelId: string }> {
-  if (collectionIds.length === 0) {
-    throw new Error("at least one collectionId is required");
-  }
-  const rows = await db
-    .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
-    .from(collection)
-    .where(inArray(collection.id, collectionIds));
-  if (rows.length !== collectionIds.length) {
-    const found = new Set(rows.map((r) => r.id));
-    const missing = collectionIds.filter((id) => !found.has(id));
-    throw new Error(`collection(s) not found: ${missing.join(", ")}`);
-  }
-  const first = rows[0]!.embeddingModelId;
-  for (const r of rows) {
-    if (r.embeddingModelId !== first) {
-      throw new Error(
-        "all collections in one search_knowledge tool must share the same embedding model",
-      );
-    }
-  }
-  return { embeddingModelId: first };
 }

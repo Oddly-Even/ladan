@@ -309,7 +309,7 @@ export function ScopeFields({
 /**
  * Per-grant model overrides — the two model axes that are safe to vary per
  * consumer (neither partitions stored data the way embedding models do).
- * Empty value = the deployment default. Applied on universal endpoints only;
+ * Empty value = the deployment default. Applied on the public chat surface;
  * template-backed servers keep their pinned model parameters. Rendered by the
  * create wizard and the detail editor; configuration, not access — these never
  * narrow what the grant may reach, only which registered model serves it.

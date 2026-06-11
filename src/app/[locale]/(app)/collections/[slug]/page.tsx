@@ -71,7 +71,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     listDataSourcesForCollection(slug),
     listUploadedFilesForCollection(slug, { limit: FILES_PAGE_SIZE }),
     countUploadedFilesForCollection(slug),
-    listMcpServersForCollection(c.id, c.slug),
+    listMcpServersForCollection(c.slug),
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
     listApiKeysForCollection(c.id),

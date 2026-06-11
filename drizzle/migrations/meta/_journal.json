@@ -750,6 +750,13 @@
       "when": 1781176674033,
       "tag": "0106_broken_ken_ellis",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1781209711923,
+      "tag": "0107_bouncy_yellowjacket",
+      "breakpoints": true
     }
   ]
 }

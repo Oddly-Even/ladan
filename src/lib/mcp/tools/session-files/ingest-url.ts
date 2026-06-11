@@ -101,7 +101,7 @@ export type BuildFileWorkbenchIngestUrlArgs = {
   skipSessionCheck?: boolean;
   /**
    * The request-effective transcription model this tool was materialized with
-   * (per-grant override on universal endpoints, pinned param on template
+   * (per-grant override on the grant chat surface, pinned param on template
    * servers). Threaded into the upload so the audio gate + the
    * `uploaded_file` stamp use the same model the advertised tool carries —
    * `persistMcpUpload`'s own grant-less intake lookup is just the fallback.

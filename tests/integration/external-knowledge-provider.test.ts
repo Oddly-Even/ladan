@@ -137,7 +137,8 @@ describe("external knowledge provider — POST /api/collections (provisioning be
     const resolved = await resolveApiKey(mcp.token);
     expect(resolved?.surfaces).toEqual(["mcp"]);
     const endpoint = await loadMcpServerBySlug(slugOf(mcp.endpoint));
-    expect(endpoint?.kind).toBe("universal");
+    expect(endpoint?.templateId).toBe("knowledge");
+    expect(endpoint?.externallyManaged).toBe(true);
 
     // Conformance: the endpoint is live and exposes a retrieval tool + the
     // durable ingest tool (the token grants knowledge + ingest).

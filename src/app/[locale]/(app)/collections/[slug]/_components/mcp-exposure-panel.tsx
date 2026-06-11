@@ -20,8 +20,9 @@ type ScopedKey = { id: string; name: string };
 /**
  * Panel on the Collection detail page's MCP tab. Two jobs:
  *   1. List the MCP **endpoint(s)** this Collection is reachable through —
- *      read-only, since a Collection auto-joins its embedding model's universal
- *      endpoint at creation (see `ensureUniversalEndpointForEmbeddingModel`).
+ *      read-only; a Collection gets a paired knowledge endpoint at creation
+ *      (see `ensurePairedKnowledgeEndpoint`) and operators can wire it into
+ *      further endpoints from the MCP servers page.
  *   2. Let the operator **expose the Collection** by minting an API key (grant)
  *      pre-scoped to it (the wizard is the same `/api-keys` flow, pre-checked),
  *      and see which grants already scope to it.

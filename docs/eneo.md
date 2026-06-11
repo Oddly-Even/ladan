@@ -62,7 +62,7 @@ Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
   }
   ```
 
-  The slug is derived from `name` when not supplied. The endpoint is the shared **universal endpoint** for the deployment's default embedding model and is live the instant it is returned (an `initialize` + `tools/list` handshake succeeds and exposes `search_knowledge`).
+  The slug is derived from `name` when not supplied. The endpoint is the collection's **paired knowledge endpoint** (scoped to exactly this collection) and is live the instant it is returned (an `initialize` + `tools/list` handshake succeeds and exposes `search_knowledge`).
 
   Optional fields organize the minted grant in Ladan's `/api-keys` list (one grant is minted per provisioned collection, so a busy Eneo deployment produces many):
   - `group` (string): the grant's grouping bucket, typically the Eneo **assistant/space** the source belongs to. Grants sharing a `group` collapse under one header in the list.
