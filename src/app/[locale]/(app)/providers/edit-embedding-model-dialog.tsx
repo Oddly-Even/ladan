@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { ArrowLeftRight } from "lucide-react";
 
 import {
   Dialog,
@@ -54,6 +55,8 @@ export function EditEmbeddingModelDialog(props: {
   credentials: StandbyCredentialOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** When set, shows the migrate section; closes this dialog and opens the migration flow. */
+  onRequestMigrate?: () => void;
 }) {
   const { model, open, onOpenChange } = props;
   // Mount the form only while open + key on model.id so reopening / switching
@@ -71,11 +74,13 @@ function EditEmbeddingModelForm({
   model,
   credentials,
   onOpenChange,
+  onRequestMigrate,
 }: {
   model: EditableEmbeddingModel & { isDefault: boolean };
   credentials: StandbyCredentialOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRequestMigrate?: () => void;
 }) {
   const t = useTranslations("Providers.embedding");
   const tCommon = useTranslations("Common");
@@ -298,6 +303,22 @@ function EditEmbeddingModelForm({
           standbyCredentialId={model.standbyProviderCredentialId}
           credentials={credentials}
         />
+
+        {onRequestMigrate ? (
+          <div className="flex items-center justify-between gap-4 border-t pt-4">
+            <p className="text-muted-foreground text-xs">{t("row.migrate")}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              onClick={onRequestMigrate}
+            >
+              <ArrowLeftRight />
+              {t("row.migrateAction")}
+            </Button>
+          </div>
+        ) : null}
 
         <p className="text-muted-foreground text-xs">{t("editFootnote")}</p>
         <DialogFooter>

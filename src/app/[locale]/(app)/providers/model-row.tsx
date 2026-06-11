@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeftRight, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useFormatter } from "next-intl";
@@ -210,19 +210,6 @@ export function ModelRow({
                   {t("setDefault")}
                 </DropdownMenuItem>
               ) : null}
-              {canMigrate ? (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <DropdownMenuItem disabled={busy} onClick={() => setMigrateOpen(true)}>
-                        <ArrowLeftRight />
-                        {t("migrateAction")}
-                      </DropdownMenuItem>
-                    }
-                  />
-                  <TooltipContent side="left">{t("migrate")}</TooltipContent>
-                </Tooltip>
-              ) : null}
               <DropdownMenuSeparator />
               {inUse ? (
                 <Tooltip>
@@ -258,6 +245,14 @@ export function ModelRow({
         credentials={credentials}
         open={open}
         onOpenChange={setOpen}
+        onRequestMigrate={
+          canMigrate
+            ? () => {
+                setOpen(false);
+                setMigrateOpen(true);
+              }
+            : undefined
+        }
       />
       {canMigrate ? (
         <MigrateModelDialog
