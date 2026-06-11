@@ -1816,7 +1816,7 @@
       "grantsTitle": "Access",
       "grantsEmpty": "No grants expose this knowledge space yet.",
       "emptyTitle": "No endpoint yet",
-      "emptyDescription": "This Knowledge space is reachable through its embedding model's universal endpoint. Create a grant to let an integration reach it.",
+      "emptyDescription": "This Knowledge space is reachable through its paired knowledge endpoint. Create a grant to let an integration reach it.",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
@@ -2316,7 +2316,7 @@
       "showAdvanced": "+ Show advanced (models)",
       "hideAdvanced": "− Hide advanced (models)",
       "modelsLabel": "Models",
-      "modelsHint": "Pin which chat and transcription model this grant's tools use. Applies on universal endpoints only — servers with a pinned model configuration keep it. Empty = deployment default.",
+      "modelsHint": "Pin which chat and transcription model this grant's tools use on the public chat surface. MCP servers with a pinned model configuration keep it. Empty = deployment default.",
       "chatModelLabel": "Chat model",
       "transcriptionModelLabel": "Transcription model",
       "modelDefaultOption": "Default (deployment default model)",
@@ -2459,7 +2459,6 @@
       "viewEndpoint": "Open endpoint",
       "showEndpoints": "Show endpoints ({count})",
       "hideEndpoints": "Hide endpoints",
-      "multiModelNote": "These knowledge bases use different embedding models, so they're served by separate endpoints — add each one to your client.",
       "configLabel": "MCP client config",
       "configHintReveal": "Paste into any MCP client (Claude Code, opencode, a custom agent). The token is filled in — copy it before you leave.",
       "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the grant to mint a fresh token."

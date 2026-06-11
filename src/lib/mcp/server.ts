@@ -9,7 +9,8 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { instrumentToolHandlers } from "./instrument";
-import { toolsForMcpServer } from "./tool-registry";
+import { type ToolsForServerOptions, toolsForMcpServer } from "./tool-registry";
+import type { ToolDefinition } from "./types";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import { buildAssistantSteeringPrompt } from "./steering-prompt";
 import { promptDefsForToolKinds } from "./prompts";
@@ -115,6 +116,18 @@ export type CreateMcpServerOptions = {
    * leave it false (no accountable identity to namespace uploads).
    */
   includeSessionTools?: boolean;
+  /**
+   * Override the tool source. Defaults to `toolsForMcpServer` (the
+   * `mcp_server` row's template materialization). The grant chat surface
+   * passes its own resolver to build a virtual, grant-scoped tool surface with
+   * no `mcp_server` row — everything downstream (capability filter, read-only
+   * filter, exposure, steering prompt, instrumentation) applies unchanged.
+   */
+  resolveTools?: (
+    ctx: ToolContext,
+    toolDeps: ToolDeps,
+    opts: ToolsForServerOptions,
+  ) => Promise<ToolDefinition[]>;
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
@@ -138,9 +151,10 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // privileged builders authorize the actor themselves.
   const hasKeyCaller = Boolean(opts.access?.apiKeyId);
   const keyCapabilities = opts.access?.keyCeiling?.capabilities ?? null;
-  const allTools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
+  const resolveTools =
+    opts.resolveTools ?? ((ctx, deps, o) => toolsForMcpServer(opts.mcpServerId, ctx, deps, o));
+  const allTools = await resolveTools(opts.ctx, toolDeps, {
     collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
-    modelOverrides: opts.access?.keyModelOverrides ?? null,
   });
   // Capability scope: drop any tool whose kind's bundle the key wasn't granted.
   // Un-bundled kinds (grounding, ask_user) pass through; a null ceiling allows

@@ -1,12 +1,12 @@
 /**
  * Service layer for `collection` rows. A Collection is a logical grouping of
- * CrawlSources with a pinned embedding model. Creating a Collection ensures the
- * **universal MCP endpoint** for its embedding model (one per model × auth-mode,
- * minted in the same transaction as the collection insert); the collection joins
- * it implicitly by sharing the model — there is no per-collection server and no
- * FK from `mcp_server` to `collection`. See `src/lib/mcp/provisioning.ts`.
+ * CrawlSources with a pinned embedding model. Creating a Collection mints its
+ * **paired knowledge MCP endpoint** in the same transaction as the collection
+ * insert — a plain template-backed server scoped to exactly this collection,
+ * recorded on `collection.paired_mcp_server_id`. See
+ * `src/lib/mcp/provisioning.ts`.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   collection,
@@ -15,11 +15,12 @@ import {
   crawlRun,
   crawlSource,
   embeddingModel,
+  mcpServer,
   resourceTag,
   uploadedFile,
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
-import { type Executor, ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
+import { type Executor, ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
@@ -113,18 +114,14 @@ export type CollectionWithPairedMcp = {
 };
 
 /**
- * Atomic create: collection row + the **universal MCP endpoint** for its
- * embedding model. Used by `POST /api/collections` and the operator create flow
- * (every collection joins its model's endpoint — there is no opt-out). The
- * collection joins the
- * endpoint implicitly by sharing the model — `ensureUniversalEndpointForEmbeddingModel`
- * is an idempotent upsert (one endpoint per model × auth-mode), so a new
- * collection on an already-served model reuses the existing endpoint. The
- * endpoint is `api_key`-mode with no inline secret; operators grant access from
- * `/api-keys`. `embeddingModelId` is optional — defaults to the row flagged
- * `is_default = true` when absent. NOTE: a universal endpoint exposes *every*
- * collection of its model, so collections sharing a model are mutually
- * reachable through it — there is no per-collection privacy at this layer.
+ * Atomic create: collection row + its **paired knowledge MCP endpoint**. Used
+ * by `POST /api/collections` and the operator create flow (every collection
+ * gets its own endpoint — there is no opt-out). The endpoint is a plain
+ * template-backed server (`knowledge`, search-only defaults) scoped to exactly
+ * this collection, `api_key`-mode with no inline secret; operators grant access
+ * from `/api-keys` and can expose the collection through further endpoints from
+ * the MCP servers page. `embeddingModelId` is optional — defaults to the row
+ * flagged `is_default = true` when absent.
  */
 export async function createCollectionWithPairedMcp(
   input: CreateCollectionInput,
@@ -139,9 +136,9 @@ export async function createCollectionWithPairedMcp(
     if (!row) throw new Error("insert returned no row");
     await insertActiveMembership(tx, row.id, embeddingModelId);
 
-    const mcp = await ensureUniversalEndpointForEmbeddingModel(embeddingModelId, "api_key", tx);
+    const mcp = await ensurePairedKnowledgeEndpoint(row, tx);
 
-    return { collection: row, mcpServer: mcp };
+    return { collection: { ...row, pairedMcpServerId: mcp.id }, mcpServer: mcp };
   });
 }
 
@@ -150,24 +147,18 @@ export async function listCollections(): Promise<CollectionPublic[]> {
 }
 
 /**
- * Collections that share an embedding model — the dynamic membership set behind
- * a `kind='universal'` MCP endpoint. A universal endpoint searches *all* of
- * these at request time, so a freshly-created collection becomes reachable with
- * no provisioning step and a deleted one drops out with no cleanup.
- *
- * `tagKey` narrows to collections carrying that system resource tag — used to
- * carve out the `feeds` / `open_eplatform` subsets that `search_feeds` /
- * `search_eservices` are scoped to (those tools want only the matching corpus,
- * not the model's whole collection set).
- *
- * Returns `{ id, name }` so callers can build the tool scope copy without a
- * second lookup. Resolved per request (no cache yet) — a single indexed query;
- * see the universal materializer for the caching follow-up.
+ * Resolve a set of collection ids to `{ id, name }`, optionally narrowed to
+ * collections carrying a system resource tag — used to carve out the `feeds` /
+ * `open_eplatform` subsets that `search_feeds` / `search_eservices` are scoped
+ * to (those tools want only the matching corpus, not the whole set). Used by
+ * the grant chat surface, which builds its tool scope from the grant's
+ * explicit collection set.
  */
-export async function listCollectionsByEmbeddingModel(
-  embeddingModelId: string,
+export async function listCollectionsByIds(
+  ids: string[],
   opts: { tagKey?: string } = {},
 ): Promise<{ id: string; name: string }[]> {
+  if (ids.length === 0) return [];
   if (opts.tagKey !== undefined) {
     return db
       .select({ id: collection.id, name: collection.name })
@@ -180,12 +171,12 @@ export async function listCollectionsByEmbeddingModel(
           eq(resourceTag.key, opts.tagKey),
         ),
       )
-      .where(eq(collection.embeddingModelId, embeddingModelId));
+      .where(inArray(collection.id, ids));
   }
   return db
     .select({ id: collection.id, name: collection.name })
     .from(collection)
-    .where(eq(collection.embeddingModelId, embeddingModelId));
+    .where(inArray(collection.id, ids));
 }
 
 export type CollectionWithStats = CollectionRow & {
@@ -275,18 +266,25 @@ export async function updateCollection(
 }
 
 /**
- * Delete the collection in one transaction. There is no per-collection MCP
- * server to cascade anymore — the collection was reachable through its model's
- * shared **universal endpoint**, which it leaves implicitly (membership is
- * resolved by `embedding_model_id` at request time), so the endpoint persists
- * for the model's remaining collections and needs no cleanup here.
+ * Delete the collection and its paired knowledge MCP endpoint in one
+ * transaction. The paired endpoint is scoped to exactly this collection, so it
+ * has nothing left to serve; endpoints the operator wired the collection into
+ * by hand are left alone (their materialization drops the now-unresolvable
+ * slug per request).
  */
 export async function deleteCollectionBySlug(slug: string): Promise<string | null> {
-  const deleted = await db
-    .delete(collection)
-    .where(eq(collection.slug, slug))
-    .returning({ id: collection.id });
-  const id = deleted[0]?.id ?? null;
+  const id = await db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(collection)
+      .where(eq(collection.slug, slug))
+      .returning({ id: collection.id, pairedMcpServerId: collection.pairedMcpServerId });
+    const row = deleted[0];
+    if (!row) return null;
+    if (row.pairedMcpServerId) {
+      await tx.delete(mcpServer).where(eq(mcpServer.id, row.pairedMcpServerId));
+    }
+    return row.id;
+  });
   // Drop the collection's Tier-2 derived search tables (no reconcile needed —
   // the collection is gone, so the desired set is empty by definition).
   if (id) {

@@ -1791,7 +1791,7 @@
       "grantsTitle": "Åtkomst",
       "grantsEmpty": "Inga åtkomster exponerar den här kunskapsytan än.",
       "emptyTitle": "Ingen endpoint än",
-      "emptyDescription": "Den här kunskapsytan nås via inbäddningsmodellens universella endpoint. Skapa en åtkomst för att låta en integration nå den.",
+      "emptyDescription": "Den här kunskapsytan nås via sin parkopplade kunskapsendpoint. Skapa en åtkomst för att låta en integration nå den.",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
@@ -2291,7 +2291,7 @@
       "showAdvanced": "+ Visa avancerat (modeller)",
       "hideAdvanced": "− Dölj avancerat (modeller)",
       "modelsLabel": "Modeller",
-      "modelsHint": "Välj vilka modeller den här åtkomstens verktyg använder. Gäller endast universella endpoints — servrar med fast modellkonfiguration behåller den. Tomt = deploymentens standard.",
+      "modelsHint": "Välj vilka modeller den här åtkomstens verktyg använder i den publika chattytan. MCP-servrar med fast modellkonfiguration behåller den. Tomt = deploymentens standard.",
       "chatModelLabel": "Chattmodell",
       "transcriptionModelLabel": "Transkriberingsmodell",
       "modelDefaultOption": "Standard (deploymentens standardmodell)",
@@ -2434,7 +2434,6 @@
       "viewEndpoint": "Öppna endpoint",
       "showEndpoints": "Visa endpoints ({count})",
       "hideEndpoints": "Dölj endpoints",
-      "multiModelNote": "De här kunskapsbaserna använder olika inbäddningsmodeller och nås därför via separata endpoints — lägg till var och en i din klient.",
       "configLabel": "MCP-klientkonfiguration",
       "configHintReveal": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent). Token är ifylld — kopiera den innan du lämnar sidan.",
       "configHintGone": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent) och ersätt sedan platshållaren för token. Rotera åtkomsten för att skapa en ny token."

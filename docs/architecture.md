@@ -56,8 +56,8 @@ Alongside the dense vectors, `chunk.text_search` is a **generated** `tsvector` c
 
 **MCP server / tool model**
 
-- There is no stored tool table. An `mcp_server` row is `universal` (keyed by an embedding model, its tools run over all of that model's collections, resolved at request time) or `template` (tools materialized from `templateId` + `parameterValues` on each request). Adding a tool is a template change, not a row write.
-- The service layer enforces that the collections a knowledge tool searches share one `embedding_model_id`. Multi-collection search runs as a single kNN query over the union, never a cross-model merge.
+- There is no stored tool table. Every `mcp_server` row is template-backed: tools materialize from `templateId` + `parameterValues` on each request. Adding a tool is a template change, not a row write.
+- Multi-collection search groups the collections by `embedding_model_id`, embeds the query once per model, runs one kNN union per group, and merges the per-group rankings by rank (RRF). Raw cosine never compares across models.
 
 **Embedding model metadata**
 

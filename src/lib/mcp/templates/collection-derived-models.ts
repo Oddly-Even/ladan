@@ -1,23 +1,28 @@
 /**
  * Server-side derivation of "model follows collections": resolve any
- * `embedding_model_single` parameter flagged `deriveFromCollections` to the
- * shared embedding model of the named `collection_list` param's collections.
+ * `embedding_model_single` parameter flagged `deriveFromCollections` from the
+ * named `collection_list` param's collections.
  *
- * Uploaded files and a server's collections are searched together, so they must
- * share one embedding model — asking the operator to pick it separately is a
- * silent-mismatch foot-gun. This runs at save/provision (before schema
+ * Uploaded files and a server's collections are searched together; picking the
+ * collections' own model means a file lands in the same vector space as the
+ * corpus it blends with. This runs at save/provision (before schema
  * validation) and patches the value in; the upload path then reads it off the
  * materialized intake tool unchanged. A no-op when the collection param is empty
  * (then the operator picks the model directly — e.g. a file-workbench server
  * with no pinned collections).
  *
+ * When the collections share one model, that model is derived. When they span
+ * models (legal — search groups collections by model at query time), there is
+ * no single "their model", so the deployment-default embedding model is used
+ * for uploads instead.
+ *
  * Collection params hold SLUGS at this layer (the form/wire shape); we resolve
- * slugs → embedding model directly. Throws on unknown slug or a model mismatch
- * (the same invariant `assertCollectionsShareEmbeddingModel` enforces by id).
+ * slugs → embedding model directly. Throws on unknown slug.
  */
 import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
+import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import type { McpTemplate, McpTemplateParameter } from "./types";
 
 /**
@@ -66,9 +71,16 @@ export async function deriveCollectionBoundModels(
     }
     const first = rows[0]!.embeddingModelId;
     if (rows.some((r) => r.embeddingModelId !== first)) {
-      throw new Error(
-        "all collections on a file-capable server must share the same embedding model (uploaded files are indexed with it)",
-      );
+      // Mixed-model collection set: no single model to inherit — fall back to
+      // the deployment default for uploaded files.
+      const fallback = await loadDefaultEmbeddingModel();
+      if (!fallback) {
+        throw new Error(
+          "collections span embedding models and no default embedding model is configured — set a default at /providers",
+        );
+      }
+      out[key] = fallback.id;
+      continue;
     }
     out[key] = first;
   }

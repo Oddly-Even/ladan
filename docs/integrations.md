@@ -22,15 +22,15 @@ The minting path sets origin (and group where a parent exists); operators edit g
 
 ### One grant, many knowledge bases, any plane
 
-A grant is the whole "share a knowledge MCP" object. It already spans multiple collections (the collection ceiling is a set), and the transport it points at is the shared per-model **universal endpoint**, so the same grant is consumed by many planes at once: Claude Code, opencode, a custom agent, or a paired chat platform. There is no separate "MCP" entity to create. Pick the knowledge bases in the grant wizard, choose what the client can do, and hand out the result.
+A grant is the whole "share a knowledge MCP" object. It already spans multiple collections (the collection ceiling is a set), and the transport it points at is the endpoints wired to those collections (each collection's paired knowledge endpoint at minimum), so the same grant is consumed by many planes at once: Claude Code, opencode, a custom agent, or a paired chat platform. There is no separate "MCP" entity to create. Pick the knowledge bases in the grant wizard, choose what the client can do, and hand out the result.
 
-The grant detail page resolves this for the operator. Given the grant's collections, it walks each collection to its embedding model and shows the universal endpoint serving it. Collections that share an embedding model resolve to one endpoint. Collections on different embedding models resolve to one endpoint each, because the universal endpoint is keyed per model. The Connect panel surfaces:
+The grant detail page resolves this for the operator. Given the grant's collections, it shows every endpoint whose template parameters reference one of them (the paired endpoint per collection, plus any operator-built endpoint that groups several). The Connect panel surfaces:
 
 - the one-time bearer (shown once after create or rotate),
 - the MCP endpoint URL(s) and OpenAPI tool-server URL(s),
 - a paste-ready, client-agnostic config snippet in the standard `mcpServers` shape (`{ "<name>": { "type": "http", "url": "...", "headers": { "Authorization": "Bearer ..." } } }`) that any MCP client reads.
 
-To put the same knowledge base into a paired chat platform instead, expose its universal endpoint through the Eneo or OpenWebUI pairing (see [Eneo](./eneo.md)). The endpoint is shared, so a grant for Claude Code and a pairing for the chat platform reach the same collections.
+To put the same knowledge base into a paired chat platform instead, expose its endpoint through the Eneo or OpenWebUI pairing (see [Eneo](./eneo.md)). A grant for Claude Code and a pairing for the chat platform reach the same collections through the same endpoint.
 
 `Source:` [`src/lib/mcp/grant-connections.ts`](../src/lib/mcp/grant-connections.ts), [`src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx`](<../src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx>).
 
@@ -60,8 +60,8 @@ Ladan is single-tenant per deployment. A multi-tenant upstream host still shares
 
 **Endpoints an upstream host typically calls:**
 
-- `POST /api/collections`: creates a Collection AND ensures the **universal MCP endpoint** for its embedding model (one per model × auth-mode, and idempotent: a new collection on an already-served model reuses the existing endpoint) in one transaction. With an operator session, the response is `{ collection, mcpServer: { id, slug, name, kind: "universal", embeddingModelId, mcpEndpoint, createdAt } }` and grant access by minting an api*key with that collection in its ceiling (the management `create_api_key`, or the `/api-keys` UI). With a **provisioning-surface bearer**, the route instead mints a per-collection retrieval grant (`surfaces: ["mcp"]`, collection ceiling = that collection, recorded on `collection.provisioned_grant_id`) and returns its token in the `mcp` block (see [Eneo](./eneo.md)). NOTE: a universal endpoint searches \_every* collection of its model, so per-collection isolation lives in the grant's ceiling, not the endpoint.
-- `DELETE /api/collections/{slug}`: deletes the Collection only. The shared universal endpoint persists for the model's remaining collections (membership is resolved dynamically, so there is nothing to cascade).
+- `POST /api/collections`: creates a Collection AND its **paired knowledge MCP endpoint** (slug `kb-<collection-slug>`, scoped to exactly that collection) in one transaction. With an operator session, the response is `{ collection, mcpServer: { id, slug, name, templateId, parameterValues, mcpEndpoint, createdAt } }` and grant access by minting an api_key with that collection in its ceiling (the management `create_api_key`, or the `/api-keys` UI). With a **provisioning-surface bearer**, the route instead mints a per-collection retrieval grant (`surfaces: ["mcp"]`, collection ceiling = that collection, recorded on `collection.provisioned_grant_id`) and returns its token in the `mcp` block (see [Eneo](./eneo.md)). Isolation is belt-and-braces: the endpoint reaches only this collection, and the grant's ceiling clamps to it too.
+- `DELETE /api/collections/{slug}`: deletes the Collection and its paired knowledge endpoint in one transaction. Endpoints the operator wired the collection into by hand persist (their materialization drops the now-unresolvable slug per request).
 - `GET /api/mcp-servers`: list every server in the deployment (metadata only). Used for diagnostics + reconnect.
 - `POST /api/mcp-servers`: generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
 - `POST /api/api-keys/{id}/rotate` (admin REST): recovery path when the host loses a stored grant bearer. Returns a fresh plaintext. The old bearer is rejected on the next call. For an externally provisioned collection, `GET /api/collections/{slug}/mcp` does the same with the provisioning bearer.

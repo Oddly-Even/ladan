@@ -1,7 +1,7 @@
 /**
  * `ingest_documents` — durable URL→collection file ingest (the conformant Eneo
- * "add a file to the knowledge base" path). Verifies, over a real universal
- * endpoint with an injected URL fetcher (no network / SSRF):
+ * "add a file to the knowledge base" path). Verifies, over a collection's
+ * paired knowledge endpoint with an injected URL fetcher (no network / SSRF):
  *
  *   - the tool is exposed only when the key grants the `ingest` capability;
  *   - calling it creates a **collection-scoped** `uploaded_file` (durable,
@@ -20,6 +20,7 @@ import { uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { createMcpServerInstance, type ToolDeps } from "@/lib/mcp/server";
 import type { ApiKeyCeiling } from "@/lib/auth/api-keys";
 import type { FetchedFile } from "@/lib/files/url-ingest";
@@ -154,7 +155,7 @@ describe("ingest_documents — durable collection ingest", () => {
     expect(rows[0]!.expiresAt).toBeNull();
   });
 
-  it("requires `collection` when the grant spans several collections", async () => {
+  it("requires `collection` when the endpoint's tool spans several collections", async () => {
     const model = await makeDefaultEmbeddingModel();
     const a = await createCollectionWithPairedMcp({
       slug: "alpha",
@@ -166,10 +167,17 @@ describe("ingest_documents — durable collection ingest", () => {
       name: "Beta",
       embeddingModelId: model.id,
     });
-    // Same model ⇒ same shared universal endpoint; ceiling spans both.
+    // An operator-built endpoint wired to BOTH collections — the ingest tool's
+    // target is ambiguous until the caller names one.
+    const wide = await provisionMcpFromTemplate({
+      slug: "wide-kb",
+      name: "Wide KB",
+      templateId: "knowledge",
+      parameterValues: { collections: ["alpha", "beta"], enable_file_ingest: true },
+    });
     const both = ceiling([a.collection.id, b.collection.id], ["knowledge", "ingest"]);
 
-    const client = await connect(a.mcpServer, both, {
+    const client = await connect(wide, both, {
       ingestDocumentsDeps: { fetchFile: fakeFetch },
     });
 

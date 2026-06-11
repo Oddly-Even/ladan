@@ -1,6 +1,6 @@
 /**
  * Eval runner end-to-end. Builds a real indexed collection (crawl → ingest →
- * reconcile) and its auto-provisioned universal endpoint, authors an eval set +
+ * reconcile) and its auto-paired knowledge endpoint, authors an eval set +
  * questions over the set's collections, then drives `runEval` directly
  * with a deterministic query embedder + chat model (no real provider, no Redis).
  *
@@ -17,8 +17,8 @@ import { evalResult, evalRun, sourceDocument, usageEvent } from "@/lib/db/schema
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createCollection } from "@/lib/providers/collections";
-import { ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
+import { createCollection, createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { updateMcpServerParameters } from "@/lib/mcp/mcp-servers";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
@@ -71,9 +71,10 @@ type SetupResult = {
   collectionId: string;
   embeddingModelId: string;
   endpointId: string;
+  endpointSlug: string;
 };
 
-/** Crawl + ingest a fixture page into a fresh collection + its universal endpoint. */
+/** Crawl + ingest a fixture page into a fresh collection + its paired knowledge endpoint. */
 async function setupCollection(slug: string, bodyHtml: string): Promise<SetupResult> {
   fixtureServer = await startFixtureServer([
     { path: "/page", title: `Page for ${slug}`, bodyHtml },
@@ -89,8 +90,11 @@ async function setupCollection(slug: string, bodyHtml: string): Promise<SetupRes
     modelName: "text-embedding-3-small",
     dim: DIM,
   });
-  const c = await createCollection({ slug, name: `Test ${slug}`, embeddingModelId: model.id });
-  const endpoint = await ensureUniversalEndpointForEmbeddingModel(model.id, "api_key");
+  const { collection: c, mcpServer: endpoint } = await createCollectionWithPairedMcp({
+    slug,
+    name: `Test ${slug}`,
+    embeddingModelId: model.id,
+  });
   const { source } = await createCrawlSourceForCollection(c.slug, {
     url: `${fixtureServer.url}/page`,
     crawlType: "crawl",
@@ -101,7 +105,12 @@ async function setupCollection(slug: string, bodyHtml: string): Promise<SetupRes
     embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
   });
   await reconcileCollection(c.id);
-  return { collectionId: c.id, embeddingModelId: model.id, endpointId: endpoint.id };
+  return {
+    collectionId: c.id,
+    embeddingModelId: model.id,
+    endpointId: endpoint.id,
+    endpointSlug: endpoint.slug,
+  };
 }
 
 /** The single indexed document — its id is the document-grain match key. */
@@ -306,13 +315,13 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
 
 describe("runEval — answer arm (overview)", () => {
   it("scores citation grounding + the answer judge, writes answer metrics", async () => {
-    const { collectionId, endpointId } = await setupCollection(
+    const { collectionId, endpointId, endpointSlug } = await setupCollection(
       "eval-overview",
       "<p>Du ansöker om bygglov via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
     );
     const doc = await theDocument(collectionId);
-    // A default completion model — the universal endpoint exposes overview only
-    // when one exists (and the answer judge uses it too).
+    // A completion model for the synthesis + judge; the paired knowledge
+    // endpoint needs overview enabled explicitly (search-only by default).
     const cred = await createProviderCredential({
       kind: "openai",
       label: "overview-cred",
@@ -322,6 +331,11 @@ describe("runEval — answer arm (overview)", () => {
       name: "synth",
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
+    });
+    await updateMcpServerParameters(endpointSlug, {
+      collections: ["eval-overview"],
+      enable_overview: true,
+      overview_model_id: completion.id,
     });
 
     // Derive the source URL the way the picker would — from a real preview hit —

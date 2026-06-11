@@ -1,24 +1,25 @@
 /**
- * Creating a Collection ensures the **universal MCP endpoint** for its embedding
- * model (one per model × auth-mode), which the collection joins implicitly by
- * sharing the model. Verifies:
+ * Creating a Collection mints its **paired knowledge MCP endpoint** — a plain
+ * template-backed server (template `knowledge`) scoped to exactly that
+ * collection, recorded on `collection.paired_mcp_server_id`. Verifies:
  *
- *   1. `createCollectionWithPairedMcp` returns the universal endpoint
- *      (`kind='universal'`, api_key mode, deterministic `universal-<seq>` slug),
- *      and its `externallyManaged` flag is independent of the collection's.
- *   2. The endpoint's `/mcp` surface exposes `search_knowledge` over the model's
- *      collections, and an mcp-surface api_key bearer resolves for it.
- *   3. Collections sharing a model reuse the *same* endpoint (idempotent upsert).
- *   4. Deleting a collection leaves the shared endpoint intact (no per-collection
- *      server to cascade — membership is dynamic).
+ *   1. `createCollectionWithPairedMcp` returns the paired endpoint
+ *      (`templateId='knowledge'`, api_key mode, `kb-<slug>` slug, the
+ *      collection's slug in `parameterValues.collections`), with
+ *      `externallyManaged` inherited from the collection.
+ *   2. The endpoint's `/mcp` surface exposes `search_knowledge` over the
+ *      collection, and an mcp-surface api_key bearer resolves for it.
+ *   3. Every collection gets its OWN endpoint — no sharing, even on one model.
+ *   4. Deleting a collection deletes its paired endpoint in the same
+ *      transaction; other collections' endpoints survive.
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { sql, and, eq } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
+import { collection, mcpServer } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp, deleteCollectionBySlug } from "@/lib/providers/collections";
@@ -45,7 +46,7 @@ beforeEach(async () => {
 async function makeEmbeddingModel() {
   const cred = await createProviderCredential({
     kind: "openai",
-    label: "Universal MCP test",
+    label: "Paired MCP test",
     apiKey: "sk-test-XXXX",
   });
   return createEmbeddingModel({
@@ -78,8 +79,8 @@ async function connectedClientFor(mcpServerId: string, mcpServerSlug: string) {
   return client;
 }
 
-describe("collection create → universal MCP endpoint", () => {
-  it("ensures a universal endpoint for the model; externallyManaged is endpoint-owned, not inherited", async () => {
+describe("collection create → paired knowledge MCP endpoint", () => {
+  it("mints a knowledge endpoint scoped to the collection; externallyManaged is inherited", async () => {
     const model = await makeEmbeddingModel();
     const result = await createCollectionWithPairedMcp({
       slug: "handbook",
@@ -89,13 +90,13 @@ describe("collection create → universal MCP endpoint", () => {
     });
 
     expect(result.collection.externallyManaged).toBe(true);
-    expect(result.mcpServer.kind).toBe("universal");
-    expect(result.mcpServer.embeddingModelId).toBe(model.id);
-    expect(result.mcpServer.templateId).toBeNull();
+    expect(result.collection.pairedMcpServerId).toBe(result.mcpServer.id);
+    expect(result.mcpServer.templateId).toBe("knowledge");
+    expect(result.mcpServer.parameterValues.collections).toEqual(["handbook"]);
     expect(result.mcpServer.authMode).toBe("api_key");
-    // Shared infra — never inherits a single collection's externallyManaged flag.
-    expect(result.mcpServer.externallyManaged).toBe(false);
-    expect(result.mcpServer.slug).toMatch(/^universal-\d+$/);
+    // The 1:1 pairing inherits the collection's lifecycle hint.
+    expect(result.mcpServer.externallyManaged).toBe(true);
+    expect(result.mcpServer.slug).toBe("kb-handbook");
     expect(result.mcpServer.mcpEndpoint).toContain(`/mcp/${result.mcpServer.slug}`);
   });
 
@@ -121,7 +122,7 @@ describe("collection create → universal MCP endpoint", () => {
     expect(names).toContain("search_knowledge");
   });
 
-  it("collections sharing a model reuse the same universal endpoint (idempotent)", async () => {
+  it("every collection gets its own endpoint, even on a shared model", async () => {
     const model = await makeEmbeddingModel();
     const a = await createCollectionWithPairedMcp({
       slug: "a",
@@ -133,28 +134,60 @@ describe("collection create → universal MCP endpoint", () => {
       name: "B",
       embeddingModelId: model.id,
     });
-    expect(b.mcpServer.id).toBe(a.mcpServer.id);
-    const rows = await db
-      .select()
-      .from(mcpServer)
-      .where(and(eq(mcpServer.kind, "universal"), eq(mcpServer.embeddingModelId, model.id)));
-    expect(rows.length).toBe(1);
+    expect(b.mcpServer.id).not.toBe(a.mcpServer.id);
+    expect(a.mcpServer.slug).toBe("kb-a");
+    expect(b.mcpServer.slug).toBe("kb-b");
+    const rows = await db.select().from(mcpServer).where(eq(mcpServer.templateId, "knowledge"));
+    expect(rows.length).toBe(2);
   });
 
-  it("deleting a collection leaves the shared endpoint intact", async () => {
+  it("a slug collision gets a numeric suffix", async () => {
     const model = await makeEmbeddingModel();
-    const a = await createCollectionWithPairedMcp({
+    // Occupy the kb-clash slug with an unrelated collection's endpoint name.
+    await createCollectionWithPairedMcp({
+      slug: "clash",
+      name: "First",
+      embeddingModelId: model.id,
+    });
+    // Free the collection but keep its endpoint by re-pointing: simplest
+    // collision source is another collection whose paired slug derives the same.
+    const [taken] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-clash"));
+    expect(taken).toBeDefined();
+    // A second collection can't reuse the slug "clash" (collection.slug is
+    // unique), so simulate the collision directly: rename the row's slug owner
+    // away and create a fresh collection deriving the same endpoint slug.
+    await db
+      .update(collection)
+      .set({ pairedMcpServerId: null })
+      .where(eq(collection.slug, "clash"));
+    await db.delete(collection).where(eq(collection.slug, "clash"));
+    const second = await createCollectionWithPairedMcp({
+      slug: "clash",
+      name: "Second",
+      embeddingModelId: model.id,
+    });
+    expect(second.mcpServer.slug).toBe("kb-clash-2");
+  });
+
+  it("deleting a collection deletes its paired endpoint; others survive", async () => {
+    const model = await makeEmbeddingModel();
+    const keep = await createCollectionWithPairedMcp({
       slug: "keep",
       name: "Keep",
       embeddingModelId: model.id,
     });
-    await createCollectionWithPairedMcp({ slug: "drop", name: "Drop", embeddingModelId: model.id });
+    const drop = await createCollectionWithPairedMcp({
+      slug: "drop",
+      name: "Drop",
+      embeddingModelId: model.id,
+    });
 
     const deletedId = await deleteCollectionBySlug("drop");
     expect(deletedId).not.toBeNull();
 
-    // The universal endpoint is shared — it survives the collection delete.
-    const rows = await db.select().from(mcpServer).where(eq(mcpServer.id, a.mcpServer.id));
-    expect(rows.length).toBe(1);
+    const dropped = await db.select().from(mcpServer).where(eq(mcpServer.id, drop.mcpServer.id));
+    expect(dropped.length).toBe(0);
+    const kept = await db.select().from(mcpServer).where(eq(mcpServer.id, keep.mcpServer.id));
+    expect(kept.length).toBe(1);
   });
 });

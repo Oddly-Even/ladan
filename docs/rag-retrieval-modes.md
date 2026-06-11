@@ -42,6 +42,12 @@ Why it matters: dense search alone misses exact terms (names, codes, acronyms, s
 
 Hybrid runs **only in `precise` mode**, and only when both a dense table and the keyword index exist for a `(collection × type)`. `broad` mode stays pure dense + page expansion. An empty keyword list degrades gracefully to dense-only ordering. Source: `rankExprs()`, `fuseRrf()`, and the `RRF_K` constant in `src/lib/mcp/search-service.ts`.
 
+## Mixed-model retrieval
+
+One search call covers collections pinned to **different embedding models**. The service groups the target collections (and uploaded files) by model, embeds the query once per group with that model's query prefix, and runs one kNN union per group. With one group (the common case) raw cosine ordering and scores pass through unchanged. With several, the per-group ranked lists merge with the same rank-based RRF as hybrid search, in both modes: `broad` fuses the dense lists before page expansion, `precise` fuses the dense lists together with the keyword list. Raw cosine never compares across models (different vector spaces have incomparable scales). The keyword pass stays one cross-table list, since `ts_rank` is one scale.
+
+This makes an endpoint's collection set a plain list with no model invariant: an embedding-model migration that flips collections one at a time never breaks search mid-flight. Eval sets still pin one model (scores stay comparable across runs). Source: `searchKnowledge()` and `kNNOverCollections()` in `src/lib/mcp/search-service.ts`, `src/lib/eval/store.ts` (`createEvalSet`).
+
 ## Deep retrieve (multi-hop)
 
 `deep_retrieve` is the "thick" tool for hard or broad questions: comparisons, multi-part questions, anything one query is unlikely to surface in full. Instead of a single kNN, it runs a server-side **retrieve → grade → refine** loop:
@@ -161,7 +167,7 @@ Every `search_knowledge` result carries a coverage envelope so the model can jud
 
 The ladder spans four price points (`search_knowledge` < `deep_retrieve` < `overview` < `research`), and a model that cannot see prices recurses into the most expensive strategy blind. `estimate_cost` is the dry-run price tag: given a tool name (plus optional `top_k`, `max_sub_questions`, `max_hops`), it builds the tool's per-phase call plan (which `usage_event.call_phase`s one invocation produces and how many) and prices each phase from the deployment's own usage history, averaging the last 30 days of the ledger. The answer reports per-phase baselines (samples, average tokens, average cost), the multiplied estimate, and a total with its currency. Totals never sum across currencies, and a phase with no history estimates `null` rather than guessing. Estimates are heuristics: phase plans model loops at their defaults and do not model retries.
 
-Read-only and instant (one aggregate query, no LLM call). **Opt‑in per server** on the `knowledge` template (`Expose estimate_cost`), **opt-in per grant** via the `introspection` capability bundle (which itself requires a retrieval bundle on the same grant), and present on universal endpoints that expose the deep strategies (a scoped grant still needs the bundle to see it). Source: `src/lib/usage/estimate.ts`, `src/lib/mcp/tools/estimate-cost.ts`.
+Read-only and instant (one aggregate query, no LLM call). **Opt‑in per server** on the `knowledge` template (`Expose estimate_cost`), **opt-in per grant** via the `introspection` capability bundle (which itself requires a retrieval bundle on the same grant), and present on the grant chat surface when the deep strategies are exposed (a scoped grant still needs the bundle to see it). Source: `src/lib/usage/estimate.ts`, `src/lib/mcp/tools/estimate-cost.ts`.
 
 ## Filtering by source type
 

@@ -21,9 +21,9 @@ const CreateInputSchema = z
     name: z.string().min(1).max(120),
     /** Where the bearer is valid. Omit for ['mcp','rest']. */
     surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).optional(),
-    /** Chat-model override (universal endpoints only). Omit/null ⇒ deployment default. */
+    /** Chat-model override (public chat surface). Omit/null ⇒ deployment default. */
     completionModelId: z.string().uuid().nullable().optional(),
-    /** Transcription-model override (universal endpoints only). Omit/null ⇒ deployment default. */
+    /** Transcription-model override (public chat surface). Omit/null ⇒ deployment default. */
     transcriptionModelId: z.string().uuid().nullable().optional(),
   })
   .superRefine((v, ctx) => {

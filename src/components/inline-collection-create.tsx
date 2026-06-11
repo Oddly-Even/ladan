@@ -70,7 +70,7 @@ export function InlineCollectionCreate({
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      // Creating a collection ensures its embedding model's universal MCP
+      // Creating a collection also mints its paired knowledge MCP
       // endpoint server-side (idempotent, shared across the model's collections).
       const result = await createCollectionAction({ slug, name, embeddingModelId: modelId });
       const embeddingModelName = embeddingModels.find((m) => m.id === modelId)?.name;

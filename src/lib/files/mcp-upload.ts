@@ -32,7 +32,6 @@ import {
   materializeServerToolConfigs,
   type MaterializedToolConfig,
 } from "@/lib/mcp/templates/materialize";
-import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import { isFileIntakeToolKind } from "@/lib/mcp/tools/capabilities";
 import { logger } from "@/lib/logger";
 
@@ -55,13 +54,10 @@ export class McpUploadError extends Error {
  * single source of truth for "does this server accept uploads" and which
  * models/TTL/cap the pipeline uses. Replaces the old template-id allowlist:
  * any server that emits the intake kind (with a resolved embedding model) now
- * accepts uploads, with zero coupling to specific template ids.
- *
- * Two materialization sources, mirroring `toolsForMcpServer`'s branches:
- *   - template-backed rows → `materializeServerToolConfigs`
- *   - `kind='universal'` rows → `materializeUniversalServerToolConfigs`
- * Both feed the same intake-tool lookup below, so a universal endpoint's
- * "accepts uploads" answer can't drift from the `ingest` tool it advertises.
+ * accepts uploads, with zero coupling to specific template ids. Reads the
+ * config off the same defs the MCP surface advertises
+ * (`materializeServerToolConfigs`), so the "accepts uploads" answer can't
+ * drift from the `ingest` tool the server actually exposes.
  *
  * Throws `McpUploadError` (409) when the server exposes no intake tool, or when
  * the intake tool is misconfigured (no embedding model).
@@ -70,29 +66,17 @@ async function resolveIntakeConfig(
   slug: string,
   server: {
     id: string;
-    kind: string;
-    templateId: string | null;
-    embeddingModelId: string | null;
+    templateId: string;
     parameterValues: Record<string, unknown> | null;
   },
 ): Promise<MaterializedIngestConfig> {
   let configs: MaterializedToolConfig[];
   try {
-    if (server.templateId) {
-      configs = await materializeServerToolConfigs({
-        id: server.id,
-        templateId: server.templateId,
-        parameterValues: server.parameterValues,
-      });
-    } else if (server.kind === "universal" && server.embeddingModelId) {
-      // Universal endpoints are template-less but expose the file workbench
-      // (incl. ingest) over their embedding model's collections — read the
-      // intake config off the same defs the MCP surface advertises.
-      configs = await materializeUniversalServerToolConfigs(server.embeddingModelId);
-    } else {
-      // Freeform servers have nothing to materialize → no uploads.
-      throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
-    }
+    configs = await materializeServerToolConfigs({
+      id: server.id,
+      templateId: server.templateId,
+      parameterValues: server.parameterValues,
+    });
   } catch (err) {
     if (err instanceof McpUploadError) throw err;
     // A server whose tools can't be materialized cannot accept an upload — from
@@ -249,8 +233,8 @@ async function persistMcpUpload(input: {
   filename: string;
   /**
    * The request-effective transcription model from the CALLING tool's
-   * materialized config (per-grant override on universal endpoints, pinned
-   * param on template servers). Takes precedence over the grant-less
+   * materialized config (the server's pinned parameter, or the grant chat
+   * surface's per-grant override). Takes precedence over the grant-less
    * `resolveIntakeConfig` lookup below, so the upload can't drift from the
    * tool surface the caller actually saw.
    */
@@ -263,9 +247,7 @@ async function persistMcpUpload(input: {
   const [server] = await db
     .select({
       id: mcpServer.id,
-      kind: mcpServer.kind,
       templateId: mcpServer.templateId,
-      embeddingModelId: mcpServer.embeddingModelId,
       parameterValues: mcpServer.parameterValues,
     })
     .from(mcpServer)

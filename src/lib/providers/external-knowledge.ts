@@ -4,14 +4,12 @@
  * `GET /api/collections/{slug}/mcp` routes an external host (e.g. Eneo) drives
  * to create a collection and get back a live, per-collection MCP endpoint.
  *
- * The endpoint itself is the shared **universal** endpoint for the collection's
- * embedding model (`ensureUniversalEndpointForEmbeddingModel`, idempotent), so
- * there is no per-collection endpoint sprawl. Per-collection isolation comes from
- * the **token**, not the endpoint: each provisioned collection gets a dedicated
- * `api_key` scoped to exactly that collection (its `api_key_collection` ceiling).
- * `resolveMcpServerForRequest` clamps retrieval to the key's ceiling, so the
- * bearer handed back only ever searches its own collection through the shared
- * endpoint.
+ * The endpoint is the collection's **paired knowledge endpoint**
+ * (`ensurePairedKnowledgeEndpoint`, minted with the collection and recorded on
+ * `collection.paired_mcp_server_id`). Isolation is belt-and-braces: the
+ * endpoint is scoped to exactly this collection, AND the minted token is a
+ * dedicated `api_key` ceilinged to it (`api_key_collection`), which
+ * `resolveMcpServerForRequest` clamps retrieval to.
  *
  * The minted grant id is recorded on `collection.provisionedGrantId` — an
  * ordinary, Access-page-visible grant — so the GET fallback can rotate +
@@ -22,7 +20,7 @@ import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import { createApiKey, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
 import { replaceResourceTags } from "@/lib/resource-tags";
-import { ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
+import { ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
 import { slugify } from "@/lib/text/slug";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { createCollectionWithPairedMcp, loadCollectionBySlug } from "./collections";
@@ -114,9 +112,9 @@ async function uniqueCollectionSlug(name: string): Promise<string> {
 
 /**
  * Provision a collection on behalf of an external knowledge provider: create the
- * collection + its (shared) universal MCP endpoint, mint a per-collection token,
+ * collection + its paired knowledge MCP endpoint, mint a per-collection token,
  * and return the wire block. The endpoint is live the instant this returns
- * (the universal endpoint is upserted in `createCollectionWithPairedMcp`).
+ * (minted in the same transaction by `createCollectionWithPairedMcp`).
  */
 export async function provisionExternalKnowledgeCollection(
   input: ProvisionInput,
@@ -175,7 +173,8 @@ export async function getExternalKnowledgeMcpBlock(
 ): Promise<ExternalKnowledgeProvision | null> {
   const col = await loadCollectionBySlug(slug);
   if (!col) return null;
-  const mcpServer = await ensureUniversalEndpointForEmbeddingModel(col.embeddingModelId, "api_key");
+  // Re-ensure covers an operator having deleted the paired endpoint by hand.
+  const mcpServer = await ensurePairedKnowledgeEndpoint(col);
 
   if (col.provisionedGrantId) {
     const rotated = await rotateApiKey(col.provisionedGrantId);

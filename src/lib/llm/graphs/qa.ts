@@ -1,14 +1,13 @@
 /**
  * Q&A LangGraph for the file-workbench MCP template.
  *
- * Three nodes:
- *   1. embedQuery — load the embedding model row, resolve provider
- *      credential, build the embedder, apply the model's query prefix,
- *      and embed the question into `state.queryVec`.
- *   2. retrieve — call `searchKnowledge` with the pre-computed `queryVec`,
- *      the resolved pinned-collection ids, and the LLM-supplied
- *      `file_ids` (already authorized server-side before the graph runs).
- *   3. synthesize — resolve the LLM provider credential, build the chat
+ * Two nodes:
+ *   1. retrieve — call `searchKnowledge` with the resolved pinned-collection
+ *      ids and the LLM-supplied `file_ids` (already authorized server-side
+ *      before the graph runs). The search service embeds the question itself,
+ *      once per embedding model among the targets (pinned collections may
+ *      span models; uploaded files carry their own).
+ *   2. synthesize — resolve the LLM provider credential, build the chat
  *      model, generate an answer that cites the retrieved sources by
  *      number.
  *
@@ -20,22 +19,16 @@
  * no code change required beyond using `@langchain/langgraph`.
  */
 import { Annotation, START, END, StateGraph } from "@langchain/langgraph";
-import { embed, generateText } from "ai";
-import { eq } from "drizzle-orm";
-import type { EmbeddingModelV3, LanguageModelV3 } from "@ai-sdk/provider";
+import { generateText } from "ai";
+import type { LanguageModelV3 } from "@ai-sdk/provider";
 
-import { db } from "@/lib/db/client";
-import { embeddingModel, providerCredential } from "@/lib/db/schema";
-import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import type { RetrievalCitation } from "@/lib/mcp/citations";
 import { toRetrievedSources, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
-import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { recordLlmUsage } from "@/lib/usage/recorder";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
@@ -60,12 +53,12 @@ const QaState = Annotation.Root({
   /**
    * Threaded through from the caller (`runQa`) for cost attribution on every
    * LLM call this graph makes. The graph itself enforces the phase per node
-   * (qa-embed / qa-synth) — the caller supplies everything else.
+   * (search-embed via searchKnowledge / qa-synth) — the caller supplies
+   * everything else.
    */
   attribution: Annotation<Omit<UsageAttribution, "phase">>(),
 
   // Produced:
-  queryVec: Annotation<number[] | undefined>(),
   hits: Annotation<SearchHit[] | undefined>(),
   answer: Annotation<string | undefined>(),
   citations: Annotation<Citation[] | undefined>(),
@@ -107,19 +100,13 @@ export type QaGraphResult = {
  * provider factories.
  */
 export type QaGraphDeps = {
-  /** Build the embedder for (credentialId, modelName). */
-  buildEmbedder?: (
-    providerCredentialId: string,
-    modelName: string,
-  ) => Promise<EmbeddingModelV3> | EmbeddingModelV3;
   /** Build the chat model for (credentialId, modelName). */
   buildChatModel?: (
     providerCredentialId: string,
     modelName: string,
   ) => Promise<LanguageModelV3> | LanguageModelV3;
-  /** Shortcut: when set, replaces both the embedQuery node's embedder AND
-   *  the underlying defaultEmbedQuery in searchKnowledge. Convenient for
-   *  tests that already use `deterministicEmbedder` end-to-end. */
+  /** Test seam: replaces the underlying defaultEmbedQuery in searchKnowledge.
+   *  Convenient for tests that already use `deterministicEmbedder` end-to-end. */
   searchDeps?: SearchDeps;
   /** Optional groundedness scorer, injected by the tool when a model is set. */
   scoreGroundedness?: ScoreGroundednessFn;
@@ -129,99 +116,15 @@ export type QaGraphDeps = {
 // Nodes
 // ---------------------------------------------------------------------------
 
-async function embedQueryNode(
-  state: QaGraphState,
-  deps: QaGraphDeps,
-): Promise<Partial<QaGraphState>> {
-  const [modelRow] = await db
-    .select({
-      modelName: embeddingModel.modelName,
-      providerCredentialId: embeddingModel.providerCredentialId,
-      standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
-      standbyModelName: embeddingModel.standbyModelName,
-      queryPrefix: embeddingModel.queryPrefix,
-      dim: embeddingModel.dim,
-      pricingCurrency: embeddingModel.pricingCurrency,
-      inputPricePerMillion: embeddingModel.inputPricePerMillion,
-      providerKind: providerCredential.kind,
-    })
-    .from(embeddingModel)
-    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
-    .where(eq(embeddingModel.id, state.embeddingModelId))
-    .limit(1);
-  if (!modelRow) {
-    throw new Error(`embedding_model ${state.embeddingModelId} not found`);
-  }
-
-  const prefixed = modelRow.queryPrefix
-    ? `${modelRow.queryPrefix}${state.question}`
-    : state.question;
-
-  // Test path: if a searchDeps.embedQuery is supplied, reuse it for the
-  // query embedding too — keeps the deterministic-embedder pipeline
-  // end-to-end identical in tests. No usage recorded — this path is
-  // synthetic, no real provider call happens.
-  if (deps.searchDeps?.embedQuery) {
-    const vec = await deps.searchDeps.embedQuery("(qa-graph)", prefixed);
-    if (vec.length !== modelRow.dim) {
-      throw new Error(`embedQuery returned ${vec.length} dims, expected ${modelRow.dim}`);
-    }
-    return { queryVec: vec };
-  }
-
-  const embedder = deps.buildEmbedder
-    ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
-    : await embedderForModelRow({ id: state.embeddingModelId, ...modelRow });
-
-  await assertCostCapAllows("embedding");
-
-  return withLlmSpan("qa-embed", async () => {
-    const startedAt = Date.now();
-    const result = await embed({
-      model: embedder,
-      value: prefixed,
-      experimental_telemetry: llmTelemetry("qa-embed", state.attribution),
-    });
-    const latencyMs = Date.now() - startedAt;
-    if (result.embedding.length !== modelRow.dim) {
-      throw new Error(
-        `embedder returned ${result.embedding.length} dims, expected ${modelRow.dim}`,
-      );
-    }
-
-    await recordLlmUsage({
-      kind: "embed",
-      provider: modelRow.providerKind,
-      modelKind: "embedding",
-      modelId: state.embeddingModelId,
-      modelName: modelRow.modelName,
-      pricing: rowToEmbeddingPricing(modelRow),
-      tokens: { inputTokens: result.usage?.tokens ?? 0 },
-      latencyMs,
-      attribution: { ...state.attribution, phase: "qa-embed" },
-    });
-
-    return { queryVec: result.embedding };
-  });
-}
-
 async function retrieveNode(
   state: QaGraphState,
   deps: QaGraphDeps,
 ): Promise<Partial<QaGraphState>> {
-  if (!state.queryVec) throw new Error("retrieveNode: queryVec missing");
-  // Wrap the precomputed vector so searchKnowledge's deps.embedQuery hook
-  // returns it verbatim instead of calling out to a provider.
-  const queryVec = state.queryVec;
-  const searchDeps: SearchDeps = {
-    embedQuery: async () => queryVec,
-    ...deps.searchDeps,
-  };
-  // Note: spreading deps.searchDeps AFTER ours means a test-supplied
-  // embedQuery overrides — desirable so deterministic embedders flow through.
-  // For the production path we want OUR closure to win, so the override is
-  // only relevant in tests where the deterministic embedder is identical
-  // shape anyway.
+  // searchKnowledge embeds the question itself — once per embedding model
+  // among the pinned collections + files — applying each model's query prefix
+  // and recording `search-embed` usage with this graph's attribution. Tests
+  // inject deps.searchDeps.embedQuery to keep the deterministic-embedder
+  // pipeline end-to-end.
   const hits = await searchKnowledge(
     {
       collectionIds: state.pinnedCollectionIds,
@@ -229,8 +132,9 @@ async function retrieveNode(
       query: state.question,
       topK: state.topK,
       embeddingModelId: state.embeddingModelId,
+      attribution: state.attribution,
     },
-    searchDeps,
+    deps.searchDeps ?? {},
   );
   return { hits };
 }
@@ -343,11 +247,9 @@ async function buildDefaultChatModel(
 
 export function buildQaGraph(deps: QaGraphDeps = {}) {
   return new StateGraph(QaState)
-    .addNode("embedQuery", (s) => embedQueryNode(s, deps))
     .addNode("retrieve", (s) => retrieveNode(s, deps))
     .addNode("synthesize", (s) => synthesizeNode(s, deps))
-    .addEdge(START, "embedQuery")
-    .addEdge("embedQuery", "retrieve")
+    .addEdge(START, "retrieve")
     .addEdge("retrieve", "synthesize")
     .addEdge("synthesize", END)
     .compile();

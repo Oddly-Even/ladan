@@ -5,8 +5,7 @@
  * request-resolution seams rather than reimplementing them:
  *
  *   - `resolveApiKeyCeiling` — the grant's collection + capability ceiling
- *   - `materializeServerToolConfigs` / `materializeUniversalServerToolConfigs` —
- *     the endpoint's materialized tool configs (template or universal)
+ *   - `materializeServerToolConfigs` — the endpoint's materialized tool configs
  *   - `toolKindAllowedByCapabilities` — capability gating
  *
  * The collection-ceiling intersection mirrors `clampToolDefCollections` on the
@@ -22,7 +21,6 @@ import {
   materializeServerToolConfigs,
   type MaterializedToolConfig,
 } from "@/lib/mcp/templates/materialize";
-import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import type { EvalArm, EvalToolKind, ResolvedArm } from "./types";
 import { metricKindForTool } from "./types";
@@ -42,7 +40,12 @@ function clampCollections(configCollectionIds: string[], ceiling: string[] | nul
   return configCollectionIds.filter((id) => allowed.has(id));
 }
 
-/** The embedding model shared by a set of collections (asserted single). */
+/**
+ * The embedding model shared by a set of collections (asserted single). An
+ * eval arm deliberately keeps the single-model invariant even though live
+ * search supports mixed-model collection sets: an eval set pins one model so
+ * its scores stay comparable across runs.
+ */
 async function embeddingModelForCollections(collectionIds: string[]): Promise<string> {
   const rows = await db
     .select({ embeddingModelId: collection.embeddingModelId })
@@ -123,15 +126,12 @@ export async function resolveArm(arm: EvalArm): Promise<ResolvedArm> {
   }
 
   // Endpoint's materialized configs (same as the live MCP surface advertises).
-  const configs =
-    server.kind === "universal" && server.embeddingModelId
-      ? await materializeUniversalServerToolConfigs(server.embeddingModelId)
-      : await materializeServerToolConfigs({
-          id: server.id,
-          templateId: server.templateId ?? "",
-          parameterValues: server.parameterValues ?? {},
-          toolOverrides: server.toolOverrides ?? null,
-        });
+  const configs = await materializeServerToolConfigs({
+    id: server.id,
+    templateId: server.templateId,
+    parameterValues: server.parameterValues ?? {},
+    toolOverrides: server.toolOverrides ?? null,
+  });
 
   const fields = configs.map((c) => fieldsFor(c, arm.tool)).find((f) => f !== null);
   if (!fields) throw new Error(`this endpoint does not expose the ${arm.tool} tool`);
@@ -141,10 +141,7 @@ export async function resolveArm(arm: EvalArm): Promise<ResolvedArm> {
     throw new Error("no collections are in scope for this arm (grant ceiling excludes them all)");
   }
 
-  const embeddingModelId =
-    server.kind === "universal" && server.embeddingModelId
-      ? server.embeddingModelId
-      : await embeddingModelForCollections(collectionIds);
+  const embeddingModelId = await embeddingModelForCollections(collectionIds);
 
   const metricKind = metricKindForTool(arm.tool);
   const p = arm.params ?? {};

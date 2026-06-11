@@ -85,7 +85,7 @@ export type ResolvedArm = {
   metricKind: MetricKind;
   /** Collections after intersecting the endpoint config with the grant ceiling. */
   collectionIds: string[];
-  /** The shared embedding model of the resolved collections / universal endpoint. */
+  /** The shared embedding model of the resolved collections (eval arms pin one). */
   embeddingModelId: string;
   /** Effective tunable params (per-arm overrides applied over tool/endpoint defaults). */
   mode: "precise" | "broad";

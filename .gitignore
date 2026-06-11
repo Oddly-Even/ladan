@@ -66,3 +66,6 @@ src/mcp-apps/*/generated/
 AGENTS.md
 .mcp.json
 .playwright-mcp/
+
+# Local Redis snapshot (dev sandbox redis-server started in the repo cwd)
+dump.rdb

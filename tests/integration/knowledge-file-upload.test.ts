@@ -178,7 +178,7 @@ describe("file-workbench — embedding model follows pinned collections", () => 
     expect(uploaded?.embeddingModelId).toBe(model.id); // derived from the collection
   });
 
-  it("fails at provision when pinned collections don't share an embedding model", async () => {
+  it("falls back to the deployment-default embedding model when pinned collections span models", async () => {
     const { cred, model, chatModel } = await fixtures("fw-mismatch");
     const otherModel = await createEmbeddingModel({
       name: "fw-mismatch-other",
@@ -196,17 +196,20 @@ describe("file-workbench — embedding model follows pinned collections", () => 
       name: "B",
       embeddingModelId: otherModel.id,
     });
-    await expect(
-      provisionMcpFromTemplate({
-        slug: "fw-mismatch",
-        name: "Workbench fw-mismatch",
-        templateId: "file-workbench",
-        parameterValues: {
-          pinned_collections: [colA.slug, colB.slug],
-          completion_model_id: chatModel.id,
-        },
-        auth: { mode: "none" },
-      }),
-    ).rejects.toThrow(/share the same embedding model/);
+    // Mixed-model pins are legal (search groups by model at query time); the
+    // uploaded-file model can't follow "their" model, so it falls back to the
+    // deployment default (the first registered model, `model`).
+    const server = await provisionMcpFromTemplate({
+      slug: "fw-mismatch",
+      name: "Workbench fw-mismatch",
+      templateId: "file-workbench",
+      parameterValues: {
+        pinned_collections: [colA.slug, colB.slug],
+        completion_model_id: chatModel.id,
+      },
+      auth: { mode: "none" },
+    });
+    expect(server.parameterValues.pinned_collections).toEqual([colA.slug, colB.slug]);
+    expect(server.parameterValues.embedding_model_id).toBe(model.id);
   });
 });

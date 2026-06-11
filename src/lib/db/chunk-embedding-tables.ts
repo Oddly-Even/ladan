@@ -235,7 +235,7 @@ export async function upsertDerivedRows(
   if (rows.length === 0) return;
   const name = derivedTableName(key);
   // Insert in batches rather than one statement: each vector is a multi-KB text
-  // literal, so a full universal-endpoint fill (tens of thousands of rows) would
+  // literal, so a full multi-collection fill (tens of thousands of rows) would
   // otherwise build a hundreds-of-MB SQL string in the worker and hand Postgres
   // one giant parse. One statement per batch bounds both, and the `await`
   // between batches yields the worker's event loop so the fill stays responsive

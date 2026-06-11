@@ -253,9 +253,9 @@ describe("createCollectionWithPairedMcp default-model fallback", () => {
       name: "Implicit",
     });
     expect(result.collection.embeddingModelId).toBe(m.id);
-    // The paired endpoint is the model's universal endpoint, keyed on the model.
-    expect(result.mcpServer.kind).toBe("universal");
-    expect(result.mcpServer.embeddingModelId).toBe(m.id);
+    // The paired endpoint is the collection's own knowledge server.
+    expect(result.mcpServer.templateId).toBe("knowledge");
+    expect(result.mcpServer.parameterValues.collections).toEqual(["implicit-model"]);
   });
 
   it("raises a clear error when no embeddingModelId AND no default configured", async () => {

@@ -14,7 +14,7 @@
  * column. It sits outside the session provider so switching the endpoint target
  * only remounts the session-bound sidebar + conversation, not the tools list.
  *
- * A grant can reach several endpoints (until they collapse onto one universal
+ * A grant can reach several endpoints (one per knowledge base it's wired
  * endpoint), so an endpoint selector picks the target; switching it remounts the
  * session + conversation via the `key` on the session provider.
  */
