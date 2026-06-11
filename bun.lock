@@ -22,7 +22,7 @@
         "@modelcontextprotocol/ext-apps": "^1.7.2",
         "@modelcontextprotocol/sdk": "^1.29.0",
         "@node-rs/argon2": "^2.0.2",
-        "@oddly-even/kravla": "0.1.0",
+        "@oddly-even/kravla": "0.1.3",
         "@opentelemetry/api": "^1.9.1",
         "@opentelemetry/api-logs": "^0.218.0",
         "@opentelemetry/auto-instrumentations-node": "^0.76.0",
@@ -723,7 +723,7 @@
 
     "@nolyfill/is-core-module": ["@nolyfill/is-core-module@1.0.39", "", {}, "sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA=="],
 
-    "@oddly-even/kravla": ["@oddly-even/kravla@0.1.0", "", { "dependencies": { "@crawlee/cheerio": "^3.16.0", "@crawlee/core": "^3.16.0", "@crawlee/utils": "^3.16.0", "@mozilla/readability": "^0.6.0", "cheerio": "1.0.0-rc.12", "domhandler": "^5.0.3", "linkedom": "^0.18.12", "robots-parser": "3.0.1", "rss-parser": "^3.13.0", "turndown": "^7.2.4", "zod": "^4.4.3" } }, "sha512-pfLXv6TzSO0dG0fhVWAb72OpmkaDW0azrNQ2+TXMqTDpjoTh3T8nTAdAR4oV9NKC1k0dVNUrdbQ737R1nSQkwA=="],
+    "@oddly-even/kravla": ["@oddly-even/kravla@0.1.3", "", { "dependencies": { "@crawlee/cheerio": "^3.16.0", "@crawlee/core": "^3.16.0", "@crawlee/utils": "^3.16.0", "@mozilla/readability": "^0.6.0", "cheerio": "1.0.0-rc.12", "domhandler": "^5.0.3", "linkedom": "^0.18.12", "robots-parser": "3.0.1", "rss-parser": "^3.13.0", "turndown": "^7.2.4", "zod": "^4.4.3" } }, "sha512-G/Xrjg3kgZTrFQhPkVUJzNOh/Z9RFYLwRpE5/wZAQ2EVLCn+xCDUiaqMzNbZGbye0I7Ph+MGR1T4gVvh6fcBFw=="],
 
     "@open-draft/deferred-promise": ["@open-draft/deferred-promise@3.0.0", "", {}, "sha512-XW375UK8/9SqUVNVa6M0yEy8+iTi4QN5VZ7aZuRFQmy76LRwI9wy5F4YIBU6T+eTe2/DNDo8tqu8RHlwLHM6RA=="],
 
