@@ -30,7 +30,12 @@ import { materializeServerTools } from "@/lib/mcp/templates/materialize";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { TranscribeFn } from "@/lib/files/extract";
-import { createMcpUploadedFile } from "@/lib/files/uploaded-files";
+import {
+  claimAudioTranscription,
+  createMcpUploadedFile,
+  waitForTranscript,
+} from "@/lib/files/uploaded-files";
+import { buildAudioGetTranscriptTool } from "@/lib/mcp/tools/audio/get-transcript";
 import {
   resolveDefaultTranscriptionModel,
   setTranscriptionModelDefault,
@@ -262,37 +267,45 @@ describe("audio-transcription template", () => {
     expect(row?.durationSeconds).toBe(1);
   });
 
-  it("full flow: transcribe starts the job, then returns the transcript", async () => {
+  it("full flow: transcribe starts the job, get_transcript returns the transcript", async () => {
     const fileId = await ingestAudio();
-    const handler = captureHandler((await tools()).find((t) => t.name === "transcribe")!);
+    const all = await tools();
+    const transcribe = captureHandler(all.find((t) => t.name === "transcribe")!);
+    const getTranscript = captureHandler(all.find((t) => t.name === "get_transcript")!);
     const ref = `council-meeting.mp3#${fileId}`;
 
     // 1st call: starts the billed job. Fake bytes defeat the probe, so the
     // quote degrades to the explicit unknown_duration basis.
-    const started = await handler({ file_id: ref }, { sessionId: SESSION_ID });
+    const started = await transcribe({ file_id: ref }, { sessionId: SESSION_ID });
     expect(started.isError).toBeFalsy();
     expect(started.content[0]?.text).toContain("transcription started");
-    expect(started.content[0]?.text).toContain("transcription_status");
+    expect(started.content[0]?.text).toContain("get_transcript");
+    expect(started.content[0]?.text).toContain("NEVER promise to report back");
     const sc1 = started.structuredContent as {
       status: string;
-      segments: unknown[];
       estimated_cost: { amount: number | null; basis: string };
     };
     expect(sc1.status).toBe("started");
-    expect(sc1.segments).toEqual([]);
+    expect(sc1).not.toHaveProperty("segments");
     expect(sc1.estimated_cost.basis).toBe("unknown_duration");
     expect(sc1.estimated_cost.amount).toBeNull();
 
-    // The claim flipped the row to processing → a second call says "in progress".
-    const polling = await handler({ file_id: ref }, { sessionId: SESSION_ID });
+    // The claim flipped the row to processing → transcribe again is an error
+    // pointer (it never silently re-bills), and get_transcript without wait is
+    // a non-error "transcribing" result.
+    const polling = await transcribe({ file_id: ref }, { sessionId: SESSION_ID });
     expect(polling.isError).toBe(true);
-    expect(polling.content[0]?.text).toContain("transcription is in progress");
+    expect(polling.content[0]?.text).toContain("did NOT start a new one");
+    const stillRunning = await getTranscript({ file_id: ref }, { sessionId: SESSION_ID });
+    expect(stillRunning.isError).toBeFalsy();
+    expect((stillRunning.structuredContent as { status: string }).status).toBe("transcribing");
+    expect(stillRunning.content[0]?.text).toContain("still being transcribed");
 
     // The worker runs the job.
     await runTranscriptionJob(fileId);
 
-    // 3rd call: the transcript.
-    const done = await handler({ file_id: ref }, { sessionId: SESSION_ID });
+    // get_transcript: the transcript.
+    const done = await getTranscript({ file_id: ref }, { sessionId: SESSION_ID });
     expect(done.isError).toBeFalsy();
     expect(done.content[0]?.text).toContain("[0:00] Hej och välkommen.");
     expect(done.content[0]?.text).toContain("[0:03] Idag pratar vi om budgeten.");
@@ -315,8 +328,22 @@ describe("audio-transcription template", () => {
     expect(sc2.file_id).toBe(ref);
 
     // Default-to-latest path also returns the composite, not a bare UUID.
-    const latest = await handler({}, { sessionId: SESSION_ID });
+    const latest = await getTranscript({}, { sessionId: SESSION_ID });
     expect((latest.structuredContent as { file_id: string }).file_id).toBe(ref);
+
+    // transcribe on the transcribed file: a short non-error notice, no
+    // transcript body, nothing re-billed.
+    const already = await transcribe({ file_id: ref }, { sessionId: SESSION_ID });
+    expect(already.isError).toBeFalsy();
+    expect(already.content[0]?.text).toContain("already transcribed");
+    expect(already.content[0]?.text).toContain("get_transcript");
+    const scAlready = already.structuredContent as {
+      status: string;
+      estimated_cost: { amount: number | null; basis: string };
+    };
+    expect(scAlready.status).toBe("already_transcribed");
+    expect(scAlready).not.toHaveProperty("segments");
+    expect(scAlready.estimated_cost.basis).toBe("already_transcribed");
 
     // The job (not ingest) recorded the per-minute usage event.
     const [evt] = await db
@@ -390,10 +417,10 @@ describe("audio-transcription template", () => {
     expect(qaRes.content[0]?.text).toContain("not transcribed yet");
   });
 
-  it("renders SRT and VTT via the format param once transcribed", async () => {
+  it("renders SRT and VTT via get_transcript's format param once transcribed", async () => {
     const fileId = await ingestAudio({ sessionId: "sess-fmt", name: "fmt.mp3" });
     await runTranscriptionJob(fileId);
-    const handler = captureHandler((await tools()).find((t) => t.name === "transcribe")!);
+    const handler = captureHandler((await tools()).find((t) => t.name === "get_transcript")!);
     const ref = `fmt.mp3#${fileId}`;
 
     const srt = await handler({ file_id: ref, format: "srt" }, { sessionId: "sess-fmt" });
@@ -437,11 +464,12 @@ describe("audio-transcription template", () => {
     expect(res.content[0]?.text).toContain("audio file not found");
   });
 
-  it("transcribe and audio_metadata declare outputSchema on both surfaces", async () => {
+  it("the audio tools declare outputSchema on both surfaces", async () => {
     const all = await tools();
     for (const [name, keys] of [
+      ["transcribe", ["file_id", "name", "status", "duration_seconds", "estimated_cost"]],
       [
-        "transcribe",
+        "get_transcript",
         ["file_id", "name", "status", "language", "duration_seconds", "estimated_cost", "segments"],
       ],
       [
@@ -493,6 +521,13 @@ describe("audio-transcription template", () => {
       expect(res.isError).toBe(true);
       expect(res.content[0]?.text).toMatch(/transcription_status|list_files/);
     }
+
+    // get_transcript's transcribing arm IS part of its output schema, so it
+    // stays a non-error result the model can read calmly.
+    const getTranscript = captureHandler(all.find((t) => t.name === "get_transcript")!);
+    const res = await getTranscript({ file_id: `pending.mp3#${fileId}` }, { sessionId });
+    expect(res.isError).toBeFalsy();
+    expect((res.structuredContent as { status: string }).status).toBe("transcribing");
   });
 
   it("is self-contained: exposes the URL-ingest tool as ingest_audiofiles", async () => {
@@ -506,6 +541,7 @@ describe("audio-transcription template", () => {
         "ingest_audiofiles",
         "list_files",
         "transcribe",
+        "get_transcript",
         "transcription_status",
         "audio_metadata",
         "qa",
@@ -542,6 +578,10 @@ describe("audio-transcription template", () => {
     };
     expect(scAfter.status).toBe("ready");
     expect(scAfter.estimated_cost.basis).toBe("already_transcribed");
+    // The ready pointer sends the model to get_transcript, never back to
+    // transcribe — a fetch must not render as a second "Transcribe audio" step.
+    expect(after.content[0]?.text).toContain("get_transcript");
+    expect(after.content[0]?.text).not.toContain("call transcribe");
   });
 
   it("a failed transcription surfaces via status, and transcribe retries explicitly", async () => {
@@ -560,6 +600,13 @@ describe("audio-transcription template", () => {
     expect(sc.status).toBe("failed");
     expect(sc.error).toContain("Invalid JSON");
 
+    // get_transcript on a failed file never restarts — it points at the
+    // explicit, billed retry.
+    const getTranscript = captureHandler(all.find((t) => t.name === "get_transcript")!);
+    const failedFetch = await getTranscript({ file_id: ref }, { sessionId: "sess-fail" });
+    expect(failedFetch.isError).toBe(true);
+    expect(failedFetch.content[0]?.text).toContain("call transcribe to retry");
+
     // Calling transcribe again on a failed file is the explicit, billed retry.
     const transcribe = captureHandler(all.find((t) => t.name === "transcribe")!);
     const retry = await transcribe({ file_id: ref }, { sessionId: "sess-fail" });
@@ -568,7 +615,7 @@ describe("audio-transcription template", () => {
     expect((retry.structuredContent as { status: string }).status).toBe("started");
 
     await runTranscriptionJob(fileId);
-    const done = await transcribe({ file_id: ref }, { sessionId: "sess-fail" });
+    const done = await getTranscript({ file_id: ref }, { sessionId: "sess-fail" });
     expect(done.isError).toBeFalsy();
     expect(done.content[0]?.text).toContain("budgeten");
   });
@@ -587,5 +634,88 @@ describe("audio-transcription template", () => {
     const res = await handler({}, { sessionId: "empty-session-xyz" });
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toContain("no audio file found");
+  });
+
+  it("get_transcript never starts a transcription on an untranscribed file", async () => {
+    const fileId = await ingestAudio({ sessionId: "sess-noauto", name: "noauto.mp3" });
+    const handler = captureHandler((await tools()).find((t) => t.name === "get_transcript")!);
+    const res = await handler({ file_id: `noauto.mp3#${fileId}` }, { sessionId: "sess-noauto" });
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain("has not been transcribed");
+    expect(res.content[0]?.text).toContain("never starts one");
+    // The row was neither claimed nor enqueued — still untranscribed ready.
+    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId)).limit(1);
+    expect(row?.status).toBe("ready");
+    expect(row?.transcriptSegments).toBeNull();
+  });
+
+  describe("get_transcript wait", () => {
+    /** Build get_transcript with a fast-poll (and optionally short-budget) wait. */
+    function waitHandler(opts: { timeoutMs?: number } = {}) {
+      return captureHandler(
+        buildAudioGetTranscriptTool({
+          toolName: "get_transcript",
+          ctx: toolCtx,
+          deps: {
+            waitForTranscript: (id, o) => waitForTranscript(id, { ...o, ...opts, pollMs: 10 }),
+          },
+        }),
+      );
+    }
+
+    it("returns the transcript when the job completes mid-wait", async () => {
+      const fileId = await ingestAudio({ sessionId: "sess-wait-ok", name: "wait-ok.mp3" });
+      expect(await claimAudioTranscription(fileId)).toBe(true);
+      const finishJob = new Promise<void>((resolve) =>
+        setTimeout(() => runTranscriptionJob(fileId).then(resolve), 50),
+      );
+      const res = await waitHandler()(
+        { file_id: `wait-ok.mp3#${fileId}`, wait: true },
+        { sessionId: "sess-wait-ok" },
+      );
+      await finishJob;
+      expect(res.isError).toBeFalsy();
+      expect(res.content[0]?.text).toContain("budgeten");
+      const sc = res.structuredContent as { status: string; segments: unknown[] };
+      expect(sc.status).toBe("ready");
+      expect(sc.segments).toHaveLength(2);
+    });
+
+    it("returns a non-error still-transcribing result when the budget runs out", async () => {
+      const fileId = await ingestAudio({ sessionId: "sess-wait-to", name: "wait-to.mp3" });
+      expect(await claimAudioTranscription(fileId)).toBe(true);
+      const res = await waitHandler({ timeoutMs: 50 })(
+        { file_id: `wait-to.mp3#${fileId}`, wait: true },
+        { sessionId: "sess-wait-to" },
+      );
+      expect(res.isError).toBeFalsy();
+      expect((res.structuredContent as { status: string }).status).toBe("transcribing");
+      expect(res.content[0]?.text).toContain("after waiting");
+      expect(res.content[0]?.text).toContain("NEVER promise to report back");
+    });
+
+    it("surfaces a job that fails mid-wait", async () => {
+      const fileId = await ingestAudio({ sessionId: "sess-wait-fail", name: "wait-fail.mp3" });
+      expect(await claimAudioTranscription(fileId)).toBe(true);
+      // Drizzle builders are lazy thenables — `.then` is what executes the
+      // UPDATE, so keep the promise and await it after the wait resolves.
+      const failJob = new Promise<void>((resolve) =>
+        setTimeout(() => {
+          void db
+            .update(uploadedFile)
+            .set({ status: "failed", error: "provider exploded" })
+            .where(eq(uploadedFile.id, fileId))
+            .then(() => resolve());
+        }, 50),
+      );
+      const res = await waitHandler()(
+        { file_id: `wait-fail.mp3#${fileId}`, wait: true },
+        { sessionId: "sess-wait-fail" },
+      );
+      await failJob;
+      expect(res.isError).toBe(true);
+      expect(res.content[0]?.text).toContain("provider exploded");
+      expect(res.content[0]?.text).toContain("call transcribe to retry");
+    });
   });
 });

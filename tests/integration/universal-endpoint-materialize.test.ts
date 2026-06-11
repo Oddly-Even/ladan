@@ -208,6 +208,7 @@ describe("universal endpoint materializer", () => {
         "inspect_table",
         "query_table",
         "transcribe",
+        "get_transcript",
         "transcription_status",
         "audio_metadata",
       ]),
@@ -259,6 +260,7 @@ describe("universal endpoint materializer", () => {
       expect(without).not.toContain("deep_retrieve");
       expect(without).not.toContain("qa");
       expect(without).not.toContain("transcribe");
+      expect(without).not.toContain("get_transcript");
       expect(without).not.toContain("transcription_status");
       expect(without).not.toContain("audio_metadata");
 
@@ -269,6 +271,7 @@ describe("universal endpoint materializer", () => {
       expect(withOverrides).toContain("deep_retrieve");
       expect(withOverrides).toContain("qa");
       expect(withOverrides).toContain("transcribe");
+      expect(withOverrides).toContain("get_transcript");
       expect(withOverrides).toContain("transcription_status");
       expect(withOverrides).toContain("audio_metadata");
     } finally {

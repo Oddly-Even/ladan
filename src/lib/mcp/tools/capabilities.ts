@@ -47,6 +47,7 @@ export const SHARED_FILE_PLUMBING_KINDS: ReadonlySet<string> = new Set([
  */
 export const AUDIO_TOOL_KINDS: ReadonlySet<string> = new Set([
   "audio_transcribe",
+  "audio_get_transcript",
   "audio_transcription_status",
   "audio_metadata",
 ]);

@@ -45,7 +45,9 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   ingest_url: "Läser in filer från URL:er i den aktuella sessionen så att de går att fråga om.",
   file_workbench_qa: "Besvarar frågor om uppladdade filer med källhänvisningar.",
   file_workbench_summarize: "Sammanfattar en uppladdad fil i valt format.",
-  audio_transcribe: "Transkriberar en uppladdad ljudfil med tidsstämplar.",
+  audio_transcribe: "Startar transkribering av en uppladdad ljudfil (debiteras per minut).",
+  audio_get_transcript:
+    "Hämtar det färdiga transkriptet för en uppladdad ljudfil — gratis, startar ingen transkribering.",
   audio_transcription_status:
     "Visar transkriberingsstatus för en uppladdad ljudfil — gratis, startar inget.",
   audio_metadata: "Visar teknisk metadata för en uppladdad ljudfil.",
@@ -86,7 +88,9 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   ingest_url: "Ingests files from URLs in the current session so they can be asked about.",
   file_workbench_qa: "Answers questions about uploaded files with citations.",
   file_workbench_summarize: "Summarizes an uploaded file in a chosen format.",
-  audio_transcribe: "Transcribes an uploaded audio file with timestamps.",
+  audio_transcribe: "Starts transcription of an uploaded audio file (billed per minute).",
+  audio_get_transcript:
+    "Fetches the finished transcript of an uploaded audio file — free, starts nothing.",
   audio_transcription_status:
     "Shows the transcription status of an uploaded audio file — free, starts nothing.",
   audio_metadata: "Shows technical metadata for an uploaded audio file.",

@@ -39,13 +39,16 @@ describe("capabilityForToolKind", () => {
     }
   });
 
-  it("maps the audio pair to its own standalone `audio` bundle (≠ file_workbench)", () => {
+  it("maps the audio tools to their own standalone `audio` bundle (≠ file_workbench)", () => {
     // transcribe starts a per-minute billed provider call — a "files" grant
     // must not silently include metered speech-to-text.
     expect(capabilityForToolKind("audio_transcribe")).toBe("audio");
+    expect(capabilityForToolKind("audio_get_transcript")).toBe("audio");
     expect(capabilityForToolKind("audio_metadata")).toBe("audio");
     expect(toolKindAllowedByCapabilities("audio_transcribe", ["file_workbench"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("audio_get_transcript", ["file_workbench"])).toBe(false);
     expect(toolKindAllowedByCapabilities("audio_transcribe", ["audio"])).toBe(true);
+    expect(toolKindAllowedByCapabilities("audio_get_transcript", ["audio"])).toBe(true);
   });
 
   it("the session-file plumbing belongs to BOTH file_workbench and audio (ANY-OF)", () => {

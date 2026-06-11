@@ -258,7 +258,26 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   audio_transcribe: {
     defaultTitle: "Transcribe audio",
     defaultDescription:
-      'Transcribe an uploaded audio file. Only call this to START a transcription (when the user asks for the transcript or about the content — uploading alone is NOT a reason; billed per minute) or to FETCH the finished transcript; progress checks belong to transcription_status. Pass the composite file_id, or omit it for the most recent audio file in this session. The first call starts the transcription (the response includes the estimated cost); once transcription_status reports ready, call again for the transcript with inline [mm:ss] markers plus structured per-segment timings, language, and duration. Set format to "srt" or "vtt" for SubRip/WebVTT subtitles instead.',
+      "Start transcription of an uploaded audio file — billed per minute. Only call this when the user asks for the transcript or about the content (uploading alone is NOT a reason). This tool never returns the transcript: the job runs in the background and the response includes the estimated cost. To deliver the result, call get_transcript — with wait=true when the user wants it in this turn. Progress checks belong to transcription_status. Pass the composite file_id, or omit it for the most recent audio file in this session. NEVER tell the user you will come back with the result later — you cannot send messages after your turn ends.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: false,
+        description: "file_id from ingest / list_files. Omit to use the latest audio file.",
+      },
+    ],
+  },
+  audio_get_transcript: {
+    defaultTitle: "Get transcript",
+    defaultDescription:
+      'Get the finished transcript of an uploaded audio file — free, never starts or re-bills a transcription. Pass the composite file_id, or omit it for the most recent audio file in this session. Returns the transcript as text with inline [mm:ss] markers (or SubRip/WebVTT subtitles via format "srt"/"vtt"), plus structured per-segment timings, the detected language, and the duration. If transcription is still running, set wait=true to wait for it within this call (bounded by the audio\'s length, at most ~2 minutes) — the call then returns the transcript, or a still-transcribing notice if time ran out. Do NOT call this in a polling loop. If the audio was never transcribed, this does not start one — call transcribe first.',
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -278,12 +297,18 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         required: false,
         description: 'Transcript text format: "text" (default), "srt", or "vtt".',
       },
+      {
+        name: "wait",
+        type: "boolean",
+        required: false,
+        description: "Wait for a running transcription to finish (bounded) before returning.",
+      },
     ],
   },
   audio_transcription_status: {
     defaultTitle: "Transcription status",
     defaultDescription:
-      'Check the transcription status of an uploaded audio file — free, never starts or re-runs anything. ALWAYS use this tool (never transcribe) when the user asks about progress — "are you done?", "is it ready?", "how is it going?". Returns not_started (with the estimated cost of transcribing), transcribing, ready, or failed (with the error). Call transcribe only to start a transcription or to fetch the finished transcript. Pass the composite file_id, or omit it for the most recent audio file in this session.',
+      'Check the transcription status of an uploaded audio file — free, never starts or re-runs anything. ALWAYS use this tool (never transcribe) when the user asks about progress — "are you done?", "is it ready?", "how is it going?". Returns not_started (with the estimated cost of transcribing), transcribing, ready, or failed (with the error). Call transcribe only to start a transcription; call get_transcript to fetch the finished transcript. Pass the composite file_id, or omit it for the most recent audio file in this session.',
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,

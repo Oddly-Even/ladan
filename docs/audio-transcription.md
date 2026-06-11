@@ -9,7 +9,8 @@ A server minted from `audio-transcription` exposes:
 | Tool                   | Purpose                                                                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `ingest_audiofiles`    | Ingest audio by URL (host bucket, signed S3, public HTTPS, or a Ladan staging URL). Stores + probes only.                     |
-| `transcribe`           | Start the billed transcription (first call, with a cost quote), then return the transcript with timestamps.                   |
+| `transcribe`           | Start the billed transcription, with a deterministic cost quote. Start-only — it never returns the transcript.                |
+| `get_transcript`       | Free read of the finished transcript (timestamps, SRT/VTT). `wait=true` waits for a running transcription, bounded.           |
 | `transcription_status` | Free poll companion: not_started / transcribing / ready / failed (with the error) + the cost estimate. Never starts anything. |
 | `audio_metadata`       | Free read: container, codec, bitrate, sample rate, channels, tags, duration, and the estimated transcription cost.            |
 | `list_files`           | List the audio files in the current MCP session.                                                                              |
@@ -17,17 +18,19 @@ A server minted from `audio-transcription` exposes:
 
 Template parameters: `transcription_model_id` (required), `embedding_model_id` (indexes transcripts for `qa`), `completion_model_id` (the `qa`/`summarize` LLM), optional `pinned_collections`, plus `file_ttl_hours` (default 24) and `max_files_per_session` (default 20).
 
-## The flow: ingest → transcribe → qa
+## The flow: ingest → transcribe → get_transcript → qa
 
 **Ingest never transcribes.** `ingest_audiofiles` stores the bytes and probes container metadata with `music-metadata` — local and free. The file flips to `ready` meaning "uploaded"; its transcript fields stay null.
 
-**`transcribe` is where the money moves.** The first call on an untranscribed file claims it, enqueues the `transcribe-audio` job (it rides the file-ingest worker), and returns `status: "started"` with a deterministic cost quote — probed duration × the model's per-minute rate. On hosts with manual tool-call approval, the call the user approves is exactly the metered provider call. The job transcribes, chunks + embeds the transcript, and flips the file back to `ready`. A second `transcribe` call then returns the transcript.
+**`transcribe` is where the money moves — and it only starts.** The first call on an untranscribed file claims it, enqueues the `transcribe-audio` job (it rides the file-ingest worker), and returns `status: "started"` with a deterministic cost quote — probed duration × the model's per-minute rate. On hosts with manual tool-call approval, the call the user approves is exactly the metered provider call. The job transcribes, chunks + embeds the transcript, and flips the file back to `ready`. Calling `transcribe` on an already-transcribed file returns a short `status: "already_transcribed"` notice (nothing re-billed) pointing at `get_transcript` — so a fetch never renders as a second "Transcribe audio" step in chat.
+
+**`get_transcript` delivers the result — free.** It returns the transcript text plus structured per-segment timings, and never starts a transcription (untranscribed audio gets an error pointing at `transcribe`). While a transcription is running, `wait=true` turns the call into a bounded long-poll: the server polls the file's row and returns the transcript the moment it lands. The budget is derived from the probed audio length (~1× realtime, floored at 20 s, capped at 110 s; 60 s when the duration is unknown), so the call always hands the turn back well under common request timeouts; on timeout it returns a non-error "still transcribing" notice. During the wait the server emits MCP progress notifications when the client sent a `progressToken` — clients that plan to wait longer than their per-request timeout (the TypeScript SDK defaults to 60 s) should send one and set `resetTimeoutOnProgress`. This is what lets an assistant say "I'll wait for it" truthfully: start, wait, and answer within a single turn.
 
 **`transcription_status` is the poll.** A free read returning `not_started` (with the cost quote), `transcribing`, `ready`, or `failed` (with the error) — so progress checks don't render as repeated "Transcribe audio" calls in chat, and a failed job surfaces its error instead of an eternal "processing". The transcribe-audio job runs with a **single attempt** (BullMQ never silently re-bills); calling `transcribe` on a `failed` file is the explicit retry.
 
 **`qa`/`summarize` need the transcript.** Called on untranscribed audio, they return an error pointing at `transcribe`. Once transcribed, they retrieve over the transcript chunks like any other file.
 
-Calls on a file still `queued`/`processing` return an error result with a "check `transcription_status`, then retry" instruction rather than blocking. The tool descriptions also steer models away from transcribing unprompted — uploading a file alone is not a reason to start a billed transcription.
+The tool descriptions steer models away from transcribing unprompted — uploading a file alone is not a reason to start a billed transcription — and away from promising to deliver the transcript later (a model cannot send messages after its turn ends; it either waits via `get_transcript` or tells the user to ask again).
 
 Audio uploads are **exclusive to servers whose file intake carries a transcription model** (in practice: `audio-transcription` servers and grant surfaces with the audio tools). A plain file-workbench server rejects audio MIME types with a 415.
 
@@ -51,14 +54,16 @@ Transcription joins **embedding**, **completion**, and **rerank** as a model kin
 
 Register and edit transcription models from the **Providers** page (`new-transcription-model-dialog`, `edit-transcription-model-dialog`). The `(credential, modelName)` pair is immutable once created. Name and pricing are editable.
 
-## What `transcribe` returns
+## What the tools return
 
-`transcribe` takes an optional `file_id` (defaults to the latest audio in the session) and an optional `format`:
+`transcribe` takes an optional `file_id` (defaults to the latest audio in the session). Structured content is `{ file_id, name, status, duration_seconds, estimated_cost }` where `status` is `"started"` (the job was just kicked off) or `"already_transcribed"` (nothing started, fetch via `get_transcript`).
 
-- **Started** (first call on an untranscribed file): a poll instruction in text, plus structured content with `status: "started"`, the `estimated_cost`, and empty `segments`.
+`get_transcript` takes an optional `file_id`, an optional `format`, and an optional `wait`:
+
 - **Ready**: the transcript in the requested `format` — `text` (default, inline `[mm:ss]` timestamps derived from segment boundaries), `srt` (SubRip subtitles), or `vtt` (WebVTT subtitles); the subtitle renderers live in `src/lib/files/transcript-formats.ts`. Structured content carries `{ file_id, name, status: "ready", language, duration_seconds, estimated_cost, segments: [{ start, end, text }] }` and is identical for every `format`.
+- **Transcribing** (job still running, with or without `wait`): a non-error result with `status: "transcribing"` and empty `segments`, telling the model to hand the turn back.
 
-Both `transcribe` and `audio_metadata` declare an MCP `outputSchema`, so clients get a typed contract for the structured result via `tools/list`. `transcribe` also registers a `ui://transcript-viewer/transcript` resource so MCP Apps hosts render a scrollable, timestamped transcript view. Non-audio files passed to it are rejected with an explicit error.
+All audio tools declare an MCP `outputSchema`, so clients get a typed contract for the structured result via `tools/list`. `get_transcript` also registers a `ui://transcript-viewer/transcript` resource so MCP Apps hosts render a scrollable, timestamped transcript view. Non-audio files are rejected with an explicit error.
 
 ## Stored fields
 
@@ -70,8 +75,8 @@ The MCP playground (a server's detail page) mirrors the real wire flow:
 
 1. **Temp uploads panel**: `POST /api/uploads` stages bytes and returns a signed `/api/uploads/{id}` URL. It never ingests. The operator copies the URL into a tool that accepts one.
 2. Call `ingest_audiofiles` with that URL. The server stores + probes and returns a `file_id`.
-3. Call `transcribe` to start the billed transcription. The **Files-in-session panel** (the server's `list_files` output) auto-polls every 2 s while the file is `queued`/`processing`, so the operator watches it flip to `ready` exactly as a real client would. Call `transcribe` again for the transcript.
+3. Call `transcribe` to start the billed transcription. The **Files-in-session panel** (the server's `list_files` output) auto-polls every 2 s while the file is `queued`/`processing`, so the operator watches it flip to `ready` exactly as a real client would. Call `get_transcript` for the transcript — its Test form has a `wait` checkbox to exercise the bounded long-poll.
 
 This intentionally avoids any server-side shortcut that a real MCP client wouldn't have. Upload is staging-only. Ingest stores; transcription is the transcribe tool's job.
 
-Source: `src/mcp-templates/audio-transcription.ts`, `src/lib/files/extractors/audio.ts`, `src/lib/files/process-audio-transcription.ts`, `src/lib/files/transcript-formats.ts`, `src/lib/mcp/tools/audio/transcribe.ts`, `src/lib/mcp/tools/audio/audio-metadata.ts`, `src/lib/providers/transcription-models.ts`.
+Source: `src/mcp-templates/audio-transcription.ts`, `src/lib/files/extractors/audio.ts`, `src/lib/files/process-audio-transcription.ts`, `src/lib/files/transcript-formats.ts`, `src/lib/mcp/tools/audio/transcribe.ts`, `src/lib/mcp/tools/audio/get-transcript.ts`, `src/lib/mcp/tools/audio/audio-metadata.ts`, `src/lib/providers/transcription-models.ts`.

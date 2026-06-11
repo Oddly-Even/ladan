@@ -42,6 +42,7 @@ const SV_TITLES: Record<string, string> = {
   file_workbench_qa: "Fråga om dokument",
   file_workbench_summarize: "Sammanfatta ett dokument",
   audio_transcribe: "Transkribera ljud",
+  audio_get_transcript: "Hämta transkript",
   audio_transcription_status: "Transkriberingsstatus",
   audio_metadata: "Ljudmetadata",
   list_files: "Lista uppladdade filer",

@@ -439,7 +439,8 @@ export async function listMcpFilesForServer(mcpServerId: string): Promise<McpFil
 
 /**
  * A transcribed audio file plus its time-coded segments, scoped to a session.
- * Returned by the loaders the `audio_transcribe` tool uses.
+ * Returned by the loaders the audio tools (transcribe / get_transcript /
+ * transcription_status / audio_metadata) use.
  */
 export type McpTranscriptFile = {
   id: string;
@@ -522,8 +523,8 @@ export async function loadMcpAudioFileForSession(
 
 /**
  * Load the most-recently-uploaded audio file in the (server, session) pair —
- * the default target when `audio_transcribe` is called without a
- * file_id. Audio is identified by an `audio/*` MIME type.
+ * the default target when an audio tool is called without a file_id. Audio is
+ * identified by an `audio/*` MIME type.
  */
 export async function loadLatestMcpAudioFileForSession(
   mcpServerId: string,
@@ -811,5 +812,52 @@ export async function waitForFileReady(
       throw new FileIngestTimeoutError(fileId, lastStatus, Date.now() - startedAt);
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
+export type TranscriptWaitResult =
+  | {
+      /**
+       * "ready": transcript landed. "not_started": the file finished ingesting
+       * but no transcription is running (the job writes `ready` together with
+       * the segments, so ready-without-segments means transcribe was never
+       * called — or its claim was lost). "failed": the transcription (or
+       * ingest) failed; see `file.error`. "timeout": still processing when the
+       * budget ran out.
+       */
+      outcome: "ready" | "not_started" | "failed" | "timeout";
+      file: McpTranscriptFile;
+    }
+  | { outcome: "missing"; file: null };
+
+/**
+ * Poll an audio file's row until its transcript lands (`ready` +
+ * `transcriptSegments` written in the same UPDATE by the transcribe-audio
+ * job), the job fails, or `timeoutMs` elapses. Returns a discriminated
+ * outcome instead of throwing — the `get_transcript` tool maps every arm to
+ * a tool result. `onPoll` fires after each sleep with the elapsed time so the
+ * caller can emit MCP progress notifications during long waits.
+ */
+export async function waitForTranscript(
+  fileId: string,
+  opts: { timeoutMs: number; pollMs?: number; onPoll?: (elapsedMs: number) => void },
+): Promise<TranscriptWaitResult> {
+  const pollMs = opts.pollMs ?? 500;
+  const startedAt = Date.now();
+  const deadline = startedAt + opts.timeoutMs;
+  for (;;) {
+    const [row] = await db
+      .select(TRANSCRIPT_COLUMNS)
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, fileId))
+      .limit(1);
+    if (!row) return { outcome: "missing", file: null };
+    if (row.status === "failed") return { outcome: "failed", file: row };
+    if (row.status === "ready") {
+      return { outcome: row.transcriptSegments == null ? "not_started" : "ready", file: row };
+    }
+    if (Date.now() >= deadline) return { outcome: "timeout", file: row };
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    opts.onPoll?.(Date.now() - startedAt);
   }
 }

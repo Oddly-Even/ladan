@@ -70,9 +70,11 @@ Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and
 Paste for an `audio-transcription` server.
 
 ```text
-For audio files, call "ingest_audiofiles" with the file URLs, then "transcribe" to get the
-transcript (with [mm:ss] timestamps), then answer with "qa" or "summarize" over the
-transcript.
+For audio files, call "ingest_audiofiles" with the file URLs, then "transcribe" to start the
+billed transcription, then "get_transcript" for the transcript (with [mm:ss] timestamps) —
+pass wait=true to wait for a running transcription — then answer with "qa" or "summarize"
+over the transcript. Never promise to deliver the transcript later on your own; either wait
+via get_transcript or tell the user to ask again.
 ```
 
 See [Audio transcription](./audio-transcription.md).

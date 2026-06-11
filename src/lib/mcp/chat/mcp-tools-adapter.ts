@@ -164,10 +164,18 @@ export function buildAiSdkToolsFromDefs(execClient: Client, defs: McpToolDef[]):
       description: def.description ?? def.name,
       inputSchema: jsonSchema((def.inputSchema ?? { type: "object" }) as JSONSchema7),
       execute: async (input): Promise<AdapterToolOutput> => {
-        const result = (await execClient.callTool({
-          name: def.name,
-          arguments: (input ?? {}) as Record<string, unknown>,
-        })) as McpToolResult;
+        // The SDK's default per-request timeout is 60s — too tight for tools
+        // that legitimately block (get_transcript's bounded `wait` runs up to
+        // ~110s). 3 minutes + reset-on-progress is the host-side knob any real
+        // MCP host tunes the same way.
+        const result = (await execClient.callTool(
+          {
+            name: def.name,
+            arguments: (input ?? {}) as Record<string, unknown>,
+          },
+          undefined,
+          { timeout: 180_000, resetTimeoutOnProgress: true },
+        )) as McpToolResult;
         return adaptResult(result);
       },
       // The model reads flattened text (incl. reusable resource URIs); the chat

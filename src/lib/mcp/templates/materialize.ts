@@ -61,6 +61,10 @@ import {
 } from "@/lib/mcp/tools/file-workbench/summarize";
 import { AUDIO_TRANSCRIBE_KIND, buildAudioTranscribeTool } from "@/lib/mcp/tools/audio/transcribe";
 import {
+  AUDIO_GET_TRANSCRIPT_KIND,
+  buildAudioGetTranscriptTool,
+} from "@/lib/mcp/tools/audio/get-transcript";
+import {
   AUDIO_TRANSCRIPTION_STATUS_KIND,
   buildAudioTranscriptionStatusTool,
 } from "@/lib/mcp/tools/audio/transcription-status";
@@ -375,6 +379,13 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
+      kind: typeof AUDIO_GET_TRANSCRIPT_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
+      skipSessionCheck: boolean;
+    }
+  | {
       kind: typeof AUDIO_TRANSCRIPTION_STATUS_KIND;
       name: string;
       title: string | undefined;
@@ -644,6 +655,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
       return {
         kind: AUDIO_TRANSCRIBE_KIND,
         name: toolDef.name ?? "transcribe",
+        title: toolDef.title,
+        description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
+      };
+    }
+    case "audio_get_transcript": {
+      return {
+        kind: AUDIO_GET_TRANSCRIPT_KIND,
+        name: toolDef.name ?? "get_transcript",
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
@@ -955,6 +975,14 @@ function toToolDefinition(
       });
     case AUDIO_TRANSCRIBE_KIND:
       return buildAudioTranscribeTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+        ctx,
+        skipSessionCheck: mat.skipSessionCheck,
+      });
+    case AUDIO_GET_TRANSCRIPT_KIND:
+      return buildAudioGetTranscriptTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,

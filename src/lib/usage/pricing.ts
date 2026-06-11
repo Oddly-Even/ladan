@@ -91,7 +91,7 @@ export function estimateTranscriptionCost(
   opts: { transcribed?: boolean } = {},
 ): TranscriptionCostEstimate {
   if (opts.transcribed) {
-    // Sunk cost — calling transcribe again is a free read.
+    // Sunk cost — reading the transcript via get_transcript is free.
     return { amount: 0, currency: pricing?.currency ?? null, basis: "already_transcribed" };
   }
   if (pricing == null || pricing.pricePerMinute == null) {

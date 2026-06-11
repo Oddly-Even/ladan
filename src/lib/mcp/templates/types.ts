@@ -409,13 +409,28 @@ export type FileWorkbenchSummarizeToolDef = {
 };
 
 /**
- * audio: start-or-read transcription of an uploaded audio file. The
- * first call starts the billed transcribe-audio job (with a cost quote); once
- * done it returns the transcript (text with inline [mm:ss] markers +
- * structured per-segment timings). See `tools/audio/transcribe.ts`.
+ * audio: start transcription of an uploaded audio file — enqueues the billed
+ * transcribe-audio job and returns a cost quote; never returns the transcript
+ * (that is `audio_get_transcript`'s job). See `tools/audio/transcribe.ts`.
  */
 export type AudioTranscribeToolDef = {
   kind: "audio_transcribe";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
+};
+
+/**
+ * audio: free read of the finished transcript (inline [mm:ss] text, SRT, or
+ * WebVTT + structured per-segment timings). `wait` long-polls a running
+ * transcription, bounded by the audio's length. Never starts a job. See
+ * `tools/audio/get-transcript.ts`.
+ */
+export type AudioGetTranscriptToolDef = {
+  kind: "audio_get_transcript";
   name?: string;
   title?: string;
   description?: string;
@@ -752,6 +767,7 @@ export type TemplateToolDef =
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
   | AudioTranscribeToolDef
+  | AudioGetTranscriptToolDef
   | AudioTranscriptionStatusToolDef
   | AudioMetadataToolDef
   | FileWorkbenchListFilesToolDef

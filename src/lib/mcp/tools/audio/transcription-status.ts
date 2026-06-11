@@ -38,7 +38,7 @@ export const TranscriptionStatusOutputSchema = z.object({
   status: z
     .enum(["not_started", "transcribing", "ready", "failed"])
     .describe(
-      '"not_started": uploaded but transcribe has not been called — the estimated cost says what it would cost. "transcribing": the job is running (or the file is still ingesting) — check again later. "ready": call transcribe for the transcript. "failed": see `error`.',
+      '"not_started": uploaded but transcribe has not been called — the estimated cost says what it would cost. "transcribing": the job is running (or the file is still ingesting) — get_transcript with wait=true waits for it. "ready": call get_transcript for the transcript. "failed": see `error`.',
     ),
   error: z.string().nullable().describe("Failure reason when status is failed."),
   duration_seconds: z.number().nullable(),
@@ -65,11 +65,11 @@ function statusText(file: McpTranscriptFile, status: ReturnType<typeof statusOf>
     case "failed":
       return `transcription of "${file.name}" failed: ${file.error ?? "unknown error"}`;
     case "transcribing":
-      return `"${file.name}" is still being processed — check transcription_status again later (do NOT poll in a tight loop; tell the user and end your turn).`;
+      return `"${file.name}" is still being transcribed — call get_transcript with wait=true to wait for the result, or tell the user it's underway and end your turn (do NOT poll in a loop, and never promise to report back on your own).`;
     case "not_started":
       return `"${file.name}" is uploaded but not transcribed — call transcribe to start (billed per minute).`;
     case "ready":
-      return `"${file.name}" is transcribed — call transcribe for the transcript.`;
+      return `"${file.name}" is transcribed — call get_transcript for the transcript.`;
   }
 }
 

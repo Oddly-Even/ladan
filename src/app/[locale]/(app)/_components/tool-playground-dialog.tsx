@@ -77,6 +77,7 @@ type FieldDecl =
       helpText?: string;
     }
   | { name: string; kind: "files"; label: string; helpText?: string }
+  | { name: string; kind: "checkbox"; label: string; helpText?: string }
   | { name: string; kind: "file_select"; label: string }
   | { name: string; kind: "file_multi_select"; label: string };
 
@@ -147,6 +148,21 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
   list_files: [],
   audio_transcribe: [
     { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
+  ],
+  audio_get_transcript: [
+    { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
+    {
+      name: "format",
+      kind: "select",
+      label: "Format",
+      options: ["text", "srt", "vtt"],
+      default: "text",
+    },
+    {
+      name: "wait",
+      kind: "checkbox",
+      label: "Wait for a running transcription (bounded by audio length, max ~2 min)",
+    },
   ],
   audio_metadata: [
     { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
@@ -405,6 +421,10 @@ function projectArgs(
       out[f.name] = Array.isArray(v) ? (v as File[]) : [];
     } else if (f.kind === "file_multi_select") {
       out[f.name] = Array.isArray(v) ? v : [];
+    } else if (f.kind === "checkbox") {
+      // Omit when unchecked so optional booleans (get_transcript's `wait`)
+      // stay absent instead of sending `false`.
+      if (v === true) out[f.name] = true;
     } else if (f.kind === "file_select") {
       // Omit when blank so optional file_id params (transcribe) fall back to
       // "newest audio in session" instead of failing FileRef validation on "".
@@ -507,6 +527,18 @@ function FieldRow({
             onChange={(e) => onChange(e.target.value)}
             className="font-mono text-[12px]"
           />
+          {field.helpText ? (
+            <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
+          ) : null}
+        </div>
+      );
+    case "checkbox":
+      return (
+        <div className="grid gap-2">
+          <label className="flex items-center gap-2 py-0.5">
+            <Checkbox checked={value === true} onCheckedChange={(c) => onChange(c === true)} />
+            <span className="text-[13px]">{field.label}</span>
+          </label>
           {field.helpText ? (
             <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
           ) : null}

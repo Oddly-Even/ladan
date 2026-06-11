@@ -23,6 +23,7 @@ export type FileToolConsumer =
   | "summarize"
   | "tabular"
   | "transcribe"
+  | "getTranscript"
   | "transcriptionStatus"
   | "audioMetadata";
 
@@ -160,6 +161,14 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         defs.push({
           kind: "audio_transcribe",
           name: names.transcribe ?? "transcribe",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "getTranscript":
+        defs.push({
+          kind: "audio_get_transcript",
+          name: names.getTranscript ?? "get_transcript",
           skipSessionCheck,
           descriptionOverride,
         });

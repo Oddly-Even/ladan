@@ -1,17 +1,19 @@
 /**
- * `audio_transcribe` tool — start-or-read. Ingest only stores audio
- * bytes + probes metadata; THIS tool is where the billed (per-minute)
- * transcription begins, so on manual-approval hosts the metered provider call
- * is exactly the call the user approves.
+ * `audio_transcribe` tool — start-only. Ingest only stores audio bytes +
+ * probes metadata; THIS tool is where the billed (per-minute) transcription
+ * begins, so on manual-approval hosts the metered provider call is exactly
+ * the call the user approves. It never returns the transcript — that is
+ * `audio_get_transcript`'s job — so a fetch never renders as a second
+ * "Transcribe audio" step in chat.
  *
  *   - Untranscribed ready file → claims it, enqueues the `transcribe-audio`
  *     job, and returns `status: "started"` with the deterministic cost quote
- *     (probed duration × the model's per-minute rate) and a poll instruction.
- *   - Transcribed file → returns the transcript: text (inline `[mm:ss]`
- *     markers by default, or SubRip/WebVTT via `format`) plus
- *     `structuredContent` with precise per-segment timestamps, language, and
- *     duration, typed by `TranscribeOutputSchema`.
- *   - Still processing (ingest or a running transcription) → poll instruction.
+ *     (probed duration × the model's per-minute rate) and instructions to
+ *     deliver the result via `get_transcript` (optionally waiting).
+ *   - Transcribed file → short non-error `status: "already_transcribed"`
+ *     notice pointing at `get_transcript`; nothing is re-billed.
+ *   - Still processing (ingest or a running transcription) → pointer to
+ *     `get_transcript` (wait) / `transcription_status`.
  *
  * `file_id` is optional — omitted, it targets the most recent audio file in the
  * session (the common "I just dropped an mp3" case).
@@ -24,39 +26,23 @@ import {
   claimAudioTranscription,
   loadLatestMcpAudioFileForSession,
   loadMcpAudioFileForSession,
-  type McpTranscriptFile,
 } from "@/lib/files/uploaded-files";
 import { enqueueAudioTranscription } from "@/lib/queue/file-ingest-queue";
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { assertCostCapAllows, CostCapExceededError } from "@/lib/usage/cost-caps";
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
 import { formatTimestamp } from "@/lib/files/extractors/audio";
-import { segmentsToSrt, segmentsToVtt } from "@/lib/files/transcript-formats";
 import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
 import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
-import { MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
-import {
-  TRANSCRIPT_VIEWER_APP_NAME,
-  TRANSCRIPT_VIEWER_RESOURCE_URI,
-  transcriptViewerAppHtml,
-} from "./transcribe-meta";
+import { transcriptWaitBudgetMs } from "./wait-budget";
 
 export const AUDIO_TRANSCRIBE_KIND = "audio_transcribe" as const;
-
-const DEFAULT_DESCRIPTION =
-  'Transcribe an uploaded audio file (mp3, m4a, wav, …). Only call this to START a transcription (when the user asks for the transcript or about the audio\'s content — uploading alone is NOT a reason; it is billed per minute) or to FETCH the finished transcript. Never call it to check progress — that is transcription_status\'s job. Pass the composite file_id from ingest/list_files, or omit it for the most recent audio file in this session. The first call starts the transcription (the response includes the estimated cost); once transcription_status reports ready, call transcribe again for the transcript: text with inline [mm:ss] markers plus structured per-segment timings, the detected language, and the duration. Set format to "srt" or "vtt" to get the transcript as SubRip/WebVTT subtitles instead of inline [mm:ss] text.';
 
 export const TranscribeInputSchema = z.object({
   file_id: FileRefSchema.optional().describe(
     "file_id from ingest / list_files (composite '{name}#{uuid}'). Omit to use the latest audio file uploaded in this session.",
   ),
-  format: z
-    .enum(["text", "srt", "vtt"])
-    .optional()
-    .describe(
-      'Output format for the transcript text: "text" (default, inline [mm:ss] markers), "srt" (SubRip subtitles), or "vtt" (WebVTT subtitles). The structured result always carries the canonical per-segment timings regardless of format.',
-    ),
 });
 
 /**
@@ -73,31 +59,20 @@ export const TranscriptionCostEstimateSchema = z.object({
     ),
 });
 
-const TranscriptSegmentSchema = z.object({
-  start: z.number().describe("Segment start, seconds from the beginning of the audio."),
-  end: z.number().describe("Segment end, seconds."),
-  text: z.string(),
-});
-
 export const TranscribeOutputSchema = z.object({
   file_id: z
     .string()
-    .describe("Composite '{name}#{uuid}' — echo into qa/summarize/delete_file calls."),
+    .describe("Composite '{name}#{uuid}' — echo into get_transcript/qa/summarize calls."),
   name: z.string(),
   status: z
-    .enum(["started", "ready"])
+    .enum(["started", "already_transcribed"])
     .describe(
-      '"started": transcription was just kicked off — poll list_files, then call transcribe again. "ready": the transcript below is complete.',
+      '"started": the billed transcription job was just kicked off — deliver the result via get_transcript (wait=true to wait for it). "already_transcribed": nothing was started; call get_transcript for the transcript.',
     ),
-  language: z
-    .string()
-    .nullable()
-    .describe("ISO-639-1 code the provider detected, null when unreported."),
   duration_seconds: z.number().nullable(),
   estimated_cost: TranscriptionCostEstimateSchema.describe(
     "Deterministic price tag for the transcription this call started (or its absence, explained by `basis`).",
   ),
-  segments: z.array(TranscriptSegmentSchema).describe('Empty while status is "started".'),
 });
 
 export type BuildAudioTranscribeArgs = {
@@ -109,18 +84,10 @@ export type BuildAudioTranscribeArgs = {
   skipSessionCheck?: boolean;
 };
 
-function transcriptText(file: McpTranscriptFile): string {
-  const segments = file.transcriptSegments ?? [];
-  // No time-coded segments (provider returned plain text) → fall back to the
-  // stored transcript so transcribe still returns the words, just untimed.
-  if (segments.length === 0) return file.extractedMarkdown?.trim() ?? "";
-  return segments.map((s) => `[${formatTimestamp(s.start)}] ${s.text}`).join("\n");
-}
-
 export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDefinition {
   const meta = TOOL_KIND_METADATA[AUDIO_TRANSCRIBE_KIND]!;
   const title = args.title ?? meta.defaultTitle;
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = args.description ?? meta.defaultDescription;
   const annotations = meta.defaultAnnotations;
   const inputSchema = TranscribeInputSchema.shape;
   return {
@@ -131,23 +98,6 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
     inputSchema,
     outputSchema: TranscribeOutputSchema,
     register(server: McpServer) {
-      // The transcript-viewer MCP App renders the structured result as a
-      // scrollable, timestamped transcript. Registering the ui:// resource +
-      // advertising it in `_meta` is inert for non-UI hosts (they ignore it
-      // and still get the text + structuredContent).
-      server.registerResource(
-        TRANSCRIPT_VIEWER_APP_NAME,
-        TRANSCRIPT_VIEWER_RESOURCE_URI,
-        {
-          title: "Transcript",
-          description: "Interactive, timestamped transcript view for the transcribe tool.",
-        },
-        (uri) => ({
-          contents: [
-            { uri: uri.href, mimeType: MCP_APP_MIME_TYPE, text: transcriptViewerAppHtml() },
-          ],
-        }),
-      );
       server.registerTool(
         args.toolName,
         {
@@ -156,10 +106,6 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
           inputSchema,
           outputSchema: TranscribeOutputSchema.shape,
           annotations,
-          _meta: {
-            "openai/outputTemplate": TRANSCRIPT_VIEWER_RESOURCE_URI,
-            "mcp/ui": { uri: TRANSCRIPT_VIEWER_RESOURCE_URI },
-          },
         },
         async (input, extra) => {
           try {
@@ -241,21 +187,20 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
               const retryPrefix = previousError
                 ? `previous transcription attempt failed (${previousError}) — retrying. `
                 : "";
+              const capSeconds = Math.round(transcriptWaitBudgetMs(file.durationSeconds) / 1000);
               return {
                 content: [
                   {
                     type: "text",
-                    text: `${retryPrefix}transcription started for "${file.name}" (${durationText}${costText}; billed per minute). It runs in the background and can take a while. Do NOT poll in a loop — tell the user transcription is underway, end your turn, and check transcription_status on their next message; call transcribe again once it reports ready.`,
+                    text: `${retryPrefix}transcription started for "${file.name}" (${durationText}${costText}; billed per minute). It runs in the background. EITHER call get_transcript with wait=true now (it waits up to ~${capSeconds}s and returns the transcript) — do this when the user wants the result in this turn — OR end your turn and tell the user to ask again shortly. NEVER promise to report back on your own; you cannot send messages after the turn ends. Use transcription_status only when the user asks about progress.`,
                   },
                 ],
                 structuredContent: {
                   file_id: buildFileRef(file.id, file.name),
                   name: file.name,
                   status: "started",
-                  language: null,
                   duration_seconds: file.durationSeconds,
                   estimated_cost: estimatedCost,
-                  segments: [],
                 },
               };
             }
@@ -277,44 +222,30 @@ export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDe
                 content: [
                   {
                     type: "text",
-                    text: `audio "${file.name}" is still ${file.status} — transcription is in progress. Use transcription_status (NOT transcribe) for progress checks. Do not poll in a loop: tell the user it's underway, end your turn, and check transcription_status on their next message; call transcribe again only once it reports ready.`,
+                    text: `audio "${file.name}" is already being processed — a transcription (or the ingest) is running; this call did NOT start a new one. Call get_transcript with wait=true to wait for the result, or use transcription_status for a free progress check. Do not poll in a loop, and NEVER promise to report back on your own.`,
                   },
                 ],
                 isError: true,
               };
             }
 
-            const format = input.format ?? "text";
-            const segments = file.transcriptSegments ?? [];
-            const text =
-              format === "srt"
-                ? segmentsToSrt(segments)
-                : format === "vtt"
-                  ? segmentsToVtt(segments)
-                  : transcriptText(file);
-            const structuredContent = {
-              // Always the canonical composite '{slug}#{uuid}' so follow-up
-              // calls (qa/summarize/delete) can echo it back through
-              // FileRefSchema — a bare UUID from the latest-file path would
-              // fail that contract.
-              file_id: buildFileRef(file.id, file.name),
-              name: file.name,
-              status: "ready",
-              language: file.transcriptLanguage,
-              duration_seconds: file.durationSeconds,
-              estimated_cost: estimateTranscriptionCost(file.durationSeconds, null, {
-                transcribed: true,
-              }),
-              segments: segments.map((s) => ({
-                start: s.start,
-                end: s.end,
-                text: s.text,
-              })),
-            };
-
+            // Ready + segments present: nothing to start, nothing re-billed.
             return {
-              content: [{ type: "text", text: text || "(empty transcript)" }],
-              structuredContent,
+              content: [
+                {
+                  type: "text",
+                  text: `"${file.name}" is already transcribed — call get_transcript for the transcript (reading it is free; this call did NOT start a new transcription).`,
+                },
+              ],
+              structuredContent: {
+                file_id: buildFileRef(file.id, file.name),
+                name: file.name,
+                status: "already_transcribed",
+                duration_seconds: file.durationSeconds,
+                estimated_cost: estimateTranscriptionCost(file.durationSeconds, null, {
+                  transcribed: true,
+                }),
+              },
             };
           } catch (err) {
             if (err instanceof FileWorkbenchAuthError) {

@@ -110,13 +110,14 @@ async function universalToolDefs(
   }
 
   // File workbench: always intake + list + delete + tabular; qa/summarize need a
-  // completion model; the audio trio (transcribe/status/metadata) + audio intake
-  // need a transcription model. Uploaded files are embedded with this endpoint's
-  // model and qa blends them with the model's whole collection set.
+  // completion model; the audio tools (transcribe/get_transcript/status/metadata)
+  // + audio intake need a transcription model. Uploaded files are embedded with
+  // this endpoint's model and qa blends them with the model's whole collection set.
   const consumers: FileToolConsumer[] = ["ingest", "list", "delete"];
   if (completionModelId) consumers.push("qa", "summarize");
   consumers.push("tabular");
-  if (transcriptionModelId) consumers.push("transcribe", "transcriptionStatus", "audioMetadata");
+  if (transcriptionModelId)
+    consumers.push("transcribe", "getTranscript", "transcriptionStatus", "audioMetadata");
   defs.push(
     ...fileToolDefs({
       consumers,

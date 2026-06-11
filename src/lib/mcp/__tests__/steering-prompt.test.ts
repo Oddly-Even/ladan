@@ -29,6 +29,9 @@ describe("buildAssistantSteeringPrompt", () => {
   it("adds the audio add-on only when transcribe is present", () => {
     const withAudio = buildAssistantSteeringPrompt({ toolKinds: ["audio_transcribe"] });
     expect(withAudio).toContain('call "ingest_audiofiles"');
+    // start → fetch split + the no-false-promises rule.
+    expect(withAudio).toContain('"get_transcript" for the transcript');
+    expect(withAudio).toContain("Never promise to deliver the transcript later");
     const withoutAudio = buildAssistantSteeringPrompt({ toolKinds: ["file_workbench_qa"] });
     expect(withoutAudio).not.toContain('call "ingest_audiofiles"');
   });

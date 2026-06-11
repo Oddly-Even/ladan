@@ -124,6 +124,7 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   },
   ingest_url: simpleFlow("execute.ingest_url"),
   audio_transcribe: simpleFlow("execute.audio_transcribe"),
+  audio_get_transcript: simpleFlow("execute.audio_get_transcript"),
   audio_transcription_status: simpleFlow("execute.audio_transcription_status"),
   audio_metadata: simpleFlow("execute.audio_metadata"),
   list_files: simpleFlow("execute.list_files"),

@@ -27,6 +27,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "summarize";
     case "audio_transcribe":
       return "transcribe";
+    case "audio_get_transcript":
+      return "get_transcript";
     case "audio_transcription_status":
       return "transcription_status";
     case "audio_metadata":

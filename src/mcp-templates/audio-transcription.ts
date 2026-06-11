@@ -2,15 +2,18 @@
  * `audio-transcription` template — upload an audio file in chat, get it
  * transcribed, and ask questions over the transcript.
  *
- * Flow: ingest → transcribe → qa. The host uploads an mp3/m4a/wav via the
- * file-upload endpoint (same mechanism as `file-workbench`); ingest stores the
- * bytes and probes container metadata only. The billed (per-minute)
- * transcription runs when the `transcribe` tool is called — so on
- * manual-approval hosts the metered provider call is exactly the call the user
- * approves — and the transcript is then chunked + embedded for `qa`/`summarize`:
- *   - `transcribe` — first call starts the transcription (with a deterministic
- *     cost quote); once ready, returns the transcript text with timestamps +
- *     structured per-segment timings (the headline tool).
+ * Flow: ingest → transcribe → get_transcript → qa. The host uploads an
+ * mp3/m4a/wav via the file-upload endpoint (same mechanism as
+ * `file-workbench`); ingest stores the bytes and probes container metadata
+ * only. The billed (per-minute) transcription runs when the `transcribe` tool
+ * is called — so on manual-approval hosts the metered provider call is exactly
+ * the call the user approves — and the transcript is then chunked + embedded
+ * for `qa`/`summarize`:
+ *   - `transcribe` — starts the transcription (with a deterministic cost
+ *     quote); start-only, never returns the transcript.
+ *   - `get_transcript` — free read of the finished transcript: text with
+ *     timestamps + structured per-segment timings (the headline tool);
+ *     `wait` long-polls a running transcription, bounded by the audio length.
  *   - `audio_metadata` — free read: container/codec/duration + the estimated
  *     transcription cost (the dry-run before committing to transcribe).
  *   - `qa` / `summarize` — answer questions / summarize over the transcript
@@ -37,7 +40,7 @@ export default defineMcpTemplate({
     "Upload an audio file (mp3, m4a, wav, …) in chat and get it transcribed with timestamps, then ask questions or summarize. " +
     "Transcription uses the transcription model selected for this server (register one under Providers — e.g. KB-Whisper for Swedish audio) " +
     "and runs when the LLM calls `transcribe` — billed per minute, with the estimated cost quoted up front. " +
-    "Upload bytes via the file endpoint; the LLM calls `transcribe`, then `qa` / `summarize` once the transcript is ready, referencing the file by id. " +
+    "Upload bytes via the file endpoint; the LLM calls `transcribe` to start, `get_transcript` once ready, then `qa` / `summarize` over the transcript, referencing the file by id. " +
     "Optional `Mcp-Session-Id` header chooses session-scoped (ephemeral, TTL) vs host-scoped (permanent) storage.",
   tags: [{ key: "template:audio-transcription", label: "Audio transcription", kind: "system" }],
   parameters: {
@@ -138,6 +141,7 @@ export default defineMcpTemplate({
         "ingest",
         "list",
         "transcribe",
+        "getTranscript",
         "transcriptionStatus",
         "audioMetadata",
         "qa",

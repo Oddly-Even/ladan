@@ -214,6 +214,7 @@ describe("api-key model overrides", () => {
     expect(withOverrides).toContain("qa");
     expect(withOverrides).toContain("summarize");
     expect(withOverrides).toContain("transcribe");
+    expect(withOverrides).toContain("get_transcript");
     expect(withOverrides).toContain("transcription_status");
     expect(withOverrides).toContain("audio_metadata");
   });
