@@ -43,6 +43,7 @@ export function IdentifiersTable({
   expandedContent?: React.ReactNode;
 }) {
   const t = useTranslations("Compliance");
+  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [markSafeRow, setMarkSafeRow] = useState<IdentifierRowView | null>(null);
   const [comment, setComment] = useState("");
@@ -169,7 +170,7 @@ export function IdentifiersTable({
       ? [
           {
             id: "actions",
-            header: "",
+            header: () => <span className="sr-only">{tCommon("actions")}</span>,
             cell: ({ row }) =>
               row.original.safeId ? (
                 <Button

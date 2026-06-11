@@ -44,7 +44,12 @@
     "saving": "Saving…",
     "noMatches": "No matches",
     "filterSearchPlaceholder": "Search…",
-    "experimental": "Experimental"
+    "experimental": "Experimental",
+    "clear": "Clear",
+    "showOptions": "Show options",
+    "remove": "Remove",
+    "actions": "Actions",
+    "status": "Status"
   },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
@@ -3276,7 +3281,8 @@
         "recrawlNow": "Re-index now",
         "recrawlQueued": "New indexing run queued",
         "recrawlFailed": "Could not start a new indexing run"
-      }
+      },
+      "moreRunActions": "More indexing actions"
     },
     "stats": {
       "pagesIndexed": "Pages indexed",

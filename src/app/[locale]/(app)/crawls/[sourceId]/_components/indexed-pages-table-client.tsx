@@ -145,6 +145,7 @@ export function IndexedPagesTableClient({
   };
 }) {
   const tDelete = useTranslations("Sources.indexedPages.delete");
+  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [dialogPageUrl, setDialogPageUrl] = useState<string | null>(null);
   const [dialogPageTitle, setDialogPageTitle] = useState<string | null>(null);
@@ -246,13 +247,13 @@ export function IndexedPagesTableClient({
   const columns: ColumnDef<SerializedPage>[] = [
     {
       id: "status",
-      header: "",
+      header: () => <span className="sr-only">{tCommon("status")}</span>,
       cell: ({ row }) => <StatusDot status={row.original.status} labels={labels.statusLabels} />,
       meta: { width: "w-8" },
     },
     {
       id: "pii",
-      header: "",
+      header: () => <span className="sr-only">{labels.piiBadgeAria}</span>,
       cell: ({ row }) =>
         row.original.piiLabel ? (
           <Tooltip>
@@ -316,13 +317,20 @@ export function IndexedPagesTableClient({
       cell: ({ row }) => {
         const files = linkedFiles[row.original.url] ?? [];
         return files.length > 0 ? (
+          // A real button so the linked-files dialog is keyboard-reachable.
           <Badge
             variant="secondary"
             className="cursor-pointer text-[10px]"
-            onClick={() => {
-              setDialogPageUrl(row.original.url);
-              setDialogPageTitle(row.original.title);
-            }}
+            render={
+              <button
+                type="button"
+                aria-label={`${labels.columnFiles}: ${files.length}`}
+                onClick={() => {
+                  setDialogPageUrl(row.original.url);
+                  setDialogPageTitle(row.original.title);
+                }}
+              />
+            }
           >
             {files.length}
           </Badge>
@@ -334,7 +342,7 @@ export function IndexedPagesTableClient({
     },
     {
       id: "actions",
-      header: "",
+      header: () => <span className="sr-only">{tCommon("actions")}</span>,
       cell: ({ row }) => {
         const fileCount = fileCountLabels[row.original.url];
         return (

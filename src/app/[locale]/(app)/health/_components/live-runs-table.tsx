@@ -31,6 +31,7 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const t = useTranslations("Health.liveRuns");
+  const tCommon = useTranslations("Common");
   const tSources = useTranslations("Sources.detail");
   const format = useFormatter();
   // Refresh the page's notion of "now" alongside polled rows so elapsed
@@ -115,7 +116,7 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
     },
     {
       id: "actions",
-      header: "",
+      header: () => <span className="sr-only">{tCommon("actions")}</span>,
       cell: ({ row }) => (
         <Button
           variant="ghost"

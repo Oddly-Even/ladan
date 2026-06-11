@@ -231,6 +231,7 @@ function GapDetailSheet({
 
 export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
   const t = useTranslations("Insights.index");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
   const router = useRouter();
   const ability = useAbility<AppAbility>();
@@ -295,7 +296,7 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
       ? [
           {
             id: "actions",
-            header: "",
+            header: () => <span className="sr-only">{tCommon("actions")}</span>,
             cell: ({ row }) => (
               <DropdownMenu>
                 <DropdownMenuTrigger

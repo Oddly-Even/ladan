@@ -344,8 +344,10 @@ export function SourceRunActions({
             <Button
               variant="default"
               size="icon-sm"
+              // Ring intentionally on the ButtonGroup wrapper ([&:has(:focus-visible)]).
               className="border-0 focus-visible:border-transparent focus-visible:ring-0"
               disabled={pending}
+              aria-label={t("moreRunActions")}
             >
               <ChevronDown className="size-3.5" />
             </Button>

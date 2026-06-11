@@ -44,7 +44,12 @@
     "saving": "Sparar…",
     "noMatches": "Inga träffar",
     "filterSearchPlaceholder": "Sök…",
-    "experimental": "Experimentell"
+    "experimental": "Experimentell",
+    "clear": "Rensa",
+    "showOptions": "Visa alternativ",
+    "remove": "Ta bort",
+    "actions": "Åtgärder",
+    "status": "Status"
   },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Inget valt} one {# vald} other {# valda}}",
@@ -3251,7 +3256,8 @@
         "recrawlNow": "Kör om nu",
         "recrawlQueued": "Ny körning köad",
         "recrawlFailed": "Kunde inte starta ny körning"
-      }
+      },
+      "moreRunActions": "Fler indexeringsåtgärder"
     },
     "stats": {
       "pagesIndexed": "Indexerade sidor",

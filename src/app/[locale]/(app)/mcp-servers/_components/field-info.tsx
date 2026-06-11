@@ -15,7 +15,7 @@ export function FieldInfo({ ariaLabel, text }: { ariaLabel: string; text?: strin
     <Popover>
       <PopoverTrigger
         aria-label={ariaLabel}
-        className="text-muted-foreground hover:text-foreground inline-flex size-4 shrink-0 items-center justify-center align-middle outline-none"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-4 shrink-0 items-center justify-center rounded-sm align-middle outline-none focus-visible:ring-2"
       >
         <Info className="size-3.5" />
       </PopoverTrigger>

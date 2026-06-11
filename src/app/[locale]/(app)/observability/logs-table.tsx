@@ -72,7 +72,7 @@ export function LogsTable({ rows }: { rows: LogTableRow[] }) {
     },
     {
       id: "trace",
-      header: "",
+      header: () => <span className="sr-only">{t("logs.openTrace")}</span>,
       cell: ({ row }) =>
         row.original.traceId ? (
           <Button

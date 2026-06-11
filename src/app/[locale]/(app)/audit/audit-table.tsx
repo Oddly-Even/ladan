@@ -37,6 +37,7 @@ export type AuditTableRow = {
 
 export function AuditTable({ rows }: { rows: AuditTableRow[] }) {
   const t = useTranslations("Audit");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
 
   // Deliberately lean: the scannable essentials only. Session, source IP,
@@ -112,7 +113,7 @@ export function AuditTable({ rows }: { rows: AuditTableRow[] }) {
     },
     {
       id: "actions",
-      header: "",
+      header: () => <span className="sr-only">{tCommon("actions")}</span>,
       cell: ({ row }) => <AuditRowActions row={row.original} />,
       meta: { width: "w-12", align: "right" },
     },
