@@ -4,7 +4,11 @@
  * no network.
  */
 import { describe, expect, it } from "vitest";
-import { providerResponseDiagnostic, salvageTranscription } from "@/lib/files/extractors/audio";
+import {
+  isTimeoutError,
+  providerResponseDiagnostic,
+  salvageTranscription,
+} from "@/lib/files/extractors/audio";
 
 const VERBOSE_JSON = JSON.stringify({
   task: "transcribe",
@@ -78,6 +82,16 @@ describe("salvageTranscription", () => {
     ]);
     // The diagnostic must never carry the spoken content.
     expect(JSON.stringify(d)).not.toContain("budgeten");
+  });
+
+  it("isTimeoutError recognizes AbortSignal.timeout errors, bare and SDK-wrapped", () => {
+    const timeout = new DOMException("The operation timed out", "TimeoutError");
+    expect(isTimeoutError(timeout)).toBe(true);
+    // The AI SDK can rethrow the abort wrapped — the cause chain still counts.
+    expect(isTimeoutError(new Error("fetch failed", { cause: timeout }))).toBe(true);
+    expect(isTimeoutError(new DOMException("aborted", "AbortError"))).toBe(true);
+    expect(isTimeoutError(new Error("Invalid JSON response"))).toBe(false);
+    expect(isTimeoutError(null)).toBe(false);
   });
 
   it("skips malformed segment entries instead of failing the salvage", () => {

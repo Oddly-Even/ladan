@@ -222,6 +222,11 @@ const ConfigSchema = z
     // file-ingest is CPU+network-heavy (PDF extraction + embedding round-trips).
     CRAWL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
     FILE_INGEST_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+    // Hard ceiling on one transcription provider call. A provider that accepts
+    // the request and then never answers would otherwise hold the file-ingest
+    // worker slot forever (the in-flight call keeps renewing the BullMQ lock,
+    // so stall detection never fires).
+    TRANSCRIBE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(600_000),
     // Push ingestion (async). The push drain job rides the file-ingest worker —
     // there is deliberately no dedicated worker-concurrency knob. These bound the
     // drain's work and the REST endpoints' batching/backpressure.

@@ -25,11 +25,27 @@ import type {
   RawTranscription,
   TranscriptSegment,
 } from "../extract";
+import { loadConfig } from "@/lib/config";
 import { transcriptionModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { logger } from "@/lib/logger";
+
+/**
+ * True for the error `AbortSignal.timeout` raises (possibly SDK-wrapped).
+ * A bare DOMException is not `instanceof Error` in Node, so this walks the
+ * cause chain by `name` instead.
+ */
+export function isTimeoutError(err: unknown): boolean {
+  let node: unknown = err;
+  for (let depth = 0; node != null && depth < 4; depth++) {
+    const name = (node as { name?: unknown }).name;
+    if (name === "TimeoutError" || name === "AbortError") return true;
+    node = (node as { cause?: unknown }).cause;
+  }
+  return false;
+}
 
 /** "73" → "1:13"; ">= 1h" → "1:01:13". */
 export function formatTimestamp(totalSeconds: number): string {
@@ -201,6 +217,9 @@ export const audioExtractor: FileExtractor = async ({
         throw new Error(`provider_credential ${resolved.providerCredentialId} not found`);
       }
       const model = transcriptionModelForCredential(cred, resolved.modelName);
+      // Bounded per call: a provider that accepts the upload and never answers
+      // must become a normal failure, not a worker slot held forever.
+      const timeoutMs = loadConfig().TRANSCRIBE_TIMEOUT_MS;
       // Without providerOptions the AI SDK sends NO response_format at all, so
       // Whisper-compatible endpoints answer plain `{text}` and the transcript
       // collapses to one whole-clip [0:00] segment. Naming the options makes
@@ -210,8 +229,18 @@ export const audioExtractor: FileExtractor = async ({
           model,
           audio: audioBytes,
           providerOptions: { openai: { timestampGranularities: ["segment"] } },
+          abortSignal: AbortSignal.timeout(timeoutMs),
         });
       } catch (err) {
+        // A timeout is an availability problem, not a response-shape problem —
+        // the salvage/format-fallback below would just hang against the same
+        // provider for another full timeout.
+        if (isTimeoutError(err)) {
+          throw new Error(
+            `transcription timed out after ${Math.round(timeoutMs / 1000)}s (provider ${resolved.modelName} accepted the request but never answered)`,
+            { cause: err },
+          );
+        }
         // Some OpenAI-compatible hosts answer `verbose_json` in a shape the
         // SDK's response schema rejects ("Invalid JSON response") even though
         // the body carries the finished — and billed — transcript. Salvage it
@@ -233,7 +262,11 @@ export const audioExtractor: FileExtractor = async ({
           { modelName: resolved.modelName, ...diagnostic },
           "verbose_json transcription failed with no salvageable body; retrying with provider default format",
         );
-        return await transcribe({ model, audio: audioBytes });
+        return await transcribe({
+          model,
+          audio: audioBytes,
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        });
       }
     });
 
