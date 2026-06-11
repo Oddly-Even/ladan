@@ -14,6 +14,10 @@ import {
 } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
+import {
+  ModelSelect,
+  type ModelSelectOption,
+} from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 
 export type CollectionOption = { id: string; slug: string; name: string };
 
@@ -260,5 +264,66 @@ export function ScopeFields({
         </RadioGroup>
       </div>
     </>
+  );
+}
+
+/**
+ * Per-grant model overrides — the two model axes that are safe to vary per
+ * consumer (neither partitions stored data the way embedding models do).
+ * Empty value = the deployment default. Applied on universal endpoints only;
+ * template-backed servers keep their pinned model parameters. Rendered by the
+ * create wizard and the detail editor; configuration, not access — these never
+ * narrow what the grant may reach, only which registered model serves it.
+ */
+export function ModelOverrideFields({
+  completionModels,
+  transcriptionModels,
+  completionModelId,
+  transcriptionModelId,
+  onCompletionModelChange,
+  onTranscriptionModelChange,
+}: {
+  completionModels: ModelSelectOption[];
+  transcriptionModels: ModelSelectOption[];
+  /** Selected override id; "" = deployment default. */
+  completionModelId: string;
+  transcriptionModelId: string;
+  onCompletionModelChange: (id: string) => void;
+  onTranscriptionModelChange: (id: string) => void;
+}) {
+  const t = useTranslations("ApiKeys.scope");
+  return (
+    <div className="grid gap-2">
+      <Label>{t("modelsLabel")}</Label>
+      <p className="text-muted-foreground text-[11px]">{t("modelsHint")}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor="scope-chat-model" className="text-muted-foreground text-xs">
+            {t("chatModelLabel")}
+          </Label>
+          <ModelSelect
+            id="scope-chat-model"
+            value={completionModelId}
+            options={completionModels}
+            placeholder={t("modelDefaultOption")}
+            clearLabel={t("modelDefaultOption")}
+            onChange={onCompletionModelChange}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="scope-transcription-model" className="text-muted-foreground text-xs">
+            {t("transcriptionModelLabel")}
+          </Label>
+          <ModelSelect
+            id="scope-transcription-model"
+            value={transcriptionModelId}
+            options={transcriptionModels}
+            placeholder={t("modelDefaultOption")}
+            clearLabel={t("modelDefaultOption")}
+            onChange={onTranscriptionModelChange}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

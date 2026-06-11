@@ -1,0 +1,4 @@
+ALTER TABLE "api_key" ADD COLUMN "completion_model_id" uuid;--> statement-breakpoint
+ALTER TABLE "api_key" ADD COLUMN "transcription_model_id" uuid;--> statement-breakpoint
+ALTER TABLE "api_key" ADD CONSTRAINT "api_key_completion_model_id_completion_model_id_fk" FOREIGN KEY ("completion_model_id") REFERENCES "public"."completion_model"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "api_key" ADD CONSTRAINT "api_key_transcription_model_id_transcription_model_id_fk" FOREIGN KEY ("transcription_model_id") REFERENCES "public"."transcription_model"("id") ON DELETE set null ON UPDATE no action;

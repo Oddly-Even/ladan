@@ -24,6 +24,7 @@ import {
 import { encryptString } from "@/lib/crypto/encryption";
 import { addResourceTags } from "@/lib/resource-tags";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
+import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import "@/mcp-templates";
 
@@ -34,14 +35,24 @@ let credentialId: string;
 let embeddingModelId: string;
 let completionModelId: string;
 let transcriptionModelId: string;
+let altCompletionModelId: string;
+let altTranscriptionModelId: string;
 let knowledgeCollectionId: string;
 let feedCollectionId: string;
 let eserviceCollectionId: string;
 let serverId: string;
 let toolCtx: ToolContext;
 
-async function toolNames(ceiling?: string[] | null): Promise<string[]> {
-  const tools = await toolsForMcpServer(serverId, toolCtx, {}, { collectionCeiling: ceiling });
+async function toolNames(
+  ceiling?: string[] | null,
+  modelOverrides?: { completionModelId: string | null; transcriptionModelId: string | null },
+): Promise<string[]> {
+  const tools = await toolsForMcpServer(
+    serverId,
+    toolCtx,
+    {},
+    { collectionCeiling: ceiling, modelOverrides: modelOverrides ?? null },
+  );
   return tools.map((t) => t.name);
 }
 
@@ -81,6 +92,21 @@ beforeAll(async () => {
     pricingCurrency: "EUR",
     pricePerMinute: "0.003",
     isDefault: true,
+  });
+  // Non-default siblings — the per-grant override targets.
+  altCompletionModelId = randomUUID();
+  await db.insert(completionModel).values({
+    id: altCompletionModelId,
+    name: "universal-chat-alt",
+    providerCredentialId: credentialId,
+    modelName: "gpt-4o",
+  });
+  altTranscriptionModelId = randomUUID();
+  await db.insert(transcriptionModel).values({
+    id: altTranscriptionModelId,
+    name: "universal-whisper-alt",
+    providerCredentialId: credentialId,
+    modelName: "whisper-1",
   });
 
   const tag = randomUUID().slice(0, 8);
@@ -141,8 +167,12 @@ afterAll(async () => {
   const collIds = [knowledgeCollectionId, feedCollectionId, eserviceCollectionId];
   await db.delete(resourceTag).where(inArray(resourceTag.resourceId, collIds));
   await db.delete(collection).where(inArray(collection.id, collIds));
-  await db.delete(completionModel).where(eq(completionModel.id, completionModelId));
-  await db.delete(transcriptionModel).where(eq(transcriptionModel.id, transcriptionModelId));
+  await db
+    .delete(completionModel)
+    .where(inArray(completionModel.id, [completionModelId, altCompletionModelId]));
+  await db
+    .delete(transcriptionModel)
+    .where(inArray(transcriptionModel.id, [transcriptionModelId, altTranscriptionModelId]));
   await db.delete(embeddingModel).where(eq(embeddingModel.id, embeddingModelId));
   await db.delete(providerCredential).where(eq(providerCredential.id, credentialId));
 });
@@ -186,6 +216,62 @@ describe("universal endpoint materializer", () => {
     expect(names).toContain("deep_retrieve");
     expect(names).not.toContain("search_feeds");
     expect(names).not.toContain("search_eservices");
+  });
+
+  it("per-grant model overrides land on the materialized tool configs", async () => {
+    const configs = await materializeUniversalServerToolConfigs(embeddingModelId, {
+      completionModelId: altCompletionModelId,
+      transcriptionModelId: altTranscriptionModelId,
+    });
+    const deepRetrieve = configs.find((c) => c.kind === "deep_retrieve");
+    expect(
+      (deepRetrieve as { config: { completionModelId: string } } | undefined)?.config
+        .completionModelId,
+    ).toBe(altCompletionModelId);
+    const intake = configs.find((c) => c.kind === "ingest_url");
+    expect((intake as { transcriptionModelId?: string } | undefined)?.transcriptionModelId).toBe(
+      altTranscriptionModelId,
+    );
+  });
+
+  it("an override surfaces the gated tools even when NO deployment default exists", async () => {
+    // Flip both defaults off — the audio-only-grant case: a deployment that
+    // never registered defaults, where the grant's override is the only model.
+    await db
+      .update(completionModel)
+      .set({ isDefault: false })
+      .where(eq(completionModel.id, completionModelId));
+    await db
+      .update(transcriptionModel)
+      .set({ isDefault: false })
+      .where(eq(transcriptionModel.id, transcriptionModelId));
+    try {
+      const without = await toolNames();
+      expect(without).not.toContain("deep_retrieve");
+      expect(without).not.toContain("qa");
+      expect(without).not.toContain("transcribe");
+      expect(without).not.toContain("transcription_status");
+      expect(without).not.toContain("audio_metadata");
+
+      const withOverrides = await toolNames(null, {
+        completionModelId: altCompletionModelId,
+        transcriptionModelId: altTranscriptionModelId,
+      });
+      expect(withOverrides).toContain("deep_retrieve");
+      expect(withOverrides).toContain("qa");
+      expect(withOverrides).toContain("transcribe");
+      expect(withOverrides).toContain("transcription_status");
+      expect(withOverrides).toContain("audio_metadata");
+    } finally {
+      await db
+        .update(completionModel)
+        .set({ isDefault: true })
+        .where(eq(completionModel.id, completionModelId));
+      await db
+        .update(transcriptionModel)
+        .set({ isDefault: true })
+        .where(eq(transcriptionModel.id, transcriptionModelId));
+    }
   });
 
   it("a ceiling disjoint from the model's collections drops every retrieval tool but keeps the file workbench", async () => {

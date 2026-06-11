@@ -20,6 +20,7 @@ import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import {
   apiKeyEffectiveToolsAction,
   apiKeySteeringPromptAction,
@@ -67,6 +68,7 @@ export default async function ApiKeyDetailPage({
     servers,
     collections,
     completionModelRows,
+    transcriptionModels,
     tagOptions,
     groupLabels,
     collectionTagOptions,
@@ -81,6 +83,7 @@ export default async function ApiKeyDetailPage({
     listMcpServers(),
     listCollections(),
     listCompletionModels(),
+    listTranscriptionModels(),
     listApiKeyTagOptions(),
     listApiKeyGroupLabels(),
     listCollectionTagOptions(),
@@ -189,6 +192,10 @@ export default async function ApiKeyDetailPage({
                 collectionIds={key.collectionIds}
                 capabilities={key.capabilities}
                 toolExposure={key.toolExposure}
+                completionModelId={key.completionModelId}
+                transcriptionModelId={key.transcriptionModelId}
+                completionModels={completionModels.map((m) => ({ id: m.id, label: m.name }))}
+                transcriptionModels={transcriptionModels.map((m) => ({ id: m.id, label: m.name }))}
                 userPolicy={key.userPolicy}
                 unmappedUserAccess={key.unmappedUserAccess}
                 bindings={key.bindings}

@@ -133,7 +133,9 @@ export type McpUploadResult = {
 };
 
 /**
- * Body of POST /api/mcp/{slug}/files. `sessionId` chooses the scoping:
+ * File-object upload into MCP scope (tests + future direct callers — the
+ * production entry points are the `ingest_urls` tool's staging/URL siblings
+ * below). `sessionId` chooses the scoping:
  *   - present ⇒ session-scoped, ephemeral (TTL from template params)
  *   - undefined ⇒ host-scoped, permanent (storage-less hosts persist the URL
  *     and reference the file across many chat sessions)
@@ -144,10 +146,18 @@ export async function performMcpUpload(
   slug: string,
   sessionId: string | undefined,
   file: File,
+  opts: { transcriptionModelId?: string } = {},
 ): Promise<McpUploadResult> {
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = (file.type || "application/octet-stream").toLowerCase();
-  return persistMcpUpload({ slug, sessionId, bytes, mime, filename: file.name });
+  return persistMcpUpload({
+    slug,
+    sessionId,
+    bytes,
+    mime,
+    filename: file.name,
+    transcriptionModelId: opts.transcriptionModelId,
+  });
 }
 
 /**
@@ -166,6 +176,7 @@ export async function performMcpUploadFromStaging(
   slug: string,
   sessionId: string | undefined,
   stagedId: string,
+  opts: { transcriptionModelId?: string } = {},
 ): Promise<McpUploadResult> {
   const staged = await loadStagedFile(stagedId);
   if (!staged) {
@@ -187,6 +198,7 @@ export async function performMcpUploadFromStaging(
     bytes,
     mime: staged.mimeType,
     filename: staged.name,
+    transcriptionModelId: opts.transcriptionModelId,
   });
   // Non-destructive: leave the staged row + S3 object in place so the same
   // staging URL can be re-ingested (e.g. into another collection/server) until
@@ -205,7 +217,7 @@ export async function performMcpUploadFromUrl(
   slug: string,
   sessionId: string | undefined,
   url: string,
-  opts: { filename?: string; headers?: Record<string, string> } = {},
+  opts: { filename?: string; headers?: Record<string, string>; transcriptionModelId?: string } = {},
 ): Promise<McpUploadResult> {
   let fetched;
   try {
@@ -225,6 +237,7 @@ export async function performMcpUploadFromUrl(
     bytes: fetched.bytes,
     mime: fetched.mimeType,
     filename: fetched.filename,
+    transcriptionModelId: opts.transcriptionModelId,
   });
 }
 
@@ -234,6 +247,14 @@ async function persistMcpUpload(input: {
   bytes: Buffer;
   mime: string;
   filename: string;
+  /**
+   * The request-effective transcription model from the CALLING tool's
+   * materialized config (per-grant override on universal endpoints, pinned
+   * param on template servers). Takes precedence over the grant-less
+   * `resolveIntakeConfig` lookup below, so the upload can't drift from the
+   * tool surface the caller actually saw.
+   */
+  transcriptionModelId?: string;
 }): Promise<McpUploadResult> {
   const { slug, sessionId, bytes, filename } = input;
   const mime = input.mime.toLowerCase();
@@ -269,7 +290,8 @@ async function persistMcpUpload(input: {
   // model (the derive-from-tools equivalent of the old template-id check). This
   // keeps the per-minute, provider-billed transcription path off servers that
   // were never set up for it.
-  if (mime.startsWith("audio/") && !intake.transcriptionModelId) {
+  const effectiveTranscriptionModelId = input.transcriptionModelId ?? intake.transcriptionModelId;
+  if (mime.startsWith("audio/") && !effectiveTranscriptionModelId) {
     throw new McpUploadError(
       `MCP server ${slug} does not accept audio uploads — its file intake has no transcription model`,
       415,
@@ -338,7 +360,7 @@ async function persistMcpUpload(input: {
       mimeType: mime,
       sizeBytes: bytes.length,
       embeddingModelId: intake.embeddingModelId!,
-      transcriptionModelId: intake.transcriptionModelId ?? null,
+      transcriptionModelId: effectiveTranscriptionModelId ?? null,
       storageKey,
       contentHash,
       expiresAt,

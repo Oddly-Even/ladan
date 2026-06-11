@@ -339,8 +339,12 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
       /**
        * Resolved upload-pipeline config (see `FileWorkbenchIngestUrlToolDef`).
-       * The upload path reads these off the server's materialized intake tool;
-       * the tool builder ignores them.
+       * The upload path reads these off the server's materialized intake tool.
+       * `transcriptionModelId` is ALSO passed into the built tool: it carries
+       * the request-effective model (per-grant override on universal
+       * endpoints, pinned param on template servers) into the upload so the
+       * audio gate + `uploaded_file` stamp can't drift from the advertised
+       * tool surface.
        */
       embeddingModelId: string | undefined;
       transcriptionModelId: string | undefined;
@@ -919,6 +923,7 @@ function toToolDefinition(
         ctx,
         deps: toolDeps.ingestUrlDeps,
         skipSessionCheck: mat.skipSessionCheck,
+        transcriptionModelId: mat.transcriptionModelId,
       });
     case FILE_WORKBENCH_QA_KIND: {
       const mergedGraphDeps = toolDeps.qaGraphDeps ?? {};

@@ -12,11 +12,13 @@ import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { UserPolicy } from "@/lib/auth/identity/policy";
 import {
+  ModelOverrideFields,
   ScopeFields,
   SurfacesField,
   type CollectionOption,
   type ToolExposure,
 } from "../../_components/scope-fields";
+import type { ModelSelectOption } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 import {
   EndUserAccessCard,
   joinList,
@@ -41,6 +43,10 @@ export function ApiKeyAccessEditor({
   userPolicy: initialUserPolicy,
   unmappedUserAccess: initialUnmappedUserAccess,
   bindings: initialBindings,
+  completionModelId: initialCompletionModelId,
+  transcriptionModelId: initialTranscriptionModelId,
+  completionModels,
+  transcriptionModels,
   collectionTagOptions,
   collections,
   revoked,
@@ -53,6 +59,10 @@ export function ApiKeyAccessEditor({
   userPolicy: UserPolicy;
   unmappedUserAccess: "none" | "ceiling";
   bindings: AccessBindingRow[];
+  completionModelId: string | null;
+  transcriptionModelId: string | null;
+  completionModels: ModelSelectOption[];
+  transcriptionModels: ModelSelectOption[];
   collectionTagOptions: { key: string; label: string }[];
   collections: CollectionOption[];
   revoked: boolean;
@@ -70,6 +80,10 @@ export function ApiKeyAccessEditor({
     new Set(initialCapabilities ?? []),
   );
   const [toolExposure, setToolExposure] = useState<ToolExposure>(initialToolExposure);
+  const [completionModelId, setCompletionModelId] = useState(initialCompletionModelId ?? "");
+  const [transcriptionModelId, setTranscriptionModelId] = useState(
+    initialTranscriptionModelId ?? "",
+  );
   const [access, setAccess] = useState<AccessFormState>({
     trustForwardedUser: initialUserPolicy.trustForwardedUser,
     forwardedHeaderProfile: initialUserPolicy.forwardedHeaderProfile,
@@ -134,6 +148,9 @@ export function ApiKeyAccessEditor({
         collections,
         capabilities,
         toolExposure,
+        // Full replace: "" ⇒ null clears back to the deployment default.
+        completionModelId: completionModelId || null,
+        transcriptionModelId: transcriptionModelId || null,
         userPolicy,
         bindings,
       });
@@ -164,6 +181,15 @@ export function ApiKeyAccessEditor({
             onToggleCapability={toggleCapability}
             toolExposure={toolExposure}
             onToolExposureChange={setToolExposure}
+          />
+
+          <ModelOverrideFields
+            completionModels={completionModels}
+            transcriptionModels={transcriptionModels}
+            completionModelId={completionModelId}
+            transcriptionModelId={transcriptionModelId}
+            onCompletionModelChange={setCompletionModelId}
+            onTranscriptionModelChange={setTranscriptionModelId}
           />
         </CardContent>
       </Card>

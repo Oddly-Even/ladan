@@ -11,7 +11,11 @@ import { getLocale } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
-import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import {
+  loadApiKeyModelOverrides,
+  loadApiKeyWithScope,
+  resolveApiKeyCeiling,
+} from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
@@ -49,7 +53,10 @@ export async function apiKeyEffectiveToolsAction(
 
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) return [];
-  const ceiling = await resolveApiKeyCeiling(apiKeyId);
+  const [ceiling, modelOverrides] = await Promise.all([
+    resolveApiKeyCeiling(apiKeyId),
+    loadApiKeyModelOverrides(apiKeyId),
+  ]);
 
   // Exclude system endpoints (management, grounding) — infrastructure, not the
   // grant's own data endpoints. Mirrors the grant detail page's reachable list.
@@ -77,6 +84,7 @@ export async function apiKeyEffectiveToolsAction(
       {},
       {
         collectionCeiling: ceiling.collectionIds,
+        modelOverrides,
       },
     );
     const effective = tools

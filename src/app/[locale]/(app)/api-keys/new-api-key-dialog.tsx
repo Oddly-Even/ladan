@@ -16,11 +16,13 @@ import { stashBearer } from "./_components/bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import {
+  ModelOverrideFields,
   ScopeFields,
   SurfacesField,
   type CollectionOption,
   type ToolExposure,
 } from "./_components/scope-fields";
+import type { ModelSelectOption } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 import {
   WizardRail,
   WizardReviewRow,
@@ -33,6 +35,8 @@ const TOTAL_STEPS = 3;
 
 export function NewApiKeyDialog({
   collections,
+  completionModels,
+  transcriptionModels,
   initialOpen = false,
   initialCollectionIds,
   initialName,
@@ -43,6 +47,13 @@ export function NewApiKeyDialog({
   triggerVariant,
 }: {
   collections: CollectionOption[];
+  /**
+   * Model-override options. When omitted (the embedded mint flows: collection
+   * MCP tab, push source, eval set), the Models section is not rendered and
+   * the grant uses the deployment defaults.
+   */
+  completionModels?: ModelSelectOption[];
+  transcriptionModels?: ModelSelectOption[];
   /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
   initialOpen?: boolean;
   /**
@@ -89,7 +100,10 @@ export function NewApiKeyDialog({
     () => new Set(initialCapabilities ?? []),
   );
   const [toolExposure, setToolExposure] = useState<ToolExposure>("flat");
+  const [completionModelId, setCompletionModelId] = useState("");
+  const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const showModelOverrides = completionModels !== undefined || transcriptionModels !== undefined;
 
   function reset() {
     setStep(1);
@@ -98,6 +112,8 @@ export function NewApiKeyDialog({
     setSelectedCollections(new Set(initialCollectionIds ?? []));
     setSelectedCapabilities(new Set(initialCapabilities ?? []));
     setToolExposure("flat");
+    setCompletionModelId("");
+    setTranscriptionModelId("");
     setSubmitting(false);
   }
 
@@ -135,6 +151,8 @@ export function NewApiKeyDialog({
         collections: cols,
         capabilities: caps,
         toolExposure,
+        ...(completionModelId ? { completionModelId } : {}),
+        ...(transcriptionModelId ? { transcriptionModelId } : {}),
       });
       stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
@@ -267,6 +285,16 @@ export function NewApiKeyDialog({
                       toolExposure={toolExposure}
                       onToolExposureChange={setToolExposure}
                     />
+                    {showModelOverrides ? (
+                      <ModelOverrideFields
+                        completionModels={completionModels ?? []}
+                        transcriptionModels={transcriptionModels ?? []}
+                        completionModelId={completionModelId}
+                        transcriptionModelId={transcriptionModelId}
+                        onCompletionModelChange={setCompletionModelId}
+                        onTranscriptionModelChange={setTranscriptionModelId}
+                      />
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -302,6 +330,24 @@ export function NewApiKeyDialog({
                             : t("scope.collectionsCount", { count: selectedCollections.size })
                         }
                       />
+                      {showModelOverrides ? (
+                        <>
+                          <WizardReviewRow
+                            label={t("scope.chatModelLabel")}
+                            value={
+                              completionModels?.find((m) => m.id === completionModelId)?.label ??
+                              t("scope.modelDefaultOption")
+                            }
+                          />
+                          <WizardReviewRow
+                            label={t("scope.transcriptionModelLabel")}
+                            value={
+                              transcriptionModels?.find((m) => m.id === transcriptionModelId)
+                                ?.label ?? t("scope.modelDefaultOption")
+                            }
+                          />
+                        </>
+                      ) : null}
                       <WizardReviewRow
                         label={t("scope.exposureLabel")}
                         value={

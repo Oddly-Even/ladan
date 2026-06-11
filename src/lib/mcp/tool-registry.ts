@@ -18,6 +18,7 @@ import { materializeServerTools } from "./templates/materialize";
 import { materializeUniversalServerTools } from "./templates/universal";
 import type { ToolContext } from "./templates/types";
 import type { ToolDeps } from "./server";
+import type { ApiKeyModelOverrides } from "@/lib/auth/api-keys";
 
 // Side-effect import: registers every built-in MCP template. Must run before
 // any request asks for a template-backed server's tools.
@@ -31,6 +32,12 @@ export type ToolsForServerOptions = {
    * dropped. Null/absent ⇒ no clamp (unscoped/legacy key, oauth/none, playground).
    */
   collectionCeiling?: string[] | null;
+  /**
+   * The resolved api_key's model overrides (configuration, not access).
+   * Honored on universal endpoints only — template-backed servers keep their
+   * pinned model parameters, so the template branch deliberately ignores this.
+   */
+  modelOverrides?: ApiKeyModelOverrides | null;
 };
 
 export async function toolsForMcpServer(
@@ -61,7 +68,10 @@ export async function toolsForMcpServer(
       { id: server.id, embeddingModelId: server.embeddingModelId },
       ctx,
       toolDeps,
-      { collectionCeiling: opts.collectionCeiling ?? null },
+      {
+        collectionCeiling: opts.collectionCeiling ?? null,
+        modelOverrides: opts.modelOverrides ?? null,
+      },
     );
   }
 

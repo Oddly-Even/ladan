@@ -2200,6 +2200,11 @@
       "exposureDiscoveryHelp": "Endast search_tools och load_tools listas; modellen laddar verktyg vid behov. Kräver en klient som stöder dynamiska verktygslistor.",
       "exposureCode": "Code",
       "exposureCodeHelp": "Endast search_docs och run_code listas; modellen orkestrerar verktygen genom att skriva sandlådekörd JS. Mest tokeneffektivt för många verktyg.",
+      "modelsLabel": "Modeller",
+      "modelsHint": "Välj vilka modeller den här åtkomstens verktyg använder. Gäller endast universella endpoints — servrar med fast modellkonfiguration behåller den. Tomt = deploymentens standard.",
+      "chatModelLabel": "Chattmodell",
+      "transcriptionModelLabel": "Transkriberingsmodell",
+      "modelDefaultOption": "Standard (deploymentens standardmodell)",
       "capability": {
         "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
         "deep_retrieve": "Fördjupad sökning",

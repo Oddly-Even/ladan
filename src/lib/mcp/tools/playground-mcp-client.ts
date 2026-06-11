@@ -18,7 +18,7 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
-import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import { loadApiKeyModelOverrides, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
@@ -206,6 +206,7 @@ export async function connectPlaygroundMcpClient(
         apiKeyId: input.apiKeyId!,
         identity: null,
         keyCeiling: await resolveApiKeyCeiling(input.apiKeyId!),
+        keyModelOverrides: await loadApiKeyModelOverrides(input.apiKeyId!),
       }
     : undefined;
 

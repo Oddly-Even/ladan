@@ -43,9 +43,23 @@ export type UniversalServerRow = {
   embeddingModelId: string;
 };
 
+/**
+ * Per-grant model overrides (the api_key's `completion_model_id` /
+ * `transcription_model_id` columns). Configuration, not access — they pick
+ * WHICH registered model the gated tools run on, taking precedence over the
+ * deployment defaults. An override also surfaces the gated tools on a
+ * deployment with NO default registered (the audio-only-grant case).
+ */
+export type UniversalModelOverrides = {
+  completionModelId?: string | null;
+  transcriptionModelId?: string | null;
+};
+
 export type UniversalMaterializeOptions = {
   /** API key collection ceiling; intersected into every retrieval tool. Null ⇒ no clamp. */
   collectionCeiling?: string[] | null;
+  /** Per-grant model overrides; null/absent ⇒ deployment defaults. */
+  modelOverrides?: UniversalModelOverrides | null;
 };
 
 /**
@@ -53,11 +67,13 @@ export type UniversalMaterializeOptions = {
  * model's collections. Collection-bearing tools are emitted only when their
  * corpus is non-empty (an empty model exposes just the file workbench). Model-
  * dependent tools (deep_retrieve / overview / qa / summarize) are emitted only
- * when a deployment-default completion model exists; audio intake + its read
- * tools only when a default transcription model exists.
+ * when a completion model resolves (grant override, else the deployment
+ * default); audio intake + its read tools only when a transcription model
+ * resolves the same way.
  */
 async function universalToolDefs(
   embeddingModelId: string,
+  overrides?: UniversalModelOverrides | null,
 ): Promise<{ defs: TemplateToolDef[]; collectionNames: string[] }> {
   const [allCollections, feedCollections, eserviceCollections, completion, transcription] =
     await Promise.all([
@@ -71,8 +87,8 @@ async function universalToolDefs(
   const allIds = allCollections.map((c) => c.id);
   const feedIds = feedCollections.map((c) => c.id);
   const eserviceIds = eserviceCollections.map((c) => c.id);
-  const completionModelId = completion?.id;
-  const transcriptionModelId = transcription?.id;
+  const completionModelId = overrides?.completionModelId ?? completion?.id;
+  const transcriptionModelId = overrides?.transcriptionModelId ?? transcription?.id;
 
   const defs: TemplateToolDef[] = [];
 
@@ -131,7 +147,10 @@ export async function materializeUniversalServerTools(
   opts: UniversalMaterializeOptions = {},
 ): Promise<ToolDefinition[]> {
   const ceiling = opts.collectionCeiling ?? null;
-  const { defs, collectionNames } = await universalToolDefs(server.embeddingModelId);
+  const { defs, collectionNames } = await universalToolDefs(
+    server.embeddingModelId,
+    opts.modelOverrides,
+  );
   const clamped = defs
     .map((td) => clampToolDefCollections(td, ceiling))
     .filter((td): td is TemplateToolDef => td !== null);
@@ -151,7 +170,8 @@ export async function materializeUniversalServerTools(
  */
 export async function materializeUniversalServerToolConfigs(
   embeddingModelId: string,
+  overrides?: UniversalModelOverrides | null,
 ): Promise<MaterializedToolConfig[]> {
-  const { defs } = await universalToolDefs(embeddingModelId);
+  const { defs } = await universalToolDefs(embeddingModelId, overrides);
   return defs.map(toMaterializedConfig);
 }

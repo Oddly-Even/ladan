@@ -99,6 +99,14 @@ export type BuildFileWorkbenchIngestUrlArgs = {
   deps?: IngestUrlDeps;
   /** When true, store uploaded files as host-scoped (no session binding). */
   skipSessionCheck?: boolean;
+  /**
+   * The request-effective transcription model this tool was materialized with
+   * (per-grant override on universal endpoints, pinned param on template
+   * servers). Threaded into the upload so the audio gate + the
+   * `uploaded_file` stamp use the same model the advertised tool carries —
+   * `persistMcpUpload`'s own grant-less intake lookup is just the fallback.
+   */
+  transcriptionModelId?: string;
 };
 
 type FileResultOk = {
@@ -150,6 +158,7 @@ async function ingestOne(
   sessionId: string | undefined,
   waitForFileReady: typeof defaultWaitForFileReady,
   waitTimeoutMs: number | undefined,
+  transcriptionModelId: string | undefined,
 ): Promise<FileResult> {
   try {
     let fileId: string;
@@ -160,7 +169,9 @@ async function ingestOne(
       // one-shot-delete the staged row. `performMcpUploadFromStaging`
       // returns the composite '{name}#{uuid}' — unwrap to the bare UUID
       // for the wait/lookup.
-      const uploaded = await performMcpUploadFromStaging(ctx.mcpServerSlug, sessionId, stagedId);
+      const uploaded = await performMcpUploadFromStaging(ctx.mcpServerSlug, sessionId, stagedId, {
+        ...(transcriptionModelId ? { transcriptionModelId } : {}),
+      });
       fileId = parseFileRef(uploaded.file_id).uuid;
       mimeType = uploaded.mime_type;
     } else {
@@ -172,6 +183,7 @@ async function ingestOne(
       const owui = await findConnectionSecretForUrl(rawUrl);
       const uploaded = await performMcpUploadFromUrl(ctx.mcpServerSlug, sessionId, rawUrl, {
         ...(owui ? { headers: { authorization: `Bearer ${owui.token}` } } : {}),
+        ...(transcriptionModelId ? { transcriptionModelId } : {}),
       });
       fileId = parseFileRef(uploaded.file_id).uuid;
       mimeType = uploaded.mime_type;
@@ -269,7 +281,14 @@ export function buildFileWorkbenchIngestUrlTool(
           try {
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const results = await runWithConcurrency(input.urls, concurrency, (rawUrl) =>
-              ingestOne(rawUrl, args.ctx, sessionId, waitForFileReady, waitTimeoutMs),
+              ingestOne(
+                rawUrl,
+                args.ctx,
+                sessionId,
+                waitForFileReady,
+                waitTimeoutMs,
+                args.transcriptionModelId,
+              ),
             );
             const allFailed = results.every((r) => "error" in r);
             // Primary machine-readable result block (downstream tools + tests

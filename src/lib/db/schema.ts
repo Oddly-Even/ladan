@@ -831,6 +831,20 @@ export const apiKey = pgTable(
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
     /**
+     * Per-grant model overrides — configuration, not access (deliberately NOT
+     * part of the ceiling/attenuation). Null ⇒ deployment default. Applied on
+     * universal endpoints only; template-backed servers keep their pinned
+     * model parameters. `set null` on model delete reverts pinning grants to
+     * the default instead of blocking the delete. Safe per-consumer knobs
+     * because neither axis partitions stored data the way embedding models do.
+     */
+    completionModelId: uuid("completion_model_id").references(() => completionModel.id, {
+      onDelete: "set null",
+    }),
+    transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
+      onDelete: "set null",
+    }),
+    /**
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,

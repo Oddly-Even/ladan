@@ -18,6 +18,7 @@ import {
   resolveApiKey,
   resolveApiKeyGrant,
   type ApiKeyCeiling,
+  type ApiKeyModelOverrides,
 } from "@/lib/auth/api-keys";
 import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
 import { evaluateUserPolicy } from "@/lib/auth/identity/policy";
@@ -360,6 +361,13 @@ export type ResolveMcpServerSuccess = {
    * capabilities: null }` (both axes unrestricted).
    */
   keyCeiling: ApiKeyCeiling | null;
+  /**
+   * The resolved key's model overrides (api_key mode only; null otherwise).
+   * Configuration, not part of the security ceiling — they pick WHICH
+   * registered chat/transcription model the grant's universal-endpoint tools
+   * run on, and are exempt from creator-ceiling attenuation.
+   */
+  keyModelOverrides: ApiKeyModelOverrides | null;
   /** Audience that the JWT was validated against (oauth only). */
   audience: string | null;
   /** Effective scopes the JWT had to carry (oauth only). */
@@ -417,6 +425,7 @@ export async function resolveMcpServerForRequest(
       identity: null,
       apiKeyId: null,
       keyCeiling: null,
+      keyModelOverrides: null,
       audience: null,
       effectiveScopes: [],
     };
@@ -504,6 +513,7 @@ export async function resolveMcpServerForRequest(
       identity,
       apiKeyId: resolved.apiKeyId,
       keyCeiling: narrowedCeiling,
+      keyModelOverrides: grant.modelOverrides,
       audience: null,
       effectiveScopes: [],
     };
@@ -573,6 +583,7 @@ export async function resolveMcpServerForRequest(
       identity,
       apiKeyId: null,
       keyCeiling: null,
+      keyModelOverrides: null,
       audience,
       effectiveScopes: effectiveRequiredScopes,
     };
@@ -619,6 +630,12 @@ export type McpCallerAccess = {
    * non-route caller like the playground that bypasses scope).
    */
   keyCeiling?: ApiKeyCeiling | null;
+  /**
+   * The resolved key's model overrides (api_key callers only). Configuration,
+   * not part of the security ceiling — exempt from attenuation; applied on
+   * universal endpoints only. Null/absent ⇒ deployment defaults.
+   */
+  keyModelOverrides?: ApiKeyModelOverrides | null;
 };
 
 /**

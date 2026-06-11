@@ -6,7 +6,11 @@
  * the richer per-endpoint view stays in `apiKeyEffectiveToolsAction`.
  */
 import { loadConfig } from "@/lib/config";
-import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import {
+  loadApiKeyModelOverrides,
+  loadApiKeyWithScope,
+  resolveApiKeyCeiling,
+} from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers } from "./mcp-servers";
 import { toolsForMcpServer } from "./tool-registry";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
@@ -31,7 +35,10 @@ function ctxFor(server: { id: string; slug: string }): ToolContext {
 export async function effectiveToolKindsForApiKey(apiKeyId: string): Promise<Set<string>> {
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) return new Set();
-  const ceiling = await resolveApiKeyCeiling(apiKeyId);
+  const [ceiling, modelOverrides] = await Promise.all([
+    resolveApiKeyCeiling(apiKeyId),
+    loadApiKeyModelOverrides(apiKeyId),
+  ]);
   const reachable = (await listMcpServers()).filter(
     (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
   );
@@ -44,6 +51,7 @@ export async function effectiveToolKindsForApiKey(apiKeyId: string): Promise<Set
       {},
       {
         collectionCeiling: ceiling.collectionIds,
+        modelOverrides,
       },
     );
     for (const t of tools) {

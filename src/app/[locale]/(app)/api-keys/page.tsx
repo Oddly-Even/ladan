@@ -11,6 +11,8 @@ import {
   type ApiKeyListFilter,
 } from "@/lib/auth/api-keys";
 import { listCollections } from "@/lib/providers/collections";
+import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewApiKeyDialog } from "./new-api-key-dialog";
@@ -69,8 +71,19 @@ function originLabel(origin: string, t: (k: string) => string): string {
 export default async function ApiKeysPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "ApiKey");
   const params = await searchParams;
-  const [collections, origins, tagOptions, t, tGroups, tCommon] = await Promise.all([
+  const [
+    collections,
+    completionModels,
+    transcriptionModels,
+    origins,
+    tagOptions,
+    t,
+    tGroups,
+    tCommon,
+  ] = await Promise.all([
     listCollections(),
+    listCompletionModels(),
+    listTranscriptionModels(),
     listApiKeyOrigins(),
     listApiKeyTagOptions(),
     getTranslations("ApiKeys"),
@@ -80,6 +93,8 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
 
   const openWizard = firstParam(params.new) === "1";
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+  const completionModelOptions = completionModels.map((m) => ({ id: m.id, label: m.name }));
+  const transcriptionModelOptions = transcriptionModels.map((m) => ({ id: m.id, label: m.name }));
 
   const query = firstParam(params.q);
   const knownOrigins = new Set(origins);
@@ -166,7 +181,14 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
       <PageHeader
         title={t("page.title")}
         subtitle={t("page.subtitle")}
-        action={<NewApiKeyDialog collections={collectionOptions} initialOpen={openWizard} />}
+        action={
+          <NewApiKeyDialog
+            collections={collectionOptions}
+            completionModels={completionModelOptions}
+            transcriptionModels={transcriptionModelOptions}
+            initialOpen={openWizard}
+          />
+        }
       />
 
       <ListFilterControls
@@ -228,7 +250,13 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
           title={hasFacets ? t("list.noMatches") : t("empty.title")}
           description={hasFacets ? undefined : t("empty.subtitle")}
           primaryAction={
-            hasFacets ? undefined : <NewApiKeyDialog collections={collectionOptions} />
+            hasFacets ? undefined : (
+              <NewApiKeyDialog
+                collections={collectionOptions}
+                completionModels={completionModelOptions}
+                transcriptionModels={transcriptionModelOptions}
+              />
+            )
           }
         />
       ) : (

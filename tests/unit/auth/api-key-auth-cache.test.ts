@@ -22,6 +22,7 @@ const KEY_B: ResolvedApiKey = { apiKeyId: "key-b", surfaces: ["mcp"] };
 
 const GRANT: ApiKeyGrant = {
   ceiling: { collectionIds: null, capabilities: null, toolExposure: "flat" },
+  modelOverrides: { completionModelId: null, transcriptionModelId: null },
   policy: {
     trustForwardedUser: false,
     forwardedHeaderProfile: null,

@@ -12,6 +12,7 @@ import {
   loadApiKeyWithScope,
   setApiKeyScope,
   updateApiKey,
+  assertModelOverridesExist,
 } from "@/lib/auth/api-keys";
 import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
 import { withAudit } from "@/lib/audit/audited";
@@ -25,6 +26,10 @@ const PatchInputSchema = z.object({
   scope: z
     .object({
       surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1),
+      /** Chat-model override — null clears (deployment default); omit to leave untouched. */
+      completionModelId: z.string().uuid().nullable().optional(),
+      /** Transcription-model override — null clears; omit to leave untouched. */
+      transcriptionModelId: z.string().uuid().nullable().optional(),
     })
     .superRefine((v, ctx) => {
       if (v.surfaces.includes("provisioning") && v.surfaces.length > 1) {
@@ -72,8 +77,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         if (!updated) return null;
       }
       if (body.data.scope) {
+        await assertModelOverridesExist(body.data.scope);
         const updated = await setApiKeyScope(parsed.data.id, {
           surfaces: body.data.scope.surfaces,
+          ...(body.data.scope.completionModelId !== undefined
+            ? { completionModelId: body.data.scope.completionModelId }
+            : {}),
+          ...(body.data.scope.transcriptionModelId !== undefined
+            ? { transcriptionModelId: body.data.scope.transcriptionModelId }
+            : {}),
         });
         if (!updated) return null;
       }
