@@ -319,18 +319,17 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                         const lastRun = lastRunBySource.get(s.id) ?? null;
                         const inflightRun = inflightRunBySource.get(s.id) ?? null;
                         const statusRun = inflightRun ?? lastRun;
-                        const health = s.paused
-                          ? ({ kind: "paused", reason: "" } as const)
-                          : computeSourceHealth({
-                              source: {
-                                refreshIntervalMinutes: s.refreshIntervalMinutes,
-                                nextRefreshAt: s.nextRefreshAt,
-                                autoRefresh: s.autoRefresh,
-                              },
-                              lastRun,
-                              runningRun: inflightRun,
-                              p95DurationMs: null,
-                            });
+                        const health = computeSourceHealth({
+                          source: {
+                            refreshIntervalMinutes: s.refreshIntervalMinutes,
+                            nextRefreshAt: s.nextRefreshAt,
+                            autoRefresh: s.autoRefresh,
+                            paused: s.paused,
+                          },
+                          lastRun,
+                          runningRun: inflightRun,
+                          p95DurationMs: null,
+                        });
                         return (
                           <SourceRow
                             key={s.id}

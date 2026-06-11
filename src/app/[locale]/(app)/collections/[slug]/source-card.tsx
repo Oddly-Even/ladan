@@ -129,17 +129,15 @@ export function SourceRow({
           ) : null}
         </TableCell>
         <TableCell className="py-2">
-          {health.kind === "paused" ? (
+          {health.kind !== "ok" ? (
             <HealthBadge kind={health.kind} reason={health.reason} />
           ) : statusRun ? (
             <RunStatusPill
               status={statusRun.status}
               terminationReason={statusRun.terminationReason}
             />
-          ) : health.kind === "ok" ? (
-            <span className="text-muted-foreground text-[12px]">{t("healthy")}</span>
           ) : (
-            <HealthBadge kind={health.kind} reason={health.reason} />
+            <span className="text-muted-foreground text-[12px]">{t("healthy")}</span>
           )}
         </TableCell>
         <TableCell className="py-2">

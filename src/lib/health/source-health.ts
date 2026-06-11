@@ -2,6 +2,8 @@
  * Per-source health classifier. Pure — no DB calls — so it can run cheaply
  * inside list/card renders. Callers load the rows once and feed them in.
  *
+ *  - `paused`:    operator paused the source. Wins over every other kind —
+ *                 a paused source is never attention-worthy.
  *  - `never-run`: no terminal `crawl_run` has ever finished for this source.
  *  - `stuck`:     a `crawl_run` is in `running` and has been so for more than
  *                 `STUCK_MULTIPLIER × p95DurationMs` (or `STUCK_FALLBACK_MS`
@@ -25,7 +27,10 @@ export type SourceHealth = {
 };
 
 export type ComputeSourceHealthInput = {
-  source: Pick<CrawlSourceRow, "refreshIntervalMinutes" | "nextRefreshAt" | "autoRefresh">;
+  source: Pick<
+    CrawlSourceRow,
+    "refreshIntervalMinutes" | "nextRefreshAt" | "autoRefresh" | "paused"
+  >;
   /** Most recent terminal (completed | failed) run, or null if none exists. */
   lastRun: CrawlRunRow | null;
   /** A `queued` or `running` row for this source, if any. */
@@ -47,6 +52,12 @@ const MIN_OVERDUE_GRACE_MS = 15 * 60_000;
 export function computeSourceHealth(input: ComputeSourceHealthInput): SourceHealth {
   const now = input.now ?? Date.now();
   const { source, lastRun, runningRun, p95DurationMs } = input;
+
+  // Paused wins over everything: the operator deliberately stopped this
+  // source, so a stale nextRefreshAt or lingering run is expected.
+  if (source.paused) {
+    return { kind: "paused", reason: "Paused by operator" };
+  }
 
   // Stuck takes priority — a runaway worker is the most-actionable failure.
   if (runningRun && runningRun.status === "running" && runningRun.startedAt) {

@@ -117,18 +117,17 @@ export default async function SourceDetailPage({
     ) ?? null;
   const inflightRun = runs.find((r) => r.status === "queued" || r.status === "running") ?? null;
   const headerRun = inflightRun ?? lastTerminalRun;
-  const health = source.paused
-    ? ({ kind: "paused", reason: "" } as const)
-    : computeSourceHealth({
-        source: {
-          refreshIntervalMinutes: source.refreshIntervalMinutes,
-          nextRefreshAt: source.nextRefreshAt,
-          autoRefresh: source.autoRefresh,
-        },
-        lastRun: lastTerminalRun,
-        runningRun: inflightRun,
-        p95DurationMs: null,
-      });
+  const health = computeSourceHealth({
+    source: {
+      refreshIntervalMinutes: source.refreshIntervalMinutes,
+      nextRefreshAt: source.nextRefreshAt,
+      autoRefresh: source.autoRefresh,
+      paused: source.paused,
+    },
+    lastRun: lastTerminalRun,
+    runningRun: inflightRun,
+    p95DurationMs: null,
+  });
 
   // Back-link: only honor `?from=<slug>` when it actually matches one of
   // this source's linked Collections. Otherwise default to the global
@@ -173,7 +172,7 @@ export default async function SourceDetailPage({
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <SourceKindBadge crawlType={source.crawlType} />
-            {source.paused || !headerRun ? (
+            {health.kind !== "ok" || !headerRun ? (
               <HealthBadge kind={health.kind} reason={health.reason} />
             ) : (
               <RunStatusPill

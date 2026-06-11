@@ -101,18 +101,17 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   const sourceRows = sources.map((source) => {
     const last = lastBySource.get(source.id) ?? null;
     const running = inflightBySource.get(source.id) ?? null;
-    const health = source.paused
-      ? ({ kind: "paused", reason: "" } as const)
-      : computeSourceHealth({
-          source: {
-            refreshIntervalMinutes: source.refreshIntervalMinutes,
-            nextRefreshAt: source.nextRefreshAt,
-            autoRefresh: source.autoRefresh,
-          },
-          lastRun: last,
-          runningRun: running,
-          p95DurationMs: null,
-        });
+    const health = computeSourceHealth({
+      source: {
+        refreshIntervalMinutes: source.refreshIntervalMinutes,
+        nextRefreshAt: source.nextRefreshAt,
+        autoRefresh: source.autoRefresh,
+        paused: source.paused,
+      },
+      lastRun: last,
+      runningRun: running,
+      p95DurationMs: null,
+    });
     return {
       source,
       last,
