@@ -16,9 +16,10 @@ import { stashBearer } from "./_components/bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import {
-  ModelOverrideFields,
+  chatModelRelevant,
   ScopeFields,
   SurfacesField,
+  transcriptionModelRelevant,
   type CollectionOption,
   type ToolExposure,
 } from "./_components/scope-fields";
@@ -145,14 +146,23 @@ export function NewApiKeyDialog({
     const cols = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const caps = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
     try {
+      // Hidden (capability-irrelevant) pickers never pin a model invisibly.
+      const effectiveCompletionModelId = chatModelRelevant(selectedCapabilities)
+        ? completionModelId
+        : "";
+      const effectiveTranscriptionModelId = transcriptionModelRelevant(selectedCapabilities)
+        ? transcriptionModelId
+        : "";
       const created = await createApiKeyAction({
         name: name.trim(),
         surfaces: [...surfaces],
         collections: cols,
         capabilities: caps,
         toolExposure,
-        ...(completionModelId ? { completionModelId } : {}),
-        ...(transcriptionModelId ? { transcriptionModelId } : {}),
+        ...(effectiveCompletionModelId ? { completionModelId: effectiveCompletionModelId } : {}),
+        ...(effectiveTranscriptionModelId
+          ? { transcriptionModelId: effectiveTranscriptionModelId }
+          : {}),
       });
       stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
@@ -284,17 +294,19 @@ export function NewApiKeyDialog({
                       onToggleCapability={toggleCapability}
                       toolExposure={toolExposure}
                       onToolExposureChange={setToolExposure}
+                      modelOverrides={
+                        showModelOverrides
+                          ? {
+                              completionModels: completionModels ?? [],
+                              transcriptionModels: transcriptionModels ?? [],
+                              completionModelId,
+                              transcriptionModelId,
+                              onCompletionModelChange: setCompletionModelId,
+                              onTranscriptionModelChange: setTranscriptionModelId,
+                            }
+                          : undefined
+                      }
                     />
-                    {showModelOverrides ? (
-                      <ModelOverrideFields
-                        completionModels={completionModels ?? []}
-                        transcriptionModels={transcriptionModels ?? []}
-                        completionModelId={completionModelId}
-                        transcriptionModelId={transcriptionModelId}
-                        onCompletionModelChange={setCompletionModelId}
-                        onTranscriptionModelChange={setTranscriptionModelId}
-                      />
-                    ) : null}
                   </div>
                 ) : null}
 
@@ -330,23 +342,23 @@ export function NewApiKeyDialog({
                             : t("scope.collectionsCount", { count: selectedCollections.size })
                         }
                       />
-                      {showModelOverrides ? (
-                        <>
-                          <WizardReviewRow
-                            label={t("scope.chatModelLabel")}
-                            value={
-                              completionModels?.find((m) => m.id === completionModelId)?.label ??
-                              t("scope.modelDefaultOption")
-                            }
-                          />
-                          <WizardReviewRow
-                            label={t("scope.transcriptionModelLabel")}
-                            value={
-                              transcriptionModels?.find((m) => m.id === transcriptionModelId)
-                                ?.label ?? t("scope.modelDefaultOption")
-                            }
-                          />
-                        </>
+                      {showModelOverrides && chatModelRelevant(selectedCapabilities) ? (
+                        <WizardReviewRow
+                          label={t("scope.chatModelLabel")}
+                          value={
+                            completionModels?.find((m) => m.id === completionModelId)?.label ??
+                            t("scope.modelDefaultOption")
+                          }
+                        />
+                      ) : null}
+                      {showModelOverrides && transcriptionModelRelevant(selectedCapabilities) ? (
+                        <WizardReviewRow
+                          label={t("scope.transcriptionModelLabel")}
+                          value={
+                            transcriptionModels?.find((m) => m.id === transcriptionModelId)
+                              ?.label ?? t("scope.modelDefaultOption")
+                          }
+                        />
                       ) : null}
                       <WizardReviewRow
                         label={t("scope.exposureLabel")}

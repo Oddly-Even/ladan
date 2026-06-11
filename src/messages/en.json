@@ -2225,6 +2225,8 @@
       "exposureDiscoveryHelp": "Only search_tools and load_tools are listed; the model loads tools on demand. Needs a client that supports dynamic tool lists.",
       "exposureCode": "Code",
       "exposureCodeHelp": "Only search_docs and run_code are listed; the model orchestrates the tools by writing sandboxed JS. Most token-efficient for a large tool set.",
+      "showAdvanced": "+ Show advanced (tool exposure + models)",
+      "hideAdvanced": "\u2212 Hide advanced (tool exposure + models)",
       "modelsLabel": "Models",
       "modelsHint": "Pin which chat and transcription model this grant's tools use. Applies on universal endpoints only — servers with a pinned model configuration keep it. Empty = deployment default.",
       "chatModelLabel": "Chat model",

@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
+
+import { Button } from "@/components/ui/button";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -100,6 +103,37 @@ export function SurfacesField({
  * of rows. The server-side command + per-request enforcement are the real gate;
  * this is the governance/manual surface.
  */
+/**
+ * Capability sets that make each model-override axis meaningful. An empty
+ * capability selection means "All" (every implicit bundle), so both axes are
+ * relevant then. A knowledge-only grant has no chat-model consumer (search
+ * tools are model-less) and no audio tools, so the pickers hide.
+ */
+const CHAT_MODEL_CAPABILITIES: readonly Capability[] = [
+  "file_workbench",
+  "deep_retrieve",
+  "overview",
+  "deep_research",
+];
+
+export function chatModelRelevant(caps: ReadonlySet<Capability>): boolean {
+  return caps.size === 0 || CHAT_MODEL_CAPABILITIES.some((c) => caps.has(c));
+}
+
+export function transcriptionModelRelevant(caps: ReadonlySet<Capability>): boolean {
+  return caps.size === 0 || caps.has("audio");
+}
+
+export type ModelOverrideProps = {
+  completionModels: ModelSelectOption[];
+  transcriptionModels: ModelSelectOption[];
+  /** Selected override id; "" = deployment default. */
+  completionModelId: string;
+  transcriptionModelId: string;
+  onCompletionModelChange: (id: string) => void;
+  onTranscriptionModelChange: (id: string) => void;
+};
+
 export function ScopeFields({
   collections,
   selectedCollections,
@@ -108,6 +142,7 @@ export function ScopeFields({
   onToggleCapability,
   toolExposure,
   onToolExposureChange,
+  modelOverrides,
 }: {
   collections: CollectionOption[];
   selectedCollections: Set<string>;
@@ -117,8 +152,23 @@ export function ScopeFields({
   onToggleCapability: (cap: Capability) => void;
   toolExposure: ToolExposure;
   onToolExposureChange: (value: ToolExposure) => void;
+  /**
+   * Model-override pickers, folded into the Advanced section together with
+   * tool exposure. Omitted by the embedded mint flows (collection tab, push
+   * source, eval) — those grants always use the deployment defaults.
+   */
+  modelOverrides?: ModelOverrideProps;
 }) {
   const t = useTranslations("ApiKeys.scope");
+  // Advanced (exposure + model overrides) starts open only when something in
+  // it deviates from the defaults — otherwise it folds away to keep the
+  // common path at name → collections → capabilities.
+  const [showAdvanced, setShowAdvanced] = useState(
+    () =>
+      toolExposure !== "flat" ||
+      Boolean(modelOverrides?.completionModelId) ||
+      Boolean(modelOverrides?.transcriptionModelId),
+  );
 
   const collectionItems: SelectableItem[] = collections.map((c) => ({
     id: c.id,
@@ -239,29 +289,52 @@ export function ScopeFields({
         />
       </div>
 
-      <div className="grid gap-2">
-        <Label>{t("exposureLabel")}</Label>
-        <p className="text-muted-foreground text-[11px]">{t("exposureHint")}</p>
-        <RadioGroup
-          value={toolExposure}
-          onValueChange={(v) => onToolExposureChange(v as ToolExposure)}
+      <div className="grid justify-items-start gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground h-auto px-0 text-xs hover:bg-transparent"
+          onClick={() => setShowAdvanced((v) => !v)}
         >
-          <RadioGroupCard
-            value="flat"
-            title={t("exposureFlat")}
-            description={t("exposureFlatHelp")}
-          />
-          <RadioGroupCard
-            value="discovery"
-            title={t("exposureDiscovery")}
-            description={t("exposureDiscoveryHelp")}
-          />
-          <RadioGroupCard
-            value="code"
-            title={t("exposureCode")}
-            description={t("exposureCodeHelp")}
-          />
-        </RadioGroup>
+          {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
+        </Button>
+
+        {showAdvanced ? (
+          <div className="grid w-full gap-4">
+            <div className="grid gap-2">
+              <Label>{t("exposureLabel")}</Label>
+              <p className="text-muted-foreground text-[11px]">{t("exposureHint")}</p>
+              <RadioGroup
+                value={toolExposure}
+                onValueChange={(v) => onToolExposureChange(v as ToolExposure)}
+              >
+                <RadioGroupCard
+                  value="flat"
+                  title={t("exposureFlat")}
+                  description={t("exposureFlatHelp")}
+                />
+                <RadioGroupCard
+                  value="discovery"
+                  title={t("exposureDiscovery")}
+                  description={t("exposureDiscoveryHelp")}
+                />
+                <RadioGroupCard
+                  value="code"
+                  title={t("exposureCode")}
+                  description={t("exposureCodeHelp")}
+                />
+              </RadioGroup>
+            </div>
+
+            {modelOverrides ? (
+              <ModelOverrideFields
+                {...modelOverrides}
+                selectedCapabilities={selectedCapabilities}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </>
   );
@@ -275,54 +348,57 @@ export function ScopeFields({
  * create wizard and the detail editor; configuration, not access — these never
  * narrow what the grant may reach, only which registered model serves it.
  */
-export function ModelOverrideFields({
+function ModelOverrideFields({
   completionModels,
   transcriptionModels,
   completionModelId,
   transcriptionModelId,
   onCompletionModelChange,
   onTranscriptionModelChange,
-}: {
-  completionModels: ModelSelectOption[];
-  transcriptionModels: ModelSelectOption[];
-  /** Selected override id; "" = deployment default. */
-  completionModelId: string;
-  transcriptionModelId: string;
-  onCompletionModelChange: (id: string) => void;
-  onTranscriptionModelChange: (id: string) => void;
-}) {
+  selectedCapabilities,
+}: ModelOverrideProps & { selectedCapabilities: ReadonlySet<Capability> }) {
   const t = useTranslations("ApiKeys.scope");
+  // Each picker shows only when a granted bundle actually consumes that model
+  // (an empty selection = "All" shows both). The consumers null hidden values
+  // at save time, so an axis hidden here can never pin a model invisibly.
+  const showChat = chatModelRelevant(selectedCapabilities);
+  const showTranscription = transcriptionModelRelevant(selectedCapabilities);
+  if (!showChat && !showTranscription) return null;
   return (
     <div className="grid gap-2">
       <Label>{t("modelsLabel")}</Label>
       <p className="text-muted-foreground text-[11px]">{t("modelsHint")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor="scope-chat-model" className="text-muted-foreground text-xs">
-            {t("chatModelLabel")}
-          </Label>
-          <ModelSelect
-            id="scope-chat-model"
-            value={completionModelId}
-            options={completionModels}
-            placeholder={t("modelDefaultOption")}
-            clearLabel={t("modelDefaultOption")}
-            onChange={onCompletionModelChange}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="scope-transcription-model" className="text-muted-foreground text-xs">
-            {t("transcriptionModelLabel")}
-          </Label>
-          <ModelSelect
-            id="scope-transcription-model"
-            value={transcriptionModelId}
-            options={transcriptionModels}
-            placeholder={t("modelDefaultOption")}
-            clearLabel={t("modelDefaultOption")}
-            onChange={onTranscriptionModelChange}
-          />
-        </div>
+        {showChat ? (
+          <div className="grid gap-1.5">
+            <Label htmlFor="scope-chat-model" className="text-muted-foreground text-xs">
+              {t("chatModelLabel")}
+            </Label>
+            <ModelSelect
+              id="scope-chat-model"
+              value={completionModelId}
+              options={completionModels}
+              placeholder={t("modelDefaultOption")}
+              clearLabel={t("modelDefaultOption")}
+              onChange={onCompletionModelChange}
+            />
+          </div>
+        ) : null}
+        {showTranscription ? (
+          <div className="grid gap-1.5">
+            <Label htmlFor="scope-transcription-model" className="text-muted-foreground text-xs">
+              {t("transcriptionModelLabel")}
+            </Label>
+            <ModelSelect
+              id="scope-transcription-model"
+              value={transcriptionModelId}
+              options={transcriptionModels}
+              placeholder={t("modelDefaultOption")}
+              clearLabel={t("modelDefaultOption")}
+              onChange={onTranscriptionModelChange}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

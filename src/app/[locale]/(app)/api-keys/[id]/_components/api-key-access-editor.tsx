@@ -12,9 +12,10 @@ import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { UserPolicy } from "@/lib/auth/identity/policy";
 import {
-  ModelOverrideFields,
+  chatModelRelevant,
   ScopeFields,
   SurfacesField,
+  transcriptionModelRelevant,
   type CollectionOption,
   type ToolExposure,
 } from "../../_components/scope-fields";
@@ -148,9 +149,15 @@ export function ApiKeyAccessEditor({
         collections,
         capabilities,
         toolExposure,
-        // Full replace: "" ⇒ null clears back to the deployment default.
-        completionModelId: completionModelId || null,
-        transcriptionModelId: transcriptionModelId || null,
+        // Full replace: "" ⇒ null clears back to the deployment default. A
+        // picker hidden by the capability selection clears too — a hidden
+        // axis must never pin a model invisibly.
+        completionModelId: chatModelRelevant(selectedCapabilities)
+          ? completionModelId || null
+          : null,
+        transcriptionModelId: transcriptionModelRelevant(selectedCapabilities)
+          ? transcriptionModelId || null
+          : null,
         userPolicy,
         bindings,
       });
@@ -181,15 +188,14 @@ export function ApiKeyAccessEditor({
             onToggleCapability={toggleCapability}
             toolExposure={toolExposure}
             onToolExposureChange={setToolExposure}
-          />
-
-          <ModelOverrideFields
-            completionModels={completionModels}
-            transcriptionModels={transcriptionModels}
-            completionModelId={completionModelId}
-            transcriptionModelId={transcriptionModelId}
-            onCompletionModelChange={setCompletionModelId}
-            onTranscriptionModelChange={setTranscriptionModelId}
+            modelOverrides={{
+              completionModels,
+              transcriptionModels,
+              completionModelId,
+              transcriptionModelId,
+              onCompletionModelChange: setCompletionModelId,
+              onTranscriptionModelChange: setTranscriptionModelId,
+            }}
           />
         </CardContent>
       </Card>
