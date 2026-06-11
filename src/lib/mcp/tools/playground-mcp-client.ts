@@ -86,6 +86,12 @@ export type ConnectPlaygroundMcpInput = {
    */
   readOnlyToolsOnly?: boolean;
   /**
+   * Plan-mode surface (the chat's planning pass): read-only tools run for
+   * real, mutating tools keep their identity but defer instead of executing
+   * (`withPlanStub`; code-mode members throw). See `planMode` in server.ts.
+   */
+  planMode?: boolean;
+  /**
    * Test under an Access grant's effective scope instead of the operator's full
    * view. When set, the grant's collection + capability ceiling
    * (`resolveApiKeyCeiling`) is threaded as `access.keyCeiling` — so the in-process
@@ -111,8 +117,10 @@ export type ConnectInProcessMcpInput = {
   sessionId?: string;
   /** Tool exposure (mirrors the wire's `?tools=`). Default `["flat"]`; `null` = server default. */
   exposure?: ExposureMode[] | null;
-  /** Expose only read-only tools (planning pass). */
+  /** Expose only read-only tools (the public completion-endpoint chat). */
   readOnlyToolsOnly?: boolean;
+  /** Plan-mode surface (mutating tools defer instead of executing). */
+  planMode?: boolean;
   /** Restrict to tools projectable over REST/OpenAPI (drops `excluded`). OpenAPI adapter. */
   restProjectionOnly?: boolean;
   /** Within `restProjectionOnly`, also expose `session` (file-workbench) tools. */
@@ -137,6 +145,7 @@ export async function connectInProcessMcpClient(
     access: input.access,
     exposure: input.exposure === undefined ? ["flat"] : input.exposure,
     readOnlyToolsOnly: input.readOnlyToolsOnly,
+    planMode: input.planMode,
     restProjectionOnly: input.restProjectionOnly,
     includeSessionTools: input.includeSessionTools,
     // Discovery's per-session loaded set keys off this id (Redis restore).
@@ -223,6 +232,7 @@ export async function connectPlaygroundMcpClient(
     // Planning pass: read-only tools only (a code-mode run_code then reaches no
     // mutating op).
     readOnlyToolsOnly: input.readOnlyToolsOnly,
+    planMode: input.planMode,
     sessionId: input.sessionId,
     onElicit: input.onElicit,
   });

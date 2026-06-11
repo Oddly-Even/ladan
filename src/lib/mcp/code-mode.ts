@@ -46,6 +46,7 @@ import {
   type SandboxLimits,
   type ToolFn,
 } from "@/lib/codemode/quickjs-executor";
+import { planStubMessage } from "./plan-stub";
 import { codeModeLimits } from "@/lib/sandbox/limits";
 import { loadConfig } from "@/lib/config";
 
@@ -143,17 +144,24 @@ function buildProviders(
   memberTools: ToolDefinition[],
   handlers: Map<string, ToolHandler>,
   extra: unknown,
+  planMode: boolean,
 ): ResolvedProvider[] {
   const byNamespace = new Map<string, Record<string, ToolFn>>();
   for (const tool of memberTools) {
     const handler = handlers.get(tool.name);
     if (!handler) continue;
     const schema = z.object(tool.inputSchema);
+    // Plan mode: the member's typed return value can't be faked, so a mutating
+    // call throws (guest-catchable) instead of returning a deferral object —
+    // but only after arg validation, so a bad shape still surfaces as the real
+    // validation error during planning.
+    const planStubbed = planMode && tool.annotations?.readOnlyHint !== true;
     const { namespace, fn } = splitName(tool.name);
     const nsKey = namespace ?? "";
     const bucket = byNamespace.get(nsKey) ?? {};
     bucket[fn] = async (args: unknown, signal?: AbortSignal) => {
       const parsed = parseToolArgs(tool.name, schema, args);
+      if (planStubbed) throw new Error(planStubMessage(tool.name));
       const handlerExtra = signal ? withSignal(extra, signal) : extra;
       return adaptForGuest((await handler(parsed, handlerExtra)) as McpToolResult);
     };
@@ -167,6 +175,12 @@ export type CodeModeOptions = {
   limits?: Partial<SandboxLimits>;
   /** Deployment locale for the meta-tool titles; falls back to MCP_DEFAULT_LOCALE. */
   locale?: AppLocale;
+  /**
+   * Plan-mode sandbox (the playground chat's planning pass): mutating members
+   * stay visible in `search_docs` / the symbol index, but calling one inside
+   * `run_code` throws `planStubMessage` after validating the arguments.
+   */
+  planMode?: boolean;
 };
 
 /**
@@ -311,7 +325,7 @@ function registerRunCode(
       },
     },
     async ({ code }: { code: string }, extra: unknown) => {
-      const providers = buildProviders(memberTools, handlers, extra);
+      const providers = buildProviders(memberTools, handlers, extra, opts.planMode === true);
       const res = await runInQuickJs({ code, providersOrFns: providers, ...opts.limits });
       if (res.error) {
         return textResult(`Error: ${res.error}${logsBlock(res.logs)}`, true);

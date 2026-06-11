@@ -13,7 +13,7 @@
 import type * as React from "react";
 import { useTranslations } from "next-intl";
 import type { UIMessage } from "ai";
-import { Check, ListChecks, Loader2, Wrench, X } from "lucide-react";
+import { Check, CircleDashed, ListChecks, Loader2, Wrench, X } from "lucide-react";
 
 import { Markdown } from "@/components/ui/markdown";
 import {
@@ -168,13 +168,25 @@ function PlanBlock({ data }: { data: PlanUIData }) {
           {data.steps.map((s) => (
             <TaskItem key={s.id}>
               {s.state === "running" ? (
-                <Loader2 className="size-3 shrink-0 animate-spin" />
+                <Loader2 aria-hidden className="size-3 shrink-0 animate-spin" />
               ) : s.state === "error" ? (
-                <X className="text-destructive size-3 shrink-0" />
+                <X aria-hidden className="text-destructive size-3 shrink-0" />
+              ) : s.state === "deferred" ? (
+                <CircleDashed aria-hidden className="text-muted-foreground size-3 shrink-0" />
               ) : (
-                <Check className="text-success size-3 shrink-0" />
+                <Check aria-hidden className="text-success size-3 shrink-0" />
               )}
               <code className="text-[11px]">{s.tool}</code>
+              {/* State is otherwise icon/color-only — name it for screen readers. */}
+              <span className="sr-only">
+                {s.state === "running"
+                  ? t("planStepRunning")
+                  : s.state === "error"
+                    ? t("planStepError")
+                    : s.state === "deferred"
+                      ? t("planStepDeferred")
+                      : t("planStepDone")}
+              </span>
             </TaskItem>
           ))}
           {data.plan.trim() ? (

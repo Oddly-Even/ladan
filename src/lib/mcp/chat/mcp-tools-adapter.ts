@@ -49,7 +49,7 @@ type StructuredCitation = {
 
 type McpToolResult = {
   content?: McpContentBlock[];
-  structuredContent?: { citations?: StructuredCitation[] };
+  structuredContent?: { citations?: StructuredCitation[]; plan_deferred?: boolean };
   isError?: boolean;
 };
 
@@ -80,6 +80,8 @@ export type AdapterToolOutput = {
   resources: AdapterResourceRef[];
   citations: AdapterCitation[];
   isError: boolean;
+  /** True when a plan-mode stub deferred the call (`plan_deferred` marker, see plan-stub.ts). */
+  deferred: boolean;
 };
 
 function adaptResult(result: McpToolResult): AdapterToolOutput {
@@ -105,7 +107,13 @@ function adaptResult(result: McpToolResult): AdapterToolOutput {
       source_url: c.source_url as string,
       score: typeof c.score === "number" ? c.score : undefined,
     }));
-  return { text, resources, citations, isError: result.isError === true };
+  return {
+    text,
+    resources,
+    citations,
+    isError: result.isError === true,
+    deferred: result.structuredContent?.plan_deferred === true,
+  };
 }
 
 /**

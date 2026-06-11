@@ -91,21 +91,29 @@ so you can test the flow before pointing a real client at
 `/mcp/<slug>?tools=code`.
 
 **Plan-then-act.** On state-changing surfaces (a code-mode exposure, or any
-server exposing a destructive tool), the playground chat routes each turn through
-a cheap classifier (`generateObject`, no tools) to decide whether the request
-intends a state change. When it does, a **planning pass** runs first against a
-**read-only connection** (`readOnlyToolsOnly` exposes only tools whose
-`readOnlyHint` is true, so even a code-mode `run_code` reaches no mutating
-op). It researches the live state, confirms tool names + argument shapes, and
+server with a writable member tool), the playground chat routes each turn
+through a cheap classifier (`generateObject`, no tools) to decide whether the
+request intends a state change. When it does, a **planning pass** runs first
+against a **plan-mode connection** (`planMode`). Read-only tools run for real.
+Mutating tools keep their name, schema, and discoverability but defer instead
+of executing: a call validates the arguments, returns a deferral note the
+model reads, and renders as a deferred plan step (dashed icon). Inside a
+code-mode sandbox, a mutating `codemode.*` member throws a "Plan mode" error
+after validating arguments, since its typed return value cannot be faked. On a
+discovery surface the stubs stay searchable and loadable like any member. The
+pass researches the live state, confirms tool names + argument shapes, and
 emits a plan. A separate execution turn then carries it out with the full
 toolset. The plan renders as a collapsible "Plan" step above the answer (a
-`data-plan` UI part) that streams the pass's activity live: the research tool
-calls (with running/done state) and the plan text as it's written. Because the
-plan pass has no mutating tools, it never double-executes the task. A plan-pass
-failure falls back to executing directly. Read-only turns (and read-only servers)
-skip planning entirely. The extra calls are recorded under the `mcp-chat-plan`
-usage phase. Source: `src/app/api/mcp-playground/chat/route.ts`,
-`createMcpServerInstance` (`readOnlyToolsOnly`).
+`data-plan` UI part) that streams the pass's activity live: tool calls (with
+running/done/failed/deferred state) and the plan text as it's written. Because
+mutating tools defer during planning, the pass never double-executes the task.
+On later turns the plan block folds back into the model's history as text, so
+the model remembers that planning ran and explains deferred calls when asked.
+A plan-pass failure falls back to executing directly. Read-only turns (and
+read-only servers) skip planning entirely. The extra calls are recorded under
+the `mcp-chat-plan` usage phase. Source:
+`src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/plan-stub.ts`,
+`createMcpServerInstance` (`planMode`).
 
 ## Sandbox and limits
 

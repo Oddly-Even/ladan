@@ -37,9 +37,11 @@ import type { ElicitationUIData, ElicitOption } from "@/lib/mcp/chat/elicitation
 import {
   buildAiSdkToolsFromDefs,
   listToolsSafe,
+  type AdapterToolOutput,
   type McpToolDef,
 } from "@/lib/mcp/chat/mcp-tools-adapter";
-import { EXPOSURE_MODES, resolveExposureSettings } from "@/lib/mcp/exposure";
+import { foldPlanParts } from "@/lib/mcp/chat/plan-history";
+import { EXPOSURE_MODES, META_TOOL_NAMES, resolveExposureSettings } from "@/lib/mcp/exposure";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import type { CallPhase } from "@/lib/usage/types";
 import type { PlanStep, PlanUIData } from "@/lib/mcp/chat/plan-ui";
@@ -128,25 +130,46 @@ const PLAN_ROUTER_SYSTEM =
   "You are a router for an MCP operator chat. Decide whether fulfilling the user's latest message " +
   "will require CHANGING server or deployment state — creating, updating, deleting, applying, " +
   "configuring, linking, or triggering something — as opposed to a read-only question, lookup, or " +
-  "chit-chat. Set needsChange=true only when a state change is clearly intended.";
+  "chit-chat. Set needsChange=true only when a state change is clearly intended. Meta-questions " +
+  "about this chat itself, the assistant, plan mode, or why a previous call failed or was " +
+  "deferred are NOT state changes — set needsChange=false for those.";
 
 /**
  * Prepended to the system prompt for the planning pass. The pass runs against a
- * read-only connection (so the model genuinely can't mutate — see
- * `readOnlyToolsOnly`), and this asks it to research the live state, confirm tool
- * names + argument shapes, and emit a plan — instead of guessing then retrying.
- * The act pass then carries the plan out.
+ * plan-mode connection (`planMode` — mutating tools defer instead of executing,
+ * so the model genuinely can't mutate), and this names the mechanism and asks
+ * the model to research live state, confirm tool names + argument shapes, and
+ * emit a plan — instead of guessing, failing, and retrying. The act pass then
+ * carries the plan out.
  */
 const PLAN_INSTRUCTION =
-  "PLANNING STEP — you have READ-ONLY tools only and CANNOT make any changes here, so never claim " +
-  "a change has been done. Inspect the current state and confirm the exact tools and argument shapes " +
-  "you'll need, then output a short numbered plan: for each step, the tool you'll call and the exact " +
-  "argument object. Execution happens in the NEXT step. If the request needs no changes (a question " +
-  "or read-only task), reply with one line saying no plan is needed.";
+  "PLAN MODE — this turn runs in two passes: this read-only planning pass first, then an act pass " +
+  "that executes changes. You are in the planning pass now. Tools that change state are visible " +
+  "but STUBBED: calling one validates your arguments and records the step but executes nothing — " +
+  "it returns a deferral note and will only really run in the act pass. Never claim a change has " +
+  "been made here, and never retry a deferred call. Inspect current state with the read-only tools " +
+  "and confirm the exact tool names and argument shapes you need, then output a short numbered " +
+  "plan: for each step, the tool you'll call and the exact argument object. On a code-mode server, " +
+  "calling a mutating codemode.* member inside run_code throws a 'Plan mode' error — read state " +
+  "freely, but put mutating calls in the written plan instead of executing them. If the request " +
+  "turns out to need no changes, reply with one line saying no plan is needed.";
 
 const ACT_PROMPT =
-  "Now carry out the plan: make the changes, calling each tool with the argument shapes you " +
+  "Now carry out the plan — this is the act pass, where tools execute for real (including the " +
+  "ones that were stubbed during planning). Call each tool with the argument shapes you " +
   "confirmed. Skip any step already done, and adjust if the live state differs from the plan.";
+
+/**
+ * Appended to the act/main system prompt whenever the server can change state,
+ * so the model can explain the plan-then-act mechanism (including on turns the
+ * router didn't plan) instead of denying it exists — the observed failure.
+ */
+const PLAN_MECHANISM_NOTE =
+  "This operator chat uses a plan-then-act flow: when a request intends a state change, a " +
+  "read-only planning pass (shown to the user as a 'Plan' block) first researches the live state " +
+  "and writes a plan — mutating tools are stubbed there (recorded as deferred, not executed) — " +
+  "and an act pass then executes the plan with full tools. Mention this only if the user asks how " +
+  "planning works or why a tool call was deferred or failed during planning.";
 
 /**
  * Fold attached staging URLs into the latest user turn as an instruction to
@@ -306,19 +329,28 @@ export async function POST(request: Request) {
   // every available tool up front instead of guessing from BM25 search_docs
   // hits. Discovery/flat servers set no instructions → prompt is unchanged.
   const serverInstructions = connection.client.getInstructions();
-  const system = serverInstructions ? `${SYSTEM_PROMPT}\n\n${serverInstructions}` : SYSTEM_PROMPT;
 
-  const modelMessages = await convertToModelMessages(messages as UIMessage[]);
+  // Prior turns' plan activity lives in `data-plan` parts, which
+  // `convertToModelMessages` drops — fold them into text first so the model
+  // remembers a planning pass ran (and can explain deferred calls).
+  const modelMessages = await convertToModelMessages(foldPlanParts(messages as UIMessage[]));
   appendAttachmentNote(modelMessages, attachments);
 
   // Best-effort plan-then-act. Two gates: (1) can this server change state at all
-  // (code-mode servers — run_code can do anything — or any server with a
-  // destructive tool); only then is it worth (2) routing the specific turn with a
+  // (code-mode servers — run_code can do anything — or any server with a writable
+  // member tool); only then is it worth (2) routing the specific turn with a
   // cheap classifier to see whether THIS request intends a change. Pure read-only
-  // servers skip both and stay single-pass.
+  // servers skip both and stay single-pass. The writable check excludes the
+  // un-annotated meta-tools — they're surface plumbing, not member tools.
   const isCodeMode = toolDefs.some((d) => d.name === "run_code");
-  const hasDestructive = toolDefs.some((d) => d.annotations?.destructiveHint === true);
-  const canChangeState = isCodeMode || hasDestructive;
+  const hasWritableTool = toolDefs.some(
+    (d) => !META_TOOL_NAMES.has(d.name) && d.annotations?.readOnlyHint !== true,
+  );
+  const canChangeState = isCodeMode || hasWritableTool;
+
+  const system = [SYSTEM_PROMPT, serverInstructions, canChangeState ? PLAN_MECHANISM_NOTE : null]
+    .filter(Boolean)
+    .join("\n\n");
 
   // Re-read the live tool list before each step so load_tools-enabled tools
   // become callable (discovery servers). Shared by both passes.
@@ -381,10 +413,16 @@ export async function POST(request: Request) {
         }
       }
 
-      // Planning pass: research + emit a plan against a READ-ONLY connection, so
-      // the model can inspect live state (incl. via a code-mode `run_code`) but
-      // cannot mutate while planning. Activity streams into the `data-plan` part;
-      // the plan text feeds the act pass. A failure is non-fatal — execute anyway.
+      // Planning pass: research + emit a plan against a PLAN-MODE connection —
+      // read-only tools run for real, mutating tools keep their identity but
+      // defer instead of executing (and a code-mode `run_code` member throws),
+      // so the model can inspect live state and confirm argument shapes but
+      // cannot mutate while planning. Activity streams into the `data-plan`
+      // part; the plan text feeds the act pass. A failure is non-fatal —
+      // execute anyway. `load_tools` during planning persists the session's
+      // loaded set (Redis) like any connection — intentional: it's session
+      // bookkeeping, not business state, and pre-enables the tools for the
+      // act pass and later turns.
       if (needsPlan) {
         const steps: PlanStep[] = [];
         let planText = "";
@@ -400,13 +438,18 @@ export async function POST(request: Request) {
           apiKeyId,
           sessionId,
           exposure: requestedExposure,
+          onElicit,
           operator,
           locale,
-          readOnlyToolsOnly: true,
+          planMode: true,
         });
         try {
-          const planDefs = await listToolsSafe(planConn.client);
-          const planTools = buildAiSdkToolsFromDefs(planConn.client, planDefs);
+          // Live list = meta-tools + pins on a discovery surface. The AI SDK
+          // needs every tool defined up front (`activeTools` only narrows), so
+          // define from the act pass's full catalog — plan stubs don't change
+          // tools/list metadata, only behavior — and execute via planConn.
+          const planLiveDefs = await listToolsSafe(planConn.client);
+          const planTools = buildAiSdkToolsFromDefs(planConn.client, toolDefs);
           const planInstructions = planConn.client.getInstructions();
           const planSystem = `${SYSTEM_PROMPT}${planInstructions ? `\n\n${planInstructions}` : ""}\n\n${PLAN_INSTRUCTION}`;
           // `tool-input-start` carries the call id as `id`; `tool-call` /
@@ -421,7 +464,7 @@ export async function POST(request: Request) {
             model,
             system: planSystem,
             tools: planTools,
-            activeTools: planDefs.map((d) => d.name),
+            activeTools: planLiveDefs.map((d) => d.name),
             prepareStep: discovery
               ? async () => ({
                   activeTools: (await listToolsSafe(planConn.client)).map((d) => d.name),
@@ -441,7 +484,16 @@ export async function POST(request: Request) {
               addStep(ev.toolCallId, ev.toolName);
             } else if (ev.type === "tool-result" || ev.type === "tool-error") {
               const s = steps.find((x) => x.id === ev.toolCallId);
-              if (s) s.state = ev.type === "tool-error" ? "error" : "done";
+              if (s) {
+                if (ev.type === "tool-error") {
+                  s.state = "error";
+                } else {
+                  // MCP tool failures come back as results with `isError`
+                  // (incl. run_code sandbox throws), not as tool-error events.
+                  const out = ev.output as AdapterToolOutput | undefined;
+                  s.state = out?.deferred ? "deferred" : out?.isError ? "error" : "done";
+                }
+              }
               emitPlan("planning");
             }
           }

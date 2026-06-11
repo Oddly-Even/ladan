@@ -33,6 +33,7 @@ import {
   registerCodeModeMetaTools,
 } from "./code-mode";
 import { captureMemberTools, resolveExposureSettings, type ExposureMode } from "./exposure";
+import { withPlanStub } from "./plan-stub";
 
 /**
  * Per-tool-kind test-injection seams. Production callers (the MCP route
@@ -84,12 +85,20 @@ export type CreateMcpServerOptions = {
   exposure?: ExposureMode[] | null;
   /**
    * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
-   * Used by the playground's planning pass so the model can research live state —
-   * including via a code-mode `run_code`, which then can only reach read-only
-   * tools — without being able to mutate anything. The real `/mcp/{slug}`
-   * endpoint never sets it.
+   * Used by the public completion-endpoint chat, which must not even advertise
+   * mutating tools. The real `/mcp/{slug}` endpoint never sets it.
    */
   readOnlyToolsOnly?: boolean;
+  /**
+   * Plan-mode surface (the playground chat's planning pass). Read-only tools
+   * run for real; every other tool keeps its identity — name, schema,
+   * annotations, discoverability — but its callback is a deferral stub
+   * (`withPlanStub`), and code-mode sandbox members throw instead of running.
+   * Unlike `readOnlyToolsOnly`, the model can still find and "call" mutating
+   * tools, so it can confirm exact argument shapes while planning. The real
+   * `/mcp/{slug}` endpoint never sets it.
+   */
+  planMode?: boolean;
   /**
    * Restrict to tools projectable onto the REST/OpenAPI surface (the OpenWebUI
    * tool-server adapter, `/mcp/{slug}/openapi.json` + `/tools/{name}`). Drops
@@ -142,16 +151,23 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // reach nothing that mutates (the member ops are filtered out of the sandbox).
   // REST/OpenAPI projection: drop excluded tools, and session tools unless the
   // caller (an api_key server) can derive a session id.
-  const tools = allTools.filter((t) => {
-    if (hasKeyCaller && !toolKindAllowedByCapabilities(t.kind ?? "", keyCapabilities)) return false;
-    if (opts.readOnlyToolsOnly && t.annotations?.readOnlyHint !== true) return false;
-    if (opts.restProjectionOnly) {
-      const proj = t.restProjection ?? "stateless";
-      if (proj === "excluded") return false;
-      if (proj === "session" && !opts.includeSessionTools) return false;
-    }
-    return true;
-  });
+  // Plan mode: mutating tools stay in the catalog (discoverable, schemas intact)
+  // but their callbacks become deferral stubs — the annotation predicate runs
+  // over member tools only, BEFORE the un-annotated meta-tools (search_tools /
+  // load_tools / search_docs / run_code) are registered below.
+  const tools = allTools
+    .filter((t) => {
+      if (hasKeyCaller && !toolKindAllowedByCapabilities(t.kind ?? "", keyCapabilities))
+        return false;
+      if (opts.readOnlyToolsOnly && t.annotations?.readOnlyHint !== true) return false;
+      if (opts.restProjectionOnly) {
+        const proj = t.restProjection ?? "stateless";
+        if (proj === "excluded") return false;
+        if (proj === "session" && !opts.includeSessionTools) return false;
+      }
+      return true;
+    })
+    .map((t) => (opts.planMode && t.annotations?.readOnlyHint !== true ? withPlanStub(t) : t));
   // Exposure is the connect-time client choice from the endpoint URL
   // (`?tools=flat,code`), or the server default when no param was given
   // (template `discoveryConfig` → discovery + pins, else flat). The
@@ -216,6 +232,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
         sessionId: opts.sessionId,
         limits: codeModeLimitsFromConfig(),
         locale: opts.ctx.locale,
+        planMode: opts.planMode,
       });
     }
   } else {

@@ -7,11 +7,12 @@
 
 /** A research tool call the plan pass makes, surfaced live so you see what it does. */
 export type PlanStep = {
-  /** toolCallId — stable across the call's lifecycle (running → done/error). */
+  /** toolCallId — stable across the call's lifecycle (running → done/error/deferred). */
   id: string;
   /** Wire tool name being called (e.g. `search_docs`, `run_code`). */
   tool: string;
-  state: "running" | "done" | "error";
+  /** `deferred` = a plan-mode stub recorded the call instead of executing it. */
+  state: "running" | "done" | "error" | "deferred";
 };
 
 export type PlanUIData = {

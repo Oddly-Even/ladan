@@ -27,6 +27,18 @@ import type { ToolDefinition } from "./types";
 export const EXPOSURE_MODES = ["flat", "discovery", "code"] as const;
 export type ExposureMode = (typeof EXPOSURE_MODES)[number];
 
+/**
+ * The managed-exposure meta-tools. They carry no MCP annotations (they're
+ * surface plumbing, not member tools), so callers classifying tools by
+ * `readOnlyHint` must exclude them by name.
+ */
+export const META_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "search_tools",
+  "load_tools",
+  "search_docs",
+  "run_code",
+]);
+
 export type ExposureSettings = {
   /** Canonically ordered, deduplicated modes — never empty. */
   modes: ExposureMode[];
