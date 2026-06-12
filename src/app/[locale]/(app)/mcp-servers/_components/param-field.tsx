@@ -112,7 +112,7 @@ export function ParamControl({
         options={options}
         placeholder={tc("modelPlaceholder")}
         clearLabel={required ? undefined : tc("modelClear")}
-        onChange={(id) => onChange(id)}
+        onChange={(id) => onChange(id || undefined)}
       />
     );
   }
@@ -206,7 +206,7 @@ export function ParamField({
           placeholder={tc("modelPlaceholder")}
           clearLabel={tc("modelClear")}
           onChange={(id) => {
-            onChange(id);
+            onChange(id || undefined);
             if (!id) onRerankRevealedChange?.(false);
           }}
         />

@@ -61,10 +61,15 @@ function defaultsFor(template: TemplateForUi): Record<string, unknown> {
           return [k, []];
         case "boolean":
           return [k, false];
-        case "number":
-          return [k, undefined];
-        default:
+        case "string":
+        case "secret":
+        case "municipality":
           return [k, ""];
+        default:
+          // Model pickers, numbers, collection_single: stay undefined so the
+          // server-side resolver fills deployment defaults (a "" would both
+          // block default-filling and fail the z.uuid() parameter schema).
+          return [k, undefined];
       }
     }),
   );

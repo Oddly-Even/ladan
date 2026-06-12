@@ -291,7 +291,7 @@ function AdvancedSettingRow({
                 placeholder={tc("modelPlaceholder")}
                 clearLabel={tc("modelClear")}
                 onChange={(id) => {
-                  onChange(id);
+                  onChange(id || undefined);
                   if (!id) onRevealedChange(false);
                 }}
               />
