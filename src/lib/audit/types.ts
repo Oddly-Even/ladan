@@ -81,6 +81,8 @@ export type AuditAction =
   | "admin.data_source.pause"
   | "admin.data_source.resume"
   | "admin.data_source.retry_failed"
+  | "admin.data_source.trigger_pull"
+  | "data_source.dataset.pull"
   | "data_source.document.upsert"
   | "data_source.document.bulk_upsert"
   | "data_source.document.delete"

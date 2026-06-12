@@ -57,6 +57,10 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   file_workbench_query_table: "Kör en SQL-fråga mot en uppladdad tabellfil.",
   file_workbench_assert_table:
     "Verifierar deklarerade invarianter (kontroller) mot en uppladdad tabellfil.",
+  list_datasets: "Listar tabellfiler (dataset) som finns i kunskapsytan.",
+  inspect_dataset: "Inspekterar kolumner och exempelrader i ett dataset i kunskapsytan.",
+  query_dataset: "Kör en SQL-fråga mot ett dataset i kunskapsytan.",
+  assert_dataset: "Verifierar deklarerade invarianter (kontroller) mot ett dataset i kunskapsytan.",
   search_docs: "Söker i code-mode-API:t efter tillgängliga funktioner.",
   run_code: "Kör orkestreringskod som anropar flera verktyg i en sandlåda.",
   search_tools: "Söker efter verktyg att aktivera (discovery-läge).",
@@ -100,6 +104,10 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   file_workbench_query_table: "Runs a SQL query against an uploaded table file.",
   file_workbench_assert_table:
     "Verifies declared invariants (checks) against an uploaded table file.",
+  list_datasets: "Lists the table files (datasets) available in the collection.",
+  inspect_dataset: "Inspects the columns and sample rows of a dataset in the collection.",
+  query_dataset: "Runs a SQL query against a dataset in the collection.",
+  assert_dataset: "Verifies declared invariants (checks) against a dataset in the collection.",
   search_docs: "Searches the code-mode API for available functions.",
   run_code: "Runs orchestration code that calls several tools in a sandbox.",
   search_tools: "Searches for tools to enable (discovery mode).",

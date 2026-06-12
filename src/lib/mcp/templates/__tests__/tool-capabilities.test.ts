@@ -50,6 +50,7 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
       "enable_get_document",
       "enable_get_lineage",
       "enable_expand_context",
+      "enable_tabular",
       "enable_estimate_cost",
       "enable_file_ingest",
     ]);

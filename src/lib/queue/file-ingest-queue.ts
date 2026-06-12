@@ -61,6 +61,14 @@ export const PII_REMASK_JOB = "pii-remask" as const;
  * at upsert, so there is nothing for a recurring pass to find.
  */
 export const PII_BACKFILL_JOB = "pii-backfill" as const;
+/**
+ * Pull one dataset source's external open-data API into collection-owned
+ * tabular files (`src/lib/data-sources/process-dataset-pull.ts`). Carries
+ * `{ dataSourceId }`. Rides this queue: the produced CSVs flow through the
+ * same `performUpload` → tabular-ingest spine binary push files use, so no
+ * new worker.
+ */
+export const DATASET_PULL_JOB = "dataset-pull" as const;
 
 export type CrawlFileJobData = {
   fileUrl: string;
@@ -89,7 +97,7 @@ export type FileIngestJobData = {
   uploadedFileId?: string;
   /** Present for `crawl-file` jobs. */
   crawlFile?: CrawlFileJobData;
-  /** Present for `push-drain` jobs. */
+  /** Present for `push-drain` and `dataset-pull` jobs. */
   dataSourceId?: string;
 };
 
@@ -151,6 +159,27 @@ export async function enqueuePushDrain(dataSourceId: string): Promise<void> {
     PUSH_DRAIN_JOB,
     { dataSourceId },
     { jobId: `push-drain-${dataSourceId}` },
+  );
+}
+
+/**
+ * Enqueue one pull for a dataset source. Same coalescing shape as
+ * `enqueuePushDrain`: the fixed `jobId` collapses a sweep tick + a manual
+ * "pull now" into one queued job, and `removeOnComplete: true` keeps the next
+ * trigger unblocked. One attempt — the pull handler bumps `next_refresh_at`
+ * on failure too, so the sweep retries on its own cadence instead of BullMQ
+ * hammering a broken upstream API.
+ */
+export async function enqueueDatasetPull(dataSourceId: string): Promise<void> {
+  await fileIngestQueue().add(
+    DATASET_PULL_JOB,
+    { dataSourceId },
+    {
+      jobId: `dataset-pull-${dataSourceId}`,
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: { count: 50 },
+    },
   );
 }
 

@@ -68,6 +68,10 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
     case "estimate_cost":
     case "expand_context":
     case "ask_user":
+    case "list_datasets":
+    case "inspect_dataset":
+    case "query_dataset":
+    case "assert_dataset":
       return toolDef.kind;
   }
 }

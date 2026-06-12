@@ -29,6 +29,7 @@ export type UploadedFileStatus = UploadedFileRow["status"];
  *   - `audioMetadata` (surfaced by the audio_metadata tool, not the file list)
  *   - `dataSourceId` (internal push-source tag; the file list never needs it)
  *   - `externalId` (internal push-source identity; same)
+ *   - `linkedFromUrl` (internal crawled-dataset sweep scoping; same)
  */
 export type UploadedFilePublic = Omit<
   UploadedFileRow,
@@ -39,6 +40,7 @@ export type UploadedFilePublic = Omit<
   | "audioMetadata"
   | "dataSourceId"
   | "externalId"
+  | "linkedFromUrl"
 >;
 
 export type CreateUploadedFileInput = {
@@ -68,6 +70,8 @@ export type CreateUploadedFileInput = {
    * meaningful together with `dataSourceId`.
    */
   externalId?: string;
+  /** Crawled dataset files: the page the tabular link was found on. */
+  linkedFromUrl?: string;
 };
 
 export async function createUploadedFile(input: CreateUploadedFileInput): Promise<UploadedFileRow> {
@@ -78,6 +82,7 @@ export async function createUploadedFile(input: CreateUploadedFileInput): Promis
       collectionId: input.collectionId,
       dataSourceId: input.dataSourceId ?? null,
       externalId: input.externalId ?? null,
+      linkedFromUrl: input.linkedFromUrl ?? null,
       name: input.name,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -619,22 +624,29 @@ export async function deleteMcpFileScopedToSession(
 export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean }> {
   // Read + delete asset objects before the cascade removes the file_asset rows.
   await deleteAssetObjectsForFiles([id]);
-  const [row] = await db
-    .delete(uploadedFile)
-    .where(eq(uploadedFile.id, id))
-    .returning({ storageKey: uploadedFile.storageKey, collectionId: uploadedFile.collectionId });
+  const [row] = await db.delete(uploadedFile).where(eq(uploadedFile.id, id)).returning({
+    storageKey: uploadedFile.storageKey,
+    collectionId: uploadedFile.collectionId,
+    tabularMetadata: uploadedFile.tabularMetadata,
+  });
   if (!row) return { deleted: false };
   await db
     .delete(sourceDocument)
     .where(and(eq(sourceDocument.kind, "manual_upload"), eq(sourceDocument.externalId, id)));
-  try {
-    await s3Storage().delete(row.storageKey);
-  } catch (err) {
+  // The xlsx tabular path stores one converted CSV per sheet as sibling
+  // objects (`…/sheets/{idx}-{slug}.csv`) — delete them with the file. CSV
+  // files reuse `storageKey` as the sheet key, so the filter skips them.
+  const sheetKeys = (row.tabularMetadata?.sheets ?? [])
+    .map((s) => s.sheetStorageKey)
+    .filter((key) => key !== row.storageKey);
+  const results = await Promise.allSettled(
+    [row.storageKey, ...sheetKeys].map((key) => s3Storage().delete(key)),
+  );
+  if (results.some((r) => r.status === "rejected")) {
     // Don't fail the delete — operator already removed the DB row; orphan
     // S3 objects are recoverable but inverse isn't.
-    console.warn("s3 delete failed; orphan object left behind", {
+    console.warn("s3 delete failed; orphan object(s) left behind", {
       storageKey: row.storageKey,
-      err: err instanceof Error ? err.message : String(err),
     });
   }
   // Collection-owned file: its chunks cascade-deleted; reconcile drops their
@@ -698,10 +710,11 @@ export async function bulkDeleteUploadedFiles(
   // Asset objects first (before the cascade removes the file_asset rows).
   await deleteAssetObjectsForFiles(ids);
 
-  const rows = await db
-    .delete(uploadedFile)
-    .where(inArray(uploadedFile.id, ids))
-    .returning({ storageKey: uploadedFile.storageKey, collectionId: uploadedFile.collectionId });
+  const rows = await db.delete(uploadedFile).where(inArray(uploadedFile.id, ids)).returning({
+    storageKey: uploadedFile.storageKey,
+    collectionId: uploadedFile.collectionId,
+    tabularMetadata: uploadedFile.tabularMetadata,
+  });
 
   // The files' manual_upload source_documents own the chunks — drop them too
   // (same rationale as the single deleteUploadedFile).
@@ -709,15 +722,43 @@ export async function bulkDeleteUploadedFiles(
     .delete(sourceDocument)
     .where(and(eq(sourceDocument.kind, "manual_upload"), inArray(sourceDocument.externalId, ids)));
 
-  const results = await Promise.allSettled(rows.map((r) => s3Storage().delete(r.storageKey)));
+  // Per-sheet CSV siblings (xlsx tabular ingest) ride along with each file.
+  const keys = rows.flatMap((r) => [
+    r.storageKey,
+    ...(r.tabularMetadata?.sheets ?? [])
+      .map((s) => s.sheetStorageKey)
+      .filter((key) => key !== r.storageKey),
+  ]);
+  const results = await Promise.allSettled(keys.map((key) => s3Storage().delete(key)));
   const orphaned = results.filter((r) => r.status === "rejected").length;
   if (orphaned > 0) {
-    console.warn("bulk s3 delete: some objects left behind", { orphaned, total: rows.length });
+    console.warn("bulk s3 delete: some objects left behind", { orphaned, total: keys.length });
   }
 
   if (col.id) {
     // Chunks cascade-deleted by FK; reconcile drops their derived-table rows.
     await enqueueReconcileForCollections([col.id]);
+  }
+  return { deleted: rows.length };
+}
+
+/**
+ * Delete every uploaded file owned by a data source — used before the
+ * `data_source` row itself goes (web sources with crawled dataset files).
+ * The FK cascade alone would drop the DB rows but orphan the S3 objects
+ * (and xlsx sheet siblings); going through `deleteUploadedFile` keeps the
+ * teardown complete. Counts are operator-sized (one file per linked
+ * dataset), so a per-row loop is fine.
+ */
+export async function deleteUploadedFilesForDataSource(
+  dataSourceId: string,
+): Promise<{ deleted: number }> {
+  const rows = await db
+    .select({ id: uploadedFile.id })
+    .from(uploadedFile)
+    .where(eq(uploadedFile.dataSourceId, dataSourceId));
+  for (const row of rows) {
+    await deleteUploadedFile(row.id);
   }
   return { deleted: rows.length };
 }

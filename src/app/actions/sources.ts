@@ -10,7 +10,7 @@ import {
   LinkExistingSourceSchema,
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
-import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
+import { DatasetSourceCreateSchema, PushSourceCreateSchema } from "@/lib/schemas/data-source";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlSource, sourceDocument } from "@/lib/db/schema";
@@ -38,6 +38,10 @@ import {
   listLinkableSourcesCommand,
   listPushDocumentsCommand,
   listPushSourcesCommand,
+  createDatasetSourceCommand,
+  deleteDatasetSourceCommand,
+  setDatasetSourcePausedCommand,
+  triggerDatasetPullCommand,
   listRunPagesCommand,
   listRunsCommand,
   listRunsWithCountsCommand,
@@ -220,6 +224,56 @@ export async function deletePushSourceAction(id: string) {
   revalidatePath("/sources/push");
   revalidatePath("/sources");
   return result;
+}
+
+export async function createDatasetSourceAction(collectionSlug: string, input: unknown) {
+  const source = await createDatasetSourceCommand(
+    await authzFromSession(),
+    collectionSlug,
+    DatasetSourceCreateSchema.parse(input),
+  );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources");
+  return source;
+}
+
+export async function triggerDatasetPullAction(id: string, collectionSlug: string) {
+  const result = await triggerDatasetPullCommand(await authzFromSession(), id);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return result;
+}
+
+export async function setDatasetSourcePausedAction(
+  id: string,
+  paused: boolean,
+  collectionSlug: string,
+) {
+  const result = await setDatasetSourcePausedCommand(await authzFromSession(), id, paused);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return result;
+}
+
+export async function deleteDatasetSourceAction(id: string, collectionSlug: string) {
+  const result = await deleteDatasetSourceCommand(await authzFromSession(), id);
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources");
+  return result;
+}
+
+/**
+ * Option lists for the Kolada dataset dialog — live from Kolada's open API
+ * (operator-time configuration browse, not a serving-path proxy). One action,
+ * one roundtrip: the dialog needs both lists together.
+ */
+export async function koladaDatasetOptionsAction() {
+  await requireCan("read", "Source");
+  const { listKoladaKpiGroups, listKoladaMunicipalities } =
+    await import("@/lib/source-catalog/providers/kolada");
+  const [kpiGroups, municipalities] = await Promise.all([
+    listKoladaKpiGroups(),
+    listKoladaMunicipalities(),
+  ]);
+  return { kpiGroups, municipalities };
 }
 
 /**
@@ -494,7 +548,11 @@ export async function bulkSetPushSourcesPausedAction(
  * files inside a collection) so they fail with a clear message.
  */
 export async function bulkDeleteSourceRowsAction(
-  items: { id: string; kind: "web" | "manual_upload" | "push"; crawlSourceId: string | null }[],
+  items: {
+    id: string;
+    kind: "web" | "manual_upload" | "push" | "dataset";
+    crawlSourceId: string | null;
+  }[],
 ): Promise<BulkResult> {
   const authz = await authzFromSession();
   authz.require("update", "Source");
@@ -505,6 +563,7 @@ export async function bulkDeleteSourceRowsAction(
       const item = byId.get(id);
       if (!item) throw new Error("Unknown source");
       if (item.kind === "push") return deletePushSourceCommand(authz, id);
+      if (item.kind === "dataset") return deleteDatasetSourceCommand(authz, id);
       if (item.kind === "web" && item.crawlSourceId) {
         return deleteSourceStandaloneCommand(authz, item.crawlSourceId);
       }

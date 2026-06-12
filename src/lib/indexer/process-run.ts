@@ -30,8 +30,11 @@ import {
   providerCredential,
   sourceDocument,
   sourceDocumentRelation,
+  uploadedFile,
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
+import { getTabularKind } from "@/lib/files/tabular";
+import { deleteUploadedFile } from "@/lib/files/uploaded-files";
 import { logger } from "@/lib/logger";
 import {
   runCrawl,
@@ -878,6 +881,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       crawlScope: source.crawlScope,
       excludeUrlPatterns: source.excludeUrlPatterns,
       indexLinkedFiles: source.indexLinkedFiles,
+      // Always discover tabular links (csv/xlsx) so the run can either ingest
+      // them (index_linked_datasets) or count them as skipped — the operator
+      // nudge toward the toggle. The cast bridges the gap until the kravla
+      // release carrying `includeTabularFileLinks` is bumped here; older
+      // kravla ignores the flag and simply reports no tabular links.
+      ...({ includeTabularFileLinks: true } as Partial<CrawlRunnerInput>),
       httpAuth,
       cacheHints,
       sitemapUrls,
@@ -1193,6 +1202,39 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           }
         }
 
+        // Same protection for crawled dataset files: an unchanged (304) page
+        // re-extracts no fileLinks, so its known dataset attachments must be
+        // re-marked as discovered or the post-run sweep would orphan them.
+        // Re-adding them also re-enqueues the upsert — cheap, the content
+        // hash gates a no-op.
+        if (representative && source.indexLinkedDatasets) {
+          const datasetRows = await db
+            .select({
+              url: uploadedFile.externalId,
+              name: uploadedFile.name,
+              mimeType: uploadedFile.mimeType,
+              linkedFromUrl: uploadedFile.linkedFromUrl,
+            })
+            .from(uploadedFile)
+            .where(
+              and(
+                inArray(uploadedFile.dataSourceId, dataSourceIds),
+                eq(uploadedFile.linkedFromUrl, u.url),
+              ),
+            );
+          for (const row of datasetRows) {
+            if (row.url && !discoveredFiles.has(row.url)) {
+              discoveredFiles.set(row.url, {
+                url: row.url,
+                mimeType: row.mimeType,
+                anchorText: row.name,
+                linkedFromUrl: row.linkedFromUrl ?? u.url,
+                linkedFromTitle: null,
+              });
+            }
+          }
+        }
+
         if (anyIndexed) indexedCount += 1;
         else unchangedCount += 1;
 
@@ -1314,73 +1356,144 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     // ---- 5. Linked-file discovery + orphan cleanup + enqueue ---------------
     let filesEnqueued = 0;
     let filesOrphaned = 0;
-    if (!abortController.signal.aborted && source.indexLinkedFiles && touchedHtmlUrls.size > 0) {
-      const discovered = Array.from(discoveredFiles.values());
-      const discoveredUrls = new Set(discovered.map((f) => f.url));
+    let datasetsEnqueued = 0;
+    let datasetsSkipped = 0;
+    let datasetsOrphaned = 0;
+    if (
+      !abortController.signal.aborted &&
+      touchedHtmlUrls.size > 0 &&
+      // Enter with both toggles off too when links were discovered — the
+      // skipped-datasets count is the operator's signal the opt-in exists.
+      (source.indexLinkedFiles || source.indexLinkedDatasets || discoveredFiles.size > 0)
+    ) {
+      // Tabular links (csv/xlsx) take the dataset path (collection-owned
+      // uploaded_file + tabular ingest, no chunks); everything else stays on
+      // the document path (source_document + chunk + embed).
+      const all = Array.from(discoveredFiles.values());
+      const docFiles = all.filter((f) => getTabularKind(f.mimeType) === null);
+      const tabularFiles = all.filter((f) => getTabularKind(f.mimeType) !== null);
       const touchedUrls = Array.from(touchedHtmlUrls);
-
-      const existingFilePages = await db
-        .select({ id: sourceDocument.id, url: sourceDocument.externalId })
-        .from(sourceDocumentRelation)
-        .innerJoin(sourceDocument, eq(sourceDocument.id, sourceDocumentRelation.childDocumentId))
-        .where(
-          and(
-            inArray(sourceDocument.dataSourceId, dataSourceIds),
-            eq(sourceDocument.kind, "file"),
-            eq(sourceDocumentRelation.relationType, "attachment"),
-            sql`${sourceDocument.metadata}->>'linkedFromUrl' IN ${sql`(${sql.join(
-              touchedUrls.map((url) => sql`${url}`),
-              sql`, `,
-            )})`}`,
-          ),
-        );
-      for (const fp of existingFilePages) {
-        if (!discoveredUrls.has(fp.url)) {
-          await db.delete(sourceDocument).where(eq(sourceDocument.id, fp.id));
-          filesOrphaned += 1;
-        }
-      }
-
       const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
-      for (const file of discovered.slice(0, maxFiles)) {
-        for (const rm of resolvedModels) {
-          if (deadDataSourceIds.has(rm.dataSourceId)) continue;
-          // A sub-scope only ingests files linked from pages under its prefix.
-          if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, file.linkedFromUrl)) continue;
-          try {
-            const jobData: CrawlFileJobData = {
-              fileUrl: file.url,
-              mimeType: file.mimeType,
-              anchorText: file.anchorText,
-              crawlSourceId: source.id,
-              crawlRunId: run.id,
-              embeddingModelId: rm.model.id,
-              collectionId: rm.collectionId,
-              dataSourceId: rm.dataSourceId,
-              modelKey: rm.model.seq,
-              providerCredentialId: rm.model.providerCredentialId,
-              providerKind: rm.providerKind,
-              modelName: rm.model.modelName,
-              dim: rm.model.dim,
-              chunkSize: rm.model.chunkSize,
-              chunkOverlap: rm.model.chunkOverlap,
-              passagePrefix: rm.model.passagePrefix,
-              linkedFromUrl: file.linkedFromUrl,
-              linkedFromTitle: file.linkedFromTitle,
-            };
-            await enqueueCrawlFileIngest(jobData);
-            filesEnqueued += 1;
-          } catch (err) {
-            log.error(
-              { err, fileUrl: file.url, modelId: rm.model.id },
-              "failed to enqueue crawl-file job",
-            );
+
+      const jobDataFor = (
+        file: (typeof all)[number],
+        rm: (typeof resolvedModels)[number],
+      ): CrawlFileJobData => ({
+        fileUrl: file.url,
+        mimeType: file.mimeType,
+        anchorText: file.anchorText,
+        crawlSourceId: source.id,
+        crawlRunId: run.id,
+        embeddingModelId: rm.model.id,
+        collectionId: rm.collectionId,
+        dataSourceId: rm.dataSourceId,
+        modelKey: rm.model.seq,
+        providerCredentialId: rm.model.providerCredentialId,
+        providerKind: rm.providerKind,
+        modelName: rm.model.modelName,
+        dim: rm.model.dim,
+        chunkSize: rm.model.chunkSize,
+        chunkOverlap: rm.model.chunkOverlap,
+        passagePrefix: rm.model.passagePrefix,
+        linkedFromUrl: file.linkedFromUrl,
+        linkedFromTitle: file.linkedFromTitle,
+      });
+
+      if (source.indexLinkedFiles) {
+        const discoveredUrls = new Set(docFiles.map((f) => f.url));
+
+        const existingFilePages = await db
+          .select({ id: sourceDocument.id, url: sourceDocument.externalId })
+          .from(sourceDocumentRelation)
+          .innerJoin(sourceDocument, eq(sourceDocument.id, sourceDocumentRelation.childDocumentId))
+          .where(
+            and(
+              inArray(sourceDocument.dataSourceId, dataSourceIds),
+              eq(sourceDocument.kind, "file"),
+              eq(sourceDocumentRelation.relationType, "attachment"),
+              sql`${sourceDocument.metadata}->>'linkedFromUrl' IN ${sql`(${sql.join(
+                touchedUrls.map((url) => sql`${url}`),
+                sql`, `,
+              )})`}`,
+            ),
+          );
+        for (const fp of existingFilePages) {
+          if (!discoveredUrls.has(fp.url)) {
+            await db.delete(sourceDocument).where(eq(sourceDocument.id, fp.id));
+            filesOrphaned += 1;
+          }
+        }
+
+        for (const file of docFiles.slice(0, maxFiles)) {
+          for (const rm of resolvedModels) {
+            if (deadDataSourceIds.has(rm.dataSourceId)) continue;
+            // A sub-scope only ingests files linked from pages under its prefix.
+            if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, file.linkedFromUrl)) continue;
+            try {
+              await enqueueCrawlFileIngest(jobDataFor(file, rm));
+              filesEnqueued += 1;
+            } catch (err) {
+              log.error(
+                { err, fileUrl: file.url, modelId: rm.model.id },
+                "failed to enqueue crawl-file job",
+              );
+            }
           }
         }
       }
 
-      if (filesEnqueued > 0 || filesOrphaned > 0) {
-        log.info({ filesEnqueued, filesOrphaned }, "linked-file processing");
+      if (tabularFiles.length > 0 && !source.indexLinkedDatasets) {
+        // Discovered but not opted in — surfaced on the source detail so the
+        // operator learns the toggle exists instead of the links vanishing.
+        datasetsSkipped = tabularFiles.length;
+      }
+
+      if (source.indexLinkedDatasets) {
+        const tabularUrls = new Set(tabularFiles.map((f) => f.url));
+
+        // Orphan sweep, mirroring the document sweep's scoping: a dataset is
+        // only orphaned when its LINKING page was re-crawled this run and no
+        // longer links it. Datasets hanging off untouched pages are left alone.
+        const existingDatasetFiles = await db
+          .select({ id: uploadedFile.id, url: uploadedFile.externalId })
+          .from(uploadedFile)
+          .where(
+            and(
+              inArray(uploadedFile.dataSourceId, dataSourceIds),
+              inArray(uploadedFile.linkedFromUrl, touchedUrls),
+            ),
+          );
+        for (const df of existingDatasetFiles) {
+          if (df.url && !tabularUrls.has(df.url)) {
+            await deleteUploadedFile(df.id);
+            datasetsOrphaned += 1;
+          }
+        }
+
+        // One upsert per (file, data source) — datasets are model-free, so
+        // dedupe what the per-model loop above would multiply.
+        for (const file of tabularFiles.slice(0, maxFiles)) {
+          const seenDataSources = new Set<string>();
+          for (const rm of resolvedModels) {
+            if (deadDataSourceIds.has(rm.dataSourceId)) continue;
+            if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, file.linkedFromUrl)) continue;
+            if (seenDataSources.has(rm.dataSourceId)) continue;
+            seenDataSources.add(rm.dataSourceId);
+            try {
+              await enqueueCrawlFileIngest(jobDataFor(file, rm));
+              datasetsEnqueued += 1;
+            } catch (err) {
+              log.error({ err, fileUrl: file.url }, "failed to enqueue crawl-dataset job");
+            }
+          }
+        }
+      }
+
+      if (filesEnqueued > 0 || filesOrphaned > 0 || datasetsEnqueued > 0 || datasetsOrphaned > 0) {
+        log.info(
+          { filesEnqueued, filesOrphaned, datasetsEnqueued, datasetsSkipped, datasetsOrphaned },
+          "linked-file processing",
+        );
       }
     }
 
@@ -1400,6 +1513,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           finishedAt: new Date(),
           pagesCount: indexedCount,
           filesEnqueued,
+          datasetsEnqueued,
+          datasetsSkipped,
           skippedByContentType: outcome.skippedByContentType,
           skippedByRobots: skippedRobotsOutcome,
           terminationReason: "cancelled",
@@ -1462,6 +1577,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           finishedAt: new Date(),
           pagesCount: indexedCount,
           filesEnqueued,
+          datasetsEnqueued,
+          datasetsSkipped,
           skippedByContentType: outcome.skippedByContentType,
           skippedByRobots: skippedRobotsOutcome,
           terminationReason,

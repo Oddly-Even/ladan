@@ -18,7 +18,11 @@ import type {
   LinkExistingSource,
   SubScopeCreate,
 } from "@/lib/schemas/crawl-source";
-import type { CaptureDocument, PushSourceCreate } from "@/lib/schemas/data-source";
+import type {
+  CaptureDocument,
+  DatasetSourceCreate,
+  PushSourceCreate,
+} from "@/lib/schemas/data-source";
 import {
   createCrawlSourceForCollection,
   createOrphanCrawlSource,
@@ -36,13 +40,16 @@ import {
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
 import {
+  createDatasetSourceForCollection,
   createPushDataSourceForCollection,
+  deleteDatasetSource,
   deletePushDataSource,
   listAllDataSources,
   loadDataSource,
   setDataSourcePaused,
   type DataSourceOverviewItem,
 } from "@/lib/data-sources/data-sources";
+import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
 import {
   captureDocumentToCollection,
   listPushDocuments,
@@ -172,6 +179,85 @@ export function createPushSourceCommand(
     },
     () => createPushDataSourceForCollection(collectionSlug, input),
   );
+}
+
+export function createDatasetSourceCommand(
+  authz: AuthzContext,
+  collectionSlug: string,
+  input: DatasetSourceCreate,
+) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.create",
+      ...actorFields(authz),
+      targetType: "data_source",
+      params: { collectionSlug, ...input },
+    },
+    async () => {
+      const { kind: _kind, name, ...config } = input;
+      const source = await createDatasetSourceForCollection(collectionSlug, { name, config });
+      // First pull right away — the sweep would also catch it within a minute.
+      await enqueueDatasetPull(source.id);
+      return source;
+    },
+  );
+}
+
+/** Manual "pull now" for one dataset source. Coalesces with an in-flight sweep tick. */
+export function triggerDatasetPullCommand(authz: AuthzContext, id: string) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.trigger_pull",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id },
+    },
+    async () => {
+      const source = await loadDataSource(id);
+      if (!source || source.kind !== "dataset") {
+        throw new Error("Dataset source not found");
+      }
+      await enqueueDatasetPull(id);
+      return { enqueued: true };
+    },
+  );
+}
+
+export function setDatasetSourcePausedCommand(authz: AuthzContext, id: string, paused: boolean) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: paused ? "admin.data_source.pause" : "admin.data_source.resume",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id, paused },
+    },
+    () => setDataSourcePaused(id, paused),
+  );
+}
+
+export function deleteDatasetSourceCommand(authz: AuthzContext, id: string) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.delete",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id, kind: "dataset" },
+    },
+    () => deleteDatasetSource(id),
+  );
+}
+
+/** All dataset sources across collections. */
+export function listDatasetSourcesCommand(authz: AuthzContext): Promise<DataSourceOverviewItem[]> {
+  authz.require("read", "Source");
+  return listAllDataSources().then((all) => all.filter((s) => s.kind === "dataset"));
 }
 
 /** All push sources across collections, for the `/sources/push` overview. */

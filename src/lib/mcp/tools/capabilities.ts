@@ -117,6 +117,7 @@ export const CAPABILITIES = [
   "overview",
   "deep_research",
   "introspection",
+  "tabular",
   "file_workbench",
   "audio",
   "ingest",
@@ -165,6 +166,14 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   estimate_cost: "introspection",
   // Durable, collection-scoped file ingest (≠ the ephemeral file_workbench).
   ingest_collection_file: "ingest",
+  // Collection-scoped tabular tools (DuckDB over csv/xlsx files that live IN
+  // collections). Their own bundle: `file_workbench` would drag in session
+  // intake (a different trust surface) and `introspection` would wrongly
+  // require a retrieval bundle.
+  list_datasets: "tabular",
+  inspect_dataset: "tabular",
+  query_dataset: "tabular",
+  assert_dataset: "tabular",
   deep_retrieve: "deep_retrieve",
   overview: "overview",
   deep_research: "deep_research",

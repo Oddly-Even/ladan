@@ -1,6 +1,6 @@
 import { z } from "@/lib/openapi/zod";
 
-export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push"]);
+export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push", "dataset"]);
 
 // The push-source slug is an internal handle (storage path + lookup key), never
 // part of the ingest URL — that uses the source UUID. So the operator/client
@@ -12,6 +12,44 @@ export const PushSourceCreateSchema = z
     name: z.string().min(1).max(200),
   })
   .openapi("PushSourceCreate");
+
+/**
+ * Dataset source: a scheduled pull from a curated open-data API (the source
+ * catalog's `dataset` entries) landing tabular CSV files in the collection.
+ * The shape mirrors the Kolada provider config (`KoladaConfigSchema`) — when
+ * a second provider lands this becomes a discriminated union on `provider`.
+ */
+export const DatasetSourceCreateShape = {
+  kind: z.literal("dataset"),
+  name: z.string().min(1).max(200),
+  provider: z.literal("kolada").describe("Dataset provider id (see list_source_catalog)."),
+  catalogEntryId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Source-catalog entry that provisioned this."),
+  municipalityCodes: z
+    .array(z.string().regex(/^\d{4}$/))
+    .min(1)
+    .max(60)
+    .describe('4-digit municipality codes, e.g. ["1440"].'),
+  kpiGroupIds: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(20)
+    .describe("Kolada KPI-group ids (from the operator picker / Kolada's kpi_groups API)."),
+  refreshIntervalMinutes: z
+    .number()
+    .int()
+    .min(60)
+    .max(60 * 24 * 90)
+    .default(60 * 24)
+    .describe("Pull cadence in minutes (default daily)."),
+};
+export const DatasetSourceCreateSchema = z
+  .object(DatasetSourceCreateShape)
+  .openapi("DatasetSourceCreate");
+export type DatasetSourceCreate = z.infer<typeof DatasetSourceCreateSchema>;
 
 export const WebSourceCreateSchema = z
   .object({

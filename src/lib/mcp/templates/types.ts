@@ -539,6 +539,66 @@ export type FileWorkbenchAssertTableToolDef = {
 };
 
 /**
+ * list_datasets: discovery for the collection-scoped tabular tools — lists
+ * the tabular (csv/xlsx) files across a set of Collections with sheet/row/
+ * column counts. Tabular files never appear in search/browse (no chunks),
+ * so this is how the LLM finds them. See `tools/collection-tables/`.
+ */
+export type ListDatasetsToolDef = {
+  kind: "list_datasets";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
+ * inspect_dataset: schema + sample rows for a tabular (csv/xlsx) file in a
+ * Collection. Collection-scoped mirror of `file_workbench_inspect_table`.
+ */
+export type InspectDatasetToolDef = {
+  kind: "inspect_dataset";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
+ * query_dataset: DuckDB SQL over a tabular (csv/xlsx) file in a Collection.
+ * Collection-scoped mirror of `file_workbench_query_table` — same hardened
+ * DuckDB sandbox, different authorization.
+ */
+export type QueryDatasetToolDef = {
+  kind: "query_dataset";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
+ * assert_dataset: declared-invariant verification over a tabular (csv/xlsx)
+ * file in a Collection. Collection-scoped mirror of
+ * `file_workbench_assert_table`.
+ */
+export type AssertDatasetToolDef = {
+  kind: "assert_dataset";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * grounding: returns today's date plus operator-configured org context
  * (organizationName, language, timezone, optional extraContext). One tool,
  * no arguments, no I/O — pure function of clock + config. The four config
@@ -775,6 +835,10 @@ export type TemplateToolDef =
   | FileWorkbenchInspectTableToolDef
   | FileWorkbenchQueryTableToolDef
   | FileWorkbenchAssertTableToolDef
+  | ListDatasetsToolDef
+  | InspectDatasetToolDef
+  | QueryDatasetToolDef
+  | AssertDatasetToolDef
   | GroundingToolDef
   | SearchEservicesToolDef
   | SearchFeedsToolDef

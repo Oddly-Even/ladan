@@ -73,6 +73,19 @@ describe("capabilityForToolKind", () => {
     expect(capabilityForToolKind("ingest_collection_file")).toBe("ingest");
   });
 
+  it("maps the collection dataset tools to their own `tabular` bundle (≠ file_workbench)", () => {
+    // Collection-scoped DuckDB over csv/xlsx files that live IN collections.
+    // Not file_workbench (that bundle grants session intake) and not
+    // knowledge (a "Kunskap"-scoped grant must not silently grow SQL).
+    for (const kind of ["list_datasets", "inspect_dataset", "query_dataset", "assert_dataset"]) {
+      expect(capabilityForToolKind(kind)).toBe("tabular");
+      expect(toolKindAllowedByCapabilities(kind, ["tabular"])).toBe(true);
+      expect(toolKindAllowedByCapabilities(kind, ["file_workbench"])).toBe(false);
+      expect(toolKindAllowedByCapabilities(kind, ["knowledge"])).toBe(false);
+      expect(toolKindAllowedByCapabilities(kind, null)).toBe(true);
+    }
+  });
+
   it("maps the meta-tools to their own `introspection` bundle (≠ knowledge)", () => {
     expect(capabilityForToolKind("get_lineage")).toBe("introspection");
     expect(capabilityForToolKind("estimate_cost")).toBe("introspection");
@@ -204,6 +217,7 @@ describe("toolKindAllowedByCapabilities", () => {
         "management",
         "openwebui_admin",
         "overview",
+        "tabular",
       ].sort(),
     );
   });

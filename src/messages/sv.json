@@ -16,6 +16,8 @@
     "depth1": "Startsidan + direktlänkade sidor",
     "depth2": "Två nivåer ut",
     "indexLinkedFilesLabel": "Indexera länkade filer (PDF, DOCX m.m.)",
+    "indexLinkedDatasetsLabel": "Indexera länkade dataset (CSV, XLSX)",
+    "indexLinkedDatasetsHelp": "Ladda ner länkade tabellfiler som dataset och håll dem uppdaterade vid varje omcrawl. Dataset kan frågas med SQL via datasetverktygen — de syns inte i textsökningen.",
     "excludeUrlPatternsLabel": "Exkluderade URL-mönster",
     "excludeUrlPatternsPlaceholder": "/search?**\n/kalender/**\n**utm_*",
     "excludeUrlPatternsHelp": "Ett globmönster per rad. Mönster matchas mot URL:ens sökväg och query; inbyggda login/logout-exkluderingar gäller alltid.",
@@ -293,7 +295,8 @@
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
-        "introspection": "Insyn (ursprung, kostnadsuppskattning)"
+        "introspection": "Insyn (ursprung, kostnadsuppskattning)",
+        "tabular": "Dataset (SQL mot tabellfiler)"
       }
     },
     "deleteConfirm": {
@@ -1248,6 +1251,10 @@
               "label": "Exponera expand_context",
               "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
             },
+            "enable_tabular": {
+              "label": "Exponera datasetverktyg",
+              "description": "Lägg till datasetverktygen (list_datasets, inspect_dataset, query_dataset, assert_dataset) för tabellfiler (csv/xlsx) i serverns kunskapsytor — modellen hittar tabeller, inspekterar deras schema och kör sandlådekörd DuckDB-SQL mot dem. Tabellfiler dyker aldrig upp i textsökningen; de här verktygen är vägen till strukturerad data. Ingen modell krävs."
+            },
             "enable_estimate_cost": {
               "label": "Exponera estimate_cost",
               "description": "Lägg till ett estimate_cost-verktyg som prissätter ett anrop till ett sök- eller syntesverktyg (search_knowledge, deep_retrieve, overview, research, qa) utifrån driftsättningens egen användningshistorik — så att modellen kan välja den billigaste strategin som besvarar frågan i stället för att blint ta den dyraste. Endast läsning, ingen modell krävs."
@@ -1517,6 +1524,27 @@
       "sourceKind": {
         "push": "Push-API"
       },
+      "datasetSource": {
+        "badge": "Dataset",
+        "paused": "pausad",
+        "nextPull": "nästa hämtning {at}",
+        "pullPending": "första hämtningen köad",
+        "actionsAria": "Åtgärder för datasetkälla",
+        "pullNow": "Hämta nu",
+        "pause": "Pausa",
+        "resume": "Återuppta",
+        "delete": "Ta bort",
+        "toastPulled": "Hämtning köad",
+        "toastPaused": "Källan pausad",
+        "toastResumed": "Källan återupptagen",
+        "toastDeleted": "Datasetkällan borttagen",
+        "toastFailed": "Åtgärden misslyckades",
+        "deleteDialog": {
+          "title": "Ta bort denna datasetkälla?",
+          "body": "{name} och dess hämtade datasetfiler tas bort från kunskapsytan. Detta kan inte ångras.",
+          "cancel": "Avbryt"
+        }
+      },
       "noSourcesTitle": "Inga källor än",
       "noSourcesDescription": "Lägg till en URL ovan för att börja indexera. Varje källa kan schemaläggas för återkommande indexering.",
       "uploadedFilesHeading": "Uppladdade filer ({count})",
@@ -1573,6 +1601,43 @@
         "feedTemplatePlaceholder": "Sök flöden… t.ex. Riksdagen SFS",
         "feedTemplateNoMatches": "Inga träffar.",
         "feedTemplateHint": "Välj ett känt flöde för att fylla i URL:en nedan, eller klistra in valfri RSS/Atom-URL.",
+        "catalog": {
+          "label": "Källkatalog",
+          "placeholder": "Sök i katalogen… t.ex. Boverket",
+          "noMatches": "Inga träffar i katalogen.",
+          "hint": "Färdiga källor från svenska myndigheter. Valet fyller i formuläret — inget läggs till förrän du sparar.",
+          "sectorAll": "Alla",
+          "sectorFilterAria": "Filtrera katalogen efter sektor",
+          "sector": {
+            "nationell": "Nationellt",
+            "kommun": "Kommun",
+            "utbildning": "Utbildning",
+            "bygg": "Bygg"
+          }
+        },
+        "dataset": {
+          "title": "Lägg till datasetkälla",
+          "description": "Hämta Kolada-nyckeltal för valda kommuner på schema. Datan landar som SQL-frågbara dataset i kunskapsytan.",
+          "submit": "Lägg till dataset",
+          "nameLabel": "Namn",
+          "namePlaceholder": "t.ex. Kolada-nyckeltal — vår kommun",
+          "municipalitiesLabel": "Kommuner",
+          "municipalitiesSearch": "Sök kommuner…",
+          "kpiGroupsLabel": "Nyckeltalsgrupper",
+          "kpiGroupsSearch": "Sök nyckeltalsgrupper…",
+          "kpiGroupsHint": "Ett dataset (CSV) skapas per nyckeltalsgrupp och uppdateras enligt schemat nedan.",
+          "optionsEmpty": "Inget att välja på.",
+          "optionsNoMatch": "Inga träffar.",
+          "optionsError": "Kunde inte nå Kolada-API:t. Försök igen om en stund.",
+          "selectedCount": "{count, plural, one {# vald} other {# valda}}",
+          "toastSuccess": "Datasetkälla skapad — första hämtningen köad",
+          "cadenceLabel": "Uppdatering",
+          "cadence": {
+            "daily": "Dagligen",
+            "weekly": "Veckovis",
+            "monthly": "Månadsvis"
+          }
+        },
         "feedDetectChecking": "Letar efter ett flöde…",
         "feedDetectFound": "Hittade flödet «{title}» — {count, plural, one {# post} other {# poster}}.",
         "feedDetectDiscovered": "Hittade flödet «{title}» via autoupptäckt från sidan — {count, plural, one {# post} other {# poster}}.",
@@ -1715,6 +1780,7 @@
         "previewTitle": "Förhandsgranska extraherad markdown",
         "previewUnavailable": "Förhandsgranskning tillgänglig när statusen är klar",
         "pages": "{count} sidor",
+        "tabular": "dataset · {rows, plural, one {# rad} other {# rader}}",
         "download": "Ladda ner",
         "reingest": "Indexera om",
         "delete": "Ta bort",
@@ -2306,6 +2372,7 @@
         "feeds": "Flöden",
         "eservices": "E-tjänster",
         "introspection": "Insyn (ursprung, kostnadsuppskattning)",
+        "tabular": "Dataset (SQL mot tabellfiler)",
         "management": "Administration",
         "openwebui_admin": "OpenWebUI-administration"
       },
@@ -2463,6 +2530,7 @@
         "feeds": "Flöden",
         "eservices": "E-tjänster",
         "introspection": "Insyn",
+        "tabular": "Dataset",
         "management": "Administration",
         "openwebui_admin": "OpenWebUI-administration",
         "general": "Allmänt"
@@ -2934,7 +3002,9 @@
       "webTitle": "Webbkälla",
       "webDescription": "Crawla en URL, sitemap eller Open ePlatform-portal.",
       "pushTitle": "Push-API",
-      "pushDescription": "Låt ett externt system uppdatera dokument via REST."
+      "pushDescription": "Låt ett externt system uppdatera dokument via REST.",
+      "datasetTitle": "Öppna data-dataset",
+      "datasetDescription": "Hämta statistik (t.ex. Kolada-nyckeltal) på schema som SQL-frågbara dataset."
     },
     "overview": {
       "pagination": {
@@ -2975,7 +3045,8 @@
       "kind": {
         "web": "Webb",
         "push": "Push-API",
-        "manual_upload": "Manuell uppladdning"
+        "manual_upload": "Manuell uppladdning",
+        "dataset": "Dataset"
       },
       "failedCount": "{count} misslyckade",
       "goToSource": "Gå till källan",
@@ -3264,7 +3335,9 @@
         "outOfScopeHint": "annan värd eller utanför seed-sökväg",
         "ingested": "indexeras som länkade filer",
         "notIngested": "indexeras inte — filindexering är av",
-        "enableFileIndexingHint": "Aktivera \"Indexera länkade filer\" i inställningarna nedan för att inkludera PDF:er och Office-dokument som länkas från hämtade HTML-sidor."
+        "enableFileIndexingHint": "Aktivera \"Indexera länkade filer\" i inställningarna nedan för att inkludera PDF:er och Office-dokument som länkas från hämtade HTML-sidor.",
+        "datasetsSkippedTitle": "{count, plural, one {# tabellfil hittades men indexerades inte} other {# tabellfiler hittades men indexerades inte}}",
+        "datasetsSkippedHint": "Aktivera \"Indexera länkade dataset\" i inställningarna nedan för att läsa in dem som SQL-frågbara dataset. Nästa crawl plockar upp dem."
       },
       "settings": {
         "title": "Inställningar",

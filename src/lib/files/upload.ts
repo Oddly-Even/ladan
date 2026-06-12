@@ -21,6 +21,7 @@ import {
 } from "./uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
+import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { logger } from "@/lib/logger";
 
@@ -61,7 +62,7 @@ export type UploadResult = Pick<
 export async function performUpload(
   collectionSlug: string,
   file: File,
-  opts: { dataSourceId?: string; externalId?: string } = {},
+  opts: { dataSourceId?: string; externalId?: string; linkedFromUrl?: string } = {},
 ): Promise<UploadResult> {
   const [col] = await db
     .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
@@ -73,9 +74,12 @@ export async function performUpload(
   }
 
   const mime = (file.type || "application/octet-stream").toLowerCase();
-  if (!getExtractor(mime)) {
+  // Tabular files (csv/xlsx) are collection-owned too: the ingest worker
+  // routes them to the tabular path (schema + samples, no chunks/embeddings)
+  // and the collection-scoped dataset tools serve them.
+  if (!getExtractor(mime) && !getTabularKind(mime)) {
     throw new UploadError(`unsupported file type: ${mime}`, 415, {
-      supported: SUPPORTED_MIME_TYPES,
+      supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES],
     });
   }
 
@@ -137,6 +141,7 @@ export async function performUpload(
       collectionId: col.id,
       dataSourceId: opts.dataSourceId,
       externalId: opts.externalId,
+      linkedFromUrl: opts.linkedFromUrl,
       name: file.name,
       mimeType: mime,
       sizeBytes: file.size,

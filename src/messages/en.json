@@ -16,6 +16,8 @@
     "depth1": "Seed page + directly linked pages",
     "depth2": "Two levels out",
     "indexLinkedFilesLabel": "Index linked files (PDF, DOCX, etc.)",
+    "indexLinkedDatasetsLabel": "Index linked datasets (CSV, XLSX)",
+    "indexLinkedDatasetsHelp": "Download linked table files as datasets and keep them fresh on every re-crawl. Datasets are queryable with SQL via the dataset tools — they do not appear in text search.",
     "excludeUrlPatternsLabel": "Excluded URL patterns",
     "excludeUrlPatternsPlaceholder": "/search?**\n/calendar/**\n**utm_*",
     "excludeUrlPatternsHelp": "One glob per line. Patterns match the URL path and query; built-in login/logout exclusions always apply.",
@@ -293,7 +295,8 @@
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
-        "introspection": "Introspection (provenance, cost estimate)"
+        "introspection": "Introspection (provenance, cost estimate)",
+        "tabular": "Datasets (SQL over table files)"
       }
     },
     "deleteConfirm": {
@@ -1248,6 +1251,10 @@
               "label": "Expose expand_context",
               "description": "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required."
             },
+            "enable_tabular": {
+              "label": "Expose dataset tools",
+              "description": "Add the dataset tools (list_datasets, inspect_dataset, query_dataset, assert_dataset) for tabular files (csv/xlsx) in this server's knowledge spaces — the model discovers tables, inspects their schema, and runs sandboxed DuckDB SQL against them. Tabular files never appear in text search; these tools are how structured data is reached. No model required."
+            },
             "enable_estimate_cost": {
               "label": "Expose estimate_cost",
               "description": "Add an estimate_cost tool that prices one call to a retrieval/synthesis tool (search_knowledge, deep_retrieve, overview, research, qa) from this deployment's own usage history — so the model can pick the cheapest strategy that answers the question instead of recursing into the most expensive one blind. Read-only, no model required."
@@ -1542,6 +1549,27 @@
       "sourceKind": {
         "push": "Push API"
       },
+      "datasetSource": {
+        "badge": "Dataset",
+        "paused": "paused",
+        "nextPull": "next pull {at}",
+        "pullPending": "first pull queued",
+        "actionsAria": "Dataset source actions",
+        "pullNow": "Pull now",
+        "pause": "Pause",
+        "resume": "Resume",
+        "delete": "Delete",
+        "toastPulled": "Pull queued",
+        "toastPaused": "Source paused",
+        "toastResumed": "Source resumed",
+        "toastDeleted": "Dataset source deleted",
+        "toastFailed": "Action failed",
+        "deleteDialog": {
+          "title": "Delete this dataset source?",
+          "body": "{name} and its pulled dataset files will be removed from the knowledge space. This cannot be undone.",
+          "cancel": "Cancel"
+        }
+      },
       "noSourcesTitle": "No sources yet",
       "noSourcesDescription": "Add a URL above to start indexing. Each source can be scheduled for periodic updates.",
       "uploadedFilesHeading": "Uploaded files ({count})",
@@ -1598,6 +1626,43 @@
         "feedTemplatePlaceholder": "Search feeds… e.g. Riksdagen SFS",
         "feedTemplateNoMatches": "No matches.",
         "feedTemplateHint": "Pick a known feed to fill the URL below, or paste any RSS/Atom URL.",
+        "catalog": {
+          "label": "Source catalog",
+          "placeholder": "Search the catalog… e.g. Boverket",
+          "noMatches": "No catalog matches.",
+          "hint": "Ready-made sources from Swedish authorities. Picking one prefills the form — nothing is added until you save.",
+          "sectorAll": "All",
+          "sectorFilterAria": "Filter the catalog by sector",
+          "sector": {
+            "nationell": "National",
+            "kommun": "Municipal",
+            "utbildning": "Education",
+            "bygg": "Building"
+          }
+        },
+        "dataset": {
+          "title": "Add dataset source",
+          "description": "Pull Kolada KPIs for chosen municipalities on a schedule. The data lands as SQL-queryable datasets in the knowledge space.",
+          "submit": "Add dataset",
+          "nameLabel": "Name",
+          "namePlaceholder": "e.g. Kolada KPIs — our municipality",
+          "municipalitiesLabel": "Municipalities",
+          "municipalitiesSearch": "Search municipalities…",
+          "kpiGroupsLabel": "KPI groups",
+          "kpiGroupsSearch": "Search KPI groups…",
+          "kpiGroupsHint": "One dataset (CSV) is created per KPI group and refreshed on the schedule below.",
+          "optionsEmpty": "Nothing to choose from.",
+          "optionsNoMatch": "No matches.",
+          "optionsError": "Could not reach the Kolada API. Try again in a moment.",
+          "selectedCount": "{count, plural, one {# selected} other {# selected}}",
+          "toastSuccess": "Dataset source created — first pull queued",
+          "cadenceLabel": "Refresh",
+          "cadence": {
+            "daily": "Daily",
+            "weekly": "Weekly",
+            "monthly": "Monthly"
+          }
+        },
         "feedDetectChecking": "Looking for a feed…",
         "feedDetectFound": "Found feed «{title}» — {count, plural, one {# entry} other {# entries}}.",
         "feedDetectDiscovered": "Autodiscovered feed «{title}» from this page — {count, plural, one {# entry} other {# entries}}.",
@@ -1740,6 +1805,7 @@
         "previewTitle": "Preview extracted markdown",
         "previewUnavailable": "Preview available once status is ready",
         "pages": "{count} pages",
+        "tabular": "dataset · {rows, plural, one {# row} other {# rows}}",
         "download": "Download",
         "reingest": "Re-ingest",
         "delete": "Delete",
@@ -2331,6 +2397,7 @@
         "feeds": "Feeds",
         "eservices": "E-services",
         "introspection": "Introspection (provenance, cost estimate)",
+        "tabular": "Datasets (SQL over table files)",
         "management": "Management",
         "openwebui_admin": "OpenWebUI admin"
       },
@@ -2488,6 +2555,7 @@
         "feeds": "Feeds",
         "eservices": "E-services",
         "introspection": "Introspection",
+        "tabular": "Datasets",
         "management": "Management",
         "openwebui_admin": "OpenWebUI admin",
         "general": "General"
@@ -2959,7 +3027,9 @@
       "webTitle": "Web source",
       "webDescription": "Crawl a URL, sitemap, or Open ePlatform portal.",
       "pushTitle": "Push API",
-      "pushDescription": "Let an external system upsert documents through REST."
+      "pushDescription": "Let an external system upsert documents through REST.",
+      "datasetTitle": "Open-data dataset",
+      "datasetDescription": "Pull statistics (e.g. Kolada KPIs) on a schedule as SQL-queryable datasets."
     },
     "overview": {
       "pagination": {
@@ -3000,7 +3070,8 @@
       "kind": {
         "web": "Web",
         "push": "Push API",
-        "manual_upload": "Manual upload"
+        "manual_upload": "Manual upload",
+        "dataset": "Dataset"
       },
       "failedCount": "{count} failed",
       "goToSource": "Go to source",
@@ -3289,7 +3360,9 @@
         "outOfScopeHint": "different host or below seed path",
         "ingested": "ingested as linked files",
         "notIngested": "not ingested — file indexing is off",
-        "enableFileIndexingHint": "Enable \"Index linked files\" in settings below to ingest PDFs and Office documents linked from fetched HTML pages."
+        "enableFileIndexingHint": "Enable \"Index linked files\" in settings below to ingest PDFs and Office documents linked from fetched HTML pages.",
+        "datasetsSkippedTitle": "{count, plural, one {# table file found but not indexed} other {# table files found but not indexed}}",
+        "datasetsSkippedHint": "Enable \"Index linked datasets\" in settings below to ingest them as SQL-queryable datasets. The next crawl picks them up."
       },
       "settings": {
         "title": "Settings",

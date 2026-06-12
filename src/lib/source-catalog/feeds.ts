@@ -1,14 +1,11 @@
 /**
- * Curated registry of known feed providers, so an operator can pick a feed
- * from a list instead of pasting an RSS URL — the feed analogue of the Open
- * ePlatform municipality registry. The add-source dialog imports this
- * directly (it is pure data + string matching, no server-only deps).
- *
- * Only verified, working feed URLs are listed. To add one:
+ * Feed entries of the source catalog. Only verified, working feed URLs are
+ * listed. To add one:
  *   1. Confirm the URL returns RSS/Atom (the feed runner parses RSS 2.0,
  *      RSS 1.0, and Atom).
- *   2. Append a `FeedTemplate` row below. `label`/`description` are content
- *      (source names, not UI chrome) and are intentionally not translated.
+ *   2. Append a `FeedCatalogEntry` row below. `label`/`description` are
+ *      content (source names, not UI chrome) and are intentionally not
+ *      translated.
  *
  * Riksdagen's document API serves any document-list query as RSS with
  * `&utformat=rss`; one row per `doktyp` keeps the picker flat. SKR's only
@@ -18,22 +15,7 @@
  * autodiscovery (see `discover.ts`). A `feedUrl` may therefore be either a
  * feed URL (Riksdagen) or a page URL that autodiscovers one (SKR).
  */
-
-export type FeedTemplate = {
-  /** Stable id, used as the combobox key. */
-  id: string;
-  /** Grouping label shown to the operator (e.g. "Riksdagen", "SKR"). */
-  provider: string;
-  /** Display name; also used as the friendly source name on create. */
-  label: string;
-  /** One-line description of what the feed carries. */
-  description: string;
-  /**
-   * The RSS/Atom feed URL, or a page URL whose `<link rel="alternate">`
-   * autodiscovers one (resolved at fetch time by the feed runner).
-   */
-  feedUrl: string;
-};
+import type { FeedCatalogEntry } from "./types";
 
 /**
  * Build a Riksdagen document-list RSS URL for a `doktyp` code. `sz` overrides
@@ -45,99 +27,89 @@ function riksdagen(doktyp: string): string {
   return `https://data.riksdagen.se/dokumentlista/?doktyp=${doktyp}&sort=datum&sortorder=desc&utformat=rss&sz=200`;
 }
 
-export const FEED_TEMPLATES: readonly FeedTemplate[] = [
+export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
   {
     id: "riksdagen-sfs",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Författningar (SFS)",
     description: "Lagar och förordningar i Svensk författningssamling, senaste först.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("sfs"),
   },
   {
     id: "riksdagen-prop",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Propositioner",
     description: "Regeringens propositioner till riksdagen.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("prop"),
   },
   {
     id: "riksdagen-bet",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Betänkanden",
     description: "Utskottens betänkanden.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("bet"),
   },
   {
     id: "riksdagen-mot",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Motioner",
     description: "Motioner från riksdagens ledamöter.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("mot"),
   },
   {
     id: "riksdagen-rskr",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Riksdagsskrivelser",
     description: "Riksdagens skrivelser till regeringen.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("rskr"),
   },
   {
     id: "riksdagen-sou",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Statens offentliga utredningar (SOU)",
     description: "Betänkanden i serien Statens offentliga utredningar.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("sou"),
   },
   {
     id: "riksdagen-ds",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – Departementsserien (Ds)",
     description: "Utredningar och förslag i departementsserien.",
+    sectors: ["nationell"],
     feedUrl: riksdagen("ds"),
   },
   {
     id: "riksdagen-kom",
+    kind: "feed",
     provider: "Riksdagen",
     label: "Riksdagen – EU-förslag (KOM)",
     description: "EU-kommissionens förslag (KOM-dokument).",
+    sectors: ["nationell"],
     feedUrl: riksdagen("kom"),
   },
   {
     id: "skr-press",
+    kind: "feed",
     provider: "SKR",
     label: "SKR – Pressmeddelanden och debattartiklar",
     description:
       "Pressmeddelanden och debattartiklar från Sveriges Kommuner och Regioner (SKR:s enda publika RSS-flöde, hittas via autoupptäckt från skr.se).",
+    sectors: ["kommun"],
     // Page URL, not a feed URL: the runner autodiscovers SKR's feed from the
     // site root, so we don't pin the opaque SiteVision portlet id.
     feedUrl: "https://skr.se/",
   },
 ];
-
-export function listFeedTemplates(): FeedTemplate[] {
-  return [...FEED_TEMPLATES];
-}
-
-/** Normalize a URL for equality: lowercased host, no trailing slash on path. */
-function normalizeUrl(raw: string): string | null {
-  try {
-    const u = new URL(raw);
-    u.hostname = u.hostname.toLowerCase();
-    if (u.pathname.length > 1 && u.pathname.endsWith("/")) {
-      u.pathname = u.pathname.slice(0, -1);
-    }
-    return u.href;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Match a pasted feed URL back to a template so the picker stays in sync when
- * the operator types a known URL directly. Returns null on no match.
- */
-export function findFeedTemplateByUrl(url: string): FeedTemplate | null {
-  const target = normalizeUrl(url);
-  if (!target) return null;
-  return FEED_TEMPLATES.find((t) => normalizeUrl(t.feedUrl) === target) ?? null;
-}

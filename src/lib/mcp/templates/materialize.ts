@@ -90,6 +90,30 @@ import {
   buildAssertTableTool,
 } from "@/lib/mcp/tools/file-workbench/assert-table";
 import {
+  LIST_DATASETS_KIND,
+  ListDatasetsConfigSchema,
+  buildListDatasetsTool,
+  type ListDatasetsConfig,
+} from "@/lib/mcp/tools/collection-tables/list-datasets";
+import {
+  INSPECT_DATASET_KIND,
+  InspectDatasetConfigSchema,
+  buildInspectDatasetTool,
+  type InspectDatasetConfig,
+} from "@/lib/mcp/tools/collection-tables/inspect-dataset";
+import {
+  QUERY_DATASET_KIND,
+  QueryDatasetConfigSchema,
+  buildQueryDatasetTool,
+  type QueryDatasetConfig,
+} from "@/lib/mcp/tools/collection-tables/query-dataset";
+import {
+  ASSERT_DATASET_KIND,
+  AssertDatasetConfigSchema,
+  buildAssertDatasetTool,
+  type AssertDatasetConfig,
+} from "@/lib/mcp/tools/collection-tables/assert-dataset";
+import {
   GROUNDING_KIND,
   GroundingConfigSchema,
   buildGroundingTool,
@@ -435,6 +459,34 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
+      kind: typeof LIST_DATASETS_KIND;
+      name: string;
+      title: string | undefined;
+      config: ListDatasetsConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof INSPECT_DATASET_KIND;
+      name: string;
+      title: string | undefined;
+      config: InspectDatasetConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof QUERY_DATASET_KIND;
+      name: string;
+      title: string | undefined;
+      config: QueryDatasetConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof ASSERT_DATASET_KIND;
+      name: string;
+      title: string | undefined;
+      config: AssertDatasetConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof GROUNDING_KIND;
       name: string;
       title: string | undefined;
@@ -730,6 +782,42 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
+      };
+    }
+    case "list_datasets": {
+      return {
+        kind: LIST_DATASETS_KIND,
+        name: toolDef.name ?? LIST_DATASETS_KIND,
+        title: toolDef.title,
+        config: ListDatasetsConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
+    case "inspect_dataset": {
+      return {
+        kind: INSPECT_DATASET_KIND,
+        name: toolDef.name ?? INSPECT_DATASET_KIND,
+        title: toolDef.title,
+        config: InspectDatasetConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
+    case "query_dataset": {
+      return {
+        kind: QUERY_DATASET_KIND,
+        name: toolDef.name ?? QUERY_DATASET_KIND,
+        title: toolDef.title,
+        config: QueryDatasetConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
+    case "assert_dataset": {
+      return {
+        kind: ASSERT_DATASET_KIND,
+        name: toolDef.name ?? ASSERT_DATASET_KIND,
+        title: toolDef.title,
+        config: AssertDatasetConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
       };
     }
     case "grounding": {
@@ -1045,6 +1133,34 @@ function toToolDefinition(
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
+    case LIST_DATASETS_KIND:
+      return buildListDatasetsTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case INSPECT_DATASET_KIND:
+      return buildInspectDatasetTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case QUERY_DATASET_KIND:
+      return buildQueryDatasetTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case ASSERT_DATASET_KIND:
+      return buildAssertDatasetTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
     case GROUNDING_KIND:
       return buildGroundingTool({
         toolName: mat.name,
@@ -1188,6 +1304,10 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
   "get_lineage",
   "ingest_collection_file",
   "expand_context",
+  "list_datasets",
+  "inspect_dataset",
+  "query_dataset",
+  "assert_dataset",
 ]);
 
 /**

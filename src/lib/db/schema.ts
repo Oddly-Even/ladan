@@ -1029,6 +1029,14 @@ export const crawlSource = pgTable(
      */
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
+    /**
+     * Opt-in: linked tabular files (csv/xlsx) become collection-owned dataset
+     * files (`uploaded_file` + tabular ingest, queryable via query_dataset)
+     * instead of being skipped. Separate from `indexLinkedFiles` because
+     * datasets are SQL-exposable to grants — a deliberate consent gate, same
+     * spirit as the billed-transcription opt-in.
+     */
+    indexLinkedDatasets: boolean("index_linked_datasets").notNull().default(false),
     excludeUrlPatterns: jsonb("exclude_url_patterns").$type<string[]>().notNull().default([]),
     paused: boolean("paused").notNull().default(false),
     /**
@@ -1147,7 +1155,7 @@ export const dataSource = pgTable(
     collectionId: uuid("collection_id")
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
-    kind: text("kind", { enum: ["web", "manual_upload", "push"] }).notNull(),
+    kind: text("kind", { enum: ["web", "manual_upload", "push", "dataset"] }).notNull(),
     name: text("name").notNull(),
     /**
      * Optional stable identifier within the collection. Push sources use it
@@ -1158,13 +1166,26 @@ export const dataSource = pgTable(
     crawlSourceId: uuid("crawl_source_id").references(() => crawlSource.id, {
       onDelete: "cascade",
     }),
+    /**
+     * Per-kind settings. Dataset sources carry their provider config here:
+     * `{ catalogEntryId, provider, municipalityCodes, kpiGroupIds,
+     * refreshIntervalMinutes }` — see `src/lib/source-catalog/providers/`.
+     */
     config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
     /**
-     * Push sources only: when true, the document upsert/bulk/file endpoints
-     * return 409 and the drain job leaves queued rows untouched until resume.
-     * Web/manual_upload sources ignore it.
+     * Push sources: when true, the document upsert/bulk/file endpoints return
+     * 409 and the drain job leaves queued rows untouched until resume.
+     * Dataset sources: the refresh sweep skips paused rows. Web/manual_upload
+     * sources ignore it.
      */
     paused: boolean("paused").notNull().default(false),
+    /**
+     * Dataset sources only: when the next scheduled pull is due. Scanned by
+     * the 1-minute refresh sweep (same cadence shape as
+     * `crawl_source.next_refresh_at`); bumped to `now() + interval + jitter`
+     * after every pull, success or failure. Null for other kinds.
+     */
+    nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1176,6 +1197,10 @@ export const dataSource = pgTable(
       .where(sql`${t.crawlSourceId} IS NOT NULL`),
     index("data_source_collection_idx").on(t.collectionId),
     index("data_source_kind_idx").on(t.kind),
+    // The refresh sweep's scan: due, unpaused dataset sources only.
+    index("data_source_dataset_due_idx")
+      .on(t.nextRefreshAt)
+      .where(sql`${t.kind} = 'dataset' AND ${t.nextRefreshAt} IS NOT NULL AND NOT ${t.paused}`),
   ],
 );
 
@@ -1468,6 +1493,15 @@ export const crawlRun = pgTable(
      */
     skippedByContentType: integer("skipped_by_content_type").notNull().default(0),
     skippedByRobots: integer("skipped_by_robots").notNull().default(0),
+    /** Linked tabular files (csv/xlsx) enqueued as dataset upserts this run. */
+    datasetsEnqueued: integer("datasets_enqueued").notNull().default(0),
+    /**
+     * Linked tabular files discovered but NOT ingested because the source's
+     * `index_linked_datasets` opt-in is off. Surfaced on the source detail so
+     * the operator learns the toggle exists instead of the files vanishing
+     * into a worker log line.
+     */
+    datasetsSkipped: integer("datasets_skipped").notNull().default(0),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     terminationReason: text("termination_reason"),
@@ -1528,6 +1562,14 @@ export const uploadedFile = pgTable(
      * omit it. Unique per source via the partial index below.
      */
     externalId: text("external_id"),
+    /**
+     * Crawled dataset files only (`index_linked_datasets`): the HTML page
+     * the tabular link was found on. Scopes the post-crawl orphan sweep the
+     * same way `source_document.metadata->>'linkedFromUrl'` scopes the
+     * crawled-document sweep — a dataset is only orphaned when its linking
+     * page was re-crawled this run and no longer links it. Null elsewhere.
+     */
+    linkedFromUrl: text("linked_from_url"),
     /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
     mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
       onDelete: "cascade",

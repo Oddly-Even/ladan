@@ -60,6 +60,8 @@ import {
 import {
   ApiKeyDataSourcesUpdateSchema,
   CaptureDocumentSchema,
+  DatasetSourceCreateSchema,
+  DatasetSourceCreateShape,
   PushSourceCreateSchema,
 } from "@/lib/schemas/data-source";
 import {
@@ -156,8 +158,12 @@ import { PageShape } from "@/lib/commands/pagination";
 import {
   cancelRunCommand,
   captureDocumentCommand,
+  createDatasetSourceCommand,
   createOrphanSourceCommand,
   createPushSourceCommand,
+  deleteDatasetSourceCommand,
+  listDatasetSourcesCommand,
+  triggerDatasetPullCommand,
   createSourceCommand,
   createSubScopeCommand,
   deleteCrawledPageCommand,
@@ -187,7 +193,7 @@ import {
   updateSourceCommand,
 } from "@/lib/commands/sources";
 import { searchMunicipalities, type Municipality } from "@/lib/municipalities";
-import { listFeedTemplates, type FeedTemplate } from "@/lib/feed-templates";
+import { listCatalogEntries, listFeedTemplates, type FeedTemplate } from "@/lib/source-catalog";
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
@@ -348,6 +354,23 @@ function toFeedTemplateResult(t: FeedTemplate): z.infer<typeof FeedTemplateResul
     feedUrl: t.feedUrl,
   };
 }
+
+// The full source catalog (källkatalog): feeds + crawl presets, sector-tagged.
+// `list_feed_templates` above stays as the wire-stable feed slice; this op is
+// the complete view, mirroring the "Add source" dialog's catalog browser.
+const CatalogEntryResultSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["feed", "crawl", "dataset"]),
+  provider: z.string(),
+  label: z.string(),
+  description: z.string(),
+  sectors: z.array(z.string()),
+  /** Use as the source `url`. For `kind: "feed"` pair with `crawlType: "feed"`; for `kind: "crawl"` use the entry's crawlType/depth/crawlScope. Absent for `dataset` entries (API-backed — see `create_dataset_source`). */
+  url: z.string().optional(),
+  crawlType: z.string().optional(),
+  depth: z.number().optional(),
+  crawlScope: z.string().optional(),
+});
 
 // MCP template catalog. Lists the built-in templates the operator UI
 // provisions servers from, with each template's declared parameters, so an
@@ -1349,13 +1372,38 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     () => Promise.resolve(listFeedTemplates().map(toFeedTemplateResult)),
     z.array(FeedTemplateResultSchema),
   ),
+  listOp(
+    {
+      name: "list_source_catalog",
+      resource: "sources",
+      title: "List source catalog",
+      description:
+        'List the full curated source catalog (källkatalog): RSS/Atom feeds AND crawl presets from Swedish authorities (Riksdagen, SKR, Boverket, Skolverket, …), sector-tagged. Use an entry\'s `url` as the source `url`; for `kind: "feed"` set `crawlType: "feed"`, for `kind: "crawl"` use the entry\'s crawlType/depth/crawlScope — don\'t guess URLs.',
+    },
+    () =>
+      Promise.resolve(
+        listCatalogEntries().map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          provider: e.provider,
+          label: e.label,
+          description: e.description,
+          sectors: [...e.sectors],
+          ...(e.kind === "feed" ? { url: e.feedUrl, crawlType: "feed" } : {}),
+          ...(e.kind === "crawl"
+            ? { url: e.seedUrl, crawlType: e.crawlType, depth: e.depth, crawlScope: e.crawlScope }
+            : {}),
+        })),
+      ),
+    z.array(CatalogEntryResultSchema),
+  ),
   pathBodyOp(
     {
       name: "create_source",
       resource: "sources",
       title: "Create source",
       description:
-        "Create a crawl/sitemap/open_eplatform/feed source for a collection. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source, get the `url` from `list_feed_templates` rather than guessing.",
+        "Create a crawl/sitemap/open_eplatform/feed source for a collection. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source or a curated authority crawl, get the `url` from `list_source_catalog` rather than guessing.",
     },
     "collectionSlug",
     slug(COLLECTION_SLUG),
@@ -1370,7 +1418,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "sources",
       title: "Create orphan source",
       description:
-        "Create an unlinked crawl source for later use. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source, get the `url` from `list_feed_templates` rather than guessing.",
+        "Create an unlinked crawl source for later use. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source or a curated authority crawl, get the `url` from `list_source_catalog` rather than guessing.",
     },
     CrawlSourceCreateSchema,
     CrawlSourceCreateSchema.shape,
@@ -1405,6 +1453,56 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     PushSourceCreateSchema.shape,
     {},
     (authz, s, body) => createPushSourceCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "create_dataset_source",
+      resource: "sources",
+      title: "Create dataset source",
+      description:
+        "Create a dataset source on a collection: a scheduled pull from a curated open-data API (source-catalog `dataset` entries, e.g. Kolada KPIs) landing CSV files that are queryable via the collection dataset tools. The first pull is enqueued immediately.",
+    },
+    "collectionSlug",
+    slug(COLLECTION_SLUG),
+    DatasetSourceCreateSchema,
+    DatasetSourceCreateShape,
+    {},
+    (authz, s, body) => createDatasetSourceCommand(authz, s, body),
+  ),
+  listOp(
+    {
+      name: "list_dataset_sources",
+      resource: "sources",
+      title: "List dataset sources",
+      description:
+        "List all dataset sources (scheduled open-data pulls) across collections, with document counts.",
+    },
+    (authz) => listDatasetSourcesCommand(authz),
+  ),
+  argOp(
+    {
+      name: "trigger_dataset_pull",
+      resource: "sources",
+      title: "Trigger dataset pull",
+      description: "Enqueue an immediate pull for one dataset source (coalesces with the sweep).",
+    },
+    "id",
+    z.uuid().describe("Dataset source id."),
+    {},
+    (authz, id) => triggerDatasetPullCommand(authz, id),
+  ),
+  argOp(
+    {
+      name: "delete_dataset_source",
+      resource: "sources",
+      title: "Delete dataset source",
+      description:
+        "Delete a dataset source including its pulled files (DB rows and stored objects).",
+    },
+    "id",
+    z.uuid().describe("Dataset source id."),
+    { destructive: true, confirmSummary: (id) => `Delete dataset source ${id} and its files` },
+    (authz, id) => deleteDatasetSourceCommand(authz, id),
   ),
   pathBodyOp(
     {

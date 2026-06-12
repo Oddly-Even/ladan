@@ -3,8 +3,10 @@ import { and, eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
 import { db } from "@/lib/db/client";
-import { sourceDocument } from "@/lib/db/schema";
+import { collection, sourceDocument } from "@/lib/db/schema";
 import { getExtractor } from "@/lib/files/extractors";
+import { getTabularKind } from "@/lib/files/tabular";
+import { performUpload } from "@/lib/files/upload";
 import { chunkWithLocators } from "@/lib/files/chunk-with-locators";
 import { maskExtractionPii } from "@/lib/pii/mask-extraction";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
@@ -35,6 +37,14 @@ export async function processCrawlFile(
 
   const cfg = loadConfig();
   const maxBytes = cfg.MAX_UPLOAD_BYTES;
+
+  // Tabular links (csv/xlsx) take the dataset path: a collection-owned
+  // uploaded_file landed through the push upsert contract, served by the
+  // collection dataset tools — never chunked or embedded. Enqueued only when
+  // the source's `index_linked_datasets` opt-in is on (see processCrawlRun).
+  if (getTabularKind(data.mimeType)) {
+    return processCrawlDataset(data, deps);
+  }
 
   const extractor = getExtractor(data.mimeType);
   if (!extractor) {
@@ -215,6 +225,85 @@ export async function processCrawlFile(
       crawlRunId: data.crawlRunId,
       chunksWritten: result.chunksWritten,
       contentChanged: result.contentChanged,
+    },
+    result: "ok",
+  });
+}
+
+/**
+ * Crawled-dataset ingest: download the tabular file and land it via
+ * `performUpload` keyed on `(dataSourceId, externalId = fileUrl)` — the same
+ * upsert contract dataset pulls and binary pushes use, so unchanged bytes
+ * are a content-hash no-op and changed bytes replace in place. No
+ * conditional GET: dataset files are small CSVs and the hash already gates
+ * all downstream work.
+ */
+async function processCrawlDataset(
+  data: CrawlFileJobData,
+  deps: ProcessCrawlFileDeps,
+): Promise<void> {
+  const log = logger.child({ fileUrl: data.fileUrl, crawlRunId: data.crawlRunId, kind: "dataset" });
+  const maxBytes = loadConfig().MAX_UPLOAD_BYTES;
+
+  const fetcher = deps.fetchOverride ?? fetch;
+  let response: Response;
+  try {
+    response = await fetcher(data.fileUrl);
+  } catch (err) {
+    log.error({ err }, "dataset download failed");
+    throw err;
+  }
+  if (!response.ok) {
+    log.warn({ status: response.status }, "dataset download returned non-OK status");
+    return;
+  }
+  const declaredSize = Number(response.headers.get("content-length") ?? "0");
+  if (declaredSize > maxBytes) {
+    log.warn({ declaredSize, maxBytes }, "dataset too large; skipping");
+    return;
+  }
+  const arrayBuffer = await response.arrayBuffer();
+  if (arrayBuffer.byteLength > maxBytes || arrayBuffer.byteLength === 0) {
+    log.warn({ size: arrayBuffer.byteLength, maxBytes }, "dataset empty or too large; skipping");
+    return;
+  }
+
+  const [col] = await db
+    .select({ slug: collection.slug })
+    .from(collection)
+    .where(eq(collection.id, data.collectionId))
+    .limit(1);
+  if (!col) {
+    log.warn({ collectionId: data.collectionId }, "collection gone; skipping dataset");
+    return;
+  }
+
+  const fileName = filenameFromUrl(data.fileUrl);
+  const result = await performUpload(
+    col.slug,
+    new File([new Uint8Array(arrayBuffer)], fileName, { type: data.mimeType }),
+    {
+      dataSourceId: data.dataSourceId,
+      externalId: data.fileUrl,
+      linkedFromUrl: data.linkedFromUrl,
+    },
+  );
+  await recordCrawlFileOutcome(data.crawlRunId, result.kind === "unchanged" ? "unchanged" : "new");
+
+  log.info({ uploadedFileId: result.id, kind: result.kind }, "crawled dataset upserted");
+
+  await recordAudit({
+    action: "crawl.file.indexed",
+    actorKind: "worker",
+    actorRef: "file-ingest-worker",
+    targetType: "uploaded_file",
+    targetId: result.id,
+    params: {
+      kind: "dataset",
+      fileUrl: data.fileUrl,
+      mimeType: data.mimeType,
+      crawlRunId: data.crawlRunId,
+      upsert: result.kind,
     },
     result: "ok",
   });

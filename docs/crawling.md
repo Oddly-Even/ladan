@@ -4,7 +4,7 @@ A **web source** points Ladan at a URL. The crawl worker fetches pages, chunks t
 
 For how Ladan searches crawled pages, see [RAG retrieval modes](./rag-retrieval-modes.md). For the storage model, see [Architecture](./architecture.md).
 
-The crawl engine itself (fetching, robots.txt, sitemap and feed parsing, Open ePlatform harvesting, platform detection, content extraction) is the MIT-licensed [`@oddly-even/kravla`](https://github.com/Oddly-Even/kravla) library, consumed in-process. Ladan owns everything around it: hash checks, chunking, embedding, reconcile, audit, and the Swedish product data the pickers use (the SKL municipality registry at `data/swedish-municipalities.json` and the curated feed templates in `src/lib/feed-templates.ts` — kravla deliberately ships no registries). Ladan passes the robots.txt token `ladan` and forwards the `CRAWL_PAGE_CONCURRENCY` / `CRAWLEE_MEMORY_MBYTES` / `CRAWL_REQUEST_HANDLER_TIMEOUT_SECS` / `CRAWL_MAX_HTML_BYTES` env vars into every run (`src/lib/crawler-runtime.ts`), so crawl behavior and tuning are unchanged from when the crawler lived in-repo.
+The crawl engine itself (fetching, robots.txt, sitemap and feed parsing, Open ePlatform harvesting, platform detection, content extraction) is the MIT-licensed [`@oddly-even/kravla`](https://github.com/Oddly-Even/kravla) library, consumed in-process. Ladan owns everything around it: hash checks, chunking, embedding, reconcile, audit, and the Swedish product data the pickers use (the SKL municipality registry at `data/swedish-municipalities.json` and the curated source catalog in `src/lib/source-catalog/` — kravla deliberately ships no registries). Ladan passes the robots.txt token `ladan` and forwards the `CRAWL_PAGE_CONCURRENCY` / `CRAWLEE_MEMORY_MBYTES` / `CRAWL_REQUEST_HANDLER_TIMEOUT_SECS` / `CRAWL_MAX_HTML_BYTES` env vars into every run (`src/lib/crawler-runtime.ts`), so crawl behavior and tuning are unchanged from when the crawler lived in-repo.
 
 ## Crawl types
 
@@ -72,9 +72,9 @@ The registry is curated and lists only verified, working feeds:
 - **Riksdagen** provides one shortcut per document type (`doktyp`): Författningar (SFS), Propositioner, Betänkanden, Motioner, Riksdagsskrivelser, SOU, Departementsserien (Ds), EU-förslag (KOM). These are direct feed URLs.
 - **SKR**: Pressmeddelanden och debattartiklar. SKR exposes its only public feed via an opaque SiteVision portlet id, so this shortcut points at the **site root** (`https://skr.se/`) and relies on autodiscovery to resolve the feed, with no brittle id to maintain. SKR doesn't publish its Cirkulär or agency författningssamlingar as RSS anywhere (they go through SKR's email-subscription system), so the registry omits them.
 
-To add a provider, append a row to `FEED_TEMPLATES` in `src/lib/feed-templates.ts`. Its `feedUrl` is either a direct feed URL or a page that autodiscovers one. Entries are plain data. Their labels are not translated.
+To add a provider, append a row to `FEED_CATALOG` in `src/lib/source-catalog/feeds.ts`. Its `feedUrl` is either a direct feed URL or a page that autodiscovers one. Entries are plain data. Their labels are not translated. The feed shortcuts are one slice of the broader [source catalog](./source-catalog.md), which also carries crawl presets.
 
-Source: `src/lib/feed-templates.ts` (curated registry), feed parsing/streaming in the kravla repo (`packages/core/src/feed/**`), wired into `src/lib/indexer/process-run.ts`. The picker + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
+Source: `src/lib/source-catalog/` (curated registry), feed parsing/streaming in the kravla repo (`packages/core/src/feed/**`), wired into `src/lib/indexer/process-run.ts`. The picker + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
 
 ## Sitemap discovery
 
@@ -99,6 +99,18 @@ In the new-source dialog:
 ### Sitemap state
 
 Each sitemap source tracks a `sitemap_state` blob: an overall content `hash` over `(url, lastmod)` tuples, a `urlCount`, per-sub-sitemap `subStates` (so the next run skips unchanged sub-sitemaps), the last error and last success timestamp, and a `disposition` breakdown (how many discovered URLs were enqueued as in-scope HTML vs filtered as out-of-scope or non-HTML). Ladan follows nested sitemap indexes to depth 3, capped at 1000 sub-sitemaps per index.
+
+## Linked datasets (csv/xlsx)
+
+A crawl that follows document links (`index_linked_files`) covers PDFs and Office documents. Tabular files take a separate opt-in, **`index_linked_datasets`**, because they become SQL-queryable through the collection dataset tools rather than searchable text — a deliberate consent gate, off by default.
+
+With the toggle on, a linked CSV/XLSX is downloaded and upserted as a collection-owned dataset file keyed on `(data source, file URL)` — the same content-hash contract the push API and the source catalog's dataset pulls use. Every re-crawl re-fetches the link: unchanged bytes are a no-op, changed bytes replace in place and re-run only the cheap tabular describe. Dataset files never have chunks or embeddings. When the linking page is re-crawled and no longer links the file, the dataset is removed; pages not touched by a run leave their datasets alone (the file remembers its `linked_from_url`).
+
+With the toggle off, discovered tabular links are counted as `datasets_skipped` on the run and surfaced on the source detail page, so the operator learns the opt-in exists instead of the files silently vanishing.
+
+Discovery requires kravla's `includeTabularFileLinks` runner flag (opt-in in kravla so other consumers, e.g. Eneo via the kravla service, see no behavior change).
+
+Source: `src/lib/indexer/process-run.ts` (discovery, skip count, orphan sweep), `src/lib/indexer/process-crawl-file.ts` (`processCrawlDataset`), `src/lib/files/upload.ts` (upsert contract). Dataset querying: [File uploads and file-workbench](./file-workbench.md).
 
 ## Sub-scope crawl reuse
 

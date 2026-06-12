@@ -261,6 +261,8 @@ export async function collectionHealthSummaries(
       filesUnchanged: crawlRun.filesUnchanged,
       skippedByContentType: crawlRun.skippedByContentType,
       skippedByRobots: crawlRun.skippedByRobots,
+      datasetsEnqueued: crawlRun.datasetsEnqueued,
+      datasetsSkipped: crawlRun.datasetsSkipped,
     })
     .from(crawlRun)
     .where(
@@ -305,6 +307,8 @@ export async function collectionHealthSummaries(
           filesUnchanged: last.filesUnchanged ?? 0,
           skippedByContentType: last.skippedByContentType ?? 0,
           skippedByRobots: last.skippedByRobots ?? 0,
+          datasetsEnqueued: last.datasetsEnqueued ?? 0,
+          datasetsSkipped: last.datasetsSkipped ?? 0,
           startedAt: last.startedAt,
           finishedAt: last.finishedAt,
           terminationReason: last.terminationReason,

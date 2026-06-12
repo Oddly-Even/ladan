@@ -219,9 +219,11 @@ export default async function SourceDetailPage({
         sourceId={sourceId}
         stats={stats}
         indexLinkedFiles={source.indexLinkedFiles}
+        indexLinkedDatasets={source.indexLinkedDatasets}
         robots={source.robotsState}
         configuredDelaySeconds={source.requestDelaySeconds}
         skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
+        datasetsSkippedLastRun={lastTerminalRun?.datasetsSkipped ?? null}
         showRobots={source.crawlType !== "open_eplatform"}
       />
 
@@ -261,6 +263,7 @@ export default async function SourceDetailPage({
           autoRefresh: source.autoRefresh,
           httpAuthUser: source.httpAuthUser,
           indexLinkedFiles: source.indexLinkedFiles,
+          indexLinkedDatasets: source.indexLinkedDatasets,
           excludeUrlPatterns: source.excludeUrlPatterns,
           maxRequestsPerMinute: source.maxRequestsPerMinute,
           requestDelaySeconds: source.requestDelaySeconds,

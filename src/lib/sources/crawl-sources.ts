@@ -26,6 +26,7 @@ import {
 } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-sources";
+import { deleteUploadedFilesForDataSource } from "@/lib/files/uploaded-files";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
 import { EXCLUDE_URL_PATTERN_MAX_LENGTH } from "@/lib/schemas/crawl-source";
@@ -79,6 +80,7 @@ export type CreateCrawlSourceInput = {
   autoRefresh?: boolean;
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
+  indexLinkedDatasets?: boolean;
   excludeUrlPatterns?: string[];
   maxRequestsPerMinute?: number | null;
   requestDelaySeconds?: number | null;
@@ -181,6 +183,7 @@ export async function createCrawlSourceForCollection(
         httpAuthUser,
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
+        indexLinkedDatasets: input.indexLinkedDatasets ?? false,
         excludeUrlPatterns: normalizeExcludeUrlPatterns(input.excludeUrlPatterns),
         maxRequestsPerMinute: input.maxRequestsPerMinute ?? null,
         requestDelaySeconds: input.requestDelaySeconds ?? null,
@@ -253,6 +256,7 @@ export async function createOrphanCrawlSource(
         httpAuthUser,
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
+        indexLinkedDatasets: input.indexLinkedDatasets ?? false,
         excludeUrlPatterns: normalizeExcludeUrlPatterns(input.excludeUrlPatterns),
         maxRequestsPerMinute: input.maxRequestsPerMinute ?? null,
         requestDelaySeconds: input.requestDelaySeconds ?? null,
@@ -621,6 +625,7 @@ export type UpdateCrawlSourceInput = {
   /** undefined = don't touch; null = clear basic auth; object = replace. */
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
+  indexLinkedDatasets?: boolean;
   excludeUrlPatterns?: string[];
   /** undefined = don't touch; null = reset to deployment default. */
   maxRequestsPerMinute?: number | null;
@@ -671,6 +676,9 @@ export async function updateCrawlSource(
   if (input.indexLinkedFiles !== undefined) {
     patch.indexLinkedFiles = input.indexLinkedFiles;
   }
+  if (input.indexLinkedDatasets !== undefined) {
+    patch.indexLinkedDatasets = input.indexLinkedDatasets;
+  }
   if (input.excludeUrlPatterns !== undefined) {
     patch.excludeUrlPatterns = normalizeExcludeUrlPatterns(input.excludeUrlPatterns);
   }
@@ -720,6 +728,23 @@ export async function unlinkSourceFromCollection(
     )
     .returning({ crawlSourceId: collectionSource.crawlSourceId });
   if (deleted.length === 0) return { kind: "not-linked" };
+
+  // Crawled dataset files (index_linked_datasets) hang off the web
+  // data_source as uploaded_file rows — delete them explicitly BEFORE the
+  // row goes, or the FK cascade drops the DB rows and orphans the S3 objects.
+  const webSources = await db
+    .select({ id: dataSource.id })
+    .from(dataSource)
+    .where(
+      and(
+        eq(dataSource.collectionId, c.id),
+        eq(dataSource.crawlSourceId, sourceId),
+        eq(dataSource.kind, "web"),
+      ),
+    );
+  for (const ws of webSources) {
+    await deleteUploadedFilesForDataSource(ws.id);
+  }
 
   await db
     .delete(dataSource)

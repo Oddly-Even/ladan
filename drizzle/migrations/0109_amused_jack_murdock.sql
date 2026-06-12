@@ -1,0 +1,2 @@
+ALTER TABLE "data_source" ADD COLUMN "next_refresh_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "data_source_dataset_due_idx" ON "data_source" USING btree ("next_refresh_at") WHERE "data_source"."kind" = 'dataset' AND "data_source"."next_refresh_at" IS NOT NULL AND NOT "data_source"."paused";

@@ -24,6 +24,7 @@ import {
   STAGED_CLEANUP_JOB,
   PUSH_DRAIN_JOB,
   PUSH_SWEEP_JOB,
+  DATASET_PULL_JOB,
   enqueuePiiRemask,
   PII_REMASK_BOOT_DELAY_MS,
   scheduleMcpCleanup,
@@ -36,6 +37,7 @@ import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { processAudioTranscription } from "@/lib/files/process-audio-transcription";
 import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
 import { processPushIngest, sweepPendingPushSources } from "@/lib/data-sources/process-push-ingest";
+import { processDatasetPull } from "@/lib/data-sources/process-dataset-pull";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
 import { backfillPiiCounts } from "@/lib/pii/backfill";
@@ -89,6 +91,15 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
         log.info({ dataSourceId: job.data.dataSourceId }, "draining push source");
         const r = await processPushIngest(job.data.dataSourceId);
         log.info(r, "push drain done");
+        return;
+      }
+      if (job.name === DATASET_PULL_JOB) {
+        if (!job.data.dataSourceId) {
+          throw new Error("dataset-pull job missing dataSourceId");
+        }
+        log.info({ dataSourceId: job.data.dataSourceId }, "pulling dataset source");
+        const r = await processDatasetPull(job.data.dataSourceId);
+        log.info(r, "dataset pull done");
         return;
       }
       if (job.name === TRANSCRIBE_AUDIO_JOB) {

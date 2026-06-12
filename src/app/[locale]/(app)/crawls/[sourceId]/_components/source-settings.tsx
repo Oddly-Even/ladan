@@ -19,6 +19,7 @@ import {
 import {
   CrawlScopeFields,
   IndexingSettingsFields,
+  IndexLinkedDatasetsField,
   IndexLinkedFilesField,
   type CrawlScope,
   type CrawlType,
@@ -50,6 +51,7 @@ type Props = {
     autoRefresh: boolean;
     httpAuthUser: string | null;
     indexLinkedFiles: boolean;
+    indexLinkedDatasets: boolean;
     excludeUrlPatterns: string[];
     maxRequestsPerMinute: number | null;
     requestDelaySeconds: number | null;
@@ -84,6 +86,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   );
   const [autoRefresh, setAutoRefresh] = useState(initial.autoRefresh);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
+  const [indexLinkedDatasets, setIndexLinkedDatasets] = useState(initial.indexLinkedDatasets);
   const initialExcludeText = initial.excludeUrlPatterns.join("\n");
   const [excludePatternsText, setExcludePatternsText] = useState(initialExcludeText);
   const [maxRpmText, setMaxRpmText] = useState(
@@ -109,6 +112,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     autoRefresh !== initial.autoRefresh ||
     (autoRefresh && nextCadence !== initial.refreshIntervalMinutes) ||
     indexLinkedFiles !== initial.indexLinkedFiles ||
+    indexLinkedDatasets !== initial.indexLinkedDatasets ||
     excludePatternsText !== initialExcludeText ||
     nextMaxRpm !== initial.maxRequestsPerMinute ||
     nextRequestDelay !== initial.requestDelaySeconds ||
@@ -140,6 +144,9 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
       patch.refreshIntervalMinutes = nextCadence;
     }
     if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
+    if (indexLinkedDatasets !== initial.indexLinkedDatasets) {
+      patch.indexLinkedDatasets = indexLinkedDatasets;
+    }
     if (excludePatternsText !== initialExcludeText) {
       patch.excludeUrlPatterns = parsePatternLines(excludePatternsText);
     }
@@ -230,6 +237,12 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
           showHelp
           label={isFeed ? tFields("indexLinkedDocsFeedLabel") : undefined}
           helpText={isFeed ? tFields("indexLinkedDocsFeedHelp") : undefined}
+          disabled={pending || !collectionSlug}
+        />
+
+        <IndexLinkedDatasetsField
+          checked={indexLinkedDatasets}
+          onChange={setIndexLinkedDatasets}
           disabled={pending || !collectionSlug}
         />
 

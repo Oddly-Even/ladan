@@ -62,9 +62,12 @@ type Props = {
   sourceId: string;
   stats: SourceStats;
   indexLinkedFiles: boolean;
+  indexLinkedDatasets: boolean;
   robots: RobotsSnapshot | null;
   configuredDelaySeconds: number | null;
   skippedByRobotsLastRun: number | null;
+  /** `datasets_skipped` from the last terminal run — tabular links found but not opted in. */
+  datasetsSkippedLastRun: number | null;
   showRobots: boolean;
 };
 
@@ -72,9 +75,11 @@ export async function CrawlDiagnosticsCard({
   sourceId,
   stats,
   indexLinkedFiles,
+  indexLinkedDatasets,
   robots,
   configuredDelaySeconds,
   skippedByRobotsLastRun,
+  datasetsSkippedLastRun,
   showRobots,
 }: Props) {
   const [tSitemapHealth, tBreakdown, tRobots, format, now] = await Promise.all([
@@ -91,8 +96,11 @@ export async function CrawlDiagnosticsCard({
   const showBreakdown = Boolean(d);
   const showBody = showBreakdown || showRobots;
   const twoColumnBody = showBreakdown && showRobots;
+  // Tabular links were found but vanish without the opt-in — tell the
+  // operator the toggle exists instead of leaving a worker log line.
+  const showDatasetsSkipped = !indexLinkedDatasets && (datasetsSkippedLastRun ?? 0) > 0;
 
-  if (!showSitemapHealth && !showBreakdown && !showRobots) return null;
+  if (!showSitemapHealth && !showBreakdown && !showRobots && !showDatasetsSkipped) return null;
 
   const buckets: Record<Bucket, number> = { images: 0, pdfs: 0, docs: 0, av: 0, other: 0 };
   if (d) {
@@ -126,6 +134,23 @@ export async function CrawlDiagnosticsCard({
 
   return (
     <Card className="mb-6 overflow-hidden px-4 py-0">
+      {showDatasetsSkipped ? (
+        <section className={showSitemapHealth || showBody ? "border-b py-3" : "py-3"}>
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+            <div className="grid gap-0.5 text-[13px]">
+              <div className="text-foreground font-medium">
+                {tBreakdown("datasetsSkippedTitle", {
+                  count: format.number(datasetsSkippedLastRun!),
+                })}
+              </div>
+              <div className="text-muted-foreground text-[12px]">
+                {tBreakdown("datasetsSkippedHint")}
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
       {showSitemapHealth ? (
         <section className={showBody ? "border-b py-3" : "py-3"}>
           {health!.lastError ? (

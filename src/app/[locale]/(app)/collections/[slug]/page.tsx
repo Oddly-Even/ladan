@@ -28,6 +28,7 @@ import { Link } from "@/i18n/navigation";
 import { Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
+import { DatasetSourceCard } from "./dataset-source-card";
 import { CollectionActions } from "./collection-actions";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
@@ -112,6 +113,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         )
       : null;
   const pushSources = dataSources.filter((source) => source.kind === "push");
+  const datasetSources = dataSources.filter((source) => source.kind === "dataset");
 
   const embeddedSourceIds = await sourceIdsWithEmbeddings(
     sources.map((s) => s.id),
@@ -240,7 +242,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <AddSourceTypePicker collectionSlug={c.slug} embeddingModelName={model.name} />
             </div>
             {sources.length === 0 ? (
-              pushSources.length > 0 ? (
+              pushSources.length + datasetSources.length > 0 ? (
                 <div className="grid gap-2">
                   {pushSources.map((source) => (
                     <Card key={source.id} className="grid gap-2 px-4 py-3">
@@ -254,6 +256,18 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                         <Badge variant="soft">{t("sourceKind.push")}</Badge>
                       </div>
                     </Card>
+                  ))}
+                  {datasetSources.map((source) => (
+                    <DatasetSourceCard
+                      key={source.id}
+                      collectionSlug={c.slug}
+                      source={{
+                        id: source.id,
+                        name: source.name,
+                        paused: source.paused,
+                        nextRefreshAt: source.nextRefreshAt?.toISOString() ?? null,
+                      }}
+                    />
                   ))}
                 </div>
               ) : (
@@ -270,7 +284,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               )
             ) : (
               <div className="grid gap-3">
-                {pushSources.length > 0 ? (
+                {pushSources.length + datasetSources.length > 0 ? (
                   <div className="grid gap-2">
                     {pushSources.map((source) => (
                       <Card key={source.id} className="grid gap-2 px-4 py-3">
@@ -284,6 +298,18 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                           <Badge variant="soft">{t("sourceKind.push")}</Badge>
                         </div>
                       </Card>
+                    ))}
+                    {datasetSources.map((source) => (
+                      <DatasetSourceCard
+                        key={source.id}
+                        collectionSlug={c.slug}
+                        source={{
+                          id: source.id,
+                          name: source.name,
+                          paused: source.paused,
+                          nextRefreshAt: source.nextRefreshAt?.toISOString() ?? null,
+                        }}
+                      />
                     ))}
                   </div>
                 ) : null}

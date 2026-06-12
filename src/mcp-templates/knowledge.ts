@@ -197,6 +197,13 @@ export default defineMcpTemplate({
         "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required.",
       defaultValue: false,
     },
+    enable_tabular: {
+      type: "boolean",
+      label: "Expose dataset tools",
+      description:
+        "Add the dataset tools (list_datasets, inspect_dataset, query_dataset, assert_dataset) for tabular files (csv/xlsx) in this server's collections — the model discovers tables, inspects their schema, and runs sandboxed DuckDB SQL against them. Tabular files never appear in text search; these tools are how structured data is reached. No model required.",
+      defaultValue: false,
+    },
     enable_estimate_cost: {
       type: "boolean",
       label: "Expose estimate_cost",
@@ -373,6 +380,21 @@ export default defineMcpTemplate({
         collections,
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
+    }
+    if (params.enable_tabular === true) {
+      const tabularKinds = [
+        "list_datasets",
+        "inspect_dataset",
+        "query_dataset",
+        "assert_dataset",
+      ] as const;
+      for (const kind of tabularKinds) {
+        tools.push({
+          kind,
+          collections,
+          descriptionOverride: { enabled: true, helperGeneration: true },
+        });
+      }
     }
     if (params.enable_estimate_cost === true) {
       tools.push({

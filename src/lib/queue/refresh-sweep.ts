@@ -18,7 +18,13 @@
  */
 import { and, eq, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { crawlRun, crawlSource, queueMetricSnapshot, uploadedFile } from "@/lib/db/schema";
+import {
+  crawlRun,
+  crawlSource,
+  dataSource,
+  queueMetricSnapshot,
+  uploadedFile,
+} from "@/lib/db/schema";
 import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { recoverOrphanedEvalRuns } from "@/lib/eval/orphans";
 import { recordAudit } from "@/lib/audit/recorder";
@@ -26,7 +32,7 @@ import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { recordStorageSnapshot } from "@/lib/storage-metrics/snapshot";
 import { crawlQueue } from "./queues";
-import { fileIngestQueue } from "./file-ingest-queue";
+import { enqueueDatasetPull, fileIngestQueue } from "./file-ingest-queue";
 
 const ORPHAN_RUNNING_CEILING_MS = 2 * 60 * 60_000; // 2 hours
 const ORPHAN_QUEUED_CEILING_MS = 30 * 60_000; // 30 minutes
@@ -212,10 +218,27 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
     await enqueueRun(s.id);
   }
 
+  // Due dataset sources — same cadence shape as crawls (`next_refresh_at`
+  // bumped by the pull handler after every pull, success or failure). The
+  // coalescing jobId makes a tick racing a manual "pull now" harmless.
+  const dueDatasets = await db
+    .select({ id: dataSource.id })
+    .from(dataSource)
+    .where(
+      and(
+        eq(dataSource.kind, "dataset"),
+        lte(dataSource.nextRefreshAt, new Date()),
+        eq(dataSource.paused, false),
+      ),
+    );
+  for (const s of dueDatasets) {
+    await enqueueDatasetPull(s.id);
+  }
+
   await recordQueueSnapshots().catch((err) =>
     log.warn({ err }, "failed to record queue metric snapshot"),
   );
 
-  log.info({ enqueued: stale.length }, "sweep tick complete");
+  log.info({ enqueued: stale.length, datasetPulls: dueDatasets.length }, "sweep tick complete");
   return { enqueued: stale.length };
 }

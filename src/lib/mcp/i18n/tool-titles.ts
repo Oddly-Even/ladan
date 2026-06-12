@@ -50,6 +50,10 @@ const SV_TITLES: Record<string, string> = {
   file_workbench_inspect_table: "Inspektera tabellschema",
   file_workbench_query_table: "Fråga tabell med SQL",
   file_workbench_assert_table: "Verifiera tabellinvarianter",
+  list_datasets: "Lista dataset",
+  inspect_dataset: "Inspektera datasetschema",
+  query_dataset: "Fråga dataset med SQL",
+  assert_dataset: "Verifiera datasetinvarianter",
   // Code-mode / discovery meta-tools (registered directly, outside the materialize dispatch —
   // see code-mode.ts / discovery.ts, which read these via defaultToolTitle).
   search_docs: "Sök i code-mode-API:t",

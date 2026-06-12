@@ -13,17 +13,24 @@
  * is reported so the model can see *why*. One failing check never aborts the
  * batch: every check runs and the result carries the full pass/fail map.
  *
- * Execution reuses the exact `query_table` machinery: the same hardened
- * DuckDB sandbox (SELECT-only, lockdown barrage, timeout/memory caps) via
- * `executeTabularQuery`, inline or on the exec worker per `EXEC_INLINE`.
+ * Execution reuses the exact `query_table` machinery (the hardened DuckDB
+ * sandbox, inline or on the exec worker per `EXEC_INLINE`); the check runner
+ * and response shape are shared with the collection-scoped `assert_dataset`
+ * via `tabular-shared.ts`.
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { executeTabularQuery } from "@/lib/files/tabular/execute-query";
+import type { TabularCheckResult } from "@/lib/files/tabular/run-checks";
 import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
 import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
+import {
+  resolveSheet,
+  runChecksResult,
+  SheetInputSchema,
+  tabularTextResult,
+} from "../tabular-shared";
 import { loadAuthorizedTabularFile } from "./tabular-authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
@@ -58,26 +65,10 @@ export const AssertTableInputSchema = z.object({
     .describe(
       `Invariants to verify (1-${MAX_CHECKS}). All checks run; one failure never aborts the batch.`,
     ),
-  // `z.preprocess` so the operator playground (which always submits a string)
-  // can leave the field blank and have it round-trip as `undefined`.
-  sheet: z
-    .preprocess(
-      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
-      z.string().min(1).max(200).optional(),
-    )
-    .describe(
-      "Optional sheet name (xlsx only — csv files have a single sheet named 'Sheet1'). When omitted, the first sheet is checked.",
-    ),
+  sheet: SheetInputSchema,
 });
 
-export type AssertCheckResult = {
-  name: string;
-  passed: boolean;
-  /** The first cell the check produced, when it ran but wasn't `true`. */
-  value?: unknown;
-  /** SQL/timeout error message, when the check failed to run at all. */
-  error?: string;
-};
+export type AssertCheckResult = TabularCheckResult;
 
 export type BuildAssertTableArgs = {
   toolName: string;
@@ -109,63 +100,12 @@ export function buildAssertTableTool(args: BuildAssertTableArgs): ToolDefinition
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const ref = parseFileRef(input.file_id);
             const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
-
-            const sheet =
-              input.sheet === undefined
-                ? file.tabularMetadata.sheets[0]
-                : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
-            if (!sheet) {
-              const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
-                  },
-                ],
-                isError: true,
-              };
-            }
-
-            // Sequential on purpose: each check is its own throwaway DuckDB
-            // instance (or exec-worker job); fanning out N at once would let a
-            // single tool call multiply the per-query memory cap by N.
-            const results: AssertCheckResult[] = [];
-            for (const check of input.checks) {
-              try {
-                const result = await executeTabularQuery({
-                  storageKey: sheet.sheetStorageKey,
-                  sql: check.sql,
-                });
-                const value: unknown = result.rows[0]?.[0];
-                if (value === true) {
-                  results.push({ name: check.name, passed: true });
-                } else {
-                  results.push({ name: check.name, passed: false, value: value ?? null });
-                }
-              } catch (err) {
-                const message = err instanceof Error ? err.message : String(err);
-                results.push({ name: check.name, passed: false, error: message });
-              }
-            }
-
-            const failed = results.filter((r) => !r.passed).length;
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify({
-                    checks: results,
-                    passed: results.length - failed,
-                    failed,
-                    all_passed: failed === 0,
-                  }),
-                },
-              ],
-            };
+            const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
+            if ("error" in resolved) return tabularTextResult(resolved.error, true);
+            return await runChecksResult(resolved.sheet.sheetStorageKey, input.checks);
           } catch (err) {
             if (err instanceof FileWorkbenchAuthError) {
-              return { content: [{ type: "text", text: err.message }], isError: true };
+              return tabularTextResult(err.message, true);
             }
             throw err;
           }

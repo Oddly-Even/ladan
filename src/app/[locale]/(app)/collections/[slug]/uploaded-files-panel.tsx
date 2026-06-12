@@ -60,8 +60,12 @@ const ACCEPTED_MIME_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "text/markdown",
   "text/plain",
+  // Tabular files — ingested as queryable datasets (schema + samples, no
+  // chunks/embeddings), served by the collection dataset tools.
+  "text/csv",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ];
-const ACCEPTED_EXTENSIONS = ".pdf,.docx,.md,.txt";
+const ACCEPTED_EXTENSIONS = ".pdf,.docx,.md,.txt,.csv,.xlsx";
 
 /**
  * Live-updating, paginated panel of files attached to a Collection.
@@ -540,6 +544,9 @@ function guessMimeFromName(name: string): string {
     return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   if (lower.endsWith(".md")) return "text/markdown";
   if (lower.endsWith(".txt")) return "text/plain";
+  if (lower.endsWith(".csv")) return "text/csv";
+  if (lower.endsWith(".xlsx"))
+    return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   return "";
 }
 
@@ -628,7 +635,10 @@ function UploadedFileItem({
   }
 
   const downloadHref = `/api/collections/${collectionSlug}/files/${file.id}/download`;
-  const previewable = file.status === "ready";
+  // Tabular files carry no extracted markdown — nothing to preview.
+  const previewable = file.status === "ready" && file.tabularMetadata === null;
+  const tabularRowCount =
+    file.tabularMetadata?.sheets.reduce((sum, s) => sum + s.rowCount, 0) ?? null;
 
   return (
     <li className="flex items-center justify-between gap-3 px-4 py-3">
@@ -649,6 +659,9 @@ function UploadedFileItem({
         </button>
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs">
           <FileStatusBadge status={file.status} error={file.error} />
+          {tabularRowCount !== null ? (
+            <Badge variant="outline">{t("tabular", { rows: tabularRowCount })}</Badge>
+          ) : null}
           {file.pageCount !== null ? <span>{t("pages", { count: file.pageCount })}</span> : null}
           <span>{formatBytes(file.sizeBytes)}</span>
           <RelativeTime date={file.createdAt} />

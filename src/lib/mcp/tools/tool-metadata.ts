@@ -487,6 +487,113 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  list_datasets: {
+    defaultTitle: "List datasets",
+    defaultDescription:
+      "List the tabular datasets (csv/xlsx files) available in this knowledge base, with sheet names and row/column counts.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "name_contains",
+        type: "string",
+        required: false,
+        description: "Only datasets whose file name contains this substring (case-insensitive).",
+      },
+    ],
+  },
+  inspect_dataset: {
+    defaultTitle: "Inspect dataset schema",
+    defaultDescription:
+      "Inspect a tabular dataset (csv/xlsx) in this knowledge base. Returns column names + types, row count, and up to 5 sample rows.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from list_datasets.",
+      },
+      {
+        name: "sheet",
+        type: "string",
+        required: false,
+        description: "Optional sheet name (xlsx only).",
+      },
+    ],
+  },
+  query_dataset: {
+    defaultTitle: "Query dataset with SQL",
+    defaultDescription:
+      "Run a SQL query against a tabular dataset (csv/xlsx) in this knowledge base. The dataset is exposed as the table alias `t`. DuckDB SQL dialect.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from list_datasets.",
+      },
+      {
+        name: "sql",
+        type: "string",
+        required: true,
+        description: "DuckDB SQL. Reference the data via the alias `t`.",
+      },
+      {
+        name: "sheet",
+        type: "string",
+        required: false,
+        description: "Optional sheet name (xlsx only).",
+      },
+    ],
+  },
+  assert_dataset: {
+    defaultTitle: "Verify dataset invariants",
+    defaultDescription:
+      "Verify declared invariants over a tabular dataset (csv/xlsx) in this knowledge base. Each check is a DuckDB SELECT against the alias `t` whose first cell must be boolean true; all checks run and the result reports pass/fail per check with the failing value.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from list_datasets. Composite '{name}#{uuid}'.",
+      },
+      {
+        name: "checks",
+        type: "object[]",
+        required: true,
+        description:
+          "Invariants to verify (1-20): { name, sql } where sql's first cell must be boolean true.",
+      },
+      {
+        name: "sheet",
+        type: "string",
+        required: false,
+        description: "Optional sheet name (xlsx only). Defaults to the first sheet.",
+      },
+    ],
+  },
 };
 
 /**

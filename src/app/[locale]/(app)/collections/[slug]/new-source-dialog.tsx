@@ -39,6 +39,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CrawlScopeFields,
   IndexingSettingsFields,
+  IndexLinkedDatasetsField,
   IndexLinkedFilesField,
   SourceUrlField,
   stripProtocol,
@@ -70,7 +71,15 @@ import {
   preferredPortalFor,
   type MunicipalityClient,
 } from "@/lib/municipalities.client";
-import { findFeedTemplateByUrl, listFeedTemplates, type FeedTemplate } from "@/lib/feed-templates";
+import {
+  CATALOG_SECTORS,
+  findCatalogEntryByUrl,
+  findFeedTemplateByUrl,
+  listCatalogEntries,
+  type CatalogSector,
+  type CrawlCatalogEntry,
+  type FeedCatalogEntry,
+} from "@/lib/source-catalog";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
 
@@ -136,10 +145,33 @@ export function NewSourceDialog({
   const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
   const [manualUrlEdit, setManualUrlEdit] = useState(false);
   const skipNextUrlLookupRef = useRef(false);
-  // Feed-only state: curated template picker + URL ↔ template coupling guard.
-  const feedTemplates = useMemo(() => listFeedTemplates(), []);
-  const [selectedTemplate, setSelectedTemplate] = useState<FeedTemplate | null>(null);
+  // Feed-only state: curated catalog picker + URL ↔ entry coupling guard.
+  const feedTemplates = useMemo(
+    () => listCatalogEntries({ kind: "feed" }) as FeedCatalogEntry[],
+    [],
+  );
+  const [selectedTemplate, setSelectedTemplate] = useState<FeedCatalogEntry | null>(null);
   const skipNextFeedLookupRef = useRef(false);
+  // Website-only state: the crawl presets of the source catalog (Boverket,
+  // Skolverket, …) + an opt-in sector filter. A preset only prefills the form.
+  const crawlCatalog = useMemo(
+    () => listCatalogEntries({ kind: "crawl" }) as CrawlCatalogEntry[],
+    [],
+  );
+  const crawlSectors = useMemo(
+    () => CATALOG_SECTORS.filter((s) => crawlCatalog.some((e) => e.sectors.includes(s))),
+    [crawlCatalog],
+  );
+  const [crawlSectorFilter, setCrawlSectorFilter] = useState<CatalogSector | null>(null);
+  const filteredCrawlCatalog = useMemo(
+    () =>
+      crawlSectorFilter
+        ? crawlCatalog.filter((e) => e.sectors.includes(crawlSectorFilter))
+        : crawlCatalog,
+    [crawlCatalog, crawlSectorFilter],
+  );
+  const [selectedCrawlEntry, setSelectedCrawlEntry] = useState<CrawlCatalogEntry | null>(null);
+  const skipNextCrawlLookupRef = useRef(false);
   // Set once the operator changes the crawl type by hand, so the ancestor
   // preselect (below) stops overriding their choice.
   const manualCrawlTypeEditRef = useRef(false);
@@ -165,6 +197,7 @@ export function NewSourceDialog({
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
+  const [indexLinkedDatasets, setIndexLinkedDatasets] = useState(false);
   const [excludePatternsText, setExcludePatternsText] = useState("");
   const [refreshIntervalText, setRefreshIntervalText] = useState(String(DEFAULT_REFRESH_MINUTES));
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -252,6 +285,7 @@ export function NewSourceDialog({
       setRunNow(true);
       setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
       setIndexLinkedFiles(false);
+      setIndexLinkedDatasets(false);
       setExcludePatternsText("");
       setRefreshIntervalText(String(DEFAULT_REFRESH_MINUTES));
       setAutoRefresh(true);
@@ -260,6 +294,8 @@ export function NewSourceDialog({
       setPreview(null);
       setSelectedMuni(null);
       setSelectedTemplate(null);
+      setSelectedCrawlEntry(null);
+      setCrawlSectorFilter(null);
       setManualUrlEdit(false);
       setScopeState({ kind: "idle" });
       setSitemapDetect({ kind: "idle", status: "path" });
@@ -452,11 +488,25 @@ export function NewSourceDialog({
     }
   }
 
-  function onFeedTemplateSelect(tpl: FeedTemplate | null) {
+  function onFeedTemplateSelect(tpl: FeedCatalogEntry | null) {
     setSelectedTemplate(tpl);
     if (tpl) {
       skipNextFeedLookupRef.current = true;
       setUrlInput(stripProtocol(tpl.feedUrl));
+    }
+  }
+
+  function onCrawlEntrySelect(entry: CrawlCatalogEntry | null) {
+    setSelectedCrawlEntry(entry);
+    if (entry) {
+      skipNextCrawlLookupRef.current = true;
+      setUrlInput(stripProtocol(entry.seedUrl));
+      setCrawlType(entry.crawlType);
+      setDepth(entry.depth);
+      setCrawlScope(entry.crawlScope);
+      // The preset's settings are deliberate — stop the sitemap auto-default
+      // and any ancestor preset from overriding them.
+      manualCrawlTypeEditRef.current = true;
     }
   }
 
@@ -479,6 +529,25 @@ export function NewSourceDialog({
     }, 200);
     return () => clearTimeout(handle);
   }, [isFeed, urlInput, selectedTemplate]);
+
+  // Same reverse lookup for the website catalog: keep the preset picker in
+  // sync when the operator pastes a known seed URL directly.
+  useEffect(() => {
+    if (isEplatform || isFeed || !urlInput) return;
+    if (skipNextCrawlLookupRef.current) {
+      skipNextCrawlLookupRef.current = false;
+      return;
+    }
+    const handle = setTimeout(() => {
+      const hit = findCatalogEntryByUrl(`https://${urlInput}`);
+      if (hit && hit.kind === "crawl") {
+        if (!selectedCrawlEntry || selectedCrawlEntry.id !== hit.id) setSelectedCrawlEntry(hit);
+      } else if (selectedCrawlEntry) {
+        setSelectedCrawlEntry(null);
+      }
+    }, 200);
+    return () => clearTimeout(handle);
+  }, [isEplatform, isFeed, urlInput, selectedCrawlEntry]);
 
   // Feed resolution probe: resolve the entered URL to its actual feed (via
   // autodiscovery for page URLs) and report the feed title + item count. All
@@ -608,6 +677,7 @@ export function NewSourceDialog({
         refreshIntervalMinutes: parseInterval(refreshIntervalText),
         autoRefresh,
         indexLinkedFiles,
+        indexLinkedDatasets,
         excludeUrlPatterns: crawlType === "crawl" ? parsePatternLines(excludePatternsText) : [],
         maxRequestsPerMinute: isEplatform || isFeed ? null : parseOptionalRate(maxRpmText, 1, 600),
         requestDelaySeconds:
@@ -865,10 +935,12 @@ export function NewSourceDialog({
                         <Combobox.Root
                           items={feedTemplates}
                           value={selectedTemplate}
-                          onValueChange={(tpl) => onFeedTemplateSelect(tpl as FeedTemplate | null)}
-                          itemToStringLabel={(tpl) => (tpl as FeedTemplate).label}
+                          onValueChange={(tpl) =>
+                            onFeedTemplateSelect(tpl as FeedCatalogEntry | null)
+                          }
+                          itemToStringLabel={(tpl) => (tpl as FeedCatalogEntry).label}
                           isItemEqualToValue={(a, b) =>
-                            (a as FeedTemplate).id === (b as FeedTemplate).id
+                            (a as FeedCatalogEntry).id === (b as FeedCatalogEntry).id
                           }
                         >
                           <Combobox.Input
@@ -882,7 +954,7 @@ export function NewSourceDialog({
                               <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
                                 <Combobox.List className="grid">
                                   {(item: unknown) => {
-                                    const tpl = item as FeedTemplate;
+                                    const tpl = item as FeedCatalogEntry;
                                     return (
                                       <Combobox.Item
                                         key={tpl.id}
@@ -910,6 +982,93 @@ export function NewSourceDialog({
                           </Combobox.Portal>
                         </Combobox.Root>
                         <p className="text-muted-foreground text-xs">{t("feedTemplateHint")}</p>
+                      </div>
+                    ) : null}
+
+                    {!isEplatform && !isFeed && crawlCatalog.length > 0 ? (
+                      <div className="grid gap-2">
+                        <Label htmlFor="crawlCatalog">{t("catalog.label")}</Label>
+                        {crawlSectors.length > 1 ? (
+                          <div
+                            role="group"
+                            aria-label={t("catalog.sectorFilterAria")}
+                            className="flex flex-wrap gap-1.5"
+                          >
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={crawlSectorFilter === null ? "secondary" : "ghost"}
+                              aria-pressed={crawlSectorFilter === null}
+                              onClick={() => setCrawlSectorFilter(null)}
+                            >
+                              {t("catalog.sectorAll")}
+                            </Button>
+                            {crawlSectors.map((sector) => (
+                              <Button
+                                key={sector}
+                                type="button"
+                                size="sm"
+                                variant={crawlSectorFilter === sector ? "secondary" : "ghost"}
+                                aria-pressed={crawlSectorFilter === sector}
+                                onClick={() =>
+                                  setCrawlSectorFilter((prev) => (prev === sector ? null : sector))
+                                }
+                              >
+                                {t(`catalog.sector.${sector}`)}
+                              </Button>
+                            ))}
+                          </div>
+                        ) : null}
+                        <Combobox.Root
+                          items={filteredCrawlCatalog}
+                          value={selectedCrawlEntry}
+                          onValueChange={(entry) =>
+                            onCrawlEntrySelect(entry as CrawlCatalogEntry | null)
+                          }
+                          itemToStringLabel={(entry) => (entry as CrawlCatalogEntry).label}
+                          isItemEqualToValue={(a, b) =>
+                            (a as CrawlCatalogEntry).id === (b as CrawlCatalogEntry).id
+                          }
+                        >
+                          <Combobox.Input
+                            id="crawlCatalog"
+                            placeholder={t("catalog.placeholder")}
+                            autoComplete="off"
+                            className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                          <Combobox.Portal>
+                            <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
+                              <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
+                                <Combobox.List className="grid">
+                                  {(item: unknown) => {
+                                    const entry = item as CrawlCatalogEntry;
+                                    return (
+                                      <Combobox.Item
+                                        key={entry.id}
+                                        value={entry}
+                                        className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
+                                      >
+                                        <div className="flex w-full items-center justify-between gap-2">
+                                          <span className="font-medium">{entry.label}</span>
+                                          <Combobox.ItemIndicator>
+                                            <Check className="size-3" />
+                                          </Combobox.ItemIndicator>
+                                        </div>
+                                        <span className="text-muted-foreground text-xs">
+                                          {entry.description}
+                                        </span>
+                                      </Combobox.Item>
+                                    );
+                                  }}
+                                </Combobox.List>
+                                <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
+                                  {t("catalog.noMatches")}
+                                </Combobox.Empty>
+                              </Combobox.Popup>
+                            </Combobox.Positioner>
+                          </Combobox.Portal>
+                        </Combobox.Root>
+                        <p className="text-muted-foreground text-xs">{t("catalog.hint")}</p>
                       </div>
                     ) : null}
 
@@ -1069,6 +1228,11 @@ export function NewSourceDialog({
                           onChange={setIndexLinkedFiles}
                           label={isFeed ? tFields("indexLinkedDocsFeedLabel") : undefined}
                           helpText={isFeed ? tFields("indexLinkedDocsFeedHelp") : undefined}
+                        />
+
+                        <IndexLinkedDatasetsField
+                          checked={indexLinkedDatasets}
+                          onChange={setIndexLinkedDatasets}
                         />
 
                         {isOrphanMode ? (

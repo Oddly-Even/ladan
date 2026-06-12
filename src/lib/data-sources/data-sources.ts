@@ -2,6 +2,7 @@ import { and, desc, eq, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
+import { deleteUploadedFilesForDataSource } from "@/lib/files/uploaded-files";
 import { slugify } from "@/lib/text/slug";
 
 export type DataSourceRow = typeof dataSource.$inferSelect;
@@ -67,6 +68,58 @@ async function uniquePushSlug(collectionId: string, name: string): Promise<strin
     const candidate = `${base}-${n}`;
     if (!taken.has(candidate)) return candidate;
   }
+}
+
+/**
+ * Create a dataset source: a scheduled open-data pull (source-catalog
+ * `dataset` entry) landing tabular files in the collection. The provider
+ * config lives in `config`; `next_refresh_at = now()` so the next sweep tick
+ * (≤1 min) runs the first pull — the caller may also enqueue one immediately.
+ */
+export async function createDatasetSourceForCollection(
+  collectionSlug: string,
+  input: { name: string; config: Record<string, unknown> },
+): Promise<DataSourcePublic> {
+  const col = await loadCollectionBySlug(collectionSlug);
+  if (!col) throw new Error(`collection ${collectionSlug} not found`);
+
+  const slug = await uniquePushSlug(col.id, input.name);
+  const [row] = await db
+    .insert(dataSource)
+    .values({
+      collectionId: col.id,
+      kind: "dataset",
+      name: input.name,
+      slug,
+      config: input.config,
+      nextRefreshAt: new Date(),
+    })
+    .returning();
+  if (!row) throw new Error("insert returned no row");
+  return publicShape(row);
+}
+
+/**
+ * Delete a dataset source. Its `uploaded_file` rows would cascade away with
+ * the FK, but the S3 objects (and xlsx sheet siblings) would orphan — so the
+ * files are deleted explicitly first (one per KPI group; operator-sized).
+ * Returns null when the id is unknown / not a dataset source.
+ */
+export async function deleteDatasetSource(
+  dataSourceId: string,
+): Promise<{ collectionId: string } | null> {
+  const [row] = await db
+    .select({ id: dataSource.id, collectionId: dataSource.collectionId })
+    .from(dataSource)
+    .where(and(eq(dataSource.id, dataSourceId), eq(dataSource.kind, "dataset")))
+    .limit(1);
+  if (!row) return null;
+
+  await deleteUploadedFilesForDataSource(dataSourceId);
+
+  await db.delete(dataSource).where(eq(dataSource.id, dataSourceId));
+  await enqueueReconcileForCollections([row.collectionId]);
+  return { collectionId: row.collectionId };
 }
 
 /**

@@ -258,6 +258,39 @@ export function IndexLinkedFilesField({
 }
 
 /**
+ * The "index linked datasets (CSV, XLSX)" opt-in. Separate from
+ * `IndexLinkedFilesField` because crawled datasets become SQL-queryable
+ * through the collection dataset tools — a deliberate consent gate.
+ */
+export function IndexLinkedDatasetsField({
+  checked,
+  onChange,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  const t = useTranslations("CrawlConfig");
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox
+        id="indexLinkedDatasets"
+        checked={checked}
+        onCheckedChange={(c) => onChange(c === true)}
+        disabled={disabled}
+      />
+      <div className="grid gap-0.5">
+        <Label htmlFor="indexLinkedDatasets" className="cursor-pointer text-sm">
+          {t("indexLinkedDatasetsLabel")}
+        </Label>
+        <p className="text-muted-foreground text-[11px]">{t("indexLinkedDatasetsHelp")}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Advanced indexing settings shared by the add-source dialog and the
  * source-settings form: exclude-URL globs (only meaningful for link-following
  * crawls), refresh interval, rate limit, and request delay. State is owned by

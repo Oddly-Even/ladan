@@ -4,7 +4,7 @@
 
 Every Collection accepts file uploads alongside crawled pages. The two content sources share the embedding pipeline and the same two-tier embedding store (see [Architecture](./architecture.md)). `search_knowledge` returns hits from both in one ranked list, with citations that point at the right page of a PDF or section of a DOCX.
 
-**Supported MIME types** (v1): `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`, `text/plain`.
+**Supported MIME types** (v1): `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`, `text/plain`. Tabular files (`text/csv`, XLSX) are also accepted but take the dataset path described below instead of the chunk/embed pipeline.
 
 **Pipeline** (per file):
 
@@ -30,6 +30,23 @@ Every Collection accepts file uploads alongside crawled pages. The two content s
 The `POST /api/collections/{slug}/files` multipart route above is the operator/REST path. The **MCP** equivalent is the `ingest_documents` tool (`src/lib/mcp/tools/ingest-documents.ts`): a client passes one or more (signed) HTTPS URLs, Ladan fetches the bytes server-side (SSRF-guarded via `fetchFileFromUrl`), and runs the **same** `performUpload` file-ingest pipeline, so the file becomes a durable, searchable collection document. This is the tool an external knowledge host (e.g. [Eneo](./eneo.md)) calls to add a chat-attached file to a collection from its signed download URL. Bytes never travel over MCP, only URLs.
 
 It is gated by the **`ingest`** capability bundle (distinct from `file_workbench`), and exposed on every paired knowledge endpoint and via the `knowledge` template's **Expose ingest_documents** toggle. Do not confuse it with the file-workbench's `ingest_urls` below: that lands files in an **ephemeral, session-scoped** workbench for in-chat `qa`/`summarize`. `ingest_documents` adds them to the knowledge base **permanently**.
+
+### Tabular collection files: the dataset tools
+
+A CSV or XLSX uploaded into a collection (operator UI, push API, or `ingest_documents`) is a **dataset**, not a text document. Rows of a table are near-duplicates in embedding space and aggregations need the whole table, so tabular files skip chunking and embedding entirely: ingest extracts the schema, row counts, and sample rows into `uploaded_file.tabular_metadata`, and the file is served by SQL instead of vector search. Datasets never appear in `search_knowledge` or `browse_documents` results.
+
+Four collection-scoped tools cover the flow, mirroring the file-workbench tabular trio but authorized by collection reachability (the grant's collection ceiling clamps them like every other retrieval tool) instead of session visibility:
+
+- **`list_datasets`** — discovery: enumerates the tabular files across the tool's collections with sheet names and row/column counts. Since datasets are invisible to search, this is how the model finds them.
+- **`inspect_dataset`** — cached schema + sample rows for one dataset (no DuckDB roundtrip).
+- **`query_dataset`** — one SELECT against the dataset (alias `t`) in the same hardened, throwaway DuckDB sandbox as `query_table`, with the same coverage envelope (`parsed_rows` / `rejected_rows`) and `explain` dry-run.
+- **`assert_dataset`** — declared-invariant verification, identical semantics to `assert_table`.
+
+They are gated by the **`tabular`** capability bundle (distinct from `file_workbench`, which grants session file intake) and exposed via the `knowledge` template's **Expose dataset tools** toggle and on the grant chat surface. The operator file list marks tabular files with a dataset badge and total row count.
+
+Datasets can also arrive automatically: a [source-catalog](./source-catalog.md) dataset source (e.g. Kolada KPIs) pulls an open-data API on a schedule, and a crawl source with [Index linked datasets](./crawling.md#linked-datasets-csvxlsx) enabled ingests tabular files linked from crawled pages — both upsert through the same pipeline.
+
+Source: `src/lib/mcp/tools/collection-tables/`, `src/lib/mcp/tools/tabular-shared.ts`, `src/lib/files/tabular/`.
 
 ## file-workbench template
 
