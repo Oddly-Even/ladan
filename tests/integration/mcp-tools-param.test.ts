@@ -137,6 +137,32 @@ describe("?tools= exposure param over real HTTP", () => {
     expect(code.sort()).toEqual(["run_code", "search_docs"]);
   });
 
+  it("a no-match search_tools on the management server returns a per-resource digest", async () => {
+    const server = await createMcpServerFromTemplate({
+      slug: "tp-mgmt-digest",
+      name: "Management tp digest",
+      templateId: "management",
+      parameterValues: {},
+      auth: { mode: "api_key" },
+    });
+    const token = await mintApiKeyForServer(server.id, "tp-mgmt-digest-key", {
+      capabilities: ["management"],
+    });
+    const out = (await runInspector({
+      url: httpServer.endpoint(server.slug),
+      method: "tools/call",
+      toolName: "search_tools",
+      toolArgs: { query: "xyzzy frobnicate" },
+      headers: { Authorization: `Bearer ${token}` },
+    })) as { content: Array<{ text?: string }> };
+    const text = out.content[0]?.text ?? "";
+    expect(text).toContain("No tool matched");
+    // The ~170-op catalog digests per registry resource instead of dumping
+    // every name — the model re-searches with an area instead of giving up.
+    expect(text).toMatch(/- [a-z-]+ \(\d+ tools?\):/);
+    expect(text).toContain("collections");
+  });
+
   it("rejects flat,discovery and unknown tokens with HTTP 400", async () => {
     const server = await groundingServer("tp-invalid");
     const endpoint = httpServer.endpoint(server.slug);

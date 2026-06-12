@@ -279,6 +279,12 @@ export type BuildSearchKnowledgeArgs = {
   config: SearchKnowledgeConfig;
   title?: string;
   description?: string;
+  /**
+   * Auto-generated corpus scope line appended to the DEFAULT description
+   * (collection names + audience descriptions — the tool-selection signal).
+   * The materialize layer passes "" when an operator override is in effect.
+   */
+  scopeSuffix?: string;
   searchDeps?: SearchDeps;
   /**
    * MCP request context — when supplied, the tool stamps `mcp_server_id`
@@ -304,7 +310,7 @@ const RERANK_POOL_CEILING = 50;
 export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
   const meta = TOOL_KIND_METADATA[SEARCH_KNOWLEDGE_KIND]!;
   const title = args.title ?? meta.defaultTitle;
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const annotations = meta.defaultAnnotations;
   const inputSchema = SearchKnowledgeInputSchema.shape;
   return {

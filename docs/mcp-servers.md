@@ -57,17 +57,17 @@ Source: `src/app/[locale]/(app)/mcp-servers/_components/template-parameter-form.
 
 A template defines a parameter form and the set of tools a server exposes. The built-ins:
 
-| Template (`id`)       | Name                                  | Tools exposed                                                                                                                     |
-| --------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Template (`id`)       | Name                                  | Tools exposed                                                                                                                    |
+| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `knowledge`           | Knowledge search                      | `search_knowledge`, `what_i_can_help_with`, optional `deep_retrieve`, `overview`, `browse_documents`, `get_document`, `ask_user` |
-| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                                                                     |
-| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `get_transcript`, `audio_metadata`, `list_files`, `qa`, `summarize`                            |
-| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                                                              |
-| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                                                                |
-| `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                                                                    |
+| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                                                                    |
+| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `get_transcript`, `audio_metadata`, `list_files`, `qa`, `summarize`                           |
+| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                                                             |
+| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                                                               |
+| `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                                                                   |
 | `dataportal`          | Sveriges dataportal                   | `search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`                                                   |
-| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_api_key`, …)                                                     |
-| `openwebui-models`    | OpenWebUI model admin (integration)   | `list_models`, `list_base_models`, `get_model`, `update_model`, `create_model`, `toggle_model`, `delete_model`                    |
+| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_api_key`, …)                                                    |
+| `openwebui-models`    | OpenWebUI model admin (integration)   | `list_models`, `list_base_models`, `get_model`, `update_model`, `create_model`, `toggle_model`, `delete_model`                   |
 
 - **`knowledge`**: semantic search over a set of Collections, which are free to span embedding models (search embeds the query once per model and fuses the rankings, see [RAG retrieval modes](./rag-retrieval-modes.md)). It optionally **accepts file uploads** too (`enable_file_upload` adds `ingest_urls`/`qa`/`summarize` over ad-hoc files, blended with the server's collections). Toggle **Expose search_feeds** to add the feed tool alongside `search_knowledge` for a mixed Collection. Toggle **Expose browse_documents** / **Expose get_document** to add metadata enumeration (list / count / page documents) and exact full-document fetch. This is the non-ranking surface for "list all documents about X", "how many mention Y", and "open this one in full" (see [RAG retrieval modes](./rag-retrieval-modes.md#specialized-browse_documents-and-get_document)). Toggle **Expose overview** (with a synthesis model) to add a tool that returns a finished, cited "lägesbild" synthesized across many sources (see [Overview](./rag-retrieval-modes.md#overview-corpus-synthesis)). The template also always emits **`what_i_can_help_with`** (kind `describe_scope`): the assistant's self-description, answering "vad kan du hjälpa mig med?" with the reachable knowledge spaces — each one's operator-authored audience description and example questions (edited on the collection page) plus document count, content-type mix, and freshness. It is the discovery front door for end users, so it has no toggle and no capability gate; it only ever describes collections the caller can already search. `Source:` [`src/lib/mcp/tools/describe-scope.ts`](../src/lib/mcp/tools/describe-scope.ts).
 - **`file-workbench`**: ad-hoc file Q&A and summarization for chat-style hosts. See [File uploads and file-workbench](./file-workbench.md).
@@ -117,6 +117,12 @@ Tool names are **not** namespaced across separate server connections. That is th
 
 Source: `src/lib/mcp/templates/materialize.ts` (`buildServerScopeSuffix`), `src/lib/mcp/tools/session-files/authorize.ts`.
 
+### Corpus-scoped retrieval descriptions
+
+The retrieval tools (`search_knowledge`, `deep_retrieve`, `overview`, `research`, `browse_documents`, `list_recent_changes`, `list_datasets`) get their own deterministic suffix naming the collections in scope and, when set, each collection's **audience description** — e.g. _(Searches the "Bygglov" collection. Bygglov: Svar på frågor om bygglov och detaljplaner.)_. This is the model's tool-**selection** signal: without it, a generic "semantic search" description gives the model no way to tell that a content question is answerable here. The suffix is capped (~400 chars), clipped per collection, and dropped under an operator description override. Richer scope data (example questions, freshness, document counts) stays in the `what_i_can_help_with` tool — descriptions carry only enough to pick the right tool. Editing a collection's name or audience description takes effect on the next server build (the resolution cache is flushed on update).
+
+Source: `src/lib/mcp/templates/materialize.ts` (`buildCorpusScopeSuffix`), `src/lib/providers/collections.ts` (`updateCollection`).
+
 ### Tool call flow preview
 
 Every tool card on a server's detail page has a **View flow** button. It opens a modal (focused on that tool, with a sidebar to switch between the server's other tools) that renders the tool's call flow as a top-to-bottom node timeline: a single-call tool reads `request → execute → response`, while the multi-hop graphs expand into their real internal phases (`deep_retrieve`: analyze → retrieve → grade, looping back to retrieve until sufficient → assemble, and `overview`: retrieve → map → reduce). It is a **conceptual preview** derived from the graph definitions, not a recorded call. The node shape carries a stable per-step `id` that lets a future iteration overlay real per-call input/output and status. `tool-flow-spec.ts` holds structure only (ids, node types, loop edges, message keys). The step titles and descriptions are localized chrome in `McpServers.toolFlow` (sv + en).
@@ -144,16 +150,16 @@ Source: `src/lib/ai-helpers/server-descriptions.ts`, `src/lib/ai-helpers/helper-
 A large tool surface floods `tools/list`. **Progressive tool discovery** is Ladan's server-side mirror of the Tool Search Tool pattern:
 
 1. `tools/list` initially returns only two meta-tools, **`search_tools`** and **`load_tools`**, plus any **pinned** tools a template declares (always visible).
-2. The model calls `search_tools` with keywords and gets a BM25-ranked shortlist (top 5) of matching tools with descriptions. This is read-only and does not change visibility.
-3. The model calls `load_tools` with the exact names it wants, then those tools are enabled and a `notifications/tools/list_changed` fires.
-4. The next `tools/list` includes the loaded tools, and the model calls them.
+2. The model calls `search_tools` with keywords and gets a BM25-ranked shortlist (top 5) of matching tools with descriptions. The top matches (up to 3) are **activated in place** — one hop less than search → load → call, which weak models reliably fail.
+3. `load_tools` activates tools by exact name (the rest of a shortlist, or names known from a prior turn). Either activation path enables the tools and fires `notifications/tools/list_changed`.
+4. The next `tools/list` includes the activated tools, and the model calls them. A query that matches nothing never dead-ends: the response carries a browsable view of the catalog — the full list for small servers, a per-group digest (management ops group by resource) for large ones.
 
-The loaded set is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, matching the MCP session idle window), so the stateless OAuth reconstitute path re-enables the same tools on a rebuilt server instance without the model re-calling `load_tools`.
+The loaded set (auto-activated or explicitly loaded) is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, matching the MCP session idle window), so the stateless OAuth reconstitute path re-enables the same tools on a rebuilt server instance without the model re-calling `search_tools`.
 
 Discovery is selected in two ways:
 
 - **Template default.** A template declares discovery as its default surface (the `management` template, whose ~80 tools sit behind it, with two pinned orientation tools). The bare endpoint URL then serves discovery, and the `?tools=` param overrides it.
-- **Client choice.** Any client puts any endpoint behind the handshake by connecting to `/mcp/{slug}?tools=discovery`, with no pins (see [Tool exposure](#caller-scoped-api-keys-collections--capabilities) below).
+- **Client choice.** Any client puts any endpoint behind the handshake by connecting to `/mcp/{slug}?tools=discovery`. Template pins apply here too: the knowledge template pins `search_knowledge`, `what_i_can_help_with`, and `get_chat_grounding`, so the primary tools stay visible even behind discovery (see [Tool exposure](#caller-scoped-api-keys-collections--capabilities) below).
 
 Source: `src/lib/mcp/exposure.ts` (`resolveExposureSettings`), `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`.
 

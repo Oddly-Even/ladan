@@ -143,6 +143,8 @@ Vector search ranks the top‑k passages closest to a query. It can't _enumerate
 
 Both are **opt‑in per server** on the `knowledge` template (`Expose browse_documents`, `Expose get_document`). Neither needs a model. Source: `src/lib/mcp/tools/browse-documents.ts`, `src/lib/mcp/tools/get-document.ts`, and the shared page‑type mapping in `src/lib/mcp/page-type-kinds.ts`.
 
+Like every metadata tool (`browse_documents`, `get_document`, `get_lineage`, `list_recent_changes`, `list_datasets`, `list_files`), results ride two channels: a **readable text block** (markdown tables and labeled sections — what chat UIs show and the model reads) and the **lossless JSON payload in `structuredContent`** for programmatic consumers. Both channels are produced from the same byte-capped record set, so they never disagree about truncation. Source: `src/lib/mcp/render-text.ts`.
+
 ## Specialized: expand_context
 
 `precise` mode and `deep_retrieve` return chunk‑level snippets: tight, but a chunk sometimes cuts off mid‑section, and the model often wants the sentence before/after a quote or the rest of a heading without paying for `get_document`'s whole‑document read. `expand_context` is that targeted read: given the `chunk_id` from a hit's `_meta.ladan.chunkId` (or its full `ladan://…#chunk-…` citation `uri`, parsed for the anchor), it returns the chunks within a `window` (0 to 3 per side, default 1) of the anchor **in document order**: chunk `N‑w … N+w` of the same `source_document`/`uploaded_file`, matched on `(parent, embedding_model_id, chunk_no)`.

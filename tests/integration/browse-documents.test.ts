@@ -381,18 +381,25 @@ describe("browse_documents", () => {
     );
 
     const result = await client.callTool({ name: "browse_documents", arguments: { limit: 20 } });
-    const content = (result as { content: { type: string; text?: string }[] }).content;
-    const text = content.find((b) => b.type === "text")?.text;
-    if (!text) throw new Error("expected a text block");
-    const parsed = JSON.parse(text) as {
-      total_count: number;
-      has_more: boolean;
-      count: number;
-      documents: BrowseDocumentRecord[];
+    const { content, structuredContent } = result as {
+      content: { type: string; text?: string }[];
+      structuredContent?: {
+        total_count: number;
+        has_more: boolean;
+        count: number;
+        documents: BrowseDocumentRecord[];
+      };
     };
+    const parsed = structuredContent;
+    if (!parsed) throw new Error("expected structuredContent");
     expect(parsed.total_count).toBe(2);
     expect(parsed.has_more).toBe(false);
     expect(parsed.documents.map((d) => d.title)).toEqual(["Beta", "Alpha"]);
+    // The text channel is a readable markdown view of the same capped set.
+    const text = content.find((b) => b.type === "text")?.text ?? "";
+    expect(text).toContain("2 matching documents");
+    expect(text).toContain("| title |");
+    expect(text).toContain("Beta");
 
     await client.close();
   });

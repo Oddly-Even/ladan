@@ -106,12 +106,15 @@ The URI is the contract: any host holding the server's bearer routes a `resource
 
 ### Add-on: progressive discovery
 
-Paste when connecting through **progressive discovery** (a discovery-exposure grant, or the management template), where `tools/list` starts with only `search_tools` and `load_tools`.
+Paste when connecting through **progressive discovery** (a discovery-exposure grant, or the management template), where `tools/list` starts with only `search_tools`, `load_tools`, and any pinned tools.
 
 ```text
-If the only tools available are "search_tools" and "load_tools", the real tools are hidden
-behind discovery: call "search_tools" with keywords to find relevant tools, then
-"load_tools" with their exact names to enable them, and only then call them.
+Some of this server's tools are hidden behind discovery ("search_tools" / "load_tools").
+Call "search_tools" with keywords for the CAPABILITY you need (e.g. "search knowledge"),
+not the content of the user's question — the best matches are activated automatically and
+can be called directly afterwards. "load_tools" activates tools by exact name. If a search
+matches nothing, the response lists what the server offers — pick from it instead of
+giving up.
 ```
 
 See [Progressive tool discovery](./mcp-servers.md#progressive-tool-discovery).

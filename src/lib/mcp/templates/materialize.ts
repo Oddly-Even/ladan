@@ -213,10 +213,21 @@ import type { McpTemplate, TemplateToolDef, ToolContext } from "./types";
 
 type ResolvedParams = Record<string, unknown>;
 
+/**
+ * What a collection contributes to tool-scope copy: its display name plus the
+ * operator-authored end-user description (when set). Captured at parameter
+ * resolution so the retrieval tools' descriptions can say WHAT the corpus
+ * holds — the model's tool-selection signal.
+ */
+export type CollectionScopeInfo = {
+  name: string;
+  audienceDescription: string | null;
+};
+
 type ResolvedParameters = {
   resolved: ResolvedParams;
-  /** Collection id → display name, for every collection referenced by the params. */
-  collectionNames: Map<string, string>;
+  /** Collection id → scope info, for every collection referenced by the params. */
+  collectionMeta: Map<string, CollectionScopeInfo>;
 };
 
 type CacheEntry = {
@@ -249,11 +260,11 @@ async function resolveParameters(
   const paramsHash = hashParams(validated);
   const cached = resolutionCache.get(cacheKey);
   if (cached && cached.paramsHash === paramsHash) {
-    return { resolved: cached.resolved, collectionNames: cached.collectionNames };
+    return { resolved: cached.resolved, collectionMeta: cached.collectionMeta };
   }
 
   const resolved: ResolvedParams = { ...validated };
-  const collectionNames = new Map<string, string>();
+  const collectionMeta = new Map<string, CollectionScopeInfo>();
 
   // Resolve Collection slugs for collection_list + collection_single params.
   const slugsToResolve = new Set<string>();
@@ -267,11 +278,18 @@ async function resolveParameters(
   }
   if (slugsToResolve.size > 0) {
     const rows = await db
-      .select({ id: collection.id, slug: collection.slug, name: collection.name })
+      .select({
+        id: collection.id,
+        slug: collection.slug,
+        name: collection.name,
+        audienceDescription: collection.audienceDescription,
+      })
       .from(collection)
       .where(inArray(collection.slug, [...slugsToResolve]));
     const slugToId = new Map(rows.map((r) => [r.slug, r.id]));
-    for (const r of rows) collectionNames.set(r.id, r.name);
+    for (const r of rows) {
+      collectionMeta.set(r.id, { name: r.name, audienceDescription: r.audienceDescription });
+    }
     const missing = [...slugsToResolve].filter((s) => !slugToId.has(s));
     if (missing.length > 0) {
       throw new Error(`unknown collection slug(s): ${missing.join(", ")}`);
@@ -287,8 +305,8 @@ async function resolveParameters(
     }
   }
 
-  resolutionCache.set(cacheKey, { paramsHash, resolved, collectionNames });
-  return { resolved, collectionNames };
+  resolutionCache.set(cacheKey, { paramsHash, resolved, collectionMeta });
+  return { resolved, collectionMeta };
 }
 
 /** Tool kinds that carry an auto-generated, server-scoped description suffix. */
@@ -298,12 +316,23 @@ const SCOPED_FILE_TOOL_KINDS: ReadonlySet<string> = new Set([
   FILE_WORKBENCH_SUMMARIZE_KIND,
 ]);
 
-/** Collection display names for every collection this server's params reference. */
-function serverCollectionNames(
+/** Retrieval kinds whose default descriptions gain the corpus scope suffix. */
+const SCOPED_RETRIEVAL_TOOL_KINDS: ReadonlySet<string> = new Set([
+  SEARCH_KNOWLEDGE_KIND,
+  DEEP_RETRIEVE_KIND,
+  OVERVIEW_KIND,
+  DEEP_RESEARCH_KIND,
+  BROWSE_DOCUMENTS_KIND,
+  LIST_RECENT_CHANGES_KIND,
+  LIST_DATASETS_KIND,
+]);
+
+/** Scope info for every collection this server's params reference. */
+function serverCollectionScope(
   template: McpTemplate,
   resolved: ResolvedParams,
-  collectionNames: Map<string, string>,
-): string[] {
+  collectionMeta: Map<string, CollectionScopeInfo>,
+): CollectionScopeInfo[] {
   const ids = new Set<string>();
   for (const [key, decl] of Object.entries(template.parameters)) {
     const value = resolved[key];
@@ -313,7 +342,9 @@ function serverCollectionNames(
       ids.add(value);
     }
   }
-  return [...ids].map((id) => collectionNames.get(id)).filter((n): n is string => Boolean(n));
+  return [...ids]
+    .map((id) => collectionMeta.get(id))
+    .filter((c): c is CollectionScopeInfo => Boolean(c));
 }
 
 function formatCollectionNameList(names: string[]): string {
@@ -343,6 +374,45 @@ export function buildServerScopeSuffix(serverSlug: string, collectionNames: stri
         }`
       : "";
   return ` (This is the “${serverSlug}” MCP server${corpus}. A file is only visible to the server it was ingested on, so keep ingest and the follow-up qa/summarize on the same server.)`;
+}
+
+/** Per-collection audience text is clipped to keep the suffix selection-cheap. */
+const CORPUS_AUDIENCE_MAX_CHARS = 200;
+/** Hard cap for the whole corpus suffix (token cost + BM25 length normalization). */
+const CORPUS_SUFFIX_MAX_CHARS = 400;
+
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Deterministic suffix appended to the RETRIEVAL tools' descriptions
+ * (search/browse/overview/research/datasets) naming the collections in scope
+ * and, when set, each collection's operator-authored audience description.
+ * This is the model's tool-SELECTION signal: a generic "semantic search"
+ * description gives a model no way to tell that a content question is in
+ * scope. Distinct from `buildServerScopeSuffix` (file-tool co-location) and
+ * from the `what_i_can_help_with` tool (in-chat scope DATA stays in the tool;
+ * descriptions only carry enough to pick the right tool).
+ */
+export function buildCorpusScopeSuffix(collections: CollectionScopeInfo[]): string {
+  if (collections.length === 0) return "";
+  const names = collections.map((c) => c.name);
+  const head = `Searches the ${formatCollectionNameList(names)} ${
+    names.length === 1 ? "collection" : "collections"
+  }.`;
+  const described = collections
+    .filter((c): c is CollectionScopeInfo & { audienceDescription: string } =>
+      Boolean(c.audienceDescription?.trim()),
+    )
+    .map((c) => `${c.name}: ${clip(c.audienceDescription.trim(), CORPUS_AUDIENCE_MAX_CHARS)}`);
+  let body = head;
+  for (const part of described) {
+    const candidate = `${body} ${part}`;
+    if (candidate.length > CORPUS_SUFFIX_MAX_CHARS - 3) break;
+    body = candidate;
+  }
+  return ` (${body})`;
 }
 
 /**
@@ -1062,6 +1132,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
         searchDeps: toolDeps.searchDeps,
         rerankDeps: toolDeps.rerankDeps,
         ctx,
@@ -1078,6 +1149,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
         ctx,
         graphDeps,
         rerankDeps: toolDeps.rerankDeps,
@@ -1094,6 +1166,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
         ctx,
         graphDeps,
         rerankDeps: toolDeps.rerankDeps,
@@ -1110,6 +1183,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
         ctx,
         graphDeps,
       });
@@ -1231,6 +1305,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
       });
     case INSPECT_DATASET_KIND:
       return buildInspectDatasetTool({
@@ -1304,6 +1379,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
       });
     case DESCRIBE_SCOPE_KIND:
       return buildDescribeScopeTool({
@@ -1318,6 +1394,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
       });
     case GET_DOCUMENT_KIND:
       return buildGetDocumentTool({
@@ -1370,7 +1447,7 @@ function toToolDefinition(
     case MANAGEMENT_OP_KIND: {
       const op = MANAGEMENT_OPS_BY_NAME.get(mat.op);
       if (!op) throw new Error(`unknown management op "${mat.op}"`);
-      return buildManagementTool({ toolName: mat.name, op, ctx });
+      return buildManagementTool({ toolName: mat.name, op, ctx, title: mat.title });
     }
     case OPENWEBUI_OP_KIND: {
       const op = OPENWEBUI_OPS_BY_NAME.get(mat.op);
@@ -1471,7 +1548,7 @@ export async function materializeServerTools(
     return [];
   }
 
-  const { resolved, collectionNames } = await resolveParameters(
+  const { resolved, collectionMeta } = await resolveParameters(
     server.id,
     template,
     server.parameterValues ?? {},
@@ -1481,12 +1558,13 @@ export async function materializeServerTools(
     .materialize(resolved)
     .map((td) => clampToolDefCollections(td, ceiling))
     .filter((td): td is TemplateToolDef => td !== null);
-  const scopeSuffix = buildServerScopeSuffix(
-    ctx.mcpServerSlug,
-    serverCollectionNames(template, resolved, collectionNames),
-  );
+  const scope = serverCollectionScope(template, resolved, collectionMeta);
   return buildToolDefinitions(toolDefs, ctx, toolDeps, {
-    scopeSuffix,
+    scopeSuffix: buildServerScopeSuffix(
+      ctx.mcpServerSlug,
+      scope.map((c) => c.name),
+    ),
+    corpusSuffix: buildCorpusScopeSuffix(scope),
     overrideFor: (baseName) => descriptionOverrideFor(server.toolOverrides, baseName),
   });
 }
@@ -1509,6 +1587,8 @@ export function buildToolDefinitions(
   toolDeps: ToolDeps,
   opts: {
     scopeSuffix: string;
+    /** Corpus scope line for the retrieval tools (see `buildCorpusScopeSuffix`). */
+    corpusSuffix?: string;
     overrideFor: (baseName: string) => string | undefined;
   },
 ): ToolDefinition[] {
@@ -1522,10 +1602,16 @@ export function buildToolDefinitions(
     // template-/operator-set title (`td.title`) still wins.
     const title =
       td.title ?? defaultToolTitle(td.kind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE);
-    // An operator override is the whole description — never append the auto
-    // scope suffix to it. Otherwise scope the ingest/qa/summarize defaults.
-    const toolScopeSuffix =
-      !override && SCOPED_FILE_TOOL_KINDS.has(td.kind) ? opts.scopeSuffix : "";
+    // An operator override is the whole description — never append an auto
+    // scope suffix to it. Otherwise: file tools get the server co-location
+    // suffix, retrieval tools the corpus scope suffix.
+    const toolScopeSuffix = override
+      ? ""
+      : SCOPED_FILE_TOOL_KINDS.has(td.kind)
+        ? opts.scopeSuffix
+        : SCOPED_RETRIEVAL_TOOL_KINDS.has(td.kind)
+          ? (opts.corpusSuffix ?? "")
+          : "";
     const def = toToolDefinition(
       { ...td, name: wireName, description, title } as TemplateToolDef,
       ctx,
@@ -1568,6 +1654,16 @@ export async function materializeServerToolConfigs(
 /** Drop any cached resolution for a server — call after parameter updates. */
 export function invalidateResolutionCache(serverId: string): void {
   resolutionCache.delete(serverId);
+}
+
+/**
+ * Drop EVERY cached resolution — call when collection metadata changes
+ * (name, audience description). The cache is keyed by server + params hash,
+ * so a collection edit alone never invalidates it, yet any server may carry
+ * that collection's name/description in its tool-scope copy.
+ */
+export function clearResolutionCache(): void {
+  resolutionCache.clear();
 }
 
 /**

@@ -27,7 +27,12 @@ import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollections, listCollectionsByIds } from "@/lib/providers/collections";
 import { fileToolDefs, type FileToolConsumer } from "@/mcp-templates/shared/file-tools";
 import type { CreateMcpServerOptions } from "@/lib/mcp/server";
-import { buildServerScopeSuffix, buildToolDefinitions } from "@/lib/mcp/templates/materialize";
+import {
+  buildCorpusScopeSuffix,
+  buildServerScopeSuffix,
+  buildToolDefinitions,
+  type CollectionScopeInfo,
+} from "@/lib/mcp/templates/materialize";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
 
 /** System resource-tag keys carving the feed / e-service corpora out of the grant's collections. */
@@ -74,7 +79,7 @@ export type EndpointToolModels = {
 async function grantToolDefs(
   collectionIds: string[] | null,
   models: EndpointToolModels,
-): Promise<{ defs: TemplateToolDef[]; collectionNames: string[] }> {
+): Promise<{ defs: TemplateToolDef[]; collectionScope: CollectionScopeInfo[] }> {
   const allCollections =
     collectionIds === null ? await listCollections() : await listCollectionsByIds(collectionIds);
   const allIds = allCollections.map((c) => c.id);
@@ -143,7 +148,13 @@ async function grantToolDefs(
   if (feedIds.length > 0) defs.push({ kind: "search_feeds", collections: feedIds });
   if (eserviceIds.length > 0) defs.push({ kind: "search_eservices", collections: eserviceIds });
 
-  return { defs, collectionNames: allCollections.map((c) => c.name) };
+  return {
+    defs,
+    collectionScope: allCollections.map((c) => ({
+      name: c.name,
+      audienceDescription: c.audienceDescription ?? null,
+    })),
+  };
 }
 
 /**
@@ -157,10 +168,13 @@ export function grantChatToolResolver(
   models: EndpointToolModels,
 ): NonNullable<CreateMcpServerOptions["resolveTools"]> {
   return async (ctx, toolDeps, opts) => {
-    const { defs, collectionNames } = await grantToolDefs(opts.collectionCeiling ?? null, models);
-    const scopeSuffix = buildServerScopeSuffix(ctx.mcpServerSlug, collectionNames);
+    const { defs, collectionScope } = await grantToolDefs(opts.collectionCeiling ?? null, models);
     return buildToolDefinitions(defs, ctx, toolDeps, {
-      scopeSuffix,
+      scopeSuffix: buildServerScopeSuffix(
+        ctx.mcpServerSlug,
+        collectionScope.map((c) => c.name),
+      ),
+      corpusSuffix: buildCorpusScopeSuffix(collectionScope),
       overrideFor: () => undefined,
     });
   };

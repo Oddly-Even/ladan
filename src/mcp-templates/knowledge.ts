@@ -234,6 +234,14 @@ export default defineMcpTemplate({
   setup: {
     kind: "parameter_form",
   },
+  // Not the default exposure (flat), but when a client connects with
+  // `?tools=discovery` the primary tools stay visible up front — a model that
+  // never finds search_knowledge concludes the server knows nothing. Pins of
+  // tools a given server doesn't materialize are harmless.
+  discoveryConfig: {
+    enabled: false,
+    pinned: ["search_knowledge", "what_i_can_help_with", "get_chat_grounding"],
+  },
   files: collectionFilesProvider("collections"),
   materialize(params) {
     const collections = (params.collections as string[]) ?? [];

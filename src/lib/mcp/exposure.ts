@@ -114,11 +114,14 @@ export async function resolveExposureSettings(
     .where(eq(mcpServer.id, serverId))
     .limit(1);
   const template = row?.templateId ? getMcpTemplate(row.templateId) : undefined;
-  const discoveryDefault = template?.discoveryConfig?.enabled
-    ? template.discoveryConfig
-    : undefined;
-  const modes = requested ?? (discoveryDefault ? ["discovery" as const] : ["flat" as const]);
-  const pinned = modes.includes("discovery") ? (discoveryDefault?.pinned ?? []) : [];
+  // `enabled` only controls the no-param DEFAULT; pins apply whenever
+  // discovery is active, so a template can declare pins for clients that
+  // request `?tools=discovery` explicitly (e.g. knowledge pins
+  // search_knowledge) without defaulting to discovery itself.
+  const discoveryConfig = template?.discoveryConfig;
+  const modes =
+    requested ?? (discoveryConfig?.enabled ? ["discovery" as const] : ["flat" as const]);
+  const pinned = modes.includes("discovery") ? (discoveryConfig?.pinned ?? []) : [];
   return { modes, pinned };
 }
 

@@ -28,6 +28,7 @@ import { chunk, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
+import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 export const BROWSE_DOCUMENTS_KIND = "browse_documents";
@@ -140,11 +141,13 @@ export type BuildBrowseDocumentsArgs = {
   config: BrowseDocumentsConfig;
   title?: string;
   description?: string;
+  /** Corpus scope line appended to the DEFAULT description ("" under an operator override). */
+  scopeSuffix?: string;
 };
 
 export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDefinition {
   const title = args.title ?? "Browse documents";
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const inputSchema = BrowseDocumentsInputSchema.shape;
   return {
     name: args.toolName,
@@ -178,13 +181,18 @@ export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDe
             limit,
             offset,
           });
-          const text = capJson(
+          const payload = capPayload(
             { total_count: result.total_count, has_more: result.has_more, limit, offset },
             result.folders,
             result.documents,
             RESPONSE_CAP_BYTES,
           );
-          return { content: [{ type: "text", text }] };
+          // Readable text + lossless structuredContent, rendered from the SAME
+          // capped set so the two channels agree.
+          return {
+            content: [{ type: "text", text: renderBrowseText(payload) }],
+            structuredContent: payload,
+          };
         },
       );
     },
@@ -341,25 +349,70 @@ function toIso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
+type BrowsePayload = {
+  total_count: number;
+  has_more: boolean;
+  limit: number;
+  offset: number;
+  folders: BrowseFolderEntry[];
+  count: number;
+  documents: BrowseDocumentRecord[];
+};
+
 /**
  * Drop trailing documents until the serialized payload fits the cap. Folders are
  * kept whole — they carry the navigation structure and a level rarely has many.
  */
-function capJson(
+function capPayload(
   envelope: { total_count: number; has_more: boolean; limit: number; offset: number },
   folders: BrowseFolderEntry[],
   documents: BrowseDocumentRecord[],
   cap: number,
-): string {
+): BrowsePayload {
   const working = [...documents];
   while (true) {
-    const candidate = JSON.stringify({
+    const candidate: BrowsePayload = {
       ...envelope,
       folders,
       count: working.length,
       documents: working,
-    });
-    if (Buffer.byteLength(candidate, "utf8") <= cap || working.length === 0) return candidate;
+    };
+    if (Buffer.byteLength(JSON.stringify(candidate), "utf8") <= cap || working.length === 0) {
+      return candidate;
+    }
     working.pop();
   }
+}
+
+/** Markdown view of a capped browse payload (structuredContent carries the data). */
+function renderBrowseText(payload: BrowsePayload): string {
+  const lines: string[] = [];
+  const shownNote =
+    payload.count < payload.total_count
+      ? ` (showing ${payload.count}, offset ${payload.offset}${payload.has_more ? "; more available" : ""})`
+      : "";
+  lines.push(
+    `${payload.total_count} matching document${payload.total_count === 1 ? "" : "s"}${shownNote}.`,
+  );
+  if (payload.folders.length > 0) {
+    lines.push(
+      "",
+      "Folders:",
+      ...payload.folders.map((f) => `- ${f.path.join("/")} (${f.doc_count})`),
+    );
+  }
+  if (payload.documents.length > 0) {
+    lines.push(
+      "",
+      renderResultText(
+        payload.documents.map((d) => ({
+          title: d.title,
+          type: d.type,
+          effective_date: d.effective_date,
+          url: d.url,
+        })),
+      ),
+    );
+  }
+  return lines.join("\n");
 }

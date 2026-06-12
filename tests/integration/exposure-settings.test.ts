@@ -7,11 +7,12 @@
  * `search_docs`/`run_code` surface (`code`), or a combination.
  *
  * Verified at the per-request server build against a real `knowledge` template
- * server (which carries no template discoveryConfig, so the requested exposure
- * is the sole driver):
+ * server (discovery is never its default, but the template declares defensive
+ * pins that apply whenever discovery is requested):
  *   - `["flat"]` ⇒ tools/list shows the materialized tools, no meta-tools;
- *   - `["discovery"]` ⇒ tools/list shows only search_tools + load_tools, and
- *     the real tools appear after load_tools activates them;
+ *   - `["discovery"]` ⇒ tools/list shows search_tools + load_tools + the
+ *     pinned primary tools; the rest appear after search_tools auto-activates
+ *     them or load_tools activates them by name;
  *   - `["code"]` ⇒ only search_docs + run_code;
  *   - `["flat","code"]` ⇒ the union: members AND the code meta-tools, with
  *     run_code reaching the same members;
@@ -122,19 +123,53 @@ describe("connect-time tool exposure", () => {
     expect(names).not.toContain("run_code");
   });
 
-  it("discovery exposure hides the tools behind search_tools/load_tools until loaded", async () => {
+  it("discovery exposure keeps the pinned primary tools visible and hides the rest until loaded", async () => {
     const server = await makeServer();
     await withClient(server, ["discovery"], async (client) => {
       const initial = (await client.listTools()).tools.map((t) => t.name);
       expect(initial).toEqual(expect.arrayContaining(["search_tools", "load_tools"]));
-      expect(initial).not.toContain("search_knowledge");
+      // The knowledge template pins its primary tools so a discovery client
+      // can reach the knowledge without the meta-tool handshake.
+      expect(initial).toContain("search_knowledge");
+      expect(initial).toContain("what_i_can_help_with");
       expect(initial).not.toContain("browse_documents");
 
-      // Activate one hidden tool; it then appears in tools/list.
-      await client.callTool({ name: "load_tools", arguments: { names: ["search_knowledge"] } });
+      // Activate one hidden tool by exact name; it then appears in tools/list.
+      await client.callTool({ name: "load_tools", arguments: { names: ["browse_documents"] } });
       const afterLoad = (await client.listTools()).tools.map((t) => t.name);
-      expect(afterLoad).toContain("search_knowledge");
-      expect(afterLoad).not.toContain("browse_documents");
+      expect(afterLoad).toContain("browse_documents");
+    });
+  });
+
+  it("search_tools auto-activates its top hits", async () => {
+    const server = await makeServer();
+    await withClient(server, ["discovery"], async (client) => {
+      expect((await client.listTools()).tools.map((t) => t.name)).not.toContain("browse_documents");
+      const res = await client.callTool({
+        name: "search_tools",
+        arguments: { query: "browse documents by metadata" },
+      });
+      const text = (res as { content: { text?: string }[] }).content[0]?.text ?? "";
+      expect(text).toContain("browse_documents");
+      expect(text).toContain("now active");
+      // The hit is callable without a load_tools round-trip.
+      const afterSearch = (await client.listTools()).tools.map((t) => t.name);
+      expect(afterSearch).toContain("browse_documents");
+    });
+  });
+
+  it("a no-match search_tools query returns the catalog instead of a dead end", async () => {
+    const server = await makeServer();
+    await withClient(server, ["discovery"], async (client) => {
+      const res = await client.callTool({
+        name: "search_tools",
+        arguments: { query: "xyzzy frobnicate" },
+      });
+      const text = (res as { content: { text?: string }[] }).content[0]?.text ?? "";
+      expect(text).toContain("No tool matched");
+      // Small catalog ⇒ every tool listed by name, so the model can re-orient.
+      expect(text).toContain("browse_documents");
+      expect(text).toContain("search_knowledge");
     });
   });
 
@@ -171,19 +206,21 @@ describe("connect-time tool exposure", () => {
     });
   });
 
-  it("discovery,code keeps members hidden but adds the code meta-tools", async () => {
+  it("discovery,code keeps unpinned members hidden but adds the code meta-tools", async () => {
     const server = await makeServer();
     await withClient(server, ["discovery", "code"], async (client) => {
       const names = (await client.listTools()).tools.map((t) => t.name);
       expect(names).toEqual(
         expect.arrayContaining(["search_tools", "load_tools", "search_docs", "run_code"]),
       );
-      expect(names).not.toContain("search_knowledge");
+      // Pins apply (discovery is active); unpinned members stay hidden.
+      expect(names).toContain("search_knowledge");
+      expect(names).not.toContain("browse_documents");
 
       // load_tools still works on the hidden handles.
-      await client.callTool({ name: "load_tools", arguments: { names: ["search_knowledge"] } });
+      await client.callTool({ name: "load_tools", arguments: { names: ["browse_documents"] } });
       const afterLoad = (await client.listTools()).tools.map((t) => t.name);
-      expect(afterLoad).toContain("search_knowledge");
+      expect(afterLoad).toContain("browse_documents");
     });
   });
 });

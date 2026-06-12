@@ -176,6 +176,8 @@ export type BuildOverviewArgs = {
   config: OverviewConfig;
   title?: string;
   description?: string;
+  /** Corpus scope line appended to the DEFAULT description ("" under an operator override). */
+  scopeSuffix?: string;
   ctx: ToolContext;
   graphDeps?: OverviewGraphDeps;
   /** Test-injection seam for the reranker (used when `config.rerankModelId` is set). */
@@ -184,7 +186,7 @@ export type BuildOverviewArgs = {
 
 export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
   const title = args.title ?? "Topic overview";
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const inputSchema = OverviewInputSchema.shape;
   return {
     name: args.toolName,

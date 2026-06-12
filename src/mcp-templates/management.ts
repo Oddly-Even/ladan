@@ -28,7 +28,8 @@ export default defineMcpTemplate({
       kind: "management_op" as const,
       op: op.name,
       name: op.name,
-      title: op.title,
+      // No explicit title: the builder resolves the deployment-locale default
+      // (management-titles.ts), falling back to the registry's English title.
       description: op.description,
     }));
   },

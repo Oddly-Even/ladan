@@ -296,23 +296,28 @@ describe("list_recent_changes", () => {
       "./golden/list_recent_changes.json",
     );
 
-    const result = await client.callTool({
+    const result = (await client.callTool({
       name: "list_recent_changes",
       arguments: { window_days: 7, change_type: "any" },
-    });
-    const content = (result as { content: { type: string; text?: string }[] }).content;
-    const text = content.find((b) => b.type === "text")?.text;
-    if (!text) throw new Error("expected a text block");
-    const parsed = JSON.parse(text) as {
-      window_days: number;
-      change_type: string;
-      count: number;
-      results: RecentChangeRecord[];
+    })) as {
+      content: { type: string; text?: string }[];
+      structuredContent?: {
+        window_days: number;
+        change_type: string;
+        count: number;
+        results: RecentChangeRecord[];
+      };
     };
+    const parsed = result.structuredContent;
+    if (!parsed) throw new Error("expected structuredContent");
     expect(parsed.window_days).toBe(7);
     expect(parsed.change_type).toBe("any");
     expect(parsed.count).toBe(3);
     expect(parsed.results.map((r) => r.title)).toEqual(["Very fresh", "Fresh new", "Old updated"]);
+    // The text channel is a readable feed of the same capped set.
+    const text = result.content.find((b) => b.type === "text")?.text ?? "";
+    expect(text).toContain("3 changes in the last 7 days");
+    expect(text).toContain("Very fresh");
 
     await client.close();
   });

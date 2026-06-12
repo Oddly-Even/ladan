@@ -200,6 +200,13 @@ describe("describe_scope", () => {
     expect(tool).toBeTruthy();
     await expect(JSON.stringify(tool, null, 2)).toMatchFileSnapshot("./golden/describe_scope.json");
 
+    // The corpus scope suffix carries the collection's name + audience
+    // description into the retrieval tools' wire descriptions — the model's
+    // tool-SELECTION signal (scope DATA stays in what_i_can_help_with).
+    const search = tools.find((t) => t.name === "search_knowledge");
+    expect(search?.description).toContain("Searches the “Test scope-wire” collection.");
+    expect(search?.description).toContain("Test scope-wire: Answers about waste collection.");
+
     const result = await client.callTool({ name: "what_i_can_help_with", arguments: {} });
     const content = (result as { content: { type: string; text?: string }[] }).content;
     const text = content.find((b) => b.type === "text")?.text;

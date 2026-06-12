@@ -168,13 +168,15 @@ export type BuildDeepResearchArgs = {
   config: DeepResearchConfig;
   title?: string;
   description?: string;
+  /** Corpus scope line appended to the DEFAULT description ("" under an operator override). */
+  scopeSuffix?: string;
   ctx: ToolContext;
   graphDeps?: DeepResearchGraphDeps;
 };
 
 export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefinition {
   const title = args.title ?? "Deep research";
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const inputSchema = DeepResearchInputSchema.shape;
   return {
     name: args.toolName,

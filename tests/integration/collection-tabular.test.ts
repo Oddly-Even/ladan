@@ -177,13 +177,23 @@ describe("knowledge template — enable_tabular", () => {
     const server = await tabularKnowledgeServer("tab-rt", ["tab-c"]);
     const client = await connectedClient(server);
 
-    const listed = JSON.parse(
-      textPayload(await client.callTool({ name: "list_datasets", arguments: {} })),
-    );
+    const listResult = (await client.callTool({ name: "list_datasets", arguments: {} })) as {
+      content: { type: string; text?: string }[];
+      structuredContent?: {
+        total_count: number;
+        datasets: Array<{ name: string; file_id: string }>;
+      };
+    };
+    const listed = listResult.structuredContent;
+    if (!listed) throw new Error("expected structuredContent");
     expect(listed.total_count).toBe(1);
-    expect(listed.datasets[0].name).toBe("kpi.csv");
-    const fileId: string = listed.datasets[0].file_id;
+    expect(listed.datasets[0]!.name).toBe("kpi.csv");
+    const fileId: string = listed.datasets[0]!.file_id;
     expect(fileId).toBe(buildFileRef(upload.id, upload.name));
+    // The text channel is a readable listing, not a JSON dump.
+    const listText = listResult.content.find((b) => b.type === "text")?.text ?? "";
+    expect(listText).toContain("kpi.csv");
+    expect(listText).toContain(`file_id: ${fileId}`);
 
     const inspected = JSON.parse(
       textPayload(

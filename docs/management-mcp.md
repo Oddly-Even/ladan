@@ -29,7 +29,7 @@ A few ops surface reference data rather than wrap a command, each mirroring a pi
 - `list_feed_templates` returns the curated RSS/Atom feed slice of the source catalog (Riksdagen document feeds, SKR, …). Use a row's `feedUrl` as the source `url` + `crawlType: "feed"` — or prefer `install_catalog_source`, which installs a full catalog entry (feed, crawl preset, dataset, or e-service portal) the way the /open-data page does, including the auto-minted per-provider knowledge space.
 - `list_mcp_templates` returns the built-in MCP server templates the `/mcp-servers` UI provisions from, each with its declared parameters (key, type, required).
 
-The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the standard `search_tools` / `load_tools` flow, here forced by the template). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`). The model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
+The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the standard `search_tools` / `load_tools` flow, here forced by the template). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`). The model calls `search_tools` to find what it needs — the top matches are activated automatically; `load_tools` activates by exact name. A no-match search returns a per-resource digest of the whole op catalog instead of a dead end. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
 
 ## Authorization
 
@@ -40,6 +40,14 @@ A management tool builds an `AuthzContext` from the caller and **denies when the
 - **OAuth** is carried as the caller's `sub` but rejected by the management authz path in this version.
 
 Every mutation is audited twice over the wire: the route's `mcp.tool.call` envelope plus the command's domain entry (`admin.collection.create`, etc.). Both are intended.
+
+## Results and titles
+
+Every op returns two channels: a **human-readable text block** and the raw result in **`structuredContent`** (wrapped as `{ result: … }`). The text block is rendered markdown, not a JSON dump — record lists become tables with informative columns first (name, slug, status, …) and id columns last, ISO timestamps humanize to minute precision, and long lists truncate with a pointer to the structured result. Chat hosts show this directly; programmatic consumers (and code mode, which unwraps the `{ result }` envelope) read `structuredContent`. An op can override the generic rendering with a `present` function in its registry entry.
+
+Tool **titles** localize to the deployment locale (`MCP_DEFAULT_LOCALE`), like every other tool surface: a Swedish deployment shows "Lista datasetkällor" on the tool-call card instead of "List dataset sources". Descriptions stay English (the LLM-facing selection signal). The catalog lives in `src/lib/mcp/i18n/management-titles.ts`, keyed by op name; a completeness test fails when a new registry op lacks a Swedish title.
+
+Source: `src/lib/mcp/render-text.ts`, `src/lib/mcp/tools/management/build.ts`, `src/lib/mcp/i18n/management-titles.ts`.
 
 ## Destructive actions and elicitation
 

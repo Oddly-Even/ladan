@@ -41,6 +41,13 @@ export type ManagementOp<T = unknown> = {
   parse: (raw: unknown) => T;
   /** One-line summary shown in the destructive confirm prompt. */
   confirmSummary?: (args: T) => string;
+  /**
+   * Optional custom text rendering of the result for the `content` block.
+   * Most ops are served well by the generic `renderResultText` markdown
+   * renderer; declare this only when an op's shape needs bespoke prose.
+   * `structuredContent` always carries the raw result regardless.
+   */
+  present?: (result: unknown) => string;
   /** Execute the operation through the shared command, with typed input. */
   run: (authz: AuthzContext, args: T) => Promise<unknown>;
 };

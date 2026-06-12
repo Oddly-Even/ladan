@@ -53,8 +53,22 @@ export function buildFileWorkbenchListFilesTool(
                   args.ctx.mcpServerId,
                   assertSessionId(extra?.sessionId),
                 );
+            // Readable text + lossless structuredContent (MCP's two channels).
+            const lines = files.map(
+              (f) =>
+                `- ${f.name} (${f.mime_type}, ${f.size_bytes} bytes, ${f.status})\n  file_id: ${f.file_id}`,
+            );
             return {
-              content: [{ type: "text", text: JSON.stringify({ files }) }],
+              content: [
+                {
+                  type: "text",
+                  text:
+                    files.length === 0
+                      ? "No files uploaded in this session."
+                      : `${files.length} file${files.length === 1 ? "" : "s"}:\n${lines.join("\n")}`,
+                },
+              ],
+              structuredContent: { files },
             };
           } catch (err) {
             if (err instanceof FileWorkbenchAuthError) {

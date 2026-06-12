@@ -670,16 +670,23 @@ describe("file-workbench Phase 1", () => {
     const uploadB = await performMcpUpload(server.slug, sessionB, fileB);
 
     const { client: clientA } = await connectedClient(server.id, server.slug, sessionA);
-    const resultA = await clientA.callTool({ name: "list_files", arguments: {} });
-    const payloadA = textPayload(resultA);
-    const parsedA = JSON.parse(payloadA) as { files: Array<{ file_id: string; name: string }> };
+    const resultA = (await clientA.callTool({ name: "list_files", arguments: {} })) as {
+      structuredContent?: { files: Array<{ file_id: string; name: string }> };
+    };
+    const parsedA = resultA.structuredContent;
+    if (!parsedA) throw new Error("expected structuredContent");
     expect(parsedA.files).toHaveLength(1);
     expect(parsedA.files[0]!.file_id).toBe(uploadA.file_id);
     expect(parsedA.files[0]!.name).toBe("a.txt");
+    // The text channel is a readable listing carrying the same file_id.
+    expect(textPayload(resultA)).toContain(`file_id: ${uploadA.file_id}`);
 
     const { client: clientB } = await connectedClient(server.id, server.slug, sessionB);
-    const resultB = await clientB.callTool({ name: "list_files", arguments: {} });
-    const parsedB = JSON.parse(textPayload(resultB)) as { files: Array<{ file_id: string }> };
+    const resultB = (await clientB.callTool({ name: "list_files", arguments: {} })) as {
+      structuredContent?: { files: Array<{ file_id: string }> };
+    };
+    const parsedB = resultB.structuredContent;
+    if (!parsedB) throw new Error("expected structuredContent");
     expect(parsedB.files).toHaveLength(1);
     expect(parsedB.files[0]!.file_id).toBe(uploadB.file_id);
   });

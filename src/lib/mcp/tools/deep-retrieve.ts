@@ -153,6 +153,8 @@ export type BuildDeepRetrieveArgs = {
   config: DeepRetrieveConfig;
   title?: string;
   description?: string;
+  /** Corpus scope line appended to the DEFAULT description ("" under an operator override). */
+  scopeSuffix?: string;
   ctx: ToolContext;
   graphDeps?: DeepRetrieveGraphDeps;
   /** Test-injection seam for the reranker (used when `config.rerankModelId` is set). */
@@ -166,7 +168,7 @@ const RERANK_POOL_CEILING = 30;
 export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefinition {
   const meta = TOOL_KIND_METADATA[DEEP_RETRIEVE_KIND]!;
   const title = args.title ?? meta.defaultTitle;
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const annotations = meta.defaultAnnotations;
   const inputSchema = DeepRetrieveInputSchema.shape;
   return {

@@ -79,20 +79,31 @@ function joinText(result: McpToolResult): string {
  */
 function adaptForGuest(result: McpToolResult): unknown {
   if (result.isError) throw new Error(joinText(result) || "tool error");
-  // Prefer JSON object/array text. `management_op` (and similar) serialize the
-  // actual result into the text block un-enveloped, while `structuredContent`
-  // wraps it (e.g. `{ result: … }` to satisfy the object-only structured shape);
-  // parsing the text hands the guest the value directly.
+  // Prefer structuredContent — the text block is human-facing rendering
+  // (management ops emit markdown there), not data. `management_op` wraps the
+  // actual result as `{ result: … }` to satisfy the object-only structured
+  // shape; unwrap it so guest code gets the value directly.
+  const sc = result.structuredContent;
+  if (sc !== undefined) {
+    if (typeof sc === "object" && sc !== null && !Array.isArray(sc)) {
+      const keys = Object.keys(sc as Record<string, unknown>);
+      if (keys.length === 1 && keys[0] === "result") {
+        return (sc as Record<string, unknown>).result;
+      }
+    }
+    return sc;
+  }
+  // No structured channel: JSON object/array text parses to the value
+  // (datasets/browse/get tools serialize JSON into text), else raw text.
   const text = joinText(result);
   const trimmed = text.trimStart();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       return JSON.parse(text);
     } catch {
-      // not valid JSON — fall through to structuredContent / text
+      // not valid JSON — fall through to text
     }
   }
-  if (result.structuredContent !== undefined) return result.structuredContent;
   return text || null;
 }
 

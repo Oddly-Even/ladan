@@ -9,6 +9,8 @@ import type { ToolDefinition } from "./types";
 export type CatalogEntry = {
   name: string;
   description: string;
+  /** Grouping label for the no-match fallback digest (see `catalogFallbackText`). */
+  group?: string;
   tokens: string[];
 };
 
@@ -28,9 +30,50 @@ export function buildCatalog(tools: ToolDefinition[]): CatalogEntry[] {
     return {
       name: t.name,
       description,
+      ...(t.group ? { group: t.group } : {}),
       tokens: tokenize(`${t.name} ${t.title ?? ""} ${description} ${argNames.join(" ")}`),
     };
   });
+}
+
+/** Catalogs at or below this size are listed in full by the no-match fallback. */
+export const FULL_LIST_THRESHOLD = 15;
+
+/** Example tool names shown per group in the digest form of the fallback. */
+const DIGEST_EXAMPLES_PER_GROUP = 5;
+
+function firstSentence(text: string): string {
+  const period = text.indexOf(". ");
+  return period === -1 ? text : text.slice(0, period + 1);
+}
+
+/**
+ * A browsable rendering of the whole catalog, for `search_tools` responses
+ * that would otherwise dead-end (empty query, no BM25 match). Small catalogs
+ * list every tool with the first sentence of its description; large ones
+ * (the management server's ~170 ops) digest per `group` so the model can
+ * re-search with a narrower term instead of concluding the server is empty.
+ */
+export function catalogFallbackText(catalog: CatalogEntry[]): string {
+  if (catalog.length === 0) return "This server has no tools.";
+  if (catalog.length <= FULL_LIST_THRESHOLD) {
+    return catalog.map((e) => `- ${e.name}: ${firstSentence(e.description)}`).join("\n");
+  }
+  const groups = new Map<string, string[]>();
+  for (const entry of catalog) {
+    const key = entry.group ?? "other";
+    const names = groups.get(key) ?? [];
+    names.push(entry.name);
+    groups.set(key, names);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([group, names]) => {
+      const shown = names.slice(0, DIGEST_EXAMPLES_PER_GROUP).join(", ");
+      const rest = names.length - DIGEST_EXAMPLES_PER_GROUP;
+      return `- ${group} (${names.length} tool${names.length === 1 ? "" : "s"}): ${shown}${rest > 0 ? ", …" : ""}`;
+    })
+    .join("\n");
 }
 
 /**

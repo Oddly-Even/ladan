@@ -22,6 +22,7 @@ import {
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { deleteUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { type Executor, ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
+import { clearResolutionCache } from "@/lib/mcp/templates/materialize";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
@@ -180,11 +181,16 @@ export async function listCollectionIdsWithTabularFiles(): Promise<Set<string>> 
 export async function listCollectionsByIds(
   ids: string[],
   opts: { tagKey?: string } = {},
-): Promise<{ id: string; name: string }[]> {
+): Promise<{ id: string; name: string; audienceDescription: string | null }[]> {
   if (ids.length === 0) return [];
+  const fields = {
+    id: collection.id,
+    name: collection.name,
+    audienceDescription: collection.audienceDescription,
+  };
   if (opts.tagKey !== undefined) {
     return db
-      .select({ id: collection.id, name: collection.name })
+      .select(fields)
       .from(collection)
       .innerJoin(
         resourceTag,
@@ -196,10 +202,7 @@ export async function listCollectionsByIds(
       )
       .where(inArray(collection.id, ids));
   }
-  return db
-    .select({ id: collection.id, name: collection.name })
-    .from(collection)
-    .where(inArray(collection.id, ids));
+  return db.select(fields).from(collection).where(inArray(collection.id, ids));
 }
 
 export type CollectionWithStats = CollectionRow & {
@@ -293,6 +296,10 @@ export async function updateCollection(
     .set(patch)
     .where(eq(collection.slug, slug))
     .returning();
+  // Tool descriptions carry the collection's name + audience description
+  // (corpus scope suffix); the materialize cache won't see this edit on its
+  // own, so flush it.
+  if (updated) clearResolutionCache();
   return updated ?? null;
 }
 

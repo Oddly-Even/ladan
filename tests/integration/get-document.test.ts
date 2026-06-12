@@ -190,15 +190,22 @@ describe("get_document", () => {
     expect(tool).toBeTruthy();
     await expect(JSON.stringify(tool, null, 2)).toMatchFileSnapshot("./golden/get_document.json");
 
-    const ok = await client.callTool({ name: "get_document", arguments: { document_id: id } });
-    const okText = (ok as { content: { type: string; text?: string }[] }).content.find(
-      (b) => b.type === "text",
-    )?.text;
-    if (!okText) throw new Error("expected a text block");
-    const parsed = JSON.parse(okText) as { found: boolean; document?: DocumentDetail };
+    const ok = (await client.callTool({
+      name: "get_document",
+      arguments: { document_id: id },
+    })) as {
+      content: { type: string; text?: string }[];
+      structuredContent?: { found: boolean; document?: DocumentDetail };
+    };
+    const parsed = ok.structuredContent;
+    if (!parsed) throw new Error("expected structuredContent");
     expect(parsed.found).toBe(true);
     expect(parsed.document?.title).toBe("Wire doc");
     expect(parsed.document?.text).toBe("Wire body.");
+    // The text channel is a readable header + the raw document text, not JSON.
+    const okText = ok.content.find((b) => b.type === "text")?.text ?? "";
+    expect(okText).toContain("# Wire doc");
+    expect(okText).toContain("Wire body.");
 
     // Neither argument → an error result (the handler throws).
     const bad = (await client.callTool({ name: "get_document", arguments: {} })) as {

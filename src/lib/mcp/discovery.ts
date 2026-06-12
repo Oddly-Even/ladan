@@ -6,11 +6,12 @@
  * only two meta-tools (`search_tools` + `load_tools`) plus any pinned tools;
  * every other member tool is registered but `disable()`d, so it stays out of
  * `tools/list` until the model loads it. `search_tools` ranks the hidden
- * catalog (BM25 over name + description + argument names) and returns the most
- * relevant entries; `load_tools` activates them — `enable()`ing the handle
- * (the SDK emits `notifications/tools/list_changed`) and recording the choice
- * in Redis keyed by `Mcp-Session-Id` so it survives the stateless reconstitute
- * path that OAuth servers take.
+ * catalog (BM25 over name + description + argument names), ACTIVATES the top
+ * hits in place, and returns them — `load_tools` activates by exact name.
+ * Activation `enable()`s the handle (the SDK emits
+ * `notifications/tools/list_changed`) and records the choice in Redis keyed
+ * by `Mcp-Session-Id` so it survives the stateless reconstitute path that
+ * OAuth servers take.
  *
  * The Redis loaded-set is what makes discovery work across all auth modes: the
  * hot (api_key/none) instance enables handles live on a long-lived McpServer,
@@ -25,7 +26,7 @@ import { loadConfig } from "@/lib/config";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import type { ToolHandle } from "./exposure";
 import type { ToolDefinition } from "./types";
-import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
+import { type CatalogEntry, bm25, buildCatalog, catalogFallbackText } from "./catalog-rank";
 
 /** Matches the route handler's session idle TTL so loaded-sets age out together. */
 const LOADED_TTL_SECONDS = 60 * 60;
@@ -87,17 +88,27 @@ export async function registerDiscoveryMetaTools(
     if (!pinned.has(name) && !loaded.has(name)) handle.disable();
   }
 
-  registerSearchTool(server, catalog, locale);
+  registerSearchTool(server, catalog, handles, opts.serverId, locale);
   registerLoadTool(server, catalog, handles, opts.serverId, locale);
 }
 
-function registerSearchTool(server: McpServer, catalog: CatalogEntry[], locale: AppLocale): void {
+/** Top BM25 hits activated directly by `search_tools` — capped below
+ * `DEFAULT_MAX_RESULTS` so one broad query can't flood `tools/list`. */
+const AUTO_ENABLE_LIMIT = 3;
+
+function registerSearchTool(
+  server: McpServer,
+  catalog: CatalogEntry[],
+  handles: Map<string, ToolHandle>,
+  serverId: string,
+  locale: AppLocale,
+): void {
   server.registerTool(
     "search_tools",
     {
       title: defaultToolTitle("search_tools", locale) ?? "Search tools",
       description:
-        "Search this server's tool catalog by keyword and get back the names and descriptions of the most relevant tools. Many of this server's tools are hidden until you load them: call this first to discover what is available, then call `load_tools` with the names you want before invoking them.",
+        "Search this server's tool catalog by keyword. The best matches are ACTIVATED automatically — call them directly afterwards. Many of this server's tools are hidden until found this way (or loaded by exact name with `load_tools`). Search for the CAPABILITY you need (e.g. 'search knowledge', 'summarize a file'), not the content of the user's question.",
       inputSchema: {
         query: z
           .string()
@@ -108,18 +119,18 @@ function registerSearchTool(server: McpServer, catalog: CatalogEntry[], locale: 
           ),
       },
     },
-    async ({ query }: { query?: string }) => {
+    async ({ query }: { query?: string }, extra: { sessionId?: string }) => {
       const trimmed = (query ?? "").trim();
-      // Keep discovery lean: never dump the catalog. An empty query returns a
-      // nudge (with the tool count) to search by keyword; a non-matching query
-      // says so without claiming the server has none — both keep the model from
+      // Never dead-end: both the empty query and the no-match case return a
+      // browsable view of the catalog (full list when small, per-group digest
+      // when large), so the model re-searches or loads by name instead of
       // concluding "this server has no tools" and giving up.
       if (!trimmed) {
         return {
           content: [
             {
               type: "text" as const,
-              text: `This server exposes ${catalog.length} tool(s), hidden until loaded. Search with keywords describing what you need (e.g. "search knowledge", "summarize a file") to find the right ones, then call load_tools.`,
+              text: `This server exposes ${catalog.length} tool(s). Search with keywords for the capability you need (matches are activated automatically), or call load_tools with exact names:\n${catalogFallbackText(catalog)}`,
             },
           ],
         };
@@ -130,17 +141,35 @@ function registerSearchTool(server: McpServer, catalog: CatalogEntry[], locale: 
           content: [
             {
               type: "text" as const,
-              text: `No tool matched "${trimmed}". This server has ${catalog.length} tool(s) — try broader or different keywords.`,
+              text: `No tool matched "${trimmed}". This server has ${catalog.length} tool(s) — search again with one of the areas below, or call load_tools with exact names:\n${catalogFallbackText(catalog)}`,
             },
           ],
         };
       }
-      const body = hits.map((h) => `- ${h.name}: ${h.description}`).join("\n");
+      // Activate the top hits in place (one hop less than search → load →
+      // call — weak models reliably fail the three-step chain). The SDK emits
+      // notifications/tools/list_changed; the response text names the now-
+      // callable tools for clients that ignore the notification. Recorded in
+      // the same Redis loaded-set as load_tools so the OAuth reconstitute
+      // path restores them.
+      const activated = hits.slice(0, AUTO_ENABLE_LIMIT).map((h) => h.name);
+      for (const name of activated) handles.get(name)?.enable();
+      if (extra.sessionId && activated.length > 0) {
+        await recordLoaded(serverId, extra.sessionId, activated);
+      }
+      const activatedSet = new Set(activated);
+      const body = hits
+        .map((h) => `- ${h.name}${activatedSet.has(h.name) ? " (active)" : ""}: ${h.description}`)
+        .join("\n");
       return {
         content: [
           {
             type: "text" as const,
-            text: `Found ${hits.length} tool(s) for "${trimmed}". Call load_tools with the names you want, then invoke them:\n${body}`,
+            text: `Found ${hits.length} tool(s) for "${trimmed}". ${
+              activated.length === 1
+                ? `${activated[0]} is now active — call it directly.`
+                : `The top ${activated.length} are now active — call them directly.`
+            } Activate others with load_tools:\n${body}`,
           },
         ],
       };

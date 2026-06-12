@@ -28,6 +28,7 @@ import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
+import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 export const LIST_RECENT_CHANGES_KIND = "list_recent_changes";
@@ -107,11 +108,13 @@ export type BuildListRecentChangesArgs = {
   config: ListRecentChangesConfig;
   title?: string;
   description?: string;
+  /** Corpus scope line appended to the DEFAULT description ("" under an operator override). */
+  scopeSuffix?: string;
 };
 
 export function buildListRecentChangesTool(args: BuildListRecentChangesArgs): ToolDefinition {
   const title = args.title ?? "Recent changes";
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const inputSchema = ListRecentChangesInputSchema.shape;
   return {
     name: args.toolName,
@@ -131,11 +134,28 @@ export function buildListRecentChangesTool(args: BuildListRecentChangesArgs): To
             changeType: change_type,
             limit,
           });
-          const text = capJson(
+          const payload = capPayload(
             { window_days, change_type, count: records.length, results: records },
             RESPONSE_CAP_BYTES,
           );
-          return { content: [{ type: "text", text }] };
+          // Readable text + lossless structuredContent, from the SAME capped set.
+          const head = `${payload.count} change${payload.count === 1 ? "" : "s"} in the last ${window_days} day${window_days === 1 ? "" : "s"}${payload.count < records.length ? ` (showing first ${payload.count})` : ""}.`;
+          const table =
+            payload.results.length > 0
+              ? `\n\n${renderResultText(
+                  payload.results.map((r) => ({
+                    title: r.title,
+                    type: r.type,
+                    change: r.change_type,
+                    changed_at: r.changed_at,
+                    url: r.url,
+                  })),
+                )}`
+              : "";
+          return {
+            content: [{ type: "text", text: `${head}${table}` }],
+            structuredContent: payload,
+          };
         },
       );
     },
@@ -212,7 +232,7 @@ function toIso(value: string | Date): string {
 }
 
 /** Drop trailing records until the serialized payload fits the cap. */
-function capJson(
+function capPayload(
   payload: {
     window_days: number;
     change_type: ListRecentChangesChangeType;
@@ -220,11 +240,13 @@ function capJson(
     results: RecentChangeRecord[];
   },
   cap: number,
-): string {
+): typeof payload {
   const working = [...payload.results];
   while (true) {
-    const candidate = JSON.stringify({ ...payload, count: working.length, results: working });
-    if (Buffer.byteLength(candidate, "utf8") <= cap || working.length === 0) return candidate;
+    const candidate = { ...payload, count: working.length, results: working };
+    if (Buffer.byteLength(JSON.stringify(candidate), "utf8") <= cap || working.length === 0) {
+      return candidate;
+    }
     working.pop();
   }
 }

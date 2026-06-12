@@ -41,6 +41,13 @@ export type ToolDefinition = {
    *                     the management control plane, or curated-out heavy tools.
    */
   restProjection?: "stateless" | "session" | "excluded";
+  /**
+   * Optional catalog grouping label for the discovery surface. When a
+   * `search_tools` query matches nothing, the no-match fallback digests the
+   * catalog per group (e.g. the management ops' `resource`) instead of
+   * dumping every name. Undefined tools fall into a default group.
+   */
+  group?: string;
   inputSchema: Record<string, z.ZodTypeAny>;
   /**
    * Optional result schema (a full Zod type — object, array, union, …).

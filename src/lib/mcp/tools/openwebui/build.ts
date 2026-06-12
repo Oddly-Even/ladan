@@ -28,6 +28,7 @@ import { argProblemHint } from "@/lib/mcp/arg-hints";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { loadConnectionSecret } from "@/lib/openwebui/connection";
 import type { OpenWebUiOp } from "@/lib/openwebui/ops";
+import { renderResultText } from "@/lib/mcp/render-text";
 
 const CONFIRM_FIELD: Record<string, z.ZodTypeAny> = {
   confirm: z
@@ -42,9 +43,10 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** Same two-channel shape as the management ops: markdown text + raw structured result. */
 function formatResult(result: unknown): CallToolResult {
   return {
-    content: [{ type: "text", text: JSON.stringify(result ?? null, null, 2) }],
+    content: [{ type: "text", text: renderResultText(result) }],
     structuredContent: { result: result ?? null },
   };
 }

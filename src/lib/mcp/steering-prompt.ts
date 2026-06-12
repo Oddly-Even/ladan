@@ -90,9 +90,11 @@ const RESOURCE_LINK_ADDON =
   "instead of asking the user to upload it again.";
 
 const DISCOVERY_ADDON =
-  'If the only tools available are "search_tools" and "load_tools", the real tools are hidden ' +
-  'behind discovery: call "search_tools" with keywords to find relevant tools, then "load_tools" ' +
-  "with their exact names to enable them, and only then call them.";
+  'Some of this server\'s tools are hidden behind discovery ("search_tools" / "load_tools"). ' +
+  'Call "search_tools" with keywords for the CAPABILITY you need (e.g. "search knowledge"), not ' +
+  "the content of the user's question — the best matches are activated automatically and can be " +
+  'called directly afterwards. "load_tools" activates tools by exact name. If a search matches ' +
+  "nothing, the response lists what the server offers — pick from it instead of giving up.";
 
 /**
  * Build the steering prompt for a grant from the tool kinds it exposes. Blocks

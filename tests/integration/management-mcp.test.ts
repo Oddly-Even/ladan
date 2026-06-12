@@ -520,3 +520,63 @@ describe("management discovery (over the wire)", () => {
     expect(names).not.toContain("create_collection");
   });
 });
+
+describe("management result presentation and localized titles", () => {
+  it("renders record lists as markdown tables with humanized timestamps; raw data stays structured", async () => {
+    await managementServer("mgmt-present");
+    const { createCollection } = await import("@/lib/providers/collections");
+    const { createProviderCredential } = await import("@/lib/providers/credentials");
+    const { createEmbeddingModel } = await import("@/lib/providers/embedding-models");
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "Present test",
+      apiKey: "sk-test-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "Present embedding model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: 1536,
+    });
+    await createCollection({ slug: "present-a", name: "Present A", embeddingModelId: model.id });
+
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-present",
+      exposure: ["flat"],
+      operator: { userId: "p1", role: "admin" },
+    });
+    try {
+      const res = (await conn.client.callTool({
+        name: "list_collections",
+        arguments: {},
+      })) as ToolResult;
+      expect(res.isError).not.toBe(true);
+      const text = toolText(res);
+      // Markdown table, not a JSON dump: header row + informative columns first.
+      expect(text).toMatch(/\| name \|/);
+      expect(text).toContain("Present A");
+      expect(text).not.toContain('"slug":');
+      // ISO timestamps humanize to minute precision in the text view…
+      expect(text).not.toMatch(/\d{2}:\d{2}:\d{2}\.\d{3}Z/);
+      // …while the structured channel keeps the raw rows.
+      const rows = res.structuredContent?.result as Array<{ slug: string }>;
+      expect(rows.some((r) => r.slug === "present-a")).toBe(true);
+    } finally {
+      await conn.close();
+    }
+  });
+
+  it("tools/list carries Swedish titles on a sv-locale deployment (the default)", async () => {
+    const server = await managementServer("mgmt-titles");
+    const token = await mintApiKeyForServer(server.id, undefined, {
+      capabilities: ["management"],
+    });
+    const out = (await runInspector({
+      url: httpServer.endpoint(server.slug),
+      method: "tools/list",
+      headers: { Authorization: `Bearer ${token}` },
+    })) as ToolsListResult;
+    const pinned = out.tools.find((t) => t.name === "list_collections");
+    expect(pinned?.title).toBe("Lista kunskapsytor");
+  });
+});

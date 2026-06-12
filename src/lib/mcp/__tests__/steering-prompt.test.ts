@@ -67,6 +67,7 @@ describe("buildAssistantSteeringPrompt", () => {
       exposureMode: "discovery",
     });
     expect(discovery).toContain('"search_tools"');
+    expect(discovery).toContain("activated automatically");
     const flat = buildAssistantSteeringPrompt({
       toolKinds: ["search_knowledge"],
       exposureMode: "flat",

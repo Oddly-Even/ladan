@@ -110,8 +110,25 @@ export function buildGetDocumentTool(args: BuildGetDocumentArgs): ToolDefinition
             documentId: document_id,
             url,
           });
-          const text = JSON.stringify(document ? { found: true, document } : { found: false });
-          return { content: [{ type: "text", text }] };
+          if (!document) {
+            return {
+              content: [{ type: "text", text: "Document not found." }],
+              structuredContent: { found: false },
+            };
+          }
+          // Readable text (metadata header + the raw document, un-escaped);
+          // the lossless payload rides structuredContent for machine callers.
+          const header = [
+            `# ${document.title ?? "(untitled)"}`,
+            `type: ${document.type}`,
+            ...(document.url ? [`url: ${document.url}`] : []),
+            `effective_date: ${document.effective_date ?? "—"} · indexed_at: ${document.indexed_at ?? "—"}`,
+            ...(document.truncated ? ["Note: text truncated at the size ceiling."] : []),
+          ].join("\n");
+          return {
+            content: [{ type: "text", text: `${header}\n\n${document.text}` }],
+            structuredContent: { found: true, document },
+          };
         },
       );
     },

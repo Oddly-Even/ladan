@@ -947,10 +947,13 @@ export type McpTemplate = {
    */
   setup?: McpTemplateSetup;
   /**
-   * Opt a template's servers into progressive tool discovery (`search_tools` /
-   * `load_tools`) without a per-row config — `loadDiscoverySettings` reads this
-   * when the row has no `discoveryConfig`. Used by the management template,
-   * whose ~50 tools would otherwise flood `tools/list`.
+   * Progressive tool discovery (`search_tools` / `load_tools`) settings,
+   * read by `resolveExposureSettings`. `enabled: true` makes discovery the
+   * no-param default for the template's servers (management, whose ~170 ops
+   * would flood `tools/list`). `pinned` tools stay visible without
+   * `load_tools` whenever discovery is ACTIVE — including when a client
+   * requests `?tools=discovery` on an `enabled: false` template (knowledge
+   * pins its primary tools this way).
    */
   discoveryConfig?: { enabled: boolean; pinned: string[] };
   /**

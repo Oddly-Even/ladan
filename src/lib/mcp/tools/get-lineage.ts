@@ -36,6 +36,7 @@ import {
 } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { pageTypeForKind } from "@/lib/mcp/page-type-kinds";
+import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import { chunkIdFromCitationUri } from "./expand-context";
 
@@ -195,8 +196,22 @@ export function buildGetLineageTool(args: BuildGetLineageArgs): ToolDefinition {
             documentId: document_id,
             url,
           });
-          const text = JSON.stringify(report ? { found: true, ...report } : { found: false });
-          return { content: [{ type: "text", text }] };
+          if (!report) {
+            return {
+              content: [{ type: "text", text: "No lineage found for the given anchor." }],
+              structuredContent: { found: false },
+            };
+          }
+          // Readable text: one section per provenance level (records as
+          // key: value lines, the fetch history as a table); lossless payload
+          // in structuredContent.
+          const sections = Object.entries(report)
+            .filter(([, value]) => value !== undefined && value !== null)
+            .map(([key, value]) => `${key}:\n${renderResultText(value)}`);
+          return {
+            content: [{ type: "text", text: sections.join("\n\n") }],
+            structuredContent: { found: true, ...report },
+          };
         },
       );
     },

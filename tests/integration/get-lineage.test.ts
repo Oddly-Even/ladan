@@ -321,17 +321,30 @@ describe("get_lineage", () => {
     const res = (await client.callTool({
       name: "get_lineage",
       arguments: { chunk_id: seeded.chunkId },
-    })) as { content: { type: string; text?: string }[] };
-    const payload = JSON.parse(res.content[0]!.text!) as Record<string, unknown>;
+    })) as {
+      content: { type: string; text?: string }[];
+      structuredContent?: Record<string, unknown>;
+    };
+    const payload = res.structuredContent;
+    if (!payload) throw new Error("expected structuredContent");
     expect(payload.found).toBe(true);
     expect((payload.document as { id: string }).id).toBe(seeded.documentId);
     expect((payload.chunk as { id: string }).id).toBe(seeded.chunkId);
+    // The text channel renders one readable section per provenance level.
+    const text = res.content[0]!.text!;
+    expect(text).toContain("document:");
+    expect(text).toContain("collection:");
+    expect(text).not.toContain('"found"');
 
     const missing = (await client.callTool({
       name: "get_lineage",
       arguments: { document_id: "00000000-0000-0000-0000-000000000000" },
-    })) as { content: { type: string; text?: string }[] };
-    expect(JSON.parse(missing.content[0]!.text!)).toEqual({ found: false });
+    })) as {
+      content: { type: string; text?: string }[];
+      structuredContent?: Record<string, unknown>;
+    };
+    expect(missing.structuredContent).toEqual({ found: false });
+    expect(missing.content[0]!.text!).toContain("No lineage found");
 
     // Zero anchors and two anchors are both input errors.
     const none = (await client.callTool({ name: "get_lineage", arguments: {} })) as {
