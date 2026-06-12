@@ -117,6 +117,9 @@ The rest of this document covers the reverse direction: Ladan registering its ow
 
 1. **Add the connection.** Ladan ▸ Integrations ▸ Eneo ▸ **New connection**. Enter a label, Eneo's base URL, and the service key. The key is AES-GCM encrypted at rest. Only its last 4 characters are shown afterwards.
 2. **Pair.** On the connection, click **Pair** and select the MCP servers to register in Eneo. Each gets an editable **Name in Eneo** (defaults to `Ladan · {server name}`, blank keeps the default). Include the **Management** (control-plane) server to manage Ladan data from inside Eneo (see below). Submit. **Manage** (on a paired connection) reopens this dialog to change the selection, rename servers, and re-push their settings.
+
+   > Everything in this flow is also available as management MCP ops (`list_eneo_connections`, `create_eneo_connection`, `pair_eneo_connection`, `mint_eneo_provisioning_key`, …), so an agent — including the in-app assistant chat — can set up or tear down an Eneo integration. See [Management MCP server](management-mcp.md).
+
 3. **Attach in Eneo.** Pairing registers + approves the servers but does not wire them into assistants. In Eneo, open the assistant you want and attach the registered MCP server(s) and their tools.
 4. **Steer the assistant** (recommended). Paste the steering prompt into the assistant (see below).
 5. Ask the assistant a question that needs the knowledge. Eneo calls Ladan's `search_knowledge` (and any other exposed tools) and grounds its answer.

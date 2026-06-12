@@ -21,9 +21,8 @@ import {
   updateMcpServerParameters,
   updateMcpServerTemplate,
 } from "@/lib/mcp/mcp-servers";
-import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
+import { provisionMcpFromTemplate, resolveTemplateParameterValues } from "@/lib/mcp/provisioning";
 import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
-import { deriveCollectionBoundModels } from "@/lib/mcp/templates/collection-derived-models";
 import { resolveServerParameterValues } from "@/lib/mcp/templates/materialize";
 import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
@@ -93,8 +92,10 @@ export function updateMcpServerParametersCommand(
       }
       const template = getMcpTemplate(server.templateId);
       if (!template) throw new Error(`template ${server.templateId} not registered`);
-      const derived = await deriveCollectionBoundModels(template, parameterValues);
-      const validated = buildParameterSchema(template).parse(derived);
+      // Same pipeline as provisioning: back-fill deployment-default models for
+      // omitted picks, then derive collection-bound models, then validate.
+      const resolved = await resolveTemplateParameterValues(template, parameterValues);
+      const validated = buildParameterSchema(template).parse(resolved);
       const updated = await updateMcpServerParameters(slug, validated, toolOverrides);
       if (!updated) throw new Error(`mcp_server ${slug} not found`);
       return updated;
@@ -126,8 +127,8 @@ export function updateMcpServerTemplateCommand(
     async () => {
       const template = getMcpTemplate(templateId);
       if (!template) throw new Error(`template ${templateId} not registered`);
-      const derived = await deriveCollectionBoundModels(template, parameterValues);
-      const validated = buildParameterSchema(template).parse(derived);
+      const resolved = await resolveTemplateParameterValues(template, parameterValues);
+      const validated = buildParameterSchema(template).parse(resolved);
       const updated = await updateMcpServerTemplate(slug, templateId, validated, toolOverrides);
       if (!updated) throw new Error(`mcp_server ${slug} not found`);
       return updated;

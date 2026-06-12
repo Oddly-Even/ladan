@@ -11,7 +11,17 @@
 import { z } from "zod";
 import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "./types";
 import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
-import { McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
+import { McpServerFromTemplateCreateSchema, McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
+import {
+  EneoConnectionCreateSchema,
+  EneoConnectionCreateShape,
+  EneoConnectionUpdateSchema,
+  EneoConnectionUpdateShape,
+  EneoPairSchema,
+  EneoPairShape,
+  EneoProvisioningKeyMintSchema,
+} from "@/lib/schemas/eneo";
+import { ImportCrawlSourcesShape } from "@/lib/schemas/import-source";
 import { SetMcpServerDcatSchema } from "@/lib/schemas/dcat";
 import {
   ProviderCredentialCreateSchema,
@@ -68,6 +78,12 @@ import {
   PushSourceCreateSchema,
 } from "@/lib/schemas/data-source";
 import {
+  OpenWebUiConnectionCreateSchema,
+  OpenWebUiConnectionCreateShape,
+  OpenWebUiConnectionTestSchema,
+  OpenWebUiConnectionTestShape,
+  OpenWebUiConnectionUpdateSchema,
+  OpenWebUiConnectionUpdateShape,
   OpenWebUiContentSchema,
   OpenWebUiContentShape,
   OpenWebUiPairSchema,
@@ -82,15 +98,31 @@ import {
   createCollectionCommand,
   deleteCollectionCommand,
   listCollectionsCommand,
+  setCollectionTagsCommand,
   updateCollectionCommand,
 } from "@/lib/commands/collections";
 import {
+  createTemplateServerCommand,
   deleteMcpServerCommand,
   listMcpServersCommand,
   loadMcpServerCommand,
   setMcpServerDcatCommand,
   updateMcpServerCommand,
+  updateMcpServerParametersCommand,
+  updateMcpServerTemplateCommand,
 } from "@/lib/commands/mcp-servers";
+import {
+  createEneoConnectionCommand,
+  deleteEneoConnectionCommand,
+  listEneoConnectionsCommand,
+  listEneoProvisioningKeysCommand,
+  mintEneoProvisioningKeyCommand,
+  pairEneoConnectionCommand,
+  revokeEneoProvisioningKeyCommand,
+  unpairEneoConnectionCommand,
+  updateEneoConnectionCommand,
+} from "@/lib/commands/eneo";
+import { importCrawlSourcesCommand } from "@/lib/commands/imports";
 import {
   ApiKeyCreateSchema,
   ApiKeyCreateWireShape,
@@ -104,6 +136,7 @@ import {
   ApiKeyUpdateShape,
   createApiKeyCommand,
   deleteApiKeyCommand,
+  getApiKeyDataSourcesCommand,
   listApiKeysCommand,
   loadApiKeyCommand,
   revokeApiKeyCommand,
@@ -115,6 +148,7 @@ import {
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import {
+  checkStandbyModelCatalogCommand,
   cleanupModelMigrationCommand,
   createCompletionModelCommand,
   createEmbeddingModelCommand,
@@ -156,6 +190,7 @@ import {
   createCompletionEndpointCommand,
   deleteCompletionEndpointCommand,
   listCompletionEndpointsCommand,
+  loadCompletionEndpointCommand,
   updateCompletionEndpointCommand,
 } from "@/lib/commands/completion-endpoints";
 import { PageShape } from "@/lib/commands/pagination";
@@ -189,9 +224,12 @@ import {
   liveRunsAggregateCommand,
   loadPushSourceCommand,
   pauseSourceCommand,
+  pushSourceProgressCommand,
   resumeSourceCommand,
   retryFailedPushDocumentsCommand,
+  setDatasetSourcePausedCommand,
   setPushSourcePausedCommand,
+  setSourceTagsCommand,
   syncRobotsCommand,
   triggerRunCommand,
   unlinkSourceCommand,
@@ -214,10 +252,15 @@ import {
   reingestFileCommand,
 } from "@/lib/commands/uploaded-files";
 import {
+  createOpenWebUiConnectionCommand,
+  deleteOpenWebUiConnectionCommand,
+  listOpenWebUiBaseModelsCommand,
   listOpenWebUiConnectionsCommand,
   loadOpenWebUiContentCommand,
   pairOpenWebUiConnectionCommand,
+  testOpenWebUiConnectionCommand,
   unpairOpenWebUiConnectionCommand,
+  updateOpenWebUiConnectionCommand,
   updateOpenWebUiContentCommand,
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
@@ -262,6 +305,7 @@ import {
   updateEvalSetCommand,
   UpdateEvalSetSchema,
   UpdateEvalSetShape,
+  listEvalGrantOptionsCommand,
   upsertQuestionCommand,
   UpsertQuestionSchema,
   UpsertQuestionShape,
@@ -313,6 +357,49 @@ const slug = (desc: string): z.ZodType<string> => z.string().describe(desc);
 
 const COLLECTION_SLUG = "Collection slug.";
 const SOURCE_ID = "Crawl source id (UUID).";
+
+/** Resource tags (collections + sources): no shared Zod schema exists — the UI
+ * slugifies keys client-side — so the wire shape is defined here. */
+const TagItemSchema = z.object({
+  key: z
+    .string()
+    .min(1)
+    .max(60)
+    .regex(/^[a-z0-9][a-z0-9-]*$/)
+    .describe("Stable tag key (lowercase slug, e.g. 'skola')."),
+  label: z.string().min(1).max(60).describe("Human label shown as a filter facet."),
+});
+const SetTagsShape = {
+  tags: z
+    .array(TagItemSchema)
+    .min(1)
+    .max(50)
+    .describe("Tags to add. Add-semantics: existing tags are kept; re-applying is a no-op."),
+};
+const SetTagsSchema = z.object(SetTagsShape);
+
+/** Wire shapes for the template-server ops (no schemas module export — the web
+ * wizard composes these inline too). `toolOverrides` is deliberately not on the
+ * wire: per-tool description metadata is UI-managed. */
+const UpdateServerParametersShape = {
+  parameterValues: z
+    .record(z.string(), z.unknown())
+    .describe("The complete desired parameter object (template-dependent shape)."),
+};
+const UpdateServerParametersSchema = z.object(UpdateServerParametersShape);
+const UpdateServerTemplateShape = {
+  templateId: z.string().min(1).max(120).describe("New template id (see list_mcp_templates)."),
+  parameterValues: z
+    .record(z.string(), z.unknown())
+    .describe("Complete parameter object for the NEW template."),
+};
+const UpdateServerTemplateSchema = z.object(UpdateServerTemplateShape);
+
+const CheckStandbyCatalogShape = {
+  standbyProviderCredentialId: uuid("Candidate standby provider credential id (UUID)."),
+  modelName: z.string().min(1).describe("Wire model id to look for (e.g. from the primary)."),
+};
+const CheckStandbyCatalogSchema = z.object(CheckStandbyCatalogShape);
 
 // Municipality e-service-portal lookup. Mirrors the "Add source" form's muni
 // autocomplete so an agent uses the canonical Open ePlatform URL instead of
@@ -471,6 +558,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz, s) => deleteCollectionCommand(authz, s),
   ),
+  pathBodyOp(
+    {
+      name: "set_collection_tags",
+      resource: "collections",
+      title: "Tag collection",
+      description:
+        "Add resource tags to a collection (key + label facets used for filtering in lists). Add-semantics: existing tags are kept, re-applying the same tag is a no-op.",
+    },
+    "slug",
+    slug(COLLECTION_SLUG),
+    SetTagsSchema,
+    SetTagsShape,
+    {},
+    (authz, s, body) => setCollectionTagsCommand(authz, s, body.tags),
+  ),
 
   // -------------------------------------------------------------------------
   // MCP servers
@@ -519,7 +621,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update MCP server",
       description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. Connecting a server to collections or changing its template isn't editable here — use the operator web UI.",
+        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To change which collections a template server reaches, use update_server_parameters; to swap its template, use update_server_template.",
     },
     "slug",
     slug("MCP server slug."),
@@ -542,6 +644,50 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     SetMcpServerDcatSchema.shape,
     {},
     (authz, s, body) => setMcpServerDcatCommand(authz, s, body.config),
+  ),
+  bodyOp(
+    {
+      name: "create_server_from_template",
+      resource: "mcp_servers",
+      title: "Create MCP server from template",
+      description:
+        "Provision an MCP server from a built-in template (knowledge, file-workbench, feeds, …). Get template ids and their declared parameters from list_mcp_templates; parameterValues is validated against that template's schema, and omitted model picks fall back to the deployment defaults. The new endpoint serves at /mcp/{slug} in api_key auth mode unless `auth` overrides it.",
+    },
+    McpServerFromTemplateCreateSchema,
+    McpServerFromTemplateCreateSchema.shape,
+    {},
+    (authz, input) => createTemplateServerCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_server_parameters",
+      resource: "mcp_servers",
+      title: "Update template server parameters",
+      description:
+        "Replace a template-backed server's parameterValues (e.g. which collections a knowledge server searches, or a tool toggle). Full replace, validated against the server's template schema — read the current values with get_mcp_server first and send the complete desired object. Omitted model picks fall back to the deployment defaults.",
+    },
+    "slug",
+    slug("MCP server slug."),
+    UpdateServerParametersSchema,
+    UpdateServerParametersShape,
+    {},
+    (authz, s, body) => updateMcpServerParametersCommand(authz, s, body.parameterValues),
+  ),
+  pathBodyOp(
+    {
+      name: "update_server_template",
+      resource: "mcp_servers",
+      title: "Swap MCP server template",
+      description:
+        "Change a template-backed server's template in place (and supply the new template's parameterValues, validated against the NEW template's schema). The row id is preserved, so API-key scopes pointing at the server survive the swap.",
+    },
+    "slug",
+    slug("MCP server slug."),
+    UpdateServerTemplateSchema,
+    UpdateServerTemplateShape,
+    {},
+    (authz, s, body) =>
+      updateMcpServerTemplateCommand(authz, s, body.templateId, body.parameterValues),
   ),
   argOp(
     {
@@ -568,6 +714,77 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         "List stored OpenWebUI connections (base URL + token preview, callback-key id, paired tool-server URLs). Use a connection id with pair_openwebui_connection.",
     },
     (authz) => listOpenWebUiConnectionsCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "create_openwebui_connection",
+      resource: "mcp_servers",
+      title: "Create OpenWebUI connection",
+      description:
+        "Store an OpenWebUI instance (label, base URL, admin API token) so it can be paired. The admin token is write-only — it is never returned. Use test_openwebui_connection to verify credentials first, then pair_openwebui_connection.",
+    },
+    OpenWebUiConnectionCreateSchema,
+    OpenWebUiConnectionCreateShape,
+    {},
+    (authz, input) => createOpenWebUiConnectionCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_openwebui_connection",
+      resource: "mcp_servers",
+      title: "Update OpenWebUI connection",
+      description:
+        "Edit a stored OpenWebUI connection's label, base URL, or admin token. IMPORTANT: an omitted or empty adminToken KEEPS the stored token (it is write-only and never re-shown) — it does not clear it.",
+    },
+    "id",
+    uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
+    OpenWebUiConnectionUpdateSchema,
+    OpenWebUiConnectionUpdateShape,
+    {},
+    (authz, id, body) => updateOpenWebUiConnectionCommand(authz, id, body),
+  ),
+  argOp(
+    {
+      name: "delete_openwebui_connection",
+      resource: "mcp_servers",
+      title: "Delete OpenWebUI connection",
+      description:
+        "Delete a stored OpenWebUI connection and its stored admin token. Unpair first if it is paired — deleting does not tear down tool servers already registered in OpenWebUI.",
+    },
+    "id",
+    uuid("OpenWebUI connection id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: (id) =>
+        `Delete OpenWebUI connection ${id} (the stored admin token is removed).`,
+    },
+    (authz, id) => deleteOpenWebUiConnectionCommand(authz, id),
+  ),
+  bodyOp(
+    {
+      name: "test_openwebui_connection",
+      resource: "mcp_servers",
+      title: "Test OpenWebUI connection",
+      description:
+        "Probe an OpenWebUI instance with cleartext credentials (base URL + admin token) before storing them — returns reachability and whether the token has admin rights. Read-only; nothing is saved.",
+    },
+    OpenWebUiConnectionTestSchema,
+    OpenWebUiConnectionTestShape,
+    { readOnly: true },
+    (authz, input) => testOpenWebUiConnectionCommand(authz, input),
+  ),
+  argOp(
+    {
+      name: "list_openwebui_base_models",
+      resource: "mcp_servers",
+      title: "List OpenWebUI base models",
+      description:
+        "List the base models available in a stored OpenWebUI connection (id + name). Use one as assistantBaseModelId when pairing or updating provisioning.",
+    },
+    "connectionId",
+    uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
+    { readOnly: true },
+    (authz, id) => listOpenWebUiBaseModelsCommand(authz, id),
   ),
   pathBodyOp(
     {
@@ -661,6 +878,134 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         "Unpair OpenWebUI — revokes the callback key and removes the tool servers + bridge.",
     },
     (authz, id) => unpairOpenWebUiConnectionCommand(authz, id),
+  ),
+
+  // -------------------------------------------------------------------------
+  // Eneo pairing + provisioning keys
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_eneo_connections",
+      resource: "mcp_servers",
+      title: "List Eneo connections",
+      description:
+        "List stored Eneo connections (label, base URL, service-key preview, paired server registrations). Use a connection id with pair_eneo_connection.",
+    },
+    (authz) => listEneoConnectionsCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "create_eneo_connection",
+      resource: "mcp_servers",
+      title: "Create Eneo connection",
+      description:
+        "Store an external Eneo instance (label, base URL, service key) so Ladan MCP servers can be paired into it. The service key is write-only — it is never returned. Use pair_eneo_connection afterwards.",
+    },
+    EneoConnectionCreateSchema,
+    EneoConnectionCreateShape,
+    {},
+    (authz, input) => createEneoConnectionCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_eneo_connection",
+      resource: "mcp_servers",
+      title: "Update Eneo connection",
+      description:
+        "Edit a stored Eneo connection's label, base URL, or service key. IMPORTANT: an omitted or empty serviceKey KEEPS the stored key (it is write-only and never re-shown) — it does not clear it.",
+    },
+    "id",
+    uuid("Eneo connection id (UUID, from list_eneo_connections)."),
+    EneoConnectionUpdateSchema,
+    EneoConnectionUpdateShape,
+    {},
+    (authz, id, body) => updateEneoConnectionCommand(authz, id, body),
+  ),
+  argOp(
+    {
+      name: "delete_eneo_connection",
+      resource: "mcp_servers",
+      title: "Delete Eneo connection",
+      description:
+        "Delete a stored Eneo connection and its stored service key. Unpair first if it is paired — deleting does not tear down servers already registered in Eneo.",
+    },
+    "id",
+    uuid("Eneo connection id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: (id) => `Delete Eneo connection ${id} (the stored service key is removed).`,
+    },
+    (authz, id) => deleteEneoConnectionCommand(authz, id),
+  ),
+  pathBodyOp(
+    {
+      name: "pair_eneo_connection",
+      resource: "mcp_servers",
+      title: "Pair Eneo connection",
+      description:
+        "Auto-configure the reverse direction in Eneo: mint a restricted callback API key scoped to the chosen MCP servers and register each as a native MCP tool server in Eneo (optionally with a custom display name per server). Idempotent — re-pairing reuses the key and updates the registrations. Get serverId values from list_mcp_servers (api_key-mode servers only).",
+    },
+    "connectionId",
+    uuid("Eneo connection id (UUID, from list_eneo_connections)."),
+    EneoPairSchema,
+    EneoPairShape,
+    {},
+    (authz, id, body) => pairEneoConnectionCommand(authz, id, body),
+  ),
+  argOp(
+    {
+      name: "unpair_eneo_connection",
+      resource: "mcp_servers",
+      title: "Unpair Eneo connection",
+      description:
+        "Tear down a pairing: delete the MCP servers registered in Eneo and revoke the callback API key.",
+    },
+    "connectionId",
+    uuid("Eneo connection id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: () =>
+        "Unpair Eneo — deletes the registered Eneo servers and revokes the callback key.",
+    },
+    (authz, id) => unpairEneoConnectionCommand(authz, id),
+  ),
+  listOp(
+    {
+      name: "list_eneo_provisioning_keys",
+      resource: "mcp_servers",
+      title: "List Eneo provisioning keys",
+      description:
+        "List the active provisioning-surface API keys an external knowledge provider (Eneo) presents to POST /api/collections (label, preview, last used).",
+    },
+    (authz) => listEneoProvisioningKeysCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "mint_eneo_provisioning_key",
+      resource: "mcp_servers",
+      title: "Mint Eneo provisioning key",
+      description:
+        "Mint a provisioning-surface API key an external knowledge provider (Eneo) uses to create collections via POST /api/collections. Returns the cleartext token ONCE — store it securely.",
+    },
+    EneoProvisioningKeyMintSchema,
+    EneoProvisioningKeyMintSchema.shape,
+    {},
+    (authz, input) => mintEneoProvisioningKeyCommand(authz, input),
+  ),
+  argOp(
+    {
+      name: "revoke_eneo_provisioning_key",
+      resource: "mcp_servers",
+      title: "Revoke Eneo provisioning key",
+      description: "Revoke a provisioning key — the external provider can no longer use it.",
+    },
+    "id",
+    uuid("Provisioning key id (UUID, from list_eneo_provisioning_keys)."),
+    {
+      destructive: true,
+      confirmSummary: (id) => `Revoke Eneo provisioning key ${id} — it stops working immediately.`,
+    },
+    (authz, id) => revokeEneoProvisioningKeyCommand(authz, id),
   ),
 
   // -------------------------------------------------------------------------
@@ -759,6 +1104,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ApiKeyTagsShape,
     {},
     (authz, id, body) => setApiKeyTagsCommand(authz, id, body),
+  ),
+  argOp(
+    {
+      name: "get_api_key_data_sources",
+      resource: "api_keys",
+      title: "Get API key push-source access",
+      description:
+        "List the push data-source ids an API key is restricted to. An empty list means the key reaches every push source (no restriction rows).",
+    },
+    "id",
+    uuid("API key id (UUID)."),
+    { readOnly: true, output: z.array(z.string()) },
+    (authz, id) => getApiKeyDataSourcesCommand(authz, id),
   ),
   pathBodyOp(
     {
@@ -940,6 +1298,20 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {},
     (authz, id) => setEmbeddingModelDefaultCommand(authz, id),
   ),
+  bodyOp(
+    {
+      name: "check_standby_model_catalog",
+      resource: "providers",
+      title: "Check standby model catalog",
+      description:
+        "Probe a candidate standby provider credential's GET /models catalog for a model name before configuring it as standby. Returns whether the exact name exists, a likely variant, or nothing. Read-only network probe; nothing is saved.",
+    },
+    CheckStandbyCatalogSchema,
+    CheckStandbyCatalogShape,
+    { readOnly: true },
+    (authz, input) =>
+      checkStandbyModelCatalogCommand(authz, input.standbyProviderCredentialId, input.modelName),
+  ),
   pathBodyOp(
     {
       name: "set_embedding_model_standby",
@@ -1061,6 +1433,18 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         "List published completion endpoints (a completion model + a grant scoping the knowledge, exposed for public chat by slug).",
     },
     (authz) => listCompletionEndpointsCommand(authz),
+  ),
+  argOp(
+    {
+      name: "get_completion_endpoint",
+      resource: "completion_endpoints",
+      title: "Get completion endpoint",
+      description: "Fetch one published completion endpoint by slug.",
+    },
+    "slug",
+    slug("Completion endpoint slug."),
+    { readOnly: true },
+    (authz, s) => loadCompletionEndpointCommand(authz, s),
   ),
   bodyOp(
     {
@@ -1450,6 +1834,40 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {},
     (authz, input) => createOrphanSourceCommand(authz, input),
   ),
+  defineOp<{
+    collectionSlug: string | null;
+    rows: { url: string; name?: string }[];
+    startCrawlNow: boolean;
+  }>({
+    name: "import_crawl_sources",
+    resource: "sources",
+    title: "Bulk import web sources",
+    description:
+      "Bulk-create web crawl sources from a list of URLs (up to 5000). Existing sources are reused by URL (reported as skipped), so re-importing is safe. Pass collectionSlug to link them to a collection (and optionally start a first crawl with startCrawlNow); pass null to stage them unlinked — orphan imports never crawl until linked.",
+    readOnly: false,
+    inputSchema: {
+      collectionSlug: z
+        .string()
+        .nullable()
+        .describe("Target collection slug, or null to stage the sources unlinked."),
+      ...ImportCrawlSourcesShape,
+    },
+    parse: (raw) => {
+      const r = (raw ?? {}) as Record<string, unknown>;
+      return {
+        collectionSlug: z
+          .string()
+          .nullable()
+          .parse(r.collectionSlug ?? null),
+        ...z.object(ImportCrawlSourcesShape).parse(raw),
+      };
+    },
+    run: (authz, a) =>
+      importCrawlSourcesCommand(authz, a.collectionSlug, {
+        rows: a.rows,
+        startCrawlNow: a.startCrawlNow,
+      }),
+  }),
   pathBodyOp(
     {
       name: "create_sub_scope",
@@ -1544,6 +1962,20 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {},
     (authz, id, body) => setDatasetSourceCadenceCommand(authz, id, body),
   ),
+  defineOp<{ id: string; paused: boolean }>({
+    name: "set_dataset_source_paused",
+    resource: "sources",
+    title: "Pause or resume dataset source",
+    description:
+      "Pause or resume a dataset source's scheduled pulls. While paused, no automatic pulls run; resuming reschedules from now. Reversible.",
+    readOnly: false,
+    inputSchema: {
+      id: uuid("Dataset source id (UUID)."),
+      paused: z.boolean().describe("true to pause scheduled pulls, false to resume."),
+    },
+    parse: (raw) => z.object({ id: z.string().uuid(), paused: z.boolean() }).parse(raw),
+    run: (authz, a) => setDatasetSourcePausedCommand(authz, a.id, a.paused),
+  }),
   argOp(
     {
       name: "delete_dataset_source",
@@ -1631,6 +2063,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     run: (authz, a) => updateSourceCommand(authz, a.collectionSlug, a.sourceId, a.body),
   }),
+  pathBodyOp(
+    {
+      name: "set_source_tags",
+      resource: "sources",
+      title: "Tag source",
+      description:
+        "Add resource tags to a crawl source (key + label facets used for filtering in lists). Add-semantics: existing tags are kept, re-applying the same tag is a no-op.",
+    },
+    "sourceId",
+    uuid(SOURCE_ID),
+    SetTagsSchema,
+    SetTagsShape,
+    {},
+    (authz, id, body) => setSourceTagsCommand(authz, id, body.tags),
+  ),
   defineOp<{ collectionSlug: string; sourceId: string }>({
     name: "delete_source",
     resource: "sources",
@@ -1786,6 +2233,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     parse: (raw) => z.object({ sourceId: z.string().uuid(), paused: z.boolean() }).parse(raw),
     run: (authz, a) => setPushSourcePausedCommand(authz, a.sourceId, a.paused),
   }),
+  argOp(
+    {
+      name: "get_push_source_progress",
+      resource: "sources",
+      title: "Get push source progress",
+      description:
+        "Live document counts for a push source (pending / indexing / ready / failed / disabled) — poll this after pushes to watch ingestion drain.",
+    },
+    "id",
+    uuid("Push source id (UUID)."),
+    { readOnly: true },
+    (authz, id) => pushSourceProgressCommand(authz, id),
+  ),
   argOp(
     {
       name: "retry_failed_push_documents",
@@ -2196,6 +2656,16 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         "List grants and endpoints with the eval tools each exposes — the choices for an eval arm.",
     },
     (authz) => listEvalArmOptionsCommand(authz),
+  ),
+  listOp(
+    {
+      name: "list_eval_grant_options",
+      resource: "evaluations",
+      title: "List eval grant options",
+      description:
+        "List eval-capable grants with their collection ceiling — the choices for an eval set's grant anchor.",
+    },
+    (authz) => listEvalGrantOptionsCommand(authz),
   ),
   bodyOp(
     {

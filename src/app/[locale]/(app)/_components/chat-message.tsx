@@ -46,8 +46,13 @@ export function ChatMessage({
   const isUser = message.role === "user";
   // Surface when the assistant answered from its own knowledge without calling
   // a tool — important test feedback (tool descriptions/prompt didn't compel it,
-  // or the model/provider can't tool-call).
-  const usedTool = message.parts.some((p) => p.type === "dynamic-tool");
+  // or the model/provider can't tool-call). Plan-pass tool calls live inside
+  // the data-plan part's steps, not as dynamic-tool parts — they count too.
+  const usedTool = message.parts.some(
+    (p) =>
+      p.type === "dynamic-tool" ||
+      (p.type === "data-plan" && (p as { data: PlanUIData }).data.steps.length > 0),
+  );
   const hasText = message.parts.some((p) => p.type === "text" && p.text.trim().length > 0);
   return (
     <div className={isUser ? "flex justify-end" : "flex justify-start"}>

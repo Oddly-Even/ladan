@@ -19,7 +19,9 @@ Because both views call the identical command, behaviour, validation (the same `
 
 ## Tool surface and discovery
 
-One MCP tool _kind_ (`management_op`) backs every operation. The template materializes one focused tool per entry in `src/lib/mcp/tools/management/registry.ts` (`list_collections`, `create_collection`, `delete_collection`, `rotate_api_key`, `create_embedding_model`, …). The registry computes tools at request time. There are no stored tool rows, so adding an operation is a single registry entry.
+One MCP tool _kind_ (`management_op`) backs every operation. The template materializes one focused tool per entry in `src/lib/mcp/tools/management/registry.ts` (`list_collections`, `create_collection`, `delete_collection`, `rotate_api_key`, `create_embedding_model`, …). The registry computes tools at request time. There are no stored tool rows, so adding an operation is a single registry entry. Coverage tracks the operator UI: collections (incl. tags), sources (crawl, push, dataset, bulk URL import), MCP servers (incl. template provisioning and parameter updates), API keys, providers/models (incl. standby probes), completion endpoints, users, evaluations, compliance/PII, cost caps, recipes, and the OpenWebUI + Eneo integrations (connection CRUD, pairing, provisioning keys).
+
+A handful of operator features are deliberately NOT projected as ops: raw binary file upload (use the URL-ingest tools instead), paged file listings (the non-paged `list_files` covers agents), and the UI's generic bulk executor (agents loop the single-item ops).
 
 A few ops surface reference data rather than wrap a command, each mirroring a picker the operator UI already offers so an agent uses canonical values instead of guessing:
 
@@ -47,11 +49,15 @@ Destructive or irreversible operations (`delete_*`, `revoke_api_key`, `rotate_ap
 2. Otherwise, if the client declared the MCP `elicitation` capability and the session supports a round trip, the tool sends an `elicitation/create` with a Yes / Cancel choice (the operator playground renders it as buttons). It proceeds only on an explicit confirm.
 3. Otherwise (non-interactive wire client), the tool returns a message asking the caller to re-invoke with `confirm: true`.
 
+**Strict mode** (`ToolContext.confirmMutations`, set automatically for the assistant chat against any management-template server): EVERY mutating op — not just destructive ones — requires the elicitation confirm, the `confirm` bypass field is removed from the tool schemas entirely, and a model-supplied `confirm: true` is ignored whenever elicitation is available. The operator's click is the only way a change executes. Ops without a hand-written summary confirm with their title plus the exact argument object, so the operator approves the concrete change. Wire clients are unaffected — automation keeps the `confirm: true` flow above.
+
 Source: `src/lib/mcp/tools/management/confirm.ts`, `build.ts`.
 
 ## Global assistant chat
 
-Admins get a floating **assistant chat** on every operator page (the pill in the bottom-right corner, or `Cmd/Ctrl+J`). It is the management surface as a conversation: the chat drives the management server's tools over the in-memory transport with the operator's own session and RBAC role, so "create a knowledge space for the school office and crawl example.se into it" works from any page. The plan-then-act flow and the confirmation elicitations above apply, and every mutation lands in the audit log under the operator's identity.
+Admins get a floating **assistant chat** on every operator page (the pill in the bottom-right corner, or `Cmd/Ctrl+J`). It is the management surface as a conversation: the chat drives the management server's tools over the in-memory transport with the operator's own session and RBAC role, so "create a knowledge space for the school office and crawl example.se into it" works from any page. Every mutation lands in the audit log under the operator's identity.
+
+The admin chat runs in **strict mode**: every state-changing tool call pops a Yes / Cancel confirmation the operator must approve (see strict mode above — the model cannot bypass it), and the system prompt instructs the model to ask a clarifying question and stop when an instruction is ambiguous, resolve names to exact ids by reading state first, and make one change at a time. The plan-then-act flow still applies on top: mutating intents get a read-only planning pass before the confirmed act pass.
 
 On an Access grant's detail page the chat gains a second mode: **impersonation**. Switching to it runs the conversation under that grant's effective scope against the endpoint selected on the page — the old grant playground, sharing the page's session so files ingested in the chat appear in the page's file panels. Leaving the page ends impersonation and returns the chat to admin mode; the admin conversation survives navigation.
 

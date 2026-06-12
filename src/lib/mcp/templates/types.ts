@@ -970,6 +970,15 @@ export type ToolContext = {
    * `ask_user`) gate on this before sending an `elicitation/create`.
    */
   supportsElicitation?: boolean;
+  /**
+   * Strict human-in-the-loop mode for privileged operator surfaces (the admin
+   * chat against the management server). When true, EVERY non-read-only
+   * management op requires an operator confirmation elicitation, and a
+   * model-supplied `confirm: true` is ignored whenever elicitation is
+   * available — the human always clicks. Opt-in per connection; never set for
+   * the wire, the per-tool Test dialog, or grant-scoped playground runs.
+   */
+  confirmMutations?: boolean;
 };
 
 // Helper export for templates that need Zod types inline

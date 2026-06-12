@@ -92,6 +92,13 @@ export type ConnectPlaygroundMcpInput = {
    */
   planMode?: boolean;
   /**
+   * Strict human-in-the-loop mode (`ToolContext.confirmMutations`): every
+   * mutating management op elicits an operator confirmation and a
+   * model-supplied `confirm: true` is ignored. Set by the admin chat for
+   * management-template servers; never by the Test dialog or the wire.
+   */
+  confirmMutations?: boolean;
+  /**
    * Test under an Access grant's effective scope instead of the operator's full
    * view. When set, the grant's collection + capability ceiling
    * (`resolveApiKeyCeiling`) is threaded as `access.keyCeiling` — so the in-process
@@ -213,6 +220,7 @@ export async function connectPlaygroundMcpClient(
       ? { kind: "operator", userId: input.operator.userId, role: input.operator.role }
       : null,
     locale: input.locale ?? loadConfig().MCP_DEFAULT_LOCALE,
+    confirmMutations: input.confirmMutations === true,
   };
 
   // Grant-scoped run: thread the Access grant's collection + capability ceiling so

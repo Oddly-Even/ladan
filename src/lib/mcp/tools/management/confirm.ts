@@ -15,7 +15,10 @@ import type {
 const CHOICE_CONFIRM = "confirm";
 const CHOICE_CANCEL = "cancel";
 
-export function confirmElicitParams(summary: string): ElicitRequestFormParams {
+export function confirmElicitParams(
+  summary: string,
+  opts: { destructive: boolean } = { destructive: true },
+): ElicitRequestFormParams {
   const properties: ElicitRequestFormParams["requestedSchema"]["properties"] = {
     choice: {
       type: "string",
@@ -26,9 +29,12 @@ export function confirmElicitParams(summary: string): ElicitRequestFormParams {
       ],
     },
   };
+  const note = opts.destructive
+    ? "This cannot be undone. Confirm to proceed."
+    : "Confirm to apply this change.";
   return {
     mode: "form",
-    message: `${summary}\n\nThis cannot be undone. Confirm to proceed.`,
+    message: `${summary}\n\n${note}`,
     requestedSchema: {
       type: "object",
       properties,
@@ -48,8 +54,7 @@ export function textResult(text: string, isError = false): CallToolResult {
 }
 
 /** Returned when elicitation isn't available and the caller didn't pass `confirm: true`. */
-export function needsConfirmResult(summary: string): CallToolResult {
-  return textResult(
-    `This is a destructive action: ${summary} Re-call this tool with \`confirm: true\` to proceed.`,
-  );
+export function needsConfirmResult(summary: string, destructive = true): CallToolResult {
+  const label = destructive ? "This is a destructive action" : "This change requires confirmation";
+  return textResult(`${label}: ${summary} Re-call this tool with \`confirm: true\` to proceed.`);
 }

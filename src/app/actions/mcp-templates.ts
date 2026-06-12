@@ -2,31 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
-import { requireCan } from "@/lib/auth/authz";
+import { authzFromSession, requireCan } from "@/lib/auth/authz";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
 import {
-  buildParameterSchema,
   deriveTemplateToolCapabilities,
-  getMcpTemplate,
   listMcpTemplates,
   resolveToolDescriptionOverridePolicy,
   toolNameForTemplateTool,
   type ResolvedToolDescriptionOverridePolicy,
 } from "@/lib/mcp/templates";
 import { enrichToolView, type CapabilityToolView } from "@/lib/mcp/templates/tool-view";
-import { resolveTemplateParameterValues } from "@/lib/mcp/provisioning";
 import type { McpTemplate, McpTemplateParameter } from "@/lib/mcp/templates";
 import type { AppLocale } from "@/i18n/routing";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import {
-  createMcpServerFromTemplate,
-  loadMcpServerBySlug,
-  updateMcpServerParameters,
-} from "@/lib/mcp/mcp-servers";
+  createTemplateServerCommand,
+  updateMcpServerParametersCommand,
+} from "@/lib/commands/mcp-servers";
 import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
-import { withAudit } from "@/lib/audit/audited";
 // Side-effect: register templates so listMcpTemplates returns them.
 import "@/mcp-templates";
 
@@ -195,41 +190,14 @@ const CreateInputSchema = z.object({
 });
 
 export async function createServerFromTemplateAction(input: unknown) {
-  await requireCan("manage", "McpServer");
   const parsed = CreateInputSchema.parse(input);
-  const template = getMcpTemplate(parsed.templateId);
-  if (!template) throw new Error(`unknown template id: ${parsed.templateId}`);
-
-  // Resolve parameter values BEFORE validation: back-fill deployment-default
-  // models for omitted picks, then derive collection-bound models (uploaded-file
-  // embedding model = collections' shared model). Same pipeline the programmatic
-  // provisioning path runs, so the UI never drifts. Then re-validate against the
-  // template's own schema (the generic Zod above only enforces shape).
-  const resolvedParams = await resolveTemplateParameterValues(template, parsed.parameterValues);
-  const paramSchema = buildParameterSchema(template);
-  const validatedParams = paramSchema.parse(resolvedParams);
-
-  return withAudit(
-    {
-      action: "admin.mcp_server.create",
-      targetType: "mcp_server",
-      resolveTargetId: (c) => c.id,
-      params: { subtype: "template.direct", ...parsed, parameterValues: validatedParams },
-    },
-    async () => {
-      const created = await createMcpServerFromTemplate({
-        slug: parsed.slug,
-        name: parsed.name,
-        templateId: parsed.templateId,
-        parameterValues: validatedParams,
-        toolOverrides: parsed.toolOverrides,
-        auth: parsed.auth,
-      });
-      revalidatePath("/mcp-servers");
-      revalidatePath(`/mcp-servers/${created.slug}`);
-      return created;
-    },
-  );
+  // The shared command owns RBAC, audit, and the resolve/validate pipeline
+  // (provisionMcpFromTemplate back-fills default models + derives
+  // collection-bound models before validating against the template schema).
+  const created = await createTemplateServerCommand(await authzFromSession(), parsed);
+  revalidatePath("/mcp-servers");
+  revalidatePath(`/mcp-servers/${created.slug}`);
+  return created;
 }
 
 const UpdateInputSchema = z.object({
@@ -238,30 +206,16 @@ const UpdateInputSchema = z.object({
 });
 
 export async function updateServerParametersAction(slug: string, input: unknown) {
-  await requireCan("manage", "McpServer");
   const parsed = UpdateInputSchema.parse(input);
-  const server = await loadMcpServerBySlug(slug);
-  if (!server) throw new Error(`mcp_server ${slug} not found`);
-  if (!server.templateId) {
-    throw new Error(`cannot update parameters: mcp_server ${slug} is not template-backed`);
-  }
-  const template = getMcpTemplate(server.templateId);
-  if (!template) throw new Error(`template ${server.templateId} not registered`);
-  const resolved = await resolveTemplateParameterValues(template, parsed.parameterValues);
-  const validated = buildParameterSchema(template).parse(resolved);
-  return withAudit(
-    {
-      action: "admin.mcp_server.update",
-      targetType: "mcp_server",
-      targetId: server.id,
-      params: { slug, parameterValues: validated, toolOverrides: parsed.toolOverrides },
-    },
-    async () => {
-      const updated = await updateMcpServerParameters(slug, validated, parsed.toolOverrides);
-      if (!updated) throw new Error(`mcp_server ${slug} not found`);
-      revalidatePath("/mcp-servers");
-      revalidatePath(`/mcp-servers/${slug}`);
-      return updated;
-    },
+  // The shared command owns RBAC, audit, the template/not-found checks, and
+  // the same resolve/validate pipeline as provisioning.
+  const updated = await updateMcpServerParametersCommand(
+    await authzFromSession(),
+    slug,
+    parsed.parameterValues,
+    parsed.toolOverrides,
   );
+  revalidatePath("/mcp-servers");
+  revalidatePath(`/mcp-servers/${slug}`);
+  return updated;
 }

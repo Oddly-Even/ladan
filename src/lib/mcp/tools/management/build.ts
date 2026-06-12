@@ -38,6 +38,17 @@ function formatResult(result: unknown): CallToolResult {
   };
 }
 
+/**
+ * Fallback confirmation summary when an op declares no `confirmSummary`:
+ * title + the exact (compacted) argument object, so the operator approves the
+ * concrete change, not an opaque op name.
+ */
+function defaultConfirmSummary(op: ManagementOp, args: unknown): string {
+  const json = JSON.stringify(args ?? {});
+  const compact = json.length > 300 ? `${json.slice(0, 300)}…` : json;
+  return `${op.title} — ${compact}`;
+}
+
 export type BuildManagementToolArgs = {
   toolName: string;
   op: ManagementOp;
@@ -46,9 +57,11 @@ export type BuildManagementToolArgs = {
 
 export function buildManagementTool(args: BuildManagementToolArgs): ToolDefinition {
   const { op, ctx } = args;
-  const inputSchema: Record<string, z.ZodTypeAny> = op.destructive
-    ? { ...op.inputSchema, ...CONFIRM_FIELD }
-    : op.inputSchema;
+  // Strict surfaces (the admin chat) hide the `confirm` bypass field entirely —
+  // the model never learns it exists; the operator click is the only path.
+  const strict = ctx.confirmMutations === true;
+  const inputSchema: Record<string, z.ZodTypeAny> =
+    op.destructive && !strict ? { ...op.inputSchema, ...CONFIRM_FIELD } : op.inputSchema;
   const annotations = {
     readOnlyHint: op.readOnly,
     destructiveHint: op.destructive ?? false,
@@ -91,21 +104,35 @@ export function buildManagementTool(args: BuildManagementToolArgs): ToolDefiniti
             );
           }
 
-          if (op.destructive && (raw as { confirm?: unknown }).confirm !== true) {
-            const summary = op.confirmSummary?.(parsed) ?? `Run ${op.name}.`;
+          // Strict mode confirms EVERY mutation; normal mode only destructive ops.
+          const mustConfirm = strict ? !op.readOnly : op.destructive === true;
+          if (mustConfirm) {
+            const destructive = op.destructive === true;
+            const summary = op.confirmSummary?.(parsed) ?? defaultConfirmSummary(op, parsed);
             const canElicit =
               ctx.supportsElicitation && server.server.getClientCapabilities()?.elicitation;
-            if (!canElicit) return needsConfirmResult(summary);
-            try {
-              const res = await extra.sendRequest(
-                { method: "elicitation/create", params: confirmElicitParams(summary) },
-                ElicitResultSchema,
-                { signal: extra.signal },
-              );
-              if (!isConfirmAccepted(res)) return textResult(`Cancelled: ${summary}`);
-            } catch {
-              // Roundtrip unsupported / cancelled at the transport — require the arg.
-              return needsConfirmResult(summary);
+            // `confirm: true` bypass: always honored in normal mode (wire
+            // automation); in strict mode only as the no-elicitation degraded
+            // fallback — when the operator chat is attached, elicitation is
+            // available and the human always clicks.
+            const bypass =
+              (raw as { confirm?: unknown }).confirm === true && (!strict || !canElicit);
+            if (!bypass) {
+              if (!canElicit) return needsConfirmResult(summary, destructive);
+              try {
+                const res = await extra.sendRequest(
+                  {
+                    method: "elicitation/create",
+                    params: confirmElicitParams(summary, { destructive }),
+                  },
+                  ElicitResultSchema,
+                  { signal: extra.signal },
+                );
+                if (!isConfirmAccepted(res)) return textResult(`Cancelled: ${summary}`);
+              } catch {
+                // Roundtrip unsupported / cancelled at the transport — require the arg.
+                return needsConfirmResult(summary, destructive);
+              }
             }
           }
 

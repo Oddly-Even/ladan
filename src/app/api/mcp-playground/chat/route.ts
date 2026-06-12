@@ -25,6 +25,7 @@ import {
 } from "ai";
 import type { ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import { requireCanApi } from "@/lib/auth/authz";
+import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { routing } from "@/i18n/routing";
 import { resolveCompletionModel, chatModelForCredential } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
@@ -157,13 +158,49 @@ const PLAN_INSTRUCTION =
 const ACT_PROMPT =
   "Now carry out the plan — this is the act pass, where tools execute for real (including the " +
   "ones that were stubbed during planning). Call each tool with the argument shapes you " +
-  "confirmed. Skip any step already done, and adjust if the live state differs from the plan.";
+  "confirmed. Skip any step already done, and adjust if the live state differs from the plan. " +
+  "Respond in the same language the user writes in.";
+
+/**
+ * Gate between the two passes: the planning pass sometimes ends with a
+ * question for the user (ambiguity — the strict admin prompt demands exactly
+ * that) instead of a plan. Running the act pass on a question produces the
+ * observed failure ("I cannot carry out a plan…", in the wrong language), so a
+ * cheap tool-free classifier decides whether the plan output is executable.
+ */
+const PLAN_GATE_SCHEMA = z.object({ readyToAct: z.boolean() });
+const PLAN_GATE_SYSTEM =
+  "You classify the output of a read-only planning pass in an operator chat. Set readyToAct=true " +
+  "ONLY when the text is a concrete plan of tool steps that can be executed right now without " +
+  "further user input. Set readyToAct=false when the text asks the user anything, requests a " +
+  "choice or confirmation, says no plan/changes are needed, or otherwise must wait for the user.";
 
 /**
  * Appended to the act/main system prompt whenever the server can change state,
  * so the model can explain the plan-then-act mechanism (including on turns the
  * router didn't plan) instead of denying it exists — the observed failure.
  */
+/**
+ * Appended for management-template servers (the admin chat). The hard backstop
+ * is server-side — strict connections elicit an operator confirmation on every
+ * mutating op and ignore a model-supplied `confirm` — but the prompt makes the
+ * model behave well around it: clarify ambiguity instead of guessing, resolve
+ * names to ids first, one change at a time, never fight the confirmation flow.
+ */
+const STRICT_ADMIN_PROMPT =
+  "STRICT ADMIN MODE — this chat changes real platform configuration. Rules, in priority order: " +
+  "(1) NEVER act on an ambiguous or underspecified instruction. If the target, scope, or intent " +
+  "is not unambiguous, ask ONE clarifying question (via the ask_user tool when available, " +
+  "otherwise in plain text) and STOP — do not guess. " +
+  "(2) Resolve names to exact ids/slugs by reading current state with the read-only tools BEFORE " +
+  "any change; if a name matches zero or several objects, ask instead of picking one. " +
+  "(3) Make ONE change at a time and report its result before starting the next. " +
+  "(4) Every state-changing tool call shows the operator a confirmation dialog they must approve — " +
+  "tell the user to expect it and never try to suppress or work around it; there is no `confirm` " +
+  "argument, never invent one. " +
+  "(5) Never claim a change happened unless the tool result confirms it. A 'Cancelled' result " +
+  "means the operator declined — accept that and ask what to do instead; do not retry the call.";
+
 const PLAN_MECHANISM_NOTE =
   "This operator chat uses a plan-then-act flow: when a request intends a state change, a " +
   "read-only planning pass (shown to the user as a 'Plan' block) first researches the live state " +
@@ -256,6 +293,16 @@ export async function POST(request: Request) {
   // transport. The route is already admin-gated above.
   const operator = user ? { userId: user.id, role: user.role } : undefined;
 
+  // Management chats run strict: every mutating op elicits an operator
+  // confirmation (model-supplied `confirm` ignored) and the system prompt
+  // demands clarify-then-stop on ambiguity. Detected by template, so the
+  // global admin chat and the management server's own playground both qualify.
+  const serverRow = await loadMcpServerBySlug(serverSlug);
+  if (!serverRow) {
+    return NextResponse.json({ error: "server not found" }, { status: 404 });
+  }
+  const strictAdmin = serverRow.templateId === "management";
+
   const resolved = await resolveCompletionModel(completionModelId);
   const cred = await loadProviderCredential(resolved.providerCredentialId);
   if (!cred) {
@@ -293,6 +340,7 @@ export async function POST(request: Request) {
     onElicit,
     operator,
     locale,
+    confirmMutations: strictAdmin,
   });
   const liveDefs = await listToolsSafe(connection.client);
   const settings = await resolveExposureSettings(connection.mcpServerId, requestedExposure);
@@ -305,6 +353,9 @@ export async function POST(request: Request) {
   let toolDefs: McpToolDef[] = liveDefs;
   let activeTools: string[] | undefined;
   if (discovery) {
+    // confirmMutations must match the live connection — strict mode drops the
+    // `confirm` field from input schemas, and this catalog defines the AI-SDK
+    // tool shapes the model sees.
     const flat = await connectPlaygroundMcpClient({
       serverSlug,
       apiKeyId,
@@ -312,6 +363,7 @@ export async function POST(request: Request) {
       exposure: ["flat"],
       operator,
       locale,
+      confirmMutations: strictAdmin,
     });
     const catalog = await listToolsSafe(flat.client);
     await flat.close();
@@ -348,7 +400,12 @@ export async function POST(request: Request) {
   );
   const canChangeState = isCodeMode || hasWritableTool;
 
-  const system = [SYSTEM_PROMPT, serverInstructions, canChangeState ? PLAN_MECHANISM_NOTE : null]
+  const system = [
+    SYSTEM_PROMPT,
+    serverInstructions,
+    canChangeState ? PLAN_MECHANISM_NOTE : null,
+    strictAdmin ? STRICT_ADMIN_PROMPT : null,
+  ]
     .filter(Boolean)
     .join("\n\n");
 
@@ -442,6 +499,7 @@ export async function POST(request: Request) {
           operator,
           locale,
           planMode: true,
+          confirmMutations: strictAdmin,
         });
         try {
           // Live list = meta-tools + pins on a discovery surface. The AI SDK
@@ -451,7 +509,17 @@ export async function POST(request: Request) {
           const planLiveDefs = await listToolsSafe(planConn.client);
           const planTools = buildAiSdkToolsFromDefs(planConn.client, toolDefs);
           const planInstructions = planConn.client.getInstructions();
-          const planSystem = `${SYSTEM_PROMPT}${planInstructions ? `\n\n${planInstructions}` : ""}\n\n${PLAN_INSTRUCTION}`;
+          // Strict admin prompt rides along in the plan pass too — ambiguity
+          // should surface as a clarifying question while planning, before any
+          // act pass runs.
+          const planSystem = [
+            SYSTEM_PROMPT,
+            planInstructions,
+            strictAdmin ? STRICT_ADMIN_PROMPT : null,
+            PLAN_INSTRUCTION,
+          ]
+            .filter(Boolean)
+            .join("\n\n");
           // `tool-input-start` carries the call id as `id`; `tool-call` /
           // `tool-result` / `tool-error` carry it as `toolCallId` (same value).
           const addStep = (id: string, tool: string) => {
@@ -498,6 +566,37 @@ export async function POST(request: Request) {
             }
           }
           planText = planText.trim();
+          // The planning pass may end with a question for the user instead of
+          // a plan (the strict prompt demands exactly that on ambiguity).
+          // Classify before acting: a question must surface as the assistant's
+          // answer and END the turn — running the act pass on it produces a
+          // confused "there is no plan" reply.
+          let readyToAct = planText.length > 0;
+          if (readyToAct) {
+            try {
+              const { object } = await generateObject({
+                model,
+                schema: PLAN_GATE_SCHEMA,
+                system: PLAN_GATE_SYSTEM,
+                messages: [{ role: "user", content: planText }],
+              });
+              readyToAct = object.readyToAct;
+            } catch (err) {
+              log.warn({ err }, "plan gate failed; assuming the plan is executable");
+            }
+          }
+          if (planText && !readyToAct) {
+            // Move the text out of the Plan block (steps stay) and emit it as
+            // the assistant's visible reply, in the model's own words/language.
+            const questionText = planText;
+            planText = "";
+            emitPlan("ready");
+            writer.write({ type: "text-start", id: "plan-question" });
+            writer.write({ type: "text-delta", id: "plan-question", delta: questionText });
+            writer.write({ type: "text-end", id: "plan-question" });
+            await connection.close();
+            return;
+          }
           emitPlan("ready");
           if (planText) {
             actMessages = [

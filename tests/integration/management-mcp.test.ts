@@ -261,6 +261,231 @@ describe("management destructive confirmation (in-memory)", () => {
   });
 });
 
+describe("management strict confirm mode (in-memory)", () => {
+  it("a non-destructive mutation elicits a confirmation and runs only on accept", async () => {
+    await managementServer("mgmt-strict-1");
+
+    const prompts: string[] = [];
+    const accepted = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-1",
+      exposure: ["flat"],
+      operator: ADMIN,
+      confirmMutations: true,
+      onElicit: async (params) => {
+        prompts.push(params.message ?? "");
+        return { action: "accept", content: { choice: "confirm" } };
+      },
+    });
+    try {
+      const res = (await accepted.client.callTool({
+        name: "update_collection",
+        arguments: { slug: "ghost", name: "Renamed" },
+      })) as ToolResult;
+      // The confirm fired with the non-destructive wording…
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toContain("Confirm to apply this change.");
+      // …and the command actually ran post-confirm (ghost slug → not-found error).
+      expect(res.isError).toBe(true);
+      expect(toolText(res)).toMatch(/not found/i);
+    } finally {
+      await accepted.close();
+    }
+
+    const declined = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-1",
+      exposure: ["flat"],
+      operator: ADMIN,
+      confirmMutations: true,
+      onElicit: async () => ({ action: "accept", content: { choice: "cancel" } }),
+    });
+    try {
+      const res = (await declined.client.callTool({
+        name: "update_collection",
+        arguments: { slug: "ghost", name: "Renamed" },
+      })) as ToolResult;
+      expect(toolText(res)).toMatch(/cancelled/i);
+    } finally {
+      await declined.close();
+    }
+  });
+
+  it("ignores a model-supplied confirm: true — the operator still decides", async () => {
+    await managementServer("mgmt-strict-2");
+    let elicited = 0;
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-2",
+      exposure: ["flat"],
+      operator: ADMIN,
+      confirmMutations: true,
+      onElicit: async () => {
+        elicited += 1;
+        return { action: "accept", content: { choice: "cancel" } };
+      },
+    });
+    try {
+      const res = (await conn.client.callTool({
+        name: "delete_collection",
+        arguments: { slug: "ghost", confirm: true },
+      })) as ToolResult;
+      expect(elicited).toBe(1);
+      expect(toolText(res)).toMatch(/cancelled/i);
+    } finally {
+      await conn.close();
+    }
+  });
+
+  it("read-only ops never elicit", async () => {
+    await managementServer("mgmt-strict-3");
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-3",
+      exposure: ["flat"],
+      operator: ADMIN,
+      confirmMutations: true,
+      onElicit: async () => {
+        throw new Error("read op must not elicit");
+      },
+    });
+    try {
+      const res = (await conn.client.callTool({
+        name: "list_collections",
+        arguments: {},
+      })) as ToolResult;
+      expect(res.isError).not.toBe(true);
+    } finally {
+      await conn.close();
+    }
+  });
+
+  it("degrades to the confirm-arg message when the client can't elicit", async () => {
+    await managementServer("mgmt-strict-4");
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-4",
+      exposure: ["flat"],
+      operator: ADMIN,
+      confirmMutations: true,
+    });
+    try {
+      const res = (await conn.client.callTool({
+        name: "update_collection",
+        arguments: { slug: "ghost", name: "Renamed" },
+      })) as ToolResult;
+      expect(toolText(res)).toContain("This change requires confirmation");
+      expect(toolText(res)).toContain("confirm: true");
+    } finally {
+      await conn.close();
+    }
+  });
+
+  it("hides the confirm bypass field from strict tool schemas", async () => {
+    await managementServer("mgmt-strict-5");
+
+    const strict = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-5",
+      exposure: ["flat"],
+      operator: ADMIN,
+      confirmMutations: true,
+    });
+    try {
+      const { tools } = await strict.client.listTools();
+      const del = tools.find((t) => t.name === "delete_collection");
+      expect(del).toBeDefined();
+      expect(Object.keys(del!.inputSchema.properties ?? {})).not.toContain("confirm");
+    } finally {
+      await strict.close();
+    }
+
+    const normal = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-strict-5",
+      exposure: ["flat"],
+      operator: ADMIN,
+    });
+    try {
+      const { tools } = await normal.client.listTools();
+      const del = tools.find((t) => t.name === "delete_collection");
+      expect(Object.keys(del!.inputSchema.properties ?? {})).toContain("confirm");
+    } finally {
+      await normal.close();
+    }
+  });
+});
+
+describe("management registry additions (in-memory, DB-only)", () => {
+  it("eneo connection lifecycle: create → list → delete", async () => {
+    await managementServer("mgmt-eneo-crud");
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-eneo-crud",
+      exposure: ["flat"],
+      operator: ADMIN,
+    });
+    try {
+      const created = (await conn.client.callTool({
+        name: "create_eneo_connection",
+        arguments: {
+          label: "Test Eneo",
+          baseUrl: "https://eneo.example.test",
+          serviceKey: "sk-test-secret",
+        },
+      })) as ToolResult;
+      expect(created.isError).not.toBe(true);
+      const row = created.structuredContent?.result as { id: string; label: string };
+      expect(row.label).toBe("Test Eneo");
+      // The service key is write-only — it must never come back.
+      expect(JSON.stringify(created.structuredContent)).not.toContain("sk-test-secret");
+
+      const listed = (await conn.client.callTool({
+        name: "list_eneo_connections",
+        arguments: {},
+      })) as ToolResult;
+      const rows = listed.structuredContent?.result as Array<{ id: string }>;
+      expect(rows.some((r) => r.id === row.id)).toBe(true);
+
+      const deleted = (await conn.client.callTool({
+        name: "delete_eneo_connection",
+        arguments: { id: row.id, confirm: true },
+      })) as ToolResult;
+      expect(deleted.isError).not.toBe(true);
+    } finally {
+      await conn.close();
+    }
+  });
+
+  it("template + tag ops are wired through to their commands", async () => {
+    await managementServer("mgmt-new-ops");
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-new-ops",
+      exposure: ["flat"],
+      operator: ADMIN,
+    });
+    try {
+      // Ghost targets: an error from the COMMAND (not "unknown tool" / authz)
+      // proves the registry entry parses args and reaches the command layer.
+      const tags = (await conn.client.callTool({
+        name: "set_collection_tags",
+        arguments: { slug: "ghost", tags: [{ key: "skola", label: "Skola" }] },
+      })) as ToolResult;
+      expect(tags.isError).toBe(true);
+      expect(toolText(tags)).toMatch(/not found/i);
+
+      const params = (await conn.client.callTool({
+        name: "update_server_parameters",
+        arguments: { slug: "ghost", parameterValues: {} },
+      })) as ToolResult;
+      expect(params.isError).toBe(true);
+      expect(toolText(params)).toMatch(/not found/i);
+
+      const progress = (await conn.client.callTool({
+        name: "get_api_key_data_sources",
+        arguments: { id: "00000000-0000-0000-0000-000000000000" },
+      })) as ToolResult;
+      // No restriction rows for a nonexistent key — empty list, not an error.
+      expect(progress.isError).not.toBe(true);
+      expect(progress.structuredContent?.result).toEqual([]);
+    } finally {
+      await conn.close();
+    }
+  });
+});
+
 describe("management discovery (over the wire)", () => {
   it("tools/list shows only the meta-tools + pinned; the rest are hidden", async () => {
     const server = await managementServer("mgmt-discovery");
