@@ -131,15 +131,15 @@ export default async function ProvidersPage() {
               {embeddingModels.length === 0 ? (
                 sectionEmpty(t("embeddingSectionEmpty"))
               ) : (
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "px-4")}
-                      {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.dim"))}
-                      {columnHead(t("columns.chunkOverlap"))}
+                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
+                      {columnHead(t("columns.providers"), "w-36")}
+                      {columnHead(t("columns.dim"), "w-14")}
+                      {columnHead(t("columns.chunkOverlap"), "w-32")}
                       {columnHead(t("columns.prefixes"))}
-                      {columnHead(t("columns.cost30d"), "text-right")}
+                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
                       <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
@@ -207,12 +207,12 @@ export default async function ProvidersPage() {
               {completionModels.length === 0 ? (
                 sectionEmpty(t("chatSectionEmpty"))
               ) : (
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
                       {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.cost30d"), "text-right")}
+                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
                       <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
@@ -250,12 +250,12 @@ export default async function ProvidersPage() {
               {rerankModels.length === 0 ? (
                 sectionEmpty(t("rerankSectionEmpty"))
               ) : (
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
                       {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.cost30d"), "text-right")}
+                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
                       <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
@@ -291,12 +291,12 @@ export default async function ProvidersPage() {
               {transcriptionModels.length === 0 ? (
                 sectionEmpty(t("transcriptionSectionEmpty"))
               ) : (
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
                       {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.cost30d"), "text-right")}
+                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
                       <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
