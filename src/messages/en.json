@@ -622,7 +622,19 @@
       "toolsHeading": "Tools",
       "advancedHeading": "Advanced",
       "addRerank": "Add reranking",
-      "samplingOff": "Off"
+      "samplingOff": "Off",
+      "alwaysOn": "Always on",
+      "toolsEnabledCount": "{enabled} of {total} on",
+      "collectionsSelectedCount": "{count} selected",
+      "toolGroups": {
+        "search": "Search & retrieval",
+        "documents": "Documents",
+        "files": "Files",
+        "data": "Data",
+        "audio": "Audio",
+        "interaction": "Interaction",
+        "other": "Other"
+      }
     },
     "chat": {
       "widgetTitle": "Chat preview",
@@ -1219,7 +1231,7 @@
               "description": "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required."
             },
             "enable_file_upload": {
-              "label": "Accept file uploads",
+              "label": "Chat file uploads",
               "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's knowledge spaces. Uploaded files use the knowledge spaces' embedding model; pick a chat model below."
             },
             "file_embedding_model_id": {
@@ -1255,7 +1267,7 @@
               "description": "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required."
             },
             "enable_tabular": {
-              "label": "Expose dataset tools",
+              "label": "Dataset tools",
               "description": "Add the dataset tools (list_datasets, inspect_dataset, query_dataset, assert_dataset) for tabular files (csv/xlsx) in this server's knowledge spaces — the model discovers tables, inspects their schema, and runs sandboxed DuckDB SQL against them. Tabular files never appear in text search; these tools are how structured data is reached. No model required."
             },
             "enable_estimate_cost": {

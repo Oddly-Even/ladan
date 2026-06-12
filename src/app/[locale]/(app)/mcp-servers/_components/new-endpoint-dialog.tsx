@@ -31,6 +31,7 @@ import {
   getTemplateOperatorCopy,
   getTemplateParameterOperatorCopy,
 } from "./template-operator-copy";
+import { toggleRowTitle } from "./tool-groups";
 import {
   WizardRail,
   WizardReviewRow,
@@ -168,7 +169,12 @@ export function NewEndpointDialog({
   }, 0);
   const enabledTools = (template?.capabilities?.toggles ?? [])
     .filter((tg) => values[tg.flagKey] === true)
-    .map((tg) => getTemplateParameterOperatorCopy(tp, template!.id, tg.flagKey, tg.flagDecl).label);
+    .map((tg) =>
+      toggleRowTitle(
+        tg,
+        getTemplateParameterOperatorCopy(tp, template!.id, tg.flagKey, tg.flagDecl).label,
+      ),
+    );
 
   return (
     <>

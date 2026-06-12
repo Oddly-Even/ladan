@@ -622,7 +622,19 @@
       "toolsHeading": "Verktyg",
       "advancedHeading": "Avancerat",
       "addRerank": "Lägg till rerank",
-      "samplingOff": "Av"
+      "samplingOff": "Av",
+      "alwaysOn": "Alltid på",
+      "toolsEnabledCount": "{enabled} av {total} på",
+      "collectionsSelectedCount": "{count} valda",
+      "toolGroups": {
+        "search": "Sökning & hämtning",
+        "documents": "Dokument",
+        "files": "Filer",
+        "data": "Data",
+        "audio": "Ljud",
+        "interaction": "Interaktion",
+        "other": "Övrigt"
+      }
     },
     "chat": {
       "widgetTitle": "Chattförhandsvisning",
@@ -1219,7 +1231,7 @@
               "description": "Lägg till ett ask_user-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när den behöver indata — för att reda ut en otydlig förfrågan, bekräfta en åtgärd eller låta användaren välja bland alternativ. Klienter som stöder elicitation visar ett formulär; värdar med MCP Apps visar ett interaktivt kort; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
             },
             "enable_file_upload": {
-              "label": "Ta emot filuppladdningar",
+              "label": "Filuppladdning i chatten",
               "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns kunskapsytor. Uppladdade filer använder kunskapsytornas embedding-modell; välj en chattmodell nedan."
             },
             "file_embedding_model_id": {
@@ -1255,7 +1267,7 @@
               "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
             },
             "enable_tabular": {
-              "label": "Exponera datasetverktyg",
+              "label": "Datasetverktyg",
               "description": "Lägg till datasetverktygen (list_datasets, inspect_dataset, query_dataset, assert_dataset) för tabellfiler (csv/xlsx) i serverns kunskapsytor — modellen hittar tabeller, inspekterar deras schema och kör sandlådekörd DuckDB-SQL mot dem. Tabellfiler dyker aldrig upp i textsökningen; de här verktygen är vägen till strukturerad data. Ingen modell krävs."
             },
             "enable_estimate_cost": {

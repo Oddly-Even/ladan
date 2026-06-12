@@ -4,46 +4,48 @@
  * Generic editor for an MCP template's parameters — the one form behind both
  * "create endpoint" (the wizard) and "edit endpoint" (the detail-page card).
  *
- * Layout is driven by `template.capabilities` (serialized server-side): data
- * sources (collections), tool toggles + their model dependents, and core
- * settings. Descriptions live behind a ⓘ popover (not inline), capability
- * toggles with config render as expandable rows while config-less toggles pack
- * into a compact grid, rerank pickers are opt-in, and a number param with
- * `presets` renders as a segmented control. Required-model enforcement is left
- * to the server action's validation (the caller surfaces the error).
+ * Layout is driven by `template.capabilities` (serialized server-side) and
+ * rendered as settings-style rows: the data source (kunskapsytor) picker, a
+ * VERKTYG section of grouped tool rows — always-on core tools as locked
+ * "Alltid på" rows, then one switch row per toggle with its localized tool
+ * title, mono wire-name badge(s), visible description, and an inline config
+ * footer when enabled — and an AVANCERAT section of the same row style for
+ * core settings. Grouping comes from `tool-groups.ts` (pure display metadata);
+ * group headers are skipped when everything lands in one group. Required-model
+ * enforcement is left to the server action's validation (the caller surfaces
+ * the error).
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ModelSelect, type ModelSelectOption } from "./model-select";
-import { FieldInfo } from "./field-info";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemSeparator,
+  ItemTitle,
+} from "@/components/ui/item";
+import { ModelSelect } from "./model-select";
 import { getTemplateParameterOperatorCopy } from "./template-operator-copy";
-import type { TemplateForUi } from "@/app/actions/mcp-templates";
+import { CollectionsField, type TemplateCollectionOption } from "./collections-field";
+import { ParamControl, ParamField, isRenderable, type TemplateModelOptions } from "./param-field";
+import { CoreToolRow, ToolToggleRow } from "./tool-row";
+import { TOOL_GROUP_IDS, groupIdForKind, toggleGroupId, toggleRowTitle } from "./tool-groups";
+import type { TemplateForUi, TemplateToggleForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 
-export type TemplateModelOptions = {
-  completion: ModelSelectOption[];
-  rerank: ModelSelectOption[];
-  embedding: ModelSelectOption[];
-  transcription: ModelSelectOption[];
-};
-export type TemplateCollectionOption = { slug: string; name: string };
+export type { TemplateCollectionOption } from "./collections-field";
+export type { TemplateModelOptions } from "./param-field";
 
-type ParamEntry = [string, McpTemplateParameter];
 export type TemplateFormSection = "collections" | "config" | "all";
 
-/** Derived (collection-bound) and explicitly hidden params never render. */
-function isRenderable(decl: McpTemplateParameter): boolean {
-  if ("hidden" in decl && decl.hidden) return false;
-  if (decl.type === "embedding_model_single" && decl.deriveFromCollections) return false;
-  return true;
+function isToggleOn(tg: TemplateToggleForUi, values: Record<string, unknown>): boolean {
+  if (tg.locked) return tg.flagDecl.type === "boolean" && tg.flagDecl.defaultValue !== false;
+  return values[tg.flagKey] === true;
 }
 
 export function TemplateParameterForm({
@@ -81,281 +83,268 @@ export function TemplateParameterForm({
 
   if (!caps) return null;
 
+  function setRevealedFor(key: string, open: boolean) {
+    setRevealed((s) => {
+      const n = new Set(s);
+      if (open) n.add(key);
+      else n.delete(key);
+      return n;
+    });
+  }
+
   const copy = (key: string, decl: McpTemplateParameter) =>
     getTemplateParameterOperatorCopy(tp, template.id, key, decl);
 
-  function labelRow(key: string, decl: McpTemplateParameter) {
-    const c = copy(key, decl);
+  function renderToggleRow(tg: TemplateToggleForUi) {
+    const flagCopy = copy(tg.flagKey, tg.flagDecl);
+    const on = isToggleOn(tg, values);
+    const renderableDeps = tg.dependents.filter(([, d]) => isRenderable(d));
     return (
-      <span className="flex items-center gap-1.5">
-        <Label htmlFor={`p-${key}`}>{c.label}</Label>
-        <FieldInfo ariaLabel={c.label} text={c.description} />
-      </span>
-    );
-  }
-
-  function renderRerank(key: string, decl: McpTemplateParameter) {
-    const c = copy(key, decl);
-    const value = typeof values[key] === "string" ? (values[key] as string) : "";
-    const open = revealed.has(key) || value.length > 0;
-    if (!open) {
-      return (
-        <div key={key} className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground h-7 px-2"
-            disabled={disabled}
-            onClick={() => setRevealed((s) => new Set(s).add(key))}
-          >
-            <Plus className="size-3.5" />
-            {tc("addRerank")}
-          </Button>
-          <FieldInfo ariaLabel={c.label} text={c.description} />
-        </div>
-      );
-    }
-    return (
-      <div key={key} className="grid gap-1.5">
-        {labelRow(key, decl)}
-        <ModelSelect
-          id={`p-${key}`}
-          value={value}
-          options={modelOptions.rerank}
-          placeholder={tc("modelPlaceholder")}
-          clearLabel={tc("modelClear")}
-          onChange={(id) => {
-            onChange(key, id);
-            if (!id) {
-              setRevealed((s) => {
-                const n = new Set(s);
-                n.delete(key);
-                return n;
-              });
-            }
-          }}
-        />
-      </div>
-    );
-  }
-
-  function renderField(key: string, decl: McpTemplateParameter) {
-    if (!isRenderable(decl)) return null;
-
-    if (decl.type === "number" && decl.presets && decl.presets.length > 0) {
-      const presets = decl.presets;
-      const active =
-        typeof values[key] === "number"
-          ? (values[key] as number)
-          : (decl.defaultValue ?? presets[0]);
-      return (
-        <div key={key} className="grid gap-1.5">
-          {labelRow(key, decl)}
-          <ButtonGroup>
-            {presets.map((p) => (
-              <Button
-                key={p}
-                type="button"
-                size="sm"
-                variant={p === active ? "default" : "outline"}
+      <ToolToggleRow
+        key={tg.flagKey}
+        id={`p-${tg.flagKey}`}
+        title={toggleRowTitle(tg, flagCopy.label)}
+        description={flagCopy.description}
+        wireNames={tg.tools.map((tool) => tool.name)}
+        checked={on}
+        locked={tg.locked}
+        disabled={disabled}
+        onCheckedChange={(v) => onChange(tg.flagKey, v)}
+        alwaysOnLabel={tc("alwaysOn")}
+      >
+        {on && renderableDeps.length > 0
+          ? renderableDeps.map(([k, d]) => (
+              <ParamField
+                key={k}
+                templateId={template.id}
+                paramKey={k}
+                decl={d}
+                value={values[k]}
+                onChange={(v) => onChange(k, v)}
+                modelOptions={modelOptions}
                 disabled={disabled}
-                onClick={() => onChange(key, p)}
-              >
-                {p === 0 ? tc("samplingOff") : String(p)}
-              </Button>
-            ))}
-          </ButtonGroup>
-        </div>
-      );
-    }
-
-    if (decl.type === "boolean") {
-      const on = decl.locked ? decl.defaultValue !== false : values[key] === true;
-      return (
-        <div key={key} className="flex items-start justify-between gap-3">
-          {labelRow(key, decl)}
-          <Switch
-            id={`p-${key}`}
-            checked={on}
-            disabled={disabled || decl.locked}
-            onCheckedChange={(c) => onChange(key, c)}
-          />
-        </div>
-      );
-    }
-    if (decl.type === "rerank_model_single") return renderRerank(key, decl);
-
-    if (
-      decl.type === "completion_model_single" ||
-      decl.type === "embedding_model_single" ||
-      decl.type === "transcription_model_single"
-    ) {
-      const options =
-        decl.type === "completion_model_single"
-          ? modelOptions.completion
-          : decl.type === "embedding_model_single"
-            ? modelOptions.embedding
-            : modelOptions.transcription;
-      return (
-        <div key={key} className="grid gap-1.5">
-          {labelRow(key, decl)}
-          <ModelSelect
-            id={`p-${key}`}
-            value={typeof values[key] === "string" ? (values[key] as string) : ""}
-            options={options}
-            placeholder={tc("modelPlaceholder")}
-            clearLabel={decl.required ? undefined : tc("modelClear")}
-            onChange={(id) => onChange(key, id)}
-          />
-        </div>
-      );
-    }
-    if (decl.type === "number") {
-      return (
-        <div key={key} className="grid gap-1.5">
-          {labelRow(key, decl)}
-          <Input
-            id={`p-${key}`}
-            type="number"
-            min={decl.min}
-            max={decl.max}
-            className="max-w-40"
-            value={
-              typeof values[key] === "number" ? (values[key] as number) : (decl.defaultValue ?? "")
-            }
-            disabled={disabled}
-            onChange={(e) =>
-              onChange(key, e.target.value === "" ? undefined : Number(e.target.value))
-            }
-          />
-        </div>
-      );
-    }
-    // string / secret / municipality fallback
-    return (
-      <div key={key} className="grid gap-1.5">
-        {labelRow(key, decl)}
-        <Input
-          id={`p-${key}`}
-          type={decl.type === "secret" ? "password" : "text"}
-          value={typeof values[key] === "string" ? (values[key] as string) : ""}
-          disabled={disabled}
-          onChange={(e) => onChange(key, e.target.value)}
-        />
-      </div>
-    );
-  }
-
-  function renderCollection(key: string, decl: McpTemplateParameter) {
-    const multi = decl.type === "collection_list";
-    const selected = new Set(
-      Array.isArray(values[key])
-        ? (values[key] as unknown[]).filter((s): s is string => typeof s === "string")
-        : typeof values[key] === "string" && values[key]
-          ? [values[key] as string]
-          : [],
-    );
-    function toggle(slug: string, checked: boolean) {
-      if (!multi) {
-        onChange(key, checked ? slug : "");
-        return;
-      }
-      const next = new Set(selected);
-      if (checked) next.add(slug);
-      else next.delete(slug);
-      onChange(key, [...next]);
-    }
-    return (
-      <div key={key} className="grid gap-1.5">
-        {labelRow(key, decl)}
-        <div className="border-input grid max-h-44 gap-1.5 overflow-y-auto rounded-md border p-2">
-          {collectionOptions.length === 0 ? (
-            <p className="text-muted-foreground text-[12px]">{tc("noCollections")}</p>
-          ) : (
-            collectionOptions.map((col) => (
-              <label key={col.slug} className="flex items-center gap-2 text-[13px]">
-                <Checkbox
-                  checked={selected.has(col.slug)}
-                  disabled={disabled}
-                  onCheckedChange={(checked) => toggle(col.slug, checked === true)}
-                />
-                <span className="truncate">{col.name}</span>
-                <span className="text-muted-foreground font-mono text-[11px]">{col.slug}</span>
-              </label>
+                rerankRevealed={revealed.has(k)}
+                onRerankRevealedChange={(open) => setRevealedFor(k, open)}
+              />
             ))
-          )}
-        </div>
-      </div>
+          : null}
+      </ToolToggleRow>
     );
   }
 
-  function toggleHeader(flagKey: string, flagDecl: McpTemplateParameter, on: boolean) {
-    const c = copy(flagKey, flagDecl);
-    const locked = flagDecl.type === "boolean" && flagDecl.locked === true;
-    return (
-      <div className="flex items-start justify-between gap-3">
-        <span className="flex items-center gap-1.5">
-          <Label htmlFor={`p-${flagKey}`}>{c.label}</Label>
-          <FieldInfo ariaLabel={c.label} text={c.description} />
-        </span>
-        <Switch
-          id={`p-${flagKey}`}
-          checked={on}
-          disabled={disabled || locked}
-          onCheckedChange={(v) => onChange(flagKey, v)}
-        />
-      </div>
-    );
-  }
+  // Group the tool rows (core first, then toggles, both in declaration order).
+  // Headers are skipped when everything lands in a single group so small
+  // templates stay a flat list.
+  const toolGroups = TOOL_GROUP_IDS.map((groupId) => ({
+    groupId,
+    coreTools: caps.coreTools.filter((tool) => groupIdForKind(tool.kind) === groupId),
+    toggles: caps.toggles.filter((tg) => toggleGroupId(tg) === groupId),
+  })).filter((g) => g.coreTools.length > 0 || g.toggles.length > 0);
+  const showGroupHeaders = toolGroups.length > 1;
+  const enabledCount = caps.toggles.filter((tg) => isToggleOn(tg, values)).length;
 
-  // A capability toggle "has config" when at least one dependent renders.
-  const hasConfig = (deps: ParamEntry[]) => deps.some(([, d]) => isRenderable(d));
-  const configToggles = caps.toggles.filter((tg) => hasConfig(tg.dependents));
-  const simpleToggles = caps.toggles.filter((tg) => !hasConfig(tg.dependents));
+  const advancedSettings = caps.coreSettings.filter(([, d]) => isRenderable(d));
 
   const showCollections = section === "collections" || section === "all";
   const showConfig = section === "config" || section === "all";
 
   return (
-    <div className="grid gap-5">
-      {showCollections ? caps.dataSourceParams.map(([k, d]) => renderCollection(k, d)) : null}
+    <div className="grid gap-6">
+      {showCollections
+        ? caps.dataSourceParams.map(([k, d]) => (
+            <CollectionsField
+              key={k}
+              templateId={template.id}
+              paramKey={k}
+              decl={d}
+              value={values[k]}
+              onChange={(v) => onChange(k, v)}
+              options={collectionOptions}
+              disabled={disabled}
+            />
+          ))
+        : null}
 
-      {showConfig && caps.toggles.length > 0 ? (
-        <div className="grid gap-4">
-          <SectionLabel>{tc("toolsHeading")}</SectionLabel>
-          {configToggles.map((tg) => {
-            const on = values[tg.flagKey] === true;
-            return (
-              <div key={tg.flagKey} className="grid gap-2">
-                {toggleHeader(tg.flagKey, tg.flagDecl, on)}
-                {on ? (
-                  <div className="border-border/60 grid gap-4 border-l-2 pl-4">
-                    {tg.dependents.map(([k, d]) => renderField(k, d))}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-          {simpleToggles.length > 0 ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {simpleToggles.map((tg) => (
-                <div key={tg.flagKey}>
-                  {toggleHeader(tg.flagKey, tg.flagDecl, values[tg.flagKey] === true)}
+      {showConfig && (caps.toggles.length > 0 || caps.coreTools.length > 0) ? (
+        <div className="grid gap-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <SectionLabel>{tc("toolsHeading")}</SectionLabel>
+            {caps.toggles.length > 0 ? (
+              <span className="text-muted-foreground text-[11px] tabular-nums">
+                {tc("toolsEnabledCount", { enabled: enabledCount, total: caps.toggles.length })}
+              </span>
+            ) : null}
+          </div>
+          {toolGroups.map((group) => (
+            <div key={group.groupId} className="grid gap-1.5">
+              {showGroupHeaders ? (
+                <div className="text-muted-foreground text-[11px] font-medium">
+                  {tc(`toolGroups.${group.groupId}`)}
                 </div>
-              ))}
+              ) : null}
+              <RowGroupContainer>
+                {[
+                  ...group.coreTools.map((tool) => (
+                    <CoreToolRow
+                      key={tool.name}
+                      title={tool.title}
+                      wireName={tool.name}
+                      alwaysOnLabel={tc("alwaysOn")}
+                    />
+                  )),
+                  ...group.toggles.map((tg) => renderToggleRow(tg)),
+                ]}
+              </RowGroupContainer>
             </div>
-          ) : null}
+          ))}
         </div>
       ) : null}
 
-      {showConfig && caps.coreSettings.length > 0 ? (
-        <div className="grid gap-4">
+      {showConfig && advancedSettings.length > 0 ? (
+        <div className="grid gap-3">
           <SectionLabel>{tc("advancedHeading")}</SectionLabel>
-          {caps.coreSettings.map(([k, d]) => renderField(k, d))}
+          <RowGroupContainer>
+            {advancedSettings.map(([k, d]) => (
+              <AdvancedSettingRow
+                key={k}
+                templateId={template.id}
+                paramKey={k}
+                decl={d}
+                value={values[k]}
+                onChange={(v) => onChange(k, v)}
+                modelOptions={modelOptions}
+                disabled={disabled}
+                revealed={revealed.has(k)}
+                onRevealedChange={(open) => setRevealedFor(k, open)}
+              />
+            ))}
+          </RowGroupContainer>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** One bordered container holding separator-divided settings rows. */
+function RowGroupContainer({ children }: { children: React.ReactNode[] }) {
+  return (
+    <div className="ring-foreground/10 rounded-xl ring-1">
+      {children.map((row, i) => (
+        <Fragment key={i}>
+          {i > 0 ? <ItemSeparator className="my-0" /> : null}
+          {row}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A core setting rendered in the same row style as the tool list: title +
+ * visible description, with the control in the actions slot for compact types
+ * (switch, presets) and stacked full-width for the rest. Rerank pickers keep
+ * their opt-in reveal: a ghost "+ Lägg till rerank" action until opened.
+ */
+function AdvancedSettingRow({
+  templateId,
+  paramKey,
+  decl,
+  value,
+  onChange,
+  modelOptions,
+  disabled,
+  revealed,
+  onRevealedChange,
+}: {
+  templateId: string;
+  paramKey: string;
+  decl: McpTemplateParameter;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  modelOptions: TemplateModelOptions;
+  disabled?: boolean;
+  revealed: boolean;
+  onRevealedChange: (open: boolean) => void;
+}) {
+  const tp = useTranslations("McpServers.templateParameters");
+  const tc = useTranslations("McpServers.config");
+  const copy = getTemplateParameterOperatorCopy(tp, templateId, paramKey, decl);
+
+  if (decl.type === "rerank_model_single") {
+    const strValue = typeof value === "string" ? value : "";
+    const open = revealed || strValue.length > 0;
+    return (
+      <Item size="sm">
+        <ItemContent>
+          <ItemTitle>
+            <Label htmlFor={open ? `p-${paramKey}` : undefined}>{copy.label}</Label>
+          </ItemTitle>
+          {copy.description ? (
+            <ItemDescription className="text-[12px]">{copy.description}</ItemDescription>
+          ) : null}
+          {open ? (
+            <div className="pt-1">
+              <ModelSelect
+                id={`p-${paramKey}`}
+                value={strValue}
+                options={modelOptions.rerank}
+                placeholder={tc("modelPlaceholder")}
+                clearLabel={tc("modelClear")}
+                onChange={(id) => {
+                  onChange(id);
+                  if (!id) onRevealedChange(false);
+                }}
+              />
+            </div>
+          ) : null}
+        </ItemContent>
+        {!open ? (
+          <ItemActions className="self-start pt-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground h-7 px-2"
+              disabled={disabled}
+              onClick={() => onRevealedChange(true)}
+            >
+              <Plus className="size-3.5" />
+              {tc("addRerank")}
+            </Button>
+          </ItemActions>
+        ) : null}
+      </Item>
+    );
+  }
+
+  const inActions =
+    decl.type === "boolean" ||
+    (decl.type === "number" && decl.presets !== undefined && decl.presets.length > 0);
+  const control = (
+    <ParamControl
+      paramKey={paramKey}
+      decl={decl}
+      value={value}
+      onChange={onChange}
+      modelOptions={modelOptions}
+      disabled={disabled}
+    />
+  );
+  return (
+    <Item size="sm">
+      <ItemContent>
+        <ItemTitle>
+          <Label htmlFor={`p-${paramKey}`} className="cursor-pointer">
+            {copy.label}
+          </Label>
+        </ItemTitle>
+        {copy.description ? (
+          <ItemDescription className="text-[12px]">{copy.description}</ItemDescription>
+        ) : null}
+        {!inActions ? <div className="pt-1">{control}</div> : null}
+      </ItemContent>
+      {inActions ? <ItemActions className="self-start pt-0.5">{control}</ItemActions> : null}
+    </Item>
   );
 }
 
