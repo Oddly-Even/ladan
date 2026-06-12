@@ -108,7 +108,7 @@ export function InlineCollectionCreate({
             <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
               {tCommon("cancel")}
             </Button>
-            <Button type="button" size="sm" render={<Link href="/providers" />}>
+            <Button size="sm" nativeButton={false} render={<Link href="/providers" />}>
               {tInline("noModelsLink")}
             </Button>
           </div>

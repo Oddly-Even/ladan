@@ -144,7 +144,12 @@ export function OpenDataCatalog({
         row.original.kind === "dataportal" ? (
           // The dataportal entry is a live search browser, not an install
           // preset — it gets its own subpage instead of the dialog.
-          <Button size="sm" variant="outline" render={<Link href="/open-data/dataportal" />}>
+          <Button
+            size="sm"
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/open-data/dataportal" />}
+          >
             {t("browse")}
           </Button>
         ) : (

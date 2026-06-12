@@ -214,7 +214,7 @@ export function PlaygroundChatPanel({
         title={t("noModelsTitle")}
         description={t("noModelsDescription")}
         primaryAction={
-          <Button size="sm" render={<Link href="/providers" />}>
+          <Button size="sm" nativeButton={false} render={<Link href="/providers" />}>
             {t("noModelsCta")}
           </Button>
         }
