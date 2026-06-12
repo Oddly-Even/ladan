@@ -75,7 +75,11 @@ export function buildParameterSchema(template: McpTemplate): z.ZodType<Parameter
     }
 
     const required = "required" in decl ? decl.required !== false : false;
-    shape[key] = required ? schema : schema.optional();
+    // Optional params treat "" as "not provided": the create dialog seeds
+    // string fields with "", which must not hit a pattern/min(1) constraint.
+    shape[key] = required
+      ? schema
+      : z.preprocess((v) => (v === "" ? undefined : v), schema.optional());
   }
 
   // `.strip()` (Zod default) silently drops keys the template no longer

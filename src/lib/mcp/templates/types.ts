@@ -662,6 +662,20 @@ export type GetDataportalDatasetToolDef = {
 };
 
 /**
+ * Publisher-organisation lookup (name → publisher URI + dataset count) for
+ * `search_dataportal`'s publishers filter. External-API tool — no collections.
+ * See `tools/dataportal.ts`.
+ */
+export type FindDataportalOrganisationsToolDef = {
+  kind: "find_dataportal_organisations";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  baseUrl?: string;
+};
+
+/**
  * list_recent_changes: the omvärldsbevakning "what's new" feed. A metadata
  * listing of recently added / changed documents across a set of Collections,
  * ordered by observed-change time — not a vector search. See
@@ -873,6 +887,7 @@ export type TemplateToolDef =
   | SearchFeedsToolDef
   | SearchDataportalToolDef
   | GetDataportalDatasetToolDef
+  | FindDataportalOrganisationsToolDef
   | ListRecentChangesToolDef
   | BrowseDocumentsToolDef
   | GetDocumentToolDef

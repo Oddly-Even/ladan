@@ -31,6 +31,7 @@ const SV_TITLES: Record<string, string> = {
   search_feeds: "Sök i flöden",
   search_dataportal: "Sök på Sveriges dataportal",
   get_dataportal_dataset: "Hämta datamängd från Sveriges dataportal",
+  find_dataportal_organisations: "Hitta organisationer på Sveriges dataportal",
   ask_user: "Fråga användaren om mer information",
   apps_demo_greeting: "Hälsningskort (MCP App-demo)",
   get_document: "Hämta dokument",
@@ -83,6 +84,7 @@ const EN_TITLES_EXTRA: Record<string, string> = {
   search_feeds: "Search feeds",
   search_dataportal: "Search Sveriges dataportal",
   get_dataportal_dataset: "Get dataset from Sveriges dataportal",
+  find_dataportal_organisations: "Find organisations on Sveriges dataportal",
   // Code-mode / discovery meta-tools — keep in sync with code-mode.ts / discovery.ts fallbacks.
   search_docs: "Search the code-mode API",
   run_code: "Run orchestration code",

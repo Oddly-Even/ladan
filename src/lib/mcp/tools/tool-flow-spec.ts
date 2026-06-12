@@ -101,6 +101,7 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   search_feeds: simpleFlow("execute.search_feeds"),
   search_dataportal: simpleFlow("execute.search_dataportal"),
   get_dataportal_dataset: simpleFlow("execute.get_dataportal_dataset"),
+  find_dataportal_organisations: simpleFlow("execute.find_dataportal_organisations"),
 
   // ---- File-workbench tools --------------------------------------------
   // qa + summarize are LangGraph graphs; the rest are single-call.

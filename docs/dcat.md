@@ -64,11 +64,12 @@ Publisher facet values are bare organisation URIs. Kommun names resolve locally 
 
 ## The dataportal MCP template
 
-The `dataportal` template materializes two live-lookup tools against the same registry, with no collections:
+The `dataportal` template materializes live-lookup tools against the same registry, with no collections:
 
-- `search_dataportal`: free-text and filter search over datasets, APIs, and series. Returns structured hits with publisher, formats, and the ids the second tool takes.
-- `get_dataportal_dataset`: fetches one entry's DCAT export and renders the same markdown a harvested dataset gets, including distribution download URLs, API roots, and API documentation links.
+- `search_dataportal`: free-text and filter search over datasets, APIs, and series, with the portal's full filter set (publisher, publisher type, theme, format, license, update frequency, HVD category, access rights, national basic data, follows-specification, APIs-only, series-only, and series membership via `in_series`). Vocabulary filters take EU NAL codes (`ENVI`, `ANNUAL`, `LocalAuthority`, `geospatial`) or full IRIs. Responses paginate with `limit` and `offset` and carry `total` and `has_more`. `include_facets` adds per-facet value counts under the current filters; every facet value round-trips into the matching filter input (publisher URIs labeled with names, access-right IRIs mapped to the enum codes, HVD IRIs labeled with their codes), and `total_values` makes the per-facet cap visible. Hits return every field the search API carries plus the ids the detail tool takes.
+- `get_dataportal_dataset`: fetches one entry's DCAT export and returns it as structured JSON: distribution metadata (download URLs, API roots, API documentation links) plus every RDF property on the entity.
+- `find_dataportal_organisations`: publisher lookup by name fragment or organisation number. Returns name, publisher URI, organisation number, and dataset count, count-ordered and paginated, for `search_dataportal`'s `publishers` filter.
 
-The optional `publisherOrgNumber` parameter pins every search to one organisation. Both tools sit in the `dataportal` capability bundle, so a grant opts in explicitly.
+The optional `publisherOrgNumber` parameter pins every search to one organisation. A pinned server omits `find_dataportal_organisations`, since the pin overrides the filter it feeds. All tools sit in the `dataportal` capability bundle, so a grant opts in explicitly.
 
 Source: `src/lib/dcat/`, `src/lib/dcat/files/`, `src/lib/dcat/consumer/`, `src/lib/dcat/registry/`, `src/app/dcat/[slug]/`, `src/app/[locale]/(app)/open-data/dataportal/`, `src/lib/dcat/changelog.ts`, `src/lib/indexer/process-run.ts`, `src/lib/commands/source-catalog.ts`, `src/lib/mcp/tools/dataportal.ts`, `src/mcp-templates/dataportal.ts`, `tests/integration/dcat-round-trip.test.ts`

@@ -134,12 +134,16 @@ import {
 import {
   SEARCH_DATAPORTAL_KIND,
   GET_DATAPORTAL_DATASET_KIND,
+  FIND_DATAPORTAL_ORGANISATIONS_KIND,
   SearchDataportalConfigSchema,
   GetDataportalDatasetConfigSchema,
+  FindDataportalOrganisationsConfigSchema,
   buildSearchDataportalTool,
   buildGetDataportalDatasetTool,
+  buildFindDataportalOrganisationsTool,
   type SearchDataportalConfig,
   type GetDataportalDatasetConfig,
+  type FindDataportalOrganisationsConfig,
 } from "@/lib/mcp/tools/dataportal";
 import {
   LIST_RECENT_CHANGES_KIND,
@@ -532,6 +536,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof FIND_DATAPORTAL_ORGANISATIONS_KIND;
+      name: string;
+      title: string | undefined;
+      config: FindDataportalOrganisationsConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof LIST_RECENT_CHANGES_KIND;
       name: string;
       title: string | undefined;
@@ -899,6 +910,17 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
+    case "find_dataportal_organisations": {
+      return {
+        kind: FIND_DATAPORTAL_ORGANISATIONS_KIND,
+        name: toolDef.name ?? FIND_DATAPORTAL_ORGANISATIONS_KIND,
+        title: toolDef.title,
+        config: FindDataportalOrganisationsConfigSchema.parse({
+          ...(toolDef.baseUrl ? { baseUrl: toolDef.baseUrl } : {}),
+        }),
+        description: toolDef.description,
+      };
+    }
     case "list_recent_changes": {
       return {
         kind: LIST_RECENT_CHANGES_KIND,
@@ -1241,6 +1263,13 @@ function toToolDefinition(
       });
     case GET_DATAPORTAL_DATASET_KIND:
       return buildGetDataportalDatasetTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case FIND_DATAPORTAL_ORGANISATIONS_KIND:
+      return buildFindDataportalOrganisationsTool({
         toolName: mat.name,
         title: mat.title,
         config: mat.config,

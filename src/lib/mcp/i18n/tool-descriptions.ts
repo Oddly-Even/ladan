@@ -41,8 +41,9 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   search_eservices: "Söker bland organisationens e-tjänster.",
   search_feeds: "Söker i bevakade flöden, till exempel nyheter och omvärldsbevakning.",
   search_dataportal: "Söker datamängder och API:er direkt på Sveriges dataportal (dataportal.se).",
-  get_dataportal_dataset:
-    "Hämtar en datamängds fullständiga metadata från Sveriges dataportal som markdown.",
+  get_dataportal_dataset: "Hämtar en datamängds fullständiga metadata från Sveriges dataportal.",
+  find_dataportal_organisations:
+    "Söker fram utgivarorganisationer på Sveriges dataportal, för filtrering av sökningar.",
   ask_user: "Låter modellen ställa en flervalsfråga till användaren för att få mer information.",
   apps_demo_greeting: "Demoverktyg som visar ett hälsningskort (MCP App-demo).",
   ingest_url: "Läser in filer från URL:er i den aktuella sessionen så att de går att fråga om.",
@@ -91,8 +92,9 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   search_eservices: "Searches the organization's e-services.",
   search_feeds: "Searches monitored feeds, such as news and external monitoring.",
   search_dataportal: "Searches datasets and APIs live on Sweden's national data portal.",
-  get_dataportal_dataset:
-    "Fetches one dataset's full metadata from Sweden's national data portal as markdown.",
+  get_dataportal_dataset: "Fetches one dataset's full metadata from Sweden's national data portal.",
+  find_dataportal_organisations:
+    "Looks up publisher organisations on Sweden's national data portal, for filtering searches.",
   ask_user: "Lets the model ask the user a multiple-choice question to get more information.",
   apps_demo_greeting: "Demo tool that renders a greeting card (MCP App demo).",
   ingest_url: "Ingests files from URLs in the current session so they can be asked about.",

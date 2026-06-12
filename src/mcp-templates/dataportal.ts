@@ -1,11 +1,12 @@
 /**
  * "Sveriges dataportal" template.
  *
- * Materializes two live-lookup tools against the national data portal's open
- * EntryStore registry: `search_dataportal` (free-text + filter search over
- * datasets, APIs, and series) and `get_dataportal_dataset` (one entry's DCAT
- * metadata rendered as markdown, including distribution download URLs, API
- * roots, and API-documentation links).
+ * Materializes live-lookup tools against the national data portal's open
+ * EntryStore registry: `search_dataportal` (free-text + the portal's full
+ * filter set with facet counts and pagination), `get_dataportal_dataset` (one
+ * entry's DCAT metadata as JSON — structured distributions plus every RDF
+ * property), and `find_dataportal_organisations` (publisher-name autocomplete
+ * resolving to the URIs the publishers filter takes).
  *
  * No collections — the registry is external and public, queried per call.
  * The optional publisher org number pins every search to one organisation,
@@ -17,7 +18,7 @@ export default defineMcpTemplate({
   id: "dataportal",
   name: "Sveriges dataportal",
   description:
-    "Search Sweden's national data portal (dataportal.se) live: find datasets, APIs, and dataset series, and fetch one entry's full DCAT metadata as markdown.",
+    "Search Sweden's national data portal (dataportal.se) live: find datasets, APIs, and dataset series with the portal's full filter set, look up publisher organisations, and fetch one entry's full DCAT metadata.",
   tags: [{ key: "dataportal", label: "Sveriges dataportal", kind: "system" }],
   parameters: {
     publisherOrgNumber: {
@@ -41,6 +42,9 @@ export default defineMcpTemplate({
       {
         kind: "get_dataportal_dataset",
       },
+      // A pinned server searches one publisher only — organisation lookup
+      // would suggest filters the pin overrides.
+      ...(publisherUri ? [] : [{ kind: "find_dataportal_organisations" as const }]),
     ];
   },
 });

@@ -29,6 +29,7 @@ const KIND_TO_GROUP: Record<string, ToolGroupId> = {
   search_eservices: "search",
   search_dataportal: "search",
   get_dataportal_dataset: "search",
+  find_dataportal_organisations: "search",
   browse_documents: "documents",
   get_document: "documents",
   get_lineage: "documents",

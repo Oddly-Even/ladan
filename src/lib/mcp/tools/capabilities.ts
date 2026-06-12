@@ -183,6 +183,7 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   // Live lookups against Sveriges dataportal's public registry.
   search_dataportal: "dataportal",
   get_dataportal_dataset: "dataportal",
+  find_dataportal_organisations: "dataportal",
   management_op: "management",
   openwebui_op: "openwebui_admin",
 };
