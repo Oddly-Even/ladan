@@ -37,10 +37,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # instead of merging it into the stage's snapshot — significantly faster.
 COPY --link --from=deps /app/node_modules ./node_modules
 COPY . .
-# --mount caches Next's compilation cache across builds (persisted in CI via
-# buildkit-cache-dance). It also keeps .next/cache out of the copied .next layer,
-# since the cache is a mount, not part of the build stage's filesystem.
-RUN --mount=type=cache,target=/app/.next/cache \
+# TURBOPACK_FS_CACHE=0 turns off Turbopack's persistent compiler cache (see
+# next.config.mjs): the CI builder is ephemeral so the cache is never warm,
+# and writing the multi-GB cache dir just burns runner disk. The trailing
+# rm keeps any residual .next/cache out of the .next copied into the runner.
+RUN TURBOPACK_FS_CACHE=0 \
     DATABASE_URL="postgres://build:build@localhost:5432/build" \
     REDIS_URL="redis://localhost:6379" \
     APP_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
@@ -49,7 +50,8 @@ RUN --mount=type=cache,target=/app/.next/cache \
     S3_BUCKET="build" \
     S3_ACCESS_KEY_ID="build" \
     S3_SECRET_ACCESS_KEY="build" \
-    node_modules/.bin/next build
+    node_modules/.bin/next build \
+    && rm -rf .next/cache
 
 # ─── Stage 3: production-only node_modules (slimmer than the build's) ────────
 FROM oven/bun:${BUN_VERSION}-slim AS prod-deps

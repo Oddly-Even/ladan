@@ -78,27 +78,13 @@ jobs:
             org.opencontainers.image.vendor=Oddly Even AB
             org.opencontainers.image.licenses=Elastic-2.0
 
-      # Persist Next's compilation cache (the Dockerfile's .next/cache mount)
-      # across runs. A bare BuildKit cache mount is local to the (ephemeral)
-      # runner's builder, so it has to be saved/restored via actions/cache.
-      - name: Restore Next build cache
-        id: next-cache
-        uses: actions/cache@v4
-        with:
-          path: .next-cache
-          key: next-build-cache-${{ github.run_id }}
-          restore-keys: |
-            next-build-cache-
+      # The Dockerfile's .next/cache mount is NOT persisted across runs: the
+      # turbopack cache grows past 5GB, and the buildkit-cache-dance round trip
+      # (inject + extract through a docker image) cost ~10 min/run and filled
+      # the runner disk — more than a cold `next build` costs. The mount still
+      # caches within a run; cross-run we rely on the registry layer cache.
 
-      - name: Inject Next cache into Buildx
-        uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          cache-map: |
-            { ".next-cache": "/app/.next/cache" }
-          skip-extraction: ${{ steps.next-cache.outputs.cache-hit }}
-
-      # Same dance for bun's download cache (the Dockerfile's
+      # Cache dance for bun's download cache (the Dockerfile's
       # /root/.bun/install/cache mount, shared by the deps and prod-deps
       # stages). Keyed on bun.lock: on a lockfile change the registry layer
       # cache misses and `bun install` re-runs — restoring the previous
