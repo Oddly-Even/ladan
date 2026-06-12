@@ -47,6 +47,7 @@ import {
 } from "@/lib/auth/oauth/types";
 import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
@@ -279,6 +280,19 @@ export async function listMcpServers(): Promise<McpServerPublic[]> {
 export async function loadMcpServerBySlug(slug: string): Promise<McpServerPublic | null> {
   const [row] = await db.select().from(mcpServer).where(eq(mcpServer.slug, slug)).limit(1);
   return row ? publicShape(row) : null;
+}
+
+/** Set or clear the endpoint's DCAT publishing config (`null` = surface off). */
+export async function setMcpServerDcat(
+  slug: string,
+  config: DcatEndpointConfig | null,
+): Promise<McpServerPublic | null> {
+  const [updated] = await db
+    .update(mcpServer)
+    .set({ dcat: config })
+    .where(eq(mcpServer.slug, slug))
+    .returning();
+  return updated ? publicShape(updated) : null;
 }
 
 export type UpdateMcpServerInput = {

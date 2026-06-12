@@ -74,7 +74,7 @@ function clampRefreshInterval(value: number): number {
 
 export type CreateCrawlSourceInput = {
   url: string;
-  crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
+  crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed" | "dcat";
   /** Friendly data-source name; falls back to the URL when omitted. */
   name?: string;
   depth: number;
@@ -630,7 +630,7 @@ export async function loadCrawlSourceInCollection(
 
 export type UpdateCrawlSourceInput = {
   url?: string;
-  crawlType?: "crawl" | "sitemap" | "open_eplatform" | "feed";
+  crawlType?: "crawl" | "sitemap" | "open_eplatform" | "feed" | "dcat";
   depth?: number;
   crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;

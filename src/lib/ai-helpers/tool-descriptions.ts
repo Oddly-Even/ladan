@@ -21,7 +21,7 @@ export type PendingCollectionContext = {
   slug: string;
   name: string;
   sourceUrl?: string;
-  crawlType?: "crawl" | "sitemap" | "open_eplatform" | "feed";
+  crawlType?: "crawl" | "sitemap" | "open_eplatform" | "feed" | "dcat";
 };
 
 export type ToolDescriptionContextInput = {

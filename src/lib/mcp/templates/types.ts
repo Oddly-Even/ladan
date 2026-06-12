@@ -11,6 +11,7 @@
  */
 import type { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { EndpointFilesProvider } from "@/lib/dcat/files/types";
 
 // ---------------------------------------------------------------------------
 // Parameter declarations
@@ -894,6 +895,13 @@ export type McpTemplate = {
    * slug → id resolution outside the template.
    */
   materialize(params: Record<string, unknown>): TemplateToolDef[];
+  /**
+   * Optional virtual filesystem this endpoint exposes (the unified "files
+   * interface"). Projected by the DCAT producer routes (`/dcat/{slug}/…`) as
+   * a catalog of datasets + downloadable distributions; later also as MCP
+   * resources. Unlike `materialize`, MAY do I/O.
+   */
+  files?: EndpointFilesProvider;
 };
 
 // ---------------------------------------------------------------------------

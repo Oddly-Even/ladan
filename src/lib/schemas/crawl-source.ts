@@ -1,10 +1,10 @@
 import { z } from "@/lib/openapi/zod";
 
 export const CrawlTypeSchema = z
-  .enum(["crawl", "sitemap", "open_eplatform", "feed"])
+  .enum(["crawl", "sitemap", "open_eplatform", "feed", "dcat"])
   .openapi("CrawlType", {
     description:
-      "`crawl` follows links from the seed URL using the configured crawl scope. `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text. `feed` polls the URL as an RSS/Atom feed and indexes one document per entry; `depth`/`crawlScope` are ignored.",
+      "`crawl` follows links from the seed URL using the configured crawl scope. `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text. `feed` polls the URL as an RSS/Atom feed and indexes one document per entry; `depth`/`crawlScope` are ignored. `dcat` harvests the URL as a DCAT-AP catalog snapshot or DCAT-AP Feeds (LDES) stream and indexes one document per dataset, downloading distributions as linked files; `depth`/`crawlScope` are ignored.",
   });
 
 export const CrawlScopeSchema = z.enum(["depth_limited", "path_prefix"]).openapi("CrawlScope", {

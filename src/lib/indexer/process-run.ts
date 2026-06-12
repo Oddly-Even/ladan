@@ -61,11 +61,15 @@ import { describeIndexingError } from "@/lib/indexer/error-message";
 import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
+  deleteDcatEntity,
   markSourceDocumentSeenByUrl,
+  pruneDcatDocumentsNotSeenInRun,
   pruneSourceDocumentsNotInSitemap,
   pruneSourceDocumentsNotSeenInRun,
   removeSourceDocumentByUrl,
 } from "@/lib/indexer/source-documents";
+import { runDcatCrawl, type DcatRunInfo } from "@/lib/dcat/consumer/run-dcat-crawl";
+import { isDcatMetadata } from "@/lib/dcat/consumer/types";
 import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
@@ -312,6 +316,12 @@ function buildIndexContentHashInput(
   }
   if (isOpenEplatformMetadata(metadata) || isFeedMetadata(metadata)) {
     parts.push("---metadata---", JSON.stringify(metadata));
+  }
+  // Harvested DCAT datasets: the canonical entity hash stands in for the
+  // whole metadata blob (entityNt carries parser-run-dependent blank-node
+  // labels, so hashing it verbatim would cause spurious re-indexing).
+  if (isDcatMetadata(metadata)) {
+    parts.push("---dcat-entity---", metadata.entityHash);
   }
   return parts.join("\n");
 }
@@ -900,14 +910,36 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
 
     // Open ePlatform and feed sources go through their streaming adapters;
-    // everything else uses the generic Crawlee runner (or the test-injected
-    // override).
+    // dcat sources take the Ladan-local DCAT/LDES runner (kravla owns crawl
+    // mechanics, but DCAT is metadata harvesting, not crawling); everything
+    // else uses the generic Crawlee runner (or the test-injected override).
+    let dcatRunInfo: DcatRunInfo | null = null;
+    const dcatCrawler = async (input: CrawlRunnerInput): Promise<CrawlOutcome> => {
+      const outcome = await runDcatCrawl({
+        ...input,
+        dcatState: source.dcatState,
+        bearerToken: source.httpAuthBearerEncrypted
+          ? decryptString(source.httpAuthBearerEncrypted)
+          : null,
+        onDelete: (entityIri) => deleteDcatEntity(dataSourceIds, entityIri),
+        onDcatState: async (state) => {
+          await db
+            .update(crawlSource)
+            .set({ dcatState: state })
+            .where(eq(crawlSource.id, source.id));
+        },
+      });
+      dcatRunInfo = outcome.dcat;
+      return outcome;
+    };
     const crawler =
       source.crawlType === "open_eplatform"
         ? runOpenEplatformAsStreaming
         : source.crawlType === "feed"
           ? (deps.runCrawl ?? runFeedAsStreaming)
-          : (deps.runCrawl ?? runCrawl);
+          : source.crawlType === "dcat"
+            ? dcatCrawler
+            : (deps.runCrawl ?? runCrawl);
     let robotsSnapshotPersisted = false;
     async function persistRobotsSnapshot(snapshot: NonNullable<CrawlOutcome["robots"]>) {
       await db
@@ -925,7 +957,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       municipalityName:
         source.crawlType === "open_eplatform" ? guessMunicipalityName(source.url) : undefined,
       seedUrl: source.url,
-      crawlType: source.crawlType,
+      // kravla's input union doesn't know "dcat"; the dcat branch dispatches
+      // to the Ladan-local runner, which ignores this field entirely.
+      crawlType: source.crawlType === "dcat" ? "feed" : source.crawlType,
       depth: source.depth,
       crawlScope: source.crawlScope,
       excludeUrlPatterns: source.excludeUrlPatterns,
@@ -1619,6 +1653,18 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         // hasn't changed — skip the prune query (it would touch every row
         // for nothing).
         pagesPruned = await pruneSourceDocumentsNotInSitemap(dataSourceIds, sitemapAllUrls);
+      } else if (source.crawlType === "dcat") {
+        // A fully-fetched catalog snapshot is authoritative about the dataset
+        // set; a 304 touched nothing and a feed is delta-only (deletions
+        // arrive as tombstones) — neither may prune.
+        if (
+          indexingErrorCount === 0 &&
+          dcatRunInfo !== null &&
+          (dcatRunInfo as DcatRunInfo).mode === "snapshot" &&
+          !(dcatRunInfo as DcatRunInfo).notModified
+        ) {
+          pagesPruned = await pruneDcatDocumentsNotSeenInRun(dataSourceIds, run.id);
+        }
       } else if (!sitemapAllUrls && indexingErrorCount === 0 && source.crawlType !== "feed") {
         // Feeds are a sliding window — an item scrolling out of the feed must
         // NOT delete its already-indexed entry. Skip the not-seen prune.

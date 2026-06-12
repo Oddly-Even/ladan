@@ -34,6 +34,7 @@ import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-d
 import { ToolListReveal } from "./_components/tool-list-reveal";
 import { ServerDescriptionActions } from "./_components/server-description-actions";
 import { EndpointConfigCard } from "./_components/endpoint-config-card";
+import { DcatPanel } from "./_components/dcat-panel";
 import { loadTemplateFormOptions } from "../_components/load-template-form-options";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { ConnectPanel } from "./_components/connect-panel";
@@ -208,6 +209,15 @@ export default async function McpServerDetailPage({
           initialValues={server.parameterValues ?? {}}
           modelOptions={formOptions.modelOptions}
           collectionOptions={formOptions.collectionOptions}
+        />
+      ) : null}
+
+      {template?.files ? (
+        <DcatPanel
+          serverSlug={server.slug}
+          authMode={server.authMode}
+          publicBaseUrl={baseUrl}
+          initialConfig={server.dcat ?? null}
         />
       ) : null}
 

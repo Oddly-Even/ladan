@@ -25,6 +25,7 @@ import { SourceStatsTiles } from "./_components/source-stats";
 import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
 import { SourceSettings } from "./_components/source-settings";
 import { CrawlDiagnosticsCard } from "./_components/crawl-diagnostics";
+import { DcatSyncCard } from "./_components/dcat-sync-card";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
 import { RunPollProvider } from "./_components/run-poll-context";
@@ -215,6 +216,8 @@ export default async function SourceDetailPage({
         />
       </div>
 
+      {source.crawlType === "dcat" ? <DcatSyncCard state={source.dcatState} /> : null}
+
       <CrawlDiagnosticsCard
         sourceId={sourceId}
         stats={stats}
@@ -224,7 +227,7 @@ export default async function SourceDetailPage({
         configuredDelaySeconds={source.requestDelaySeconds}
         skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
         datasetsSkippedLastRun={lastTerminalRun?.datasetsSkipped ?? null}
-        showRobots={source.crawlType !== "open_eplatform"}
+        showRobots={source.crawlType !== "open_eplatform" && source.crawlType !== "dcat"}
       />
 
       <Card className="mb-6 px-4 py-3">

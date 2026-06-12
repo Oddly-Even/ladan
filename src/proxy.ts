@@ -102,6 +102,13 @@ export const proxy = async (request: NextRequest) => {
     return NextResponse.next();
   }
 
+  // /dcat/:slug — pass through. Same model as /mcp: the DCAT routes resolve
+  // the endpoint's auth mode themselves (dataportal.se harvesting needs
+  // `none`-auth endpoints to be reachable without credentials).
+  if (pathname.startsWith("/dcat/")) {
+    return NextResponse.next();
+  }
+
   // RFC 9728 protected-resource metadata + any future `.well-known/` docs
   // (machine-readable, public). Pass through verbatim — the rewrite in
   // next.config.mjs sends `/.well-known/oauth-protected-resource(/...)`

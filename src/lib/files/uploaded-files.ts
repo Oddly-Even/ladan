@@ -7,6 +7,7 @@
 import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
+import { recordDcatFileChanges } from "@/lib/dcat/changelog";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import type { AudioMetadata, TranscriptSegment } from "./extract";
@@ -323,7 +324,26 @@ export async function updateFileStatus(id: string, input: UpdateStatusInput): Pr
     patch.error = input.error.slice(0, 4000);
     patch.processedAt = new Date();
   }
-  await db.update(uploadedFile).set(patch).where(eq(uploadedFile.id, id));
+  const rows = await db.update(uploadedFile).set(patch).where(eq(uploadedFile.id, id)).returning({
+    id: uploadedFile.id,
+    name: uploadedFile.name,
+    collectionId: uploadedFile.collectionId,
+    dataSourceId: uploadedFile.dataSourceId,
+    contentHash: uploadedFile.contentHash,
+  });
+  // The files surface only lists ready files, so ready is the event point.
+  const row = rows[0];
+  if (input.status === "ready" && row?.collectionId) {
+    await recordDcatFileChanges("create", [
+      {
+        id: row.id,
+        collectionId: row.collectionId,
+        dataSourceId: row.dataSourceId,
+        name: row.name,
+        contentHashHex: row.contentHash?.toString("hex") ?? null,
+      },
+    ]);
+  }
 }
 
 /**
@@ -625,11 +645,24 @@ export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean
   // Read + delete asset objects before the cascade removes the file_asset rows.
   await deleteAssetObjectsForFiles([id]);
   const [row] = await db.delete(uploadedFile).where(eq(uploadedFile.id, id)).returning({
+    id: uploadedFile.id,
+    name: uploadedFile.name,
+    dataSourceId: uploadedFile.dataSourceId,
     storageKey: uploadedFile.storageKey,
     collectionId: uploadedFile.collectionId,
     tabularMetadata: uploadedFile.tabularMetadata,
   });
   if (!row) return { deleted: false };
+  if (row.collectionId) {
+    await recordDcatFileChanges("delete", [
+      {
+        id: row.id,
+        collectionId: row.collectionId,
+        dataSourceId: row.dataSourceId,
+        name: row.name,
+      },
+    ]);
+  }
   await db
     .delete(sourceDocument)
     .where(and(eq(sourceDocument.kind, "manual_upload"), eq(sourceDocument.externalId, id)));
@@ -711,10 +744,24 @@ export async function bulkDeleteUploadedFiles(
   await deleteAssetObjectsForFiles(ids);
 
   const rows = await db.delete(uploadedFile).where(inArray(uploadedFile.id, ids)).returning({
+    id: uploadedFile.id,
+    name: uploadedFile.name,
+    dataSourceId: uploadedFile.dataSourceId,
     storageKey: uploadedFile.storageKey,
     collectionId: uploadedFile.collectionId,
     tabularMetadata: uploadedFile.tabularMetadata,
   });
+  await recordDcatFileChanges(
+    "delete",
+    rows
+      .filter((r) => r.collectionId)
+      .map((r) => ({
+        id: r.id,
+        collectionId: r.collectionId!,
+        dataSourceId: r.dataSourceId,
+        name: r.name,
+      })),
+  );
 
   // The files' manual_upload source_documents own the chunks — drop them too
   // (same rationale as the single deleteUploadedFile).

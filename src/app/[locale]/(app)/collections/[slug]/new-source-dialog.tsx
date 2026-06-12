@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import {
   Check,
   ChevronRight,
+  Database,
   ExternalLink,
   Globe,
   Info,
@@ -120,11 +121,12 @@ export function NewSourceDialog({
   // preselect (below) stops overriding their choice.
   const manualCrawlTypeEditRef = useRef(false);
   const isFeed = crawlType === "feed";
+  const isDcat = crawlType === "dcat";
   // The top-level source kind, derived from `crawlType` (the single
   // discriminator). "website" bundles crawl + sitemap — that nuance is chosen
   // (and auto-detected) further down, inside the Indexing section. E-services
   // and curated catalog entries are added from the /open-data page, not here.
-  const sourceKind: "website" | "feed" = isFeed ? "feed" : "website";
+  const sourceKind: SourceKind = isFeed ? "feed" : isDcat ? "dcat" : "website";
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
   );
@@ -174,6 +176,21 @@ export function NewSourceDialog({
         title: string | null;
         itemCount: number;
         discovered: boolean;
+      }
+  >({ kind: "idle" });
+  // DCAT-only: probe the entered URL for a catalog snapshot or DCAT-AP Feed
+  // (stream kind + dataset count) so the operator sees what they subscribe to.
+  const [dcatDetect, setDcatDetect] = useState<
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "done"; found: false }
+    | {
+        kind: "done";
+        found: true;
+        streamKind: "snapshot" | "dcat-ap-feed" | "versioned-ldes";
+        title: string | null;
+        datasetCount: number;
+        distributionCount: number;
       }
   >({ kind: "idle" });
   // Disable the option only when the host is up but serves no sitemap (`none`).
@@ -291,7 +308,7 @@ export function NewSourceDialog({
   // updates run inside the timer (never synchronously in the effect body) to
   // satisfy the no-cascading-render rule — mirrors the sitemapCoverage effect.
   useEffect(() => {
-    const active = open && urlIsValid && !isFeed;
+    const active = open && urlIsValid && !isFeed && !isDcat;
     const controller = new AbortController();
     let cancelled = false;
     const handle = setTimeout(
@@ -321,7 +338,7 @@ export function NewSourceDialog({
       clearTimeout(handle);
       controller.abort();
     };
-  }, [fullUrl, open, urlIsValid, isFeed]);
+  }, [fullUrl, open, urlIsValid, isFeed, isDcat]);
 
   // If the sitemap type was preselected (e.g. from a sitemap ancestor) but the
   // live probe finds no sitemap, fall back to the link-following crawl so the
@@ -424,7 +441,62 @@ export function NewSourceDialog({
     };
   }, [fullUrl, open, isFeed, urlIsValid]);
 
-  function onSourceKindChange(next: "website" | "feed") {
+  // DCAT probe: same debounce/cancel shape as the feed probe above.
+  useEffect(() => {
+    const active = open && isDcat && urlIsValid;
+    const controller = new AbortController();
+    let cancelled = false;
+    const handle = setTimeout(
+      async () => {
+        if (!active) {
+          if (!cancelled) setDcatDetect({ kind: "idle" });
+          return;
+        }
+        if (!cancelled) setDcatDetect({ kind: "loading" });
+        try {
+          const params = new URLSearchParams({ url: fullUrl });
+          const res = await fetch(`/api/sources/dcat-detect?${params.toString()}`, {
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (!res.ok || cancelled) return;
+          const data = (await res.json()) as
+            | { found: false }
+            | {
+                found: true;
+                kind: "snapshot" | "dcat-ap-feed" | "versioned-ldes";
+                title: string | null;
+                datasetCount: number;
+                distributionCount: number;
+              };
+          if (!cancelled) {
+            setDcatDetect(
+              data.found
+                ? {
+                    kind: "done",
+                    found: true,
+                    streamKind: data.kind,
+                    title: data.title,
+                    datasetCount: data.datasetCount,
+                    distributionCount: data.distributionCount,
+                  }
+                : { kind: "done", found: false },
+            );
+          }
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") return;
+        }
+      },
+      active ? 500 : 0,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+      controller.abort();
+    };
+  }, [fullUrl, open, isDcat, urlIsValid]);
+
+  function onSourceKindChange(next: SourceKind) {
     if (next === sourceKind) return;
     // The URL field means a different thing per kind (site URL vs feed URL) —
     // clearing it on a kind switch is cleaner than persisting a now-mismatched
@@ -434,9 +506,19 @@ export function NewSourceDialog({
     setScopeState({ kind: "idle" });
     setSitemapDetect({ kind: "idle", status: "path" });
     setFeedDetect({ kind: "idle" });
+    setDcatDetect({ kind: "idle" });
     if (next === "feed") {
       onCrawlTypeChange("feed");
+      setIndexLinkedFiles(false);
+      setIndexLinkedDatasets(false);
+    } else if (next === "dcat") {
+      onCrawlTypeChange("dcat");
+      // Distributions are the point of a DCAT source — both ingest paths on.
+      setIndexLinkedFiles(true);
+      setIndexLinkedDatasets(true);
     } else {
+      setIndexLinkedFiles(false);
+      setIndexLinkedDatasets(false);
       // Back to a website source: reset to link-following and clear the manual
       // flag so the live sitemap probe can auto-flip to "Sitemap-driven" again.
       manualCrawlTypeEditRef.current = false;
@@ -449,7 +531,7 @@ export function NewSourceDialog({
   function onCrawlTypeChange(next: CrawlType) {
     manualCrawlTypeEditRef.current = true;
     setCrawlType(next);
-    if (next === "open_eplatform" || next === "feed") {
+    if (next === "open_eplatform" || next === "feed" || next === "dcat") {
       setDepth(0);
       setPreview(null);
     } else if (next === "crawl") {
@@ -461,7 +543,7 @@ export function NewSourceDialog({
   }
 
   async function onPreview() {
-    if (isFeed) return;
+    if (isFeed || isDcat) return;
     setPreviewing(true);
     setPreview(null);
     try {
@@ -495,15 +577,15 @@ export function NewSourceDialog({
         // Feeds don't walk a link graph — force depth=0 so the schema's
         // non-negative bound is satisfied and the value carries no UI-driven
         // meaning.
-        depth: isFeed ? 0 : depth,
+        depth: isFeed || isDcat ? 0 : depth,
         crawlScope: crawlType === "crawl" ? crawlScope : "depth_limited",
         refreshIntervalMinutes: parseInterval(refreshIntervalText),
         autoRefresh,
         indexLinkedFiles,
         indexLinkedDatasets,
         excludeUrlPatterns: crawlType === "crawl" ? parsePatternLines(excludePatternsText) : [],
-        maxRequestsPerMinute: isFeed ? null : parseOptionalRate(maxRpmText, 1, 600),
-        requestDelaySeconds: isFeed ? null : parseOptionalRate(requestDelayText, 0, 300),
+        maxRequestsPerMinute: isFeed || isDcat ? null : parseOptionalRate(maxRpmText, 1, 600),
+        requestDelaySeconds: isFeed || isDcat ? null : parseOptionalRate(requestDelayText, 0, 300),
       };
       let sourceId: string | null = null;
       if (effectiveSlug) {
@@ -557,7 +639,7 @@ export function NewSourceDialog({
   // collection — if it is, the collection already covers the URL, so creating
   // a sub-scope would just error. Keep the separate-crawl form available.
   const steerToSubScope =
-    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isFeed;
+    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isFeed && !isDcat;
   const showCrawlSettings = !steerToSubScope || separateCrawl;
   const rootTypeLabel = ancestorMatch
     ? ancestorMatch.crawlType === "sitemap"
@@ -648,7 +730,7 @@ export function NewSourceDialog({
               <DialogHeader className="border-border border-b px-5 py-5 pr-12 md:px-7">
                 <DialogTitle className="leading-tight">{t("webTitle")}</DialogTitle>
                 <DialogDescription>
-                  {isFeed ? t("descriptionFeed") : t("description")}
+                  {isFeed ? t("descriptionFeed") : isDcat ? t("descriptionDcat") : t("description")}
                 </DialogDescription>
                 {modeTabs}
               </DialogHeader>
@@ -685,12 +767,24 @@ export function NewSourceDialog({
                     <SourceUrlField
                       id="url"
                       required
-                      label={isFeed ? t("feedUrlLabel") : tFields("urlLabel")}
-                      placeholder={isFeed ? t("feedUrlPlaceholder") : tFields("urlPlaceholder")}
+                      label={
+                        isFeed
+                          ? t("feedUrlLabel")
+                          : isDcat
+                            ? t("dcatUrlLabel")
+                            : tFields("urlLabel")
+                      }
+                      placeholder={
+                        isFeed
+                          ? t("feedUrlPlaceholder")
+                          : isDcat
+                            ? t("dcatUrlPlaceholder")
+                            : tFields("urlPlaceholder")
+                      }
                       value={urlInput}
                       onChange={setUrlInput}
                       rightSlot={
-                        !isFeed ? (
+                        !isFeed && !isDcat ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -701,12 +795,14 @@ export function NewSourceDialog({
                           </Button>
                         ) : undefined
                       }
-                      helpText={isFeed ? t("feedUrlHelp") : undefined}
+                      helpText={isFeed ? t("feedUrlHelp") : isDcat ? t("dcatUrlHelp") : undefined}
                     />
 
                     {isFeed && urlIsValid ? <FeedDetectBanner state={feedDetect} t={t} /> : null}
 
-                    {urlIsValid && !isFeed ? (
+                    {isDcat && urlIsValid ? <DcatDetectBanner state={dcatDetect} t={t} /> : null}
+
+                    {urlIsValid && !isFeed && !isDcat ? (
                       <ScopeBanner
                         state={scopeState}
                         displayResult={displayResult}
@@ -813,8 +909,20 @@ export function NewSourceDialog({
                         <IndexLinkedFilesField
                           checked={indexLinkedFiles}
                           onChange={setIndexLinkedFiles}
-                          label={isFeed ? tFields("indexLinkedDocsFeedLabel") : undefined}
-                          helpText={isFeed ? tFields("indexLinkedDocsFeedHelp") : undefined}
+                          label={
+                            isFeed
+                              ? tFields("indexLinkedDocsFeedLabel")
+                              : isDcat
+                                ? t("dcatLinkedFilesLabel")
+                                : undefined
+                          }
+                          helpText={
+                            isFeed
+                              ? tFields("indexLinkedDocsFeedHelp")
+                              : isDcat
+                                ? t("dcatLinkedFilesHelp")
+                                : undefined
+                          }
                         />
 
                         <IndexLinkedDatasetsField
@@ -888,7 +996,7 @@ function FormSection({
   );
 }
 
-type SourceKind = "website" | "feed";
+type SourceKind = "website" | "feed" | "dcat";
 
 /**
  * Top-level source-kind picker: a 2-up grid of selectable cards. The kind a
@@ -914,10 +1022,16 @@ function SourceTypeCards({
       desc: t("sourceTypeWebsiteDesc"),
     },
     { kind: "feed", icon: Rss, title: t("sourceTypeFeedTitle"), desc: t("sourceTypeFeedDesc") },
+    {
+      kind: "dcat",
+      icon: Database,
+      title: t("sourceTypeDcatTitle"),
+      desc: t("sourceTypeDcatDesc"),
+    },
   ];
 
   return (
-    <div role="radiogroup" aria-label={t("sourceKindLabel")} className="grid gap-2 sm:grid-cols-2">
+    <div role="radiogroup" aria-label={t("sourceKindLabel")} className="grid gap-2 sm:grid-cols-3">
       {options.map(({ kind, icon: Icon, title, desc }) => {
         const selected = value === kind;
         return (
@@ -993,6 +1107,65 @@ function FeedDetectBanner({
         {state.discovered ? (
           <span className="text-muted-foreground font-mono break-all">{state.feedUrl}</span>
         ) : null}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function DcatDetectBanner({
+  state,
+  t,
+}: {
+  state:
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "done"; found: false }
+    | {
+        kind: "done";
+        found: true;
+        streamKind: "snapshot" | "dcat-ap-feed" | "versioned-ldes";
+        title: string | null;
+        datasetCount: number;
+        distributionCount: number;
+      };
+  t: ReturnType<typeof useTranslations>;
+}) {
+  if (state.kind === "idle") return null;
+  if (state.kind === "loading") {
+    return (
+      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+        <Loader2 className="size-3 animate-spin" />
+        {t("dcatDetectChecking")}
+      </div>
+    );
+  }
+  if (!state.found) {
+    return (
+      <Alert>
+        <TriangleAlert className="size-4" />
+        <AlertDescription className="text-xs">{t("dcatDetectNone")}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (state.streamKind === "versioned-ldes") {
+    return (
+      <Alert>
+        <TriangleAlert className="size-4" />
+        <AlertDescription className="text-xs">{t("dcatDetectUnsupportedLdes")}</AlertDescription>
+      </Alert>
+    );
+  }
+  return (
+    <Alert>
+      <Check className="size-4 text-emerald-600" />
+      <AlertDescription className="text-xs">
+        {state.streamKind === "dcat-ap-feed"
+          ? t("dcatDetectFeed", { title: state.title ?? "", count: state.datasetCount })
+          : t("dcatDetectSnapshot", {
+              title: state.title ?? "",
+              count: state.datasetCount,
+              distributions: state.distributionCount,
+            })}
       </AlertDescription>
     </Alert>
   );

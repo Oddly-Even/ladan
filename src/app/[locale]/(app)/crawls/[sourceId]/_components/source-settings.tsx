@@ -44,7 +44,7 @@ type Props = {
   collectionSlug: string | null;
   initial: {
     url: string;
-    crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
+    crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed" | "dcat";
     depth: number;
     crawlScope: "depth_limited" | "path_prefix";
     refreshIntervalMinutes: number;

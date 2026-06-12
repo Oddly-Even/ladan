@@ -73,7 +73,7 @@ export async function scopeCheckForUrl(input: {
   type CandidateWithMeta = {
     id: string;
     url: string;
-    crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
+    crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed" | "dcat";
     depth: number;
     crawlScope: "depth_limited" | "path_prefix";
     refreshIntervalMinutes: number;

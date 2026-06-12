@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
 import { McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
+import { DcatEndpointConfigSchema } from "@/lib/schemas/dcat";
 import {
   deleteMcpServerCommand,
   listMcpServersCommand,
   loadMcpServerCommand,
+  setMcpServerDcatCommand,
   updateMcpServerCommand,
 } from "@/lib/commands/mcp-servers";
 import { runBulk, type BulkResult } from "@/lib/commands/bulk";
@@ -33,6 +35,16 @@ export async function deleteMcpServerAction(slug: string) {
   const res = await deleteMcpServerCommand(await authzFromSession(), slug);
   revalidatePath("/mcp-servers");
   return res;
+}
+
+export async function setMcpServerDcatAction(slug: string, config: unknown | null) {
+  const updated = await setMcpServerDcatCommand(
+    await authzFromSession(),
+    slug,
+    config === null ? null : DcatEndpointConfigSchema.parse(config),
+  );
+  revalidatePath("/mcp-servers");
+  return updated;
 }
 
 /** Bulk delete — fans out over `deleteMcpServerCommand`; system-server guards

@@ -11,6 +11,7 @@
  * several feeds put them in one Collection, or run multiple servers.
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
+import { collectionFilesProvider } from "@/lib/dcat/files/collection-files";
 
 export default defineMcpTemplate({
   id: "feeds",
@@ -48,6 +49,7 @@ export default defineMcpTemplate({
       source: [{ key: "feeds", label: "Feeds", kind: "system" }],
     },
   },
+  files: collectionFilesProvider("collection"),
   materialize(params) {
     const collection = params.collection as string;
     return [

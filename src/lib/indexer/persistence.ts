@@ -16,6 +16,8 @@ import {
 } from "@oddly-even/kravla";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
+import { recordDcatDocumentChanges } from "@/lib/dcat/changelog";
+import { isDcatMetadata } from "@/lib/dcat/consumer/types";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
 import { getPiiSafeSet } from "@/lib/pii/safe-list";
 
@@ -66,10 +68,13 @@ function detectedPlatformsMetadata(matches: DetectorMatch[] | undefined): Record
 
 export async function persistPage(input: PersistInput): Promise<PersistResult> {
   const provider = input.page.metadata?.provider as string | undefined;
+  // Harvested DCAT datasets are feed-entry-like metadata records — they share
+  // the feed_entry kind (and its Tier-2 partition) and are told apart by
+  // `metadata.provider = "dcat"`.
   const docKind =
     provider === OPEN_EPLATFORM_PROVIDER
       ? "e_service"
-      : provider === FEED_PROVIDER
+      : provider === FEED_PROVIDER || isDcatMetadata(input.page.metadata)
         ? "feed_entry"
         : "web_page";
   const now = new Date();
@@ -78,11 +83,14 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
     ...detectedPlatformsMetadata(input.page.detectedPlatforms),
   };
   // `externalId` is the entry's dedup key (guid/id); the citable `uri` is the
-  // entry's link. For non-feed pages the two are the same crawled URL.
+  // entry's link (feeds) or landing page (DCAT datasets). For non-feed pages
+  // the two are the same crawled URL.
   const uri =
     isFeedMetadata(input.page.metadata) && input.page.metadata.link
       ? input.page.metadata.link
-      : input.page.url;
+      : isDcatMetadata(input.page.metadata) && input.page.metadata.landingPage
+        ? input.page.metadata.landingPage
+        : input.page.url;
   const publishedAt = input.page.publishedAt ? new Date(input.page.publishedAt) : null;
   const modifiedAt = input.page.modifiedAt ? new Date(input.page.modifiedAt) : null;
   // modified-then-published: modified has wider coverage (sitemap lastmod and
@@ -92,7 +100,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
   const maskedText = input.page.maskedText ?? null;
   const piiMaskConfig = maskConfigKey();
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select({
         id: sourceDocument.id,
@@ -231,6 +239,20 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       chunksWritten: chunkRows.length,
     };
   });
+
+  if (result.isNew || result.contentChanged) {
+    await recordDcatDocumentChanges(result.isNew ? "create" : "update", [
+      {
+        id: result.sourceDocumentId,
+        collectionId: input.collectionId,
+        dataSourceId: input.dataSourceId,
+        externalId: input.page.url,
+        kind: docKind,
+        contentHashHex: input.page.contentHash.toString("hex"),
+      },
+    ]);
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +300,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
   const maskedText = input.page.maskedText ?? null;
   const piiMaskConfig = maskConfigKey();
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select({
         id: sourceDocument.id,
@@ -451,6 +473,20 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       chunksWritten: chunkRows.length,
     };
   });
+
+  if (result.isNew || result.contentChanged) {
+    await recordDcatDocumentChanges(result.isNew ? "create" : "update", [
+      {
+        id: result.sourceDocumentId,
+        collectionId: input.collectionId,
+        dataSourceId: input.dataSourceId,
+        externalId: input.page.url,
+        kind: "file",
+        contentHashHex: input.page.contentHash.toString("hex"),
+      },
+    ]);
+  }
+  return result;
 }
 
 export async function markCrawlDocumentSeen(input: {

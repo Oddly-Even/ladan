@@ -1448,3 +1448,17 @@ export async function materializeServerToolConfigs(
 export function invalidateResolutionCache(serverId: string): void {
   resolutionCache.delete(serverId);
 }
+
+/**
+ * Resolved parameter values for a server (collection slugs → ids), for
+ * callers outside the tool pipeline — the `/dcat/{slug}` routes hand these to
+ * the template's files provider. Shares `resolveParameters`' per-server cache.
+ */
+export async function resolveServerParameterValues(
+  server: TemplateBackedServerRow,
+): Promise<Record<string, unknown>> {
+  const template = getMcpTemplate(server.templateId);
+  if (!template) throw new Error(`template ${server.templateId} is not registered`);
+  const { resolved } = await resolveParameters(server.id, template, server.parameterValues ?? {});
+  return resolved;
+}

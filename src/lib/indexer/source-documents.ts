@@ -1,6 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { sourceDocument } from "@/lib/db/schema";
+import { sourceDocument, uploadedFile } from "@/lib/db/schema";
+import { recordDcatDocumentChanges } from "@/lib/dcat/changelog";
+import { DCAT_PROVIDER } from "@/lib/dcat/consumer/types";
+import { deleteUploadedFile } from "@/lib/files/uploaded-files";
 
 export async function markSourceDocumentSeenByUrl(
   dataSourceId: string,
@@ -44,10 +47,32 @@ export async function markSourceDocumentsSeenByUrls(
   return out;
 }
 
+const deletedDocReturning = {
+  id: sourceDocument.id,
+  collectionId: sourceDocument.collectionId,
+  dataSourceId: sourceDocument.dataSourceId,
+  externalId: sourceDocument.externalId,
+  kind: sourceDocument.kind,
+} as const;
+
+type DeletedDocRow = {
+  id: string;
+  collectionId: string;
+  dataSourceId: string;
+  externalId: string;
+  kind: string;
+};
+
+async function recordDeletes(rows: DeletedDocRow[]): Promise<void> {
+  await recordDcatDocumentChanges("delete", rows);
+}
+
 export async function removeSourceDocumentByUrl(dataSourceId: string, url: string): Promise<void> {
-  await db
+  const deleted = await db
     .delete(sourceDocument)
-    .where(and(eq(sourceDocument.dataSourceId, dataSourceId), eq(sourceDocument.externalId, url)));
+    .where(and(eq(sourceDocument.dataSourceId, dataSourceId), eq(sourceDocument.externalId, url)))
+    .returning(deletedDocReturning);
+  await recordDeletes(deleted);
 }
 
 export async function pruneSourceDocumentsNotSeenInRun(
@@ -64,7 +89,94 @@ export async function pruneSourceDocumentsNotSeenInRun(
         sql`${sourceDocument.lastSeenCrawlRunId} IS DISTINCT FROM ${crawlRunId}::uuid`,
       ),
     )
-    .returning({ id: sourceDocument.id });
+    .returning(deletedDocReturning);
+  await recordDeletes(deleted);
+  return deleted.length;
+}
+
+/**
+ * Distribution children of harvested DCAT datasets: crawled-file documents
+ * and tabular uploaded files whose `linkedFromUrl` is one of the dataset
+ * entity IRIs. Deleted whenever their dataset goes (tombstone or snapshot
+ * prune) — the run-level orphan sweep can't reach them because the parent
+ * page no longer appears in the run.
+ */
+async function deleteDcatDistributionChildren(
+  dataSourceIds: string[],
+  entityIris: string[],
+): Promise<void> {
+  if (entityIris.length === 0) return;
+  const fileDocs = await db
+    .delete(sourceDocument)
+    .where(
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        eq(sourceDocument.kind, "file"),
+        sql`${sourceDocument.metadata}->>'linkedFromUrl' IN ${sql`(${sql.join(
+          entityIris.map((iri) => sql`${iri}`),
+          sql`, `,
+        )})`}`,
+      ),
+    )
+    .returning(deletedDocReturning);
+  await recordDeletes(fileDocs);
+
+  const tabular = await db
+    .select({ id: uploadedFile.id })
+    .from(uploadedFile)
+    .where(
+      and(
+        inArray(uploadedFile.dataSourceId, dataSourceIds),
+        inArray(uploadedFile.linkedFromUrl, entityIris),
+      ),
+    );
+  for (const row of tabular) {
+    await deleteUploadedFile(row.id);
+  }
+}
+
+/** Apply a DCAT feed tombstone: delete the dataset document + its distribution files. */
+export async function deleteDcatEntity(dataSourceIds: string[], entityIri: string): Promise<void> {
+  if (dataSourceIds.length === 0) return;
+  const deleted = await db
+    .delete(sourceDocument)
+    .where(
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        eq(sourceDocument.externalId, entityIri),
+      ),
+    )
+    .returning(deletedDocReturning);
+  await recordDeletes(deleted);
+  await deleteDcatDistributionChildren(dataSourceIds, [entityIri]);
+}
+
+/**
+ * Snapshot-mode prune: a dataset absent from a fully-fetched catalog was
+ * removed upstream (same trust model as the sitemap prune; never called
+ * after a 304 or a feed run).
+ */
+export async function pruneDcatDocumentsNotSeenInRun(
+  dataSourceIds: string[],
+  crawlRunId: string,
+): Promise<number> {
+  if (dataSourceIds.length === 0) return 0;
+  const deleted = await db
+    .delete(sourceDocument)
+    .where(
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        eq(sourceDocument.kind, "feed_entry"),
+        sql`${sourceDocument.metadata}->>'provider' = ${DCAT_PROVIDER}`,
+        sql`${sourceDocument.lastSeenCrawlRunId} IS DISTINCT FROM ${crawlRunId}::uuid`,
+      ),
+    )
+    .returning(deletedDocReturning);
+  await recordDeletes(deleted);
+  await deleteDcatDistributionChildren(
+    dataSourceIds,
+    deleted.map((d) => d.externalId),
+  );
   return deleted.length;
 }
 
@@ -96,8 +208,9 @@ export async function pruneSourceDocumentsNotInSitemap(
           sql`NOT EXISTS (SELECT 1 FROM _sitemap_urls su WHERE su.url = ${sourceDocument.externalId})`,
         ),
       )
-      .returning({ id: sourceDocument.id });
+      .returning(deletedDocReturning);
   });
+  await recordDeletes(deleted);
 
   return deleted.length;
 }

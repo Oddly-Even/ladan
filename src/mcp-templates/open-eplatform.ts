@@ -15,6 +15,7 @@
  * municipalities run multiple MCP servers.
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
+import { collectionFilesProvider } from "@/lib/dcat/files/collection-files";
 
 export default defineMcpTemplate({
   id: "open-eplatform",
@@ -59,6 +60,7 @@ export default defineMcpTemplate({
       source: [{ key: "open_eplatform", label: "Open ePlatform", kind: "system" }],
     },
   },
+  files: collectionFilesProvider("collection"),
   materialize(params) {
     const municipalityName =
       typeof params.municipalityName === "string" ? params.municipalityName.trim() : "";

@@ -22,7 +22,7 @@ import {
   MIN_REFRESH_MINUTES,
 } from "@/lib/crawl-config-form";
 
-export type CrawlType = "crawl" | "sitemap" | "open_eplatform" | "feed";
+export type CrawlType = "crawl" | "sitemap" | "open_eplatform" | "feed" | "dcat";
 export type CrawlScope = "depth_limited" | "path_prefix";
 
 /**
@@ -328,7 +328,7 @@ export function IndexingSettingsFields({
   const isEplatform = crawlType === "open_eplatform";
   const isFeed = crawlType === "feed";
   const showExclude = crawlType === "crawl";
-  const hideRateLimit = isEplatform || isFeed;
+  const hideRateLimit = isEplatform || isFeed || crawlType === "dcat";
 
   return (
     <>

@@ -12,6 +12,7 @@ import { z } from "zod";
 import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "./types";
 import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import { McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
+import { SetMcpServerDcatSchema } from "@/lib/schemas/dcat";
 import {
   ProviderCredentialCreateSchema,
   ProviderCredentialCreateShape,
@@ -87,6 +88,7 @@ import {
   deleteMcpServerCommand,
   listMcpServersCommand,
   loadMcpServerCommand,
+  setMcpServerDcatCommand,
   updateMcpServerCommand,
 } from "@/lib/commands/mcp-servers";
 import {
@@ -525,6 +527,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     McpServerUpdateSchema.shape,
     {},
     (authz, s, body) => updateMcpServerCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "set_mcp_server_dcat",
+      resource: "mcp_servers",
+      title: "Set MCP server DCAT publishing",
+      description:
+        "Enable, update, or disable (config: null) an endpoint's DCAT surface — /dcat/{slug}/catalog (DCAT-AP-SE snapshot for dataportal.se harvesting) and /dcat/{slug}/feed (DCAT-AP Feeds). Requires the endpoint's template to expose files (knowledge, feeds, open-eplatform, management). Enabling backfills the change feed for the endpoint's collections. dataportal.se can only harvest endpoints with auth_mode 'none'.",
+    },
+    "slug",
+    slug("MCP server slug."),
+    SetMcpServerDcatSchema,
+    SetMcpServerDcatSchema.shape,
+    {},
+    (authz, s, body) => setMcpServerDcatCommand(authz, s, body.config),
   ),
   argOp(
     {

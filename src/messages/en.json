@@ -1439,6 +1439,39 @@
       "notGovernedOauth": "This endpoint is OAuth-fronted — callers authenticate with an OAuth token, not an Access grant.",
       "scopedBadge": "Scoped",
       "unscopedBadge": "Unscoped"
+    },
+    "dcat": {
+      "title": "DCAT publishing",
+      "description": "Publish this endpoint's files as a DCAT-AP-SE catalog and a DCAT-AP Feeds change stream. The catalog URL is what you register as a harvest source at admin.dataportal.se.",
+      "enableButton": "Enable DCAT",
+      "publishButton": "Publish",
+      "saveButton": "Save",
+      "disableButton": "Disable",
+      "cancelButton": "Cancel",
+      "authWarning": "This endpoint requires authentication. dataportal.se's harvester sends no credentials, so it can only harvest endpoints with auth mode “none”. Authenticated consumers (e.g. another Ladan) still work with an access key.",
+      "catalogUrlLabel": "Catalog (RDF/XML)",
+      "catalogUrlHint": "Register this URL at admin.dataportal.se. Validate it first in DIGG's sandbox.",
+      "feedUrlLabel": "Change feed (DCAT-AP Feeds)",
+      "feedUrlHint": "Incremental LDES stream of created, updated, and deleted datasets. Draft standard.",
+      "copyAria": "Copy URL",
+      "catalogTitleLabel": "Catalog title",
+      "catalogTitlePlaceholder": "The municipality's knowledge catalog",
+      "catalogDescriptionLabel": "Catalog description",
+      "catalogDescriptionPlaceholder": "Documents and data files published by the municipality.",
+      "publisherNameLabel": "Publisher",
+      "publisherNamePlaceholder": "Example Municipality",
+      "publisherTypeLabel": "Publisher type",
+      "publisherType": {
+        "LocalAuthority": "Municipality (local authority)",
+        "RegionalAuthority": "Region (regional authority)",
+        "NationalAuthority": "National authority",
+        "Company": "Company",
+        "NonProfitOrganisation": "Non-profit organisation",
+        "Academia-ScientificOrganisation": "Academic or scientific organisation"
+      },
+      "toastSaved": "DCAT publishing saved.",
+      "toastDisabled": "DCAT publishing disabled.",
+      "toastError": "Could not update DCAT publishing."
     }
   },
   "SearchHits": {
@@ -1770,7 +1803,20 @@
             "title": "This URL is already indexed with embedding model {models}. Your knowledge space uses {targetModel}.",
             "body": "Indexed content will be reused, but new embeddings will be generated for your model."
           }
-        }
+        },
+        "descriptionDcat": "Harvest a DCAT-AP catalog or DCAT-AP Feeds (LDES) stream and index one document per dataset. Distributions (CSV, PDF, …) are downloaded and indexed as linked files.",
+        "sourceTypeDcatTitle": "DCAT catalog",
+        "sourceTypeDcatDesc": "Harvest open data",
+        "dcatUrlLabel": "Catalog or feed URL",
+        "dcatUrlPlaceholder": "data.example.se/datasets/dcat",
+        "dcatUrlHelp": "A DCAT-AP catalog document (RDF/XML or Turtle, e.g. what an organization registers at dataportal.se) or a DCAT-AP Feeds stream.",
+        "dcatLinkedFilesLabel": "Index distributions as documents",
+        "dcatLinkedFilesHelp": "Download each dataset's distribution files (PDF and other documents) and index their text. Tabular files (CSV/XLSX) are controlled by the dataset toggle below.",
+        "dcatDetectChecking": "Checking the URL…",
+        "dcatDetectSnapshot": "Found catalog «{title}» — {count, plural, one {# dataset} other {# datasets}}, {distributions, plural, one {# distribution} other {# distributions}}.",
+        "dcatDetectFeed": "Found DCAT-AP Feed «{title}» — {count, plural, one {# dataset} other {# datasets}} in the current window.",
+        "dcatDetectNone": "No DCAT catalog or feed found at this URL. Paste the address of an RDF/XML or Turtle catalog document, or a DCAT-AP Feeds stream.",
+        "dcatDetectUnsupportedLdes": "This is a generic versioned LDES stream, which is not supported yet. Only DCAT-AP catalogs and DCAT-AP Feeds work."
       },
       "card": {
         "depthBadge": "depth {depth}",
@@ -3026,7 +3072,8 @@
       "crawl": "Web crawl",
       "sitemap": "Sitemap",
       "feed": "RSS",
-      "open_eplatform": "Open ePlatform"
+      "open_eplatform": "Open ePlatform",
+      "dcat": "DCAT"
     },
     "create": {
       "openButton": "+ Add source",
@@ -3526,6 +3573,22 @@
         "fetchError": "fetch error",
         "timeout": "timeout"
       }
+    },
+    "dcatSync": {
+      "title": "DCAT sync",
+      "kind": {
+        "snapshot": "catalog snapshot",
+        "dcat-ap-feed": "DCAT-AP Feed",
+        "versioned-ldes": "versioned LDES"
+      },
+      "kindUnknown": "not yet detected",
+      "lastSuccess": "Last sync",
+      "never": "never",
+      "counts": "Contents",
+      "countsValue": "{datasets, plural, one {# dataset} other {# datasets}}, {distributions, plural, one {# distribution} other {# distributions}}",
+      "cursor": "Cursor",
+      "etag": "ETag",
+      "lastErrorLabel": "Last error"
     }
   },
   "Health": {

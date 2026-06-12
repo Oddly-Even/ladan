@@ -134,7 +134,7 @@ export const WebSourceCreateSchema = z
   .object({
     kind: z.literal("web").optional(),
     url: z.string().url(),
-    crawlType: z.enum(["crawl", "sitemap", "open_eplatform", "feed"]),
+    crawlType: z.enum(["crawl", "sitemap", "open_eplatform", "feed", "dcat"]),
     /** Optional friendly source name (e.g. from a feed template). Falls back to the URL. */
     name: z.string().min(1).max(200).optional(),
     // Irrelevant for feed sources (an entry list, not a link graph); defaults

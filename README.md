@@ -156,6 +156,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Insights (knowledge-gap analytics)](docs/insights.md)
 - [Web crawling and sources](docs/crawling.md)
 - [Source catalog (källkatalog, curated Swedish open-data sources)](docs/source-catalog.md)
+- [DCAT publishing and harvesting (dataportal.se, DCAT-AP Feeds)](docs/dcat.md)
 - [Bulk actions on list views](docs/bulk-actions.md)
 - [Push ingestion (the indexing API for arbitrary source systems)](docs/push-ingestion.md)
 - [File uploads and file-workbench](docs/file-workbench.md)

@@ -1,10 +1,10 @@
 "use client";
 
-import { Globe, Landmark, type LucideIcon, Map, Rss } from "lucide-react";
+import { Database, Globe, Landmark, type LucideIcon, Map, Rss } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 
-export type CrawlKind = "crawl" | "sitemap" | "feed" | "open_eplatform";
+export type CrawlKind = "crawl" | "sitemap" | "feed" | "open_eplatform" | "dcat";
 
 // Per-kind icon + tint so an RSS source reads differently from a generic crawl
 // at a glance. The tints are dedicated categorical tokens (see `--kind-*` in
@@ -15,6 +15,7 @@ const KIND_DISPLAY: Record<CrawlKind, { icon: LucideIcon; className: string }> =
   sitemap: { icon: Map, className: "text-kind-sitemap bg-kind-sitemap-muted" },
   feed: { icon: Rss, className: "text-kind-feed bg-kind-feed-muted" },
   open_eplatform: { icon: Landmark, className: "text-kind-eplatform bg-kind-eplatform-muted" },
+  dcat: { icon: Database, className: "text-kind-feed bg-kind-feed-muted" },
 };
 
 /**

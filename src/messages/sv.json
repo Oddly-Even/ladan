@@ -1439,6 +1439,39 @@
       "notGovernedOauth": "Den här endpointen skyddas av OAuth — anropare autentiserar med en OAuth-token, inte med en åtkomst.",
       "scopedBadge": "Avgränsat",
       "unscopedBadge": "Oavgränsat"
+    },
+    "dcat": {
+      "title": "DCAT-publicering",
+      "description": "Publicera endpointens filer som en DCAT-AP-SE-katalog och ett DCAT-AP Feeds-ändringsflöde. Katalog-URL:en är den du registrerar som skördningskälla på admin.dataportal.se.",
+      "enableButton": "Aktivera DCAT",
+      "publishButton": "Publicera",
+      "saveButton": "Spara",
+      "disableButton": "Inaktivera",
+      "cancelButton": "Avbryt",
+      "authWarning": "Den här endpointen kräver autentisering. dataportal.se:s skördare skickar inga uppgifter och kan därför bara skörda endpoints med autentiseringsläget ”ingen”. Autentiserade konsumenter (t.ex. en annan Ladan) fungerar fortfarande med en åtkomstnyckel.",
+      "catalogUrlLabel": "Katalog (RDF/XML)",
+      "catalogUrlHint": "Registrera den här URL:en på admin.dataportal.se. Validera den först i DIGG:s sandlåda.",
+      "feedUrlLabel": "Ändringsflöde (DCAT-AP Feeds)",
+      "feedUrlHint": "Inkrementellt LDES-flöde med skapade, uppdaterade och borttagna datamängder. Utkaststandard.",
+      "copyAria": "Kopiera URL",
+      "catalogTitleLabel": "Katalogtitel",
+      "catalogTitlePlaceholder": "Kommunens kunskapskatalog",
+      "catalogDescriptionLabel": "Katalogbeskrivning",
+      "catalogDescriptionPlaceholder": "Dokument och datafiler som kommunen publicerar.",
+      "publisherNameLabel": "Utgivare",
+      "publisherNamePlaceholder": "Exempel kommun",
+      "publisherTypeLabel": "Utgivartyp",
+      "publisherType": {
+        "LocalAuthority": "Kommun",
+        "RegionalAuthority": "Region",
+        "NationalAuthority": "Statlig myndighet",
+        "Company": "Företag",
+        "NonProfitOrganisation": "Ideell organisation",
+        "Academia-ScientificOrganisation": "Akademisk eller vetenskaplig organisation"
+      },
+      "toastSaved": "DCAT-publiceringen sparades.",
+      "toastDisabled": "DCAT-publiceringen inaktiverades.",
+      "toastError": "DCAT-publiceringen kunde inte uppdateras."
     }
   },
   "Collections": {
@@ -1745,7 +1778,20 @@
             "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din kunskapsyta använder {targetModel}.",
             "body": "Det indexerade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
-        }
+        },
+        "descriptionDcat": "Skörda en DCAT-AP-katalog eller ett DCAT-AP Feeds-flöde (LDES) och indexera ett dokument per datamängd. Distributioner (CSV, PDF med flera) laddas ner och indexeras som länkade filer.",
+        "sourceTypeDcatTitle": "DCAT-katalog",
+        "sourceTypeDcatDesc": "Skörda öppna data",
+        "dcatUrlLabel": "Katalog- eller flödes-URL",
+        "dcatUrlPlaceholder": "data.example.se/datasets/dcat",
+        "dcatUrlHelp": "Ett DCAT-AP-katalogdokument (RDF/XML eller Turtle, t.ex. det en organisation registrerar på dataportal.se) eller ett DCAT-AP Feeds-flöde.",
+        "dcatLinkedFilesLabel": "Indexera distributioner som dokument",
+        "dcatLinkedFilesHelp": "Ladda ner varje datamängds distributionsfiler (PDF och andra dokument) och indexera deras text. Tabellfiler (CSV/XLSX) styrs av datamängdsreglaget nedan.",
+        "dcatDetectChecking": "Kontrollerar URL:en…",
+        "dcatDetectSnapshot": "Hittade katalogen «{title}» — {count, plural, one {# datamängd} other {# datamängder}}, {distributions, plural, one {# distribution} other {# distributioner}}.",
+        "dcatDetectFeed": "Hittade DCAT-AP-flödet «{title}» — {count, plural, one {# datamängd} other {# datamängder}} i aktuellt fönster.",
+        "dcatDetectNone": "Ingen DCAT-katalog eller inget flöde hittades på den här URL:en. Klistra in adressen till ett katalogdokument i RDF/XML eller Turtle, eller ett DCAT-AP Feeds-flöde.",
+        "dcatDetectUnsupportedLdes": "Detta är ett generiskt versionerat LDES-flöde, vilket inte stöds ännu. Endast DCAT-AP-kataloger och DCAT-AP Feeds fungerar."
       },
       "card": {
         "depthBadge": "djup {depth}",
@@ -3001,7 +3047,8 @@
       "crawl": "Webbcrawl",
       "sitemap": "Sitemap",
       "feed": "RSS",
-      "open_eplatform": "Open ePlatform"
+      "open_eplatform": "Open ePlatform",
+      "dcat": "DCAT"
     },
     "create": {
       "openButton": "+ Lägg till källa",
@@ -3501,6 +3548,22 @@
         "fetchError": "hämtningsfel",
         "timeout": "timeout"
       }
+    },
+    "dcatSync": {
+      "title": "DCAT-synk",
+      "kind": {
+        "snapshot": "katalogögonblicksbild",
+        "dcat-ap-feed": "DCAT-AP-flöde",
+        "versioned-ldes": "versionerad LDES"
+      },
+      "kindUnknown": "inte identifierad ännu",
+      "lastSuccess": "Senaste synk",
+      "never": "aldrig",
+      "counts": "Innehåll",
+      "countsValue": "{datasets, plural, one {# datamängd} other {# datamängder}}, {distributions, plural, one {# distribution} other {# distributioner}}",
+      "cursor": "Markör",
+      "etag": "ETag",
+      "lastErrorLabel": "Senaste fel"
     }
   },
   "SearchHits": {

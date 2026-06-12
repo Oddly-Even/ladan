@@ -9,6 +9,7 @@
 import { defineMcpTemplate } from "@/lib/mcp/templates";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
 import { fileToolDefs } from "@/mcp-templates/shared/file-tools";
+import { collectionFilesProvider } from "@/lib/dcat/files/collection-files";
 
 export default defineMcpTemplate({
   id: "knowledge",
@@ -233,6 +234,7 @@ export default defineMcpTemplate({
   setup: {
     kind: "parameter_form",
   },
+  files: collectionFilesProvider("collections"),
   materialize(params) {
     const collections = (params.collections as string[]) ?? [];
     const asModelId = (value: unknown): string | undefined =>

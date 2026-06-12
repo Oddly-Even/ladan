@@ -16,6 +16,7 @@ import {
   deleteMcpServerBySlug,
   listMcpServers,
   loadMcpServerBySlug,
+  setMcpServerDcat,
   updateMcpServer,
   updateMcpServerParameters,
   updateMcpServerTemplate,
@@ -23,6 +24,10 @@ import {
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
 import { deriveCollectionBoundModels } from "@/lib/mcp/templates/collection-derived-models";
+import { resolveServerParameterValues } from "@/lib/mcp/templates/materialize";
+import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
+import { collectionParamKeys } from "@/lib/dcat/http";
 import { actorFields } from "./audit";
 
 export function listMcpServersCommand(authz: AuthzContext) {
@@ -161,6 +166,54 @@ export function deleteMcpServerCommand(authz: AuthzContext, slug: string) {
     async () => {
       const id = await deleteMcpServerBySlug(slug);
       return { found: id !== null, id };
+    },
+  );
+}
+
+/**
+ * Enable, update, or disable (`config: null`) the endpoint's DCAT surface
+ * (`/dcat/{slug}/…`). Enabling backfills the change log for the endpoint's
+ * collections so the feed is complete from day one.
+ */
+export function setMcpServerDcatCommand(
+  authz: AuthzContext,
+  slug: string,
+  config: DcatEndpointConfig | null,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.mcp_server.update",
+      ...actorFields(authz),
+      targetType: "mcp_server",
+      resolveTargetId: (s) => s.id,
+      params: { subtype: "dcat", slug, enabled: config !== null },
+    },
+    async () => {
+      const server = await loadMcpServerBySlug(slug);
+      if (!server) throw new Error(`mcp_server ${slug} not found`);
+      const template = getMcpTemplate(server.templateId);
+      if (config && !template?.files) {
+        throw new Error(
+          `template ${server.templateId} exposes no files — DCAT cannot be enabled on ${slug}`,
+        );
+      }
+      const updated = await setMcpServerDcat(slug, config);
+      if (!updated) throw new Error(`mcp_server ${slug} not found`);
+      if (config && template) {
+        const params = await resolveServerParameterValues(server);
+        const collectionIds = new Set<string>();
+        for (const key of collectionParamKeys(template)) {
+          const value = params[key];
+          if (Array.isArray(value)) {
+            for (const v of value) if (typeof v === "string") collectionIds.add(v);
+          } else if (typeof value === "string" && value.length > 0) {
+            collectionIds.add(value);
+          }
+        }
+        await seedDcatChangelogForCollections([...collectionIds]);
+      }
+      return updated;
     },
   );
 }

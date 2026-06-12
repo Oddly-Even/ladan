@@ -11,6 +11,7 @@
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
 import { MANAGEMENT_OPS } from "@/lib/mcp/tools/management/registry";
+import { managementFilesProvider } from "@/lib/dcat/files/management-files";
 
 export default defineMcpTemplate({
   id: "management",
@@ -21,6 +22,7 @@ export default defineMcpTemplate({
   parameters: {},
   setup: { kind: "parameter_form" },
   discoveryConfig: { enabled: true, pinned: ["list_collections", "list_mcp_servers"] },
+  files: managementFilesProvider,
   materialize() {
     return MANAGEMENT_OPS.map((op) => ({
       kind: "management_op" as const,

@@ -16,8 +16,9 @@ A source has one `crawl_type`:
 | `sitemap`        | Loads URLs from the site's `sitemap.xml` (or sitemap index) instead of following links.              |
 | `open_eplatform` | Specialized municipal e-service discovery for Open ePlatform sites.                                  |
 | `feed`           | Polls an RSS/Atom feed and indexes one `feed_entry` document per entry. See [Feeds](#feeds-rssatom). |
+| `dcat`           | Harvests a DCAT-AP catalog or DCAT-AP Feeds stream, one document per dataset. See [DCAT](./dcat.md). |
 
-The web-source forms share one set of crawl-config fields across all types (`crawl-config-fields`), so depth, scope, refresh cadence, and auth behave identically wherever you create or edit a source. `feed` and `open_eplatform` ignore `depth`/`crawlScope`. They don't walk a link graph.
+The web-source forms share one set of crawl-config fields across all types (`crawl-config-fields`), so depth, scope, refresh cadence, and auth behave identically wherever you create or edit a source. `feed`, `open_eplatform`, and `dcat` ignore `depth`/`crawlScope`. They don't walk a link graph.
 
 ## Refresh schedule (scheduled vs manual)
 

@@ -39,6 +39,7 @@ import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { ApiKeyPublic, ApiKeyWithScope, ApiKeyWithCleartext } from "@/lib/auth/api-keys";
 import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import { API_KEY_SURFACES } from "@/lib/auth/surfaces";
+import { DcatEndpointConfigSchema } from "@/lib/schemas/dcat";
 import type { UserPublic } from "@/lib/auth/users";
 import type {
   ProviderCredentialPublic,
@@ -86,6 +87,7 @@ const McpServer = createSelectSchema(mcpServer, {
   requiredScopes: z.array(z.string()).nullable(),
   parameterValues: jsonRecord,
   toolOverrides: jsonRecord,
+  dcat: DcatEndpointConfigSchema.nullable(),
 }).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
 const CollectionWithMcp = z.object({
   collection: Collection,

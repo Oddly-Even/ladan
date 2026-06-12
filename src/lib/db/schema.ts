@@ -13,6 +13,8 @@ import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
+import type { DcatState } from "@/lib/dcat/consumer/types";
 import type { StoredRecipe } from "@/lib/recipes/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
@@ -797,6 +799,12 @@ export const mcpServer = pgTable("mcp_server", {
    * inherit this from their collection.
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
+  /**
+   * DCAT publishing config for this endpoint (`/dcat/{slug}/…` routes). Null =
+   * the DCAT surface is off (routes 404). Requires the endpoint's template to
+   * declare a files provider. See `src/lib/dcat/endpoint-config.ts`.
+   */
+  dcat: jsonb("dcat").$type<DcatEndpointConfig | null>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -971,7 +979,7 @@ export const crawlSource = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     url: text("url").notNull().unique(),
     crawlType: text("crawl_type", {
-      enum: ["crawl", "sitemap", "open_eplatform", "feed"],
+      enum: ["crawl", "sitemap", "open_eplatform", "feed", "dcat"],
     }).notNull(),
     depth: integer("depth").notNull(),
     crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] })
@@ -979,6 +987,13 @@ export const crawlSource = pgTable(
       .default("path_prefix"),
     httpAuthUser: text("http_auth_user"),
     httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
+    /**
+     * Bearer token for protected catalogs/feeds (dcat sources; none of the
+     * DCAT/LDES specs define auth, so it's plain HTTP). AES-GCM via
+     * `encryptString`, like `http_auth_pass_encrypted`. Takes precedence over
+     * Basic when both are set.
+     */
+    httpAuthBearerEncrypted: bytea("http_auth_bearer_encrypted"),
     /**
      * Per-source refresh cadence, in minutes. The sweep schedules the next run
      * `refreshIntervalMinutes` after each terminal outcome (with jitter).
@@ -1080,6 +1095,13 @@ export const crawlSource = pgTable(
         nonHtmlByExt: Record<string, number>;
       };
     } | null>(),
+    /**
+     * DCAT consumer sync state (`crawl_type = 'dcat'` only): detected stream
+     * kind, catalog-level conditional-GET hints, feed cursor, aux-entity
+     * cache. Same per-source jsonb pattern as `sitemap_state`. See
+     * `src/lib/dcat/consumer/types.ts`.
+     */
+    dcatState: jsonb("dcat_state").$type<DcatState | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],
@@ -1394,6 +1416,43 @@ export const sourceDocumentRelation = pgTable(
     index("source_document_relation_parent_idx").on(t.parentDocumentId),
     index("source_document_relation_child_idx").on(t.childDocumentId),
     index("source_document_relation_type_idx").on(t.relationType),
+  ],
+);
+
+/**
+ * DCAT change log — the event source for `/dcat/{slug}/feed`. One row per
+ * content entity (latest event only): the feed's retention policy is
+ * `ldes:LatestVersionSubset` with amount 1, so history beyond the newest
+ * activity per entity is never served and never stored. Rows are upserted by
+ * the content write paths (persistPage, push upsert, performUpload, deletes/
+ * prunes); each upsert re-mints `id` from the sequence so activity IRIs
+ * (`{entityIri}#activity-{id}`) stay unique per event.
+ *
+ * `collection_id` carries NO foreign key on purpose: delete tombstones must
+ * survive the deletion of the rows (and, for a while, the collection) they
+ * describe. `path` is the entity's virtual-filesystem path at event time so a
+ * tombstone can still render its dataset IRI.
+ */
+export const dcatChange = pgTable(
+  "dcat_change",
+  {
+    /** Activity id, re-minted on every upsert (see table doc). */
+    id: bigserial("id", { mode: "number" }).notNull(),
+    entityKind: text("entity_kind", { enum: ["document", "file"] }).notNull(),
+    /** source_document.id or uploaded_file.id; no FK — tombstones outlive rows. */
+    entityId: uuid("entity_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    dataSourceId: uuid("data_source_id"),
+    op: text("op", { enum: ["create", "update", "delete"] }).notNull(),
+    /** Virtual path at event time, relative to the collection (no slug prefix). */
+    path: text("path").array().notNull(),
+    /** Hex content hash at event time; null for deletes. */
+    payloadHash: text("payload_hash"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.entityKind, t.entityId] }),
+    index("dcat_change_collection_at_idx").on(t.collectionId, t.at),
   ],
 );
 
