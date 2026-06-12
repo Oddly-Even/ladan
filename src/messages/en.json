@@ -1586,7 +1586,32 @@
       "editNameAria": "Rename knowledge space",
       "saveNameButton": "Save name",
       "nameRenamed": "Knowledge space renamed",
-      "renameFailed": "Failed to rename knowledge space"
+      "renameFailed": "Failed to rename knowledge space",
+      "browseButton": "Browse content"
+    },
+    "browser": {
+      "metaTitle": "Browse content",
+      "title": "Contents of {name}",
+      "breadcrumbRoot": "All websites",
+      "columns": {
+        "name": "Name",
+        "type": "Type",
+        "fetched": "Fetched"
+      },
+      "itemCount": "{count, plural, one {# item} other {# items}}",
+      "kind": {
+        "web_page": "Web page",
+        "e_service": "E-service",
+        "feed_entry": "Feed entry",
+        "file": "File"
+      },
+      "openOriginal": "Open original",
+      "fetchedAt": "Fetched",
+      "truncated": "Showing the first {shown} of {total} entries.",
+      "empty": {
+        "title": "Nothing to browse",
+        "description": "This knowledge space has no indexed pages from web sources yet."
+      }
     },
     "actions": {
       "ariaLabel": "Knowledge space actions",

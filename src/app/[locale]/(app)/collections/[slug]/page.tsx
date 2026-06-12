@@ -25,7 +25,8 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
-import { Globe, Plug, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FolderTree, Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
 import { DatasetSourceCard } from "./dataset-source-card";
@@ -168,7 +169,19 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             <ResourceTagBadges tags={tags} />
           </span>
         }
-        action={<CollectionActions slug={c.slug} />}
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={`/collections/${c.slug}/browse`} />}
+            >
+              <FolderTree data-icon="inline-start" strokeWidth={1.5} aria-hidden />
+              {t("browseButton")}
+            </Button>
+            <CollectionActions slug={c.slug} />
+          </div>
+        }
       />
 
       <Tabs defaultValue="overview" className="mt-8">

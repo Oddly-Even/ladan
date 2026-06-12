@@ -1,0 +1,176 @@
+/**
+ * Virtual-filesystem mapping for the collection browse view: URL → decoded
+ * path segments, directory listing, file resolution, and href round-trips.
+ */
+import { describe, expect, it } from "vitest";
+
+import {
+  browseHref,
+  buildBrowseIndex,
+  fsPathOf,
+  listDirectory,
+  resolveFile,
+  type BrowseDoc,
+} from "@/lib/sources/page-tree";
+
+let nextId = 0;
+function doc(
+  externalId: string,
+  kind: BrowseDoc["kind"] = "web_page",
+  fetchedAt: Date | null = null,
+): BrowseDoc {
+  return { id: `doc-${nextId++}`, externalId, kind, fetchedAt };
+}
+
+describe("fsPathOf", () => {
+  it("maps a web page to host + segments with a .md extension", () => {
+    expect(fsPathOf(doc("https://www.foo.com/bar/baz"))).toEqual(["www.foo.com", "bar", "baz.md"]);
+  });
+
+  it("treats e_service and feed_entry like web pages", () => {
+    expect(fsPathOf(doc("https://foo.com/a", "e_service"))).toEqual(["foo.com", "a.md"]);
+    expect(fsPathOf(doc("https://foo.com/a", "feed_entry"))).toEqual(["foo.com", "a.md"]);
+  });
+
+  it("keeps the real filename for file kind", () => {
+    expect(fsPathOf(doc("https://foo.com/files/report.pdf", "file"))).toEqual([
+      "foo.com",
+      "files",
+      "report.pdf",
+    ]);
+  });
+
+  it("maps the host root to index.md", () => {
+    expect(fsPathOf(doc("https://www.foo.com"))).toEqual(["www.foo.com", "index.md"]);
+    expect(fsPathOf(doc("https://www.foo.com/"))).toEqual(["www.foo.com", "index.md"]);
+  });
+
+  it("strips trailing slashes so /bar/ equals /bar", () => {
+    expect(fsPathOf(doc("https://foo.com/bar/"))).toEqual(fsPathOf(doc("https://foo.com/bar")));
+  });
+
+  it("lowercases the host but not path segments", () => {
+    expect(fsPathOf(doc("https://WWW.Foo.COM/Bar"))).toEqual(["www.foo.com", "Bar.md"]);
+  });
+
+  it("percent-decodes segments", () => {
+    expect(
+      fsPathOf(
+        doc(
+          "https://www.ai.se/sites/default/files/2024-02/study%20of%20gen%C3%A9rative%20ai.pdf",
+          "file",
+        ),
+      ),
+    ).toEqual(["www.ai.se", "sites", "default", "files", "2024-02", "study of genérative ai.pdf"]);
+  });
+
+  it("keeps a malformed percent sequence raw", () => {
+    expect(fsPathOf(doc("https://foo.com/bad%zz", "file"))).toEqual(["foo.com", "bad%zz"]);
+  });
+
+  it("appends .md even when the URL already ends in .md", () => {
+    expect(fsPathOf(doc("https://foo.com/readme.md"))).toEqual(["foo.com", "readme.md.md"]);
+  });
+
+  it("returns null for non-http(s) external ids", () => {
+    expect(fsPathOf(doc("push:some-id", "web_page"))).toBeNull();
+    expect(fsPathOf(doc("ftp://foo.com/x", "file"))).toBeNull();
+    expect(fsPathOf(doc("https://", "web_page"))).toBeNull();
+  });
+});
+
+describe("buildBrowseIndex + listDirectory", () => {
+  const docs = [
+    doc("https://www.foo.com/en/news/alpha"),
+    doc("https://www.foo.com/en/news/beta"),
+    doc("https://www.foo.com/en/news"),
+    doc("https://www.foo.com/en"),
+    doc("https://www.foo.com/files/report.pdf", "file"),
+    doc("https://other.se/start"),
+  ];
+
+  it("lists folders first with recursive distinct counts, then files, sorted", () => {
+    const listing = listDirectory(buildBrowseIndex(docs), ["www.foo.com"]);
+    expect(listing).not.toBeNull();
+    expect(listing!.folders).toEqual([
+      { type: "folder", name: "en", itemCount: 3 },
+      { type: "folder", name: "files", itemCount: 1 },
+    ]);
+    expect(listing!.files.map((f) => f.name)).toEqual(["en.md"]);
+  });
+
+  it("shows a page that is also a folder as both entries", () => {
+    const listing = listDirectory(buildBrowseIndex(docs), ["www.foo.com", "en"]);
+    expect(listing!.folders).toEqual([{ type: "folder", name: "news", itemCount: 2 }]);
+    expect(listing!.files.map((f) => f.name)).toEqual(["news.md"]);
+  });
+
+  it("scopes listings to the exact host (lookalike hosts excluded)", () => {
+    const lookalike = [...docs, doc("https://www.foo.com.evil.se/x")];
+    const listing = listDirectory(buildBrowseIndex(lookalike), ["www.foo.com"]);
+    expect(listing!.folders.map((f) => f.name)).toEqual(["en", "files"]);
+  });
+
+  it("dedupes http/https and trailing-slash variants", () => {
+    const dupes = [
+      doc("https://foo.com/page"),
+      doc("http://foo.com/page"),
+      doc("https://foo.com/page/"),
+    ];
+    const listing = listDirectory(buildBrowseIndex(dupes), ["foo.com"]);
+    expect(listing!.files).toHaveLength(1);
+  });
+
+  it("returns null for a directory that does not exist", () => {
+    expect(listDirectory(buildBrowseIndex(docs), ["www.foo.com", "nope"])).toBeNull();
+  });
+
+  it("returns an empty listing (not null) for the root of an empty index", () => {
+    expect(listDirectory(buildBrowseIndex([]), [])).toEqual({ folders: [], files: [] });
+  });
+});
+
+describe("resolveFile", () => {
+  it("resolves a web page through an encode/decode round-trip of browseHref", () => {
+    const pdf = doc("https://www.ai.se/files/Fra%CC%8An%20AI-strategi.pdf", "file");
+    const index = buildBrowseIndex([pdf]);
+    const path = fsPathOf(pdf)!;
+    const href = browseHref("ai-se", path);
+    expect(href).toBe("/collections/ai-se/browse/www.ai.se/files/Fra%CC%8An%20AI-strategi.pdf");
+    // Simulate Next handing back the encoded segments of the href.
+    const roundTripped = href
+      .replace("/collections/ai-se/browse/", "")
+      .split("/")
+      .map((s) => decodeURIComponent(s));
+    expect(resolveFile(index, roundTripped)?.id).toBe(pdf.id);
+  });
+
+  it("resolves the host root index.md", () => {
+    const root = doc("https://foo.com");
+    expect(resolveFile(buildBrowseIndex([root]), ["foo.com", "index.md"])?.id).toBe(root.id);
+  });
+
+  it("picks the freshest fetchedAt among duplicates", () => {
+    const older = doc("http://foo.com/page", "web_page", new Date("2026-01-01"));
+    const newer = doc("https://foo.com/page", "web_page", new Date("2026-06-01"));
+    const index = buildBrowseIndex([older, newer]);
+    expect(resolveFile(index, ["foo.com", "page.md"])?.id).toBe(newer.id);
+  });
+
+  it("returns null for a folder path", () => {
+    const index = buildBrowseIndex([doc("https://foo.com/a/b")]);
+    expect(resolveFile(index, ["foo.com", "a"])).toBeNull();
+  });
+});
+
+describe("browseHref", () => {
+  it("links the browse root without a trailing slash", () => {
+    expect(browseHref("ai-se", [])).toBe("/collections/ai-se/browse");
+  });
+
+  it("percent-encodes each segment", () => {
+    expect(browseHref("ai-se", ["foo.com", "a b", "c/d.md"])).toBe(
+      "/collections/ai-se/browse/foo.com/a%20b/c%2Fd.md",
+    );
+  });
+});

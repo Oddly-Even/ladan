@@ -119,6 +119,18 @@ The dialog shows a live coverage estimate while the operator types, counted inst
 
 Source: `src/lib/sources/crawl-sources.ts` (`createSubScopeForCollection`), `packages/core/src/sitemap.ts` in the kravla repo.
 
+## Browsing crawled documents
+
+Every collection page links to a file browser ("Browse content") at `/collections/{slug}/browse`. It presents the collection's crawled documents as a virtual filesystem derived from their URLs. `https://www.foo.com/bar/baz` becomes `www.foo.com/bar/baz.md`. The root level lists hosts, each path segment becomes a folder, and clicking a file renders the stored markdown with a link to the original URL.
+
+- Web pages, e-services, and feed entries get a `.md` extension. Crawled files (PDF, DOCX) keep their real filename, percent-decoded for display.
+- A URL that is both a page and a parent (the site serves `/foo` and `/foo/bar`) appears twice in the listing of its parent: as the folder `foo/` and as the file `foo.md`. The host root page maps to `index.md`.
+- Duplicate URLs (http/https, trailing slash, the same URL in two data sources) collapse to one entry. The freshest fetch wins.
+- Only ready documents with an http(s) URL participate. Push and manual-upload documents have their own folder tree from the `path` column instead.
+- Directory listings cap at 500 entries and show a truncation notice beyond that.
+
+Source: `src/lib/sources/page-tree.ts` (URL to path mapping), `src/lib/sources/page-browse.ts` (queries), `src/app/[locale]/(app)/collections/[slug]/browse/[[...path]]/page.tsx` (route).
+
 ## Deleting a single page
 
 Delete one indexed page from the source detail page (row menu on the "Indexed pages" table), the management MCP op `delete_crawled_page`, or `deleteCrawledPageCommand`. This is the right-to-erasure path for crawled content (see [Personal data](./personal-data.md)). Pages whose text contains personal data are badged in the table and filterable, so the erasure workflow starts from the same list. The deletion:

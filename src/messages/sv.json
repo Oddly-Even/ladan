@@ -1561,7 +1561,32 @@
       "editNameAria": "Byt namn på kunskapsyta",
       "saveNameButton": "Spara namn",
       "nameRenamed": "Kunskapsytan har bytt namn",
-      "renameFailed": "Kunde inte byta namn på kunskapsytan"
+      "renameFailed": "Kunde inte byta namn på kunskapsytan",
+      "browseButton": "Bläddra i innehållet"
+    },
+    "browser": {
+      "metaTitle": "Bläddra i innehåll",
+      "title": "Innehåll i {name}",
+      "breadcrumbRoot": "Alla webbplatser",
+      "columns": {
+        "name": "Namn",
+        "type": "Typ",
+        "fetched": "Hämtad"
+      },
+      "itemCount": "{count, plural, one {# objekt} other {# objekt}}",
+      "kind": {
+        "web_page": "Webbsida",
+        "e_service": "E-tjänst",
+        "feed_entry": "Flödesinlägg",
+        "file": "Fil"
+      },
+      "openOriginal": "Öppna originalet",
+      "fetchedAt": "Hämtad",
+      "truncated": "Visar de första {shown} av {total} poster.",
+      "empty": {
+        "title": "Inget innehåll att bläddra i",
+        "description": "Kunskapsytan har inga indexerade sidor från webbkällor ännu."
+      }
     },
     "actions": {
       "ariaLabel": "Åtgärder för kunskapsyta",
