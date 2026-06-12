@@ -27,7 +27,7 @@ import {
 import type { StagedUploadPublic } from "@/lib/files/staged-files";
 import { randomUUID } from "@/lib/uuid";
 
-type PlaygroundSession = {
+export type PlaygroundSession = {
   sessionId: string;
   regenerate: () => void;
   /**
@@ -93,4 +93,24 @@ export function PlaygroundSessionProvider({ children }: { children: ReactNode })
 
 export function usePlaygroundSession(): PlaygroundSession | null {
   return useContext(PlaygroundSessionContext);
+}
+
+/**
+ * Re-provides an existing session VALUE in a foreign subtree. The global chat
+ * widget lives in the app layout (outside any page's provider), but its
+ * impersonation panel must share the grant page's session so files ingested in
+ * the chat show up in the page's staging/files panels (and the page's Reset
+ * clears the chat). The page registers its live session value with the global
+ * chat; this bridge injects it so `usePlaygroundSession` works unchanged.
+ */
+export function PlaygroundSessionBridge({
+  value,
+  children,
+}: {
+  value: PlaygroundSession;
+  children: ReactNode;
+}) {
+  return (
+    <PlaygroundSessionContext.Provider value={value}>{children}</PlaygroundSessionContext.Provider>
+  );
 }

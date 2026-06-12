@@ -482,6 +482,17 @@
       "noStandby": "Ingen reservleverantör konfigurerad – dessa anrop misslyckas tills leverantören återhämtar sig."
     }
   },
+  "GlobalChat": {
+    "launcherLabel": "Assistent",
+    "title": "Plattformsassistent",
+    "modeLabel": "Chattläge",
+    "modeAdmin": "Admin",
+    "modeImpersonation": "Agera som {name}",
+    "expand": "Expandera till sidopanel",
+    "collapse": "Förminska till hörnpanel",
+    "close": "Stäng chatten",
+    "adminEmpty": "Be assistenten slå upp något eller konfigurera plattformen – den använder hanteringsverktygen med dina operatörsbehörigheter."
+  },
   "McpServers": {
     "columns": {
       "name": "Namn",

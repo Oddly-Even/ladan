@@ -74,7 +74,21 @@ export type PlaygroundChatBackend =
     }
   | { kind: "completion-endpoint"; endpointId: string };
 
-export function PlaygroundChatPanel({ backend }: { backend: PlaygroundChatBackend }) {
+export function PlaygroundChatPanel({
+  backend,
+  showExposure = true,
+  emptyText,
+}: {
+  backend: PlaygroundChatBackend;
+  /**
+   * Hide the tool-exposure selector and always run the server-default exposure.
+   * The global chat's admin (management) mode passes false — exposure is a
+   * per-endpoint testing concern, noise for a platform-configuration chat.
+   */
+  showExposure?: boolean;
+  /** Override the empty-thread copy (the global chat's admin mode). */
+  emptyText?: string;
+}) {
   const t = useTranslations("McpServers.chat");
   const tReset = useTranslations("McpServers.playground.resetConfirm");
   const tTry = useTranslations("CompletionEndpoints.tryPanel");
@@ -254,25 +268,27 @@ export function PlaygroundChatPanel({ backend }: { backend: PlaygroundChatBacken
                 ))}
               </SelectContent>
             </Select>
-            <Select
-              value={exposure}
-              onValueChange={(v) => changeExposure((v as ExposureChoice) ?? "default")}
-            >
-              <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={t("exposureLabel")}>
-                <SelectValue>
-                  {(value: unknown) =>
-                    t(`exposure.${EXPOSURE_LABEL_KEY[(value as ExposureChoice) ?? "default"]}`)
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {EXPOSURE_CHOICES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {t(`exposure.${EXPOSURE_LABEL_KEY[c]}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {showExposure ? (
+              <Select
+                value={exposure}
+                onValueChange={(v) => changeExposure((v as ExposureChoice) ?? "default")}
+              >
+                <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={t("exposureLabel")}>
+                  <SelectValue>
+                    {(value: unknown) =>
+                      t(`exposure.${EXPOSURE_LABEL_KEY[(value as ExposureChoice) ?? "default"]}`)
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {EXPOSURE_CHOICES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {t(`exposure.${EXPOSURE_LABEL_KEY[c]}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
           </>
         ) : (
           <div className="min-w-0 flex-1" />
@@ -314,7 +330,7 @@ export function PlaygroundChatPanel({ backend }: { backend: PlaygroundChatBacken
       <ChatThread
         messages={messages}
         status={status}
-        emptyText={isMcp ? t("threadEmpty") : tTry("empty")}
+        emptyText={emptyText ?? (isMcp ? t("threadEmpty") : tTry("empty"))}
         answeredElicitations={answeredElicitations}
         onAnswerElicitation={answerElicitation}
       />

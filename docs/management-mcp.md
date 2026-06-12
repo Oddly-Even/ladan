@@ -49,15 +49,25 @@ Destructive or irreversible operations (`delete_*`, `revoke_api_key`, `rotate_ap
 
 Source: `src/lib/mcp/tools/management/confirm.ts`, `build.ts`.
 
+## Global assistant chat
+
+Admins get a floating **assistant chat** on every operator page (the pill in the bottom-right corner, or `Cmd/Ctrl+J`). It is the management surface as a conversation: the chat drives the management server's tools over the in-memory transport with the operator's own session and RBAC role, so "create a knowledge space for the school office and crawl example.se into it" works from any page. The plan-then-act flow and the confirmation elicitations above apply, and every mutation lands in the audit log under the operator's identity.
+
+On an Access grant's detail page the chat gains a second mode: **impersonation**. Switching to it runs the conversation under that grant's effective scope against the endpoint selected on the page — the old grant playground, sharing the page's session so files ingested in the chat appear in the page's file panels. Leaving the page ends impersonation and returns the chat to admin mode; the admin conversation survives navigation.
+
+The widget has two sizes, a corner panel and a full-height side panel, both non-modal so the page stays usable while chatting. Open state and size persist across reloads. Editors and viewers never see the chat (management and grants are admin-only resources).
+
+Source: `src/app/[locale]/(app)/_components/global-chat/`, `src/app/api/mcp-playground/chat/route.ts`.
+
 ## Setup
 
 1. Create a server from the **Management** template (operator UI → MCP servers → new from template), choosing `auth_mode: api_key`.
 2. Mint a grant at `/api-keys` whose capability scope includes `management`. Store the token securely, since it has admin authority. In a dev checkout, `bun run mcp:sync` mints this grant for the management entry in `.mcp.json` automatically.
-3. Point an MCP client at `/mcp/<slug>` with `Authorization: Bearer <token>`, or open the in-app playground chat against the server (no token needed, it uses your operator session).
+3. Point an MCP client at `/mcp/<slug>` with `Authorization: Bearer <token>`, or use the global assistant chat (no token needed, it uses your operator session).
 
-A grant carrying `management` lists the management endpoint on its Access detail page like any data endpoint: the Connect tab shows the `/mcp/management` URL, the Effective tools tab lists the management ops the grant reaches, and the playground chat can target the endpoint under the grant's scope. Grants without the capability never see the endpoint there — for them it stays a hidden system endpoint, as does the grounding endpoint for everyone. Source: `src/lib/mcp/grant-connections.ts` (`grantReachesSystemEndpoint` in `src/lib/mcp/mcp-servers.ts`).
+A grant carrying `management` lists the management endpoint on its Access detail page like any data endpoint: the Connect tab shows the `/mcp/management` URL, the Effective tools tab lists the management ops the grant reaches, and the assistant chat's impersonation mode can target the endpoint under the grant's scope. Grants without the capability never see the endpoint there — for them it stays a hidden system endpoint, as does the grounding endpoint for everyone. Source: `src/lib/mcp/grant-connections.ts` (`grantReachesSystemEndpoint` in `src/lib/mcp/mcp-servers.ts`).
 
 ## Notes
 
 - Tool descriptions and `.describe()` text are English only (MCP surfaces are out of scope for the operator UI's i18n).
-- The per-tool "Test" dialog and the playground chat both thread the operator's id + role onto the actor, so management ops authorize against the operator's RBAC role in either surface.
+- The per-tool "Test" dialog and the chat surfaces (global assistant, playgrounds) all thread the operator's id + role onto the actor, so management ops authorize against the operator's RBAC role in every in-app surface.

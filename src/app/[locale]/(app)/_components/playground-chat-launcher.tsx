@@ -1,11 +1,14 @@
 "use client";
 
 /**
- * Floating chat launcher for the playground — a bottom-right chat-bubble button
- * that opens a compact corner panel hosting the `PlaygroundChatPanel`. Mimics a
- * deployed website chatbot: the closest feel to "the end result" of consuming an
- * endpoint. Shared by the Access-grant playground (its primary home — pass
- * `apiKeyId` to run under the grant's effective scope) and the Endpoint detail.
+ * Floating chat launcher for the page-local playgrounds — a bottom-right
+ * chat-bubble button that opens a compact corner panel hosting the
+ * `PlaygroundChatPanel`. Mimics a deployed website chatbot: the closest feel to
+ * "the end result" of consuming an endpoint. Used by the MCP-server detail
+ * playground and the completion-endpoint "Try" panel (the Access-grant
+ * playground moved to the global chat widget's impersonation mode). While
+ * mounted, it suppresses the global chat's pill so two pills never stack in
+ * the same corner.
  *
  * Rendered as a child of `PlaygroundSessionProvider` so the panel reads the
  * shared session id, and portaled into `document.body` so its `fixed`
@@ -23,6 +26,7 @@ import { useTranslations } from "next-intl";
 import { MessageCircle, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useGlobalChat } from "./global-chat/global-chat-context";
 import { PlaygroundChatPanel, type PlaygroundChatBackend } from "./playground-chat-panel";
 
 export function PlaygroundChatLauncher({
@@ -48,6 +52,12 @@ export function PlaygroundChatLauncher({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
+
+  // Hide the global chat's pill while this page-local launcher is mounted —
+  // both pin to the same bottom-right spot. `registerPageLauncher` is a stable
+  // callback, so this registers once per mount.
+  const registerPageLauncher = useGlobalChat()?.registerPageLauncher;
+  useEffect(() => registerPageLauncher?.(), [registerPageLauncher]);
 
   function toggle() {
     setHasOpened(true);

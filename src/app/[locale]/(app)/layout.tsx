@@ -4,9 +4,13 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireSession } from "@/lib/auth/session";
 import { loadUserById } from "@/lib/auth/users";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { AppSidebar } from "./_components/app-sidebar";
 import { OperatorAbilityProvider } from "./_components/ability-provider";
 import { CommandPalette } from "./_components/command-palette";
+import { GlobalChatProvider } from "./_components/global-chat/global-chat-context";
+import { GlobalChatWidget } from "./_components/global-chat/global-chat-widget";
 import { Topbar } from "./_components/topbar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -20,33 +24,52 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // clears the cookie and we don't render the chrome with a phantom identity.
   if (!user) redirect("/login");
 
+  // The global chat is admin-only (its admin mode drives the management MCP
+  // server and impersonation targets Access grants — both admin-gated by
+  // RBAC). Resolve the management endpoint's slug by templateId rather than
+  // hardcoding "management": provisioning suffixes the slug on collision.
+  const isAdmin = user.role === "admin";
+  const [chatModels, managementSlug] = isAdmin
+    ? await Promise.all([
+        listCompletionModels().then((rows) => rows.map((m) => ({ id: m.id, name: m.name }))),
+        listMcpServers().then(
+          (servers) => servers.find((s) => s.templateId === "management")?.slug ?? null,
+        ),
+      ])
+    : [[], null];
+
   return (
     <TooltipProvider delay={150}>
       <OperatorAbilityProvider role={user.role}>
-        <SidebarProvider>
-          <AppSidebar
-            user={{
-              id: user.id,
-              displayName: user.displayName,
-              username: user.username,
-              email: user.email,
-              role: user.role,
-            }}
-          />
-          <SidebarInset>
-            <Topbar />
-            <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
-              {children}
-            </main>
-          </SidebarInset>
-        </SidebarProvider>
-        {/*
-          Portals + fixed-position siblings live outside the sidebar grid so
-          their mount elements (e.g. Sonner's <section>) don't auto-place as
-          extra rows that compress the aside's height. The palette stays inside
-          OperatorAbilityProvider (context only, no DOM) for capability checks.
-        */}
-        <CommandPalette />
+        <GlobalChatProvider>
+          <SidebarProvider>
+            <AppSidebar
+              user={{
+                id: user.id,
+                displayName: user.displayName,
+                username: user.username,
+                email: user.email,
+                role: user.role,
+              }}
+            />
+            <SidebarInset>
+              <Topbar />
+              <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
+                {children}
+              </main>
+            </SidebarInset>
+          </SidebarProvider>
+          {/*
+            Portals + fixed-position siblings live outside the sidebar grid so
+            their mount elements (e.g. Sonner's <section>) don't auto-place as
+            extra rows that compress the aside's height. The palette stays inside
+            OperatorAbilityProvider (context only, no DOM) for capability checks.
+          */}
+          <CommandPalette />
+          {isAdmin && managementSlug ? (
+            <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
+          ) : null}
+        </GlobalChatProvider>
       </OperatorAbilityProvider>
       <Toaster />
     </TooltipProvider>

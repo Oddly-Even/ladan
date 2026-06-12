@@ -19,7 +19,6 @@ import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
-import { listCompletionModels } from "@/lib/providers/completion-models";
 import {
   apiKeyEffectiveToolsAction,
   apiKeySteeringPromptAction,
@@ -66,7 +65,6 @@ export default async function ApiKeyDetailPage({
     key,
     servers,
     collections,
-    completionModelRows,
     tagOptions,
     groupLabels,
     collectionTagOptions,
@@ -81,7 +79,6 @@ export default async function ApiKeyDetailPage({
     loadApiKeyWithScope(id),
     listMcpServers(),
     listCollections(),
-    listCompletionModels(),
     listApiKeyTagOptions(),
     listApiKeyGroupLabels(),
     listCollectionTagOptions(),
@@ -117,7 +114,6 @@ export default async function ApiKeyDetailPage({
   const connections = await resolveGrantConnections(key, servers);
   const effectiveSlugs = new Set(effectiveEndpoints.map((e) => e.slug));
   const connectEndpoints = connections.endpoints.filter((e) => effectiveSlugs.has(e.slug));
-  const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
   const playgroundEndpoints = connectEndpoints.map((s) => ({ slug: s.slug, name: s.name }));
 
   return (
@@ -213,8 +209,8 @@ export default async function ApiKeyDetailPage({
             playgroundEndpoints.length > 0 ? (
               <ApiKeyPlaygroundPanel
                 apiKeyId={key.id}
+                name={key.name}
                 endpoints={playgroundEndpoints}
-                completionModels={completionModels}
                 toolsSlot={
                   <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
                 }

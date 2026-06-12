@@ -482,6 +482,17 @@
       "noStandby": "No standby provider configured — these calls fail until the provider recovers."
     }
   },
+  "GlobalChat": {
+    "launcherLabel": "Assistant",
+    "title": "Platform assistant",
+    "modeLabel": "Chat mode",
+    "modeAdmin": "Admin",
+    "modeImpersonation": "Impersonate {name}",
+    "expand": "Expand to side panel",
+    "collapse": "Collapse to corner",
+    "close": "Close chat",
+    "adminEmpty": "Ask the assistant to look something up or configure the platform — it uses the management tools with your operator permissions."
+  },
   "McpServers": {
     "columns": {
       "name": "Name",
