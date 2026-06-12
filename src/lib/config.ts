@@ -321,6 +321,30 @@ const ConfigSchema = z
     CODEMODE_MAX_OUTPUT_BYTES: z.coerce.number().int().min(1024).default(100_000),
     CODEMODE_MAX_LOG_BYTES: z.coerce.number().int().min(256).default(20_000),
 
+    // ---- Saved-function / routine sandbox profiles ----
+    // Two additional QuickJS limits profiles on top of CODEMODE_* (the
+    // interactive profile). PURE_FN_* bounds a standalone pure saved-function
+    // run (host hook points: mapping, transforms) — tiny, because a pure run
+    // has no host calls and executes synchronously on the calling thread.
+    // ROUTINE_* bounds one routine execution. The executor charges time parked
+    // on host calls (LLM, tools) against the wall clock, so ROUTINE_TIMEOUT_MS
+    // must cover the SUM of all host-call latency in a run, not guest CPU.
+    // Resolvers live in src/lib/sandbox/limits.ts; see
+    // docs/rfcs/saved-functions-and-routines.md.
+    PURE_FN_TIMEOUT_MS: z.coerce.number().int().min(10).max(10_000).default(100),
+    PURE_FN_MEMORY_LIMIT_MB: z.coerce.number().int().min(8).max(256).default(16),
+    ROUTINE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(1_800_000).default(300_000),
+    ROUTINE_MAX_TOOL_MS: z.coerce.number().int().min(100).max(600_000).default(120_000),
+    ROUTINE_MEMORY_LIMIT_MB: z.coerce.number().int().min(8).max(1024).default(128),
+    ROUTINE_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(5000).default(200),
+    ROUTINE_MAX_OUTPUT_BYTES: z.coerce.number().int().min(1024).default(1_000_000),
+    ROUTINE_MAX_LOG_BYTES: z.coerce.number().int().min(256).default(100_000),
+    // LLM budget for one routine run, enforced by the llm/agent bridge
+    // (src/lib/codemode/llm-bridge.ts), counted across llm.generate calls and
+    // agent.run steps.
+    ROUTINE_MAX_LLM_CALLS: z.coerce.number().int().min(1).max(500).default(20),
+    ROUTINE_MAX_LLM_TOKENS: z.coerce.number().int().min(1000).default(200_000),
+
     // ---- File-workbench tabular query sandbox ----
     // Limits for the per-call throwaway DuckDB instance that runs model-written
     // SQL (the `query_table` tool, also reachable as `codemode.queryTable` inside
