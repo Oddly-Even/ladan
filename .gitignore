@@ -69,3 +69,6 @@ AGENTS.md
 
 # Local Redis snapshot (dev sandbox redis-server started in the repo cwd)
 dump.rdb
+
+# Local git worktrees (Claude/dev scratch)
+.worktrees/
