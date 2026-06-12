@@ -81,12 +81,6 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "10mb",
     },
-    // Turbopack only persists a compiler cache to .next/cache when opted in
-    // (beta for builds). Useful locally (warm rebuilds), but the Docker image
-    // build disables it via TURBOPACK_FS_CACHE=0: the release runner is
-    // ephemeral so the cache is never warm there, and writing the multi-GB
-    // cache dir filled the runner disk.
-    turbopackFileSystemCacheForBuild: process.env.TURBOPACK_FS_CACHE !== "0",
     // Static-gen worker bound: os.cpus() sees all VM cores inside the dev
     // container, so the default of cores-1 spawns 9 Node workers — too many
     // for the container's memory budget and far more than the static page

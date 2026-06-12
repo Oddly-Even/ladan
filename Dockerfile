@@ -37,12 +37,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # instead of merging it into the stage's snapshot — significantly faster.
 COPY --link --from=deps /app/node_modules ./node_modules
 COPY . .
-# TURBOPACK_FS_CACHE=0 turns off Turbopack's persistent compiler cache (see
-# next.config.mjs): the CI builder is ephemeral so the cache is never warm,
-# and writing the multi-GB cache dir just burns runner disk. The trailing
-# rm keeps any residual .next/cache out of the .next copied into the runner.
-RUN TURBOPACK_FS_CACHE=0 \
-    DATABASE_URL="postgres://build:build@localhost:5432/build" \
+# The trailing rm keeps any residual .next/cache out of the .next copied
+# into the runner stage.
+RUN DATABASE_URL="postgres://build:build@localhost:5432/build" \
     REDIS_URL="redis://localhost:6379" \
     APP_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
     S3_ENDPOINT="http://localhost:9000" \
