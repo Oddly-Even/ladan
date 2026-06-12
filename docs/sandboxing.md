@@ -74,6 +74,15 @@ Both engines resolve their limits from one module,
 `codeModeLimits()` (`CODEMODE_*`). DuckDB reads `tabularQueryLimits()`
 (`FILE_WORKBENCH_QUERY_*`). See the [configuration reference](./configuration.md).
 
+The QuickJS engine has two more profiles for saved functions and routines:
+`pureFunctionLimits()` (`PURE_FN_*`, standalone pure runs at host hook points,
+with `maxToolCalls: 0` as an absolute invariant) and `routineLimits()` +
+`routineLlmBudget()` (`ROUTINE_*`, one routine execution with its LLM
+call/token budget). The routine wall clock must cover the sum of all host-call
+latency in a run, because the executor charges time parked on host calls
+against it. See `docs/rfcs/saved-functions-and-routines.md` and
+`src/lib/codemode/saved-functions.ts`.
+
 ## Process isolation: the exec worker
 
 DuckDB is a **native addon** running in-process, so a native crash or memory

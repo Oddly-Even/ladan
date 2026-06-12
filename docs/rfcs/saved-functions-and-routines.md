@@ -1,10 +1,19 @@
 # RFC: Saved functions and routines
 
-**Status: proposal.** Nothing in this document is implemented. It records the design
-direction agreed in research (June 2026) for two features: a registry of saved
-sandbox functions, and scheduled routines built on top of it. Inspiration comes
-from [pi.dev](https://pi.dev) (extensions, skills, the agent loop) and from the
-Fortnox MCP routines (`save_routine` / `set_routine_schedule` / `list_routine_runs`).
+**Status: execution core implemented.** The sandbox-side infrastructure exists
+and is tested: `src/lib/codemode/saved-functions.ts` (tiers, injection, the
+standalone pure runner, memoization, the examples gate),
+`src/lib/codemode/llm-bridge.ts` (`llm.generate` / `agent.run` with budgets),
+`src/lib/codemode/routine-runner.ts` (one routine execution), and the
+`pureFunctionLimits()` / `routineLimits()` / `routineLlmBudget()` profiles in
+`src/lib/sandbox/limits.ts` (`PURE_FN_*` / `ROUTINE_*` knobs). Persistence
+(`saved_function` / `routine` / `routine_run` tables), scheduling (the BullMQ
+`routine` queue), the approval workflow, and all surfaces (web UI, management
+MCP, `save_function`) are NOT implemented yet. Those sections below remain
+design. The document records the design direction agreed in research
+(June 2026). Inspiration comes from [pi.dev](https://pi.dev) (extensions,
+skills, the agent loop) and from the Fortnox MCP routines (`save_routine` /
+`set_routine_schedule` / `list_routine_runs`).
 
 ## Motivation
 
@@ -88,8 +97,9 @@ All tiers are guest code. The body never runs on the host.
 ### Pure tier: deterministic mapping
 
 A pure function's sandbox has no host bindings at all, so purity is enforced by
-construction, not by review. The pure limits profile additionally pins
-`Date.now` and seeds `Math.random`, so output depends only on input.
+construction, not by review. The standalone pure runner additionally pins the
+clock (`Date.now` and `new Date()`) and seeds `Math.random`, so output depends
+only on input.
 
 This buys four things:
 
@@ -207,23 +217,27 @@ share one implementation with RBAC and `withAudit`.
 
 ## Limits profiles
 
-Three profiles in `src/lib/sandbox/limits.ts`, env-overridable like the
-existing `CODEMODE_*` set:
+Three profiles in `src/lib/sandbox/limits.ts` (implemented), env-overridable
+like the existing `CODEMODE_*` set and documented in `docs/configuration.md`:
 
-| Profile     | Wall clock | Per host call | Heap   | Extra budgets                 |
-| ----------- | ---------- | ------------- | ------ | ----------------------------- |
-| interactive | 2 s        | 10 s          | 64 MB  | 50 tool calls (today's)       |
-| pure        | 100 ms     | n/a           | 16 MB  | none (no bindings)            |
-| routine     | 5 min      | 120 s         | 128 MB | LLM calls, tokens, tool calls |
+| Profile     | Resolver               | Env prefix  | Wall clock | Per host call | Heap   | Extra budgets                 |
+| ----------- | ---------------------- | ----------- | ---------- | ------------- | ------ | ----------------------------- |
+| interactive | `codeModeLimits()`     | `CODEMODE_` | 2 s        | 10 s          | 64 MB  | 50 tool calls (today's)       |
+| pure        | `pureFunctionLimits()` | `PURE_FN_`  | 100 ms     | n/a           | 16 MB  | `maxToolCalls: 0` (invariant) |
+| routine     | `routineLimits()`      | `ROUTINE_`  | 5 min      | 120 s         | 128 MB | LLM calls, tokens, tool calls |
 
-Defaults are starting points, not commitments. New env vars land in
-`docs/configuration.md` when implemented.
+The routine LLM budget (`routineLlmBudget()`, `ROUTINE_MAX_LLM_CALLS` /
+`ROUTINE_MAX_LLM_TOKENS`) is enforced by the llm/agent bridge, not the
+executor.
 
 ## Prototype findings
 
-A prototype (`src/lib/codemode/saved-functions.ts`, exercised by
-`tests/unit/saved-functions-prototype.test.ts`) verified the mechanics on top
-of the existing executor, with zero changes to `quickjs-executor.ts`:
+A prototype verified the mechanics on top of the existing executor, with zero
+changes to `quickjs-executor.ts`. It has since been promoted to the
+implemented core (`src/lib/codemode/saved-functions.ts`, `llm-bridge.ts`,
+`routine-runner.ts`, exercised by `tests/unit/saved-functions.test.ts`,
+`tests/unit/llm-bridge.test.ts`, `tests/unit/routine-runner.test.ts`). The
+findings:
 
 - **Injection needs no executor change.** Saved functions inject as a guest
   prelude prepended to the program, inside the same async IIFE scope. Pure
@@ -236,10 +250,11 @@ of the existing executor, with zero changes to `quickjs-executor.ts`:
 - **`maxToolCalls: 0` is the second fence.** The standalone pure profile sets
   it, so even a smuggled bridge reference is rejected as over-budget before
   dispatch.
-- **Determinism pins work, with one gap.** Pinning `Date.now` and seeding
-  `Math.random` makes repeated runs byte-identical, which makes memoization by
-  `(name, version, input)` sound. `new Date()` is not pinned yet. The
-  implementation should replace the `Date` constructor in the pure profile.
+- **Determinism pins work.** Pinning the clock and seeding `Math.random`
+  makes repeated runs byte-identical, which makes memoization by
+  `(name, version, input)` sound. The prototype only pinned `Date.now`; the
+  implemented core also replaces the `Date` constructor, so `new Date()` is
+  pinned too.
 - **Host-call latency burns the guest wall clock.** The executor's host-level
   guard races guest settlement against the same deadline as the interrupt
   handler, so a 700 ms fake LLM call dies under a 300 ms `timeoutMs` even with
@@ -247,9 +262,11 @@ of the existing executor, with zero changes to `quickjs-executor.ts`:
   sum of all LLM and tool latency in a run. The alternative (charge only guest
   CPU by extending the deadline when a host call settles) requires an executor
   change and is left as an implementation decision.
-- **Prelude `const` declarations collide with user code.** A program that
-  declares `const llm` after the prelude is a syntax error. The implementation
-  should bind aliases in a way user code cannot collide with.
+- **Prelude `const` declarations collide with user code.** In the prototype, a
+  program that declared `const llm` after the prelude was a syntax error. The
+  implemented core fixes this: the prelude introduces no bindings in the
+  program scope (everything lives inside an IIFE), and the `llm` / `agent`
+  aliases are wrapper parameters bound per function tier.
 - **The cumulative heap cap is a no-op in the current quickjs-emscripten
   build.** This finding is about the existing executor, not the prototype. A
   memory probe showed `setMemoryLimit` lands (`malloc_limit` is set) and
