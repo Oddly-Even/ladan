@@ -70,6 +70,10 @@ function feedEntry(id: string, link: string, title: string, body: string): Crawl
     rawText: body,
     etag: null,
     lastModified: null,
+    publishedAt: null,
+    modifiedAt: null,
+    dateSources: null,
+    fetchedAt: new Date().toISOString(),
     fileLinks: [],
     metadata: {
       provider: FEED_PROVIDER,

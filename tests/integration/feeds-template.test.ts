@@ -58,6 +58,12 @@ function feedEntry(id: string, published: string, title: string, body: string): 
     rawText: body,
     etag: null,
     lastModified: null,
+    // Mirrors kravla's feed adapter: the feed's own dates land on the
+    // first-class fields, the raw strings stay in metadata.
+    publishedAt: published,
+    modifiedAt: null,
+    dateSources: { publishedAt: "feed" },
+    fetchedAt: new Date().toISOString(),
     fileLinks: [],
     metadata: {
       provider: FEED_PROVIDER,

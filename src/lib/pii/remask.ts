@@ -97,6 +97,9 @@ export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResu
         contentHash: sourceDocument.contentHash,
         etag: sourceDocument.etag,
         lastModified: sourceDocument.lastModified,
+        publishedAt: sourceDocument.publishedAt,
+        modifiedAt: sourceDocument.modifiedAt,
+        dateSources: sourceDocument.dateSources,
         metadata: sourceDocument.metadata,
       })
       .from(sourceDocument)
@@ -153,6 +156,9 @@ export async function remaskDocuments(deps: RemaskDeps = {}): Promise<RemaskResu
               contentHash: row.contentHash,
               etag: row.etag,
               lastModified: row.lastModified,
+              publishedAt: row.publishedAt?.toISOString() ?? null,
+              modifiedAt: row.modifiedAt?.toISOString() ?? null,
+              dateSources: row.dateSources,
               metadata: row.metadata,
             },
             target,

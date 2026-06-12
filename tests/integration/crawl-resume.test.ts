@@ -91,6 +91,10 @@ describe("crawl resume", () => {
             rawText,
             etag: null,
             lastModified: null,
+            publishedAt: null,
+            modifiedAt: null,
+            dateSources: null,
+            fetchedAt: new Date().toISOString(),
             fileLinks: [],
           });
           return {

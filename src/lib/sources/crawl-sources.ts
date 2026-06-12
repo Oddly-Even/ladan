@@ -446,6 +446,9 @@ async function backfillPagesForLink(args: {
       contentHash: sourceDocument.contentHash,
       etag: sourceDocument.etag,
       lastModified: sourceDocument.lastModified,
+      publishedAt: sourceDocument.publishedAt,
+      modifiedAt: sourceDocument.modifiedAt,
+      dateSources: sourceDocument.dateSources,
       metadata: sourceDocument.metadata,
     })
     .from(sourceDocument)
@@ -479,6 +482,9 @@ async function backfillPagesForLink(args: {
         contentHash: doc.contentHash,
         etag: doc.etag,
         lastModified: doc.lastModified,
+        publishedAt: doc.publishedAt?.toISOString() ?? null,
+        modifiedAt: doc.modifiedAt?.toISOString() ?? null,
+        dateSources: doc.dateSources,
         metadata: doc.metadata ?? null,
       },
       target: {
@@ -1070,6 +1076,9 @@ export async function listPagesForSource(
         ),
       etag: sourceDocument.etag,
       lastModified: sourceDocument.lastModified,
+      publishedAt: sourceDocument.publishedAt,
+      modifiedAt: sourceDocument.modifiedAt,
+      dateSources: sourceDocument.dateSources,
       lastSeenCrawlRunId: sourceDocument.lastSeenCrawlRunId,
       lastSeenAt: sourceDocument.lastSeenAt,
       createdAt: sourceDocument.createdAt,

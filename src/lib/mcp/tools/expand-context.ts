@@ -31,7 +31,6 @@ import { db } from "@/lib/db/client";
 import { chunk, collection, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import { type SearchHit } from "@/lib/mcp/search-service";
-import { extractPageDates } from "@/lib/mcp/page-dates";
 import { formatSearchKnowledgeResponse } from "./search-knowledge";
 
 export const EXPAND_CONTEXT_KIND = "expand_context";
@@ -172,6 +171,8 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
         metadata: sourceDocument.metadata,
         fetchedAt: sourceDocument.fetchedAt,
         updatedAt: sourceDocument.updatedAt,
+        publishedAt: sourceDocument.publishedAt,
+        modifiedAt: sourceDocument.modifiedAt,
         effectiveDate: sourceDocument.effectiveDate,
         collectionId: sourceDocument.collectionId,
         collectionSlug: collection.slug,
@@ -192,7 +193,6 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
       .orderBy(asc(chunk.chunkNo));
     if (rows.length === 0 || !allowed.has(rows[0]!.collectionId)) return [];
     return rows.map((r) => {
-      const dates = extractPageDates(r.metadata ?? null);
       const sourceType = sourceTypeForDocumentKind(r.kind);
       return {
         text: r.text,
@@ -207,8 +207,8 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
         sourceDocumentId: sourceType === "crawl-page" || sourceType === "document" ? r.sdId : null,
         mimeType: r.mimeType,
         crawledAt: (r.fetchedAt ?? r.updatedAt)?.toISOString() ?? null,
-        publishedAt: dates.publishedAt,
-        modifiedAt: dates.modifiedAt,
+        publishedAt: r.publishedAt?.toISOString() ?? null,
+        modifiedAt: r.modifiedAt?.toISOString() ?? null,
         effectiveDate: r.effectiveDate.toISOString(),
         collectionSlug: r.collectionSlug,
       } satisfies SearchHit;

@@ -24,6 +24,11 @@ import { startFixtureServer, type FixtureServer } from "../helpers/fixture-serve
 const DIM = 1536;
 let server: FixtureServer;
 
+/** The runner input carries `{url, lastmod}` entries; these tests only assert on the URLs. */
+function sitemapUrlsOf(input: { sitemapUrls?: (string | { url: string })[] }): string[] {
+  return (input.sitemapUrls ?? []).map((e) => (typeof e === "string" ? e : e.url));
+}
+
 afterAll(async () => {
   if (server) await server.close();
   await closeQueueConnections();
@@ -195,14 +200,18 @@ describe("sitemap hash short-circuit", () => {
     await processCrawlRun(run2.id, {
       ...deps(),
       runCrawl: async (input) => {
-        fetchedUrls.push(...(input.sitemapUrls ?? []));
-        for (const url of input.sitemapUrls ?? []) {
+        fetchedUrls.push(...sitemapUrlsOf(input));
+        for (const url of sitemapUrlsOf(input)) {
           await input.onPage?.({
             url,
             title: "A",
             rawText: "A version 2",
             etag: null,
             lastModified: null,
+            publishedAt: null,
+            modifiedAt: null,
+            dateSources: null,
+            fetchedAt: new Date().toISOString(),
             fileLinks: [],
           });
         }
@@ -283,21 +292,25 @@ describe("sitemap lastmod filtering", () => {
     const run2 = await enqueueRun(source.id);
 
     const fetchedUrls: string[] = [];
+    const fetchedEntries: (string | { url: string; lastmod?: string | null })[] = [];
     await processCrawlRun(run2.id, {
       ...deps(),
       runCrawl: async (input) => {
         // Capture which URLs were passed to the crawler
-        if (input.sitemapUrls) {
-          fetchedUrls.push(...input.sitemapUrls);
-        }
+        fetchedUrls.push(...sitemapUrlsOf(input));
+        fetchedEntries.push(...(input.sitemapUrls ?? []));
         // Simulate the crawl for the filtered URLs
-        for (const url of input.sitemapUrls ?? []) {
+        for (const url of sitemapUrlsOf(input)) {
           await input.onPage?.({
             url,
             title: "B updated",
             rawText: "B updated",
             etag: null,
             lastModified: null,
+            publishedAt: null,
+            modifiedAt: null,
+            dateSources: null,
+            fetchedAt: new Date().toISOString(),
             fileLinks: [],
           });
         }
@@ -314,6 +327,9 @@ describe("sitemap lastmod filtering", () => {
     // Only /b should have been passed to the crawler
     expect(fetchedUrls).toHaveLength(1);
     expect(fetchedUrls[0]).toContain("/b");
+    // The entry carries the sitemap's <lastmod> so the runner can feed it
+    // into the page's normalized modified_at.
+    expect(fetchedEntries[0]).toMatchObject({ lastmod: newDate });
   });
 
   it("fetches URLs without lastmod (conservative)", async () => {
@@ -347,7 +363,7 @@ describe("sitemap lastmod filtering", () => {
     await processCrawlRun(run2.id, {
       ...deps(),
       runCrawl: async (input) => {
-        if (input.sitemapUrls) fetchedUrls.push(...input.sitemapUrls);
+        fetchedUrls.push(...sitemapUrlsOf(input));
         return {
           okCount: 0,
           unchangedCount: 0,

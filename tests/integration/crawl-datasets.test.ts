@@ -63,6 +63,10 @@ function page(withCsvLink: boolean): CrawlPage {
     rawText: "Kommunens nyckeltal publiceras varje år.",
     etag: null,
     lastModified: null,
+    publishedAt: null,
+    modifiedAt: null,
+    dateSources: null,
+    fetchedAt: new Date().toISOString(),
     fileLinks: withCsvLink
       ? [{ url: CSV_URL, anchorText: "Nyckeltal (CSV)", mimeType: "text/csv" }]
       : [],

@@ -80,6 +80,10 @@ function page(path: string) {
     rawText: `body text for ${path}`,
     etag: null,
     lastModified: null,
+    publishedAt: null,
+    modifiedAt: null,
+    dateSources: null,
+    fetchedAt: new Date().toISOString(),
     fileLinks: [],
   };
 }

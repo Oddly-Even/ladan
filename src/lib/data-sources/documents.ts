@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
+import { resolvePageDates } from "@oddly-even/kravla";
 import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
-import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
 import { maskConfigKey, maskedTextOrNull, piiColumns } from "@/lib/pii/scan";
@@ -225,7 +225,10 @@ export async function upsertPushDocumentRaw(
   // Push payloads may carry article / Dublin Core dates in `metadata`; fall
   // back to the write time when they don't (push has no fetch signal).
   const now = new Date();
-  const effectiveDate = computeEffectiveDate(input.metadata ?? null, { updatedAt: now });
+  const dates = resolvePageDates({ metadata: input.metadata ?? null });
+  const publishedAt = dates.publishedAt ? new Date(dates.publishedAt) : null;
+  const modifiedAt = dates.modifiedAt ? new Date(dates.modifiedAt) : null;
+  const effectiveDate = modifiedAt ?? publishedAt ?? now;
   const pii = piiColumns(rawText, safe);
 
   // In the conflict path `sourceDocument.indexHash` is the EXISTING row's value
@@ -261,6 +264,9 @@ export async function upsertPushDocumentRaw(
       // the unchanged no-op branch below), so a full re-sync marks every still-
       // present document as seen and `sweepUnseenPushDocuments` deletes the rest.
       lastSeenAt: now,
+      publishedAt,
+      modifiedAt,
+      dateSources: dates.dateSources,
       effectiveDate,
       ...pii,
     })
@@ -284,6 +290,9 @@ export async function upsertPushDocumentRaw(
         updatedAt: now,
         indexedAt: sql`CASE WHEN ${contentChanged} THEN NULL ELSE ${sourceDocument.indexedAt} END`,
         lastSeenAt: now,
+        publishedAt,
+        modifiedAt,
+        dateSources: dates.dateSources,
         effectiveDate,
         ...pii,
       },

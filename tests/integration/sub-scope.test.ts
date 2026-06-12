@@ -87,6 +87,10 @@ async function runParentCrawl(sourceId: string, pages: Page[], base: string = BA
           rawText: p.text,
           etag: null,
           lastModified: null,
+          publishedAt: null,
+          modifiedAt: null,
+          dateSources: null,
+          fetchedAt: new Date().toISOString(),
           fileLinks: [],
         });
       }

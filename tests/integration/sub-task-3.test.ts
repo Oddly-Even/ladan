@@ -231,6 +231,10 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
           rawText: "Stable text",
           etag: null,
           lastModified: null,
+          publishedAt: null,
+          modifiedAt: null,
+          dateSources: null,
+          fetchedAt: new Date().toISOString(),
           fileLinks: [],
         });
         return {
@@ -255,6 +259,10 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
           rawText: "Stable text",
           etag: null,
           lastModified: null,
+          publishedAt: null,
+          modifiedAt: null,
+          dateSources: null,
+          fetchedAt: new Date().toISOString(),
           fileLinks: [],
           metadata: { og: { title: "Stable title" } },
         });

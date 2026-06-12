@@ -65,7 +65,6 @@ import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { withSpan } from "@/lib/otel";
 import type { ProviderKind } from "@/lib/providers/types";
 import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
-import { extractPageDates } from "./page-dates";
 import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
 
 export type SearchHit = {
@@ -96,19 +95,21 @@ export type SearchHit = {
   /** `source_document.fetched_at` for crawl-page hits as an ISO-8601 string, null for file hits. The raw `sql.execute` path returns timestamptz columns as strings. */
   crawledAt: string | null;
   /**
-   * Publish / modify dates projected out of `source_document.metadata` (enricher
-   * output) for crawl-page hits. Null for file hits or when the page
-   * carried no date signal. See `extractPageDates` for the resolution
-   * order. NOT used for ranking — purely surfaced to MCP clients so the
-   * LLM can cite "as of <date>" instead of guessing from `crawledAt`.
+   * `source_document.published_at` / `modified_at` — kravla-normalized content
+   * dates resolved at crawl time (JSON-LD, `article:*` meta, dcterms, `<time>`,
+   * sitemap lastmod / feed dates). Null for session-file hits or when the page
+   * carried no date signal. NOT used for ranking — purely surfaced to MCP
+   * clients so the LLM can cite "as of <date>" instead of guessing from
+   * `crawledAt`.
    */
   publishedAt: string | null;
   modifiedAt: string | null;
   /**
    * `source_document.effective_date` as an ISO-8601 string — the single
-   * sortable/filterable content date (see `computeEffectiveDate`). Drives the
-   * `sort: "recency"` reorder and the `dateFrom`/`dateTo` filter. Null for
-   * session-file hits (Tier-1 cache rows have no source document).
+   * sortable/filterable content date (`modified_at`, then `published_at`, then
+   * write time). Drives the `sort: "recency"` reorder and the
+   * `dateFrom`/`dateTo` filter. Null for session-file hits (Tier-1 cache rows
+   * have no source document).
    */
   effectiveDate: string | null;
   /** `collection.slug` for file hits (used to build the citation URI), null for crawl-page hits. */
@@ -653,7 +654,6 @@ function rankExprs(ranking: Ranking, dim: number): { score: SQL; order: SQL; key
 
 /** Map one raw kNN/keyword row to a `SearchHit`, optionally overriding score. */
 function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
-  const dates = extractPageDates(r.page_metadata);
   return {
     text: r.text,
     source_url: r.source_url,
@@ -667,8 +667,8 @@ function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
     sourceDocumentId: r.source_document_id,
     mimeType: r.mime_type,
     crawledAt: normalizeIsoTimestamp(r.crawled_at),
-    publishedAt: dates.publishedAt,
-    modifiedAt: dates.modifiedAt,
+    publishedAt: normalizeIsoTimestamp(r.published_at),
+    modifiedAt: normalizeIsoTimestamp(r.modified_at),
     effectiveDate: normalizeIsoTimestamp(r.effective_date),
     collectionSlug: r.collection_slug,
     linkedFromUrl: r.linked_from_url,
@@ -725,6 +725,8 @@ type SearchRow = {
   source_document_id: string | null;
   mime_type: string;
   crawled_at: string | null;
+  published_at: string | null;
+  modified_at: string | null;
   effective_date: string | null;
   page_metadata: Record<string, unknown> | null;
   collection_slug: string | null;
@@ -762,6 +764,8 @@ function pageTableSelect(
       sd.id::text AS source_document_id,
       sd.mime_type AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.published_at AS published_at,
+      sd.modified_at AS modified_at,
       sd.effective_date AS effective_date,
       sd.metadata AS page_metadata,
       NULL::text AS collection_slug,
@@ -815,6 +819,8 @@ function documentTableSelect(
       CASE WHEN sd.kind IN ('web_page', 'e_service') THEN sd.id::text ELSE NULL::text END AS source_document_id,
       COALESCE(sd.mime_type, uf.mime_type) AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.published_at AS published_at,
+      sd.modified_at AS modified_at,
       sd.effective_date AS effective_date,
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
@@ -867,6 +873,8 @@ function fileTableSelect(
       CASE WHEN sd.kind = 'file' THEN sd.id::text ELSE NULL::text END AS source_document_id,
       COALESCE(uf.mime_type, sd.mime_type) AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.published_at AS published_at,
+      sd.modified_at AS modified_at,
       sd.effective_date AS effective_date,
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
@@ -917,6 +925,8 @@ function cacheFileSelect(
       NULL::text AS source_document_id,
       uf.mime_type AS mime_type,
       NULL::timestamptz AS crawled_at,
+      NULL::timestamptz AS published_at,
+      NULL::timestamptz AS modified_at,
       NULL::timestamptz AS effective_date,
       NULL::jsonb AS page_metadata,
       col.slug AS collection_slug,

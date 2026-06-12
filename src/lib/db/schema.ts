@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { RobotsSnapshot } from "@oddly-even/kravla";
+import type { PageDateSources, RobotsSnapshot } from "@oddly-even/kravla";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type {
   EvalArm,
@@ -1297,18 +1297,38 @@ export const sourceDocument = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true }),
     etag: text("etag"),
     lastModified: text("last_modified"),
+    /**
+     * Normalized publish/creation date resolved by kravla from the page's own
+     * date signals (JSON-LD, `article:*` meta, dcterms, `<time>`), or from
+     * push metadata via the same cascade. Null when the document carries no
+     * publish signal (uploaded files, most push docs).
+     */
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    /**
+     * Normalized content-modification date from the same cascade plus the
+     * sitemap's per-URL `<lastmod>` (crawls) or the feed's `updated` (feeds).
+     * The HTTP `Last-Modified` header never feeds this — `last_modified`
+     * above stays a verbatim conditional-GET cache hint.
+     */
+    modifiedAt: timestamp("modified_at", { withTimezone: true }),
+    /**
+     * Which signal each resolved date came from (kravla `PageDateSources`,
+     * e.g. `{"publishedAt": "json-ld", "modifiedAt": "sitemap-lastmod"}`).
+     * Null when both dates are null. Kept for downstream trust weighting.
+     */
+    dateSources: jsonb("date_sources").$type<PageDateSources>(),
     lastSeenCrawlRunId: uuid("last_seen_crawl_run_id"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     indexedAt: timestamp("indexed_at", { withTimezone: true }),
     /**
-     * Sortable/filterable content date — the freshest signal the enricher
-     * extracted (`article`/JSON-LD/Dublin Core modified-then-published),
-     * falling back to `fetched_at` / `updated_at`. Computed at write time by
-     * `computeEffectiveDate` (src/lib/mcp/page-dates.ts). Backs the temporal
-     * `search_knowledge` filter and the recent-changes feed; unlike the jsonb
-     * date strings it's indexable. Never null on a fresh write.
+     * Sortable/filterable content date — `modified_at`, then `published_at`,
+     * falling back to the write time. Computed at write time by the persist
+     * paths (src/lib/indexer/persistence.ts, src/lib/data-sources/documents.ts).
+     * Backs the temporal `search_knowledge` filter and the recent-changes
+     * feed; unlike the jsonb date strings it's indexable. Never null on a
+     * fresh write.
      */
     effectiveDate: timestamp("effective_date", { withTimezone: true }).notNull(),
     /**

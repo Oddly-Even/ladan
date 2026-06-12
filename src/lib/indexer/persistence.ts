@@ -12,10 +12,10 @@ import {
   FEED_PROVIDER,
   isFeedMetadata,
   type DetectorMatch,
+  type PageDateSources,
 } from "@oddly-even/kravla";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
-import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
 import { getPiiSafeSet } from "@/lib/pii/safe-list";
 
@@ -33,6 +33,10 @@ export type PersistInput = {
     contentHash: Buffer;
     etag: string | null;
     lastModified: string | null;
+    /** kravla-normalized content dates (full ISO 8601 UTC), straight off `CrawlPage`. */
+    publishedAt: string | null;
+    modifiedAt: string | null;
+    dateSources: PageDateSources | null;
     metadata?: Record<string, unknown> | null;
     detectedPlatforms?: DetectorMatch[];
   };
@@ -79,7 +83,11 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
     isFeedMetadata(input.page.metadata) && input.page.metadata.link
       ? input.page.metadata.link
       : input.page.url;
-  const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
+  const publishedAt = input.page.publishedAt ? new Date(input.page.publishedAt) : null;
+  const modifiedAt = input.page.modifiedAt ? new Date(input.page.modifiedAt) : null;
+  // modified-then-published: modified has wider coverage (sitemap lastmod and
+  // dcterms:modified only feed the modified slot) and is always ≥ publish.
+  const effectiveDate = modifiedAt ?? publishedAt ?? now;
   const pii = piiColumns(input.page.rawText, await getPiiSafeSet());
   const maskedText = input.page.maskedText ?? null;
   const piiMaskConfig = maskConfigKey();
@@ -131,6 +139,9 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         fetchedAt: now,
         etag: input.page.etag,
         lastModified: input.page.lastModified,
+        publishedAt,
+        modifiedAt,
+        dateSources: input.page.dateSources,
         lastSeenCrawlRunId: input.crawlRunId ?? null,
         lastSeenAt: now,
         updatedAt: now,
@@ -156,6 +167,9 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           fetchedAt: now,
           etag: input.page.etag,
           lastModified: input.page.lastModified,
+          publishedAt,
+          modifiedAt,
+          dateSources: input.page.dateSources,
           lastSeenCrawlRunId: input.crawlRunId ?? null,
           lastSeenAt: now,
           updatedAt: now,
@@ -258,7 +272,8 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
     linkedFromUrl: input.page.linkedFromUrl,
     linkedFromTitle: input.page.linkedFromTitle,
   };
-  const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
+  // Crawled files carry no content-date signal — the fetch time is the date.
+  const effectiveDate = now;
   const pii = piiColumns(input.page.rawText, await getPiiSafeSet());
   const maskedText = input.page.maskedText ?? null;
   const piiMaskConfig = maskConfigKey();

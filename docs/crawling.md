@@ -49,7 +49,7 @@ Source: `src/lib/commands/imports.ts` (batch command + audit), `src/lib/schemas/
 
 A `feed` source points Ladan at an RSS 2.0, RSS 1.0, or Atom feed, **or at a normal page that links to one**. The feed runner fetches the URL with native `fetch` (the same reason as the sitemap loader: `got-scraping`'s HTTP/2 layer breaks on CDN-fronted `.se` hosts). When the response is an HTML page rather than a feed it follows the page's `<link rel="alternate" type="application/rss+xml">` autodiscovery one hop, then parses with `rss-parser` and emits one page per entry. Each entry becomes a `source_document` of kind `feed_entry`, partitioned into its own Tier-2 search table like every other page type. Retrieve it through `search_knowledge` (use the `feed_entry` type filter) or the date-aware `search_feeds` tool, which offers topical search plus a recency listing with publish-date/category filters (see [retrieval modes](./rag-retrieval-modes.md)).
 
-Per entry we capture, in `source_document.metadata`: the publish date (`published`, normalized to ISO), `updated`, `author`, `categories`, `feedTitle`, and `feedUrl`. Ladan surfaces the publish date to MCP clients as `_meta["ladan.publishedAt"]` on `search_knowledge` hits and as a first-class field in `search_feeds`. The source-detail entry preview shows date, author, and categories.
+Per entry we capture, in `source_document.metadata`: the publish date (`published`, normalized to ISO), `updated`, `author`, `categories`, `feedTitle`, and `feedUrl`. The feed's own dates also land on the normalized `source_document.published_at` / `modified_at` columns (see [Page dates](#page-dates)). Ladan surfaces the publish date to MCP clients as `_meta["ladan.publishedAt"]` on `search_knowledge` hits and as a first-class field in `search_feeds`. The source-detail entry preview shows date, author, and categories.
 
 - **Dedup** is by the entry's `guid`/`id`, falling back to its `link`. Ladan stores the `link` as the document's citable `uri` and the `guid` as the `external_id`.
 - **Sliding window.** A feed only exposes its most recent entries (often ~20), so a `feed` run **never prunes** entries that scroll out of the window. Once indexed, an entry stays until you delete the source. Combined with regular refreshes, coverage accumulates over time even though each fetch returns a bounded slice. Where the source supports a larger page, the shortcut requests it. The Riksdagen templates pass `&sz=200` (its default is 20) for a real initial backfill and headroom between polls. The runner fetches a single page. It does not paginate, so the refresh interval must be short enough that fewer than one page of new entries appears between runs.
@@ -94,6 +94,24 @@ In the new-source dialog:
 ### Sitemap state
 
 Each sitemap source tracks a `sitemap_state` blob: an overall content `hash` over `(url, lastmod)` tuples, a `urlCount`, per-sub-sitemap `subStates` (so the next run skips unchanged sub-sitemaps), the last error and last success timestamp, and a `disposition` breakdown (how many discovered URLs were enqueued as in-scope HTML vs filtered as out-of-scope or non-HTML). Ladan follows nested sitemap indexes to depth 3, capped at 1000 sub-sitemaps per index.
+
+## Page dates
+
+The crawler resolves two normalized content dates per page and Ladan persists them on `source_document`:
+
+- **`published_at`**: when the content was published or created.
+- **`modified_at`**: when the content last changed.
+- **`date_sources`** (jsonb): per-field provenance, e.g. `{"publishedAt": "json-ld", "modifiedAt": "sitemap-lastmod"}`. Kept for trust weighting.
+
+Resolution happens in kravla (`resolvePageDates`), in descending explicitness of publisher intent: schema.org JSON-LD, `article:*` meta tags, Dublin Core `dcterms.*`, visible `<time>` elements, then (for `modified_at` only) the sitemap entry's `<lastmod>`. Feed entries take their dates from the feed itself. All values normalize to full ISO 8601 UTC, with a sanity window that rejects pre-1990 dates and future skew beyond 36 hours.
+
+The HTTP `Last-Modified` header is deliberately not a source. On dynamic CMS pages it reflects template render time, which would produce wrong-but-plausible content dates. It stays on `source_document.last_modified` as a conditional-GET cache hint.
+
+Push documents get the same treatment: `upsertSourceDocument` runs the payload's `metadata` through the same kravla resolver, so a client that pushes `article` or `dcterms` dates gets first-class columns too. Uploaded files and crawled files (PDF and friends) carry no date signal and leave the columns null.
+
+These columns feed `effective_date` (`modified_at`, then `published_at`, then the write time), which backs the temporal `search_knowledge` filters, and they surface to MCP clients as `_meta["ladan.publishedAt"]` / `_meta["ladan.modifiedAt"]` on search hits. See [Temporal filtering and recency](./rag-retrieval-modes.md#temporal-filtering-and-recency).
+
+Source: `page-dates.ts` in the kravla package (resolution), `src/lib/indexer/persistence.ts` and `src/lib/data-sources/documents.ts` (persistence), `src/lib/mcp/search-service.ts` (read path).
 
 ## Linked datasets (csv/xlsx)
 

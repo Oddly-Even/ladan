@@ -501,6 +501,9 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
           contentHash: Buffer.from(url),
           etag: null,
           lastModified: null,
+          publishedAt: null,
+          modifiedAt: null,
+          dateSources: null,
         },
         chunks,
         embeddingModelId: model.id,
@@ -583,6 +586,9 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
           contentHash: Buffer.from(url),
           etag: null,
           lastModified: null,
+          publishedAt: null,
+          modifiedAt: null,
+          dateSources: null,
         },
         chunks: [text],
         embeddingModelId: model.id,
@@ -662,8 +668,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // Three pages that all match the query vector, but with DESCENDING dense
     // similarity as the content date ASCENDS — so relevance order (Jan→Mar) is
     // the reverse of recency order (Mar→Jan), making the sort observable. The
-    // content date rides in metadata (`article.modifiedAt`), which
-    // `computeEffectiveDate` writes to `source_document.effective_date`.
+    // content date rides on the kravla-normalized `modifiedAt` field, which
+    // `persistPage` writes to `source_document.effective_date`.
     async function addDatedPage(
       slug: string,
       title: string,
@@ -681,7 +687,9 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
           contentHash: Buffer.from(slug),
           etag: null,
           lastModified: null,
-          metadata: { article: { modifiedAt } },
+          publishedAt: null,
+          modifiedAt,
+          dateSources: { modifiedAt: "meta-article" },
         },
         chunks: [text],
         embeddingModelId: model.id,
@@ -716,6 +724,9 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     );
     expect(recency.map((h) => h.title)).toEqual(["March", "February", "January"]);
     expect(recency[0]?.effectiveDate?.slice(0, 10)).toBe("2026-03-01");
+    // The hit's date comes from the source_document.modified_at column, not
+    // from re-deriving metadata at read time.
+    expect(recency[0]?.modifiedAt?.slice(0, 10)).toBe("2026-03-01");
 
     // date_from + date_to bound the window inclusively: only February survives.
     const windowed = await searchKnowledge(

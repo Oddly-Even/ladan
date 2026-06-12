@@ -51,12 +51,12 @@ import {
   type SitemapLoadResult,
   type FileLink,
   type DetectorMatch,
+  type PageDateSources,
 } from "@oddly-even/kravla";
 import { crawlerKnobs, crawlerRuntime } from "@/lib/crawler-runtime";
 import { guessMunicipalityName } from "@/lib/municipalities";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { describeIndexingError } from "@/lib/indexer/error-message";
-import { contentDateFromMetadata } from "@/lib/mcp/page-dates";
 import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
@@ -231,6 +231,9 @@ type ExistingPageState = {
   metadata: Record<string, unknown> | null;
   etag: string | null;
   lastModified: string | null;
+  publishedAt: Date | null;
+  modifiedAt: Date | null;
+  dateSources: PageDateSources | null;
 };
 
 async function loadExistingPageState(
@@ -246,6 +249,9 @@ async function loadExistingPageState(
       metadata: sourceDocument.metadata,
       etag: sourceDocument.etag,
       lastModified: sourceDocument.lastModified,
+      publishedAt: sourceDocument.publishedAt,
+      modifiedAt: sourceDocument.modifiedAt,
+      dateSources: sourceDocument.dateSources,
     })
     .from(sourceDocument)
     .where(and(eq(sourceDocument.dataSourceId, dataSourceId), eq(sourceDocument.externalId, url)))
@@ -636,6 +642,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     let sitemapUrls: string[] | undefined;
     let sitemapAllUrls: string[] | undefined;
     let sitemapSkippedUrls: string[] = [];
+    // Per-URL <lastmod> (ISO), handed to the runner so it can feed each
+    // page's normalized `modified_at` (lowest-priority signal in the cascade).
+    let sitemapLastmodByUrl: Map<string, string> | undefined;
 
     if (source.crawlType === "sitemap" && !deps.force) {
       const result = await loadSitemap(source.url, crawlerRuntime());
@@ -665,6 +674,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         (e) => isInSeedScope(source.url, e.url) && !isNonHtmlUrl(e.url),
       );
       sitemapAllUrls = scopedEntries.map((e) => e.url);
+      sitemapLastmodByUrl = new Map(
+        scopedEntries.filter((e) => e.lastmod).map((e) => [e.url, e.lastmod!.toISOString()]),
+      );
 
       // Persist the in-scope URL set (even when the run short-circuits below)
       // so sub-scope coverage counts stay an instant DB lookup.
@@ -785,6 +797,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       contentHash: Buffer,
       etag: string | null,
       lastModified: string | null,
+      publishedAt: string | null,
+      modifiedAt: string | null,
+      dateSources: PageDateSources | null,
       rm: ResolvedModel,
       force: boolean,
       // Specialised-crawler hooks. `metadata` is the structured per-page
@@ -811,6 +826,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           contentHash,
           etag,
           lastModified,
+          publishedAt,
+          modifiedAt,
+          dateSources,
           metadata: metadata ?? null,
           detectedPlatforms: detectedPlatforms ?? [],
         },
@@ -887,7 +905,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       includeTabularFileLinks: true,
       httpAuth,
       cacheHints,
-      sitemapUrls,
+      sitemapUrls: sitemapUrls?.map((url) => ({
+        url,
+        lastmod: sitemapLastmodByUrl?.get(url) ?? null,
+      })),
       skipUrls: isResume ? resume.urls : undefined,
       maxRequestsPerMinute:
         source.maxRequestsPerMinute ??
@@ -954,21 +975,26 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                   : {}),
               };
               // Content is unchanged, so only refresh effective_date when the
-              // (possibly re-enriched) metadata carries an explicit content
-              // date — never fall back to the fetch time here, or an unmodified
-              // page would look freshly dated after every refresh sweep.
-              const refreshedContentDate = contentDateFromMetadata(metadata);
+              // page carries an explicit content date — never fall back to the
+              // fetch time here, or an unmodified page would look freshly
+              // dated after every refresh sweep.
+              const refreshedContentDate = p.modifiedAt ?? p.publishedAt;
               await db
                 .update(sourceDocument)
                 .set({
                   fetchedAt: new Date(),
                   etag: p.etag,
                   lastModified: p.lastModified,
+                  publishedAt: p.publishedAt ? new Date(p.publishedAt) : null,
+                  modifiedAt: p.modifiedAt ? new Date(p.modifiedAt) : null,
+                  dateSources: p.dateSources,
                   metadata,
                   lastSeenAt: new Date(),
                   lastSeenCrawlRunId: run.id,
                   updatedAt: new Date(),
-                  ...(refreshedContentDate ? { effectiveDate: refreshedContentDate } : {}),
+                  ...(refreshedContentDate
+                    ? { effectiveDate: new Date(refreshedContentDate) }
+                    : {}),
                 })
                 .where(eq(sourceDocument.id, existingPage!.id));
               return {
@@ -985,6 +1011,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               contentHash,
               p.etag,
               p.lastModified,
+              p.publishedAt,
+              p.modifiedAt,
+              p.dateSources,
               rm,
               Boolean(pageContentChanged),
               p.metadata,
@@ -1135,6 +1164,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                 existingPage.contentHash,
                 existingPage.etag,
                 existingPage.lastModified,
+                existingPage.publishedAt?.toISOString() ?? null,
+                existingPage.modifiedAt?.toISOString() ?? null,
+                existingPage.dateSources,
                 rm,
                 false,
                 existingPage.metadata,

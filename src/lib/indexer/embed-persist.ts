@@ -14,7 +14,7 @@
  * backfill into a same-model collection costs nothing.
  */
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
-import type { DetectorMatch } from "@oddly-even/kravla";
+import type { DetectorMatch, PageDateSources } from "@oddly-even/kravla";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import type { embeddingModel } from "@/lib/db/schema";
@@ -52,6 +52,10 @@ export type EmbedAndPersistInput = {
     contentHash: Buffer;
     etag: string | null;
     lastModified: string | null;
+    /** kravla-normalized content dates (full ISO 8601 UTC), straight off `CrawlPage`. */
+    publishedAt: string | null;
+    modifiedAt: string | null;
+    dateSources: PageDateSources | null;
     metadata?: Record<string, unknown> | null;
     detectedPlatforms?: DetectorMatch[];
   };
@@ -168,6 +172,9 @@ export async function embedAndPersistPage(input: EmbedAndPersistInput): Promise<
       contentHash: page.contentHash,
       etag: page.etag,
       lastModified: page.lastModified,
+      publishedAt: page.publishedAt,
+      modifiedAt: page.modifiedAt,
+      dateSources: page.dateSources,
       metadata: page.metadata ?? null,
       detectedPlatforms: page.detectedPlatforms ?? [],
     },

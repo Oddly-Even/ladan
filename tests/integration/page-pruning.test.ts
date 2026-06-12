@@ -75,6 +75,10 @@ function fakePage(url: string, title: string, body: string): CrawlPage {
     rawText: body,
     etag: null,
     lastModified: null,
+    publishedAt: null,
+    modifiedAt: null,
+    dateSources: null,
+    fetchedAt: new Date().toISOString(),
     fileLinks: [],
   };
 }

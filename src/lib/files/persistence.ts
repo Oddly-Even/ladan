@@ -10,7 +10,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
-import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
 import { getPiiSafeSet } from "@/lib/pii/safe-list";
 import type { LocatedChunk } from "./chunk-with-locators";
@@ -50,7 +49,7 @@ export async function persistFileChunks(
       // Manual uploads carry no publish/modify signal — effective_date falls
       // back to the write time so the document still sorts/filters by recency.
       const now = new Date();
-      const effectiveDate = computeEffectiveDate(null, { updatedAt: now });
+      const effectiveDate = now;
       // The legacy uploadedFileId-only branch below has no source_document row,
       // so there is nowhere to store PII flags for it.
       const pii = piiColumns(input.rawText, await getPiiSafeSet());
