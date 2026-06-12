@@ -38,6 +38,11 @@ import { DcatPanel } from "./_components/dcat-panel";
 import { loadTemplateFormOptions } from "../_components/load-template-form-options";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { ConnectPanel } from "./_components/connect-panel";
+import { EndpointDetailTabs } from "./_components/endpoint-detail-tabs";
+import {
+  ENDPOINT_DETAIL_TABS,
+  type EndpointDetailTab,
+} from "./_components/endpoint-detail-tabs-meta";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
 
@@ -68,11 +73,19 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function McpServerDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   await requireCan("manage", "McpServer");
   const { slug } = await params;
+  const { tab } = await searchParams;
+  const initialTab: EndpointDetailTab = (ENDPOINT_DETAIL_TABS as readonly string[]).includes(
+    tab ?? "",
+  )
+    ? (tab as EndpointDetailTab)
+    : "connect";
   const t = await getTranslations("McpServers.detail");
   // Operator UI locale — used to resolve localized default tool titles for kinds
   // that have no TOOL_KIND_METADATA entry. The route is under [locale], so the
@@ -186,75 +199,82 @@ export default async function McpServerDetailPage({
         }
       />
 
-      <Card className="mb-8 px-4 py-3">
+      <Card className="mb-5 px-4 py-3">
         <ServerDescriptionActions serverSlug={server.slug} description={server.description} />
       </Card>
 
-      {/* Connect surface: the MCP wire endpoint (all auth modes) plus the OpenAPI
-          tool-server projection (api_key / none only — oauth stays MCP-only). */}
-      <ConnectPanel
-        mcpEndpoint={endpoint}
-        openApiUrl={server.authMode === "oauth" ? null : `${endpoint}/openapi.json`}
-        authMode={server.authMode}
-        defaultExposure={template?.discoveryConfig?.enabled ? "discovery" : "flat"}
-        docsUrl={DOCS_OPENWEBUI_URL}
-        bridgeUrl={BRIDGE_ARTIFACT_URL}
-        needsBridge={server.authMode === "api_key"}
-      />
-
-      {templateForUi && formOptions ? (
-        <EndpointConfigCard
-          serverSlug={server.slug}
-          template={templateForUi}
-          initialValues={server.parameterValues ?? {}}
-          modelOptions={formOptions.modelOptions}
-          collectionOptions={formOptions.collectionOptions}
-        />
-      ) : null}
-
-      {template?.files ? (
-        <DcatPanel
-          serverSlug={server.slug}
-          authMode={server.authMode}
-          publicBaseUrl={baseUrl}
-          initialConfig={server.dcat ?? null}
-        />
-      ) : null}
-
-      {/* Tool surface (left) + try-in-chat playground (right) — the same
-          two-column layout as the grant page's Tools tab, with the scope
-          (Full access / a grant) chosen here instead of the endpoint. */}
-      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="grid min-w-0 gap-3">
-          <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
-          <p className="text-muted-foreground text-[11px] leading-snug">
-            {t("toolSurfaceReadonlyHint")}
-          </p>
-          {tools.length === 0 ? (
-            <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
-          ) : (
-            <ToolListReveal
-              pinned={toolCards.slice(0, TOOL_PREVIEW_VISIBLE)}
-              collapsible={toolCards.slice(TOOL_PREVIEW_VISIBLE)}
+      <EndpointDetailTabs
+        initialTab={initialTab}
+        connect={
+          /* Connect surface: the MCP wire endpoint (all auth modes), the OpenAPI
+             tool-server projection (api_key / none only — oauth stays MCP-only),
+             and the DCAT-AP publishing surface for file-bearing templates. */
+          <div className="grid gap-4">
+            <ConnectPanel
+              mcpEndpoint={endpoint}
+              openApiUrl={server.authMode === "oauth" ? null : `${endpoint}/openapi.json`}
+              authMode={server.authMode}
+              defaultExposure={template?.discoveryConfig?.enabled ? "discovery" : "flat"}
+              docsUrl={DOCS_OPENWEBUI_URL}
+              bridgeUrl={BRIDGE_ARTIFACT_URL}
+              needsBridge={server.authMode === "api_key"}
             />
-          )}
-        </section>
-        {tools.length > 0 ? (
-          <McpServerPlaygroundPanel
-            serverSlug={server.slug}
-            grants={keysWithAccess.map((k) => ({ id: k.id, name: k.name }))}
-            completionModels={completionModels}
-          />
-        ) : null}
-      </div>
-
-      <div className="mt-8">
-        <KeysWithAccessPanel keys={keysWithAccess} authMode={server.authMode} />
-      </div>
-
-      <div className="mt-8">
-        <UsageSummarySection summary={usage} />
-      </div>
+            {template?.files ? (
+              <DcatPanel
+                serverSlug={server.slug}
+                authMode={server.authMode}
+                publicBaseUrl={baseUrl}
+                initialConfig={server.dcat ?? null}
+              />
+            ) : null}
+          </div>
+        }
+        configuration={
+          templateForUi && formOptions ? (
+            <EndpointConfigCard
+              serverSlug={server.slug}
+              template={templateForUi}
+              initialValues={server.parameterValues ?? {}}
+              modelOptions={formOptions.modelOptions}
+              collectionOptions={formOptions.collectionOptions}
+            />
+          ) : null
+        }
+        tools={
+          /* Tool surface (left) + try-in-chat playground (right) — the same
+             two-column layout as the grant page's Tools tab, with the scope
+             (Full access / a grant) chosen here instead of the endpoint. */
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <section className="grid min-w-0 gap-3">
+              <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
+              <p className="text-muted-foreground text-[11px] leading-snug">
+                {t("toolSurfaceReadonlyHint")}
+              </p>
+              {tools.length === 0 ? (
+                <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
+              ) : (
+                <ToolListReveal
+                  pinned={toolCards.slice(0, TOOL_PREVIEW_VISIBLE)}
+                  collapsible={toolCards.slice(TOOL_PREVIEW_VISIBLE)}
+                />
+              )}
+            </section>
+            {tools.length > 0 ? (
+              <McpServerPlaygroundPanel
+                serverSlug={server.slug}
+                grants={keysWithAccess.map((k) => ({ id: k.id, name: k.name }))}
+                completionModels={completionModels}
+              />
+            ) : null}
+          </div>
+        }
+        usage={
+          <div className="grid gap-8">
+            <KeysWithAccessPanel keys={keysWithAccess} authMode={server.authMode} />
+            <UsageSummarySection summary={usage} />
+          </div>
+        }
+      />
     </div>
   );
 }

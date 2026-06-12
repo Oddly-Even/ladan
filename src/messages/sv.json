@@ -588,7 +588,13 @@
       "editNameAria": "Byt namn på endpoint",
       "saveNameButton": "Spara namn",
       "nameRenamed": "Endpoint har bytt namn",
-      "renameFailed": "Kunde inte byta namn på endpoint"
+      "renameFailed": "Kunde inte byta namn på endpoint",
+      "tabs": {
+        "connect": "Anslut",
+        "configuration": "Konfiguration",
+        "tools": "Verktyg",
+        "usage": "Användning"
+      }
     },
     "settings": {
       "title": "Inställningar",

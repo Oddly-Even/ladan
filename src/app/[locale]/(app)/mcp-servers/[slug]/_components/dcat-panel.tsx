@@ -104,7 +104,7 @@ export function DcatPanel({
   }
 
   return (
-    <Card className="mt-8 grid gap-4 p-4">
+    <Card className="grid gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="grid gap-0.5">
           <h2 className="flex items-center gap-1.5 text-sm font-medium">

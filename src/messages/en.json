@@ -588,7 +588,13 @@
       "editNameAria": "Rename endpoint",
       "saveNameButton": "Save name",
       "nameRenamed": "Endpoint renamed",
-      "renameFailed": "Failed to rename endpoint"
+      "renameFailed": "Failed to rename endpoint",
+      "tabs": {
+        "connect": "Connect",
+        "configuration": "Configuration",
+        "tools": "Tools",
+        "usage": "Usage"
+      }
     },
     "settings": {
       "title": "Settings",

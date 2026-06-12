@@ -72,7 +72,7 @@ export function ConnectPanel({
         ];
 
   return (
-    <Card className="mb-8 grid gap-4 px-4 py-4">
+    <Card className="grid gap-4 px-4 py-4">
       <div className="grid gap-0.5">
         <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
           {t("title")}
