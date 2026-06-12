@@ -65,19 +65,72 @@ export function FilePreviewDialog({
             description:
               preview.status === "failed" ? t("failedDescription") : t("notReadyDescription"),
           }
-        : !preview.extractedMarkdown
-          ? { kind: "empty", description: t("noMarkdown") }
-          : { kind: "markdown", markdown: preview.extractedMarkdown };
+        : preview.tabularMetadata
+          ? { kind: "markdown", markdown: datasetMarkdown(preview.tabularMetadata, t) }
+          : !preview.extractedMarkdown
+            ? { kind: "empty", description: t("noMarkdown") }
+            : { kind: "markdown", markdown: preview.extractedMarkdown };
 
   return (
     <DocumentPreviewDialog
       open={open}
       onOpenChange={onOpenChange}
       title={file.name}
+      download={{
+        href: `/api/collections/${collectionSlug}/files/${file.id}/download`,
+        filename: file.name,
+      }}
       meta={preview ? <PreviewMeta preview={preview} /> : undefined}
       state={state}
     />
   );
+}
+
+/** Escape a sample-row cell so it can't break out of the GFM table. */
+function mdCell(value: unknown): string {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/\|/g, "\\|")
+    .trim();
+}
+
+/**
+ * Tabular files carry no extracted markdown — the ingested artifact is the
+ * DuckDB-queryable sheet. Render its stored summary (schema + the sample rows
+ * captured at ingest) as markdown so the preview still answers "what did we
+ * ingest?".
+ */
+function datasetMarkdown(
+  meta: NonNullable<NonNullable<Preview>["tabularMetadata"]>,
+  t: ReturnType<typeof useTranslations>,
+): string {
+  const parts: string[] = [];
+  for (const sheet of meta.sheets) {
+    if (meta.sheets.length > 1) parts.push(`## ${sheet.name}`);
+    parts.push(t("dataset.shape", { rows: sheet.rowCount, columns: sheet.columns.length }));
+    if (sheet.rejectedRows) parts.push(t("dataset.rejectedRows", { count: sheet.rejectedRows }));
+
+    parts.push(
+      [
+        `| ${t("dataset.column")} | ${t("dataset.type")} |`,
+        "| --- | --- |",
+        ...sheet.columns.map((c) => `| ${mdCell(c.name)} | \`${mdCell(c.type)}\` |`),
+      ].join("\n"),
+    );
+
+    if (sheet.sampleRows.length > 0) {
+      const names = sheet.columns.map((c) => c.name);
+      parts.push(`### ${t("dataset.sampleHeading")}`);
+      parts.push(
+        [
+          `| ${names.map(mdCell).join(" | ")} |`,
+          `| ${names.map(() => "---").join(" | ")} |`,
+          ...sheet.sampleRows.map((row) => `| ${names.map((n) => mdCell(row[n])).join(" | ")} |`),
+        ].join("\n"),
+      );
+    }
+  }
+  return parts.join("\n\n");
 }
 
 function PreviewMeta({ preview }: { preview: Preview }) {

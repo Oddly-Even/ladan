@@ -56,7 +56,8 @@
   "DocumentPreview": {
     "empty": "No content extracted.",
     "failedDescription": "No extracted content available.",
-    "notReadyDescription": "Content will appear here once indexing finishes."
+    "notReadyDescription": "Content will appear here once indexing finishes.",
+    "download": "Download"
   },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
@@ -1938,7 +1939,14 @@
         "failedTitle": "failed",
         "failedDescription": "No extracted markdown available. Try re-ingesting from the file's menu.",
         "notReadyDescription": "Markdown will appear here once extraction finishes.",
-        "loadFailed": "Failed to load preview"
+        "loadFailed": "Failed to load preview",
+        "dataset": {
+          "shape": "{rows, plural, one {# row} other {# rows}} · {columns, plural, one {# column} other {# columns}}",
+          "rejectedRows": "{count, plural, one {# row} other {# rows}} skipped at ingest as unparseable.",
+          "column": "Column",
+          "type": "Type",
+          "sampleHeading": "Sample rows"
+        }
       },
       "bytes": {
         "b": "{n} B",

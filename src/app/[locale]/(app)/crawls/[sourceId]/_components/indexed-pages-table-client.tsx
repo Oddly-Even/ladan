@@ -651,6 +651,11 @@ function PagePreviewDialog({
       onOpenChange={onOpenChange}
       title={p?.title ?? p?.displayUrl ?? ""}
       originalUrl={p?.displayUrl}
+      download={
+        p && content?.rawText
+          ? { text: content.rawText, filename: `${p.title ?? "page"}.md` }
+          : null
+      }
       meta={meta}
       state={state}
       extra={

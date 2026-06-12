@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -11,8 +11,34 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Markdown } from "@/components/ui/markdown";
 import { Skeleton } from "@/components/ui/skeleton";
+
+/**
+ * Where the download button gets its bytes:
+ * - `href`: a same-origin streaming route (original uploaded bytes) — the
+ *   `download` attribute forces save-as even when the route serves `inline`.
+ * - `text`: in-memory extracted content (push documents, crawled pages) turned
+ *   into a Blob on click. Useful for grabbing what was ingested, e.g. to
+ *   re-push it.
+ */
+export type DocumentPreviewDownload =
+  | { href: string; filename: string }
+  | { text: string; filename: string; mimeType?: string };
+
+function sanitizeFilename(name: string): string {
+  return name.replace(/[^\w.\- ]/g, "_");
+}
+
+function triggerBlobDownload(text: string, filename: string, mimeType: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 /**
  * What the preview body should render. Exactly one state at a time:
@@ -111,6 +137,7 @@ export function DocumentPreviewDialog({
   onOpenChange,
   title,
   originalUrl,
+  download,
   meta,
   state,
   extra,
@@ -120,26 +147,65 @@ export function DocumentPreviewDialog({
   title: string;
   /** Link to the source document/page, opened in a new tab. */
   originalUrl?: string | null;
+  /** Lets the operator save the original bytes / extracted content locally. */
+  download?: DocumentPreviewDownload | null;
   /** Chips/text rendered under the title (already translated by the caller). */
   meta?: React.ReactNode;
   state: DocumentPreviewState;
   extra?: React.ReactNode;
 }) {
+  const t = useTranslations("DocumentPreview");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="truncate">{title}</DialogTitle>
-          {originalUrl ? (
-            <a
-              href={originalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 truncate font-mono text-[11px] transition-colors"
-            >
-              <span className="truncate">{originalUrl}</span>
-              <ExternalLink className="size-3 shrink-0" aria-hidden />
-            </a>
+          {originalUrl || download ? (
+            <div className="flex items-center gap-3">
+              {originalUrl ? (
+                <a
+                  href={originalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground hover:text-foreground inline-flex min-w-0 items-center gap-1 truncate font-mono text-[11px] transition-colors"
+                >
+                  <span className="truncate">{originalUrl}</span>
+                  <ExternalLink className="size-3 shrink-0" aria-hidden />
+                </a>
+              ) : null}
+              {download ? (
+                "href" in download ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ml-auto h-6 shrink-0 gap-1.5 text-[11px]"
+                    nativeButton={false}
+                    render={
+                      <a href={download.href} download={sanitizeFilename(download.filename)} />
+                    }
+                  >
+                    <Download className="size-3" aria-hidden />
+                    {t("download")}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ml-auto h-6 shrink-0 gap-1.5 text-[11px]"
+                    onClick={() =>
+                      triggerBlobDownload(
+                        download.text,
+                        sanitizeFilename(download.filename),
+                        download.mimeType ?? "text/markdown",
+                      )
+                    }
+                  >
+                    <Download className="size-3" aria-hidden />
+                    {t("download")}
+                  </Button>
+                )
+              ) : null}
+            </div>
           ) : null}
           {meta ? (
             <DialogDescription className="flex flex-wrap items-center gap-2 font-mono text-xs">

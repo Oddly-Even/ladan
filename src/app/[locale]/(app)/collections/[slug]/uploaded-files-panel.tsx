@@ -635,8 +635,9 @@ function UploadedFileItem({
   }
 
   const downloadHref = `/api/collections/${collectionSlug}/files/${file.id}/download`;
-  // Tabular files carry no extracted markdown — nothing to preview.
-  const previewable = file.status === "ready" && file.tabularMetadata === null;
+  // Tabular files preview their stored schema + sample rows instead of
+  // extracted markdown, so readiness is the only gate.
+  const previewable = file.status === "ready";
   const tabularRowCount =
     file.tabularMetadata?.sheets.reduce((sum, s) => sum + s.rowCount, 0) ?? null;
 

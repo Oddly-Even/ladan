@@ -56,7 +56,8 @@
   "DocumentPreview": {
     "empty": "Inget innehåll extraherat.",
     "failedDescription": "Inget extraherat innehåll tillgängligt.",
-    "notReadyDescription": "Innehållet visas här när indexeringen är klar."
+    "notReadyDescription": "Innehållet visas här när indexeringen är klar.",
+    "download": "Ladda ner"
   },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Inget valt} one {# vald} other {# valda}}",
@@ -1913,7 +1914,14 @@
         "failedTitle": "misslyckad",
         "failedDescription": "Ingen extraherad markdown tillgänglig. Försök indexera om från filens meny.",
         "notReadyDescription": "Markdown visas här när extraktionen är klar.",
-        "loadFailed": "Kunde inte ladda förhandsgranskning"
+        "loadFailed": "Kunde inte ladda förhandsgranskning",
+        "dataset": {
+          "shape": "{rows, plural, one {# rad} other {# rader}} · {columns, plural, one {# kolumn} other {# kolumner}}",
+          "rejectedRows": "{count, plural, one {# rad hoppades över vid inläsning (kunde inte tolkas).} other {# rader hoppades över vid inläsning (kunde inte tolkas).}}",
+          "column": "Kolumn",
+          "type": "Typ",
+          "sampleHeading": "Exempelrader"
+        }
       },
       "bytes": {
         "b": "{n} B",

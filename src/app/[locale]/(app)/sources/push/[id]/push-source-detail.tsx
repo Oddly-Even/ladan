@@ -530,6 +530,15 @@ export function PushSourceDetail({
         }}
         title={previewDoc ? (previewDoc.title ?? previewDoc.externalId) : ""}
         originalUrl={previewDoc?.uri}
+        download={
+          previewDoc && previewContent
+            ? {
+                text: previewContent,
+                filename: downloadFilename(previewDoc),
+                mimeType: previewDoc.mimeType,
+              }
+            : null
+        }
         meta={
           previewDoc ? (
             <>
@@ -553,6 +562,21 @@ export function PushSourceDetail({
       />
     </div>
   );
+}
+
+const MIME_EXTENSIONS: Record<string, string> = {
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "application/json": ".json",
+  "text/csv": ".csv",
+  "text/html": ".html",
+};
+
+/** externalId often already carries an extension (e.g. `report.csv`); only append one when it doesn't. */
+function downloadFilename(doc: PushDocumentRow): string {
+  const base = doc.title ?? doc.externalId;
+  const ext = MIME_EXTENSIONS[doc.mimeType] ?? ".txt";
+  return base.toLowerCase().endsWith(ext) ? base : base + ext;
 }
 
 /**
