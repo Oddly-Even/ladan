@@ -17,7 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 type Crumb = {
-  /** Translation key under `Sidebar.nav`, or `null` for a raw/dynamic segment. */
+  /** Translation key under `Topbar.sections`, or `null` for a raw/dynamic segment. */
   navKey: string | null;
   /** Fallback display label when `navKey` is null (e.g. a slug or id). */
   raw?: string;

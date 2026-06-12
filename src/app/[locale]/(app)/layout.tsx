@@ -40,13 +40,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </main>
           </SidebarInset>
         </SidebarProvider>
+        {/*
+          Portals + fixed-position siblings live outside the sidebar grid so
+          their mount elements (e.g. Sonner's <section>) don't auto-place as
+          extra rows that compress the aside's height. The palette stays inside
+          OperatorAbilityProvider (context only, no DOM) for capability checks.
+        */}
+        <CommandPalette />
       </OperatorAbilityProvider>
-      {/*
-        Portals + fixed-position siblings live outside the sidebar grid so
-        their mount elements (e.g. Sonner's <section>) don't auto-place as
-        extra rows that compress the aside's height.
-      */}
-      <CommandPalette />
       <Toaster />
     </TooltipProvider>
   );

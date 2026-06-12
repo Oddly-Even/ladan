@@ -2,20 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  BookText,
-  Cpu,
-  FlaskConical,
-  Globe,
-  HeartPulse,
-  KeyRound,
-  Library,
-  LayoutDashboard,
-  Server,
-  Users,
-} from "lucide-react";
+
+import { useAbility } from "@casl/react";
 
 import { useRouter } from "@/i18n/navigation";
+import type { AppAbility } from "@/lib/auth/rbac";
 import {
   Command,
   CommandDialog,
@@ -26,51 +17,42 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
+import {
+  ACCESS,
+  ADMIN,
+  COMPLIANCE,
+  DATA_SOURCES,
+  INTEGRATIONS,
+  KNOWLEDGE,
+  REFERENCE,
+  TOP_LEVEL,
+  WEB_OPERATIONS,
+  type NavEntry,
+} from "./nav";
 
-type Entry = {
-  /** Translation key under `Sidebar.nav`. */
-  labelKey:
-    | "dashboard"
-    | "collections"
-    | "evaluations"
-    | "crawls"
-    | "health"
-    | "mcpServers"
-    | "users"
-    | "apiKeys"
-    | "providers"
-    | "apiDocs";
-  href: string;
-  /** External (non-localized) target. Used for /api-docs. */
-  external?: boolean;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  /** Section heading: which CommandGroup the entry belongs in. */
-  section: "knowledge" | "operations" | "administration" | "reference";
-};
-
-const ENTRIES: Entry[] = [
-  { labelKey: "dashboard", href: "/", icon: LayoutDashboard, section: "knowledge" },
-  { labelKey: "collections", href: "/collections", icon: Library, section: "knowledge" },
-  { labelKey: "evaluations", href: "/evaluations", icon: FlaskConical, section: "knowledge" },
-  { labelKey: "mcpServers", href: "/mcp-servers", icon: Server, section: "knowledge" },
-  { labelKey: "crawls", href: "/crawls", icon: Globe, section: "operations" },
-  { labelKey: "health", href: "/health", icon: HeartPulse, section: "operations" },
-  { labelKey: "users", href: "/users", icon: Users, section: "administration" },
-  { labelKey: "apiKeys", href: "/api-keys", icon: KeyRound, section: "administration" },
-  { labelKey: "providers", href: "/providers", icon: Cpu, section: "administration" },
-  { labelKey: "apiDocs", href: "/api-docs", external: true, icon: BookText, section: "reference" },
+/**
+ * Palette sections mirror the sidebar groups (shared `nav.ts` data). Submenu
+ * entries (Web, Integrations) are flattened into their parent group's section.
+ */
+const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
+  { groupKey: "knowledge", entries: [...TOP_LEVEL, ...KNOWLEDGE] },
+  { groupKey: "access", entries: ACCESS },
+  { groupKey: "dataSources", entries: [...DATA_SOURCES, ...WEB_OPERATIONS] },
+  { groupKey: "compliance", entries: COMPLIANCE },
+  { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS] },
+  { groupKey: "reference", entries: REFERENCE },
 ];
 
 /**
  * ⌘K palette. Uses shadcn `Command` (cmdk) for keyboard nav + fuzzy filter.
- * Global shortcut ⌘K / Ctrl+K toggles open. Entries are grouped to match the
- * sidebar's Workspace / Administration / Reference partition.
+ * Global shortcut ⌘K / Ctrl+K toggles open. Entries and grouping come from
+ * the same nav config as the sidebar, filtered by the same capabilities.
  */
 export function CommandPalette() {
   const router = useRouter();
-  const tNav = useTranslations("Sidebar.nav");
-  const tGroups = useTranslations("Sidebar.groups");
+  const tSidebar = useTranslations("Sidebar");
   const t = useTranslations("CommandPalette");
+  const ability = useAbility<AppAbility>();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -84,7 +66,7 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function go(entry: Entry) {
+  function go(entry: NavEntry) {
     setOpen(false);
     if (entry.external) {
       window.location.assign(entry.href);
@@ -93,13 +75,14 @@ export function CommandPalette() {
     }
   }
 
-  const knowledge = ENTRIES.filter((e) => e.section === "knowledge");
-  const operations = ENTRIES.filter((e) => e.section === "operations");
-  const administration = ENTRIES.filter((e) => e.section === "administration");
-  const reference = ENTRIES.filter((e) => e.section === "reference");
+  const visible = (entry: NavEntry) => !entry.can || ability.can(entry.can[0], entry.can[1]);
+  const sections = SECTIONS.map((section) => ({
+    ...section,
+    entries: section.entries.filter(visible),
+  })).filter((section) => section.entries.length > 0);
 
-  function renderItem(entry: Entry) {
-    const label = tNav(entry.labelKey);
+  function renderItem(entry: NavEntry) {
+    const label = tSidebar(entry.labelKey);
     const Icon = entry.icon;
     return (
       <CommandItem key={entry.href} value={`${label} ${entry.labelKey}`} onSelect={() => go(entry)}>
@@ -120,15 +103,14 @@ export function CommandPalette() {
         <CommandInput placeholder={t("placeholder")} />
         <CommandList>
           <CommandEmpty>{t("noMatches")}</CommandEmpty>
-          <CommandGroup heading={tGroups("knowledge")}>{knowledge.map(renderItem)}</CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading={tGroups("operations")}>{operations.map(renderItem)}</CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading={tGroups("administration")}>
-            {administration.map(renderItem)}
-          </CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading={t("reference")}>{reference.map(renderItem)}</CommandGroup>
+          {sections.map((section, index) => (
+            <div key={section.groupKey}>
+              {index > 0 ? <CommandSeparator /> : null}
+              <CommandGroup heading={tSidebar(`groups.${section.groupKey}`)}>
+                {section.entries.map(renderItem)}
+              </CommandGroup>
+            </div>
+          ))}
         </CommandList>
       </Command>
     </CommandDialog>

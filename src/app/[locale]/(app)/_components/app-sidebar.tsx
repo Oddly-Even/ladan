@@ -4,41 +4,34 @@ import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
-  Activity,
   Blocks,
-  BookText,
-  Boxes,
   ChevronRight,
   ChevronsUpDown,
-  Cpu,
-  Database,
-  FlaskConical,
   Globe,
-  HardDrive,
-  HeartPulse,
-  KeyRound,
-  Library,
-  LayoutDashboard,
-  Lightbulb,
   LogOut,
-  MessagesSquare,
   Monitor,
   Moon,
-  PlugZap,
-  ScrollText,
-  Server,
-  ShieldCheck,
   Sun,
-  Users,
-  Wand2,
-  Webhook,
 } from "lucide-react";
 
 import { useAbility } from "@casl/react";
 
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
-import type { Action, AppAbility, Subject, UserRole } from "@/lib/auth/rbac";
+import type { AppAbility, UserRole } from "@/lib/auth/rbac";
+import {
+  ACCESS,
+  ADMIN,
+  COMPLIANCE,
+  DATA_SOURCES,
+  INTEGRATIONS,
+  KNOWLEDGE,
+  REFERENCE,
+  TOP_LEVEL,
+  WEB_OPERATIONS,
+  isHrefActive,
+  type NavEntry,
+} from "./nav";
 import { cn, initialsOf } from "@/lib/utils";
 import { LadanLogo } from "@/components/ladan-logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -70,95 +63,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type NavEntry = {
-  href: string;
-  labelKey: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  external?: boolean;
-  exact?: boolean;
-  /** Capability required to see this entry. Omitted = visible to any operator. */
-  can?: [Action, Subject];
-};
-
-const TOP_LEVEL: NavEntry[] = [{ href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }];
-
-const KNOWLEDGE: NavEntry[] = [
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
-  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
-  {
-    href: "/evaluations",
-    labelKey: "nav.evaluations",
-    icon: FlaskConical,
-    can: ["manage", "Evaluation"],
-  },
-  { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },
-];
-
-const OPERATIONS: NavEntry[] = [
-  {
-    href: "/sources",
-    labelKey: "nav.sources",
-    icon: Database,
-    exact: true,
-    can: ["read", "Source"],
-  },
-  { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook, can: ["read", "Source"] },
-];
-
-const WEB_OPERATIONS: NavEntry[] = [
-  { href: "/crawls", labelKey: "nav.webSources", icon: Globe, can: ["read", "Source"] },
-  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse, can: ["read", "Health"] },
-];
-
-const COMPLIANCE: NavEntry[] = [
-  {
-    href: "/compliance/personal-data",
-    labelKey: "nav.personalData",
-    icon: ShieldCheck,
-    can: ["read", "Source"],
-  },
-];
-
-const ADMIN: NavEntry[] = [
-  { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
-  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
-  { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
-  {
-    href: "/completion-endpoints",
-    labelKey: "nav.completionEndpoints",
-    icon: MessagesSquare,
-    can: ["manage", "CompletionEndpoint"],
-  },
-  { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
-  {
-    href: "/observability",
-    labelKey: "nav.observability",
-    icon: Activity,
-    can: ["read", "Health"],
-  },
-  { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
-];
-
-/** Vendor integrations — grouped under one collapsible parent in Administration. */
-const INTEGRATIONS: NavEntry[] = [
-  { href: "/integrations/eneo", labelKey: "nav.eneo", icon: Boxes, can: ["manage", "McpServer"] },
-  {
-    href: "/integrations/openwebui",
-    labelKey: "nav.openwebui",
-    icon: PlugZap,
-    can: ["manage", "McpServer"],
-  },
-];
-
-const REFERENCE: NavEntry[] = [
-  { href: "/api-docs", labelKey: "nav.apiDocs", icon: BookText, external: true },
-];
-
-function isHrefActive(pathname: string, href: string, exact = false) {
-  return href === "/" || exact ? pathname === href : pathname.startsWith(href);
-}
-
 export type AppSidebarUser = {
   id: string;
   displayName: string;
@@ -175,7 +79,8 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
   const knowledge = KNOWLEDGE.filter(visible);
-  const operations = OPERATIONS.filter(visible);
+  const access = ACCESS.filter(visible);
+  const dataSources = DATA_SOURCES.filter(visible);
   const webOps = WEB_OPERATIONS.filter(visible);
   const compliance = COMPLIANCE.filter(visible);
   const admin = ADMIN.filter(visible);
@@ -295,12 +200,20 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}
-        {operations.length > 0 || webOps.length > 0 ? (
+        {access.length > 0 ? (
           <SidebarGroup>
-            <SidebarGroupLabel>{t("groups.operations")}</SidebarGroupLabel>
+            <SidebarGroupLabel>{t("groups.access")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>{access.map(renderItem)}</SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
+        {dataSources.length > 0 || webOps.length > 0 ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("groups.dataSources")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {operations.map(renderItem)}
+                {dataSources.map(renderItem)}
                 {webOps.length > 0
                   ? renderSubmenu({
                       labelKey: "nav.web",

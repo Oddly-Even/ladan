@@ -154,7 +154,8 @@
   "Sidebar": {
     "groups": {
       "knowledge": "Kunskap",
-      "operations": "Datakällor",
+      "access": "Åtkomst",
+      "dataSources": "Datakällor",
       "compliance": "Regelefterlevnad",
       "administration": "Administration",
       "reference": "Referens"
@@ -210,7 +211,6 @@
     "description": "Hoppa till en sektion.",
     "placeholder": "Hoppa till…",
     "noMatches": "Inga träffar",
-    "reference": "Referens",
     "hints": {
       "navigate": "navigera",
       "select": "välj",

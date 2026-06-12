@@ -154,7 +154,8 @@
   "Sidebar": {
     "groups": {
       "knowledge": "Knowledge",
-      "operations": "Data sources",
+      "access": "Access",
+      "dataSources": "Data sources",
       "compliance": "Compliance",
       "administration": "Administration",
       "reference": "Reference"
@@ -210,7 +211,6 @@
     "description": "Jump to a section.",
     "placeholder": "Jump to…",
     "noMatches": "No matches",
-    "reference": "Reference",
     "hints": {
       "navigate": "navigate",
       "select": "select",
