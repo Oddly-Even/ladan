@@ -220,9 +220,9 @@ const CrawlSourceWithRefs = CrawlSource.extend({
   embedCost30d: z.number(),
   embedCostCurrency: z.string().nullable(),
 });
-const DataSource = createSelectSchema(dataSource).omit({
-  config: true,
-}) satisfies z.ZodType<DataSourcePublic>;
+const DataSource = createSelectSchema(dataSource)
+  .omit({ config: true })
+  .extend({ refreshIntervalMinutes: z.number().nullable() }) satisfies z.ZodType<DataSourcePublic>;
 const CrawlRun = createSelectSchema(crawlRun);
 const CrawlRunWithCounts = CrawlRun.extend({
   counts: z.record(z.string(), z.number()).nullable(),

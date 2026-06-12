@@ -1,34 +1,41 @@
 import type { Metadata } from "next";
-import { getFormatter, getTranslations } from "next-intl/server";
-import { Landmark } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
-import { listCatalogEntries } from "@/lib/source-catalog";
+import { CATALOG_SECTORS, listCatalogEntries, type CatalogSector } from "@/lib/source-catalog";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { DatasetSourceCard } from "@/app/[locale]/(app)/collections/[slug]/dataset-source-card";
-import { OpenDataCatalog, type GalleryEntry } from "./_components/open-data-catalog";
-import { InstalledCrawlCard } from "./_components/installed-crawl-card";
+import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
+import {
+  OpenDataCatalog,
+  type GalleryEntry,
+  type InstalledItem,
+} from "./_components/open-data-catalog";
 
 export const dynamic = "force-dynamic";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("OpenData");
   return { title: t("metaTitle") };
 }
 
-export default async function OpenDataPage() {
+export default async function OpenDataPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("read", "Source");
-  const [crawlSources, dataSources, collections, t, format] = await Promise.all([
+  const params = await searchParams;
+  const [crawlSources, dataSources, collections, t, tCommon] = await Promise.all([
     listAllCrawlSources(),
     listAllDataSources(),
     listCollectionsWithStats(),
     getTranslations("OpenData"),
-    getFormatter(),
+    getTranslations("Common"),
   ]);
 
   const availableCollections = collections
@@ -48,97 +55,122 @@ export default async function OpenDataPage() {
     })
     .filter((s): s is NonNullable<typeof s> => s !== null);
 
-  // Per-entry installed count for the gallery badges.
-  const installedCounts: Record<string, number> = {};
-  for (const { entryId } of catalogCrawlSources) {
-    installedCounts[entryId] = (installedCounts[entryId] ?? 0) + 1;
+  // Installed sources nest under their catalog entry in the gallery. Dataset
+  // sources without catalog provenance (added from a collection page) are
+  // managed there — this page only shows what the catalog installed.
+  const installedByEntry: Record<string, InstalledItem[]> = {};
+  const addInstalled = (entryId: string, item: InstalledItem) => {
+    (installedByEntry[entryId] ??= []).push(item);
+  };
+  for (const { source, entryId, label } of catalogCrawlSources) {
+    addInstalled(entryId, {
+      type: "crawl",
+      id: source.id,
+      label,
+      url: source.url,
+      paused: source.paused,
+      collection: source.collections[0]
+        ? { slug: source.collections[0].slug, name: source.collections[0].name }
+        : null,
+    });
+  }
+  for (const source of eserviceSources) {
+    addInstalled("eservices", {
+      type: "crawl",
+      id: source.id,
+      label: source.collections[0]?.name ?? source.url,
+      url: source.url,
+      paused: source.paused,
+      collection: source.collections[0]
+        ? { slug: source.collections[0].slug, name: source.collections[0].name }
+        : null,
+    });
   }
   for (const ds of datasetSources) {
     if (ds.catalogEntryId) {
-      installedCounts[ds.catalogEntryId] = (installedCounts[ds.catalogEntryId] ?? 0) + 1;
+      addInstalled(ds.catalogEntryId, {
+        type: "dataset",
+        id: ds.id,
+        name: ds.name,
+        paused: ds.paused,
+        nextRefreshAt: ds.nextRefreshAt?.toISOString() ?? null,
+        refreshIntervalMinutes: ds.refreshIntervalMinutes,
+        collectionSlug: ds.collectionSlug,
+      });
     }
   }
 
-  const galleryEntries: GalleryEntry[] = listCatalogEntries().map((e) => ({
-    id: e.id,
-    kind: e.kind,
-    provider: e.provider,
-    label: e.label,
-    description: e.description,
-    sectors: [...e.sectors],
-  }));
+  // The e-service flow is one card folded in as a regular gallery entry so
+  // sector/search filtering treats the whole catalog uniformly.
+  const allEntries: GalleryEntry[] = [
+    {
+      id: "eservices",
+      kind: "eservice",
+      provider: t("gallery.eservices.provider"),
+      label: t("gallery.eservices.label"),
+      description: t("gallery.eservices.description"),
+      sectors: ["kommun"],
+    },
+    ...listCatalogEntries().map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      provider: e.provider,
+      label: e.label,
+      description: e.description,
+      sectors: [...e.sectors],
+    })),
+  ];
 
-  const installedCount =
-    datasetSources.length + eserviceSources.length + catalogCrawlSources.length;
+  const query = firstParam(params.q);
+  const sectorParam = firstParam(params.sector);
+  const sector = (CATALOG_SECTORS as readonly string[]).includes(sectorParam)
+    ? (sectorParam as CatalogSector)
+    : null;
+  const normalizedQuery = query.trim().toLowerCase();
+  const entries = allEntries.filter(
+    (e) =>
+      (sector === null || e.sectors.includes(sector)) &&
+      (!normalizedQuery ||
+        `${e.label} ${e.description} ${e.provider}`.toLowerCase().includes(normalizedQuery)),
+  );
 
   return (
     <div>
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
 
       <section className="mt-8 grid gap-3">
-        <h2 className="text-base font-medium tracking-[-0.01em]">
-          {t("installed.heading", { count: format.number(installedCount) })}
-        </h2>
-        {installedCount === 0 ? (
-          <Card>
-            <CardContent>
-              <EmptyState
-                size="sm"
-                icon={<Landmark className="size-4" strokeWidth={1.5} />}
-                title={t("installed.emptyTitle")}
-                description={t("installed.emptyDescription")}
-              />
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-2">
-            {catalogCrawlSources.map(({ source, label }) => (
-              <InstalledCrawlCard
-                key={source.id}
-                sourceId={source.id}
-                label={label}
-                url={source.url}
-                crawlType={source.crawlType}
-                paused={source.paused}
-                collections={source.collections.map((c) => ({ slug: c.slug, name: c.name }))}
-              />
-            ))}
-            {eserviceSources.map((source) => (
-              <InstalledCrawlCard
-                key={source.id}
-                sourceId={source.id}
-                label={source.collections[0]?.name ?? source.url}
-                url={source.url}
-                crawlType={source.crawlType}
-                paused={source.paused}
-                collections={source.collections.map((c) => ({ slug: c.slug, name: c.name }))}
-              />
-            ))}
-            {datasetSources.map((source) => (
-              <DatasetSourceCard
-                key={source.id}
-                collectionSlug={source.collectionSlug}
-                source={{
-                  id: source.id,
-                  name: source.name,
-                  paused: source.paused,
-                  nextRefreshAt: source.nextRefreshAt?.toISOString() ?? null,
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="mt-10 grid gap-3">
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("gallery.heading")}</h2>
         <p className="text-muted-foreground -mt-2 text-[13px]">{t("gallery.subtitle")}</p>
-        <OpenDataCatalog
-          entries={galleryEntries}
-          installedCounts={installedCounts}
-          eserviceCount={eserviceSources.length}
-          collections={availableCollections}
-        />
+        <div>
+          <ListFilterControls
+            query={query}
+            searchLabel={t("gallery.filters.searchLabel")}
+            searchPlaceholder={t("gallery.filters.searchPlaceholder")}
+            resetLabel={t("gallery.filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
+            resultSummary={t("gallery.filters.results", {
+              count: entries.length,
+              total: allEntries.length,
+            })}
+            filters={[
+              {
+                name: "sector",
+                label: t("gallery.filters.sectorLabel"),
+                value: sector ?? "all",
+                options: [
+                  { value: "all", label: t("gallery.filters.allSectors") },
+                  ...CATALOG_SECTORS.map((s) => ({ value: s, label: t(`gallery.sector.${s}`) })),
+                ],
+              },
+            ]}
+          />
+          <OpenDataCatalog
+            entries={entries}
+            installed={installedByEntry}
+            collections={availableCollections}
+          />
+        </div>
       </section>
     </div>
   );

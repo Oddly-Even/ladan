@@ -63,23 +63,27 @@ export function FormDialog({
   const tCommon = useTranslations("Common");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("sm:max-w-md", contentClassName)}>
+      <DialogContent
+        className={cn(
+          "max-h-[calc(100dvh-4rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-md",
+          contentClassName,
+        )}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description != null ? (
             <DialogDescription className={descriptionClassName}>{description}</DialogDescription>
           ) : null}
         </DialogHeader>
-        <form onSubmit={onSubmit} className="grid min-h-0 gap-4">
-          {/* Cap the body and scroll it internally so a tall form (e.g. the
-              api-key scope pickers) can't overflow the viewport; header + footer
+        <form onSubmit={onSubmit} className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
+          {/* The dialog is capped at the viewport (grid rows above let the form
+              row shrink), so this body only scrolls when the WHOLE dialog can't
+              fit — a form that fits never shows a scrollbar. Header + footer
               stay pinned. `-mx-1 px-1` keeps focus rings from clipping at the
               scroll edge. `overflow-x-hidden` stops a wide child or an off-edge
               hit-area pseudo (e.g. Switch's `after:-inset-x-3`) from forcing a
-              horizontal scrollbar — a form should only ever scroll vertically.
-              Short forms are unaffected — the cap only engages when content
-              exceeds it. */}
-          <div className="-mx-1 grid max-h-[60dvh] gap-4 overflow-x-hidden overflow-y-auto px-1">
+              horizontal scrollbar — a form should only ever scroll vertically. */}
+          <div className="-mx-1 grid min-h-0 content-start gap-4 overflow-x-hidden overflow-y-auto px-1">
             {children}
           </div>
           <DialogFooter>

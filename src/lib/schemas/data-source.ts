@@ -51,6 +51,20 @@ export const DatasetSourceCreateSchema = z
   .openapi("DatasetSourceCreate");
 export type DatasetSourceCreate = z.infer<typeof DatasetSourceCreateSchema>;
 
+/** Cadence change for an existing dataset source (same bounds as create). */
+export const DatasetCadenceUpdateShape = {
+  refreshIntervalMinutes: z
+    .number()
+    .int()
+    .min(60)
+    .max(60 * 24 * 90)
+    .describe("Pull cadence in minutes."),
+};
+export const DatasetCadenceUpdateSchema = z
+  .object(DatasetCadenceUpdateShape)
+  .openapi("DatasetCadenceUpdate");
+export type DatasetCadenceUpdate = z.infer<typeof DatasetCadenceUpdateSchema>;
+
 export const WebSourceCreateSchema = z
   .object({
     kind: z.literal("web").optional(),
@@ -213,7 +227,7 @@ export const DataSourcePublicSchema = z
     collectionId: z.uuid(),
     kind: DataSourceKindSchema,
     name: z.string(),
-    slug: z.string().nullable(),
+    slug: z.string(),
     crawlSourceId: z.uuid().nullable(),
     createdAt: z.iso.datetime(),
   })

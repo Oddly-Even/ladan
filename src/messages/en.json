@@ -293,7 +293,7 @@
         "deep_retrieve": "Deep retrieve",
         "overview": "Overview",
         "deep_research": "Deep research",
-        "file_workbench": "File workbench",
+        "file_workbench": "Files in chat (temporary)",
         "audio": "Audio (upload, transcription, audio metadata, Q&A/summary over the transcript)",
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
@@ -922,7 +922,7 @@
           "description": "Expose semantic search over one or more knowledge spaces. Use this when a client should answer from already indexed data sources, files, or other knowledge sources."
         },
         "file-workbench": {
-          "name": "File workbench",
+          "name": "File & document tools",
           "description": "Upload files or URLs during a chat, then ask questions, summarize documents, and inspect tables."
         },
         "audio-transcription": {
@@ -1562,14 +1562,21 @@
         "pause": "Pause",
         "resume": "Resume",
         "delete": "Delete",
+        "cadenceMenu": "Pull cadence",
+        "cadence": {
+          "daily": "Daily",
+          "weekly": "Weekly",
+          "monthly": "Monthly",
+          "custom": "Every {hours} h"
+        },
+        "toastCadenceChanged": "Cadence updated",
         "toastPulled": "Pull queued",
         "toastPaused": "Source paused",
         "toastResumed": "Source resumed",
         "toastDeleted": "Dataset source deleted",
         "toastFailed": "Action failed",
         "deleteDialog": {
-          "title": "Delete this dataset source?",
-          "body": "{name} and its pulled dataset files will be removed from the knowledge space. This cannot be undone.",
+          "title": "Delete the source and its pulled files?",
           "cancel": "Cancel"
         }
       },
@@ -2055,7 +2062,7 @@
           "note": "Eneo does not ship the external knowledge provider concept yet. Ladan's side is ready."
         },
         "fileWorkbench": {
-          "name": "File workbench from Eneo",
+          "name": "Files in chat from Eneo",
           "note": "Eneo cannot stage files or hand file URLs to tools yet."
         },
         "ingestFromChat": {
@@ -2325,7 +2332,9 @@
       "capabilitiesAllHint": "All capabilities. Select to limit this grant to specific tool bundles.",
       "capabilitiesSomeHint": "This grant can only use the selected capability bundles.",
       "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
-      "fileWorkbenchHint": "Includes upload, Q&A, summarize, tables",
+      "fileWorkbenchHint": "Upload temporary files in the chat: Q&A, summarization, SQL over tabular files. Nothing is stored in the collection.",
+      "tabularHintHasFiles": "The collections in scope contain tabular files (csv/xlsx) the tools can query.",
+      "tabularHintNoFiles": "The collections in scope contain no tabular files (csv/xlsx) yet.",
       "capabilityRequires": {
         "introspection": "Requires at least one of the capabilities above"
       },
@@ -2341,7 +2350,7 @@
         "deep_retrieve": "Deep retrieve",
         "overview": "Overview",
         "deep_research": "Deep research",
-        "file_workbench": "File workbench",
+        "file_workbench": "Files in chat (temporary)",
         "audio": "Audio (upload, transcription, audio metadata, Q&A/summary over the transcript)",
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
@@ -2499,7 +2508,7 @@
         "deep_retrieve": "Deep retrieve",
         "overview": "Overview",
         "deep_research": "Deep research",
-        "file_workbench": "File workbench",
+        "file_workbench": "Files in chat",
         "audio": "Audio",
         "ingest": "Add documents",
         "feeds": "Feeds",
@@ -4264,31 +4273,33 @@
     "title": "Open data",
     "subtitle": "Ready-made sources from Swedish authorities — feeds, websites, e-services and datasets. Pulled into the platform and served as searchable knowledge, never proxied per call.",
     "installed": {
-      "heading": "Active sources ({count})",
-      "emptyTitle": "No catalog sources yet",
-      "emptyDescription": "Pick a source from the catalog below to get started — it is pulled in and kept fresh automatically.",
       "paused": "Paused",
-      "openSourceAria": "Open source {name}",
-      "kind": {
-        "feed": "Feed",
-        "crawl": "Website",
-        "eservice": "E-services"
-      }
+      "openSourceAria": "Open source {name}"
     },
     "gallery": {
       "heading": "Source catalog",
       "subtitle": "Verified sources added in one click. Nothing is enabled until you pick it.",
-      "sectorFilterAria": "Filter the catalog by sector",
-      "sectorAll": "All",
       "sector": {
         "nationell": "National",
         "kommun": "Municipal",
         "utbildning": "Education",
         "bygg": "Building"
       },
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search the catalog…",
+        "reset": "Reset",
+        "results": "{count, plural, one {# source} other {# sources}} shown of {total}",
+        "sectorLabel": "Sector",
+        "allSectors": "All sectors"
+      },
       "add": "Add",
-      "added": "{count, plural, one {Added} other {# added}}",
-      "emptyFiltered": "No catalog entries in this sector.",
+      "activeCount": "{count, plural, one {# active source} other {# active sources}}",
+      "columns": {
+        "name": "Name",
+        "active": "Active"
+      },
+      "emptyFiltered": "No catalog entries match the filters.",
       "eservices": {
         "provider": "Open ePlatform",
         "label": "E-services (Nordic Peak / Open ePlatform)",

@@ -7,7 +7,10 @@ import { slugify } from "@/lib/text/slug";
 
 export type DataSourceRow = typeof dataSource.$inferSelect;
 
-export type DataSourcePublic = Omit<DataSourceRow, "config">;
+export type DataSourcePublic = Omit<DataSourceRow, "config"> & {
+  /** Pull cadence (`config.refreshIntervalMinutes`) for dataset sources; null otherwise. */
+  refreshIntervalMinutes: number | null;
+};
 
 export type DataSourceOverviewItem = DataSourcePublic & {
   collectionName: string;
@@ -24,11 +27,33 @@ export type DataSourceOverviewItem = DataSourcePublic & {
 };
 
 function publicShape(row: DataSourceRow): DataSourcePublic {
-  const { config: _config, ...rest } = row;
-  return rest;
+  const { config, ...rest } = row;
+  return {
+    ...rest,
+    refreshIntervalMinutes:
+      row.kind === "dataset" && typeof config.refreshIntervalMinutes === "number"
+        ? config.refreshIntervalMinutes
+        : null,
+  };
 }
 
 const slugFromName = (name: string): string => slugify(name, "push-source");
+
+type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Slug base for a web data source: the URL hostname when the name is a URL
+ * (`https://sundsvall.se` → `sundsvall-se`), else the slugified name.
+ */
+export function webSourceSlug(name: string): string {
+  let base = name;
+  try {
+    base = new URL(name).hostname;
+  } catch {
+    // Not a URL — slugify the name as-is.
+  }
+  return slugify(base, "web-source");
+}
 
 async function loadCollectionBySlug(slug: string): Promise<{ id: string } | null> {
   const [row] = await db
@@ -56,25 +81,31 @@ export async function createPushDataSourceForCollection(
 }
 
 /**
- * Derive a slug from the name and make it unique within the collection by
- * appending a numeric suffix (`base`, `base-2`, `base-3`, …). The slug is an
- * internal handle, so readability-then-suffix keeps it greppable in logs and
- * storage paths. The `(collection_id, slug)` unique index is the final backstop
- * against a concurrent-create race.
+ * Make a slug base unique within the collection by appending a numeric suffix
+ * (`base`, `base-2`, `base-3`, …). The slug is an internal handle, so
+ * readability-then-suffix keeps it greppable in logs and storage paths. The
+ * `(collection_id, slug)` unique index is the final backstop against a
+ * concurrent-create race.
  */
-async function uniquePushSlug(collectionId: string, name: string): Promise<string> {
-  const base = slugFromName(name);
-  const rows = await db
+export async function uniqueDataSourceSlug(
+  executor: DbExecutor,
+  collectionId: string,
+  base: string,
+): Promise<string> {
+  const rows = await executor
     .select({ slug: dataSource.slug })
     .from(dataSource)
     .where(and(eq(dataSource.collectionId, collectionId), like(dataSource.slug, `${base}%`)));
-  const taken = new Set(rows.map((r) => r.slug).filter((s): s is string => s != null));
+  const taken = new Set(rows.map((r) => r.slug));
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) {
     const candidate = `${base}-${n}`;
     if (!taken.has(candidate)) return candidate;
   }
 }
+
+const uniquePushSlug = (collectionId: string, name: string): Promise<string> =>
+  uniqueDataSourceSlug(db, collectionId, slugFromName(name));
 
 /**
  * Create a dataset source: a scheduled open-data pull (source-catalog
@@ -232,12 +263,14 @@ export async function ensureWebDataSourceForCollection(input: {
     .where(eq(crawlSource.id, input.crawlSourceId))
     .limit(1);
 
+  const name = input.name ?? source?.url ?? "Web source";
   const [row] = await db
     .insert(dataSource)
     .values({
       collectionId: input.collectionId,
       kind: "web",
-      name: input.name ?? source?.url ?? "Web source",
+      name,
+      slug: await uniqueDataSourceSlug(db, input.collectionId, webSourceSlug(name)),
       crawlSourceId: input.crawlSourceId,
       config: {},
     })
@@ -288,6 +321,27 @@ export async function deletePushDataSource(
   if (!row) return null;
   await enqueueReconcileForCollections([row.collectionId]);
   return { collectionId: row.collectionId };
+}
+
+/**
+ * Change a dataset source's pull cadence. The next pull is rescheduled from
+ * now (there is no last-pull column to anchor on); no sweep jitter — a single
+ * operator action should land predictably. Returns null for unknown ids /
+ * non-dataset sources.
+ */
+export async function updateDatasetSourceCadence(
+  dataSourceId: string,
+  refreshIntervalMinutes: number,
+): Promise<DataSourcePublic | null> {
+  const [row] = await db
+    .update(dataSource)
+    .set({
+      config: sql`${dataSource.config} || jsonb_build_object('refreshIntervalMinutes', ${refreshIntervalMinutes}::int)`,
+      nextRefreshAt: sql`NOW() + ${refreshIntervalMinutes} * interval '1 minute'`,
+    })
+    .where(and(eq(dataSource.id, dataSourceId), eq(dataSource.kind, "dataset")))
+    .returning();
+  return row ? publicShape(row) : null;
 }
 
 /** Pause or resume ingestion for a push source. Returns null for unknown ids. */

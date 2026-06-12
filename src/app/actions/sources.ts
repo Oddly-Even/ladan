@@ -10,7 +10,11 @@ import {
   LinkExistingSourceSchema,
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
-import { DatasetSourceCreateSchema, PushSourceCreateSchema } from "@/lib/schemas/data-source";
+import {
+  DatasetCadenceUpdateSchema,
+  DatasetSourceCreateSchema,
+  PushSourceCreateSchema,
+} from "@/lib/schemas/data-source";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
 import { eq } from "drizzle-orm";
@@ -42,6 +46,7 @@ import {
   listPushSourcesCommand,
   createDatasetSourceCommand,
   deleteDatasetSourceCommand,
+  setDatasetSourceCadenceCommand,
   setDatasetSourcePausedCommand,
   triggerDatasetPullCommand,
   listRunPagesCommand,
@@ -253,6 +258,21 @@ export async function setDatasetSourcePausedAction(
   collectionSlug: string,
 ) {
   const result = await setDatasetSourcePausedCommand(await authzFromSession(), id, paused);
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/open-data");
+  return result;
+}
+
+export async function setDatasetSourceCadenceAction(
+  id: string,
+  refreshIntervalMinutes: number,
+  collectionSlug: string,
+) {
+  const result = await setDatasetSourceCadenceCommand(
+    await authzFromSession(),
+    id,
+    DatasetCadenceUpdateSchema.parse({ refreshIntervalMinutes }),
+  );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/open-data");
   return result;

@@ -266,6 +266,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                         name: source.name,
                         paused: source.paused,
                         nextRefreshAt: source.nextRefreshAt?.toISOString() ?? null,
+                        refreshIntervalMinutes: source.refreshIntervalMinutes,
                       }}
                     />
                   ))}
@@ -308,6 +309,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                           name: source.name,
                           paused: source.paused,
                           nextRefreshAt: source.nextRefreshAt?.toISOString() ?? null,
+                          refreshIntervalMinutes: source.refreshIntervalMinutes,
                         }}
                       />
                     ))}

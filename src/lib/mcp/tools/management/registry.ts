@@ -60,6 +60,8 @@ import {
 import {
   ApiKeyDataSourcesUpdateSchema,
   CaptureDocumentSchema,
+  DatasetCadenceUpdateSchema,
+  DatasetCadenceUpdateShape,
   DatasetSourceCreateSchema,
   DatasetSourceCreateShape,
   PushSourceCreateSchema,
@@ -163,6 +165,7 @@ import {
   createPushSourceCommand,
   deleteDatasetSourceCommand,
   listDatasetSourcesCommand,
+  setDatasetSourceCadenceCommand,
   triggerDatasetPullCommand,
   createSourceCommand,
   createSubScopeCommand,
@@ -1508,6 +1511,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     z.uuid().describe("Dataset source id."),
     {},
     (authz, id) => triggerDatasetPullCommand(authz, id),
+  ),
+  pathBodyOp(
+    {
+      name: "set_dataset_cadence",
+      resource: "sources",
+      title: "Set dataset cadence",
+      description:
+        "Change a dataset source's pull cadence (minutes). The next pull is rescheduled to now + cadence.",
+    },
+    "id",
+    z.uuid().describe("Dataset source id."),
+    DatasetCadenceUpdateSchema,
+    DatasetCadenceUpdateShape,
+    {},
+    (authz, id, body) => setDatasetSourceCadenceCommand(authz, id, body),
   ),
   argOp(
     {

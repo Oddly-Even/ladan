@@ -18,7 +18,7 @@ import {
 import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
-import { listCollections } from "@/lib/providers/collections";
+import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import {
@@ -78,6 +78,7 @@ export default async function ApiKeyDetailPage({
     tList,
     tScope,
     fmt,
+    tabularCollectionIds,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -93,6 +94,7 @@ export default async function ApiKeyDetailPage({
     getTranslations("ApiKeys.list"),
     getTranslations("ApiKeys.scope"),
     getFormatter(),
+    listCollectionIdsWithTabularFiles(),
   ]);
   if (!key) notFound();
 
@@ -101,7 +103,12 @@ export default async function ApiKeyDetailPage({
   // the grant page renders read-only with a pointer instead of the editors.
   const isChatGrant = key.surfaces.includes("chat");
 
-  const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+  const collectionOptions = collections.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    hasTabularFiles: tabularCollectionIds.has(c.id),
+  }));
 
   // Endpoints this grant can reach. When it's anchored to specific knowledge
   // bases, resolve those collections to the endpoints whose template parameters

@@ -21,7 +21,13 @@ import {
   type ModelSelectOption,
 } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 
-export type CollectionOption = { id: string; slug: string; name: string };
+export type CollectionOption = {
+  id: string;
+  slug: string;
+  name: string;
+  /** Collection holds ≥1 ready tabular (csv/xlsx) file the `tabular` bundle can query. */
+  hasTabularFiles?: boolean;
+};
 
 /**
  * Where the grant's bearer is valid. MCP + REST combine freely; provisioning
@@ -186,6 +192,16 @@ export function ScopeFields({
     clusterOf.set(dependent, dependent);
   }
 
+  // Whether the grant's collection scope (empty selection = all collections)
+  // actually holds tabular files for the `tabular` bundle to query. Rendered
+  // as an always-present sublabel whose text swaps — the row never appears or
+  // disappears, only the message changes as collections are toggled.
+  const scopedCollections =
+    selectedCollections.size === 0
+      ? collections
+      : collections.filter((c) => selectedCollections.has(c.id));
+  const tabularFilesInScope = scopedCollections.some((c) => c.hasTabularFiles);
+
   const capabilityItems: SelectableItem[] = CAPABILITIES.filter(
     (cap) => !isExplicitOnlyCapability(cap),
   ).map((cap) => {
@@ -203,7 +219,9 @@ export function ScopeFields({
           ? t(`capabilityRequires.${cap}`)
           : cap === "file_workbench"
             ? t("fileWorkbenchHint")
-            : undefined,
+            : cap === "tabular"
+              ? t(tabularFilesInScope ? "tabularHintHasFiles" : "tabularHintNoFiles")
+              : undefined,
       disabled: unsatisfied && !selectedCapabilities.has(cap),
       // The dependent indents within the cluster box — any box member unlocks
       // it, so the nesting belongs to the box, not the row above.

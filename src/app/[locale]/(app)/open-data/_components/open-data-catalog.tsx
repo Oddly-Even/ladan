@@ -2,179 +2,267 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Check, Globe, Landmark, Rss, Table2 } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { ArrowUpRight, Globe, Landmark, Rss, Table2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { CATALOG_SECTORS, type CatalogSector } from "@/lib/source-catalog";
+import { DataTable } from "@/components/ui/data-table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Link } from "@/i18n/navigation";
+import type { CatalogSector } from "@/lib/source-catalog";
+import { DatasetSourceRow } from "@/app/[locale]/(app)/collections/[slug]/dataset-source-card";
 import { InstallEntryDialog, type InstallTarget } from "./install-entry-dialog";
 
 /** Serializable catalog entry for the gallery (the full entries stay server-side). */
 export type GalleryEntry = {
   id: string;
-  kind: "feed" | "crawl" | "dataset";
+  kind: "feed" | "crawl" | "dataset" | "eservice";
   provider: string;
   label: string;
   description: string;
   sectors: CatalogSector[];
 };
 
-const KIND_ICON = { feed: Rss, crawl: Globe, dataset: Table2 } as const;
+/** An installed source nested under its catalog entry. */
+export type InstalledItem =
+  | {
+      type: "crawl";
+      id: string;
+      label: string;
+      url: string;
+      paused: boolean;
+      collection: { slug: string; name: string } | null;
+    }
+  | {
+      type: "dataset";
+      id: string;
+      name: string;
+      paused: boolean;
+      nextRefreshAt: string | null;
+      refreshIntervalMinutes: number | null;
+      collectionSlug: string;
+    };
+
+const KIND_ICON = { feed: Rss, crawl: Globe, dataset: Table2, eservice: Landmark } as const;
 
 /**
- * The källkatalog storefront: sector filter chips + provider-grouped entry
- * cards, always visible (no combobox — the list IS the feedback). Selecting
- * an entry opens the minimal install dialog.
+ * The källkatalog storefront as a standard DataTable: provider section rows
+ * via `groupHeader`, one row per entry — the same list paradigm as every
+ * other operator table. The active-count chip opens a dialog listing that
+ * entry's installed sources (keeps the table height stable). Filtering
+ * happens server-side via the URL-driven ListFilterControls on the page;
+ * selecting an entry opens the minimal install dialog.
  */
 export function OpenDataCatalog({
   entries,
-  installedCounts,
-  eserviceCount,
+  installed,
   collections,
 }: {
   entries: GalleryEntry[];
-  installedCounts: Record<string, number>;
-  eserviceCount: number;
+  installed: Record<string, InstalledItem[]>;
   collections: { slug: string; name: string }[];
 }) {
   const t = useTranslations("OpenData.gallery");
-  const [sector, setSector] = useState<CatalogSector | null>(null);
   const [target, setTarget] = useState<InstallTarget | null>(null);
+  const [activeEntry, setActiveEntry] = useState<GalleryEntry | null>(null);
 
-  const filtered = useMemo(
-    () => (sector ? entries.filter((e) => e.sectors.includes(sector)) : entries),
-    [entries, sector],
-  );
-  const providers = useMemo(() => {
+  // Re-flatten in provider order (first-seen) so groupHeader sections stay
+  // contiguous regardless of the incoming entry order.
+  const rows = useMemo(() => {
     const byProvider = new Map<string, GalleryEntry[]>();
-    for (const entry of filtered) {
+    for (const entry of entries) {
       const list = byProvider.get(entry.provider) ?? [];
       list.push(entry);
       byProvider.set(entry.provider, list);
     }
-    return [...byProvider.entries()];
-  }, [filtered]);
+    return [...byProvider.values()].flat();
+  }, [entries]);
 
-  const showEservices = sector === null || sector === "kommun";
-
-  return (
-    <div className="grid gap-4">
-      <div role="group" aria-label={t("sectorFilterAria")} className="flex flex-wrap gap-1.5">
+  const columns: ColumnDef<GalleryEntry, unknown>[] = [
+    {
+      id: "name",
+      header: t("columns.name"),
+      cell: ({ row }) => {
+        const entry = row.original;
+        const Icon = KIND_ICON[entry.kind];
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            <Icon className="text-muted-foreground size-4 shrink-0" strokeWidth={1.75} />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{entry.label}</div>
+              <div className="text-muted-foreground truncate text-xs" title={entry.description}>
+                {entry.description}
+              </div>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      id: "active",
+      header: t("columns.active"),
+      meta: { width: "w-24", align: "right" },
+      cell: ({ row }) => {
+        const items = installed[row.original.id] ?? [];
+        if (items.length === 0) {
+          return <span className="text-muted-foreground">–</span>;
+        }
+        return (
+          <button
+            type="button"
+            onClick={() => setActiveEntry(row.original)}
+            aria-haspopup="dialog"
+            aria-label={t("activeCount", { count: items.length })}
+            className="hover:bg-muted -my-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm tabular-nums underline-offset-4 hover:underline"
+          >
+            <span aria-hidden className="bg-success size-1.5 rounded-full" />
+            {items.length}
+          </button>
+        );
+      },
+    },
+    {
+      id: "actions",
+      header: "",
+      meta: { width: "w-28", align: "right" },
+      cell: ({ row }) => (
         <Button
           type="button"
           size="sm"
-          variant={sector === null ? "secondary" : "ghost"}
-          aria-pressed={sector === null}
-          onClick={() => setSector(null)}
+          variant="outline"
+          onClick={() =>
+            setTarget(
+              row.original.kind === "eservice"
+                ? { mode: "eservice" }
+                : { mode: "entry", entry: row.original },
+            )
+          }
         >
-          {t("sectorAll")}
+          {t("add")}
         </Button>
-        {CATALOG_SECTORS.map((s) => (
-          <Button
-            key={s}
-            type="button"
-            size="sm"
-            variant={sector === s ? "secondary" : "ghost"}
-            aria-pressed={sector === s}
-            onClick={() => setSector((prev) => (prev === s ? null : s))}
-          >
-            {t(`sector.${s}`)}
-          </Button>
-        ))}
-      </div>
+      ),
+    },
+  ];
 
-      <div className="grid gap-5">
-        {showEservices ? (
-          <section className="grid gap-2">
-            <h3 className="text-muted-foreground text-[11px] tracking-wide uppercase">
-              {t("eservices.provider")}
-            </h3>
-            <EntryCard
-              icon={Landmark}
-              label={t("eservices.label")}
-              description={t("eservices.description")}
-              installedCount={eserviceCount}
-              addLabel={t("add")}
-              addedLabel={t("added", { count: eserviceCount })}
-              onAdd={() => setTarget({ mode: "eservice" })}
-            />
-          </section>
-        ) : null}
+  return (
+    <>
+      <DataTable
+        aria-label={t("heading")}
+        columns={columns}
+        data={rows}
+        getRowId={(entry) => entry.id}
+        emptyLabel={t("emptyFiltered")}
+        groupHeader={(entry, index) =>
+          index === 0 || rows[index - 1]?.provider !== entry.provider ? (
+            <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
+              {entry.provider}
+            </span>
+          ) : null
+        }
+      />
 
-        {providers.map(([provider, providerEntries]) => (
-          <section key={provider} className="grid gap-2">
-            <h3 className="text-muted-foreground text-[11px] tracking-wide uppercase">
-              {provider}
-            </h3>
-            <div className="grid gap-2">
-              {providerEntries.map((entry) => (
-                <EntryCard
-                  key={entry.id}
-                  icon={KIND_ICON[entry.kind]}
-                  label={entry.label}
-                  description={entry.description}
-                  installedCount={installedCounts[entry.id] ?? 0}
-                  addLabel={t("add")}
-                  addedLabel={t("added", { count: installedCounts[entry.id] ?? 0 })}
-                  onAdd={() => setTarget({ mode: "entry", entry })}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
-
-        {providers.length === 0 && !showEservices ? (
-          <p className="text-muted-foreground text-[13px]">{t("emptyFiltered")}</p>
-        ) : null}
-      </div>
+      <ActiveSourcesDialog
+        entry={activeEntry}
+        items={activeEntry ? (installed[activeEntry.id] ?? []) : []}
+        onClose={() => setActiveEntry(null)}
+      />
 
       <InstallEntryDialog
         target={target}
         onClose={() => setTarget(null)}
         collections={collections}
       />
-    </div>
+    </>
   );
 }
 
-function EntryCard({
-  icon: Icon,
-  label,
-  description,
-  installedCount,
-  addLabel,
-  addedLabel,
-  onAdd,
+/** The active sources installed from one catalog entry, listed in a dialog. */
+function ActiveSourcesDialog({
+  entry,
+  items,
+  onClose,
 }: {
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  label: string;
-  description: string;
-  installedCount: number;
-  addLabel: string;
-  addedLabel: string;
-  onAdd: () => void;
+  entry: GalleryEntry | null;
+  items: InstalledItem[];
+  onClose: () => void;
 }) {
+  const t = useTranslations("OpenData.gallery");
   return (
-    <Card className="flex items-center justify-between gap-3 px-4 py-3">
-      <div className="flex min-w-0 items-start gap-3">
-        <Icon className="text-muted-foreground mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-        <div className="grid min-w-0 gap-0.5">
-          <span className="text-sm font-medium">{label}</span>
-          <span className="text-muted-foreground text-xs">{description}</span>
+    <Dialog open={entry !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent className="max-h-[calc(100dvh-4rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{entry?.label}</DialogTitle>
+          <DialogDescription>{t("activeCount", { count: items.length })}</DialogDescription>
+        </DialogHeader>
+        <div className="divide-border -mx-1 grid min-h-0 content-start divide-y overflow-y-auto px-1">
+          {items.map((item) =>
+            item.type === "dataset" ? (
+              <div key={item.id} className="py-2">
+                <DatasetSourceRow
+                  source={{
+                    id: item.id,
+                    name: item.name,
+                    paused: item.paused,
+                    nextRefreshAt: item.nextRefreshAt,
+                    refreshIntervalMinutes: item.refreshIntervalMinutes,
+                  }}
+                  collectionSlug={item.collectionSlug}
+                />
+              </div>
+            ) : (
+              <CrawlSourceRow key={item.id} item={item} />
+            ),
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Compact nested row for a crawl-backed installed source (feed/crawl/e-service). */
+function CrawlSourceRow({ item }: { item: Extract<InstalledItem, { type: "crawl" }> }) {
+  const t = useTranslations("OpenData.installed");
+  return (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <Link
+          href={`/crawls/${item.id}`}
+          className="hover:text-brand text-sm font-medium underline-offset-4 hover:underline"
+        >
+          {item.label}
+        </Link>
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
+          <span className="truncate">{item.url}</span>
+          {item.collection ? (
+            <>
+              <span aria-hidden>·</span>
+              <Link
+                href={`/collections/${item.collection.slug}`}
+                className="hover:text-foreground underline-offset-4 hover:underline"
+              >
+                {item.collection.name}
+              </Link>
+            </>
+          ) : null}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {installedCount > 0 ? (
-          <Badge variant="success" className="gap-1">
-            <Check className="size-3" />
-            {addedLabel}
-          </Badge>
-        ) : null}
-        <Button type="button" size="sm" variant="outline" onClick={onAdd}>
-          {addLabel}
-        </Button>
+        {item.paused ? <Badge variant="outline">{t("paused")}</Badge> : null}
+        <Link
+          href={`/crawls/${item.id}`}
+          aria-label={t("openSourceAria", { name: item.label })}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <ArrowUpRight className="size-4" strokeWidth={1.75} />
+        </Link>
       </div>
-    </Card>
+    </div>
   );
 }

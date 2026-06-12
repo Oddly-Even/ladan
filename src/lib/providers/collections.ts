@@ -6,7 +6,7 @@
  * recorded on `collection.paired_mcp_server_id`. See
  * `src/lib/mcp/provisioning.ts`.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   collection,
@@ -145,6 +145,25 @@ export async function createCollectionWithPairedMcp(
 
 export async function listCollections(): Promise<CollectionPublic[]> {
   return db.select().from(collection);
+}
+
+/**
+ * Ids of collections holding at least one ready tabular (csv/xlsx) file —
+ * the data the collection-scoped dataset tools (`tabular` bundle) can query.
+ * Feeds the grant editor's availability hint on the Dataset capability.
+ */
+export async function listCollectionIdsWithTabularFiles(): Promise<Set<string>> {
+  const rows = await db
+    .selectDistinct({ collectionId: uploadedFile.collectionId })
+    .from(uploadedFile)
+    .where(
+      and(
+        isNotNull(uploadedFile.collectionId),
+        isNotNull(uploadedFile.tabularMetadata),
+        eq(uploadedFile.status, "ready"),
+      ),
+    );
+  return new Set(rows.flatMap((r) => (r.collectionId ? [r.collectionId] : [])));
 }
 
 

@@ -293,7 +293,7 @@
         "deep_retrieve": "Fördjupad sökning",
         "overview": "Översikt",
         "deep_research": "Djupresearch",
-        "file_workbench": "Filverkstad",
+        "file_workbench": "Filer i chatten (tillfälligt)",
         "audio": "Ljud (uppladdning, transkribering, ljudmetadata, frågor/sammanfattning över transkriptet)",
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
@@ -1537,14 +1537,21 @@
         "pause": "Pausa",
         "resume": "Återuppta",
         "delete": "Ta bort",
+        "cadenceMenu": "Hämtningsintervall",
+        "cadence": {
+          "daily": "Dagligen",
+          "weekly": "Veckovis",
+          "monthly": "Månadsvis",
+          "custom": "Var {hours}:e timme"
+        },
+        "toastCadenceChanged": "Intervallet uppdaterat",
         "toastPulled": "Hämtning köad",
         "toastPaused": "Källan pausad",
         "toastResumed": "Källan återupptagen",
         "toastDeleted": "Datasetkällan borttagen",
         "toastFailed": "Åtgärden misslyckades",
         "deleteDialog": {
-          "title": "Ta bort denna datasetkälla?",
-          "body": "{name} och dess hämtade datasetfiler tas bort från kunskapsytan. Detta kan inte ångras.",
+          "title": "Ta bort källan och dess hämtade filer?",
           "cancel": "Avbryt"
         }
       },
@@ -2030,7 +2037,7 @@
           "note": "Eneo levererar ännu inte konceptet extern kunskapsleverantör. Ladans sida är klar."
         },
         "fileWorkbench": {
-          "name": "Filverkstad från Eneo",
+          "name": "Filer i chatten från Eneo",
           "note": "Eneo kan ännu inte mellanlagra filer eller skicka fil-URL:er till verktyg."
         },
         "ingestFromChat": {
@@ -2300,7 +2307,9 @@
       "capabilitiesAllHint": "Alla funktioner. Välj för att begränsa åtkomsten till specifika verktygspaket.",
       "capabilitiesSomeHint": "Åtkomsten kan bara använda de valda funktionspaketen.",
       "capabilitiesCount": "{count, plural, one {# funktion} other {# funktioner}}",
-      "fileWorkbenchHint": "Inkluderar uppladdning, frågor och svar, sammanfattning, tabeller",
+      "fileWorkbenchHint": "Ladda upp tillfälliga filer i chatten: frågor och svar, sammanfattning, SQL mot tabellfiler. Inget sparas i kunskapsytan.",
+      "tabularHintHasFiles": "Kunskapsytorna i åtkomsten innehåller tabellfiler (csv/xlsx) som verktygen kan fråga.",
+      "tabularHintNoFiles": "Kunskapsytorna i åtkomsten innehåller inga tabellfiler (csv/xlsx) ännu.",
       "capabilityRequires": {
         "introspection": "Kräver minst en av funktionerna ovan"
       },
@@ -2316,7 +2325,7 @@
         "deep_retrieve": "Fördjupad sökning",
         "overview": "Översikt",
         "deep_research": "Djupresearch",
-        "file_workbench": "Filverkstad",
+        "file_workbench": "Filer i chatten (tillfälligt)",
         "audio": "Ljud (uppladdning, transkribering, ljudmetadata, frågor/sammanfattning över transkriptet)",
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
@@ -2474,7 +2483,7 @@
         "deep_retrieve": "Fördjupad sökning",
         "overview": "Översikt",
         "deep_research": "Djupresearch",
-        "file_workbench": "Filverkstad",
+        "file_workbench": "Filer i chatten",
         "audio": "Ljud",
         "ingest": "Lägg till dokument",
         "feeds": "Flöden",
@@ -2995,7 +3004,7 @@
       "kind": {
         "web": "Webb",
         "push": "Push-API",
-        "manual_upload": "Manuell uppladdning",
+        "manual_upload": "Uppladdning",
         "dataset": "Dataset"
       },
       "failedCount": "{count} misslyckade",
@@ -4264,31 +4273,33 @@
     "title": "Öppna data",
     "subtitle": "Färdiga källor från svenska myndigheter — flöden, webbplatser, e-tjänster och dataset. Hämtas in i plattformen och blir sökbar kunskap, aldrig proxade per anrop.",
     "installed": {
-      "heading": "Aktiva källor ({count})",
-      "emptyTitle": "Inga källor från katalogen än",
-      "emptyDescription": "Välj en källa i katalogen nedan för att komma igång — den hämtas in och hålls uppdaterad automatiskt.",
       "paused": "Pausad",
-      "openSourceAria": "Öppna källan {name}",
-      "kind": {
-        "feed": "Flöde",
-        "crawl": "Webbplats",
-        "eservice": "E-tjänster"
-      }
+      "openSourceAria": "Öppna källan {name}"
     },
     "gallery": {
       "heading": "Källkatalog",
       "subtitle": "Verifierade källor som läggs till med ett klick. Inget aktiveras förrän du väljer det.",
-      "sectorFilterAria": "Filtrera katalogen efter sektor",
-      "sectorAll": "Alla",
       "sector": {
         "nationell": "Nationellt",
         "kommun": "Kommun",
         "utbildning": "Utbildning",
         "bygg": "Bygg"
       },
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök i katalogen…",
+        "reset": "Rensa",
+        "results": "{count, plural, one {# källa} other {# källor}} visas av {total}",
+        "sectorLabel": "Sektor",
+        "allSectors": "Alla sektorer"
+      },
       "add": "Lägg till",
-      "added": "{count, plural, one {Tillagd} other {# tillagda}}",
-      "emptyFiltered": "Inga katalogposter i den här sektorn.",
+      "activeCount": "{count, plural, one {# aktiv källa} other {# aktiva källor}}",
+      "columns": {
+        "name": "Namn",
+        "active": "Aktiva"
+      },
+      "emptyFiltered": "Inga katalogposter matchar filtren.",
       "eservices": {
         "provider": "Open ePlatform",
         "label": "E-tjänster (Nordic Peak / Open ePlatform)",

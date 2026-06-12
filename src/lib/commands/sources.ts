@@ -20,6 +20,7 @@ import type {
 } from "@/lib/schemas/crawl-source";
 import type {
   CaptureDocument,
+  DatasetCadenceUpdate,
   DatasetSourceCreate,
   PushSourceCreate,
 } from "@/lib/schemas/data-source";
@@ -47,6 +48,7 @@ import {
   listAllDataSources,
   loadDataSource,
   setDataSourcePaused,
+  updateDatasetSourceCadence,
   type DataSourceOverviewItem,
 } from "@/lib/data-sources/data-sources";
 import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
@@ -222,6 +224,29 @@ export function triggerDatasetPullCommand(authz: AuthzContext, id: string) {
       }
       await enqueueDatasetPull(id);
       return { enqueued: true };
+    },
+  );
+}
+
+/** Change a dataset source's pull cadence; the next pull reschedules from now. */
+export function setDatasetSourceCadenceCommand(
+  authz: AuthzContext,
+  id: string,
+  input: DatasetCadenceUpdate,
+) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id, ...input },
+    },
+    async () => {
+      const updated = await updateDatasetSourceCadence(id, input.refreshIntervalMinutes);
+      if (!updated) throw new Error("Dataset source not found");
+      return updated;
     },
   );
 }

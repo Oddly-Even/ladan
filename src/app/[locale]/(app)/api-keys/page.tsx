@@ -10,7 +10,7 @@ import {
   listApiKeyTagOptions,
   type ApiKeyListFilter,
 } from "@/lib/auth/api-keys";
-import { listCollections } from "@/lib/providers/collections";
+import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { PageHeader } from "@/components/ui/page-header";
@@ -80,6 +80,7 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
     t,
     tGroups,
     tCommon,
+    tabularCollectionIds,
   ] = await Promise.all([
     listCollections(),
     listCompletionModels(),
@@ -89,10 +90,16 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
     getTranslations("ApiKeys"),
     getTranslations("ApiKeys.groups"),
     getTranslations("Common"),
+    listCollectionIdsWithTabularFiles(),
   ]);
 
   const openWizard = firstParam(params.new) === "1";
-  const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+  const collectionOptions = collections.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    hasTabularFiles: tabularCollectionIds.has(c.id),
+  }));
   const completionModelOptions = completionModels.map((m) => ({ id: m.id, label: m.name }));
   const transcriptionModelOptions = transcriptionModels.map((m) => ({ id: m.id, label: m.name }));
 

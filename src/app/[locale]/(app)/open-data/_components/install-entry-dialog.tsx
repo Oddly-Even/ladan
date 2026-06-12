@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { SelectableList } from "@/components/ui/selectable-list";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DATASET_CADENCE_PRESETS } from "@/lib/data-sources/cadence";
 import type { GalleryEntry } from "./open-data-catalog";
 
 export type InstallTarget = { mode: "entry"; entry: GalleryEntry } | { mode: "eservice" };
@@ -34,12 +35,9 @@ export type InstallTarget = { mode: "entry"; entry: GalleryEntry } | { mode: "es
 /** Sentinel value for the target-space select's auto-mint option. */
 const AUTO_SPACE = "__auto__";
 
-/** Cadence presets in minutes (dataset entries only). */
-const CADENCES = [
-  { value: String(24 * 60), key: "daily" },
-  { value: String(7 * 24 * 60), key: "weekly" },
-  { value: String(30 * 24 * 60), key: "monthly" },
-] as const;
+/** Cadence presets as select values (dataset entries only); shared with the source-row menu. */
+const CADENCES = DATASET_CADENCE_PRESETS.map((p) => ({ value: String(p.minutes), key: p.key }));
+const DEFAULT_CADENCE = String(DATASET_CADENCE_PRESETS[0].minutes);
 
 type KoladaOptions = {
   kpiGroups: { id: string; title: string }[];
@@ -76,7 +74,7 @@ export function InstallEntryDialog({
   const [datasetName, setDatasetName] = useState<string | null>(null);
   const [municipalities, setMunicipalities] = useState<Set<string>>(new Set());
   const [kpiGroups, setKpiGroups] = useState<Set<string>>(new Set());
-  const [cadence, setCadence] = useState<string>(CADENCES[0].value);
+  const [cadence, setCadence] = useState<string>(DEFAULT_CADENCE);
   const [koladaOptions, setKoladaOptions] = useState<KoladaOptions | null>(null);
   const [koladaError, setKoladaError] = useState(false);
   // E-service state.
@@ -120,7 +118,7 @@ export function InstallEntryDialog({
       setDatasetName(null);
       setMunicipalities(new Set());
       setKpiGroups(new Set());
-      setCadence(CADENCES[0].value);
+      setCadence(DEFAULT_CADENCE);
       setSelectedMuni(null);
       setSubmitting(false);
     }, 200);

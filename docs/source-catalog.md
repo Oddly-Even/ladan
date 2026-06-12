@@ -2,7 +2,7 @@
 
 A curated registry of Swedish open-data sources an operator adds without hunting for URLs. The catalog reflects Ladan's replication model: a source belongs here when its data can be pulled INTO the platform and served as grounded, cited knowledge under the operator's access control. Ladan never proxies external APIs live per call. Real-time sources (traffic, weather) and GIS lookups are deliberately out of scope.
 
-The catalog is opt-in by construction. Nothing is preloaded anywhere. It lives on the top-level **Öppna data** page (Datakällor → Öppna data): an always-visible gallery grouped by provider with sector filter chips (national, municipal, education, building), plus an "Active sources" section listing everything installed from it. Ladan serves any agency, not only municipalities, so sector tags keep each organization's view uncluttered.
+The catalog is opt-in by construction. Nothing is preloaded anywhere. It lives on the top-level **Öppna data** page (Datakällor → Öppna data): an always-visible gallery grouped by provider with the standard URL-driven list toolbar (free-text search plus a sector facet: national, municipal, education, building), plus an "Active sources" section listing everything installed from it (hidden until the first install). Ladan serves any agency, not only municipalities, so sector tags keep each organization's view uncluttered.
 
 ## Entry kinds
 
@@ -31,7 +31,9 @@ How a pull works:
 
 Adding a provider: implement the `DatasetProvider` interface in `src/lib/source-catalog/providers/`, register it in the provider registry, and add a `dataset` catalog entry. Core ingest never names a concrete provider.
 
-Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger_dataset_pull`, `delete_dataset_source`.
+The source row (collection page and /open-data) shows the chosen cadence next to the next-pull time and changes it from the actions menu (daily/weekly/monthly presets). A cadence change reschedules the next pull to now + cadence.
+
+Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger_dataset_pull`, `set_dataset_cadence`, `delete_dataset_source`.
 
 ## Adding an entry
 
@@ -40,9 +42,13 @@ Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger
 
 ## The /open-data surface
 
+**Layout.** The catalog renders as one provider-grouped table (the shared DataTable, like every other operator list): one row per entry with an active-source count. The count opens a dialog listing that entry's installed sources with their controls (datasets: pull/pause/cadence/delete; crawl-backed sources link to their detail page). Dataset sources created outside the catalog (no `catalogEntryId`) are managed on their collection page and do not appear here.
+
 **Install flow.** Selecting a catalog entry (or the featured Open ePlatform e-services card) opens a minimal dialog: target knowledge space + the parameters the entry genuinely needs (datasets: municipalities, KPI groups, cadence; e-services: the municipality; feed/crawl presets: nothing but a run-now toggle). Crawl settings — depth, scope, type — are NEVER asked: they are the entry's verified data. The created source is an ordinary `crawl_source` or `data_source`, fully editable on its detail page afterwards.
 
-**Auto-minted provider spaces.** By default each install lands in a per-provider knowledge space ("Riksdagen", "Boverket", "Kolada (RKA)" → slug `kolada-rka`; e-services → "E-tjänster ‹Kommun›"), found-or-created on first install with the deployment-default embedding model and a paired knowledge endpoint like any operator-created space. Minted spaces carry the `catalog` system resource tag, so the collections list badges them "Källkatalog". The dialog's space picker overrides the default with any existing space. Minting requires Collection-create rights; without them the operator picks an existing space.
+**Auto-minted provider spaces.** By default each install lands in a per-provider knowledge space ("Riksdagen", "Boverket", "Kolada (RKA)" → slug `kolada-rka`; e-services → "E-tjänster ‹Kommun›"), found-or-created on first install with the deployment-default embedding model and a paired knowledge endpoint like any operator-created space. A dataset install additionally turns on the dataset tools (`enable_tabular`) on the target space's paired endpoint — minted or operator-picked — because tabular files never appear in text search; without it the installed data would be unreachable over MCP. The change is audited as `admin.mcp_server.update` and skipped when the flag is already on. Minted spaces carry the `catalog` system resource tag, so the collections list badges them "Källkatalog". The dialog's space picker overrides the default with any existing space. Minting requires Collection-create rights; without them the operator picks an existing space.
+
+**Deleting a minted space.** Minted spaces are ordinary collections — nothing blocks deleting one. Collection delete cleans up what the FK cascade alone would strand: uploaded files are removed through the file service (S3 objects included), and crawl sources whose only collection link was the deleted space are deleted with it (same last-link semantics as unlinking a source), so no orphaned source keeps scheduling doomed crawl runs or shows as installed on /open-data. Sources shared with another collection via URL dedup survive untouched.
 
 **Provenance.** Catalog feed/crawl installs stamp a `catalog:<entryId>` system tag on the crawl source — the discriminator the "Active sources" list filters on. The tag is stamped on the URL-dedup reuse path too: a manually created source that matches a catalog entry's URL IS that source and becomes catalog-recognized. E-services are identified by `crawlType="open_eplatform"` (plus the `open_eplatform` system tag); datasets by `data_source.kind="dataset"` + `config.catalogEntryId` — no extra tags.
 
