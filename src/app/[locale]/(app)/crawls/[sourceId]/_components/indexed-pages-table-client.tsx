@@ -9,7 +9,6 @@ import {
   Eye,
   ExternalLink,
   FileText,
-  Loader2,
   MoreHorizontal,
   ShieldAlert,
   Trash2,
@@ -33,6 +32,11 @@ import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
+import {
+  DocumentPreviewBody,
+  DocumentPreviewDialog,
+  type DocumentPreviewState,
+} from "@/app/[locale]/(app)/_components/document-preview-dialog";
 import {
   deleteCrawledPageAction,
   getPageContentAction,
@@ -67,9 +71,7 @@ type SerializedPage = {
 };
 
 type PreviewLabels = {
-  loading: string;
   empty: string;
-  catalogHeading: string;
   overviewHeading: string;
   overviewDescription: string;
   overviewContact: string;
@@ -494,6 +496,7 @@ function LinkedFilesDialog({
   pageUrl: string | null;
   files: (SerializedLinkedFile & { fetchedAtFormatted: string })[];
 }) {
+  const t = useTranslations("Sources.indexedPages.linkedFiles");
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [loading, startTransition] = useTransition();
@@ -523,7 +526,7 @@ function LinkedFilesDialog({
       <DialogContent className="flex max-h-[70vh] flex-col overflow-hidden sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="truncate text-sm">
-            {pageTitle ? `Filer från sidan: ${pageTitle}` : "Länkade filer"}
+            {pageTitle ? t("titleFromPage", { title: pageTitle }) : t("title")}
           </DialogTitle>
           {pageUrl ? (
             <a
@@ -573,30 +576,28 @@ function LinkedFilesDialog({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-muted-foreground hover:text-foreground ml-auto shrink-0 transition-colors"
-                      title="Öppna original"
+                      aria-label={t("openOriginal")}
+                      title={t("openOriginal")}
                     >
                       <ExternalLink className="size-3.5" />
                     </a>
                   </div>
                 </div>
                 <div className="bg-muted/20 flex-1 overflow-y-auto p-4">
-                  {loading ? (
-                    <div className="text-muted-foreground flex items-center gap-2 text-sm">
-                      <Loader2 className="size-4 animate-spin" />
-                      Laddar innehåll…
-                    </div>
-                  ) : content ? (
-                    <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">{content}</pre>
-                  ) : (
-                    <p className="text-muted-foreground text-sm italic">
-                      Inget innehåll extraherat.
-                    </p>
-                  )}
+                  <DocumentPreviewBody
+                    state={
+                      loading
+                        ? { kind: "loading" }
+                        : content
+                          ? { kind: "markdown", markdown: content }
+                          : { kind: "empty" }
+                    }
+                  />
                 </div>
               </>
             ) : (
               <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
-                Välj en fil för att förhandsgranska
+                {t("selectPrompt")}
               </div>
             )}
           </div>
@@ -621,61 +622,41 @@ function PagePreviewDialog({
   loading: boolean;
   labels: PreviewLabels;
 }) {
+  const state: DocumentPreviewState = loading
+    ? { kind: "loading" }
+    : content?.rawText
+      ? { kind: "markdown", markdown: content.rawText }
+      : { kind: "empty", description: labels.empty };
+
+  const meta =
+    p?.published || p?.author || (p?.categories && p.categories.length > 0) ? (
+      <>
+        {p.published ? <span>{p.published}</span> : null}
+        {p.author ? <span>· {p.author}</span> : null}
+        {p.categories && p.categories.length > 0 ? (
+          <span className="flex flex-wrap gap-1">
+            {p.categories.slice(0, 6).map((c) => (
+              <Badge key={c} variant="secondary" className="text-[10px]">
+                {c}
+              </Badge>
+            ))}
+          </span>
+        ) : null}
+      </>
+    ) : undefined;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[80vh] flex-col overflow-hidden sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle className="truncate text-sm">{p?.title ?? p?.displayUrl ?? ""}</DialogTitle>
-          {p?.displayUrl ? (
-            <a
-              href={p.displayUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 truncate font-mono text-[11px] transition-colors"
-            >
-              {p.displayUrl}
-              <ExternalLink className="size-3 shrink-0" />
-            </a>
-          ) : null}
-          {p?.published || p?.author || (p?.categories && p.categories.length > 0) ? (
-            <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-              {p.published ? <span>{p.published}</span> : null}
-              {p.author ? <span>· {p.author}</span> : null}
-              {p.categories && p.categories.length > 0 ? (
-                <span className="flex flex-wrap gap-1">
-                  {p.categories.slice(0, 6).map((c) => (
-                    <Badge key={c} variant="secondary" className="text-[10px]">
-                      {c}
-                    </Badge>
-                  ))}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-        </DialogHeader>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-          {loading ? (
-            <div className="text-muted-foreground flex items-center gap-2 text-sm">
-              <Loader2 className="size-4 animate-spin" />
-              {labels.loading}
-            </div>
-          ) : content ? (
-            <>
-              <PreviewSection title={labels.catalogHeading}>
-                <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">
-                  {content.rawText}
-                </pre>
-              </PreviewSection>
-              {content.overview ? (
-                <OverviewSections overview={content.overview} labels={labels} />
-              ) : null}
-            </>
-          ) : (
-            <p className="text-muted-foreground text-sm italic">{labels.empty}</p>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <DocumentPreviewDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={p?.title ?? p?.displayUrl ?? ""}
+      originalUrl={p?.displayUrl}
+      meta={meta}
+      state={state}
+      extra={
+        content?.overview ? <OverviewSections overview={content.overview} labels={labels} /> : null
+      }
+    />
   );
 }
 

@@ -168,9 +168,7 @@ export async function IndexedPagesTable({
           unknown: t("status.unknown"),
         },
         preview: {
-          loading: t("preview.loading"),
           empty: t("preview.empty"),
-          catalogHeading: t("preview.catalogHeading"),
           overviewHeading: t("preview.overviewHeading"),
           overviewDescription: t("preview.overviewDescription"),
           overviewContact: t("preview.overviewContact"),

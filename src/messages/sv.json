@@ -53,6 +53,11 @@
     "actions": "Åtgärder",
     "status": "Status"
   },
+  "DocumentPreview": {
+    "empty": "Inget innehåll extraherat.",
+    "failedDescription": "Inget extraherat innehåll tillgängligt.",
+    "notReadyDescription": "Innehållet visas här när indexeringen är klar."
+  },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Inget valt} one {# vald} other {# valda}}",
     "selectAll": "Markera alla på sidan",
@@ -3510,9 +3515,7 @@
         "toastFailed": "Kunde inte ta bort sidan."
       },
       "preview": {
-        "loading": "Laddar innehåll…",
         "empty": "Inget innehåll extraherat.",
-        "catalogHeading": "Katalogpost",
         "overviewHeading": "Översiktssida",
         "overviewDescription": "Beskrivning",
         "overviewContact": "Kontakt",
@@ -3526,6 +3529,12 @@
         "contactEmail": "E-post",
         "contactPhone": "Telefon",
         "dataControllerEmail": "Kontakt-e-post"
+      },
+      "linkedFiles": {
+        "title": "Länkade filer",
+        "titleFromPage": "Filer från sidan: {title}",
+        "openOriginal": "Öppna original",
+        "selectPrompt": "Välj en fil för att förhandsgranska"
       }
     },
     "runHistory": {

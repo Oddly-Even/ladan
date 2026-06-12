@@ -53,6 +53,11 @@
     "actions": "Actions",
     "status": "Status"
   },
+  "DocumentPreview": {
+    "empty": "No content extracted.",
+    "failedDescription": "No extracted content available.",
+    "notReadyDescription": "Content will appear here once indexing finishes."
+  },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
     "selectAll": "Select all on this page",
@@ -3535,9 +3540,7 @@
         "toastFailed": "Could not delete the page."
       },
       "preview": {
-        "loading": "Loading content…",
         "empty": "No content extracted.",
-        "catalogHeading": "Catalog entry",
         "overviewHeading": "Overview page",
         "overviewDescription": "Description",
         "overviewContact": "Contact",
@@ -3551,6 +3554,12 @@
         "contactEmail": "Email",
         "contactPhone": "Phone",
         "dataControllerEmail": "Contact email"
+      },
+      "linkedFiles": {
+        "title": "Linked files",
+        "titleFromPage": "Files from page: {title}",
+        "openOriginal": "Open original",
+        "selectPrompt": "Select a file to preview"
       }
     },
     "runHistory": {

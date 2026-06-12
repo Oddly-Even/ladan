@@ -26,11 +26,16 @@ import { CopyRow } from "@/components/ui/copy-row";
 import { Input } from "@/components/ui/input";
 import {
   deletePushSourceAction,
+  getPageContentAction,
   listPushDocumentsAction,
   pushSourceProgressAction,
   retryFailedPushDocumentsAction,
   setPushSourcePausedAction,
 } from "@/app/actions/sources";
+import {
+  DocumentPreviewDialog,
+  type DocumentPreviewState,
+} from "@/app/[locale]/(app)/_components/document-preview-dialog";
 import type { PushDocumentRow } from "@/lib/data-sources/documents";
 import { PII_KINDS, type PiiCounts } from "@/lib/pii/kinds";
 import type { PiiFilter } from "@/lib/pii/list";
@@ -109,6 +114,18 @@ export function PushSourceDetail({
     items: [],
     total: 0,
   });
+  const [previewDoc, setPreviewDoc] = useState<PushDocumentRow | null>(null);
+  const [previewContent, setPreviewContent] = useState<string | null>(null);
+  const [previewLoading, startPreviewTransition] = useTransition();
+
+  const openPreview = useCallback((doc: PushDocumentRow) => {
+    setPreviewDoc(doc);
+    setPreviewContent(null);
+    startPreviewTransition(async () => {
+      const content = await getPageContentAction(doc.id);
+      setPreviewContent(content?.rawText ?? null);
+    });
+  }, []);
 
   // Status board state. Seeded by the server render, kept fresh by the poll
   // below, and re-adopted whenever a server re-render (router.refresh /
@@ -405,7 +422,7 @@ export function PushSourceDetail({
                 {t("detail.treeTruncated", { shown: docs.items.length, total: docs.total })}
               </p>
             ) : null}
-            <FolderTreeView node={tree} depth={0} />
+            <FolderTreeView node={tree} depth={0} onOpen={openPreview} />
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -421,12 +438,28 @@ export function PushSourceDetail({
               <tbody>
                 {docs.items.map((doc) => (
                   <tr key={doc.id} className="border-border/60 border-b last:border-0">
-                    <td className="max-w-[220px] truncate py-2 pr-3 font-mono text-[12px]">
-                      {doc.externalId}
+                    <td className="max-w-[220px] py-2 pr-3 font-mono text-[12px]">
+                      <button
+                        type="button"
+                        onClick={() => openPreview(doc)}
+                        className="hover:text-brand block w-full cursor-pointer truncate text-left transition-colors"
+                      >
+                        {doc.externalId}
+                      </button>
                     </td>
                     <td className="max-w-[260px] truncate py-2 pr-3">
-                      <span className="inline-flex items-center gap-1.5">
-                        {doc.title ?? "—"}
+                      <span className="inline-flex max-w-full items-center gap-1.5">
+                        {doc.title ? (
+                          <button
+                            type="button"
+                            onClick={() => openPreview(doc)}
+                            className="hover:text-brand cursor-pointer truncate text-left transition-colors"
+                          >
+                            {doc.title}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
                         <PiiIndicator counts={doc.piiCounts} t={tPii} />
                       </span>
                     </td>
@@ -486,28 +519,100 @@ export function PushSourceDetail({
         confirmLabel={t("detail.confirmDelete")}
         onConfirm={onConfirmDelete}
       />
+
+      <DocumentPreviewDialog
+        open={!!previewDoc}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewDoc(null);
+            setPreviewContent(null);
+          }
+        }}
+        title={previewDoc ? (previewDoc.title ?? previewDoc.externalId) : ""}
+        originalUrl={previewDoc?.uri}
+        meta={
+          previewDoc ? (
+            <>
+              <Badge
+                variant={statusBadgeVariant(previewDoc.status)}
+                title={previewDoc.error ?? undefined}
+              >
+                {t(`docStatus.${previewDoc.status}`)}
+              </Badge>
+              {previewDoc.path && previewDoc.path.length > 0 ? (
+                <span className="inline-flex items-center gap-1">
+                  <Folder className="size-3 shrink-0" aria-hidden />
+                  {previewDoc.path.join(" / ")}
+                </span>
+              ) : null}
+              <span>{previewDoc.mimeType}</span>
+            </>
+          ) : undefined
+        }
+        state={previewState(previewDoc, previewContent, previewLoading, t)}
+      />
     </div>
   );
+}
+
+/**
+ * A push document keeps its raw content from the moment it's accepted, so the
+ * preview shows it whenever it exists — even for `pending`/`failed` rows
+ * (the status badge in the meta row carries the state, and a failed row's
+ * error rides the badge tooltip). The notReady fallback only appears when
+ * there is nothing to show yet.
+ */
+function previewState(
+  doc: PushDocumentRow | null,
+  content: string | null,
+  loading: boolean,
+  t: ReturnType<typeof useTranslations>,
+): DocumentPreviewState {
+  if (!doc || loading) return { kind: "loading" };
+  if (content) return { kind: "markdown", markdown: content };
+  if (doc.status === "failed") {
+    return { kind: "notReady", failed: true, statusLabel: t("docStatus.failed"), error: doc.error };
+  }
+  if (doc.status !== "ready") {
+    return { kind: "notReady", failed: false, statusLabel: t(`docStatus.${doc.status}`) };
+  }
+  return { kind: "empty" };
 }
 
 const INDENT_PX = 16;
 
 /** Renders a folder node's direct documents, then its child folders. */
-function FolderTreeView({ node, depth }: { node: FolderNode; depth: number }) {
+function FolderTreeView({
+  node,
+  depth,
+  onOpen,
+}: {
+  node: FolderNode;
+  depth: number;
+  onOpen: (doc: PushDocumentRow) => void;
+}) {
   return (
     <>
       {node.documents.map((doc) => (
-        <DocLeaf key={doc.id} doc={doc} depth={depth} />
+        <DocLeaf key={doc.id} doc={doc} depth={depth} onOpen={onOpen} />
       ))}
       {node.childFolders.map((folder) => (
-        <FolderRow key={folder.path.join("/")} folder={folder} depth={depth} />
+        <FolderRow key={folder.path.join("/")} folder={folder} depth={depth} onOpen={onOpen} />
       ))}
     </>
   );
 }
 
 /** A collapsible folder. Top-level folders start expanded. */
-function FolderRow({ folder, depth }: { folder: FolderNode; depth: number }) {
+function FolderRow({
+  folder,
+  depth,
+  onOpen,
+}: {
+  folder: FolderNode;
+  depth: number;
+  onOpen: (doc: PushDocumentRow) => void;
+}) {
   const t = useTranslations("Sources.push");
   const [open, setOpen] = useState(depth === 0);
   return (
@@ -527,13 +632,21 @@ function FolderRow({ folder, depth }: { folder: FolderNode; depth: number }) {
           {t("detail.folderDocCount", { count: folder.docCount })}
         </Badge>
       </button>
-      {open ? <FolderTreeView node={folder} depth={depth + 1} /> : null}
+      {open ? <FolderTreeView node={folder} depth={depth + 1} onOpen={onOpen} /> : null}
     </div>
   );
 }
 
-/** A single document row inside the tree. */
-function DocLeaf({ doc, depth }: { doc: PushDocumentRow; depth: number }) {
+/** A single document row inside the tree. Clicking the title opens the preview. */
+function DocLeaf({
+  doc,
+  depth,
+  onOpen,
+}: {
+  doc: PushDocumentRow;
+  depth: number;
+  onOpen: (doc: PushDocumentRow) => void;
+}) {
   const t = useTranslations("Sources.push");
   const format = useFormatter();
   return (
@@ -542,7 +655,13 @@ function DocLeaf({ doc, depth }: { doc: PushDocumentRow; depth: number }) {
       // Align under folder labels (chevron + icon ≈ one indent) one level deeper.
       style={{ paddingLeft: depth * INDENT_PX + INDENT_PX + 6 }}
     >
-      <span className="text-foreground min-w-0 flex-1 truncate">{doc.title ?? doc.externalId}</span>
+      <button
+        type="button"
+        onClick={() => onOpen(doc)}
+        className="text-foreground hover:text-brand min-w-0 flex-1 cursor-pointer truncate text-left transition-colors"
+      >
+        {doc.title ?? doc.externalId}
+      </button>
       <Badge variant={statusBadgeVariant(doc.status)} title={doc.error ?? undefined}>
         {t(`docStatus.${doc.status}`)}
       </Badge>
