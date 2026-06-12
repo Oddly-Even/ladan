@@ -54,6 +54,7 @@ const KIND_TO_GROUP: Record<string, ToolGroupId> = {
   audio_metadata: "audio",
   ask_user: "interaction",
   grounding: "interaction",
+  describe_scope: "interaction",
   estimate_cost: "other",
   apps_demo_greeting: "other",
 };

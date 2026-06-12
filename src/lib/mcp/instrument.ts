@@ -21,7 +21,21 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { recordSpanError, tracer } from "@/lib/otel";
 
-export function instrumentToolHandlers(server: McpServer): void {
+export type InstrumentToolHandlersOptions = {
+  /**
+   * The resolved api_key (grant) id of the caller, when one authenticated the
+   * connection. Stamped as `ladan.api_key_id` so per-grant adoption questions
+   * ("is grant X using `what_i_can_help_with`?") are answerable in Langfuse —
+   * zero-LLM metadata tools never produce `usage_event` rows, so the span is
+   * the only per-grant signal they have.
+   */
+  apiKeyId?: string | null;
+};
+
+export function instrumentToolHandlers(
+  server: McpServer,
+  opts: InstrumentToolHandlersOptions = {},
+): void {
   // The SDK's `registerTool` is overloaded (variants for inputSchema /
   // outputSchema / annotations). We don't need to thread that types
   // through here — runtime, every overload ends `…, callback)`. So we
@@ -44,6 +58,7 @@ export function instrumentToolHandlers(server: McpServer): void {
             // default LLM-only export filter (see src/lib/otel/bootstrap.ts).
             "langfuse.observation.type": "tool",
             "langfuse.observation.name": name,
+            ...(opts.apiKeyId ? { "ladan.api_key_id": opts.apiKeyId } : {}),
           },
         },
         async (span) => {

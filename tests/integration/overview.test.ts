@@ -183,7 +183,11 @@ describe("overview tool kind", () => {
     await client.connect(clientTransport);
 
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["overview", "search_knowledge"]);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "overview",
+      "search_knowledge",
+      "what_i_can_help_with",
+    ]);
     const overview = tools.find((t) => t.name === "overview")!;
     // Title localizes from MCP_DEFAULT_LOCALE (default "sv").
     expect(overview.title).toBe("Ämnesöversikt");

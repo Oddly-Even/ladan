@@ -165,6 +165,7 @@ describe("knowledge template — enable_tabular", () => {
       "list_datasets",
       "query_dataset",
       "search_knowledge",
+      "what_i_can_help_with",
     ]);
     await client.close();
   });

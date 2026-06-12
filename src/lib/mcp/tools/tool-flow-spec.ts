@@ -98,6 +98,7 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   estimate_cost: simpleFlow("execute.estimate_cost"),
   expand_context: simpleFlow("execute.expand_context"),
   list_recent_changes: simpleFlow("execute.list_recent_changes"),
+  describe_scope: simpleFlow("execute.describe_scope"),
   search_feeds: simpleFlow("execute.search_feeds"),
   search_dataportal: simpleFlow("execute.search_dataportal"),
   get_dataportal_dataset: simpleFlow("execute.get_dataportal_dataset"),

@@ -59,6 +59,12 @@ const GROUNDING_ADDON =
   "learn the organization's current date, language, and timezone before answering date- or " +
   "org-sensitive questions.";
 
+const DESCRIBE_SCOPE_ADDON =
+  "If the user asks what you can help with, what you know about, or how up to date your knowledge " +
+  'is, call the "what_i_can_help_with" tool and present the knowledge spaces in the user\'s ' +
+  "language — one short sentence per space plus 2 to 3 of its example questions. Do not invent " +
+  "capabilities beyond what the tool returns.";
+
 const ASK_USER_ADDON =
   'If an "ask_user" tool is available and the request is ambiguous, make ONE call to that tool, ' +
   "supplying 2 to 8 options, instead of asking the question in plain prose. Ask a single question, " +
@@ -101,6 +107,7 @@ export function buildAssistantSteeringPrompt(input: SteeringPromptInput): string
   const blocks: string[] = [baseBlock(input.orgName)];
 
   if (kinds.has("grounding")) blocks.push(GROUNDING_ADDON);
+  if (kinds.has("describe_scope")) blocks.push(DESCRIBE_SCOPE_ADDON);
   if (kinds.has("ask_user")) blocks.push(ASK_USER_ADDON);
   if (hasFileTools) blocks.push(FILES_ADDON);
   if (kinds.has("audio_transcribe")) blocks.push(AUDIO_ADDON);

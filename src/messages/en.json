@@ -784,6 +784,7 @@
           "estimate_cost": "Build the tool's per-phase call plan and price each phase from the deployment's usage history.",
           "expand_context": "Look up the chunks neighboring a search hit by chunk id or citation URI; return them in document order.",
           "list_recent_changes": "List the documents that changed in the requested window, newest first.",
+          "describe_scope": "Compile the knowledge spaces within the tool's reach — description, example questions, document count, content types, and last update.",
           "search_feeds": "Search the configured feeds and return the matching entries.",
           "search_dataportal": "Query Sveriges dataportal's open search API live and return the matching datasets and APIs.",
           "get_dataportal_dataset": "Fetch the entry's DCAT metadata from Sveriges dataportal and return the distributions plus every RDF property as JSON.",
@@ -1665,7 +1666,25 @@
       "saveNameButton": "Save name",
       "nameRenamed": "Knowledge space renamed",
       "renameFailed": "Failed to rename knowledge space",
-      "browseButton": "Browse content"
+      "browseButton": "Browse content",
+      "audience": {
+        "title": "Description for users",
+        "subtitle": "Shown to end users in chat — the assistant uses this text to explain what it can help with. Write in the organization's language.",
+        "descriptionLabel": "What does this knowledge space help with?",
+        "descriptionPlaceholder": "E.g. Answers about building permits, zoning plans, and the application process.",
+        "descriptionHelp": "One or two plain-language sentences. Leave empty to fall back to the name and stats.",
+        "questionsLabel": "Example questions",
+        "questionsPlaceholder": "What is required to get a building permit for a garden house?\nHow long is the processing time for building permits?",
+        "questionsHelp": "One question per line (max {max}). Shown as \"try asking\" suggestions.",
+        "saveButton": "Save",
+        "saving": "Saving …",
+        "saved": "Description saved",
+        "saveFailed": "Failed to save the description",
+        "generate": "Suggest",
+        "generating": "Generating …",
+        "generated": "Suggestion generated — review and save",
+        "generateFailed": "Could not generate a suggestion"
+      }
     },
     "browser": {
       "metaTitle": "Browse content",
@@ -2627,6 +2646,17 @@
       "copied": "Copied",
       "show": "Show prompt",
       "toastCopied": "Steering prompt copied"
+    },
+    "launchKit": {
+      "title": "Launch kit",
+      "subtitle": "Ready-made texts to send out when the assistant goes live — a one-pager for the intranet or email plus a short banner, built from the grant's knowledge spaces in the organization's language.",
+      "copyOnePager": "Copy one-pager",
+      "copyBanner": "Copy banner",
+      "copied": "Copied",
+      "show": "Show content",
+      "toastCopied": "Text copied",
+      "bannerTitle": "Banner",
+      "bannerSubtitle": "Short announcement text for the chat platform's banner or welcome message."
     },
     "effectiveTools": {
       "title": "Effective tools",
@@ -3843,6 +3873,9 @@
     "toolDescriptionGenerationTimedOut": "Tool description generation timed out. Try again, or choose a faster helper model under Providers.",
     "serverDescriptionGenerationFailed": "Could not generate a server description.",
     "serverDescriptionGenerationTimedOut": "Server description generation timed out. Try again, or choose a faster helper model under Providers.",
+    "audienceGenerationFailed": "Could not generate a description suggestion.",
+    "audienceGenerationTimedOut": "Description suggestion generation timed out. Try again, or choose a faster helper model under Providers.",
+    "audienceGenerationNoContent": "The knowledge space has no content to draw from yet — add sources or documents first.",
     "toolDescriptionGenerationDisabled": "This tool does not support generated descriptions.",
     "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
   },

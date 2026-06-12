@@ -262,6 +262,13 @@ export default defineMcpTemplate({
         ...(searchRerankModelId ? { rerankModelId: searchRerankModelId } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       },
+      // Always emitted, like search_knowledge: the self-description ("what can
+      // you help with?") is the discovery front door — see tools/describe-scope.ts.
+      {
+        kind: "describe_scope",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      },
     ];
     if (params.enable_deep_retrieve === true) {
       const judgeModelId = typeof params.judge_model_id === "string" ? params.judge_model_id : "";

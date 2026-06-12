@@ -224,7 +224,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   );
   // Patch registerTool so every tool handler runs inside a
   // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
-  instrumentToolHandlers(server);
+  instrumentToolHandlers(server, { apiKeyId: opts.access?.apiKeyId ?? null });
   // Union registration over the resolved modes. Flat-only registers members
   // directly; any managed mode goes through one capture pass — members land on
   // the wire when flat or discovery is present (code-only keeps them off), and

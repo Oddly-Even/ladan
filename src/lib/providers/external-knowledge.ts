@@ -61,6 +61,9 @@ export type ProvisionInput = {
    * provider (e.g. Eneo) passes its own constant.
    */
   origin?: string;
+  /** End-user-facing audience metadata, stored on the minted collection. */
+  audienceDescription?: string;
+  exampleQuestions?: string[];
 };
 
 function toMcpBlock(mcpServer: McpServerPublic, token: string): ExternalKnowledgeMcpBlock {
@@ -125,6 +128,8 @@ export async function provisionExternalKnowledgeCollection(
     name: input.name,
     embeddingModelId: input.embeddingModelId,
     externallyManaged: true,
+    audienceDescription: input.audienceDescription,
+    exampleQuestions: input.exampleQuestions,
   });
   const token = await mintCollectionToken(col, {
     group: input.group,

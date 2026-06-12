@@ -54,6 +54,12 @@ Both server gates re-check `user.disabledAt`, so disabling an account takes effe
 
 Source: `src/lib/auth/rbac.ts` (role/ability matrix), `src/lib/auth/authz.ts` (gates).
 
+## Launching to end users (launch kit)
+
+End users never see Ladan — they meet it as "the assistant" inside their chat platform, and adoption hinges on someone telling them what that assistant knows. Each grant's detail page generates a **launch kit** for exactly that: a plain-language one-pager ("Din assistent kan nu svara på frågor om X, Y och Z — prova att fråga …") for the intranet or launch email, plus a one-line banner text for the platform's announcement surface. Both are built from the grant's reachable knowledge spaces — the operator-authored audience descriptions and example questions on each collection plus live stats — in the organization's language, and stay vendor-neutral (they never name the host platform). The same per-space records back the always-on `what_i_can_help_with` tool, so what you announce and what the assistant says about itself can't drift.
+
+Source: `src/lib/mcp/launch-kit.ts`, `src/lib/mcp/tools/describe-scope.ts`.
+
 ## Integrating with an upstream host
 
 Ladan is single-tenant per deployment. A multi-tenant upstream host still shares one Ladan instance across its tenants: the host holds one operator-minted API key and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.

@@ -100,6 +100,7 @@ async function grantToolDefs(
     defs.push({ kind: "ingest_collection_file", collections: allIds });
     defs.push({ kind: "expand_context", collections: allIds });
     defs.push({ kind: "list_recent_changes", collections: allIds });
+    defs.push({ kind: "describe_scope", collections: allIds });
     // Collection-scoped tabular tools (DuckDB over csv/xlsx files in the
     // grant's collections) — gated by the `tabular` capability downstream.
     defs.push({ kind: "list_datasets", collections: allIds });

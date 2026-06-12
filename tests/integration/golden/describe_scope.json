@@ -1,0 +1,19 @@
+{
+  "name": "what_i_can_help_with",
+  "title": "Vad kan du hjälpa till med?",
+  "description": "Describe what this assistant can help with: lists every knowledge space it can search, with a plain-language description of what each covers, example questions to try, document count, content types, and how recently the content was updated. Call this when the user asks what you can do, what you know about, whether you can answer questions on some broad area, or how up to date your knowledge is. Present the result in the user's language — one short sentence per knowledge space plus a few example questions; do not dump the raw JSON. Takes no input.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

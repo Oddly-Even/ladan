@@ -54,6 +54,13 @@ describe("buildAssistantSteeringPrompt", () => {
     expect(out).toContain('"get_chat_grounding"');
   });
 
+  it("adds the describe_scope add-on when describe_scope is present", () => {
+    const out = buildAssistantSteeringPrompt({ toolKinds: ["search_knowledge", "describe_scope"] });
+    expect(out).toContain('"what_i_can_help_with"');
+    const without = buildAssistantSteeringPrompt({ toolKinds: ["search_knowledge"] });
+    expect(without).not.toContain('"what_i_can_help_with"');
+  });
+
   it("adds the discovery add-on only in discovery exposure mode", () => {
     const discovery = buildAssistantSteeringPrompt({
       toolKinds: ["search_knowledge"],

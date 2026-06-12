@@ -533,7 +533,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "update_collection",
       resource: "collections",
       title: "Update collection",
-      description: "Rename a collection (slug is immutable).",
+      description:
+        "Rename a collection and/or edit its end-user-facing audience metadata (audienceDescription, exampleQuestions). Slug is immutable.",
     },
     "slug",
     slug(COLLECTION_SLUG),

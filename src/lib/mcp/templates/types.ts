@@ -692,6 +692,24 @@ export type ListRecentChangesToolDef = {
 };
 
 /**
+ * describe_scope: the assistant's self-description ("what can you help
+ * with?"). Per reachable Collection: the operator-authored audience
+ * description + example questions plus derived stats (document count,
+ * content-type mix, freshness). A metadata listing, not a vector search.
+ * Always-on / un-bundled — it only describes Collections the caller can
+ * already search. See `tools/describe-scope.ts`.
+ */
+export type DescribeScopeToolDef = {
+  kind: "describe_scope";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * browse_documents: metadata enumeration + navigation over a set of Collections.
  * Lists / counts / pages documents by full-text term, title substring, date
  * range, and type — SQL over `source_document`, not a vector search. See
@@ -889,6 +907,7 @@ export type TemplateToolDef =
   | GetDataportalDatasetToolDef
   | FindDataportalOrganisationsToolDef
   | ListRecentChangesToolDef
+  | DescribeScopeToolDef
   | BrowseDocumentsToolDef
   | GetDocumentToolDef
   | GetLineageToolDef

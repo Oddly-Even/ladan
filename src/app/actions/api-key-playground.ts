@@ -12,6 +12,10 @@ import { getLocale } from "next-intl/server";
 import { requireCan } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
 import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import { listCollections } from "@/lib/providers/collections";
+import { describeScope } from "@/lib/mcp/tools/describe-scope";
+import { buildLaunchKit, type LaunchKit } from "@/lib/mcp/launch-kit";
+import { resolveOrgContext } from "@/lib/openwebui/defaults";
 import {
   grantReachesSystemEndpoint,
   isSystemEndpoint,
@@ -119,4 +123,29 @@ export async function apiKeySteeringPromptAction(apiKeyId: string): Promise<stri
   // the copy-paste prompt can't know it — omit the discovery add-on here; hosts
   // that connect at `?tools=discovery` get it via the wire `instructions`.
   return buildAssistantSteeringPrompt({ toolKinds });
+}
+
+/**
+ * The grant's launch kit: the human-facing adoption artifacts (intranet
+ * one-pager + announcement banner) generated from the grant's reachable
+ * knowledge spaces — the same per-space records the `describe_scope` tool
+ * serves the LLM, rendered in the org's language. `null` when the grant
+ * reaches no collections (nothing to announce). Operator-gated on
+ * `manage ApiKey`; read-only, no audit.
+ */
+export async function apiKeyLaunchKitAction(apiKeyId: string): Promise<LaunchKit | null> {
+  await requireCan("manage", "ApiKey");
+
+  const ceiling = await resolveApiKeyCeiling(apiKeyId);
+  const collectionIds =
+    ceiling.collectionIds ?? (await listCollections()).map((collection) => collection.id);
+  if (collectionIds.length === 0) return null;
+
+  const [spaces, org] = await Promise.all([describeScope(collectionIds), resolveOrgContext()]);
+  if (spaces.length === 0) return null;
+  return buildLaunchKit({
+    spaces,
+    organizationName: org.organizationName,
+    language: org.language,
+  });
 }

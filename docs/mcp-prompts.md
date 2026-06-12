@@ -45,6 +45,7 @@ of `openwebui/defaults.ts`.
 
 | Recipe            | Offered when the grant exposes…                | Placeholder    |
 | ----------------- | ---------------------------------------------- | -------------- |
+| `discover`        | `describe_scope` (always on knowledge grants)  | —              |
 | `overview`        | `overview`                                     | `{{topic}}`    |
 | `research`        | `deep_research` / `deep_retrieve` / `overview` | `{{question}}` |
 | `grounded_answer` | `search_knowledge`                             | `{{question}}` |

@@ -21,10 +21,12 @@ import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import {
   apiKeyEffectiveToolsAction,
+  apiKeyLaunchKitAction,
   apiKeySteeringPromptAction,
 } from "@/app/actions/api-key-playground";
 import { ApiKeyConnectPanel } from "./_components/api-key-connect-panel";
 import { ApiKeySteeringPromptPanel } from "./_components/api-key-steering-prompt-panel";
+import { ApiKeyLaunchKitPanel } from "./_components/api-key-launch-kit-panel";
 import { ApiKeyEffectiveToolsPanel } from "./_components/api-key-effective-tools-panel";
 import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyAccessEditor } from "./_components/api-key-access-editor";
@@ -70,6 +72,7 @@ export default async function ApiKeyDetailPage({
     collectionTagOptions,
     effectiveEndpoints,
     steeringPrompt,
+    launchKit,
     t,
     tList,
     tScope,
@@ -84,6 +87,7 @@ export default async function ApiKeyDetailPage({
     listCollectionTagOptions(),
     apiKeyEffectiveToolsAction(id),
     apiKeySteeringPromptAction(id),
+    apiKeyLaunchKitAction(id),
     getTranslations("ApiKeys.detail"),
     getTranslations("ApiKeys.list"),
     getTranslations("ApiKeys.scope"),
@@ -181,6 +185,7 @@ export default async function ApiKeyDetailPage({
                   endpoints={connectEndpoints}
                 />
                 <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
+                {launchKit ? <ApiKeyLaunchKitPanel kit={launchKit} /> : null}
               </div>
             )
           }

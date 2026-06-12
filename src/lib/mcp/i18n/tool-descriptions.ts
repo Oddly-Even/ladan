@@ -37,6 +37,8 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   estimate_cost:
     "Uppskattar kostnaden för ett verktygsanrop utifrån driftsättningens egen användningshistorik.",
   list_recent_changes: "Listar dokument som nyligen lagts till eller ändrats i kunskapsytan.",
+  describe_scope:
+    "Beskriver för slutanvändaren vad assistenten kan hjälpa till med — kunskapsytor, exempelfrågor och hur aktuellt innehållet är.",
   ingest_collection_file: "Lägger till dokument permanent i kunskapsytan från angivna URL:er.",
   search_eservices: "Söker bland organisationens e-tjänster.",
   search_feeds: "Söker i bevakade flöden, till exempel nyheter och omvärldsbevakning.",
@@ -88,6 +90,8 @@ const EN_DESCRIPTIONS: Record<string, string> = {
     "Traces a search hit back to its origin — document, source, crawl, and fetch history.",
   estimate_cost: "Estimates the cost of one tool call from the deployment's own usage history.",
   list_recent_changes: "Lists documents recently added or changed in the collection.",
+  describe_scope:
+    "Tells the end user what the assistant can help with — knowledge spaces, example questions, and how fresh the content is.",
   ingest_collection_file: "Permanently adds documents to the collection from given URLs.",
   search_eservices: "Searches the organization's e-services.",
   search_feeds: "Searches monitored feeds, such as news and external monitoring.",

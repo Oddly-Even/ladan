@@ -588,6 +588,21 @@ export const collection = pgTable("collection", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
+  /**
+   * Operator-authored, END-USER-FACING plain-language description of what
+   * this knowledge space helps with ("Svar på frågor om bygglov och
+   * detaljplaner …"). Written in the org's language, NOT localized — it is
+   * relayed verbatim to chat users by the `describe_scope` tool and the
+   * per-grant launch kit. Null ⇒ those surfaces fall back to the name +
+   * derived stats.
+   */
+  audienceDescription: text("audience_description"),
+  /**
+   * Operator-authored example questions end users could ask against this
+   * collection (org-language strings). Surfaced by `describe_scope` and the
+   * launch kit as "prova att fråga …" suggestions.
+   */
+  exampleQuestions: jsonb("example_questions").$type<string[]>(),
   embeddingModelId: uuid("embedding_model_id")
     .references(() => embeddingModel.id)
     .notNull(),

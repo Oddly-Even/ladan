@@ -15,9 +15,9 @@ const toggle = (caps: ReturnType<typeof deriveTemplateToolCapabilities>, key: st
   caps.toggles.find((t) => t.flagKey === key);
 
 describe("deriveTemplateToolCapabilities (knowledge)", () => {
-  it("treats search_knowledge as the always-on core tool", () => {
+  it("treats search_knowledge + describe_scope as the always-on core tools", () => {
     const caps = deriveTemplateToolCapabilities(knowledgeTemplate, {});
-    expect(caps.coreToolDefs.map((d) => d.kind)).toEqual(["search_knowledge"]);
+    expect(caps.coreToolDefs.map((d) => d.kind)).toEqual(["search_knowledge", "describe_scope"]);
   });
 
   it("folds non-gating booleans and stray models into core settings", () => {

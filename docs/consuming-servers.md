@@ -38,6 +38,19 @@ The base prompt assumes the model sees the real tools directly. If you are conne
 
 Paste an add-on **only if your server exposes that capability**. Mixing in instructions for tools that aren't present wastes context and confuses the model.
 
+### Add-on: self-description (`describe_scope`)
+
+Paste for any knowledge server (the `what_i_can_help_with` tool is always present there).
+
+```text
+If the user asks what you can help with, what you know about, or how up to date your
+knowledge is, call the "what_i_can_help_with" tool and present the knowledge spaces in the
+user's language — one short sentence per space plus 2 to 3 of its example questions. Do not
+invent capabilities beyond what the tool returns.
+```
+
+This is the discovery front door for end users: the tool returns the operator-authored audience description and example questions per knowledge space (edited on the collection page), plus live stats. Pair it with the `/start` recipe ([MCP prompts](./mcp-prompts.md)) so new users have a one-click way in.
+
 ### Add-on: ask the user (`ask_user`)
 
 Paste when the `knowledge` template has **Enable "Ask the user"** turned on.

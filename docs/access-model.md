@@ -193,6 +193,16 @@ model its vectors live in). Notable columns:
 
 - `externallyManaged`: provisioned by an upstream integration. The operator
   still edits/deletes, but the UI collapses these rows into an accordion.
+- `audienceDescription` + `exampleQuestions`: operator-authored, **end-user
+  facing** metadata in the org's language ("what this knowledge space helps
+  with" + "try asking" suggestions). Edited on the collection page, accepted on
+  the provisioning `POST /api/collections`, and relayed verbatim to chat users
+  by the always-on `what_i_can_help_with` tool and the grant's launch kit
+  (see [MCP servers](mcp-servers.md)). Null ⇒ those surfaces fall back to the
+  name + derived stats. The collection page's ✨ **Suggest** button drafts both
+  fields with the deployment helper model from the collection's sources and a
+  sample of document titles (in the org's language); the operator reviews and
+  saves. Source: `src/lib/ai-helpers/audience-metadata.ts`.
 - `provisionedGrantId`: the per-collection retrieval grant minted when an
   external provider provisioned the collection over `POST /api/collections`. An
   ordinary, Access-page-visible grant scoped to this one collection

@@ -784,6 +784,7 @@
           "estimate_cost": "Bygg verktygets anropsplan per fas och prissätt varje fas utifrån driftsättningens användningshistorik.",
           "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
+          "describe_scope": "Sammanställ kunskapsytorna inom verktygets räckvidd — beskrivning, exempelfrågor, antal dokument, innehållstyper och senaste uppdatering.",
           "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
           "search_dataportal": "Fråga Sveriges dataportals öppna sök-API direkt och returnera matchande datamängder och API:er.",
           "get_dataportal_dataset": "Hämta postens DCAT-metadata från Sveriges dataportal och returnera distributioner samt samtliga RDF-egenskaper som JSON.",
@@ -1640,7 +1641,25 @@
       "saveNameButton": "Spara namn",
       "nameRenamed": "Kunskapsytan har bytt namn",
       "renameFailed": "Kunde inte byta namn på kunskapsytan",
-      "browseButton": "Bläddra i innehållet"
+      "browseButton": "Bläddra i innehållet",
+      "audience": {
+        "title": "Beskrivning för användare",
+        "subtitle": "Visas för slutanvändare i chatten — assistenten använder texten för att förklara vad den kan hjälpa till med. Skriv på organisationens språk.",
+        "descriptionLabel": "Vad hjälper kunskapsytan till med?",
+        "descriptionPlaceholder": "T.ex. Svar på frågor om bygglov, detaljplaner och ansökningsprocessen.",
+        "descriptionHelp": "En till två meningar i klarspråk. Lämna tomt för att falla tillbaka på namn och statistik.",
+        "questionsLabel": "Exempelfrågor",
+        "questionsPlaceholder": "Vad krävs för att få bygglov för ett attefallshus?\nHur lång är handläggningstiden för bygglov?",
+        "questionsHelp": "En fråga per rad (max {max}). Visas som \"prova att fråga\"-förslag.",
+        "saveButton": "Spara",
+        "saving": "Sparar …",
+        "saved": "Beskrivningen har sparats",
+        "saveFailed": "Kunde inte spara beskrivningen",
+        "generate": "Föreslå",
+        "generating": "Genererar …",
+        "generated": "Förslag genererat — granska och spara",
+        "generateFailed": "Kunde inte generera ett förslag"
+      }
     },
     "browser": {
       "metaTitle": "Bläddra i innehåll",
@@ -2602,6 +2621,17 @@
       "copied": "Kopierad",
       "show": "Visa prompt",
       "toastCopied": "Styrprompt kopierad"
+    },
+    "launchKit": {
+      "title": "Lanseringskit",
+      "subtitle": "Färdiga texter att skicka ut när assistenten lanseras — en sida för intranätet eller mejlet samt en kort banner, byggda från åtkomstens kunskapsytor på organisationens språk.",
+      "copyOnePager": "Kopiera ensidare",
+      "copyBanner": "Kopiera banner",
+      "copied": "Kopierad",
+      "show": "Visa innehåll",
+      "toastCopied": "Texten kopierad",
+      "bannerTitle": "Banner",
+      "bannerSubtitle": "Kort annonstext för chattplattformens banner eller startmeddelande."
     },
     "effectiveTools": {
       "title": "Tillgängliga verktyg",
@@ -3843,6 +3873,9 @@
     "toolDescriptionGenerationTimedOut": "Genereringen av verktygsbeskrivningen tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
     "serverDescriptionGenerationFailed": "Kunde inte generera en serverbeskrivning.",
     "serverDescriptionGenerationTimedOut": "Genereringen av serverbeskrivningen tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
+    "audienceGenerationFailed": "Kunde inte generera ett beskrivningsförslag.",
+    "audienceGenerationTimedOut": "Genereringen av beskrivningsförslaget tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
+    "audienceGenerationNoContent": "Kunskapsytan har inget innehåll att utgå ifrån ännu — lägg till källor eller dokument först.",
     "toolDescriptionGenerationDisabled": "Det här verktyget stöder inte genererade beskrivningar.",
     "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
   },

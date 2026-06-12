@@ -95,6 +95,11 @@ export function isSessionScopedToolKind(kind: string): boolean {
  * Kinds NOT mapped to a bundle are **always-on / not capability-gated**:
  *   - `grounding` — free context, granted unconditionally.
  *   - `ask_user` / `apps_demo_greeting` — content-free UI affordances.
+ *   - `describe_scope` — the assistant's self-description ("what can you help
+ *     with?"). Deliberately un-bundled: it only describes collections the
+ *     grant can already reach (the collection ceiling clamps its config at
+ *     build time), and EVERY grant should be able to answer the question —
+ *     discovery is the front door, not a privilege.
  * So when a key carries a capability scope, an un-bundled kind passes the filter
  * unchanged; only bundled kinds are gated.
  *

@@ -180,9 +180,12 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     const { client } = await connectedClient(mcpServerId);
 
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(1);
-    const tool = tools.tools[0]!;
-    expect(tool.name).toBe("search_knowledge");
+    // search_knowledge + the always-on what_i_can_help_with self-description.
+    expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "search_knowledge",
+      "what_i_can_help_with",
+    ]);
+    const tool = tools.tools.find((t) => t.name === "search_knowledge")!;
 
     await expect(JSON.stringify(tool, null, 2)).toMatchFileSnapshot(
       "./golden/search_knowledge.json",

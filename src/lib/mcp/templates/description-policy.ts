@@ -49,6 +49,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "ingest_documents";
     case "grounding":
       return "get_chat_grounding";
+    case "describe_scope":
+      return "what_i_can_help_with";
     case "apps_demo_greeting":
       return "show_greeting";
     case "management_op":

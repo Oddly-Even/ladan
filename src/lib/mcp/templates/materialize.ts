@@ -152,6 +152,13 @@ import {
   type ListRecentChangesConfig,
 } from "@/lib/mcp/tools/list-recent-changes";
 import {
+  DESCRIBE_SCOPE_KIND,
+  DESCRIBE_SCOPE_DEFAULT_NAME,
+  DescribeScopeConfigSchema,
+  buildDescribeScopeTool,
+  type DescribeScopeConfig,
+} from "@/lib/mcp/tools/describe-scope";
+import {
   BROWSE_DOCUMENTS_KIND,
   BrowseDocumentsConfigSchema,
   buildBrowseDocumentsTool,
@@ -550,6 +557,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof DESCRIBE_SCOPE_KIND;
+      name: string;
+      title: string | undefined;
+      config: DescribeScopeConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof BROWSE_DOCUMENTS_KIND;
       name: string;
       title: string | undefined;
@@ -930,6 +944,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
+    case "describe_scope": {
+      return {
+        kind: DESCRIBE_SCOPE_KIND,
+        name: toolDef.name ?? DESCRIBE_SCOPE_DEFAULT_NAME,
+        title: toolDef.title,
+        config: DescribeScopeConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
     case "browse_documents": {
       return {
         kind: BROWSE_DOCUMENTS_KIND,
@@ -1282,6 +1305,13 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
       });
+    case DESCRIBE_SCOPE_KIND:
+      return buildDescribeScopeTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
     case BROWSE_DOCUMENTS_KIND:
       return buildBrowseDocumentsTool({
         toolName: mat.name,
@@ -1389,6 +1419,7 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
   "search_eservices",
   "search_feeds",
   "list_recent_changes",
+  "describe_scope",
   "browse_documents",
   "get_document",
   "get_lineage",

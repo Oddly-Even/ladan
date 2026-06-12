@@ -135,8 +135,11 @@ describe("template-backed MCP server (knowledge template)", () => {
     const { client } = await connectedClient(server.id);
 
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(1);
-    expect(tools.tools[0]!.name).toBe("search_knowledge");
+    // search_knowledge + the always-on what_i_can_help_with self-description.
+    expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "search_knowledge",
+      "what_i_can_help_with",
+    ]);
 
     const result = await client.callTool({
       name: "search_knowledge",

@@ -8,6 +8,20 @@ export const CollectionSlugSchema = z
     message: "slug must be lowercase letters, digits, and hyphens (no leading/trailing hyphen)",
   });
 
+/**
+ * End-user-facing audience metadata (org-language, operator-authored). Relayed
+ * verbatim to chat users by the `describe_scope` tool and the per-grant launch
+ * kit — see `docs/consuming-servers.md`.
+ */
+const AudienceDescriptionSchema = z.string().min(1).max(2000).openapi({
+  description:
+    "Plain-language description of what this knowledge space helps with, shown to end users by the describe_scope tool and the launch kit. Org-language, not localized.",
+});
+const ExampleQuestionsSchema = z.array(z.string().min(1).max(300)).max(12).openapi({
+  description:
+    "Example questions end users could ask against this collection ('prova att fråga …' suggestions).",
+});
+
 export const CollectionCreateSchema = z
   .object({
     slug: CollectionSlugSchema,
@@ -32,6 +46,8 @@ export const ExternalKnowledgeCollectionCreateSchema = z
     name: z.string().min(1).max(200),
     slug: CollectionSlugSchema.optional(),
     embeddingModelId: z.uuid().optional(),
+    audienceDescription: AudienceDescriptionSchema.optional(),
+    exampleQuestions: ExampleQuestionsSchema.optional(),
     group: z.string().min(1).max(200).optional().openapi({
       description:
         "Grouping bucket for the minted grant (the provider's parent object, e.g. an assistant or space). Surfaces in the operator grant list.",
@@ -75,13 +91,16 @@ export const CollectionPublicSchema = z
       description:
         "`true` when an upstream integration provisioned this collection. Lifecycle hint, not an authorization gate — the operator UI still allows edits + deletes but collapses these rows into an accordion.",
     }),
+    audienceDescription: AudienceDescriptionSchema.nullable(),
+    exampleQuestions: ExampleQuestionsSchema.nullable(),
     createdAt: z.iso.datetime(),
   })
   .openapi("CollectionPublic");
 
 /**
- * Patch shape for editing an existing Collection. Only `name` is editable —
- * `slug` is intentionally immutable (upstream hosts + MCP tools store the
+ * Patch shape for editing an existing Collection — the name plus the
+ * end-user-facing audience metadata (pass null to clear). `slug` is
+ * intentionally immutable (upstream hosts + MCP tools store the
  * URL or the collection id, and operators who paste `/mcp/{slug}` into a
  * host config shouldn't have their links broken by an in-place rename),
  * and `embeddingModelId` swaps are deferred to Phase 2 (the embedding
@@ -90,6 +109,8 @@ export const CollectionPublicSchema = z
 export const CollectionUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
+    audienceDescription: AudienceDescriptionSchema.nullable().optional(),
+    exampleQuestions: ExampleQuestionsSchema.nullable().optional(),
   })
   .openapi("CollectionUpdate");
 

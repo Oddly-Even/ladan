@@ -15,6 +15,7 @@ import type { Recipe } from "./types";
  * for `requiresTools`). The retrieval surfaces a recipe can sensibly steer.
  */
 export const RECIPE_GATE_TOOL_KINDS = [
+  "describe_scope",
   "search_knowledge",
   "deep_retrieve",
   "deep_research",
@@ -29,6 +30,19 @@ export const RECIPE_GATE_TOOL_KINDS = [
 ] as const;
 
 export const RECIPE_DEFAULTS: Recipe[] = [
+  {
+    // The discovery / first-run recipe — the front door for new users. The
+    // live scope (spaces, freshness, example questions) comes from the tool
+    // at call time, so the body stays static like every other recipe.
+    id: "discover",
+    requiresTools: ["describe_scope"],
+    title: { en: "What can you help me with?", sv: "Vad kan du hjälpa mig med?" },
+    command: { en: "/start", sv: "/kom-igång" },
+    body: {
+      en: "Call what_i_can_help_with and present, in my language, what you can help with: each knowledge space in one plain sentence, how fresh its content is, and 2-3 example questions I could try. End by inviting me to just ask in my own words.",
+      sv: "Anropa what_i_can_help_with och presentera, på mitt språk, vad du kan hjälpa till med: varje kunskapsyta i en enkel mening, hur aktuellt innehållet är och 2-3 exempelfrågor jag kan prova. Avsluta med att bjuda in mig att fråga med egna ord.",
+    },
+  },
   {
     id: "overview",
     requiresTools: ["overview"],

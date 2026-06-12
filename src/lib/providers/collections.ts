@@ -43,6 +43,9 @@ export type CreateCollectionInput = {
    * an authorization gate.
    */
   externallyManaged?: boolean;
+  /** End-user-facing audience metadata — see the `collection` schema columns. */
+  audienceDescription?: string;
+  exampleQuestions?: string[];
 };
 
 export type CollectionPublic = CollectionRow;
@@ -229,6 +232,8 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
       name: collection.name,
       embeddingModelId: collection.embeddingModelId,
       externallyManaged: collection.externallyManaged,
+      audienceDescription: collection.audienceDescription,
+      exampleQuestions: collection.exampleQuestions,
       createdAt: collection.createdAt,
       modelName: embeddingModel.name,
       modelId: embeddingModel.modelName,
@@ -266,6 +271,9 @@ export async function loadCollectionBySlug(slug: string): Promise<CollectionRow 
 
 export type UpdateCollectionInput = {
   name?: string;
+  /** End-user-facing audience metadata; `null` clears the field. */
+  audienceDescription?: string | null;
+  exampleQuestions?: string[] | null;
 };
 
 export async function updateCollection(
@@ -274,6 +282,9 @@ export async function updateCollection(
 ): Promise<CollectionPublic | null> {
   const patch: Partial<typeof collection.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
+  if (input.audienceDescription !== undefined)
+    patch.audienceDescription = input.audienceDescription;
+  if (input.exampleQuestions !== undefined) patch.exampleQuestions = input.exampleQuestions;
   if (Object.keys(patch).length === 0) {
     return loadCollectionBySlug(slug);
   }

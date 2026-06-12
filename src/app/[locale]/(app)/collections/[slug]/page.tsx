@@ -32,6 +32,7 @@ import { SourceRow } from "./source-card";
 import { DatasetSourceCard } from "./dataset-source-card";
 import { CollectionActions } from "./collection-actions";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
+import { AudienceMetadataCard } from "./_components/audience-metadata-card";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { FILES_PAGE_SIZE, UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
@@ -233,6 +234,14 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                 <div className="text-muted-foreground text-[11px]">{t("overview.mcpHint")}</div>
               </Card>
             </Link>
+          </section>
+
+          <section className="mb-8">
+            <AudienceMetadataCard
+              slug={c.slug}
+              audienceDescription={c.audienceDescription}
+              exampleQuestions={c.exampleQuestions}
+            />
           </section>
 
           <UsageSummarySection summary={usage} />
