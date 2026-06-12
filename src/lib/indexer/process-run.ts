@@ -883,10 +883,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       indexLinkedFiles: source.indexLinkedFiles,
       // Always discover tabular links (csv/xlsx) so the run can either ingest
       // them (index_linked_datasets) or count them as skipped — the operator
-      // nudge toward the toggle. The cast bridges the gap until the kravla
-      // release carrying `includeTabularFileLinks` is bumped here; older
-      // kravla ignores the flag and simply reports no tabular links.
-      ...({ includeTabularFileLinks: true } as Partial<CrawlRunnerInput>),
+      // nudge toward the toggle.
+      includeTabularFileLinks: true,
       httpAuth,
       cacheHints,
       sitemapUrls,
