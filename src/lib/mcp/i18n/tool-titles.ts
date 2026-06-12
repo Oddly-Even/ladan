@@ -29,6 +29,8 @@ const SV_TITLES: Record<string, string> = {
   grounding: "Hämta chattkontext",
   search_eservices: "Sök e-tjänster",
   search_feeds: "Sök i flöden",
+  search_dataportal: "Sök på Sveriges dataportal",
+  get_dataportal_dataset: "Hämta datamängd från Sveriges dataportal",
   ask_user: "Fråga användaren om mer information",
   apps_demo_greeting: "Hälsningskort (MCP App-demo)",
   get_document: "Hämta dokument",
@@ -79,6 +81,8 @@ const EN_TITLES_EXTRA: Record<string, string> = {
   overview: "Topic overview",
   search_eservices: "Search e-services",
   search_feeds: "Search feeds",
+  search_dataportal: "Search Sveriges dataportal",
+  get_dataportal_dataset: "Get dataset from Sveriges dataportal",
   // Code-mode / discovery meta-tools — keep in sync with code-mode.ts / discovery.ts fallbacks.
   search_docs: "Search the code-mode API",
   run_code: "Run orchestration code",

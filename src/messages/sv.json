@@ -310,6 +310,7 @@
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
+        "dataportal": "Sveriges dataportal (direktsökning)",
         "introspection": "Insyn (ursprung, kostnadsuppskattning)",
         "tabular": "Dataset (SQL mot tabellfiler)"
       }
@@ -784,6 +785,8 @@
           "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
           "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
+          "search_dataportal": "Fråga Sveriges dataportals öppna sök-API direkt och returnera matchande datamängder och API:er.",
+          "get_dataportal_dataset": "Hämta postens DCAT-metadata från Sveriges dataportal och rendera som markdown.",
           "ingest_url": "Hämta varje URL, extrahera texten, dela upp den i stycken och vektorisera den för sökning; returnera ett file_id per URL.",
           "audio_transcribe": "Starta transkriberingen av den uppladdade ljudfilen i bakgrunden (debiteras per minut) och returnera kostnadsuppskattningen.",
           "audio_get_transcript": "Hämta det färdiga transkriptet med tidsstämplar per segment — gratis; med wait inväntas en pågående transkribering.",
@@ -1653,7 +1656,19 @@
         "web_page": "Webbsida",
         "e_service": "E-tjänst",
         "feed_entry": "Flödesinlägg",
+        "dcat_dataset": "DCAT-datamängd",
         "file": "Fil"
+      },
+      "dcat": {
+        "heading": "Strukturerad metadata",
+        "publisher": "Utgivare",
+        "keywords": "Nyckelord",
+        "themes": "Teman",
+        "apiRoot": "API",
+        "apiDocs": "API-dokumentation",
+        "landingPage": "Ingångssida",
+        "distributions": "Distributioner",
+        "raw": "Rå metadata (JSON)"
       },
       "openOriginal": "Öppna originalet",
       "fetchedAt": "Hämtad",
@@ -2444,6 +2459,7 @@
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
+        "dataportal": "Sveriges dataportal (direktsökning)",
         "introspection": "Insyn (ursprung, kostnadsuppskattning)",
         "tabular": "Dataset (SQL mot tabellfiler)",
         "management": "Administration",
@@ -2602,6 +2618,7 @@
         "ingest": "Lägg till dokument",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
+        "dataportal": "Sveriges dataportal",
         "introspection": "Insyn",
         "tabular": "Dataset",
         "management": "Administration",
@@ -4435,10 +4452,144 @@
         "active": "Aktiva"
       },
       "emptyFiltered": "Inga katalogposter matchar filtren.",
+      "browse": "Bläddra",
       "eservices": {
         "provider": "Open ePlatform",
         "label": "E-tjänster (Nordic Peak / Open ePlatform)",
         "description": "Indexera en kommuns e-tjänstekatalog. Välj kommun ur registret — portaladressen fylls i automatiskt."
+      },
+      "dataportal": {
+        "provider": "Sveriges dataportal",
+        "label": "Sveriges nationella dataportal",
+        "description": "Sök direkt i dataportal.se:s katalog över datamängder och API:er och lägg till enskilda datamängder som skördade källor."
+      }
+    },
+    "dataportal": {
+      "metaTitle": "Sveriges dataportal",
+      "title": "Sveriges dataportal",
+      "subtitle": "Sök datamängder, API:er och dataserier på dataportal.se. När du lägger till en skapas en DCAT-källa som skördar datamängdens metadata och filer till en kunskapsyta.",
+      "searchLabel": "Sök",
+      "searchPlaceholder": "Sök datamängder och API:er…",
+      "searching": "Söker…",
+      "error": "Kunde inte nå dataportal.se. Försök igen om en stund.",
+      "empty": "Inga datamängder matchar sökningen.",
+      "resultCount": "{count, plural, one {# träff} other {# träffar}}",
+      "install": "Lägg till",
+      "installed": "Tillagd",
+      "hit": {
+        "updated": "Uppdaterad {date}",
+        "published": "Publicerad {date}",
+        "onPortalSince": "På portalen sedan {date}",
+        "distributions": "{count, plural, one {# distribution} other {# distributioner}}",
+        "accessInfo": "Information om åtkomst",
+        "apiDocs": "API-dokumentation",
+        "api": "API",
+        "toggleFilterTitle": "Växla filter: {value}",
+        "searchKeywordTitle": "Sök efter {value}"
+      },
+      "accessRights": {
+        "restricted": "Begränsad åtkomst",
+        "nonPublic": "Ej offentlig"
+      },
+      "details": {
+        "toggleAria": "Visa detaljer för {name}",
+        "error": "Kunde inte hämta detaljerna. Försök igen om en stund.",
+        "distributions": "Distributioner",
+        "noDistributions": "Inga distributioner.",
+        "download": "Ladda ned",
+        "access": "Åtkomst",
+        "properties": "Alla egenskaper",
+        "members": "Ingående datamängder",
+        "noMembers": "Inga datamängder i serien."
+      },
+      "previous": "Föregående",
+      "next": "Nästa",
+      "pageInfo": "{from}–{to} av {total}",
+      "sort": {
+        "label": "Sortera efter",
+        "relevance": "Relevans",
+        "modified_desc": "Senast uppdaterad",
+        "modified_asc": "Äldst uppdaterad"
+      },
+      "filters": {
+        "all": "Alla",
+        "publisherType": "Organisationstyp",
+        "publisher": "Organisation",
+        "theme": "Tema",
+        "format": "Format",
+        "license": "Licens",
+        "frequency": "Uppdateringsfrekvens",
+        "hvd": "Värdefulla datamängder",
+        "protectedData": "Skyddade data",
+        "openData": "Öppna data",
+        "nationalData": "Nationella grunddata",
+        "conformsToSpec": "Följer specifikation",
+        "apisOnly": "API/Datatjänst",
+        "seriesOnly": "Datamängdsserier"
+      },
+      "frequency": {
+        "ANNUAL": "Årligen",
+        "ANNUAL_2": "Halvårsvis",
+        "BIWEEKLY": "Varannan vecka",
+        "CONT": "Kontinuerligt",
+        "DAILY": "Dagligen",
+        "IRREG": "Oregelbundet",
+        "MONTHLY": "Månadsvis",
+        "NEVER": "Aldrig",
+        "OTHER": "Annat",
+        "QUARTERLY": "Kvartalsvis",
+        "UNKNOWN": "Okänt",
+        "UPDATE_CONT": "Uppdateras löpande",
+        "WEEKLY": "Veckovis"
+      },
+      "hvd": {
+        "c_164e0bf5": "Geodata",
+        "c_a9135398": "Statistik",
+        "c_ac64a52d": "Meteorologi",
+        "c_b79e35eb": "Rörlighet",
+        "c_dd313021": "Företag och företagsägande",
+        "c_e1da4e07": "Jordobservation och miljö"
+      },
+      "typeBadge": {
+        "dataset": "Datamängd",
+        "dataService": "API",
+        "datasetSeries": "Dataserie"
+      },
+      "publisherType": {
+        "NationalAuthority": "Nationell myndighet",
+        "RegionalAuthority": "Regional myndighet",
+        "LocalAuthority": "Kommun",
+        "Academia-ScientificOrganisation": "Akademi",
+        "NonGovernmentalOrganisation": "Icke-statlig organisation",
+        "NonProfitOrganisation": "Ideell organisation",
+        "Company": "Företag"
+      },
+      "theme": {
+        "AGRI": "Jordbruk, fiske, skogsbruk och livsmedel",
+        "ECON": "Ekonomi och finans",
+        "EDUC": "Utbildning, kultur och sport",
+        "ENER": "Energi",
+        "ENVI": "Miljö",
+        "GOVE": "Regering och offentlig sektor",
+        "HEAL": "Hälsa",
+        "INTR": "Internationella frågor",
+        "JUST": "Rättvisa, rättsliga system och allmän säkerhet",
+        "REGI": "Regioner och städer",
+        "SOCI": "Befolkning och samhälle",
+        "TECH": "Vetenskap och teknik",
+        "TRAN": "Transport"
+      },
+      "installDialog": {
+        "description": "Skapar en DCAT-källa som skördar datamängdens metadata och distributioner.",
+        "spaceLabel": "Kunskapsyta",
+        "spaceAuto": "Skapas automatiskt: {name}",
+        "spaceHint": "Som standard skapas (eller återanvänds) en kunskapsyta uppkallad efter utgivaren.",
+        "runNowLabel": "Starta första skördningen direkt",
+        "submit": "Lägg till",
+        "submitting": "Lägger till…",
+        "toastSuccess": "Datamängden tillagd",
+        "toastFailed": "Kunde inte lägga till datamängden",
+        "unknownPublisher": "Sveriges dataportal"
       }
     },
     "install": {

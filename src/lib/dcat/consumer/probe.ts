@@ -14,6 +14,8 @@ export type DcatProbeResult = {
   /** dcterms:title of the catalog / stream when present. */
   title: string | null;
   datasetCount: number;
+  datasetSeriesCount: number;
+  dataServiceCount: number;
   distributionCount: number;
 };
 
@@ -63,6 +65,8 @@ export async function probeDcat(url: string): Promise<DcatProbeResult | null> {
       kind,
       title,
       datasetCount: ofType(NS.dcat + "Dataset"),
+      datasetSeriesCount: ofType(NS.dcat + "DatasetSeries"),
+      dataServiceCount: ofType(NS.dcat + "DataService"),
       distributionCount: ofType(NS.dcat + "Distribution"),
     };
   } catch {

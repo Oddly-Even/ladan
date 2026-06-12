@@ -99,6 +99,8 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   expand_context: simpleFlow("execute.expand_context"),
   list_recent_changes: simpleFlow("execute.list_recent_changes"),
   search_feeds: simpleFlow("execute.search_feeds"),
+  search_dataportal: simpleFlow("execute.search_dataportal"),
+  get_dataportal_dataset: simpleFlow("execute.get_dataportal_dataset"),
 
   // ---- File-workbench tools --------------------------------------------
   // qa + summarize are LangGraph graphs; the rest are single-call.

@@ -293,6 +293,7 @@ export async function installCatalogSourceAction(input: unknown) {
     InstallCatalogSourceSchema.parse(input),
   );
   revalidatePath("/open-data");
+  revalidatePath("/open-data/dataportal");
   revalidatePath("/sources");
   revalidatePath("/crawls");
   revalidatePath(`/collections/${result.collectionSlug}`);
@@ -325,6 +326,93 @@ export async function scbTableSearchAction(query: unknown) {
   const q = z.string().trim().min(1).max(100).parse(query);
   const { searchScbTables } = await import("@/lib/source-catalog/providers/scb");
   return { tables: await searchScbTables(q) };
+}
+
+const FacetUris = z.array(z.string().url().max(500)).max(20);
+const DataportalSearchInputSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  resourceTypes: z.array(z.enum(["dataset", "data_service", "dataset_series"])).optional(),
+  publisherUris: FacetUris.optional(),
+  publisherTypeUris: FacetUris.optional(),
+  themeUris: FacetUris.optional(),
+  formats: z.array(z.string().max(200)).max(20).optional(),
+  licenseUris: FacetUris.optional(),
+  accrualPeriodicityUris: FacetUris.optional(),
+  hvdCategoryUris: FacetUris.optional(),
+  accessRightsUris: FacetUris.optional(),
+  nationalBasicData: z.boolean().optional(),
+  conformsToSpec: z.boolean().optional(),
+  apisOnly: z.boolean().optional(),
+  seriesOnly: z.boolean().optional(),
+  inSeriesUri: z.string().url().max(500).optional(),
+  sort: z.enum(["relevance", "modified_desc", "modified_asc"]).default("relevance"),
+  offset: z.number().int().min(0).max(10_000).default(0),
+  limit: z.number().int().min(1).max(100).default(20),
+});
+
+/**
+ * Live dataset search against Sveriges dataportal (EntryStore API) for the
+ * /open-data/dataportal browser — operator-time configuration browse, not a
+ * serving-path proxy (same class as the SCB/Kolada pickers).
+ */
+export async function dataportalSearchAction(input: unknown) {
+  await requireCan("read", "Source");
+  const parsed = DataportalSearchInputSchema.parse(input);
+  const { searchDatasets } = await import("@/lib/dcat/registry/client");
+  return searchDatasets({
+    filters: {
+      freeText: parsed.q,
+      resourceTypes: parsed.resourceTypes,
+      publisherUris: parsed.publisherUris,
+      publisherTypeUris: parsed.publisherTypeUris,
+      themeUris: parsed.themeUris,
+      formats: parsed.formats,
+      licenseUris: parsed.licenseUris,
+      accrualPeriodicityUris: parsed.accrualPeriodicityUris,
+      hvdCategoryUris: parsed.hvdCategoryUris,
+      accessRightsUris: parsed.accessRightsUris,
+      nationalBasicData: parsed.nationalBasicData,
+      conformsToSpec: parsed.conformsToSpec,
+      apisOnly: parsed.apisOnly,
+      seriesOnly: parsed.seriesOnly,
+      inSeriesUri: parsed.inSeriesUri,
+    },
+    sort: parsed.sort,
+    offset: parsed.offset,
+    limit: parsed.limit,
+    withFacets: true,
+  });
+}
+
+/**
+ * Full details for one dataportal hit (the expand-row action): the search API
+ * carries only the dataset's own properties, so distribution access/download
+ * URLs need the entry's metadata export — one extra registry fetch.
+ */
+export async function dataportalDatasetDetailsAction(input: unknown) {
+  await requireCan("read", "Source");
+  const parsed = z
+    .object({
+      contextId: z.string().regex(/^\d+$/).max(20),
+      entryId: z.string().regex(/^\d+$/).max(20),
+    })
+    .parse(input);
+  const { dataportalBaseUrl, fetchDatasetDetails } = await import("@/lib/dcat/registry/client");
+  const details = await fetchDatasetDetails(dataportalBaseUrl(), parsed.contextId, parsed.entryId);
+  return details
+    ? { metadata: details.metadata, properties: details.properties }
+    : { metadata: null, properties: null };
+}
+
+/** Publisher display names for the dataportal browser's facet list. The cap
+ * covers the full publisher facet (~360 orgs live) — kommuner resolve locally,
+ * the rest are batched registry lookups cached across calls. */
+export async function dataportalOrganisationNamesAction(uris: unknown) {
+  await requireCan("read", "Source");
+  const parsed = z.array(z.string().url().max(500)).max(500).parse(uris);
+  const { dataportalBaseUrl, resolveOrganisationNames } =
+    await import("@/lib/dcat/registry/client");
+  return { names: await resolveOrganisationNames(dataportalBaseUrl(), parsed) };
 }
 
 /** Kommun option list for the SCB dataset dialog, from SCB's own codelist. */

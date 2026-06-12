@@ -634,6 +634,34 @@ export type SearchEservicesToolDef = {
 };
 
 /**
+ * Live search against Sveriges dataportal's EntryStore registry (or another
+ * base URL). External-API tool — no collections. See `tools/dataportal.ts`.
+ */
+export type SearchDataportalToolDef = {
+  kind: "search_dataportal";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  baseUrl?: string;
+  /** Pins every search to one publisher (e.g. the operator's own kommun). */
+  publisherUri?: string;
+};
+
+/**
+ * Fetch one dataportal entry's DCAT export rendered as markdown.
+ * External-API tool — no collections. See `tools/dataportal.ts`.
+ */
+export type GetDataportalDatasetToolDef = {
+  kind: "get_dataportal_dataset";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  baseUrl?: string;
+};
+
+/**
  * list_recent_changes: the omvärldsbevakning "what's new" feed. A metadata
  * listing of recently added / changed documents across a set of Collections,
  * ordered by observed-change time — not a vector search. See
@@ -843,6 +871,8 @@ export type TemplateToolDef =
   | GroundingToolDef
   | SearchEservicesToolDef
   | SearchFeedsToolDef
+  | SearchDataportalToolDef
+  | GetDataportalDatasetToolDef
   | ListRecentChangesToolDef
   | BrowseDocumentsToolDef
   | GetDocumentToolDef

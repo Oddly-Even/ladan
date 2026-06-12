@@ -23,9 +23,9 @@ import { refineDatasetProviderFields } from "./data-source";
  */
 export const InstallCatalogSourceShape = {
   kind: z
-    .enum(["entry", "dataset", "eservice"])
+    .enum(["entry", "dataset", "eservice", "dataportal"])
     .describe(
-      "What to install: a catalog feed/crawl preset (`entry`), a catalog dataset entry (`dataset`), or an Open ePlatform e-service portal (`eservice`).",
+      "What to install: a catalog feed/crawl preset (`entry`), a catalog dataset entry (`dataset`), an Open ePlatform e-service portal (`eservice`), or a dataset from Sveriges dataportal (`dataportal`).",
     ),
   entryId: z
     .string()
@@ -88,6 +88,25 @@ export const InstallCatalogSourceShape = {
     .url()
     .optional()
     .describe("eservice kind: the Open ePlatform portal URL (from search_municipalities)."),
+  // dataportal-kind parameters (the harvest URL is derived server-side)
+  contextId: z
+    .string()
+    .regex(/^\d+$/)
+    .max(20)
+    .optional()
+    .describe("dataportal kind: EntryStore context id of the dataset (from the browser/search)."),
+  dataportalEntryId: z
+    .string()
+    .regex(/^\d+$/)
+    .max(20)
+    .optional()
+    .describe("dataportal kind: EntryStore entry id of the dataset."),
+  publisherName: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("dataportal kind: publisher display name — names the auto-minted knowledge space."),
 };
 
 export const InstallCatalogSourceSchema = z
@@ -113,6 +132,13 @@ export const InstallCatalogSourceSchema = z
       }
       if (!input.name) {
         ctx.addIssue({ code: "custom", path: ["name"], message: "name is required" });
+      }
+    }
+    if (input.kind === "dataportal") {
+      for (const field of ["contextId", "dataportalEntryId", "name", "publisherName"] as const) {
+        if (!input[field]) {
+          ctx.addIssue({ code: "custom", path: [field], message: `${field} is required` });
+        }
       }
     }
   })

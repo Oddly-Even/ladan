@@ -132,6 +132,16 @@ import {
   type SearchFeedsConfig,
 } from "@/lib/mcp/tools/search-feeds";
 import {
+  SEARCH_DATAPORTAL_KIND,
+  GET_DATAPORTAL_DATASET_KIND,
+  SearchDataportalConfigSchema,
+  GetDataportalDatasetConfigSchema,
+  buildSearchDataportalTool,
+  buildGetDataportalDatasetTool,
+  type SearchDataportalConfig,
+  type GetDataportalDatasetConfig,
+} from "@/lib/mcp/tools/dataportal";
+import {
   LIST_RECENT_CHANGES_KIND,
   ListRecentChangesConfigSchema,
   buildListRecentChangesTool,
@@ -508,6 +518,20 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof SEARCH_DATAPORTAL_KIND;
+      name: string;
+      title: string | undefined;
+      config: SearchDataportalConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof GET_DATAPORTAL_DATASET_KIND;
+      name: string;
+      title: string | undefined;
+      config: GetDataportalDatasetConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof LIST_RECENT_CHANGES_KIND;
       name: string;
       title: string | undefined;
@@ -852,6 +876,29 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
+    case "search_dataportal": {
+      return {
+        kind: SEARCH_DATAPORTAL_KIND,
+        name: toolDef.name ?? SEARCH_DATAPORTAL_KIND,
+        title: toolDef.title,
+        config: SearchDataportalConfigSchema.parse({
+          ...(toolDef.baseUrl ? { baseUrl: toolDef.baseUrl } : {}),
+          ...(toolDef.publisherUri ? { publisherUri: toolDef.publisherUri } : {}),
+        }),
+        description: toolDef.description,
+      };
+    }
+    case "get_dataportal_dataset": {
+      return {
+        kind: GET_DATAPORTAL_DATASET_KIND,
+        name: toolDef.name ?? GET_DATAPORTAL_DATASET_KIND,
+        title: toolDef.title,
+        config: GetDataportalDatasetConfigSchema.parse({
+          ...(toolDef.baseUrl ? { baseUrl: toolDef.baseUrl } : {}),
+        }),
+        description: toolDef.description,
+      };
+    }
     case "list_recent_changes": {
       return {
         kind: LIST_RECENT_CHANGES_KIND,
@@ -1184,6 +1231,20 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
+      });
+    case SEARCH_DATAPORTAL_KIND:
+      return buildSearchDataportalTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case GET_DATAPORTAL_DATASET_KIND:
+      return buildGetDataportalDatasetTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
       });
     case LIST_RECENT_CHANGES_KIND:
       return buildListRecentChangesTool({

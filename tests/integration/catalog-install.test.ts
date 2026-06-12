@@ -26,6 +26,7 @@ import {
   dataSource,
   mcpServer,
   resourceTag,
+  sourceDocument,
 } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -34,6 +35,10 @@ import { authzFromActor } from "@/lib/auth/authz-context";
 import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 import { fileIngestQueue } from "@/lib/queue/file-ingest-queue";
+import { enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
+import { processCrawlRun } from "@/lib/indexer/process-run";
+import { deterministicEmbedder } from "../helpers/deterministic-embedder";
+import { startFixtureServer } from "../helpers/fixture-server";
 // Side-effect: register templates (collection mint pairs a knowledge endpoint).
 import "@/mcp-templates";
 
@@ -268,6 +273,82 @@ describe("installCatalogSourceCommand", () => {
     expect(source?.crawlType).toBe("open_eplatform");
     const sourceTags = await tagsFor("crawl_source", source!.id);
     expect(sourceTags.some((t) => t.key === "open_eplatform" && t.kind === "system")).toBe(true);
+  });
+
+  it("dataportal install derives the metadata URL, mints per publisher, and harvests", async () => {
+    await defaultModel();
+    const fixtures = await startFixtureServer([]);
+    process.env.DATAPORTAL_BASE_URL = fixtures.url;
+    try {
+      fixtures.setFixtures([
+        {
+          // The fixture server matches the full request URL incl. query string.
+          path: "/store/61/metadata/6752?recursive=dcat&format=text/turtle",
+          title: "metadata",
+          bodyHtml: "",
+          contentType: "text/turtle",
+          rawBody: `@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+<https://api.sundsvall.se/Garbage/datasets/dcat#dataset> a dcat:Dataset ;
+  dct:title "Sopschema Sundsvall"@sv ;
+  dct:description "Schemalagd sophämtning."@sv ;
+  dct:publisher <http://dataportal.se/organisation/SE2120002411> ;
+  dct:conformsTo <https://api.sundsvall.se/Garbage/api-docs> ;
+  dcat:distribution <https://api.sundsvall.se/Garbage/datasets/dcat/distribution> .
+
+<http://dataportal.se/organisation/SE2120002411> a foaf:Agent ;
+  foaf:name "Sundsvalls kommun"@sv .
+
+<https://api.sundsvall.se/Garbage/datasets/dcat/distribution> a dcat:Distribution ;
+  dct:title "Sopschema JSON API"@sv ;
+  dct:format "application/json" ;
+  dct:conformsTo <https://api.sundsvall.se/Garbage/api-docs> ;
+  dcat:accessURL <https://api.sundsvall.se/Garbage/2281/schedules> .
+`,
+        },
+      ]);
+
+      const result = await installCatalogSourceCommand(operator(), {
+        kind: "dataportal",
+        contextId: "61",
+        dataportalEntryId: "6752",
+        name: "Sopschema Sundsvall",
+        publisherName: "Sundsvalls kommun",
+        runNow: false,
+      });
+
+      expect(result.minted).toBe(true);
+      expect(result.collectionSlug).toBe("sundsvalls-kommun");
+      const [source] = await db
+        .select()
+        .from(crawlSource)
+        .where(eq(crawlSource.id, result.sourceId));
+      expect(source?.crawlType).toBe("dcat");
+      expect(source?.url).toBe(
+        `${fixtures.url}/store/61/metadata/6752?recursive=dcat&format=text/turtle`,
+      );
+      const sourceTags = await tagsFor("crawl_source", source!.id);
+      expect(sourceTags.some((t) => t.key === "catalog:dataportal" && t.kind === "system")).toBe(
+        true,
+      );
+
+      const run = await enqueueRunOrThrow(result.sourceId);
+      await processCrawlRun(run.id, {
+        embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+      });
+      const docs = await db
+        .select({ title: sourceDocument.title, metadata: sourceDocument.metadata })
+        .from(sourceDocument)
+        .where(eq(sourceDocument.kind, "feed_entry"));
+      expect(docs.map((d) => d.title)).toEqual(["Sopschema Sundsvall"]);
+      const meta = docs[0]!.metadata as { conformsTo?: string[] };
+      expect(meta.conformsTo).toEqual(["https://api.sundsvall.se/Garbage/api-docs"]);
+    } finally {
+      delete process.env.DATAPORTAL_BASE_URL;
+      await fixtures.close();
+    }
   });
 
   it("an explicitly picked space skips the mint", async () => {

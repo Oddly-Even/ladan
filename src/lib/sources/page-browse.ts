@@ -49,6 +49,8 @@ export async function listBrowseDocsForHost(
       id: sourceDocument.id,
       externalId: sourceDocument.externalId,
       kind: sourceDocument.kind,
+      title: sourceDocument.title,
+      provider: sql<string | null>`${sourceDocument.metadata} ->> 'provider'`,
       fetchedAt: sourceDocument.fetchedAt,
       modifiedAt: sourceDocument.modifiedAt,
     })
@@ -74,6 +76,7 @@ export async function getBrowseDocument(collectionId: string, id: string) {
       kind: sourceDocument.kind,
       title: sourceDocument.title,
       rawText: sourceDocument.rawText,
+      metadata: sourceDocument.metadata,
       fetchedAt: sourceDocument.fetchedAt,
       modifiedAt: sourceDocument.modifiedAt,
     })

@@ -35,7 +35,13 @@ import { EMPTY_DCAT_STATE, type DcatState, type DcatStreamKind } from "./types";
 const AS = NS.as;
 const A = NS.rdf + "type";
 
-const DATASET_TYPES = new Set([NS.dcat + "Dataset", NS.dcat + "DatasetSeries"]);
+const DATASET_TYPES = new Set([
+  NS.dcat + "Dataset",
+  NS.dcat + "DatasetSeries",
+  // Standalone API descriptions (dataportal.se "data & API:er"): rendered like
+  // datasets, with endpointURL/endpointDescription instead of distributions.
+  NS.dcat + "DataService",
+]);
 /** Standalone non-dataset entities cached for label resolution. */
 const AUX_TYPES = new Set([
   NS.foaf + "Agent",
@@ -193,7 +199,7 @@ async function runSnapshot(
 
   let okCount = 0;
   let distributionCount = 0;
-  const datasets = entities.filter((e) => e.types.includes(NS.dcat + "Dataset"));
+  const datasets = entities.filter((e) => e.types.some((t) => DATASET_TYPES.has(t)));
   for (const e of datasets) {
     if (input.signal?.aborted) break;
     if (input.skipUrls?.has(e.uri)) continue;

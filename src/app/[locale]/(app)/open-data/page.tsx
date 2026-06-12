@@ -104,6 +104,14 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
   // sector/search filtering treats the whole catalog uniformly.
   const allEntries: GalleryEntry[] = [
     {
+      id: "dataportal",
+      kind: "dataportal",
+      provider: t("gallery.dataportal.provider"),
+      label: t("gallery.dataportal.label"),
+      description: t("gallery.dataportal.description"),
+      sectors: ["nationell", "kommun"],
+    },
+    {
       id: "eservices",
       kind: "eservice",
       provider: t("gallery.eservices.provider"),

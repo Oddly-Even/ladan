@@ -206,6 +206,7 @@ describe("toolKindAllowedByCapabilities", () => {
     expect([...CAPABILITIES].sort()).toEqual(
       [
         "audio",
+        "dataportal",
         "deep_research",
         "deep_retrieve",
         "eservices",

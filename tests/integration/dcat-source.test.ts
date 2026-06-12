@@ -221,6 +221,42 @@ describe("dcat snapshot source", () => {
     state = await loadDcatState(source.id);
     expect(state?.etag).toBe('"v2"');
   });
+
+  it("renders dataset series and standalone data services", async () => {
+    fixtures = await startFixtureServer([]);
+    fixtures.setFixtures([
+      {
+        path: "/catalog.ttl",
+        title: "catalog",
+        bodyHtml: "",
+        contentType: "text/turtle",
+        rawBody: `@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+<https://data.example.test/series/befolkning> a dcat:DatasetSeries ;
+  dct:title "Befolkningsserie"@sv ;
+  dct:description "Serie"@sv .
+
+<https://data.example.test/service/dokument> a dcat:DataService ;
+  dct:title "Dokument-API"@sv ;
+  dct:description "REST-API"@sv ;
+  dcat:endpointURL <https://api.example.test/dokument/v1> ;
+  dcat:endpointDescription <https://api.example.test/dokument/openapi.json> .
+`,
+      },
+    ]);
+
+    const { source, dataSourceId } = await setupDcatSource();
+    const run = await runOnce(source.id);
+    expect(run.status).toBe("completed");
+    expect(run.pagesCount).toBe(2);
+
+    const docs = await datasetDocs(dataSourceId);
+    expect(docs.map((d) => d.title).sort()).toEqual(["Befolkningsserie", "Dokument-API"]);
+    const service = docs.find((d) => d.title === "Dokument-API")!;
+    const meta = service.metadata as { endpointUrl: string | null };
+    expect(meta.endpointUrl).toBe("https://api.example.test/dokument/v1");
+  });
 });
 
 describe("dcat feed source", () => {

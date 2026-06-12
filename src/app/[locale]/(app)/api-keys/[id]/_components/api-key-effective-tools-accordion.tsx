@@ -16,6 +16,7 @@ import {
   Bot,
   AudioLines,
   Table2,
+  Database,
   type LucideIcon,
 } from "lucide-react";
 
@@ -45,6 +46,7 @@ const CAPABILITY_ICON: Record<ToolGroupKey, LucideIcon> = {
   ingest: FileInput,
   feeds: Rss,
   eservices: Landmark,
+  dataportal: Database,
   introspection: SearchCheck,
   tabular: Table2,
   management: Wrench,

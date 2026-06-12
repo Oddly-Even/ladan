@@ -20,6 +20,7 @@ import { addResourceTags } from "@/lib/resource-tags";
 import { slugify } from "@/lib/text/slug";
 import { SOURCE_CATALOG, type CatalogEntry } from "@/lib/source-catalog";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
+import { dataportalBaseUrl, datasetMetadataUrl } from "@/lib/dcat/registry/client";
 import { createDatasetSourceForCollection } from "@/lib/data-sources/data-sources";
 import {
   buildDatasetProviderConfig,
@@ -213,6 +214,58 @@ export async function installCatalogSourceCommand(
         });
         // First pull right away — the sweep would also catch it within a minute.
         await enqueueDatasetPull(source.id);
+        return source.id;
+      },
+    );
+    return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+  }
+
+  if (input.kind === "dataportal") {
+    // One dataset from Sveriges dataportal: the EntryStore per-entry metadata
+    // export is a valid single-dataset DCAT snapshot, so the existing dcat
+    // consumer harvests it unchanged. URL derived here — never client-supplied.
+    const url = datasetMetadataUrl(dataportalBaseUrl(), input.contextId!, input.dataportalEntryId!);
+    const target = await resolveTargetCollection(authz, {
+      pickedSlug: input.collectionSlug,
+      mintSlug: slugify(input.publisherName!, "dataportal"),
+      mintName: input.publisherName!,
+      provider: "Sveriges dataportal",
+    });
+    const sourceId = await withAudit(
+      {
+        action: "admin.crawl_source.create",
+        ...actorFields(authz),
+        targetType: "crawl_source",
+        params: {
+          subtype: "catalog-install",
+          entry: "dataportal",
+          contextId: input.contextId!,
+          entryId: input.dataportalEntryId!,
+          collectionSlug: target.slug,
+        },
+      },
+      async () => {
+        const { source } = await createCrawlSourceForCollection(target.slug, {
+          url,
+          crawlType: "dcat",
+          name: input.name!,
+          depth: 0,
+          crawlScope: "depth_limited",
+          indexLinkedFiles: true,
+          indexLinkedDatasets: true,
+        });
+        await addResourceTags([
+          {
+            resourceType: "crawl_source",
+            resourceId: source.id,
+            key: "catalog:dataportal",
+            label: input.name!,
+            kind: "system",
+          },
+        ]);
+        if (input.runNow && !source.paused) {
+          await enqueueRun(source.id);
+        }
         return source.id;
       },
     );

@@ -15,6 +15,9 @@ export type BrowseDoc = {
   id: string;
   externalId: string;
   kind: BrowseDocKind;
+  title: string | null;
+  /** `metadata.provider` — discriminates e.g. DCAT datasets within `feed_entry`. */
+  provider: string | null;
   fetchedAt: Date | null;
   modifiedAt: Date | null;
 };

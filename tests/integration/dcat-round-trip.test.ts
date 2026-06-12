@@ -156,10 +156,13 @@ describe("dcat round trip", () => {
     );
     await harvest(consumer.source.id);
 
+    // The producer's data source mirrors as its dcat:DatasetSeries container
+    // alongside the two file datasets (snapshot mode renders series too).
     let docs = await mirroredDocs(consumer.dataSourceId);
-    expect(docs.map((d) => d.title)).toEqual(["Om oss", "Taxor"]);
-    // Dataset IRIs are the producer's stable file IRIs.
-    expect(docs.every((d) => d.externalId.includes("/dcat/kommun-a-dcat/files/"))).toBe(true);
+    const fileDocs = (ds: typeof docs) =>
+      ds.filter((d) => d.externalId.includes("/dcat/kommun-a-dcat/files/"));
+    expect(docs.length).toBe(3);
+    expect(fileDocs(docs).map((d) => d.title)).toEqual(["Om oss", "Taxor"]);
 
     // Change A → re-harvest (snapshot mode, ETag changes) → B follows.
     await publishDoc(
@@ -170,7 +173,7 @@ describe("dcat round trip", () => {
     );
     await harvest(consumer.source.id);
     docs = await mirroredDocs(consumer.dataSourceId);
-    expect(docs.length).toBe(2);
+    expect(fileDocs(docs).length).toBe(2);
 
     // Feed follower: a second consumer source tracking the feed end-to-end.
     const feedConsumer = await seedSide(

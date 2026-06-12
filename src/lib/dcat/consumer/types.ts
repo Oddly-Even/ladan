@@ -42,6 +42,11 @@ export type DcatDistributionMeta = {
   mediaType: string | null;
   title: string | null;
   byteSize: number | null;
+  /** dcterms:conformsTo — spec / API-documentation IRIs (e.g. an OpenAPI page). */
+  conformsTo: string[];
+  /** From a resolved dcat:accessService (dcat:DataService) when present. */
+  endpointUrl: string | null;
+  endpointDescription: string | null;
 };
 
 export function isDcatMetadata(
@@ -61,6 +66,11 @@ export type DcatDatasetMetadata = {
   publisher: string | null;
   keywords: string[];
   themes: string[];
+  /** dcterms:conformsTo on the entity itself. */
+  conformsTo: string[];
+  /** dcat:endpointURL / dcat:endpointDescription — set when the entity is a dcat:DataService. */
+  endpointUrl: string | null;
+  endpointDescription: string | null;
   distributions: DcatDistributionMeta[];
   /** Canonical N-Triples of the entity subgraph, for re-serving. */
   entityNt: string;

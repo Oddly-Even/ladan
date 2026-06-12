@@ -310,6 +310,7 @@
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
+        "dataportal": "Sveriges dataportal (live search)",
         "introspection": "Introspection (provenance, cost estimate)",
         "tabular": "Datasets (SQL over table files)"
       }
@@ -784,6 +785,8 @@
           "expand_context": "Look up the chunks neighboring a search hit by chunk id or citation URI; return them in document order.",
           "list_recent_changes": "List the documents that changed in the requested window, newest first.",
           "search_feeds": "Search the configured feeds and return the matching entries.",
+          "search_dataportal": "Query Sveriges dataportal's open search API live and return the matching datasets and APIs.",
+          "get_dataportal_dataset": "Fetch the entry's DCAT metadata from Sveriges dataportal and render it as markdown.",
           "ingest_url": "Fetch each URL, extract its text, chunk and embed it for retrieval; return a file_id per URL.",
           "audio_transcribe": "Start transcription of the uploaded audio file in the background (billed per minute) and return the cost estimate.",
           "audio_get_transcript": "Fetch the finished transcript with per-segment timestamps — free; with wait, a running transcription is awaited.",
@@ -1678,7 +1681,19 @@
         "web_page": "Web page",
         "e_service": "E-service",
         "feed_entry": "Feed entry",
+        "dcat_dataset": "DCAT dataset",
         "file": "File"
+      },
+      "dcat": {
+        "heading": "Structured metadata",
+        "publisher": "Publisher",
+        "keywords": "Keywords",
+        "themes": "Themes",
+        "apiRoot": "API",
+        "apiDocs": "API documentation",
+        "landingPage": "Landing page",
+        "distributions": "Distributions",
+        "raw": "Raw metadata (JSON)"
       },
       "openOriginal": "Open original",
       "fetchedAt": "Fetched",
@@ -2469,6 +2484,7 @@
         "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services",
+        "dataportal": "Sveriges dataportal (live search)",
         "introspection": "Introspection (provenance, cost estimate)",
         "tabular": "Datasets (SQL over table files)",
         "management": "Management",
@@ -2627,6 +2643,7 @@
         "ingest": "Add documents",
         "feeds": "Feeds",
         "eservices": "E-services",
+        "dataportal": "Sveriges dataportal",
         "introspection": "Introspection",
         "tabular": "Datasets",
         "management": "Management",
@@ -4435,10 +4452,144 @@
         "active": "Active"
       },
       "emptyFiltered": "No catalog entries match the filters.",
+      "browse": "Browse",
       "eservices": {
         "provider": "Open ePlatform",
         "label": "E-services (Nordic Peak / Open ePlatform)",
         "description": "Index a municipality's e-service catalog. Pick the municipality from the registry — the portal address fills in automatically."
+      },
+      "dataportal": {
+        "provider": "Sveriges dataportal",
+        "label": "Sweden's national data portal",
+        "description": "Search dataportal.se's full catalog of datasets and APIs live, and add individual datasets as harvested sources."
+      }
+    },
+    "dataportal": {
+      "metaTitle": "Sveriges dataportal",
+      "title": "Sveriges dataportal",
+      "subtitle": "Search datasets, APIs and dataset series on dataportal.se. Adding one creates a DCAT source that harvests the dataset's metadata and files into a knowledge space.",
+      "searchLabel": "Search",
+      "searchPlaceholder": "Search datasets and APIs…",
+      "searching": "Searching…",
+      "error": "Could not reach dataportal.se. Try again in a moment.",
+      "empty": "No datasets match the search.",
+      "resultCount": "{count, plural, one {# result} other {# results}}",
+      "install": "Add",
+      "installed": "Added",
+      "hit": {
+        "updated": "Updated {date}",
+        "published": "Published {date}",
+        "onPortalSince": "On the portal since {date}",
+        "distributions": "{count, plural, one {# distribution} other {# distributions}}",
+        "accessInfo": "Access information",
+        "apiDocs": "API documentation",
+        "api": "API",
+        "toggleFilterTitle": "Toggle filter: {value}",
+        "searchKeywordTitle": "Search for {value}"
+      },
+      "accessRights": {
+        "restricted": "Restricted access",
+        "nonPublic": "Not public"
+      },
+      "details": {
+        "toggleAria": "Show details for {name}",
+        "error": "Could not fetch the details. Try again in a moment.",
+        "distributions": "Distributions",
+        "noDistributions": "No distributions.",
+        "download": "Download",
+        "access": "Access",
+        "properties": "All properties",
+        "members": "Datasets in the series",
+        "noMembers": "No datasets in the series."
+      },
+      "previous": "Previous",
+      "next": "Next",
+      "pageInfo": "{from}–{to} of {total}",
+      "sort": {
+        "label": "Sort by",
+        "relevance": "Relevance",
+        "modified_desc": "Recently updated",
+        "modified_asc": "Least recently updated"
+      },
+      "filters": {
+        "all": "All",
+        "publisherType": "Organisation type",
+        "publisher": "Organisation",
+        "theme": "Theme",
+        "format": "Format",
+        "license": "License",
+        "frequency": "Update frequency",
+        "hvd": "High-value datasets",
+        "protectedData": "Protected data",
+        "openData": "Open data",
+        "nationalData": "National basic data",
+        "conformsToSpec": "Follows a specification",
+        "apisOnly": "API/Data service",
+        "seriesOnly": "Dataset series"
+      },
+      "frequency": {
+        "ANNUAL": "Annual",
+        "ANNUAL_2": "Semiannual",
+        "BIWEEKLY": "Biweekly",
+        "CONT": "Continuous",
+        "DAILY": "Daily",
+        "IRREG": "Irregular",
+        "MONTHLY": "Monthly",
+        "NEVER": "Never",
+        "OTHER": "Other",
+        "QUARTERLY": "Quarterly",
+        "UNKNOWN": "Unknown",
+        "UPDATE_CONT": "Continuously updated",
+        "WEEKLY": "Weekly"
+      },
+      "hvd": {
+        "c_164e0bf5": "Geospatial",
+        "c_a9135398": "Statistics",
+        "c_ac64a52d": "Meteorological",
+        "c_b79e35eb": "Mobility",
+        "c_dd313021": "Companies and company ownership",
+        "c_e1da4e07": "Earth observation and environment"
+      },
+      "typeBadge": {
+        "dataset": "Dataset",
+        "dataService": "API",
+        "datasetSeries": "Dataset series"
+      },
+      "publisherType": {
+        "NationalAuthority": "National authority",
+        "RegionalAuthority": "Regional authority",
+        "LocalAuthority": "Municipality",
+        "Academia-ScientificOrganisation": "Academia",
+        "NonGovernmentalOrganisation": "Non-governmental organisation",
+        "NonProfitOrganisation": "Non-profit organisation",
+        "Company": "Company"
+      },
+      "theme": {
+        "AGRI": "Agriculture, fisheries, forestry and food",
+        "ECON": "Economy and finance",
+        "EDUC": "Education, culture and sport",
+        "ENER": "Energy",
+        "ENVI": "Environment",
+        "GOVE": "Government and public sector",
+        "HEAL": "Health",
+        "INTR": "International issues",
+        "JUST": "Justice, legal system and public safety",
+        "REGI": "Regions and cities",
+        "SOCI": "Population and society",
+        "TECH": "Science and technology",
+        "TRAN": "Transport"
+      },
+      "installDialog": {
+        "description": "Creates a DCAT source that harvests the dataset's metadata and distributions.",
+        "spaceLabel": "Knowledge space",
+        "spaceAuto": "Created automatically: {name}",
+        "spaceHint": "By default a knowledge space named after the publisher is created (or reused).",
+        "runNowLabel": "Start the first harvest immediately",
+        "submit": "Add",
+        "submitting": "Adding…",
+        "toastSuccess": "Dataset added",
+        "toastFailed": "Could not add the dataset",
+        "unknownPublisher": "Sveriges dataportal"
       }
     },
     "install": {

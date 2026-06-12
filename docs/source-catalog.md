@@ -16,6 +16,8 @@ Each entry lands on an existing ingestion primitive. The catalog adds verified c
 
 A `crawl` preset only prefills the form (seed URL, crawl type, depth, scope). The operator still reviews and saves, and the result is an ordinary `crawl_source` row with no special behavior. Feed entries behave as before (see [Web crawling and sources](./crawling.md), "Known-feed shortcuts").
 
+The gallery also carries a **Sveriges dataportal** card that links to the live browser at `/open-data/dataportal` instead of opening an install dialog. The browser queries dataportal.se's open search API at configuration time (the same class of live lookup as the SCB and Kolada pickers, never a serving-path proxy) and installs a hit as a `crawlType: "dcat"` source. See [DCAT publishing and harvesting](./dcat.md), "The dataportal.se browser". Installed dataportal sources nest under that card, tagged `catalog:dataportal`.
+
 ## Dataset sources (scheduled open-data pulls)
 
 A `dataset` entry provisions a `data_source` of kind `dataset`: a scheduled pull from a structured open-data API that lands CSV files in the collection as datasets, queryable through the collection dataset tools (`list_datasets`, `inspect_dataset`, `query_dataset`, `assert_dataset` — see [File uploads and file-workbench](./file-workbench.md)). Ladan never proxies these APIs live per call; its model is replication — pull once on a schedule, serve from your own platform with access control.

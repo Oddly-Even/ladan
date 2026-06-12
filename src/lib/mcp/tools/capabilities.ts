@@ -123,6 +123,7 @@ export const CAPABILITIES = [
   "ingest",
   "feeds",
   "eservices",
+  "dataportal",
   "management",
   "openwebui_admin",
 ] as const;
@@ -179,6 +180,9 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   deep_research: "deep_research",
   search_feeds: "feeds",
   search_eservices: "eservices",
+  // Live lookups against Sveriges dataportal's public registry.
+  search_dataportal: "dataportal",
+  get_dataportal_dataset: "dataportal",
   management_op: "management",
   openwebui_op: "openwebui_admin",
 };

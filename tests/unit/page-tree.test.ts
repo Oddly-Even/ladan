@@ -19,7 +19,15 @@ function doc(
   kind: BrowseDoc["kind"] = "web_page",
   fetchedAt: Date | null = null,
 ): BrowseDoc {
-  return { id: `doc-${nextId++}`, externalId, kind, fetchedAt, modifiedAt: null };
+  return {
+    id: `doc-${nextId++}`,
+    externalId,
+    kind,
+    title: null,
+    provider: null,
+    fetchedAt,
+    modifiedAt: null,
+  };
 }
 
 describe("fsPathOf", () => {

@@ -19,10 +19,17 @@ import {
   listBrowseDocsForHost,
   listBrowseHostsForCollection,
 } from "@/lib/sources/page-browse";
+import { isDcatMetadata, type DcatDatasetMetadata } from "@/lib/dcat/consumer/types";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Markdown } from "@/components/ui/markdown";
 import {
   Table,
@@ -61,6 +68,11 @@ function decodeSegment(segment: string): string {
   } catch {
     return segment;
   }
+}
+
+/** Kind label key; DCAT datasets are stored as `feed_entry` but deserve their own label. */
+function kindKey(kind: string, provider: string | null): string {
+  return provider === "dcat" ? "dcat_dataset" : kind;
 }
 
 export default async function BrowsePage({
@@ -253,11 +265,19 @@ function ListingTable({
                         strokeWidth={1.5}
                         aria-hidden
                       />
-                      <span className="truncate">{entry.name}</span>
+                      {/* DCAT entries display by title — their IRI-derived file
+                          names carry fragments (`dcat#dataset.md`). */}
+                      <span className="truncate">
+                        {entry.doc.provider === "dcat" && entry.doc.title
+                          ? entry.doc.title
+                          : entry.name}
+                      </span>
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="soft">{t(`kind.${entry.doc.kind}`)}</Badge>
+                    <Badge variant="soft">
+                      {t(`kind.${kindKey(entry.doc.kind, entry.doc.provider)}`)}
+                    </Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground text-right text-xs">
                     {entry.doc.modifiedAt
@@ -306,13 +326,14 @@ function FileView({
   format: Formatter;
 }) {
   const originalUrl = doc.uri ?? doc.externalId;
+  const dcatMeta = isDcatMetadata(doc.metadata) ? doc.metadata : null;
   return (
     <Card>
       <CardContent className="grid gap-4">
         <div className="grid gap-1.5">
           <h2 className="text-base font-medium tracking-[-0.01em]">{doc.title ?? fileName}</h2>
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <Badge variant="soft">{t(`kind.${kind}`)}</Badge>
+            <Badge variant="soft">{t(`kind.${kindKey(kind, dcatMeta ? "dcat" : null)}`)}</Badge>
             {doc.modifiedAt ? (
               <span>
                 {t("modifiedAt")}{" "}
@@ -346,8 +367,116 @@ function FileView({
             </a>
           </div>
         </div>
+        {dcatMeta ? <DcatMetadataPanel meta={dcatMeta} t={t} /> : null}
         <Markdown>{doc.rawText}</Markdown>
       </CardContent>
     </Card>
+  );
+}
+
+function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[10rem_minmax(0,1fr)] gap-2 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}
+
+function MetaLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="text-brand break-all underline-offset-2 hover:underline"
+    >
+      {href}
+    </a>
+  );
+}
+
+/**
+ * The structured DCAT projection stored in `source_document.metadata` for a
+ * harvested dataset: the operator-relevant facts as a definition list plus the
+ * pretty-printed JSON (minus the bulky `entityNt` N-Triples blob).
+ */
+function DcatMetadataPanel({ meta, t }: { meta: DcatDatasetMetadata; t: Translator }) {
+  const apiDocs = [
+    ...new Set([
+      ...(meta.endpointDescription ? [meta.endpointDescription] : []),
+      ...meta.conformsTo,
+    ]),
+  ];
+  const { entityNt: _entityNt, ...printable } = meta;
+  return (
+    <section className="border-border-subtle grid gap-3 rounded-lg border p-4">
+      <h3 className="text-sm font-medium">{t("dcat.heading")}</h3>
+      <dl className="grid gap-1.5">
+        {meta.publisher ? <MetaRow label={t("dcat.publisher")}>{meta.publisher}</MetaRow> : null}
+        {meta.keywords.length > 0 ? (
+          <MetaRow label={t("dcat.keywords")}>{meta.keywords.join(", ")}</MetaRow>
+        ) : null}
+        {meta.themes.length > 0 ? (
+          <MetaRow label={t("dcat.themes")}>
+            {meta.themes.map((iri) => iri.split("/").pop()).join(", ")}
+          </MetaRow>
+        ) : null}
+        {meta.endpointUrl ? (
+          <MetaRow label={t("dcat.apiRoot")}>
+            <MetaLink href={meta.endpointUrl} />
+          </MetaRow>
+        ) : null}
+        {apiDocs.length > 0 ? (
+          <MetaRow label={t("dcat.apiDocs")}>
+            <div className="grid gap-0.5">
+              {apiDocs.map((href) => (
+                <MetaLink key={href} href={href} />
+              ))}
+            </div>
+          </MetaRow>
+        ) : null}
+        {meta.landingPage ? (
+          <MetaRow label={t("dcat.landingPage")}>
+            <MetaLink href={meta.landingPage} />
+          </MetaRow>
+        ) : null}
+        {meta.distributions.length > 0 ? (
+          <MetaRow label={t("dcat.distributions")}>
+            <div className="grid gap-1.5">
+              {meta.distributions.map((d) => {
+                const url = d.downloadUrl ?? d.accessUrl ?? d.endpointUrl;
+                return (
+                  <div key={d.iri} className="min-w-0">
+                    <span>{d.title ?? d.iri}</span>
+                    {d.mediaType ? (
+                      <span className="text-muted-foreground font-mono text-xs">
+                        {" "}
+                        {d.mediaType}
+                      </span>
+                    ) : null}
+                    {url ? (
+                      <div>
+                        <MetaLink href={url} />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </MetaRow>
+        ) : null}
+      </dl>
+      <Accordion>
+        <AccordionItem value="raw" className="border-b-0">
+          <AccordionTrigger className="py-1 text-xs">{t("dcat.raw")}</AccordionTrigger>
+          <AccordionContent>
+            <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">
+              {JSON.stringify(printable, null, 2)}
+            </pre>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </section>
   );
 }

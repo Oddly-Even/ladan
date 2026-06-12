@@ -39,7 +39,9 @@ Known v1 gaps: deleting a whole collection bypasses the changelog (the catalog s
 
 Add a source with type **DCAT catalog** in the add-source dialog (crawl type `dcat` over REST and the management `create_source` op). The URL is either a catalog snapshot (RDF/XML or Turtle) or a DCAT-AP Feeds stream. The kind is auto-detected on first run and cached. The dialog probes the URL and shows the stream kind plus dataset count before you create the source.
 
-Per `dcat:Dataset`, the runner renders a deterministic markdown record (title, description, publisher, keywords, distribution list) and persists it as a `feed_entry` document with `metadata.provider = "dcat"`. dcterms dates land on the normalized date columns. Distributions with a `dcat:downloadURL` flow through the linked-file pipeline: documents (PDF and others) index as `file` documents attached to the dataset, tabular files (CSV/XLSX) become collection-owned dataset files when `index_linked_datasets` is on. Both toggles default on for dcat sources.
+Per `dcat:Dataset`, `dcat:DatasetSeries`, and `dcat:DataService`, the runner renders a deterministic markdown record (title, description, publisher, keywords, distribution list) and persists it as a `feed_entry` document with `metadata.provider = "dcat"`. dcterms dates land on the normalized date columns. Distributions with a `dcat:downloadURL` flow through the linked-file pipeline: documents (PDF and others) index as `file` documents attached to the dataset, tabular files (CSV/XLSX) become collection-owned dataset files when `index_linked_datasets` is on. Both toggles default on for dcat sources.
+
+API metadata comes through: `dcterms:conformsTo` (OpenAPI docs and other specs) is captured on datasets and distributions, a distribution's `dcat:accessService` resolves to the service's `dcat:endpointURL` and `dcat:endpointDescription`, and a standalone `dcat:DataService` renders with its API root and documentation links. The rendered markdown carries these as `API:` and `API-dokumentation:` lines so retrieval surfaces them.
 
 Sync semantics per kind:
 
@@ -50,4 +52,23 @@ Generic versioned-object LDES streams (a `ldes:versionOfPath` other than `as:obj
 
 Sync state (stream kind, ETag, feed cursor, last success/error, counts) lives in `crawl_source.dcat_state`.
 
-Source: `src/lib/dcat/`, `src/lib/dcat/files/`, `src/lib/dcat/consumer/`, `src/app/dcat/[slug]/`, `src/lib/dcat/changelog.ts`, `src/lib/indexer/process-run.ts`, `src/lib/commands/mcp-servers.ts`, `tests/integration/dcat-round-trip.test.ts`
+## The dataportal.se browser
+
+`/open-data/dataportal` (linked from the källkatalog on `/open-data`) searches Sveriges dataportal live: free text plus the portal's full filter set (organisation type, organisation, theme, format, license, update frequency, high-value datasets, access rights, national basic data, follows-specification, API, and series), with hit counts per facet value. The queries go through a server action to the portal's open EntryStore search API (`admin.dataportal.se/store/search`) at configuration time only. Ladan never proxies the portal on a serving path. Expanding a hit fetches the entry's full metadata export once and shows the distributions (download and access URLs) plus every RDF property on the entity.
+
+Installing a hit creates a `dcat` crawl source pointed at the entry's EntryStore metadata export (`/store/{contextId}/metadata/{entryId}?recursive=dcat&format=text/turtle`). That URL is a valid single-dataset DCAT snapshot, so the standard consumer above harvests it unchanged, with linked files and datasets enabled. The target knowledge space defaults to an auto-minted per-publisher space. The source carries the `catalog:dataportal` provenance tag, and the browser marks already-installed hits by matching the derived metadata URL.
+
+The EntryStore client lives in `src/lib/dcat/registry/`. It addresses RDF predicates through hashed Solr field names (`metadata.predicate.uri.<first-8-hex-of-md5(predicateIRI)>`). That naming is an EntryStore implementation detail rather than a documented contract, so the unit tests pin the hash function against field names captured from the live portal. `DATAPORTAL_BASE_URL` points the client (and the install flow) at another EntryStore registry.
+
+Publisher facet values are bare organisation URIs. Kommun names resolve locally from the municipality registry via the embedded org number. Other organisations resolve through batched `resource:` lookups.
+
+## The dataportal MCP template
+
+The `dataportal` template materializes two live-lookup tools against the same registry, with no collections:
+
+- `search_dataportal`: free-text and filter search over datasets, APIs, and series. Returns structured hits with publisher, formats, and the ids the second tool takes.
+- `get_dataportal_dataset`: fetches one entry's DCAT export and renders the same markdown a harvested dataset gets, including distribution download URLs, API roots, and API documentation links.
+
+The optional `publisherOrgNumber` parameter pins every search to one organisation. Both tools sit in the `dataportal` capability bundle, so a grant opts in explicitly.
+
+Source: `src/lib/dcat/`, `src/lib/dcat/files/`, `src/lib/dcat/consumer/`, `src/lib/dcat/registry/`, `src/app/dcat/[slug]/`, `src/app/[locale]/(app)/open-data/dataportal/`, `src/lib/dcat/changelog.ts`, `src/lib/indexer/process-run.ts`, `src/lib/commands/source-catalog.ts`, `src/lib/mcp/tools/dataportal.ts`, `src/mcp-templates/dataportal.ts`, `tests/integration/dcat-round-trip.test.ts`

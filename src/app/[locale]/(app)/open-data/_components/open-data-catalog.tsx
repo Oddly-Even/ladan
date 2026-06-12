@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowUpRight, Globe, Landmark, Rss, Table2 } from "lucide-react";
+import { ArrowUpRight, Database, Globe, Landmark, Rss, Table2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import { InstallEntryDialog, type InstallTarget } from "./install-entry-dialog";
 /** Serializable catalog entry for the gallery (the full entries stay server-side). */
 export type GalleryEntry = {
   id: string;
-  kind: "feed" | "crawl" | "dataset" | "eservice";
+  kind: "feed" | "crawl" | "dataset" | "eservice" | "dataportal";
   provider: string;
   label: string;
   description: string;
@@ -52,7 +52,13 @@ export type InstalledItem =
       collectionSlug: string;
     };
 
-const KIND_ICON = { feed: Rss, crawl: Globe, dataset: Table2, eservice: Landmark } as const;
+const KIND_ICON = {
+  feed: Rss,
+  crawl: Globe,
+  dataset: Table2,
+  eservice: Landmark,
+  dataportal: Database,
+} as const;
 
 /**
  * The källkatalog storefront as a standard DataTable: provider section rows
@@ -134,22 +140,29 @@ export function OpenDataCatalog({
       id: "actions",
       header: "",
       meta: { width: "w-28", align: "right" },
-      cell: ({ row }) => (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            setTarget(
-              row.original.kind === "eservice"
-                ? { mode: "eservice" }
-                : { mode: "entry", entry: row.original },
-            )
-          }
-        >
-          {t("add")}
-        </Button>
-      ),
+      cell: ({ row }) =>
+        row.original.kind === "dataportal" ? (
+          // The dataportal entry is a live search browser, not an install
+          // preset — it gets its own subpage instead of the dialog.
+          <Button size="sm" variant="outline" render={<Link href="/open-data/dataportal" />}>
+            {t("browse")}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              setTarget(
+                row.original.kind === "eservice"
+                  ? { mode: "eservice" }
+                  : { mode: "entry", entry: row.original },
+              )
+            }
+          >
+            {t("add")}
+          </Button>
+        ),
     },
   ];
 

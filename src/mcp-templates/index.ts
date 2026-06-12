@@ -14,6 +14,7 @@ import audioTranscription from "./audio-transcription";
 import grounding from "./grounding";
 import openEplatform from "./open-eplatform";
 import feeds from "./feeds";
+import dataportal from "./dataportal";
 import management from "./management";
 import openwebuiModels from "./openwebui-models";
 import appsDemo from "./apps-demo";
@@ -24,6 +25,7 @@ registerMcpTemplate(audioTranscription);
 registerMcpTemplate(grounding);
 registerMcpTemplate(openEplatform);
 registerMcpTemplate(feeds);
+registerMcpTemplate(dataportal);
 registerMcpTemplate(management);
 registerMcpTemplate(openwebuiModels);
 

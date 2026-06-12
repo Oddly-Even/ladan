@@ -61,6 +61,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
     case "overview":
     case "search_eservices":
     case "search_feeds":
+    case "search_dataportal":
+    case "get_dataportal_dataset":
     case "list_recent_changes":
     case "browse_documents":
     case "get_document":
