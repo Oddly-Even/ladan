@@ -250,6 +250,27 @@ of the existing executor, with zero changes to `quickjs-executor.ts`:
 - **Prelude `const` declarations collide with user code.** A program that
   declares `const llm` after the prelude is a syntax error. The implementation
   should bind aliases in a way user code cannot collide with.
+- **The cumulative heap cap is a no-op in the current quickjs-emscripten
+  build.** This finding is about the existing executor, not the prototype. A
+  memory probe showed `setMemoryLimit` lands (`malloc_limit` is set) and
+  `computeMemoryUsage()` reports 33 MB used, but `malloc_size` stays at 0, so
+  the limit check never trips. A guest allocated 32 MB of strings, 32 MB of
+  objects, and 256 1 MB typed arrays under a 16 MB cap. Only a single
+  allocation larger than the cap is rejected. The effective bounds today are
+  the wall clock and the WASM linear-memory maximum, and linear memory
+  ratchets: it never shrinks, so peak guest usage stays resident in the
+  process until the module recycles. Candidate fixes, to validate in their own
+  change: instantiate the module with a capped `WebAssembly.Memory` via
+  `newVariant`, or move to a build variant with working malloc accounting. The
+  heap column in the limits table above is aspirational until then.
+- **Memory and latency footprint** (measured with bun on the dev sandbox):
+  one-time WASM module load adds ~17 MB RSS, a live context costs ~400 KB, a
+  cold pure run is ~27 ms, and a steady-state pure run (fresh context per
+  call) averages ~1.3 ms. Guest bytecode runs at roughly 8M simple loop
+  iterations per second, two orders of magnitude slower than native JS: fine
+  for mapping, wrong for number crunching. A run executes synchronously on the
+  calling thread and blocks the event loop for its full duration, so pure-tier
+  hook points belong in worker processes, not the request path.
 
 ## Open questions
 
