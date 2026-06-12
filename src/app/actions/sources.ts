@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { authzFromSession, requireCan } from "@/lib/auth/authz";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import {
@@ -313,6 +314,45 @@ export async function koladaDatasetOptionsAction() {
     listKoladaMunicipalities(),
   ]);
   return { kpiGroups, municipalities };
+}
+
+/**
+ * Live table search for the SCB dataset dialog (search-as-you-type — the
+ * table universe is far too large to preload).
+ */
+export async function scbTableSearchAction(query: unknown) {
+  await requireCan("read", "Source");
+  const q = z.string().trim().min(1).max(100).parse(query);
+  const { searchScbTables } = await import("@/lib/source-catalog/providers/scb");
+  return { tables: await searchScbTables(q) };
+}
+
+/** Kommun option list for the SCB dataset dialog, from SCB's own codelist. */
+export async function scbMunicipalitiesAction() {
+  await requireCan("read", "Source");
+  const { listScbMunicipalities } = await import("@/lib/source-catalog/providers/scb");
+  return { municipalities: await listScbMunicipalities() };
+}
+
+/** Subject list for the Socialstyrelsen dataset dialog. */
+export async function socialstyrelsenSubjectsAction() {
+  await requireCan("read", "Source");
+  const { listSdbSubjects } = await import("@/lib/source-catalog/providers/socialstyrelsen");
+  return { subjects: await listSdbSubjects() };
+}
+
+/** Dimensions + value lists for one Socialstyrelsen subject (the filter pickers). */
+export async function socialstyrelsenDimensionsAction(subject: unknown) {
+  await requireCan("read", "Source");
+  const safe = z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9_]+$/)
+    .parse(subject);
+  const { listSdbSubjectDimensions } =
+    await import("@/lib/source-catalog/providers/socialstyrelsen");
+  return { dimensions: await listSdbSubjectDimensions(safe) };
 }
 
 /**

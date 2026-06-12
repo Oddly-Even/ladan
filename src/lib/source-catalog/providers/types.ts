@@ -10,6 +10,8 @@
  * interface.
  */
 import { koladaProvider } from "./kolada";
+import { scbProvider } from "./scb";
+import { socialstyrelsenProvider } from "./socialstyrelsen";
 
 export type DatasetPullFile = {
   /** Operator-visible file name, e.g. `kolada-befolkning.csv`. */
@@ -26,7 +28,11 @@ export type DatasetProvider = {
   pull(config: Record<string, unknown>): Promise<DatasetPullFile[]>;
 };
 
-const PROVIDERS: readonly DatasetProvider[] = [koladaProvider];
+const PROVIDERS: readonly DatasetProvider[] = [
+  koladaProvider,
+  scbProvider,
+  socialstyrelsenProvider,
+];
 
 export function datasetProviderFor(id: string): DatasetProvider | null {
   return PROVIDERS.find((p) => p.id === id) ?? null;

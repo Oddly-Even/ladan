@@ -21,6 +21,10 @@ import { slugify } from "@/lib/text/slug";
 import { SOURCE_CATALOG, type CatalogEntry } from "@/lib/source-catalog";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { createDatasetSourceForCollection } from "@/lib/data-sources/data-sources";
+import {
+  buildDatasetProviderConfig,
+  datasetParamsSummary,
+} from "@/lib/source-catalog/providers/config";
 import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
 import type { InstallCatalogSource } from "@/lib/schemas/source-catalog";
@@ -185,6 +189,10 @@ export async function installCatalogSourceCommand(
         },
       );
     }
+    const config = buildDatasetProviderConfig(entry.providerId, {
+      ...input,
+      catalogEntryId: entry.id,
+    });
     const sourceId = await withAudit(
       {
         action: "admin.data_source.create",
@@ -194,20 +202,14 @@ export async function installCatalogSourceCommand(
           subtype: "catalog-install",
           entryId: entry.id,
           collectionSlug: target.slug,
-          municipalityCodes: input.municipalityCodes,
-          kpiGroupIds: input.kpiGroupIds,
+          provider: entry.providerId,
+          ...datasetParamsSummary(input),
         },
       },
       async () => {
         const source = await createDatasetSourceForCollection(target.slug, {
           name: input.name!,
-          config: {
-            provider: entry.providerId,
-            catalogEntryId: entry.id,
-            municipalityCodes: input.municipalityCodes!,
-            kpiGroupIds: input.kpiGroupIds!,
-            refreshIntervalMinutes: input.refreshIntervalMinutes ?? 24 * 60,
-          },
+          config,
         });
         // First pull right away — the sweep would also catch it within a minute.
         await enqueueDatasetPull(source.id);

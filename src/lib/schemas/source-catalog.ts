@@ -1,4 +1,7 @@
 import { z } from "@/lib/openapi/zod";
+// Pure catalog data (not the index barrel — that would pull feeds/crawls in too).
+import { DATASET_CATALOG } from "@/lib/source-catalog/datasets";
+import { refineDatasetProviderFields } from "./data-source";
 
 /**
  * Install one source from the curated catalog (the /open-data surface and the
@@ -38,20 +41,40 @@ export const InstallCatalogSourceShape = {
     .boolean()
     .default(true)
     .describe("Queue the first crawl/poll immediately (entry/eservice kinds)."),
-  // dataset-kind parameters (Kolada provider config)
+  // dataset-kind parameters (per-provider; the entry resolves which apply)
   name: z.string().min(1).max(200).optional().describe("Dataset/e-service source display name."),
   municipalityCodes: z
     .array(z.string().regex(/^\d{4}$/))
     .min(1)
     .max(60)
     .optional()
-    .describe("dataset kind: 4-digit municipality codes."),
+    .describe(
+      "dataset kind: 4-digit municipality codes. kolada: required. scb: optional geo filter (omit for all values).",
+    ),
   kpiGroupIds: z
     .array(z.string().min(1))
     .min(1)
     .max(20)
     .optional()
-    .describe("dataset kind: Kolada KPI-group ids."),
+    .describe("dataset kind, kolada: required KPI-group ids."),
+  tableIds: z
+    .array(z.string().min(1).max(40))
+    .min(1)
+    .max(8)
+    .optional()
+    .describe('dataset kind, scb: required PxWeb table ids, e.g. ["TAB1267"]. One CSV per table.'),
+  subject: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe('dataset kind, socialstyrelsen: required subject id (ämne), e.g. "amning".'),
+  filters: z
+    .record(z.string(), z.array(z.number().int()).min(1).max(500))
+    .optional()
+    .describe(
+      "dataset kind, socialstyrelsen: optional dimension filters, dimension name → value ids. A missing dimension takes all values.",
+    ),
   refreshIntervalMinutes: z
     .number()
     .int()
@@ -77,15 +100,11 @@ export const InstallCatalogSourceSchema = z
       if (!input.name) {
         ctx.addIssue({ code: "custom", path: ["name"], message: "name is required" });
       }
-      if (!input.municipalityCodes) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["municipalityCodes"],
-          message: "municipalityCodes is required",
-        });
-      }
-      if (!input.kpiGroupIds) {
-        ctx.addIssue({ code: "custom", path: ["kpiGroupIds"], message: "kpiGroupIds is required" });
+      // Per-provider field requirements, resolved from the entry. An unknown
+      // entryId skips them — the install command rejects it with a clear error.
+      const entry = DATASET_CATALOG.find((e) => e.id === input.entryId);
+      if (entry) {
+        refineDatasetProviderFields({ ...input, provider: entry.providerId }, ctx);
       }
     }
     if (input.kind === "eservice") {

@@ -4356,16 +4356,35 @@
       },
       "dataset": {
         "nameLabel": "Namn",
-        "municipalitiesLabel": "Kommuner",
-        "municipalitiesSearch": "Sök kommuner…",
-        "kpiGroupsLabel": "Nyckeltalsgrupper",
-        "kpiGroupsSearch": "Sök nyckeltalsgrupper…",
-        "kpiGroupsHint": "Ett dataset (CSV) skapas per nyckeltalsgrupp och uppdateras enligt schemat nedan.",
         "optionsEmpty": "Inget att välja på.",
         "optionsNoMatch": "Inga träffar.",
-        "optionsError": "Kunde inte nå Kolada-API:t. Försök igen om en stund.",
+        "optionsError": "Kunde inte nå källans API. Försök igen om en stund.",
         "selectedCount": "{count, plural, one {# vald} other {# valda}}",
-        "cadenceLabel": "Uppdatering"
+        "cadenceLabel": "Uppdatering",
+        "kolada": {
+          "municipalitiesLabel": "Kommuner",
+          "municipalitiesSearch": "Sök kommuner…",
+          "kpiGroupsLabel": "Nyckeltalsgrupper",
+          "kpiGroupsSearch": "Sök nyckeltalsgrupper…",
+          "kpiGroupsHint": "Ett dataset (CSV) skapas per nyckeltalsgrupp och uppdateras enligt schemat nedan."
+        },
+        "scb": {
+          "tablesLabel": "Tabeller",
+          "tablesSearchPlaceholder": "Sök tabeller i Statistikdatabasen…",
+          "tablesHint": "Ett dataset (CSV) skapas per tabell, max {max} tabeller per källa.",
+          "searching": "Söker…",
+          "removeTableAria": "Ta bort {name}",
+          "municipalitiesLabel": "Kommuner (valfritt)",
+          "municipalitiesHint": "Tomt urval hämtar tabellens alla regioner och övriga värden."
+        },
+        "socialstyrelsen": {
+          "subjectLabel": "Ämnesområde",
+          "subjectPlaceholder": "Välj ämnesområde…",
+          "hint": "Ett dataset (CSV) skapas för ämnesområdet och uppdateras enligt schemat nedan.",
+          "loadingDimensions": "Hämtar dimensioner…",
+          "valuesSearch": "Sök värden…",
+          "dimensionsHint": "Tomt urval för en dimension hämtar alla värden."
+        }
       }
     }
   }

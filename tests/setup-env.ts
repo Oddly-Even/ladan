@@ -67,4 +67,8 @@ process.env.URL_INGEST_ALLOW_PRIVATE_IPS ??= "true";
 process.env.CRAWL_RATE_INITIAL ??= "6000";
 process.env.CRAWL_RATE_REFRESH ??= "6000";
 
+// Same story for the SCB provider's API-call pacing: fetch is stubbed in
+// tests, so the rate-limit spacing is pure dead time.
+process.env.SCB_CALL_SPACING_MS ??= "0";
+
 // Vitest sets NODE_ENV='test' itself; nothing to do here.

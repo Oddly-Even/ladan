@@ -16,6 +16,7 @@ export type {
   CatalogSector,
   CrawlCatalogEntry,
   DatasetCatalogEntry,
+  DatasetProviderId,
   FeedCatalogEntry,
 } from "./types";
 

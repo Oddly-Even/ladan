@@ -118,6 +118,7 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
       label: e.label,
       description: e.description,
       sectors: [...e.sectors],
+      ...(e.kind === "dataset" ? { providerId: e.providerId } : {}),
     })),
   ];
 

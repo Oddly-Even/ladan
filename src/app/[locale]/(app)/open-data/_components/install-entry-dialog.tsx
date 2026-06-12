@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Check } from "lucide-react";
 import { Combobox } from "@base-ui/react/combobox";
 
 import { useRouter } from "@/i18n/navigation";
-import { installCatalogSourceAction, koladaDatasetOptionsAction } from "@/app/actions/sources";
+import { installCatalogSourceAction } from "@/app/actions/sources";
 import {
   allMunicipalities,
   isRegistryEmpty,
@@ -25,24 +25,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SelectableList } from "@/components/ui/selectable-list";
-import { Skeleton } from "@/components/ui/skeleton";
-import { DATASET_CADENCE_PRESETS } from "@/lib/data-sources/cadence";
 import type { GalleryEntry } from "./open-data-catalog";
+import { KoladaParams } from "./dataset-params/kolada";
+import { ScbParams } from "./dataset-params/scb";
+import { SocialstyrelsenParams } from "./dataset-params/socialstyrelsen";
+import type { DatasetParamsState } from "./dataset-params/types";
 
 export type InstallTarget = { mode: "entry"; entry: GalleryEntry } | { mode: "eservice" };
 
 /** Sentinel value for the target-space select's auto-mint option. */
 const AUTO_SPACE = "__auto__";
 
-/** Cadence presets as select values (dataset entries only); shared with the source-row menu. */
-const CADENCES = DATASET_CADENCE_PRESETS.map((p) => ({ value: String(p.minutes), key: p.key }));
-const DEFAULT_CADENCE = String(DATASET_CADENCE_PRESETS[0].minutes);
+/** Cadence presets in minutes (dataset entries only). */
+const CADENCES = [
+  { value: String(24 * 60), key: "daily" },
+  { value: String(7 * 24 * 60), key: "weekly" },
+  { value: String(30 * 24 * 60), key: "monthly" },
+] as const;
 
-type KoladaOptions = {
-  kpiGroups: { id: string; title: string }[];
-  municipalities: { id: string; title: string }[];
-};
+const DATASET_PARAMS = {
+  kolada: KoladaParams,
+  scb: ScbParams,
+  socialstyrelsen: SocialstyrelsenParams,
+} as const;
+
+const EMPTY_PARAMS: DatasetParamsState = { complete: false, payload: {} };
 
 function muniKey(m: MunicipalityClient): string {
   return m.orgNumber ?? m.name;
@@ -52,8 +59,8 @@ function muniKey(m: MunicipalityClient): string {
  * The minimal catalog install flow: target knowledge space (default:
  * auto-minted per-provider space) + the few parameters the entry genuinely
  * needs. Crawl/feed presets ask nothing else (their settings are the
- * verified catalog data); dataset entries carry the Kolada parameters;
- * e-services ask for the municipality.
+ * verified catalog data); dataset entries render their provider's parameter
+ * section (`./dataset-params/`); e-services ask for the municipality.
  */
 export function InstallEntryDialog({
   target,
@@ -69,14 +76,11 @@ export function InstallEntryDialog({
   const [space, setSpace] = useState<string>(AUTO_SPACE);
   const [runNow, setRunNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  // Dataset (Kolada) state. `null` = untouched ⇒ the entry label is the
-  // default name (no effect needed to seed it on open).
+  // Dataset state. `datasetName === null` = untouched ⇒ the entry label is
+  // the default name (no effect needed to seed it on open).
   const [datasetName, setDatasetName] = useState<string | null>(null);
-  const [municipalities, setMunicipalities] = useState<Set<string>>(new Set());
-  const [kpiGroups, setKpiGroups] = useState<Set<string>>(new Set());
-  const [cadence, setCadence] = useState<string>(DEFAULT_CADENCE);
-  const [koladaOptions, setKoladaOptions] = useState<KoladaOptions | null>(null);
-  const [koladaError, setKoladaError] = useState(false);
+  const [params, setParams] = useState<DatasetParamsState>(EMPTY_PARAMS);
+  const [cadence, setCadence] = useState<string>(CADENCES[0].value);
   // E-service state.
   const munis = useMemo(() => allMunicipalities(), []);
   const registryEmpty = useMemo(() => isRegistryEmpty(), []);
@@ -86,6 +90,8 @@ export function InstallEntryDialog({
   const isDataset = entry?.kind === "dataset";
   const isEservice = target?.mode === "eservice";
   const open = target !== null;
+  const DatasetParamsSection =
+    isDataset && entry?.providerId ? DATASET_PARAMS[entry.providerId] : null;
 
   // The auto-minted space the install would create (or reuse).
   const autoSpaceName = isEservice
@@ -94,48 +100,24 @@ export function InstallEntryDialog({
       : t("spaceAutoEservicePending")
     : (entry?.provider ?? "");
 
-  // Kolada option lists, fetched once per dialog open for dataset entries.
-  useEffect(() => {
-    if (!open || !isDataset || koladaOptions) return;
-    let cancelled = false;
-    koladaDatasetOptionsAction()
-      .then((res) => {
-        if (!cancelled) setKoladaOptions(res);
-      })
-      .catch(() => {
-        if (!cancelled) setKoladaError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, isDataset, koladaOptions]);
-
   function close() {
     onClose();
     setTimeout(() => {
       setSpace(AUTO_SPACE);
       setRunNow(true);
       setDatasetName(null);
-      setMunicipalities(new Set());
-      setKpiGroups(new Set());
-      setCadence(DEFAULT_CADENCE);
+      setParams(EMPTY_PARAMS);
+      setCadence(CADENCES[0].value);
       setSelectedMuni(null);
       setSubmitting(false);
     }, 200);
-  }
-
-  function toggle(set: Set<string>, id: string, apply: (next: Set<string>) => void) {
-    const next = new Set(set);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    apply(next);
   }
 
   const portalUrl = selectedMuni ? preferredPortalFor(selectedMuni) : null;
   const effectiveDatasetName = datasetName ?? entry?.label ?? "";
 
   const submitDisabled = isDataset
-    ? !effectiveDatasetName.trim() || municipalities.size === 0 || kpiGroups.size === 0
+    ? !effectiveDatasetName.trim() || !params.complete
     : isEservice
       ? !selectedMuni || !portalUrl
       : false;
@@ -159,10 +141,9 @@ export function InstallEntryDialog({
           kind: "dataset",
           entryId: entry!.id,
           name: effectiveDatasetName,
-          municipalityCodes: [...municipalities],
-          kpiGroupIds: [...kpiGroups],
           refreshIntervalMinutes: Number(cadence),
           collectionSlug,
+          ...params.payload,
         });
       } else {
         await installCatalogSourceAction({
@@ -262,7 +243,7 @@ export function InstallEntryDialog({
         </div>
       ) : null}
 
-      {isDataset ? (
+      {isDataset && DatasetParamsSection ? (
         <>
           <div className="grid gap-2">
             <Label htmlFor="installDatasetName">{t("dataset.nameLabel")}</Label>
@@ -275,50 +256,7 @@ export function InstallEntryDialog({
               />
             </InputGroup>
           </div>
-          {koladaError ? (
-            <p className="text-destructive text-sm">{t("dataset.optionsError")}</p>
-          ) : !koladaOptions ? (
-            <div className="grid gap-2">
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-24 w-full" />
-            </div>
-          ) : (
-            <>
-              <div className="grid gap-2">
-                <Label>{t("dataset.municipalitiesLabel")}</Label>
-                <SelectableList
-                  items={koladaOptions.municipalities.map((m) => ({
-                    id: m.id,
-                    label: m.title,
-                    sublabel: m.id,
-                  }))}
-                  selected={municipalities}
-                  onToggle={(id) => toggle(municipalities, id, setMunicipalities)}
-                  searchPlaceholder={t("dataset.municipalitiesSearch")}
-                  emptyText={t("dataset.optionsEmpty")}
-                  noMatchText={t("dataset.optionsNoMatch")}
-                  countLabel={(count) => t("dataset.selectedCount", { count })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("dataset.kpiGroupsLabel")}</Label>
-                <SelectableList
-                  items={koladaOptions.kpiGroups.map((g) => ({
-                    id: g.id,
-                    label: g.title,
-                    sublabel: g.id,
-                  }))}
-                  selected={kpiGroups}
-                  onToggle={(id) => toggle(kpiGroups, id, setKpiGroups)}
-                  searchPlaceholder={t("dataset.kpiGroupsSearch")}
-                  emptyText={t("dataset.optionsEmpty")}
-                  noMatchText={t("dataset.optionsNoMatch")}
-                  countLabel={(count) => t("dataset.selectedCount", { count })}
-                />
-                <p className="text-muted-foreground text-xs">{t("dataset.kpiGroupsHint")}</p>
-              </div>
-            </>
-          )}
+          <DatasetParamsSection open={open} onChange={setParams} />
           <div className="grid gap-2">
             <Label htmlFor="installCadence">{t("dataset.cadenceLabel")}</Label>
             <Select value={cadence} onValueChange={(v) => v && setCadence(v as string)}>

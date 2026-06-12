@@ -53,6 +53,10 @@ import {
 } from "@/lib/data-sources/data-sources";
 import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
 import {
+  buildDatasetProviderConfig,
+  datasetParamsSummary,
+} from "@/lib/source-catalog/providers/config";
+import {
   captureDocumentToCollection,
   listPushDocuments,
   pushSourceProgress,
@@ -189,16 +193,27 @@ export function createDatasetSourceCommand(
   input: DatasetSourceCreate,
 ) {
   authz.require("update", "Source");
+  // The flat create shape carries every provider's fields; pick exactly the
+  // configured provider's and re-validate, so stray cross-provider fields
+  // never reach the stored config blob.
+  const config = buildDatasetProviderConfig(input.provider, input);
   return withAudit(
     {
       action: "admin.data_source.create",
       ...actorFields(authz),
       targetType: "data_source",
-      params: { collectionSlug, ...input },
+      params: {
+        collectionSlug,
+        name: input.name,
+        provider: input.provider,
+        ...datasetParamsSummary(input),
+      },
     },
     async () => {
-      const { kind: _kind, name, ...config } = input;
-      const source = await createDatasetSourceForCollection(collectionSlug, { name, config });
+      const source = await createDatasetSourceForCollection(collectionSlug, {
+        name: input.name,
+        config,
+      });
       // First pull right away — the sweep would also catch it within a minute.
       await enqueueDatasetPull(source.id);
       return source;

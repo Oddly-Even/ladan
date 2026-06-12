@@ -4356,16 +4356,35 @@
       },
       "dataset": {
         "nameLabel": "Name",
-        "municipalitiesLabel": "Municipalities",
-        "municipalitiesSearch": "Search municipalities…",
-        "kpiGroupsLabel": "KPI groups",
-        "kpiGroupsSearch": "Search KPI groups…",
-        "kpiGroupsHint": "One dataset (CSV) is created per KPI group and refreshed on the schedule below.",
         "optionsEmpty": "Nothing to choose from.",
         "optionsNoMatch": "No matches.",
-        "optionsError": "Could not reach the Kolada API. Try again in a moment.",
+        "optionsError": "Could not reach the source's API. Try again in a moment.",
         "selectedCount": "{count, plural, one {# selected} other {# selected}}",
-        "cadenceLabel": "Refresh"
+        "cadenceLabel": "Refresh",
+        "kolada": {
+          "municipalitiesLabel": "Municipalities",
+          "municipalitiesSearch": "Search municipalities…",
+          "kpiGroupsLabel": "KPI groups",
+          "kpiGroupsSearch": "Search KPI groups…",
+          "kpiGroupsHint": "One dataset (CSV) is created per KPI group and refreshed on the schedule below."
+        },
+        "scb": {
+          "tablesLabel": "Tables",
+          "tablesSearchPlaceholder": "Search tables in Statistikdatabasen…",
+          "tablesHint": "One dataset (CSV) is created per table, at most {max} tables per source.",
+          "searching": "Searching…",
+          "removeTableAria": "Remove {name}",
+          "municipalitiesLabel": "Municipalities (optional)",
+          "municipalitiesHint": "An empty selection fetches the table's full set of regions and other values."
+        },
+        "socialstyrelsen": {
+          "subjectLabel": "Subject area",
+          "subjectPlaceholder": "Choose a subject area…",
+          "hint": "One dataset (CSV) is created for the subject area and refreshed on the schedule below.",
+          "loadingDimensions": "Loading dimensions…",
+          "valuesSearch": "Search values…",
+          "dimensionsHint": "An empty selection for a dimension fetches all of its values."
+        }
       }
     }
   }

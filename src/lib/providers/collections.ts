@@ -166,7 +166,6 @@ export async function listCollectionIdsWithTabularFiles(): Promise<Set<string>> 
   return new Set(rows.flatMap((r) => (r.collectionId ? [r.collectionId] : [])));
 }
 
-
 /**
  * Resolve a set of collection ids to `{ id, name }`, optionally narrowed to
  * collections carrying a system resource tag — used to carve out the `feeds` /

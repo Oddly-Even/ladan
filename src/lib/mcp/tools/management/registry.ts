@@ -1468,7 +1468,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "sources",
       title: "Install catalog source",
       description:
-        'Install one curated source from the catalog (the /open-data surface): a feed/crawl preset (`kind: "entry"` + entryId from list_source_catalog), a dataset entry (`kind: "dataset"` + entryId + Kolada parameters), or an Open ePlatform e-service portal (`kind: "eservice"` + url from search_municipalities + name). Omit collectionSlug to auto-create (or reuse) the per-provider knowledge space.',
+        'Install one curated source from the catalog (the /open-data surface): a feed/crawl preset (`kind: "entry"` + entryId from list_source_catalog), a dataset entry (`kind: "dataset"` + entryId + the entry\'s provider parameters — kolada: municipalityCodes + kpiGroupIds; scb: tableIds + optional municipalityCodes; socialstyrelsen: subject + optional filters), or an Open ePlatform e-service portal (`kind: "eservice"` + url from search_municipalities + name). Omit collectionSlug to auto-create (or reuse) the per-provider knowledge space.',
     },
     InstallCatalogSourceSchema,
     InstallCatalogSourceShape,
@@ -1481,7 +1481,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "sources",
       title: "Create dataset source",
       description:
-        "Create a dataset source on a collection: a scheduled pull from a curated open-data API (source-catalog `dataset` entries, e.g. Kolada KPIs) landing CSV files that are queryable via the collection dataset tools. The first pull is enqueued immediately.",
+        "Create a dataset source on a collection: a scheduled pull from a curated open-data API (source-catalog `dataset` entries — Kolada KPIs, SCB Statistikdatabasen tables, Socialstyrelsen statistics) landing CSV files that are queryable via the collection dataset tools. Provider-specific fields: kolada requires municipalityCodes + kpiGroupIds; scb requires tableIds; socialstyrelsen requires subject. The first pull is enqueued immediately.",
     },
     "collectionSlug",
     slug(COLLECTION_SLUG),

@@ -200,6 +200,60 @@ describe("installCatalogSourceCommand", () => {
     await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
   });
 
+  it("scb dataset install builds the scb config blob without cross-provider fields", async () => {
+    await defaultModel();
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "dataset",
+      entryId: "scb-statistikdatabasen",
+      name: "SCB befolkning",
+      tableIds: ["TAB1267"],
+      municipalityCodes: ["0180"],
+      refreshIntervalMinutes: 7 * 24 * 60,
+      runNow: true,
+    });
+
+    expect(result.collectionSlug).toBe("scb");
+    const [source] = await db.select().from(dataSource).where(eq(dataSource.id, result.sourceId));
+    expect(source?.kind).toBe("dataset");
+    expect(source?.config).toEqual({
+      provider: "scb",
+      catalogEntryId: "scb-statistikdatabasen",
+      tableIds: ["TAB1267"],
+      municipalityCodes: ["0180"],
+      refreshIntervalMinutes: 7 * 24 * 60,
+    });
+
+    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-scb"));
+    expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
+
+    await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
+  });
+
+  it("socialstyrelsen dataset install carries subject + filters and nothing else", async () => {
+    await defaultModel();
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "dataset",
+      entryId: "socialstyrelsen-statistikdatabasen",
+      name: "Amningsstatistik",
+      subject: "amning",
+      filters: { region: [0, 1], matt: [2] },
+      refreshIntervalMinutes: 30 * 24 * 60,
+      runNow: true,
+    });
+
+    expect(result.collectionSlug).toBe("socialstyrelsen");
+    const [source] = await db.select().from(dataSource).where(eq(dataSource.id, result.sourceId));
+    expect(source?.config).toEqual({
+      provider: "socialstyrelsen",
+      catalogEntryId: "socialstyrelsen-statistikdatabasen",
+      subject: "amning",
+      filters: { region: [0, 1], matt: [2] },
+      refreshIntervalMinutes: 30 * 24 * 60,
+    });
+
+    await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
+  });
+
   it("eservice install creates an open_eplatform source with the open_eplatform tag", async () => {
     await defaultModel();
     const result = await installCatalogSourceCommand(operator(), {

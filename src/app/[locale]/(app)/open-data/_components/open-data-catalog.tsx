@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Link } from "@/i18n/navigation";
-import type { CatalogSector } from "@/lib/source-catalog";
+import type { CatalogSector, DatasetProviderId } from "@/lib/source-catalog";
 import { DatasetSourceRow } from "@/app/[locale]/(app)/collections/[slug]/dataset-source-card";
 import { InstallEntryDialog, type InstallTarget } from "./install-entry-dialog";
 
@@ -28,6 +28,8 @@ export type GalleryEntry = {
   label: string;
   description: string;
   sectors: CatalogSector[];
+  /** Dataset entries only — keys the install dialog's parameter section. */
+  providerId?: DatasetProviderId;
 };
 
 /** An installed source nested under its catalog entry. */

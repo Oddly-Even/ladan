@@ -16,13 +16,19 @@ export const PushSourceCreateSchema = z
 /**
  * Dataset source: a scheduled pull from a curated open-data API (the source
  * catalog's `dataset` entries) landing tabular CSV files in the collection.
- * The shape mirrors the Kolada provider config (`KoladaConfigSchema`) — when
- * a second provider lands this becomes a discriminated union on `provider`.
+ *
+ * Flat shape rather than a discriminated union on `provider`: the management
+ * registry projects MCP `inputSchema` from a flat ZodShape. Per-provider
+ * required fields are enforced by `refineDatasetProviderFields`; the stored
+ * config blob is additionally re-validated by the provider's own config
+ * schema (`buildDatasetProviderConfig`).
  */
 export const DatasetSourceCreateShape = {
   kind: z.literal("dataset"),
   name: z.string().min(1).max(200),
-  provider: z.literal("kolada").describe("Dataset provider id (see list_source_catalog)."),
+  provider: z
+    .enum(["kolada", "scb", "socialstyrelsen"])
+    .describe("Dataset provider id (see list_source_catalog)."),
   catalogEntryId: z
     .string()
     .min(1)
@@ -32,12 +38,36 @@ export const DatasetSourceCreateShape = {
     .array(z.string().regex(/^\d{4}$/))
     .min(1)
     .max(60)
-    .describe('4-digit municipality codes, e.g. ["1440"].'),
+    .optional()
+    .describe(
+      '4-digit municipality codes, e.g. ["1440"]. kolada: required. scb: optional geo filter (omit for all values).',
+    ),
   kpiGroupIds: z
     .array(z.string().min(1))
     .min(1)
     .max(20)
-    .describe("Kolada KPI-group ids (from the operator picker / Kolada's kpi_groups API)."),
+    .optional()
+    .describe(
+      "kolada: required KPI-group ids (from the operator picker / Kolada's kpi_groups API).",
+    ),
+  tableIds: z
+    .array(z.string().min(1).max(40))
+    .min(1)
+    .max(8)
+    .optional()
+    .describe('scb: required PxWeb table ids, e.g. ["TAB1267"]. One CSV per table.'),
+  subject: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe('socialstyrelsen: required subject id (ämne), e.g. "amning". One per source.'),
+  filters: z
+    .record(z.string(), z.array(z.number().int()).min(1).max(500))
+    .optional()
+    .describe(
+      "socialstyrelsen: optional dimension filters, dimension name → value ids. A missing dimension takes all values.",
+    ),
   refreshIntervalMinutes: z
     .number()
     .int()
@@ -46,8 +76,43 @@ export const DatasetSourceCreateShape = {
     .default(60 * 24)
     .describe("Pull cadence in minutes (default daily)."),
 };
+
+/**
+ * Per-provider required-field enforcement, shared by the create schema and
+ * the catalog-install schema (which resolves `provider` from the entry).
+ */
+export function refineDatasetProviderFields(
+  input: {
+    provider?: string;
+    municipalityCodes?: unknown;
+    kpiGroupIds?: unknown;
+    tableIds?: unknown;
+    subject?: unknown;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const require = (field: string, present: boolean) => {
+    if (!present) {
+      ctx.addIssue({
+        code: "custom",
+        path: [field],
+        message: `${field} is required for the ${input.provider} provider`,
+      });
+    }
+  };
+  if (input.provider === "kolada") {
+    require("municipalityCodes", input.municipalityCodes !== undefined);
+    require("kpiGroupIds", input.kpiGroupIds !== undefined);
+  } else if (input.provider === "scb") {
+    require("tableIds", input.tableIds !== undefined);
+  } else if (input.provider === "socialstyrelsen") {
+    require("subject", input.subject !== undefined);
+  }
+}
+
 export const DatasetSourceCreateSchema = z
   .object(DatasetSourceCreateShape)
+  .superRefine(refineDatasetProviderFields)
   .openapi("DatasetSourceCreate");
 export type DatasetSourceCreate = z.infer<typeof DatasetSourceCreateSchema>;
 

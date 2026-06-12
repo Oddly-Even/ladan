@@ -82,8 +82,13 @@ export function FormDialog({
               stay pinned. `-mx-1 px-1` keeps focus rings from clipping at the
               scroll edge. `overflow-x-hidden` stops a wide child or an off-edge
               hit-area pseudo (e.g. Switch's `after:-inset-x-3`) from forcing a
-              horizontal scrollbar — a form should only ever scroll vertically. */}
-          <div className="-mx-1 grid min-h-0 content-start gap-4 overflow-x-hidden overflow-y-auto px-1">
+              horizontal scrollbar — a form should only ever scroll vertically.
+              Vertically the hit-area pseudos can't be clipped away (this is the
+              scroll axis), so `-my-2 py-2` absorbs them instead: a trailing
+              Checkbox/Switch (`after:-inset-y-2`) lands inside the padding box
+              rather than counting as overflow, which used to conjure a
+              scrollbar on forms that visually fit. */}
+          <div className="-mx-1 -my-2 grid min-h-0 content-start gap-4 overflow-x-hidden overflow-y-auto px-1 py-2">
             {children}
           </div>
           <DialogFooter>

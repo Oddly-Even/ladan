@@ -1,0 +1,70 @@
+/**
+ * Flat input → stored provider config blob. The create/install wire schemas
+ * are flat (the management registry projects MCP `inputSchema` from a flat
+ * ZodShape), so this is the single place that picks exactly the fields the
+ * provider owns and re-validates them through the provider's own config
+ * schema — junk or cross-provider fields never reach `data_source.config`.
+ */
+import type { DatasetProviderId } from "@/lib/source-catalog/types";
+import { KoladaConfigSchema } from "./kolada";
+import { ScbConfigSchema } from "./scb";
+import { SocialstyrelsenConfigSchema } from "./socialstyrelsen";
+
+export type DatasetProviderFields = {
+  catalogEntryId?: string;
+  municipalityCodes?: string[];
+  kpiGroupIds?: string[];
+  tableIds?: string[];
+  subject?: string;
+  filters?: Record<string, number[]>;
+  refreshIntervalMinutes?: number;
+};
+
+/**
+ * Audit-friendly summary of the provider parameters: small arrays verbatim,
+ * the (potentially hundreds-of-ids) filters record as counts per dimension.
+ */
+export function datasetParamsSummary(input: DatasetProviderFields): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (input.municipalityCodes) out.municipalityCodes = input.municipalityCodes;
+  if (input.kpiGroupIds) out.kpiGroupIds = input.kpiGroupIds;
+  if (input.tableIds) out.tableIds = input.tableIds;
+  if (input.subject) out.subject = input.subject;
+  if (input.filters) {
+    out.filterCounts = Object.fromEntries(
+      Object.entries(input.filters).map(([dim, ids]) => [dim, ids.length]),
+    );
+  }
+  return out;
+}
+
+export function buildDatasetProviderConfig(
+  providerId: DatasetProviderId,
+  input: DatasetProviderFields,
+): Record<string, unknown> {
+  const base = {
+    provider: providerId,
+    catalogEntryId: input.catalogEntryId,
+    refreshIntervalMinutes: input.refreshIntervalMinutes ?? 24 * 60,
+  };
+  switch (providerId) {
+    case "kolada":
+      return KoladaConfigSchema.parse({
+        ...base,
+        municipalityCodes: input.municipalityCodes,
+        kpiGroupIds: input.kpiGroupIds,
+      });
+    case "scb":
+      return ScbConfigSchema.parse({
+        ...base,
+        tableIds: input.tableIds,
+        municipalityCodes: input.municipalityCodes,
+      });
+    case "socialstyrelsen":
+      return SocialstyrelsenConfigSchema.parse({
+        ...base,
+        subject: input.subject,
+        filters: input.filters,
+      });
+  }
+}
