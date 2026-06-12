@@ -34,6 +34,7 @@ const SECTION_HREF: Record<string, string> = {
   "api-keys": "/api-keys",
   providers: "/providers",
   sources: "/sources",
+  "open-data": "/open-data",
   evaluations: "/evaluations",
 };
 
@@ -50,6 +51,7 @@ const SECTION_NAV_KEY: Record<string, string> = {
   "api-keys": "apiKeys",
   providers: "providers",
   sources: "sources",
+  "open-data": "openData",
   push: "pushSources",
   evaluations: "evaluations",
   runs: "runs",

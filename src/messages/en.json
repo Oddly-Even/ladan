@@ -113,7 +113,8 @@
     "templateGrounding": "Chat grounding",
     "templateAppsDemo": "MCP Apps demo",
     "templateManagement": "Management",
-    "feeds": "Feeds"
+    "feeds": "Feeds",
+    "catalog": "Source catalog"
   },
   "Auth": {
     "metaTitle": "Sign in",
@@ -187,7 +188,8 @@
       "apiDocs": "API docs",
       "observability": "Telemetry",
       "audit": "Logs",
-      "usage": "Storage & hosting"
+      "usage": "Storage & hosting",
+      "openData": "Open data"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -242,7 +244,8 @@
       "integrations": "Integrations",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "pushSources": "Push API"
+      "pushSources": "Push API",
+      "openData": "Open data"
     }
   },
   "CompletionEndpoints": {
@@ -1611,58 +1614,14 @@
         "title": "Add data source",
         "webTitle": "Add web source",
         "description": "Link-following is scoped to the URL's path prefix. To index a whole site, use the root.",
-        "descriptionEplatform": "Nordic Peak / Open ePlatform portal. Pick a municipality or paste the portal URL — the other field auto-fills when there's a match.",
         "descriptionFeed": "Poll an RSS or Atom feed and index one document per entry. Entries are deduplicated by their id; old entries are kept when they scroll out of the feed.",
         "sourceTypeWebsiteTitle": "Website",
         "sourceTypeWebsiteDesc": "Follow links or sitemap",
-        "sourceTypeEplatformTitle": "E-services",
-        "sourceTypeEplatformDesc": "Nordic Peak / Open ePlatform",
         "sourceTypeFeedTitle": "RSS/Atom feed",
         "sourceTypeFeedDesc": "Watch a feed",
         "feedUrlLabel": "Feed URL",
         "feedUrlPlaceholder": "data.riksdagen.se/dokumentlista/?doktyp=sfs&utformat=rss",
         "feedUrlHelp": "The RSS/Atom feed address. Riksdagen's document API serves a feed with &utformat=rss; SKR publishes its Cirkulär feed directly.",
-        "feedTemplateLabel": "Known feed",
-        "feedTemplatePlaceholder": "Search feeds… e.g. Riksdagen SFS",
-        "feedTemplateNoMatches": "No matches.",
-        "feedTemplateHint": "Pick a known feed to fill the URL below, or paste any RSS/Atom URL.",
-        "catalog": {
-          "label": "Source catalog",
-          "placeholder": "Search the catalog… e.g. Boverket",
-          "noMatches": "No catalog matches.",
-          "hint": "Ready-made sources from Swedish authorities. Picking one prefills the form — nothing is added until you save.",
-          "sectorAll": "All",
-          "sectorFilterAria": "Filter the catalog by sector",
-          "sector": {
-            "nationell": "National",
-            "kommun": "Municipal",
-            "utbildning": "Education",
-            "bygg": "Building"
-          }
-        },
-        "dataset": {
-          "title": "Add dataset source",
-          "description": "Pull Kolada KPIs for chosen municipalities on a schedule. The data lands as SQL-queryable datasets in the knowledge space.",
-          "submit": "Add dataset",
-          "nameLabel": "Name",
-          "namePlaceholder": "e.g. Kolada KPIs — our municipality",
-          "municipalitiesLabel": "Municipalities",
-          "municipalitiesSearch": "Search municipalities…",
-          "kpiGroupsLabel": "KPI groups",
-          "kpiGroupsSearch": "Search KPI groups…",
-          "kpiGroupsHint": "One dataset (CSV) is created per KPI group and refreshed on the schedule below.",
-          "optionsEmpty": "Nothing to choose from.",
-          "optionsNoMatch": "No matches.",
-          "optionsError": "Could not reach the Kolada API. Try again in a moment.",
-          "selectedCount": "{count, plural, one {# selected} other {# selected}}",
-          "toastSuccess": "Dataset source created — first pull queued",
-          "cadenceLabel": "Refresh",
-          "cadence": {
-            "daily": "Daily",
-            "weekly": "Weekly",
-            "monthly": "Monthly"
-          }
-        },
         "feedDetectChecking": "Looking for a feed…",
         "feedDetectFound": "Found feed «{title}» — {count, plural, one {# entry} other {# entries}}.",
         "feedDetectDiscovered": "Autodiscovered feed «{title}» from this page — {count, plural, one {# entry} other {# entries}}.",
@@ -1691,15 +1650,6 @@
         "crawlTypeSitemapFound": "A sitemap was found — the recommended option for complete, efficient indexing.",
         "crawlTypeSitemapUnavailable": "No sitemap was found for this URL, so the sitemap-driven option is unavailable. Use \"Follow links\" instead.",
         "crawlTypeSitemapUnreachable": "The site didn't respond, so we couldn't check for a sitemap. The sitemap-driven option is still available if you know the site has one.",
-        "eplatformMuniLabel": "Municipality",
-        "eplatformMuniPlaceholder": "Start typing… e.g. Sundsvall",
-        "eplatformMuniRegistryEmpty": "(registry empty — run update:municipalities)",
-        "eplatformMuniRegistryHelp": "Static municipality registry is empty. Run `bun run update:municipalities` to populate it, then reload — or paste the portal URL directly below.",
-        "eplatformMuniNoMatches": "No matches.",
-        "eplatformPortalLabel": "Portal URL",
-        "eplatformPortalPlaceholder": "sjalvservice.[muni].se",
-        "eplatformPortalManualHelp": "Manual override — leave as-is or pick a municipality above to reset.",
-        "eplatformPortalDefaultHelp": "Defaults to the most common portal subdomain (sjalvservice.[muni].se). Edit if your portal uses a different host.",
         "collectionLabel": "Knowledge space",
         "collectionPlaceholder": "Select a knowledge space",
         "collectionNoneLabel": "No knowledge space",
@@ -3025,11 +2975,11 @@
       "title": "Add source",
       "description": "Choose the source type first. Each type has its own setup flow.",
       "webTitle": "Web source",
-      "webDescription": "Crawl a URL, sitemap, or Open ePlatform portal.",
+      "webDescription": "Crawl a URL or sitemap.",
       "pushTitle": "Push API",
       "pushDescription": "Let an external system upsert documents through REST.",
-      "datasetTitle": "Open-data dataset",
-      "datasetDescription": "Pull statistics (e.g. Kolada KPIs) on a schedule as SQL-queryable datasets."
+      "openDataTitle": "Open data",
+      "openDataDescription": "Ready-made authority sources — feeds, e-services and datasets — are added from the Open data page."
     },
     "overview": {
       "pagination": {
@@ -4307,6 +4257,80 @@
       "files": "Files",
       "crawl": "Web crawl data",
       "system": "System & logs"
+    }
+  },
+  "OpenData": {
+    "metaTitle": "Open data",
+    "title": "Open data",
+    "subtitle": "Ready-made sources from Swedish authorities — feeds, websites, e-services and datasets. Pulled into the platform and served as searchable knowledge, never proxied per call.",
+    "installed": {
+      "heading": "Active sources ({count})",
+      "emptyTitle": "No catalog sources yet",
+      "emptyDescription": "Pick a source from the catalog below to get started — it is pulled in and kept fresh automatically.",
+      "paused": "Paused",
+      "openSourceAria": "Open source {name}",
+      "kind": {
+        "feed": "Feed",
+        "crawl": "Website",
+        "eservice": "E-services"
+      }
+    },
+    "gallery": {
+      "heading": "Source catalog",
+      "subtitle": "Verified sources added in one click. Nothing is enabled until you pick it.",
+      "sectorFilterAria": "Filter the catalog by sector",
+      "sectorAll": "All",
+      "sector": {
+        "nationell": "National",
+        "kommun": "Municipal",
+        "utbildning": "Education",
+        "bygg": "Building"
+      },
+      "add": "Add",
+      "added": "{count, plural, one {Added} other {# added}}",
+      "emptyFiltered": "No catalog entries in this sector.",
+      "eservices": {
+        "provider": "Open ePlatform",
+        "label": "E-services (Nordic Peak / Open ePlatform)",
+        "description": "Index a municipality's e-service catalog. Pick the municipality from the registry — the portal address fills in automatically."
+      }
+    },
+    "install": {
+      "submit": "Add",
+      "submitting": "Adding…",
+      "toastSuccess": "Source added",
+      "toastFailed": "Could not add the source",
+      "spaceLabel": "Knowledge space",
+      "spaceAuto": "Created automatically: {name}",
+      "spaceAutoEservice": "E-services {name}",
+      "spaceAutoEservicePending": "chosen by municipality",
+      "spaceHint": "By default a per-provider knowledge space is created (or reused), tagged Source catalog.",
+      "runNowLabel": "Start the first fetch immediately",
+      "eserviceTitle": "Add e-services",
+      "eserviceDescription": "Index a municipality's Open ePlatform catalog as structured e-service records.",
+      "eserviceMuniLabel": "Municipality",
+      "eserviceMuniPlaceholder": "Search municipalities…",
+      "eserviceMuniNoMatches": "No matches.",
+      "eserviceRegistryEmpty": "The municipality registry is empty in this deployment.",
+      "eserviceNoPortal": "No portal address is registered for this municipality.",
+      "cadence": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly"
+      },
+      "dataset": {
+        "nameLabel": "Name",
+        "municipalitiesLabel": "Municipalities",
+        "municipalitiesSearch": "Search municipalities…",
+        "kpiGroupsLabel": "KPI groups",
+        "kpiGroupsSearch": "Search KPI groups…",
+        "kpiGroupsHint": "One dataset (CSV) is created per KPI group and refreshed on the schedule below.",
+        "optionsEmpty": "Nothing to choose from.",
+        "optionsNoMatch": "No matches.",
+        "optionsError": "Could not reach the Kolada API. Try again in a moment.",
+        "selectedCount": "{count, plural, one {# selected} other {# selected}}",
+        "cadenceLabel": "Refresh"
+      }
     }
   }
 }

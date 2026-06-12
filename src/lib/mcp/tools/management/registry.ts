@@ -194,6 +194,11 @@ import {
 } from "@/lib/commands/sources";
 import { searchMunicipalities, type Municipality } from "@/lib/municipalities";
 import { listCatalogEntries, listFeedTemplates, type FeedTemplate } from "@/lib/source-catalog";
+import {
+  InstallCatalogSourceSchema,
+  InstallCatalogSourceShape,
+} from "@/lib/schemas/source-catalog";
+import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
@@ -1453,6 +1458,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     PushSourceCreateSchema.shape,
     {},
     (authz, s, body) => createPushSourceCommand(authz, s, body),
+  ),
+  bodyOp(
+    {
+      name: "install_catalog_source",
+      resource: "sources",
+      title: "Install catalog source",
+      description:
+        'Install one curated source from the catalog (the /open-data surface): a feed/crawl preset (`kind: "entry"` + entryId from list_source_catalog), a dataset entry (`kind: "dataset"` + entryId + Kolada parameters), or an Open ePlatform e-service portal (`kind: "eservice"` + url from search_municipalities + name). Omit collectionSlug to auto-create (or reuse) the per-provider knowledge space.',
+    },
+    InstallCatalogSourceSchema,
+    InstallCatalogSourceShape,
+    {},
+    (authz, input) => installCatalogSourceCommand(authz, input),
   ),
   pathBodyOp(
     {

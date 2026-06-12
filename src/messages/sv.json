@@ -113,7 +113,8 @@
     "templateGrounding": "Chattgrundning",
     "templateAppsDemo": "MCP Apps-demo",
     "templateManagement": "Management",
-    "feeds": "Flöden"
+    "feeds": "Flöden",
+    "catalog": "Källkatalog"
   },
   "Auth": {
     "metaTitle": "Logga in",
@@ -187,7 +188,8 @@
       "apiDocs": "API-dokumentation",
       "observability": "Telemetri",
       "audit": "Loggar",
-      "usage": "Lagring & drift"
+      "usage": "Lagring & drift",
+      "openData": "Öppna data"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -242,7 +244,8 @@
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "pushSources": "Push-API"
+      "pushSources": "Push-API",
+      "openData": "Öppna data"
     }
   },
   "CompletionEndpoints": {
@@ -1586,58 +1589,14 @@
         "title": "Lägg till datakälla",
         "webTitle": "Lägg till webbkälla",
         "description": "Länkföljning begränsas till URL:ens sökvägsprefix. För att indexera en hel webbplats, använd rotadressen.",
-        "descriptionEplatform": "Nordic Peak / Open ePlatform-portal. Välj en kommun eller klistra in portal-URL:en — det andra fältet fylls i automatiskt vid träff.",
         "descriptionFeed": "Bevaka ett RSS- eller Atom-flöde och indexera ett dokument per post. Poster avdupliceras på sitt id; gamla poster behålls när de rullar ut ur flödet.",
         "sourceTypeWebsiteTitle": "Webbplats",
         "sourceTypeWebsiteDesc": "Följ länkar eller sitemap",
-        "sourceTypeEplatformTitle": "E-tjänster",
-        "sourceTypeEplatformDesc": "Nordic Peak / Open ePlatform",
         "sourceTypeFeedTitle": "RSS/Atom-flöde",
         "sourceTypeFeedDesc": "Bevaka ett flöde",
         "feedUrlLabel": "Flödes-URL",
         "feedUrlPlaceholder": "data.riksdagen.se/dokumentlista/?doktyp=sfs&utformat=rss",
         "feedUrlHelp": "Adressen till RSS/Atom-flödet. Riksdagens dokument-API ger ett flöde med &utformat=rss; SKR publicerar sitt cirkulärflöde direkt.",
-        "feedTemplateLabel": "Känt flöde",
-        "feedTemplatePlaceholder": "Sök flöden… t.ex. Riksdagen SFS",
-        "feedTemplateNoMatches": "Inga träffar.",
-        "feedTemplateHint": "Välj ett känt flöde för att fylla i URL:en nedan, eller klistra in valfri RSS/Atom-URL.",
-        "catalog": {
-          "label": "Källkatalog",
-          "placeholder": "Sök i katalogen… t.ex. Boverket",
-          "noMatches": "Inga träffar i katalogen.",
-          "hint": "Färdiga källor från svenska myndigheter. Valet fyller i formuläret — inget läggs till förrän du sparar.",
-          "sectorAll": "Alla",
-          "sectorFilterAria": "Filtrera katalogen efter sektor",
-          "sector": {
-            "nationell": "Nationellt",
-            "kommun": "Kommun",
-            "utbildning": "Utbildning",
-            "bygg": "Bygg"
-          }
-        },
-        "dataset": {
-          "title": "Lägg till datasetkälla",
-          "description": "Hämta Kolada-nyckeltal för valda kommuner på schema. Datan landar som SQL-frågbara dataset i kunskapsytan.",
-          "submit": "Lägg till dataset",
-          "nameLabel": "Namn",
-          "namePlaceholder": "t.ex. Kolada-nyckeltal — vår kommun",
-          "municipalitiesLabel": "Kommuner",
-          "municipalitiesSearch": "Sök kommuner…",
-          "kpiGroupsLabel": "Nyckeltalsgrupper",
-          "kpiGroupsSearch": "Sök nyckeltalsgrupper…",
-          "kpiGroupsHint": "Ett dataset (CSV) skapas per nyckeltalsgrupp och uppdateras enligt schemat nedan.",
-          "optionsEmpty": "Inget att välja på.",
-          "optionsNoMatch": "Inga träffar.",
-          "optionsError": "Kunde inte nå Kolada-API:t. Försök igen om en stund.",
-          "selectedCount": "{count, plural, one {# vald} other {# valda}}",
-          "toastSuccess": "Datasetkälla skapad — första hämtningen köad",
-          "cadenceLabel": "Uppdatering",
-          "cadence": {
-            "daily": "Dagligen",
-            "weekly": "Veckovis",
-            "monthly": "Månadsvis"
-          }
-        },
         "feedDetectChecking": "Letar efter ett flöde…",
         "feedDetectFound": "Hittade flödet «{title}» — {count, plural, one {# post} other {# poster}}.",
         "feedDetectDiscovered": "Hittade flödet «{title}» via autoupptäckt från sidan — {count, plural, one {# post} other {# poster}}.",
@@ -1666,15 +1625,6 @@
         "crawlTypeSitemapFound": "En sitemap hittades – det rekommenderade alternativet för fullständig och effektiv indexering.",
         "crawlTypeSitemapUnavailable": "Ingen sitemap hittades för den här adressen, så det sitemap-styrda alternativet är inte tillgängligt. Använd \"Följ länkar\" i stället.",
         "crawlTypeSitemapUnreachable": "Webbplatsen svarade inte, så vi kunde inte söka efter någon sitemap. Det sitemap-styrda alternativet är fortfarande tillgängligt om du vet att webbplatsen har en.",
-        "eplatformMuniLabel": "Kommun",
-        "eplatformMuniPlaceholder": "Börja skriva… t.ex. Sundsvall",
-        "eplatformMuniRegistryEmpty": "(registret är tomt — kör update:municipalities)",
-        "eplatformMuniRegistryHelp": "Det statiska kommunregistret är tomt. Kör `bun run update:municipalities` för att fylla det och ladda om sidan — eller klistra in portal-URL:en direkt nedan.",
-        "eplatformMuniNoMatches": "Inga träffar.",
-        "eplatformPortalLabel": "Portal-URL",
-        "eplatformPortalPlaceholder": "sjalvservice.[kommun].se",
-        "eplatformPortalManualHelp": "Manuell override — låt stå eller välj en kommun ovan för att återställa.",
-        "eplatformPortalDefaultHelp": "Förvalt värde är den vanligaste portal-subdomänen (sjalvservice.[kommun].se). Ändra om er portal använder ett annat värdnamn.",
         "collectionLabel": "Kunskapsyta",
         "collectionPlaceholder": "Välj en kunskapsyta",
         "collectionNoneLabel": "Ingen kunskapsyta",
@@ -3000,11 +2950,11 @@
       "title": "Lägg till källa",
       "description": "Välj källtyp först. Varje typ har sitt eget upplägg.",
       "webTitle": "Webbkälla",
-      "webDescription": "Crawla en URL, sitemap eller Open ePlatform-portal.",
+      "webDescription": "Crawla en URL eller sitemap.",
       "pushTitle": "Push-API",
       "pushDescription": "Låt ett externt system uppdatera dokument via REST.",
-      "datasetTitle": "Öppna data-dataset",
-      "datasetDescription": "Hämta statistik (t.ex. Kolada-nyckeltal) på schema som SQL-frågbara dataset."
+      "openDataTitle": "Öppna data",
+      "openDataDescription": "Färdiga källor från myndigheter — flöden, e-tjänster och dataset — läggs till från sidan Öppna data."
     },
     "overview": {
       "pagination": {
@@ -4307,6 +4257,80 @@
       "files": "Filer",
       "crawl": "Webbinsamlingsdata",
       "system": "System & loggar"
+    }
+  },
+  "OpenData": {
+    "metaTitle": "Öppna data",
+    "title": "Öppna data",
+    "subtitle": "Färdiga källor från svenska myndigheter — flöden, webbplatser, e-tjänster och dataset. Hämtas in i plattformen och blir sökbar kunskap, aldrig proxade per anrop.",
+    "installed": {
+      "heading": "Aktiva källor ({count})",
+      "emptyTitle": "Inga källor från katalogen än",
+      "emptyDescription": "Välj en källa i katalogen nedan för att komma igång — den hämtas in och hålls uppdaterad automatiskt.",
+      "paused": "Pausad",
+      "openSourceAria": "Öppna källan {name}",
+      "kind": {
+        "feed": "Flöde",
+        "crawl": "Webbplats",
+        "eservice": "E-tjänster"
+      }
+    },
+    "gallery": {
+      "heading": "Källkatalog",
+      "subtitle": "Verifierade källor som läggs till med ett klick. Inget aktiveras förrän du väljer det.",
+      "sectorFilterAria": "Filtrera katalogen efter sektor",
+      "sectorAll": "Alla",
+      "sector": {
+        "nationell": "Nationellt",
+        "kommun": "Kommun",
+        "utbildning": "Utbildning",
+        "bygg": "Bygg"
+      },
+      "add": "Lägg till",
+      "added": "{count, plural, one {Tillagd} other {# tillagda}}",
+      "emptyFiltered": "Inga katalogposter i den här sektorn.",
+      "eservices": {
+        "provider": "Open ePlatform",
+        "label": "E-tjänster (Nordic Peak / Open ePlatform)",
+        "description": "Indexera en kommuns e-tjänstekatalog. Välj kommun ur registret — portaladressen fylls i automatiskt."
+      }
+    },
+    "install": {
+      "submit": "Lägg till",
+      "submitting": "Lägger till…",
+      "toastSuccess": "Källan tillagd",
+      "toastFailed": "Kunde inte lägga till källan",
+      "spaceLabel": "Kunskapsyta",
+      "spaceAuto": "Skapas automatiskt: {name}",
+      "spaceAutoEservice": "E-tjänster {name}",
+      "spaceAutoEservicePending": "väljs av kommunen",
+      "spaceHint": "Som standard skapas (eller återanvänds) en egen kunskapsyta per leverantör, märkt Källkatalog.",
+      "runNowLabel": "Starta första hämtningen direkt",
+      "eserviceTitle": "Lägg till e-tjänster",
+      "eserviceDescription": "Indexera en kommuns Open ePlatform-katalog som strukturerade e-tjänsteposter.",
+      "eserviceMuniLabel": "Kommun",
+      "eserviceMuniPlaceholder": "Sök kommun…",
+      "eserviceMuniNoMatches": "Inga träffar.",
+      "eserviceRegistryEmpty": "Kommunregistret är tomt i den här installationen.",
+      "eserviceNoPortal": "Ingen portaladress finns registrerad för kommunen.",
+      "cadence": {
+        "daily": "Dagligen",
+        "weekly": "Veckovis",
+        "monthly": "Månadsvis"
+      },
+      "dataset": {
+        "nameLabel": "Namn",
+        "municipalitiesLabel": "Kommuner",
+        "municipalitiesSearch": "Sök kommuner…",
+        "kpiGroupsLabel": "Nyckeltalsgrupper",
+        "kpiGroupsSearch": "Sök nyckeltalsgrupper…",
+        "kpiGroupsHint": "Ett dataset (CSV) skapas per nyckeltalsgrupp och uppdateras enligt schemat nedan.",
+        "optionsEmpty": "Inget att välja på.",
+        "optionsNoMatch": "Inga träffar.",
+        "optionsError": "Kunde inte nå Kolada-API:t. Försök igen om en stund.",
+        "selectedCount": "{count, plural, one {# vald} other {# valda}}",
+        "cadenceLabel": "Uppdatering"
+      }
     }
   }
 }

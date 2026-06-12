@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Globe, Table2, Webhook } from "lucide-react";
+import { Globe, Landmark, Webhook } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
+import { Link } from "@/i18n/navigation";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
 import { PushSourceDialog } from "../collections/[slug]/push-source-dialog";
-import { DatasetSourceDialog } from "../collections/[slug]/dataset-source-dialog";
 
 export function AddSourceTypePicker({
   collectionSlug,
@@ -34,7 +34,6 @@ export function AddSourceTypePicker({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [webOpen, setWebOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
-  const [datasetOpen, setDatasetOpen] = useState(false);
 
   function chooseWeb() {
     setPickerOpen(false);
@@ -44,11 +43,6 @@ export function AddSourceTypePicker({
   function choosePush() {
     setPickerOpen(false);
     setPushOpen(true);
-  }
-
-  function chooseDataset() {
-    setPickerOpen(false);
-    setDatasetOpen(true);
   }
 
   return (
@@ -89,20 +83,21 @@ export function AddSourceTypePicker({
                 </span>
               </span>
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto justify-start gap-3 px-3 py-3 text-left"
-              onClick={chooseDataset}
+            {/* Curated open-data sources (catalog entries, e-services, datasets)
+                are installed from the dedicated /open-data surface. */}
+            <Link
+              href="/open-data"
+              onClick={() => setPickerOpen(false)}
+              className="border-border hover:bg-muted/50 flex items-center gap-3 rounded-md border border-dashed px-3 py-3 text-left transition-colors"
             >
-              <Table2 className="size-4 shrink-0" strokeWidth={1.75} />
+              <Landmark className="size-4 shrink-0" strokeWidth={1.75} />
               <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t("datasetTitle")}</span>
+                <span className="text-sm font-medium">{t("openDataTitle")}</span>
                 <span className="text-muted-foreground text-xs font-normal">
-                  {t("datasetDescription")}
+                  {t("openDataDescription")}
                 </span>
               </span>
-            </Button>
+            </Link>
           </div>
         </DialogContent>
       </Dialog>
@@ -124,14 +119,6 @@ export function AddSourceTypePicker({
         defaultEmbeddingModelId={defaultEmbeddingModelId}
         open={pushOpen}
         onOpenChange={setPushOpen}
-      />
-      <DatasetSourceDialog
-        collectionSlug={collectionSlug}
-        availableCollections={availableCollections}
-        embeddingModels={embeddingModels}
-        defaultEmbeddingModelId={defaultEmbeddingModelId}
-        open={datasetOpen}
-        onOpenChange={setDatasetOpen}
       />
     </>
   );

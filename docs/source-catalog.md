@@ -2,7 +2,7 @@
 
 A curated registry of Swedish open-data sources an operator adds without hunting for URLs. The catalog reflects Ladan's replication model: a source belongs here when its data can be pulled INTO the platform and served as grounded, cited knowledge under the operator's access control. Ladan never proxies external APIs live per call. Real-time sources (traffic, weather) and GIS lookups are deliberately out of scope.
 
-The catalog is opt-in by construction. Nothing is preloaded anywhere. The operator opens the add-source dialog, browses or searches the catalog, filters by sector (national, municipal, education, building), and confirms a normal source form. Ladan serves any agency, not only municipalities, so sector tags keep each organization's view uncluttered.
+The catalog is opt-in by construction. Nothing is preloaded anywhere. It lives on the top-level **Öppna data** page (Datakällor → Öppna data): an always-visible gallery grouped by provider with sector filter chips (national, municipal, education, building), plus an "Active sources" section listing everything installed from it. Ladan serves any agency, not only municipalities, so sector tags keep each organization's view uncluttered.
 
 ## Entry kinds
 
@@ -38,9 +38,18 @@ Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger
 1. Verify the URL. Feeds must return RSS/Atom (or autodiscover one); crawl seeds must exist and cover the corpus under a path-prefix scope.
 2. Append a row to `FEED_CATALOG` (`src/lib/source-catalog/feeds.ts`) or `CRAWL_CATALOG` (`src/lib/source-catalog/crawls.ts`) with sector tags. `label`/`description` are content, not UI chrome, and are not translated.
 
-## Surfaces
+## The /open-data surface
 
-- **Operator UI**: the add-source dialog shows the catalog picker for website sources (with sector filter chips) and the known-feed picker for feed sources. Pasting a known URL selects the matching entry in reverse.
-- **Management MCP**: `list_source_catalog` returns every entry with kind, sectors, and crawl settings. `list_feed_templates` remains as the wire-stable feed slice. `create_source` / `create_orphan_source` point agents at the catalog instead of guessing URLs.
+**Install flow.** Selecting a catalog entry (or the featured Open ePlatform e-services card) opens a minimal dialog: target knowledge space + the parameters the entry genuinely needs (datasets: municipalities, KPI groups, cadence; e-services: the municipality; feed/crawl presets: nothing but a run-now toggle). Crawl settings — depth, scope, type — are NEVER asked: they are the entry's verified data. The created source is an ordinary `crawl_source` or `data_source`, fully editable on its detail page afterwards.
 
-Source: `src/lib/source-catalog/`, `src/lib/data-sources/process-dataset-pull.ts`, `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx`, `src/app/[locale]/(app)/collections/[slug]/dataset-source-dialog.tsx`, `src/lib/mcp/tools/management/registry.ts`.
+**Auto-minted provider spaces.** By default each install lands in a per-provider knowledge space ("Riksdagen", "Boverket", "Kolada (RKA)" → slug `kolada-rka`; e-services → "E-tjänster ‹Kommun›"), found-or-created on first install with the deployment-default embedding model and a paired knowledge endpoint like any operator-created space. Minted spaces carry the `catalog` system resource tag, so the collections list badges them "Källkatalog". The dialog's space picker overrides the default with any existing space. Minting requires Collection-create rights; without them the operator picks an existing space.
+
+**Provenance.** Catalog feed/crawl installs stamp a `catalog:<entryId>` system tag on the crawl source — the discriminator the "Active sources" list filters on. The tag is stamped on the URL-dedup reuse path too: a manually created source that matches a catalog entry's URL IS that source and becomes catalog-recognized. E-services are identified by `crawlType="open_eplatform"` (plus the `open_eplatform` system tag); datasets by `data_source.kind="dataset"` + `config.catalogEntryId` — no extra tags.
+
+**Extraction.** The add-web-source dialog is crawl-only (Webbplats/RSS): the catalog picker, the feed-preset picker, and the E-tjänster tab all moved here. The generic "+ Add source" picker links to /open-data for curated sources.
+
+## Other surfaces
+
+- **Management MCP**: `install_catalog_source` performs the same install (entry/dataset/eservice kinds, auto-mint included). `list_source_catalog` returns every entry with kind, sectors, and crawl settings; `list_feed_templates` remains as the wire-stable feed slice.
+
+Source: `src/lib/source-catalog/`, `src/lib/commands/source-catalog.ts`, `src/app/[locale]/(app)/open-data/`, `src/lib/data-sources/process-dataset-pull.ts`, `src/lib/mcp/tools/management/registry.ts`.

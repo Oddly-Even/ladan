@@ -1,0 +1,216 @@
+/**
+ * `installCatalogSourceCommand` — the /open-data install flow:
+ *
+ *   1. Entry install with no target space auto-mints the per-provider
+ *      collection (default embedding model, `catalog` system tag, paired
+ *      knowledge endpoint) and stamps the crawl source with the
+ *      `catalog:<entryId>` provenance tag.
+ *   2. A second install of the same entry reuses both the collection and the
+ *      source (URL dedup) — no duplicates, tag re-stamp is a no-op.
+ *   3. Dataset installs create a `kind="dataset"` source with the provider
+ *      config and enqueue the first pull.
+ *   4. E-service installs create a `crawlType="open_eplatform"` source with
+ *      the `open_eplatform` tag.
+ *   5. Installing into an explicitly picked space skips the mint.
+ *   6. A viewer (read-only) actor is denied; audit rows exist for the mint
+ *      and the install.
+ */
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+
+import { db } from "@/lib/db/client";
+import { auditLog, collection, crawlSource, dataSource, resourceTag } from "@/lib/db/schema";
+import { createProviderCredential } from "@/lib/providers/credentials";
+import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { createCollection } from "@/lib/providers/collections";
+import { authzFromActor } from "@/lib/auth/authz-context";
+import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
+import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
+import { fileIngestQueue } from "@/lib/queue/file-ingest-queue";
+// Side-effect: register templates (collection mint pairs a knowledge endpoint).
+import "@/mcp-templates";
+
+const DIM = 1536;
+
+const operator = () =>
+  authzFromActor({
+    kind: "operator",
+    userId: "00000000-0000-0000-0000-000000000001",
+    role: "admin",
+  });
+
+afterAll(async () => {
+  await closeQueueConnections();
+});
+
+beforeEach(async () => {
+  await db.execute(
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
+  );
+  const schedulers = await crawlQueue().getJobSchedulers();
+  for (const s of schedulers) {
+    await crawlQueue().removeJobScheduler(s.key);
+  }
+});
+
+/** The mint path needs a deployment-default embedding model. */
+async function defaultModel() {
+  const cred = await createProviderCredential({
+    kind: "openai",
+    label: "catalog-cred",
+    apiKey: "sk-test-catalog-XXXX",
+  });
+  return createEmbeddingModel({
+    name: "catalog-model",
+    providerCredentialId: cred.id,
+    modelName: "fake-embed-1536",
+    dim: DIM,
+  });
+}
+
+async function tagsFor(resourceType: "collection" | "crawl_source", resourceId: string) {
+  return db
+    .select()
+    .from(resourceTag)
+    .where(and(eq(resourceTag.resourceType, resourceType), eq(resourceTag.resourceId, resourceId)));
+}
+
+describe("installCatalogSourceCommand", () => {
+  it("entry install auto-mints the tagged provider space and stamps catalog provenance", async () => {
+    await defaultModel();
+
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "entry",
+      entryId: "boverket-pbl-kunskapsbanken",
+      runNow: false,
+    });
+
+    expect(result.minted).toBe(true);
+    expect(result.collectionSlug).toBe("boverket");
+
+    const [col] = await db.select().from(collection).where(eq(collection.slug, "boverket"));
+    expect(col?.name).toBe("Boverket");
+    const colTags = await tagsFor("collection", col!.id);
+    expect(colTags.some((t) => t.key === "catalog" && t.kind === "system")).toBe(true);
+
+    const [source] = await db.select().from(crawlSource).where(eq(crawlSource.id, result.sourceId));
+    expect(source?.crawlType).toBe("crawl");
+    const sourceTags = await tagsFor("crawl_source", source!.id);
+    expect(
+      sourceTags.some(
+        (t) => t.key === "catalog:boverket-pbl-kunskapsbanken" && t.kind === "system",
+      ),
+    ).toBe(true);
+
+    const audits = await db
+      .select({ action: auditLog.action, params: auditLog.params })
+      .from(auditLog);
+    const actions = audits.map((a) => a.action);
+    expect(actions).toContain("admin.collection.create");
+    expect(actions).toContain("admin.crawl_source.create");
+  });
+
+  it("re-installing the same entry reuses the collection and the source", async () => {
+    await defaultModel();
+    const first = await installCatalogSourceCommand(operator(), {
+      kind: "entry",
+      entryId: "riksdagen-sfs",
+      runNow: false,
+    });
+    const second = await installCatalogSourceCommand(operator(), {
+      kind: "entry",
+      entryId: "riksdagen-sfs",
+      runNow: false,
+    });
+
+    expect(second.minted).toBe(false);
+    expect(second.sourceId).toBe(first.sourceId);
+    const collections = await db.select().from(collection).where(eq(collection.slug, "riksdagen"));
+    expect(collections.length).toBe(1);
+    const sourceTags = await tagsFor("crawl_source", first.sourceId);
+    expect(sourceTags.filter((t) => t.key === "catalog:riksdagen-sfs").length).toBe(1);
+  });
+
+  it("dataset install creates a kind=dataset source with provider config and enqueues a pull", async () => {
+    await defaultModel();
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "dataset",
+      entryId: "kolada-kpi",
+      name: "Kolada KPIs",
+      municipalityCodes: ["1440"],
+      kpiGroupIds: ["G1"],
+      refreshIntervalMinutes: 24 * 60,
+      runNow: true,
+    });
+
+    const [source] = await db.select().from(dataSource).where(eq(dataSource.id, result.sourceId));
+    expect(source?.kind).toBe("dataset");
+    expect(source?.config).toMatchObject({
+      provider: "kolada",
+      catalogEntryId: "kolada-kpi",
+      municipalityCodes: ["1440"],
+    });
+    expect(result.collectionSlug).toBe("kolada-rka");
+
+    const job = await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`);
+    expect(job).toBeTruthy();
+    await job!.remove();
+  });
+
+  it("eservice install creates an open_eplatform source with the open_eplatform tag", async () => {
+    await defaultModel();
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "eservice",
+      url: "https://sjalvservice.ale.se",
+      name: "Ale kommun",
+      runNow: false,
+    });
+
+    expect(result.collectionSlug).toBe("e-tjanster-ale-kommun");
+    const [source] = await db.select().from(crawlSource).where(eq(crawlSource.id, result.sourceId));
+    expect(source?.crawlType).toBe("open_eplatform");
+    const sourceTags = await tagsFor("crawl_source", source!.id);
+    expect(sourceTags.some((t) => t.key === "open_eplatform" && t.kind === "system")).toBe(true);
+  });
+
+  it("an explicitly picked space skips the mint", async () => {
+    const model = await defaultModel();
+    const picked = await createCollection({
+      slug: "my-space",
+      name: "My space",
+      embeddingModelId: model.id,
+    });
+
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "entry",
+      entryId: "skolverket-undervisning",
+      collectionSlug: picked.slug,
+      runNow: false,
+    });
+
+    expect(result.minted).toBe(false);
+    expect(result.collectionSlug).toBe("my-space");
+    const skolverket = await db.select().from(collection).where(eq(collection.slug, "skolverket"));
+    expect(skolverket.length).toBe(0);
+  });
+
+  it("denies a read-only actor and rejects unknown entries", async () => {
+    await defaultModel();
+    const viewer = authzFromActor({
+      kind: "operator",
+      userId: "00000000-0000-0000-0000-000000000002",
+      role: "viewer",
+    });
+    await expect(
+      installCatalogSourceCommand(viewer, {
+        kind: "entry",
+        entryId: "riksdagen-sfs",
+        runNow: false,
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      installCatalogSourceCommand(operator(), { kind: "entry", entryId: "nope", runNow: false }),
+    ).rejects.toThrow(/unknown catalog entry/);
+  });
+});

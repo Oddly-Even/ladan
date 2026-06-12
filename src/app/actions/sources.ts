@@ -11,6 +11,8 @@ import {
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
 import { DatasetSourceCreateSchema, PushSourceCreateSchema } from "@/lib/schemas/data-source";
+import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
+import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlSource, sourceDocument } from "@/lib/db/schema";
@@ -234,12 +236,14 @@ export async function createDatasetSourceAction(collectionSlug: string, input: u
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
+  revalidatePath("/open-data");
   return source;
 }
 
 export async function triggerDatasetPullAction(id: string, collectionSlug: string) {
   const result = await triggerDatasetPullCommand(await authzFromSession(), id);
   revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/open-data");
   return result;
 }
 
@@ -250,6 +254,7 @@ export async function setDatasetSourcePausedAction(
 ) {
   const result = await setDatasetSourcePausedCommand(await authzFromSession(), id, paused);
   revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/open-data");
   return result;
 }
 
@@ -257,6 +262,20 @@ export async function deleteDatasetSourceAction(id: string, collectionSlug: stri
   const result = await deleteDatasetSourceCommand(await authzFromSession(), id);
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
+  revalidatePath("/open-data");
+  return result;
+}
+
+export async function installCatalogSourceAction(input: unknown) {
+  const result = await installCatalogSourceCommand(
+    await authzFromSession(),
+    InstallCatalogSourceSchema.parse(input),
+  );
+  revalidatePath("/open-data");
+  revalidatePath("/sources");
+  revalidatePath("/crawls");
+  revalidatePath(`/collections/${result.collectionSlug}`);
+  if (result.minted) revalidatePath("/collections");
   return result;
 }
 

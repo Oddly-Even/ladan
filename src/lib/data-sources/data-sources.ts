@@ -15,6 +15,12 @@ export type DataSourceOverviewItem = DataSourcePublic & {
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;
+  /**
+   * Catalog provenance for dataset sources (`config.catalogEntryId`) — the
+   * /open-data gallery's installed badge. Null for other kinds (the config
+   * blob itself stays internal).
+   */
+  catalogEntryId: string | null;
 };
 
 function publicShape(row: DataSourceRow): DataSourcePublic {
@@ -191,6 +197,10 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
     documentCount: Number(row.documentCount),
     readyDocumentCount: Number(row.readyDocumentCount),
     failedDocumentCount: Number(row.failedDocumentCount),
+    catalogEntryId:
+      typeof row.source.config.catalogEntryId === "string"
+        ? row.source.config.catalogEntryId
+        : null,
   }));
 }
 

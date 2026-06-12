@@ -12,7 +12,8 @@ type ResourceTagTranslationKey =
   | "templateGrounding"
   | "templateAppsDemo"
   | "templateManagement"
-  | "feeds";
+  | "feeds"
+  | "catalog";
 
 export type ResourceTagTranslator = (key: ResourceTagTranslationKey) => string;
 
@@ -63,6 +64,8 @@ export function resourceTagLabel(
       return t("templateAudioTranscription");
     case "feeds":
       return t("feeds");
+    case "catalog":
+      return t("catalog");
     case "template:grounding":
       return t("templateGrounding");
     case "template:apps-demo":

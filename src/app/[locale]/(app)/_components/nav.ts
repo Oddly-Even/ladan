@@ -9,6 +9,7 @@ import {
   HardDrive,
   HeartPulse,
   KeyRound,
+  Landmark,
   Library,
   LayoutDashboard,
   Lightbulb,
@@ -69,6 +70,7 @@ export const DATA_SOURCES: NavEntry[] = [
     exact: true,
     can: ["read", "Source"],
   },
+  { href: "/open-data", labelKey: "nav.openData", icon: Landmark, can: ["read", "Source"] },
   { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook, can: ["read", "Source"] },
 ];
 

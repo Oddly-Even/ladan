@@ -63,18 +63,13 @@ Per entry we capture, in `source_document.metadata`: the publish date (`publishe
 
 Example feeds: Riksdagen's document API serves any document-list query as a feed with `&utformat=rss` (e.g. `https://data.riksdagen.se/dokumentlista/?doktyp=sfs&sort=datum&sortorder=desc&utformat=rss`).
 
-### Known-feed shortcuts
+### Known feeds and e-services live on /open-data
 
-The operator doesn't have to know the exact URL. When the crawl type is `feed`, the add-source dialog shows a **"Known feed"** picker, the feed analogue of the Open ePlatform municipality picker. Selecting an entry fills the URL (still editable) and sets a friendly source name, so the source lists as e.g. "Riksdagen – Författningar (SFS)" instead of a raw query string. As the operator types or picks, a probe (`GET /api/sources/feed-detect`) resolves the URL to its actual feed and shows the feed title + entry count, so they confirm what they'll subscribe to before creating the source.
+Curated feeds (Riksdagen document types, SKR) and Open ePlatform e-service portals are installed from the top-level **Öppna data** page, not from the add-web-source dialog — see [Source catalog](./source-catalog.md). The dialog's manual feed flow remains for arbitrary RSS/Atom URLs, with a live probe (`GET /api/sources/feed-detect`) that resolves the URL to its actual feed and shows the feed title + entry count before the source is created.
 
-The registry is curated and lists only verified, working feeds:
+The curated registry lists only verified, working feeds. Riksdagen entries are direct feed URLs (one per `doktyp`); the SKR entry points at the site root and relies on autodiscovery (its only public feed sits behind an opaque SiteVision portlet id). To add a provider, append a row to `FEED_CATALOG` in `src/lib/source-catalog/feeds.ts` — entries are plain data, labels untranslated.
 
-- **Riksdagen** provides one shortcut per document type (`doktyp`): Författningar (SFS), Propositioner, Betänkanden, Motioner, Riksdagsskrivelser, SOU, Departementsserien (Ds), EU-förslag (KOM). These are direct feed URLs.
-- **SKR**: Pressmeddelanden och debattartiklar. SKR exposes its only public feed via an opaque SiteVision portlet id, so this shortcut points at the **site root** (`https://skr.se/`) and relies on autodiscovery to resolve the feed, with no brittle id to maintain. SKR doesn't publish its Cirkulär or agency författningssamlingar as RSS anywhere (they go through SKR's email-subscription system), so the registry omits them.
-
-To add a provider, append a row to `FEED_CATALOG` in `src/lib/source-catalog/feeds.ts`. Its `feedUrl` is either a direct feed URL or a page that autodiscovers one. Entries are plain data. Their labels are not translated. The feed shortcuts are one slice of the broader [source catalog](./source-catalog.md), which also carries crawl presets.
-
-Source: `src/lib/source-catalog/` (curated registry), feed parsing/streaming in the kravla repo (`packages/core/src/feed/**`), wired into `src/lib/indexer/process-run.ts`. The picker + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
+Source: `src/lib/source-catalog/` (curated registry), feed parsing/streaming in the kravla repo (`packages/core/src/feed/**`), wired into `src/lib/indexer/process-run.ts`. The manual feed flow + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
 
 ## Sitemap discovery
 

@@ -54,38 +54,3 @@ export function listFeedTemplates(): FeedTemplate[] {
     feedUrl,
   }));
 }
-
-/** Normalize a URL for equality: lowercased host, no trailing slash on path. */
-function normalizeUrl(raw: string): string | null {
-  try {
-    const u = new URL(raw);
-    u.hostname = u.hostname.toLowerCase();
-    if (u.pathname.length > 1 && u.pathname.endsWith("/")) {
-      u.pathname = u.pathname.slice(0, -1);
-    }
-    return u.href;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Match a pasted URL back to a catalog entry so the picker stays in sync when
- * the operator types a known URL directly. Returns null on no match.
- */
-export function findCatalogEntryByUrl(url: string): CatalogEntry | null {
-  const target = normalizeUrl(url);
-  if (!target) return null;
-  return (
-    SOURCE_CATALOG.find((e) => {
-      if (e.kind === "dataset") return false; // no URL identity — API-backed
-      return normalizeUrl(e.kind === "feed" ? e.feedUrl : e.seedUrl) === target;
-    }) ?? null
-  );
-}
-
-/** Feed-only URL match (the feed picker's reverse lookup). */
-export function findFeedTemplateByUrl(url: string): FeedCatalogEntry | null {
-  const hit = findCatalogEntryByUrl(url);
-  return hit?.kind === "feed" ? hit : null;
-}

@@ -1,0 +1,232 @@
+/**
+ * Source-catalog install commands — shared controller for the /open-data
+ * surface (`installCatalogSourceAction`) and the `install_catalog_source`
+ * management op. One command covers all three install kinds; each branch
+ * lands on the EXISTING ingestion primitive (crawl source, dataset source)
+ * with the entry's verified config — the catalog never grows machinery.
+ *
+ * Provenance: catalog feed/crawl installs stamp a `catalog:<entryId>` system
+ * tag on the crawl source (the /open-data installed-list discriminator);
+ * e-service installs stamp the existing `open_eplatform` key; datasets need
+ * no tag (`kind="dataset"` + `config.catalogEntryId`). Auto-minted provider
+ * spaces are tagged `catalog`.
+ */
+import { withAudit } from "@/lib/audit/audited";
+import type { AuthzContext } from "@/lib/auth/authz-context";
+import { createCollectionWithPairedMcp, loadCollectionBySlug } from "@/lib/providers/collections";
+import { addResourceTags } from "@/lib/resource-tags";
+import { slugify } from "@/lib/text/slug";
+import { SOURCE_CATALOG, type CatalogEntry } from "@/lib/source-catalog";
+import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
+import { createDatasetSourceForCollection } from "@/lib/data-sources/data-sources";
+import { enqueueRun } from "@/lib/sources/crawl-runs";
+import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
+import type { InstallCatalogSource } from "@/lib/schemas/source-catalog";
+import { actorFields } from "./audit";
+
+export type InstallCatalogSourceResult = {
+  kind: InstallCatalogSource["kind"];
+  sourceId: string;
+  collectionSlug: string;
+  /** True when the target knowledge space was auto-created by this install. */
+  minted: boolean;
+};
+
+/**
+ * Find-or-create the install's target knowledge space. When the operator
+ * picked an existing space it must exist; the auto path mints the
+ * per-provider space (with the deployment-default embedding model and its
+ * paired knowledge endpoint, like every operator-created space) and tags it
+ * `catalog` so the collections list can badge it.
+ */
+async function resolveTargetCollection(
+  authz: AuthzContext,
+  input: { pickedSlug?: string; mintSlug: string; mintName: string; provider: string },
+): Promise<{ slug: string; minted: boolean }> {
+  if (input.pickedSlug) {
+    const existing = await loadCollectionBySlug(input.pickedSlug);
+    if (!existing) throw new Error(`collection ${input.pickedSlug} not found`);
+    return { slug: existing.slug, minted: false };
+  }
+  const existing = await loadCollectionBySlug(input.mintSlug);
+  if (existing) return { slug: existing.slug, minted: false };
+
+  authz.require("create", "Collection");
+  await withAudit(
+    {
+      action: "admin.collection.create",
+      ...actorFields(authz),
+      targetType: "collection",
+      params: { subtype: "catalog-mint", slug: input.mintSlug, provider: input.provider },
+    },
+    async () => {
+      const { collection } = await createCollectionWithPairedMcp({
+        slug: input.mintSlug,
+        name: input.mintName,
+      });
+      await addResourceTags([
+        {
+          resourceType: "collection",
+          resourceId: collection.id,
+          key: "catalog",
+          label: "Källkatalog",
+          kind: "system",
+        },
+      ]);
+      return collection;
+    },
+  );
+  return { slug: input.mintSlug, minted: true };
+}
+
+function entryById(entryId: string): CatalogEntry {
+  const entry = SOURCE_CATALOG.find((e) => e.id === entryId);
+  if (!entry) throw new Error(`unknown catalog entry: ${entryId}`);
+  return entry;
+}
+
+export async function installCatalogSourceCommand(
+  authz: AuthzContext,
+  input: InstallCatalogSource,
+): Promise<InstallCatalogSourceResult> {
+  authz.require("update", "Source");
+
+  if (input.kind === "entry") {
+    const entry = entryById(input.entryId!);
+    if (entry.kind !== "feed" && entry.kind !== "crawl") {
+      throw new Error(`catalog entry ${entry.id} is not a feed/crawl preset`);
+    }
+    const target = await resolveTargetCollection(authz, {
+      pickedSlug: input.collectionSlug,
+      mintSlug: slugify(entry.provider, "catalog"),
+      mintName: entry.provider,
+      provider: entry.provider,
+    });
+    const sourceId = await withAudit(
+      {
+        action: "admin.crawl_source.create",
+        ...actorFields(authz),
+        targetType: "crawl_source",
+        params: { subtype: "catalog-install", entryId: entry.id, collectionSlug: target.slug },
+      },
+      async () => {
+        const { source } =
+          entry.kind === "feed"
+            ? await createCrawlSourceForCollection(target.slug, {
+                url: entry.feedUrl,
+                crawlType: "feed",
+                name: entry.label,
+                depth: 0,
+                crawlScope: "depth_limited",
+                indexLinkedFiles: true,
+              })
+            : await createCrawlSourceForCollection(target.slug, {
+                url: entry.seedUrl,
+                crawlType: entry.crawlType,
+                name: entry.label,
+                depth: entry.depth,
+                crawlScope: entry.crawlScope,
+              });
+        // Tag on the dedup-reuse path too: a manual source matching the
+        // entry's URL IS that catalog source — it becomes catalog-recognized.
+        await addResourceTags([
+          {
+            resourceType: "crawl_source",
+            resourceId: source.id,
+            key: `catalog:${entry.id}`,
+            label: entry.label,
+            kind: "system",
+          },
+        ]);
+        if (input.runNow && !source.paused) {
+          await enqueueRun(source.id);
+        }
+        return source.id;
+      },
+    );
+    return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+  }
+
+  if (input.kind === "dataset") {
+    const entry = entryById(input.entryId!);
+    if (entry.kind !== "dataset") {
+      throw new Error(`catalog entry ${entry.id} is not a dataset entry`);
+    }
+    const target = await resolveTargetCollection(authz, {
+      pickedSlug: input.collectionSlug,
+      mintSlug: slugify(entry.provider, "catalog"),
+      mintName: entry.provider,
+      provider: entry.provider,
+    });
+    const sourceId = await withAudit(
+      {
+        action: "admin.data_source.create",
+        ...actorFields(authz),
+        targetType: "data_source",
+        params: {
+          subtype: "catalog-install",
+          entryId: entry.id,
+          collectionSlug: target.slug,
+          municipalityCodes: input.municipalityCodes,
+          kpiGroupIds: input.kpiGroupIds,
+        },
+      },
+      async () => {
+        const source = await createDatasetSourceForCollection(target.slug, {
+          name: input.name!,
+          config: {
+            provider: entry.providerId,
+            catalogEntryId: entry.id,
+            municipalityCodes: input.municipalityCodes!,
+            kpiGroupIds: input.kpiGroupIds!,
+            refreshIntervalMinutes: input.refreshIntervalMinutes ?? 24 * 60,
+          },
+        });
+        // First pull right away — the sweep would also catch it within a minute.
+        await enqueueDatasetPull(source.id);
+        return source.id;
+      },
+    );
+    return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+  }
+
+  // eservice — an Open ePlatform portal from the municipality registry.
+  const name = input.name!;
+  const target = await resolveTargetCollection(authz, {
+    pickedSlug: input.collectionSlug,
+    mintSlug: slugify(`e-tjanster-${name}`, "e-tjanster"),
+    mintName: `E-tjänster ${name}`,
+    provider: "Open ePlatform",
+  });
+  const sourceId = await withAudit(
+    {
+      action: "admin.crawl_source.create",
+      ...actorFields(authz),
+      targetType: "crawl_source",
+      params: { subtype: "catalog-install", entry: "open-eplatform", collectionSlug: target.slug },
+    },
+    async () => {
+      const { source } = await createCrawlSourceForCollection(target.slug, {
+        url: input.url!,
+        crawlType: "open_eplatform",
+        name: `E-tjänster ${name}`,
+        depth: 0,
+        crawlScope: "depth_limited",
+      });
+      await addResourceTags([
+        {
+          resourceType: "crawl_source",
+          resourceId: source.id,
+          key: "open_eplatform",
+          label: "Open ePlatform",
+          kind: "system",
+        },
+      ]);
+      if (input.runNow && !source.paused) {
+        await enqueueRun(source.id);
+      }
+      return source.id;
+    },
+  );
+  return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+}

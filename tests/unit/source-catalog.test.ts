@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   CATALOG_SECTORS,
-  findCatalogEntryByUrl,
-  findFeedTemplateByUrl,
   listCatalogEntries,
   listFeedTemplates,
   SOURCE_CATALOG,
@@ -72,25 +70,5 @@ describe("source catalog", () => {
     for (const t of templates) {
       expect(Object.keys(t).sort()).toEqual(["description", "feedUrl", "id", "label", "provider"]);
     }
-  });
-
-  it("round-trips known URLs and rejects unknown ones", () => {
-    const sfs = listFeedTemplates().find((t) => t.id === "riksdagen-sfs")!;
-    expect(findFeedTemplateByUrl(sfs.feedUrl)?.id).toBe("riksdagen-sfs");
-
-    const boverket = listCatalogEntries({ kind: "crawl" }).find(
-      (e) => e.id === "boverket-pbl-kunskapsbanken",
-    )!;
-    if (boverket.kind !== "crawl") throw new Error("unreachable");
-    expect(findCatalogEntryByUrl(boverket.seedUrl)?.id).toBe("boverket-pbl-kunskapsbanken");
-    // Trailing-slash difference still matches (normalized).
-    expect(findCatalogEntryByUrl(boverket.seedUrl.replace(/\/$/, ""))?.id).toBe(
-      "boverket-pbl-kunskapsbanken",
-    );
-    // The feed-only lookup never returns a crawl entry.
-    expect(findFeedTemplateByUrl(boverket.seedUrl)).toBeNull();
-
-    expect(findCatalogEntryByUrl("https://example.com/feed.xml")).toBeNull();
-    expect(findCatalogEntryByUrl("not a url")).toBeNull();
   });
 });

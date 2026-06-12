@@ -24,7 +24,7 @@ One MCP tool _kind_ (`management_op`) backs every operation. The template materi
 A few ops surface reference data rather than wrap a command, each mirroring a picker the operator UI already offers so an agent uses canonical values instead of guessing:
 
 - `search_municipalities` returns a Swedish municipality's canonical Open ePlatform e-service portal URL (the same registry the "Add source" form autocompletes from). Use the result as the source `url` + `crawlType: "open_eplatform"`.
-- `list_feed_templates` returns the curated RSS/Atom feed catalog (Riksdagen document feeds, SKR, …) the "Add source" feed picker offers. Use a row's `feedUrl` as the source `url` + `crawlType: "feed"`.
+- `list_feed_templates` returns the curated RSS/Atom feed slice of the source catalog (Riksdagen document feeds, SKR, …). Use a row's `feedUrl` as the source `url` + `crawlType: "feed"` — or prefer `install_catalog_source`, which installs a full catalog entry (feed, crawl preset, dataset, or e-service portal) the way the /open-data page does, including the auto-minted per-provider knowledge space.
 - `list_mcp_templates` returns the built-in MCP server templates the `/mcp-servers` UI provisions from, each with its declared parameters (key, type, required).
 
 The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the standard `search_tools` / `load_tools` flow, here forced by the template). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`). The model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).

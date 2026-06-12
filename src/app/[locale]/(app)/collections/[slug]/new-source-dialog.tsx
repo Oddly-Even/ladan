@@ -1,18 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Combobox } from "@base-ui/react/combobox";
 import {
   Check,
   ChevronRight,
   ExternalLink,
   Globe,
   Info,
-  Landmark,
   Loader2,
   Rss,
   TriangleAlert,
@@ -57,7 +55,6 @@ import {
   createOrphanSourceAction,
   createSourceAction,
   createSubScopeAction,
-  lookupMunicipalityByUrlAction,
   previewSourceAction,
   sitemapCoverageAction,
   triggerRunAction,
@@ -65,27 +62,8 @@ import {
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
 import type { SitemapProbeStatus } from "@oddly-even/kravla";
 import { Link } from "@/i18n/navigation";
-import {
-  allMunicipalities,
-  isRegistryEmpty,
-  preferredPortalFor,
-  type MunicipalityClient,
-} from "@/lib/municipalities.client";
-import {
-  CATALOG_SECTORS,
-  findCatalogEntryByUrl,
-  findFeedTemplateByUrl,
-  listCatalogEntries,
-  type CatalogSector,
-  type CrawlCatalogEntry,
-  type FeedCatalogEntry,
-} from "@/lib/source-catalog";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
-
-function muniKey(m: MunicipalityClient): string {
-  return m.orgNumber ?? m.name;
-}
 
 export type AvailableCollection = { slug: string; name: string; embeddingModelName?: string };
 
@@ -138,53 +116,15 @@ export function NewSourceDialog({
   const [depth, setDepth] = useState(1);
   const [crawlScope, setCrawlScope] = useState<CrawlScope>("path_prefix");
   const [runNow, setRunNow] = useState(true);
-  // Open-ePlatform-only state: registry-backed muni picker + URL ↔ muni
-  // coupling guard. The static SKL registry is bundled, so we resolve once.
-  const munis = useMemo(() => allMunicipalities(), []);
-  const registryEmpty = useMemo(() => isRegistryEmpty(), []);
-  const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
-  const [manualUrlEdit, setManualUrlEdit] = useState(false);
-  const skipNextUrlLookupRef = useRef(false);
-  // Feed-only state: curated catalog picker + URL ↔ entry coupling guard.
-  const feedTemplates = useMemo(
-    () => listCatalogEntries({ kind: "feed" }) as FeedCatalogEntry[],
-    [],
-  );
-  const [selectedTemplate, setSelectedTemplate] = useState<FeedCatalogEntry | null>(null);
-  const skipNextFeedLookupRef = useRef(false);
-  // Website-only state: the crawl presets of the source catalog (Boverket,
-  // Skolverket, …) + an opt-in sector filter. A preset only prefills the form.
-  const crawlCatalog = useMemo(
-    () => listCatalogEntries({ kind: "crawl" }) as CrawlCatalogEntry[],
-    [],
-  );
-  const crawlSectors = useMemo(
-    () => CATALOG_SECTORS.filter((s) => crawlCatalog.some((e) => e.sectors.includes(s))),
-    [crawlCatalog],
-  );
-  const [crawlSectorFilter, setCrawlSectorFilter] = useState<CatalogSector | null>(null);
-  const filteredCrawlCatalog = useMemo(
-    () =>
-      crawlSectorFilter
-        ? crawlCatalog.filter((e) => e.sectors.includes(crawlSectorFilter))
-        : crawlCatalog,
-    [crawlCatalog, crawlSectorFilter],
-  );
-  const [selectedCrawlEntry, setSelectedCrawlEntry] = useState<CrawlCatalogEntry | null>(null);
-  const skipNextCrawlLookupRef = useRef(false);
   // Set once the operator changes the crawl type by hand, so the ancestor
   // preselect (below) stops overriding their choice.
   const manualCrawlTypeEditRef = useRef(false);
-  const isEplatform = crawlType === "open_eplatform";
   const isFeed = crawlType === "feed";
   // The top-level source kind, derived from `crawlType` (the single
   // discriminator). "website" bundles crawl + sitemap — that nuance is chosen
-  // (and auto-detected) further down, inside the Indexing section.
-  const sourceKind: "website" | "eplatform" | "feed" = isEplatform
-    ? "eplatform"
-    : isFeed
-      ? "feed"
-      : "website";
+  // (and auto-detected) further down, inside the Indexing section. E-services
+  // and curated catalog entries are added from the /open-data page, not here.
+  const sourceKind: "website" | "feed" = isFeed ? "feed" : "website";
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
   );
@@ -292,11 +232,6 @@ export function NewSourceDialog({
       setSeparateCrawl(false);
       manualCrawlTypeEditRef.current = false;
       setPreview(null);
-      setSelectedMuni(null);
-      setSelectedTemplate(null);
-      setSelectedCrawlEntry(null);
-      setCrawlSectorFilter(null);
-      setManualUrlEdit(false);
       setScopeState({ kind: "idle" });
       setSitemapDetect({ kind: "idle", status: "path" });
       setFeedDetect({ kind: "idle" });
@@ -352,11 +287,11 @@ export function NewSourceDialog({
 
   // Debounced sitemap probe. Slower (400ms) than scope-check since it makes
   // its own network round-trip; drives the Sitemap-driven option's disabled
-  // state. Skipped for open-eplatform (no sitemap concept there). All state
+  // state. All state
   // updates run inside the timer (never synchronously in the effect body) to
   // satisfy the no-cascading-render rule — mirrors the sitemapCoverage effect.
   useEffect(() => {
-    const active = open && urlIsValid && !isEplatform && !isFeed;
+    const active = open && urlIsValid && !isFeed;
     const controller = new AbortController();
     let cancelled = false;
     const handle = setTimeout(
@@ -386,7 +321,7 @@ export function NewSourceDialog({
       clearTimeout(handle);
       controller.abort();
     };
-  }, [fullUrl, open, urlIsValid, isEplatform, isFeed]);
+  }, [fullUrl, open, urlIsValid, isFeed]);
 
   // If the sitemap type was preselected (e.g. from a sitemap ancestor) but the
   // live probe finds no sitemap, fall back to the link-following crawl so the
@@ -409,14 +344,14 @@ export function NewSourceDialog({
   // 0ms timer to keep the state update out of the effect body.
   useEffect(() => {
     if (!sitemapAvailable) return;
-    if (manualCrawlTypeEditRef.current || isEplatform || hasSourcePreset) return;
+    if (manualCrawlTypeEditRef.current || hasSourcePreset) return;
     if (crawlType === "sitemap") return;
     const handle = setTimeout(() => {
       setCrawlType("sitemap");
       if (depth === 0) setDepth(1);
     }, 0);
     return () => clearTimeout(handle);
-  }, [sitemapAvailable, hasSourcePreset, isEplatform, crawlType, depth]);
+  }, [sitemapAvailable, hasSourcePreset, crawlType, depth]);
 
   function useExistingSource(match: NonNullable<ScopeCheckResponse["sameModel"]["exact"]>) {
     setUrlInput(stripProtocol(match.url));
@@ -444,110 +379,6 @@ export function NewSourceDialog({
       setSubmitting(false);
     }
   }
-
-  // Reverse URL → muni lookup so the picker stays in sync when the operator
-  // types the portal URL directly (skipping the dropdown). Debounced so each
-  // keystroke doesn't trigger a server round-trip. Guarded by a ref to avoid
-  // a feedback loop with `onMuniSelect` which sets urlInput programmatically.
-  useEffect(() => {
-    if (!isEplatform) return;
-    if (!urlInput) return;
-    if (skipNextUrlLookupRef.current) {
-      skipNextUrlLookupRef.current = false;
-      return;
-    }
-    let cancelled = false;
-    const handle = setTimeout(async () => {
-      try {
-        const hit = await lookupMunicipalityByUrlAction(`https://${urlInput}`);
-        if (cancelled || !hit) return;
-        const found = munis.find((m) => muniKey(m) === muniKey(hit as MunicipalityClient));
-        if (found && (!selectedMuni || muniKey(selectedMuni) !== muniKey(found))) {
-          setSelectedMuni(found);
-        }
-      } catch {
-        // ignore — URL might be a non-Swedish portal or malformed
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(handle);
-    };
-  }, [isEplatform, urlInput, munis, selectedMuni]);
-
-  function onMuniSelect(m: MunicipalityClient | null) {
-    setSelectedMuni(m);
-    if (m) {
-      // Prefer a verified Open ePlatform portal; fall back to the
-      // most-common candidate when the muni hasn't been probed (registry
-      // generated with --skip-verify or muni doesn't run Open ePlatform).
-      const portal = preferredPortalFor(m) ?? "";
-      skipNextUrlLookupRef.current = true;
-      setUrlInput(stripProtocol(portal));
-      setManualUrlEdit(false);
-    }
-  }
-
-  function onFeedTemplateSelect(tpl: FeedCatalogEntry | null) {
-    setSelectedTemplate(tpl);
-    if (tpl) {
-      skipNextFeedLookupRef.current = true;
-      setUrlInput(stripProtocol(tpl.feedUrl));
-    }
-  }
-
-  function onCrawlEntrySelect(entry: CrawlCatalogEntry | null) {
-    setSelectedCrawlEntry(entry);
-    if (entry) {
-      skipNextCrawlLookupRef.current = true;
-      setUrlInput(stripProtocol(entry.seedUrl));
-      setCrawlType(entry.crawlType);
-      setDepth(entry.depth);
-      setCrawlScope(entry.crawlScope);
-      // The preset's settings are deliberate — stop the sitemap auto-default
-      // and any ancestor preset from overriding them.
-      manualCrawlTypeEditRef.current = true;
-    }
-  }
-
-  // Reverse template lookup: keep the picker in sync when the operator pastes
-  // a known feed URL directly. Pure client-side match (the registry is
-  // bundled); guarded against the feedback loop with `onFeedTemplateSelect`.
-  useEffect(() => {
-    if (!isFeed || !urlInput) return;
-    if (skipNextFeedLookupRef.current) {
-      skipNextFeedLookupRef.current = false;
-      return;
-    }
-    const handle = setTimeout(() => {
-      const hit = findFeedTemplateByUrl(`https://${urlInput}`);
-      if (hit) {
-        if (!selectedTemplate || selectedTemplate.id !== hit.id) setSelectedTemplate(hit);
-      } else if (selectedTemplate) {
-        setSelectedTemplate(null);
-      }
-    }, 200);
-    return () => clearTimeout(handle);
-  }, [isFeed, urlInput, selectedTemplate]);
-
-  // Same reverse lookup for the website catalog: keep the preset picker in
-  // sync when the operator pastes a known seed URL directly.
-  useEffect(() => {
-    if (isEplatform || isFeed || !urlInput) return;
-    if (skipNextCrawlLookupRef.current) {
-      skipNextCrawlLookupRef.current = false;
-      return;
-    }
-    const handle = setTimeout(() => {
-      const hit = findCatalogEntryByUrl(`https://${urlInput}`);
-      if (hit && hit.kind === "crawl") {
-        if (!selectedCrawlEntry || selectedCrawlEntry.id !== hit.id) setSelectedCrawlEntry(hit);
-      } else if (selectedCrawlEntry) {
-        setSelectedCrawlEntry(null);
-      }
-    }, 200);
-    return () => clearTimeout(handle);
-  }, [isEplatform, isFeed, urlInput, selectedCrawlEntry]);
 
   // Feed resolution probe: resolve the entered URL to its actual feed (via
   // autodiscovery for page URLs) and report the feed title + item count. All
@@ -593,22 +424,17 @@ export function NewSourceDialog({
     };
   }, [fullUrl, open, isFeed, urlIsValid]);
 
-  function onSourceKindChange(next: "website" | "eplatform" | "feed") {
+  function onSourceKindChange(next: "website" | "feed") {
     if (next === sourceKind) return;
-    // The URL field means a different thing per kind (site URL vs portal URL vs
-    // feed URL), and the muni/template pickers couple to it — clearing it on a
-    // kind switch is cleaner than persisting a now-mismatched value per tab.
+    // The URL field means a different thing per kind (site URL vs feed URL) —
+    // clearing it on a kind switch is cleaner than persisting a now-mismatched
+    // value per tab.
     setUrlInput("");
-    setSelectedMuni(null);
-    setSelectedTemplate(null);
-    setManualUrlEdit(false);
     setPreview(null);
     setScopeState({ kind: "idle" });
     setSitemapDetect({ kind: "idle", status: "path" });
     setFeedDetect({ kind: "idle" });
-    if (next === "eplatform") {
-      onCrawlTypeChange("open_eplatform");
-    } else if (next === "feed") {
+    if (next === "feed") {
       onCrawlTypeChange("feed");
     } else {
       // Back to a website source: reset to link-following and clear the manual
@@ -635,7 +461,7 @@ export function NewSourceDialog({
   }
 
   async function onPreview() {
-    if (isEplatform || isFeed) return;
+    if (isFeed) return;
     setPreviewing(true);
     setPreview(null);
     try {
@@ -666,22 +492,18 @@ export function NewSourceDialog({
       const payload = {
         url: fullUrl,
         crawlType,
-        // A picked feed template gives the source a friendly name; a manual
-        // feed URL (or any other crawl type) falls back to the URL.
-        name: isFeed && selectedTemplate ? selectedTemplate.label : undefined,
-        // open-eplatform and feed don't walk a link graph — force depth=0 so the
-        // schema's non-negative bound is satisfied and the value carries
-        // no UI-driven meaning.
-        depth: isEplatform || isFeed ? 0 : depth,
+        // Feeds don't walk a link graph — force depth=0 so the schema's
+        // non-negative bound is satisfied and the value carries no UI-driven
+        // meaning.
+        depth: isFeed ? 0 : depth,
         crawlScope: crawlType === "crawl" ? crawlScope : "depth_limited",
         refreshIntervalMinutes: parseInterval(refreshIntervalText),
         autoRefresh,
         indexLinkedFiles,
         indexLinkedDatasets,
         excludeUrlPatterns: crawlType === "crawl" ? parsePatternLines(excludePatternsText) : [],
-        maxRequestsPerMinute: isEplatform || isFeed ? null : parseOptionalRate(maxRpmText, 1, 600),
-        requestDelaySeconds:
-          isEplatform || isFeed ? null : parseOptionalRate(requestDelayText, 0, 300),
+        maxRequestsPerMinute: isFeed ? null : parseOptionalRate(maxRpmText, 1, 600),
+        requestDelaySeconds: isFeed ? null : parseOptionalRate(requestDelayText, 0, 300),
       };
       let sourceId: string | null = null;
       if (effectiveSlug) {
@@ -735,7 +557,7 @@ export function NewSourceDialog({
   // collection — if it is, the collection already covers the URL, so creating
   // a sub-scope would just error. Keep the separate-crawl form available.
   const steerToSubScope =
-    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isEplatform && !isFeed;
+    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isFeed;
   const showCrawlSettings = !steerToSubScope || separateCrawl;
   const rootTypeLabel = ancestorMatch
     ? ancestorMatch.crawlType === "sitemap"
@@ -826,11 +648,7 @@ export function NewSourceDialog({
               <DialogHeader className="border-border border-b px-5 py-5 pr-12 md:px-7">
                 <DialogTitle className="leading-tight">{t("webTitle")}</DialogTitle>
                 <DialogDescription>
-                  {isEplatform
-                    ? t("descriptionEplatform")
-                    : isFeed
-                      ? t("descriptionFeed")
-                      : t("description")}
+                  {isFeed ? t("descriptionFeed") : t("description")}
                 </DialogDescription>
                 {modeTabs}
               </DialogHeader>
@@ -864,238 +682,15 @@ export function NewSourceDialog({
                         </Badge>
                       </div>
                     ) : null}
-                    {isEplatform ? (
-                      <div className="grid gap-2">
-                        <Label htmlFor="muni">{t("eplatformMuniLabel")}</Label>
-                        <Combobox.Root
-                          items={munis}
-                          value={selectedMuni}
-                          onValueChange={(m) => onMuniSelect(m as MunicipalityClient | null)}
-                          itemToStringLabel={(m) => (m as MunicipalityClient).name}
-                          isItemEqualToValue={(a, b) =>
-                            muniKey(a as MunicipalityClient) === muniKey(b as MunicipalityClient)
-                          }
-                        >
-                          <Combobox.Input
-                            id="muni"
-                            placeholder={
-                              registryEmpty
-                                ? t("eplatformMuniRegistryEmpty")
-                                : t("eplatformMuniPlaceholder")
-                            }
-                            autoComplete="off"
-                            disabled={registryEmpty}
-                            className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                          />
-                          <Combobox.Portal>
-                            <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
-                              <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
-                                <Combobox.List className="grid">
-                                  {(item: unknown) => {
-                                    const m = item as MunicipalityClient;
-                                    return (
-                                      <Combobox.Item
-                                        key={muniKey(m)}
-                                        value={m}
-                                        className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
-                                      >
-                                        <div className="flex w-full items-center justify-between gap-2">
-                                          <span className="font-medium">{m.name}</span>
-                                          <Combobox.ItemIndicator>
-                                            <Check className="size-3" />
-                                          </Combobox.ItemIndicator>
-                                        </div>
-                                        {m.portalCandidates[0] ? (
-                                          <span className="text-muted-foreground font-mono text-xs">
-                                            {m.portalCandidates[0]}
-                                          </span>
-                                        ) : null}
-                                      </Combobox.Item>
-                                    );
-                                  }}
-                                </Combobox.List>
-                                <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
-                                  {t("eplatformMuniNoMatches")}
-                                </Combobox.Empty>
-                              </Combobox.Popup>
-                            </Combobox.Positioner>
-                          </Combobox.Portal>
-                        </Combobox.Root>
-                        {registryEmpty ? (
-                          <p className="text-muted-foreground text-xs">
-                            {t("eplatformMuniRegistryHelp")}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    {isFeed ? (
-                      <div className="grid gap-2">
-                        <Label htmlFor="feedTemplate">{t("feedTemplateLabel")}</Label>
-                        <Combobox.Root
-                          items={feedTemplates}
-                          value={selectedTemplate}
-                          onValueChange={(tpl) =>
-                            onFeedTemplateSelect(tpl as FeedCatalogEntry | null)
-                          }
-                          itemToStringLabel={(tpl) => (tpl as FeedCatalogEntry).label}
-                          isItemEqualToValue={(a, b) =>
-                            (a as FeedCatalogEntry).id === (b as FeedCatalogEntry).id
-                          }
-                        >
-                          <Combobox.Input
-                            id="feedTemplate"
-                            placeholder={t("feedTemplatePlaceholder")}
-                            autoComplete="off"
-                            className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                          />
-                          <Combobox.Portal>
-                            <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
-                              <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
-                                <Combobox.List className="grid">
-                                  {(item: unknown) => {
-                                    const tpl = item as FeedCatalogEntry;
-                                    return (
-                                      <Combobox.Item
-                                        key={tpl.id}
-                                        value={tpl}
-                                        className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
-                                      >
-                                        <div className="flex w-full items-center justify-between gap-2">
-                                          <span className="font-medium">{tpl.label}</span>
-                                          <Combobox.ItemIndicator>
-                                            <Check className="size-3" />
-                                          </Combobox.ItemIndicator>
-                                        </div>
-                                        <span className="text-muted-foreground text-xs">
-                                          {tpl.description}
-                                        </span>
-                                      </Combobox.Item>
-                                    );
-                                  }}
-                                </Combobox.List>
-                                <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
-                                  {t("feedTemplateNoMatches")}
-                                </Combobox.Empty>
-                              </Combobox.Popup>
-                            </Combobox.Positioner>
-                          </Combobox.Portal>
-                        </Combobox.Root>
-                        <p className="text-muted-foreground text-xs">{t("feedTemplateHint")}</p>
-                      </div>
-                    ) : null}
-
-                    {!isEplatform && !isFeed && crawlCatalog.length > 0 ? (
-                      <div className="grid gap-2">
-                        <Label htmlFor="crawlCatalog">{t("catalog.label")}</Label>
-                        {crawlSectors.length > 1 ? (
-                          <div
-                            role="group"
-                            aria-label={t("catalog.sectorFilterAria")}
-                            className="flex flex-wrap gap-1.5"
-                          >
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={crawlSectorFilter === null ? "secondary" : "ghost"}
-                              aria-pressed={crawlSectorFilter === null}
-                              onClick={() => setCrawlSectorFilter(null)}
-                            >
-                              {t("catalog.sectorAll")}
-                            </Button>
-                            {crawlSectors.map((sector) => (
-                              <Button
-                                key={sector}
-                                type="button"
-                                size="sm"
-                                variant={crawlSectorFilter === sector ? "secondary" : "ghost"}
-                                aria-pressed={crawlSectorFilter === sector}
-                                onClick={() =>
-                                  setCrawlSectorFilter((prev) => (prev === sector ? null : sector))
-                                }
-                              >
-                                {t(`catalog.sector.${sector}`)}
-                              </Button>
-                            ))}
-                          </div>
-                        ) : null}
-                        <Combobox.Root
-                          items={filteredCrawlCatalog}
-                          value={selectedCrawlEntry}
-                          onValueChange={(entry) =>
-                            onCrawlEntrySelect(entry as CrawlCatalogEntry | null)
-                          }
-                          itemToStringLabel={(entry) => (entry as CrawlCatalogEntry).label}
-                          isItemEqualToValue={(a, b) =>
-                            (a as CrawlCatalogEntry).id === (b as CrawlCatalogEntry).id
-                          }
-                        >
-                          <Combobox.Input
-                            id="crawlCatalog"
-                            placeholder={t("catalog.placeholder")}
-                            autoComplete="off"
-                            className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                          />
-                          <Combobox.Portal>
-                            <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
-                              <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
-                                <Combobox.List className="grid">
-                                  {(item: unknown) => {
-                                    const entry = item as CrawlCatalogEntry;
-                                    return (
-                                      <Combobox.Item
-                                        key={entry.id}
-                                        value={entry}
-                                        className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
-                                      >
-                                        <div className="flex w-full items-center justify-between gap-2">
-                                          <span className="font-medium">{entry.label}</span>
-                                          <Combobox.ItemIndicator>
-                                            <Check className="size-3" />
-                                          </Combobox.ItemIndicator>
-                                        </div>
-                                        <span className="text-muted-foreground text-xs">
-                                          {entry.description}
-                                        </span>
-                                      </Combobox.Item>
-                                    );
-                                  }}
-                                </Combobox.List>
-                                <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
-                                  {t("catalog.noMatches")}
-                                </Combobox.Empty>
-                              </Combobox.Popup>
-                            </Combobox.Positioner>
-                          </Combobox.Portal>
-                        </Combobox.Root>
-                        <p className="text-muted-foreground text-xs">{t("catalog.hint")}</p>
-                      </div>
-                    ) : null}
-
                     <SourceUrlField
                       id="url"
                       required
-                      label={
-                        isEplatform
-                          ? t("eplatformPortalLabel")
-                          : isFeed
-                            ? t("feedUrlLabel")
-                            : tFields("urlLabel")
-                      }
-                      placeholder={
-                        isEplatform
-                          ? t("eplatformPortalPlaceholder")
-                          : isFeed
-                            ? t("feedUrlPlaceholder")
-                            : tFields("urlPlaceholder")
-                      }
+                      label={isFeed ? t("feedUrlLabel") : tFields("urlLabel")}
+                      placeholder={isFeed ? t("feedUrlPlaceholder") : tFields("urlPlaceholder")}
                       value={urlInput}
-                      onChange={(stripped) => {
-                        setUrlInput(stripped);
-                        if (isEplatform) setManualUrlEdit(true);
-                      }}
+                      onChange={setUrlInput}
                       rightSlot={
-                        !isEplatform && !isFeed ? (
+                        !isFeed ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -1106,20 +701,12 @@ export function NewSourceDialog({
                           </Button>
                         ) : undefined
                       }
-                      helpText={
-                        isEplatform
-                          ? manualUrlEdit
-                            ? t("eplatformPortalManualHelp")
-                            : t("eplatformPortalDefaultHelp")
-                          : isFeed
-                            ? t("feedUrlHelp")
-                            : undefined
-                      }
+                      helpText={isFeed ? t("feedUrlHelp") : undefined}
                     />
 
                     {isFeed && urlIsValid ? <FeedDetectBanner state={feedDetect} t={t} /> : null}
 
-                    {urlIsValid && !isEplatform && !isFeed ? (
+                    {urlIsValid && !isFeed ? (
                       <ScopeBanner
                         state={scopeState}
                         displayResult={displayResult}
@@ -1301,14 +888,14 @@ function FormSection({
   );
 }
 
-type SourceKind = "website" | "eplatform" | "feed";
+type SourceKind = "website" | "feed";
 
 /**
- * Top-level source-kind picker: a 3-up grid of selectable cards. The kind a
- * web source is (a crawled website, an Open ePlatform e-service portal, or an
- * RSS/Atom feed) reshapes the whole form, so it's the first decision — not a
- * select buried in the indexing settings. Crawl-vs-sitemap stays a website
- * nuance chosen further down.
+ * Top-level source-kind picker: a 2-up grid of selectable cards. The kind a
+ * web source is (a crawled website or an RSS/Atom feed) reshapes the whole
+ * form, so it's the first decision — not a select buried in the indexing
+ * settings. Crawl-vs-sitemap stays a website nuance chosen further down.
+ * E-services and catalog presets are added from /open-data, not here.
  */
 function SourceTypeCards({
   value,
@@ -1326,17 +913,11 @@ function SourceTypeCards({
       title: t("sourceTypeWebsiteTitle"),
       desc: t("sourceTypeWebsiteDesc"),
     },
-    {
-      kind: "eplatform",
-      icon: Landmark,
-      title: t("sourceTypeEplatformTitle"),
-      desc: t("sourceTypeEplatformDesc"),
-    },
     { kind: "feed", icon: Rss, title: t("sourceTypeFeedTitle"), desc: t("sourceTypeFeedDesc") },
   ];
 
   return (
-    <div role="radiogroup" aria-label={t("sourceKindLabel")} className="grid gap-2 sm:grid-cols-3">
+    <div role="radiogroup" aria-label={t("sourceKindLabel")} className="grid gap-2 sm:grid-cols-2">
       {options.map(({ kind, icon: Icon, title, desc }) => {
         const selected = value === kind;
         return (
