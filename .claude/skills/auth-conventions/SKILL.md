@@ -82,6 +82,7 @@ Operator operations run through a transport-agnostic **command layer** (`src/lib
 
 `bun run mcp:sync` regenerates the repo-root `.mcp.json` from the DB's `mcp_server` rows so a host like Claude Code points at the live set of slugs.
 
+- URLs derive from `PUBLIC_BASE_URL`, but `host.docker.internal` is rewritten to `localhost`: the devcontainer sets that hostname for sibling containers, while `.mcp.json` is consumed host-side where it doesn't resolve.
 - Existing entries keep their `Authorization` header (api_key cleartext is unrecoverable from the argon2 hash — preserve, don't re-mint).
 - New `api_key`-mode rows → mints an mcp-surface key (`name: "mcp.json sync (<slug>)"`, `surfaces: ["mcp"]`) and writes the cleartext bearer. Privileged templates (management, openwebui-models) get the matching explicit-only capability — without it the synced entry resolves to an empty tool surface.
 - New `oauth`-mode rows → writes `Bearer TODO-replace-with-oauth-access-token` plus a stderr warning; OAuth bearer acquisition can't be scripted.

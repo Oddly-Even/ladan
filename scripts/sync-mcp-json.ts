@@ -3,6 +3,13 @@
  * Sync `.mcp.json` (the Claude Code / MCP-client config at the repo root)
  * with the MCP servers registered in this Ladan deployment's DB.
  *
+ * URLs derive from PUBLIC_BASE_URL, with one rewrite: the devcontainer sets
+ * PUBLIC_BASE_URL to `host.docker.internal:3001` so sibling containers
+ * (OpenWebUI, Eneo) can reach Ladan, but `.mcp.json` is consumed by
+ * host-side MCP clients (Claude Code), where that name does not resolve —
+ * the published port makes `localhost` the host-side view of the same
+ * server, so `host.docker.internal` is rewritten to `localhost` here.
+ *
  * Behavior per server slug:
  *   - already in `.mcp.json` → URL is refreshed from PUBLIC_BASE_URL,
  *     Authorization header is preserved.
@@ -44,6 +51,13 @@ type McpJson = {
 };
 
 const OAUTH_PLACEHOLDER = "Bearer TODO-replace-with-oauth-access-token";
+
+/** The host-side view of an endpoint URL (see the header comment). */
+function hostSideUrl(url: string): string {
+  const u = new URL(url);
+  if (u.hostname === "host.docker.internal") u.hostname = "localhost";
+  return u.toString();
+}
 
 function parseArgs(argv: string[]): Args {
   const args: Args = {
@@ -96,7 +110,7 @@ async function main(): Promise<void> {
   const openServers: string[] = [];
 
   for (const server of servers) {
-    const url = mcpEndpointFor(server.slug);
+    const url = hostSideUrl(mcpEndpointFor(server.slug));
     const prior = existing.mcpServers[server.slug];
 
     if (prior) {
