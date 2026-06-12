@@ -1,11 +1,25 @@
-# RFC: Curated Parquet datasets
+# RFC: Curated datasets — adapters, projections, and Parquet
 
-**Status: draft (exploration, June 2026).** No code yet. This records a design
+**Status: draft (exploration, June 2026). Projection + adapter-detection
+prototype landed; Parquet output is still design.** This records a design
 direction for turning large external tabular sources (Kolada, dataportal.se
-distributions, recurring API pulls) into curated, columnar datasets that the
-existing DuckDB query tools can scan cheaply. It builds entirely on primitives
-that already ship: the two-lane DuckDB wrapper, the collection dataset tools,
-the crawl-source refresh loop, and the dataportal discovery template.
+distributions, recurring API pulls) into curated, columnar datasets the existing
+DuckDB query tools can scan cheaply.
+
+The fetch-and-refresh half **already ships**: the dataset-provider system
+(`src/lib/source-catalog/providers/`) pulls Kolada / SCB / Socialstyrelsen on a
+schedule into collection-owned, SQL-queryable CSV. This RFC builds the _next_
+two layers on top of it:
+
+- a **projection** layer — sandboxed pure QuickJS functions that reshape a
+  provider's raw output into derived, per-deployment datasets
+  (`src/lib/source-catalog/projection.ts`, **prototyped + tested**);
+- **adapter detection from DCAT metadata** — recognising when a known built-in
+  adapter can fetch the real data behind a catalogued distribution
+  (`src/lib/source-catalog/adapter-detect.ts`, **prototyped + tested**);
+- and **Parquet** as the storage format underneath both, so large pulls scan
+  with predicate/projection pushdown instead of re-parsing CSV text (design,
+  below).
 
 ## Motivation
 
@@ -19,12 +33,15 @@ Ladan has two ways to reach tabular numbers today, and both have a ceiling.
    national median" becomes hundreds of round trips, paginated, rate-limited,
    and re-fetched on every question.
 
-2. **Uploaded CSV/XLSX datasets.** The collection dataset tools (`list_datasets`
-   / `inspect_dataset` / `query_dataset` / `assert_dataset`) run hardened DuckDB
-   SQL over an operator-uploaded file. This is the right query model, but the
-   ingest path only accepts a human dropping a file in, and it stores row-major
-   CSV. A CSV with millions of rows is slow to scan and re-parsed from text on
-   every query.
+2. **Collection datasets (uploaded or provider-pulled).** The collection dataset
+   tools (`list_datasets` / `inspect_dataset` / `query_dataset` /
+   `assert_dataset`) run hardened DuckDB SQL over a collection-owned tabular
+   file. Such a file arrives either by a human upload or, already today, from a
+   **dataset provider** that pulls an external API on a schedule (Kolada / SCB /
+   Socialstyrelsen). This is the right query model, but it stores row-major CSV:
+   a file with millions of rows is slow to scan and re-parsed from text on every
+   query, and there is no place to express a per-deployment reshape of the raw
+   pull.
 
 The gap is the middle case: a **large, authoritative, slowly-changing tabular
 source that someone else publishes over an API**, which an operator wants to
@@ -44,7 +61,24 @@ ingest). DuckDB reads it natively and pushes filters down into row groups.
 
 ## What already exists
 
-The query and refresh halves are built. The materialize half is not.
+The query, fetch, and refresh halves are built. Parquet, projections, and
+adapter detection are not.
+
+- **Dataset providers + the pull job** (`src/lib/source-catalog/providers/`,
+  `src/lib/data-sources/process-dataset-pull.ts`). A `DatasetProvider` turns a
+  `data_source.config` blob into CSV files; the pull job lands each through
+  `performUpload` with the upsert identity `(dataSourceId, externalId)`, so an
+  unchanged file is a content-hash no-op and a changed file replaces in place.
+  Kolada, SCB, and Socialstyrelsen ship as providers today. **This is the
+  "built-in adapter" concept already** — vendor API knowledge behind a stable
+  interface, refreshed on the `data_source` cadence. The Kolada provider already
+  fetches real per-(municipality, KPI, year, gender) values, not just metadata.
+
+- **QuickJS pure-function sandbox** (`src/lib/codemode/`,
+  `src/lib/codemode/saved-functions.ts`). `runPureFunction` executes a
+  named, versioned, tier-`pure` function with no host bindings, deterministic
+  and memoizable, under a tight limits profile. This is the host-hook-point
+  path the projection layer runs on.
 
 - **Two-lane DuckDB wrapper** (`src/lib/files/tabular/duckdb.ts`). The
   user-query lane (`runQuery`) executes LLM SQL inside a per-call throwaway
@@ -82,21 +116,122 @@ The query and refresh halves are built. The materialize half is not.
 
 ## The gap
 
-Two things are missing.
+Materialization is solved (the provider system). Three things are missing.
 
-1. **DuckDB never reads Parquet.** `duckdb.ts` hardcodes `read_csv_auto` in
-   both lanes, and the tabular MIME registry (`src/lib/files/tabular/index.ts`)
-   only maps CSV and XLSX. A `.parquet` blob cannot enter the system or be
-   queried.
+1. **No reshape layer.** A provider emits one fixed CSV shape. An operator who
+   wants a derived view (per-capita columns, a filtered slice, renamed fields)
+   for their own questions has nowhere to express it short of writing a new
+   first-party provider. We do **not** want every reshape to be first-party
+   code — but we also do not want every adapter to be a user-defined function.
+   The right split is built-in adapters for the fetch, sandboxed user functions
+   for the last-mile reshape. → **Projections** (prototyped).
 
-2. **Nothing materializes an external source into a dataset.** Files arrive only
-   by human upload (or MCP push). There is no builder that fetches an API,
-   normalizes it, writes a columnar file, and registers it as a collection
-   dataset, let alone keeps it fresh.
+2. **DCAT discovers metadata but not the adapter.** The DCAT consumer harvests
+   _what datasets exist_; for an API-backed dataset the bytes live behind an API
+   the metadata does not teach you to call. Nothing connects a catalogued
+   distribution to the built-in adapter that could fetch its data. → **Adapter
+   detection** (prototyped).
 
-The proposal addresses these as two layers that are useful independently.
+3. **DuckDB never reads Parquet.** `duckdb.ts` hardcodes `read_csv_auto` in both
+   lanes, and the tabular MIME registry only maps CSV and XLSX. Providers and
+   projections therefore store row-major CSV, which does not scale to large
+   pulls. → **Parquet as a tabular kind** (design).
 
-## Layer A: Parquet as a tabular kind
+The first two are built and tested in this prototype; the third is the design
+below.
+
+## Projections (prototyped)
+
+Source: `src/lib/source-catalog/projection.ts`,
+`tests/unit/dataset-projection.test.ts`.
+
+A **projection** is an optional reshape that runs at pull time, after the
+provider returns its raw CSV. It is a tier-`pure` saved function: it receives a
+batch of rows as `{ rows }` and returns the projected rows. The host parses the
+provider CSV, runs the function over it in batches through `runPureFunction`,
+and re-serializes the result as a **derived dataset file** with its own upsert
+identity (`${sourceExternalId}::${projectionId}`). The raw pull is always kept
+alongside the projection, so both are queryable and a broken projection degrades
+to "raw only" instead of sinking the pull.
+
+Why this split, concretely:
+
+- **Adapters stay built-in.** The provider owns the API specifics and the
+  faithful base table. That is reviewed first-party code, not a user function.
+- **Reshapes are user functions.** Selecting columns, deriving a per-capita
+  field, filtering to totals, renaming for a downstream consumer — the
+  last-mile curation an operator wants — is captured as a small sandboxed
+  function. No deploy, no first-party change, and it runs with no ambient
+  capability (no fetch, no fs, no tool calls).
+- **Row-wise on purpose.** A projection maps rows to rows, so it batches under
+  the sandbox output cap and stays deterministic. Cross-row work (pivots,
+  group-by, joins across datasets) is explicitly **not** this layer — that is
+  DuckDB's job at query time, where the engine is built for it. This is the line
+  that keeps "we don't want everything as a user-defined function" true: the
+  heavy lifting is the adapter and the query engine, and the function is only
+  the thin reshape between them.
+
+Wiring: `process-dataset-pull.ts` reads an optional `config.projections` array
+(validated by `ProjectionsConfigSchema`) and, when present, expands the pulled
+files with the derived ones before landing them. Sources without the key are
+byte-for-byte unaffected. Limits come from a generous-but-bounded
+`PROJECTION_LIMITS` profile (the pull runs on the file-ingest worker, off the
+request path); `maxToolCalls: 0` is re-asserted regardless.
+
+The prototype's tests run the real in-process QuickJS sandbox over Kolada-shaped
+rows: select+derive, the `{ rows }` return shape, multi-batch ordering, the
+non-pure rejection, malformed-output and runtime-error surfacing, and the
+end-to-end `applyProjections` (derived file appended, raw preserved, prefix
+targeting, error collection).
+
+What is NOT in the prototype: persistence of projection specs as first-class
+versioned `saved_function` rows (they live inline in `config` for now), an
+approval gate, and any UI. Those ride on the saved-functions/routines RFC when
+its registry lands.
+
+## Adapter detection (prototyped)
+
+Source: `src/lib/source-catalog/adapter-detect.ts`,
+`tests/unit/adapter-detect.test.ts`.
+
+`detectAdapter(signals)` is the seam between DCAT discovery and the built-in
+adapters. It takes the facts DCAT already exposes on a distribution — access /
+download URLs, formats, `dct:conformsTo` and `dcat:endpointDescription` IRIs —
+and decides whether a known adapter can fetch the real data, returning the
+adapter id, a confidence, a rationale, and provisioning hints (base URL, spec
+URL). It is pure and side-effect-free, so it is cheap to run over every hit in a
+`search_dataportal` result.
+
+Detection is ordered by specificity:
+
+- **Known host → high confidence.** A URL under `kolada.se` resolves to the
+  `kolada` adapter (pinning a `/v3` base, since v2 is 410 Gone); `scb.se`
+  resolves to `scb`. These are exact, because the host _is_ the API contract.
+- **Declared spec → medium.** A `conformsTo` / `endpointDescription` /
+  format / URL that names OpenAPI or Swagger resolves to a generic `openapi`
+  adapter with the spec URL as a hint. This is the generalisation beyond the
+  hand-written providers: any OpenAPI-described API is, in principle,
+  machine-drivable from its spec.
+- **Bare JSON endpoint → low.** An access URL serving JSON with no downloadable
+  file is a `rest_json` fallback an operator must confirm.
+- **Otherwise null.** A plain CSV/XLSX distribution needs no adapter — the
+  existing `distribution_url`-style ingest handles it.
+
+This is the answer to "detect when adapters should be used from DCAT metadata":
+the registry of `MATCHERS` is the single place that knows "this metadata means
+that API", and new adapters extend it. The prototype stops at detection — it
+returns a match, it does not auto-provision a `data_source`. Turning a match
+into a source (and how much to trust a low-confidence one) is a product decision
+left to the wiring phase, because auto-creating fetchers from third-party
+metadata is exactly the kind of action that wants a human in the loop.
+
+The `openapi` and `rest_json` adapters are detected but **not yet implemented**
+as providers. A generic OpenAPI-driven provider (read the spec, pick a
+collection-returning operation, page it, flatten to CSV) is the natural next
+adapter and the highest-leverage one, since it covers a whole class of sources
+instead of one vendor.
+
+## Parquet as a tabular kind (design)
 
 This is the smaller, self-contained change. It makes Parquet a first-class
 tabular kind so any Parquet blob in a collection is queryable through the
@@ -146,75 +281,45 @@ blob and should be renamed to `materializeSheetFromS3`.
 
 That is the entire query-side change. Once it lands, a Parquet file attached to
 a collection is queryable with no new tool, no new auth path, and the same
-sandbox guarantees as CSV. Layer A is shippable on its own and is the
-recommended first PR.
+sandbox guarantees as CSV. It is shippable on its own and is the recommended
+first PR for the storage upgrade.
 
-## Layer B: Dataset builders
+### Letting providers and projections emit Parquet
 
-Layer B is the curation pipeline: fetch an external source, normalize it, write
-Parquet, register it as a collection dataset, and refresh it on a schedule.
-
-### The builder
-
-A **dataset builder** is a persisted spec, scoped to a collection:
-
-```
-dataset_builder {
-  id, collectionId, name, description,
-  connector: "kolada" | "distribution_url" | "sql_transform",
-  config: jsonb,            -- connector-specific
-  refreshIntervalMinutes,   -- reuse the crawl-source cadence semantics
-  lastRunAt, lastError, contentHash,
-  uploadedFileId            -- the dataset row this builder owns + replaces
-}
-```
-
-A builder run produces a fresh Parquet blob and atomically repoints the owned
-`uploaded_file` row at it (new `sheetStorageKey`, refreshed
-`tabular_metadata`, bumped `processedAt`). Queries always see a complete file.
-The build runs on a BullMQ queue (a `dataset-build` sibling of the existing
-workers), scheduled by the same sweep pattern `crawl_source` uses.
-
-### How a build writes Parquet
-
-The build runs on the **ingest lane** (server-trusted SQL, no lockdown), so it
-may write files. The connector fetches rows and stages them locally as
-newline-delimited JSON or CSV, then DuckDB converts to Parquet in one statement:
+The provider interface returns `DatasetPullFile` with a `csv: Buffer`. Once the
+query path reads Parquet, the cheapest upgrade is to let a provider (or the
+projection step) emit Parquet instead of CSV, written on the server-trusted
+ingest lane:
 
 ```sql
 COPY (SELECT * FROM read_json_auto('<staged.ndjson>'))
   TO '<out.parquet>' (FORMAT parquet, COMPRESSION zstd);
 ```
 
-The build then uploads `out.parquet` to S3, describes it via the Layer A
-`describeParquet`, and repoints the dataset row. The user-query lane never sees
-any of this, so its invariants are untouched.
+This widens `DatasetPullFile` to carry either bytes + a declared kind, and
+points `performUpload` at the Parquet MIME. The Kolada provider, which today
+builds CSV line by line, instead stages NDJSON and runs one `COPY TO`. Nothing
+about the upsert identity, the pull cadence, or the projection wiring changes —
+only the on-disk format and the reader the query path picks. The user-query lane
+never writes files, so its lockdown is untouched.
 
-### Connectors
+## dataportal as a materialization source
 
-Three connector kinds cover the motivating cases. Each is a function
-`(config) -> AsyncIterable<Row>` plus a declared output schema.
+The provider system covers vendor APIs Ladan knows by name. The complementary
+case is a one-off distribution found through discovery: `dataportal` search
+returns distributions with download URLs, and `detectAdapter` (above) classifies
+each one. Two outcomes:
 
-- **`kolada`** (the worked example below). Pulls the KPI catalog and the
-  per-(KPI, municipality, year, gender) values into one long table.
+- The distribution is a **plain file** (CSV/XLSX/Parquet) — `detectAdapter`
+  returns null, and a `distribution_url` provider (fetch the URL, store it,
+  convert to Parquet if needed) lands it as a dataset. This turns dataportal
+  from a pure discovery tool into a materialization source.
+- The distribution is **API-backed** — `detectAdapter` returns `kolada` / `scb`
+  / `openapi`, and the matching built-in adapter is provisioned with the
+  detected hints instead of downloading a non-existent file.
 
-- **`distribution_url`**. Given a download URL (typically handed over from a
-  `dataportal` search hit's distribution), fetch the file and convert to
-  Parquet. CSV/TSV/JSON convert via DuckDB readers. A distribution that is
-  already Parquet is stored as-is. This is the bridge that turns dataportal from
-  a pure discovery tool into a materialization source: search finds the
-  distribution, the operator says "make this a dataset", the builder fetches it.
-
-- **`sql_transform`**. Build a dataset from a DuckDB SQL query over one or more
-  existing datasets in the same collection (joins, aggregations, a curated
-  star-schema view). This is the "curated" in the title: an operator can reshape
-  a raw Kolada pull into a smaller per-question mart.
-
-Connectors are first-party TypeScript, registered in a small map keyed by
-`connector`. They are deliberately not model-authored. (The saved-functions /
-routines RFC covers the model-authored, sandboxed path. A future
-`routine`-backed connector could let a routine emit rows that the host writes to
-Parquet, reusing this same `COPY TO` machinery, but that is out of scope here.)
+Either way discovery and materialization stay separate, composable steps, and
+the dataportal template itself needs no change.
 
 ## Worked example: Kolada
 
@@ -224,39 +329,37 @@ description, operating area) and the municipalities/regions (`/municipality`,
 with id, title, type). The data endpoints return values for a chosen slice,
 paginated with a `next_page` cursor in the envelope.
 
-The `kolada` connector flattens this into one **long, tidy** Parquet table, the
-shape DuckDB and an LLM both want:
+The `kolada` provider already exists (`src/lib/source-catalog/providers/kolada.ts`)
+and emits one CSV per KPI group, rows = (municipality × KPI × year × gender). The
+Parquet upgrade keeps that exact shape — one **long, tidy** table — and only
+changes how it is written and read. The full target schema:
 
-| column            | type   | source                          |
-| ----------------- | ------ | ------------------------------- |
-| kpi_id            | TEXT   | data key                        |
-| kpi_title         | TEXT   | joined from /kpi                |
-| operating_area    | TEXT   | joined from /kpi                |
-| municipality_id   | TEXT   | data key                        |
-| municipality_name | TEXT   | joined from /municipality       |
-| municipality_type | TEXT   | K (kommun) / L (region)         |
-| year              | INT    | period                          |
-| gender            | TEXT   | T (total) / K / M               |
-| value             | DOUBLE | the measurement                 |
-| count             | INT    | sample size where reported      |
-| status            | TEXT   | missing/quality flags           |
+| column            | type   | source                     |
+| ----------------- | ------ | -------------------------- |
+| kpi_id            | TEXT   | data key                   |
+| kpi_title         | TEXT   | joined from /kpi           |
+| operating_area    | TEXT   | joined from /kpi           |
+| municipality_id   | TEXT   | data key                   |
+| municipality_name | TEXT   | joined from /municipality  |
+| municipality_type | TEXT   | K (kommun) / L (region)    |
+| year              | INT    | period                     |
+| gender            | TEXT   | T (total) / K / M          |
+| value             | DOUBLE | the measurement            |
+| count             | INT    | sample size where reported |
+| status            | TEXT   | missing/quality flags      |
 
-Build steps:
-
-1. Fetch `/kpi` and `/municipality` once, hold as in-memory lookup maps.
-2. Walk the data endpoint by KPI (or by year, whichever paginates smaller),
-   following `next_page` until exhausted, joining the metadata maps as rows
-   stream out, writing NDJSON to a local stage file.
-3. `COPY (... read_json_auto ...) TO kolada.parquet (FORMAT parquet)`.
-4. Upload, describe, repoint the dataset row.
-
-A single full pull is sparse but large in principle (4,500 KPIs x ~290
+A full-catalogue pull is sparse but large in principle (4,500 KPIs x ~290
 organisations x ~20 years x up to 3 genders). In practice it compresses to a few
 hundred MB of Parquet, which DuckDB scans comfortably with pushdown. If size
-becomes a problem, the connector can write **Hive-partitioned** Parquet
+becomes a problem, the provider can write **Hive-partitioned** Parquet
 (`COPY ... TO dir (FORMAT parquet, PARTITION_BY (year))`) and the query path
 reads `read_parquet('dir/**/*.parquet', hive_partitioning = true)`. v1 keeps it
 to one file per dataset and revisits partitioning only on a real size signal.
+
+A projection then curates this raw table for a deployment's questions — for
+example, keep totals only and rename for a downstream consumer — landing as a
+sibling dataset without touching the raw pull. The example in
+`dataset-projection.test.ts` does exactly this shape.
 
 Once built, the existing tools answer the motivating questions directly:
 
@@ -280,15 +383,6 @@ GROUP BY year ORDER BY year;
 The dataset carries provenance in its name and description (source = Kolada,
 licence, `fetched_at`), so a citation can point back to the authoritative API.
 
-## dataportal as the discovery front-end
-
-The two features compose. `dataportal` search already returns distributions with
-download URLs. The handoff is: an operator (or a model, behind the command
-layer) finds a distribution through `search_dataportal` /
-`get_dataportal_dataset`, then creates a `distribution_url` builder pointed at
-that URL. Discovery and materialization stay separate tools with a clean seam,
-and the dataportal template needs no change to enable it.
-
 ## Storage, scale, and security
 
 - **Storage model.** v1 is one Parquet file per dataset, stored under the
@@ -297,55 +391,84 @@ and the dataportal template needs no change to enable it.
   (a prefix of files) are a later generalization of `sheetStorageKey` to a
   prefix plus a glob.
 
-- **Security.** Parquet is data, not code. Reading it changes nothing about the
-  user-query lane: external access, extensions, and configuration stay locked.
-  The build lane is server-trusted today (it already runs `describeCsv` with no
-  lockdown) and only ever runs first-party connector SQL plus the server-built
-  `COPY TO`, never LLM input. The trust boundary is unchanged.
+- **Security — Parquet.** Parquet is data, not code. Reading it changes nothing
+  about the user-query lane: external access, extensions, and configuration stay
+  locked. The ingest lane that would write Parquet is server-trusted today (it
+  already runs `describeCsv` with no lockdown) and only ever runs first-party
+  provider SQL plus the server-built `COPY TO`, never LLM input.
+
+- **Security — projections.** A projection body is the only operator/model-
+  authored code in the pipeline, and it runs in the pure-tier QuickJS sandbox:
+  no fetch, no fs, no tool calls (`maxToolCalls: 0`), deterministic, bounded
+  memory and wall clock. The worst a bad projection can do is error (collected,
+  not thrown) or emit malformed rows (rejected by `coerceProjectionOutput`).
+  It never touches the upstream API or the raw pull.
 
 - **Auth.** Kolada is public and unauthenticated. Protected sources reuse the
-  `crawl_source` encrypted-credential pattern (`httpAuth*` columns) so a builder
-  can carry a bearer or basic credential without inventing new storage.
+  `data_source` / `crawl_source` encrypted-credential pattern so a provider can
+  carry a bearer or basic credential without inventing new storage.
 
 ## Phasing
 
-1. **Layer A only.** Parquet ingest + query. Ships value immediately: operators
-   can upload Parquet, and any later builder has a target format. Smallest
-   surface, no new entities.
-2. **Builder core + `distribution_url`.** The `dataset_builder` table, the
-   `dataset-build` queue, the `COPY TO` materialize step, and the simplest
-   connector. Turns a dataportal distribution into a queryable dataset.
-3. **`kolada` connector.** The dimensional pull, metadata joins, the long-table
-   schema above.
-4. **`sql_transform` + refresh scheduling.** Curated marts over raw pulls, and
-   the sweep-driven refresh so datasets stay fresh on their own.
-5. **Partitioning**, only if a real dataset's size demands it.
+Done in this prototype:
 
-Each phase is independently shippable and leaves the system in a coherent state.
+- **Projections** — `projection.ts` + tests. Run against the real sandbox.
+- **Adapter detection** — `adapter-detect.ts` + tests.
+- **Pull-job wiring** — `process-dataset-pull.ts` applies `config.projections`
+  when present; non-breaking for existing sources.
+
+Next, in rough leverage order:
+
+1. **Parquet as a tabular kind.** Ingest + query (read path). Ships value on its
+   own: operators can upload Parquet, and providers/projections gain a target
+   format. Smallest surface, no new entities.
+2. **Providers emit Parquet.** Widen `DatasetPullFile` to bytes + kind; convert
+   the Kolada provider to stage NDJSON + `COPY TO`. The pull cadence and
+   projection wiring are unchanged.
+3. **Generic OpenAPI adapter.** Implement the `openapi` adapter that detection
+   already recognises — the highest-leverage adapter, covering a class of
+   sources rather than one vendor.
+4. **Projection persistence + surfaces.** Promote inline `config.projections` to
+   first-class `saved_function` rows with the approval gate, a web UI, and a
+   management MCP entry, once the saved-functions registry lands.
+5. **`distribution_url` provider + DCAT auto-provision.** Turn a detected
+   distribution into a source (behind a human-in-the-loop confirm for low
+   confidence).
+6. **Partitioning**, only if a real dataset's size demands it.
 
 ## Open questions
 
-- **Command-layer surface.** Builders are an operator capability, so they need a
-  command in `src/lib/commands/**` wired to both a web action and a management
-  MCP registry entry (create / run-now / delete / list-runs). Does "run a build"
-  belong in the same audit vocabulary as a crawl run?
-- **Refresh vs crawl_source.** Should a builder be a new `crawlType` on
-  `crawl_source` (reusing the sweep wholesale) or a sibling table with its own
-  sweep? The DCAT consumer chose to conform to the crawl contract. A builder is
-  further from a crawl (it produces one artifact, not many pages), so a sibling
-  table is the leaning, with the sweep pattern copied rather than the schema.
+- **Auto-provisioning trust.** `detectAdapter` returns a match but does not
+  create a source. How much human confirmation should a `high`-confidence
+  (known host) match need versus a `low`-confidence (`rest_json`) one? Creating
+  a fetcher from third-party metadata wants a deliberate gate.
+- **Projection specs: inline vs registry.** The prototype stores specs inline in
+  `data_source.config`. The saved-functions registry would give them versioning,
+  the approval gate, and memoization for free — at the cost of a dependency on
+  that RFC landing. Inline is fine for the prototype, not for the surface.
+- **Aggregating projections.** The row-wise limit is deliberate. If a real need
+  for a pivot/group-by _at pull time_ (not query time) shows up, the answer is a
+  DuckDB `sql_transform` step on the ingest lane, not lifting the QuickJS sandbox
+  cap — keep heavy compute in the engine built for it.
 - **Staleness signalling.** `query_dataset` could surface `fetched_at` in its
   envelope so an answer can be qualified ("as of the last refresh on ...").
 
 ## Source pointers
 
+- Dataset providers (built-in adapters) + pull job:
+  `src/lib/source-catalog/providers/`,
+  `src/lib/data-sources/process-dataset-pull.ts`
+- Projections (prototype): `src/lib/source-catalog/projection.ts`,
+  `tests/unit/dataset-projection.test.ts`
+- Adapter detection (prototype): `src/lib/source-catalog/adapter-detect.ts`,
+  `tests/unit/adapter-detect.test.ts`
+- QuickJS pure functions: `src/lib/codemode/saved-functions.ts`,
+  `src/lib/codemode/quickjs-executor.ts`
 - DuckDB lanes: `src/lib/files/tabular/duckdb.ts`
 - Tabular ingest + metadata: `src/lib/files/tabular/process-tabular-ingest.ts`,
   `src/lib/files/tabular/index.ts`, `src/lib/files/tabular/types.ts`
-- Dataset tools: `src/lib/mcp/tools/collection-tables/*`
+- Dataset query tools: `src/lib/mcp/tools/collection-tables/*`
 - Dataportal discovery: `src/mcp-templates/dataportal.ts`,
   `src/lib/mcp/tools/dataportal.ts`
-- Refresh + external-source runner: `crawl_source` in `src/lib/db/schema.ts`,
-  `src/lib/dcat/consumer/run-dcat-crawl.ts`
 - Sandboxing model: `docs/sandboxing.md`
 - Related design: `docs/rfcs/saved-functions-and-routines.md`

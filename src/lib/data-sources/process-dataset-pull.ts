@@ -17,6 +17,7 @@ import { db } from "@/lib/db/client";
 import { collection, dataSource } from "@/lib/db/schema";
 import { performUpload } from "@/lib/files/upload";
 import { datasetProviderFor } from "@/lib/source-catalog/providers/types";
+import { applyProjections, ProjectionsConfigSchema } from "@/lib/source-catalog/projection";
 import { recordAudit } from "@/lib/audit/recorder";
 import { logger } from "@/lib/logger";
 
@@ -65,7 +66,23 @@ export async function processDatasetPull(
     if (!provider) {
       throw new Error(`unknown dataset provider "${providerId}"`);
     }
-    const pulled = await provider.pull(config);
+    const rawFiles = await provider.pull(config);
+
+    // Optional projection layer: a built-in adapter (the provider) owns the
+    // fetch + base normalize; configured projections reshape its output via
+    // sandboxed pure functions into derived datasets that land alongside the
+    // raw pull. A broken projection degrades to "raw only" — it never sinks the
+    // pull. Sources with no `projections` key are completely unaffected.
+    const { projections } = ProjectionsConfigSchema.parse(config);
+    let pulled = rawFiles;
+    if (projections && projections.length > 0) {
+      const expanded = await applyProjections(rawFiles, projections);
+      pulled = expanded.files;
+      for (const e of expanded.errors) {
+        log.warn({ projectionId: e.projectionId, error: e.error }, "projection failed; skipped");
+      }
+    }
+
     files = pulled.length;
     for (const file of pulled) {
       const result = await performUpload(
