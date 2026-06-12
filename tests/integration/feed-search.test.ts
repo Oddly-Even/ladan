@@ -46,7 +46,7 @@ async function setup() {
   });
   const [ds] = await db
     .insert(dataSource)
-    .values({ collectionId: col.id, kind: "web", name: "feed", config: {} })
+    .values({ collectionId: col.id, kind: "web", name: "feed", slug: "feed", config: {} })
     .returning({ id: dataSource.id });
 
   async function addEntry(input: {

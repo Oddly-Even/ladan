@@ -18,7 +18,7 @@ import {
 export type SourceRow = {
   id: string;
   name: string;
-  slug: string | null;
+  slug: string;
   kind: "web" | "manual_upload" | "push" | "dataset";
   collectionSlug: string;
   collectionName: string;
@@ -71,7 +71,7 @@ export function SourcesTable({
               {source.name}
             </Link>
             <span className="text-muted-foreground truncate font-mono text-[11px]">
-              {source.slug ?? source.id}
+              {source.slug}
             </span>
           </div>
         );
@@ -84,7 +84,7 @@ export function SourcesTable({
       cell: ({ row }) => (
         <KindBadge kind={row.original.kind} label={t(`kind.${row.original.kind}`)} />
       ),
-      meta: { width: "w-36" },
+      meta: { width: "w-44" },
     },
     {
       id: "collection",

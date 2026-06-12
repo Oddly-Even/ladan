@@ -13,6 +13,8 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
+import { updateMcpServerParameters } from "@/lib/mcp/mcp-servers";
 import { createCollectionWithPairedMcp, loadCollectionBySlug } from "@/lib/providers/collections";
 import { addResourceTags } from "@/lib/resource-tags";
 import { slugify } from "@/lib/text/slug";
@@ -158,6 +160,31 @@ export async function installCatalogSourceCommand(
       mintName: entry.provider,
       provider: entry.provider,
     });
+    // Tabular files never appear in text search — make sure the target
+    // space's paired knowledge endpoint exposes the dataset tools
+    // (list/inspect/query/assert_dataset), or the freshly installed data
+    // would be unreachable over MCP out of the box. Re-pairs on demand;
+    // no-op (and no audit row) when the flag is already on.
+    const col = await loadCollectionBySlug(target.slug);
+    if (!col) throw new Error(`collection ${target.slug} not found`);
+    const paired = await ensurePairedKnowledgeEndpoint(col);
+    if (paired.parameterValues.enable_tabular !== true) {
+      await withAudit(
+        {
+          action: "admin.mcp_server.update",
+          ...actorFields(authz),
+          targetType: "mcp_server",
+          targetId: paired.id,
+          params: { subtype: "catalog-install", slug: paired.slug, set: { enable_tabular: true } },
+        },
+        async () => {
+          await updateMcpServerParameters(paired.slug, {
+            ...paired.parameterValues,
+            enable_tabular: true,
+          });
+        },
+      );
+    }
     const sourceId = await withAudit(
       {
         action: "admin.data_source.create",

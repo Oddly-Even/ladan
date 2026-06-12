@@ -137,7 +137,7 @@ describe("PII scan at ingest", () => {
     void slug;
     const [ds] = await db
       .insert(dataSource)
-      .values({ collectionId, kind: "web", name: "web" })
+      .values({ collectionId, kind: "web", name: "web", slug: "web" })
       .returning({ id: dataSource.id });
     if (!ds) throw new Error("test setup: data_source insert failed");
 
@@ -164,7 +164,7 @@ describe("PII scan at ingest", () => {
     void slug;
     const [ds] = await db
       .insert(dataSource)
-      .values({ collectionId, kind: "push", name: "legacy" })
+      .values({ collectionId, kind: "push", name: "legacy", slug: "legacy" })
       .returning({ id: dataSource.id });
     if (!ds) throw new Error("test setup: data_source insert failed");
     // Direct inserts emulate rows written before the scan existed.
@@ -206,7 +206,7 @@ describe("PII scan at ingest", () => {
     const { collectionId, embeddingModelId } = await bootstrap("pii-backfill-cmd");
     const [ds] = await db
       .insert(dataSource)
-      .values({ collectionId, kind: "push", name: "legacy" })
+      .values({ collectionId, kind: "push", name: "legacy", slug: "legacy" })
       .returning({ id: dataSource.id });
     if (!ds) throw new Error("test setup: data_source insert failed");
     await db.insert(sourceDocument).values({

@@ -80,7 +80,12 @@ async function seedStaleDoc(args: {
 }) {
   const [ds] = await db
     .insert(dataSource)
-    .values({ collectionId: args.collectionId, kind: args.dataSourceKind, name: args.externalId })
+    .values({
+      collectionId: args.collectionId,
+      kind: args.dataSourceKind,
+      name: args.externalId,
+      slug: args.externalId,
+    })
     .returning({ id: dataSource.id });
   if (!ds) throw new Error("test setup: data_source insert failed");
   const [doc] = await db
@@ -225,7 +230,7 @@ describe("remaskDocuments", () => {
     // A clean stale row: no PII, so only the config stamp changes.
     const [ds] = await db
       .insert(dataSource)
-      .values({ collectionId, kind: "web", name: "clean" })
+      .values({ collectionId, kind: "web", name: "clean", slug: "clean" })
       .returning({ id: dataSource.id });
     await db.insert(sourceDocument).values({
       collectionId,

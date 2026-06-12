@@ -19,7 +19,14 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog, collection, crawlSource, dataSource, resourceTag } from "@/lib/db/schema";
+import {
+  auditLog,
+  collection,
+  crawlSource,
+  dataSource,
+  mcpServer,
+  resourceTag,
+} from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -152,9 +159,45 @@ describe("installCatalogSourceCommand", () => {
     });
     expect(result.collectionSlug).toBe("kolada-rka");
 
+    // The installed data is tabular only — the paired knowledge endpoint must
+    // expose the dataset tools or the space would be unreachable over MCP.
+    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-kolada-rka"));
+    expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
+    const audits = await db.select({ action: auditLog.action }).from(auditLog);
+    expect(audits.map((a) => a.action)).toContain("admin.mcp_server.update");
+
     const job = await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`);
     expect(job).toBeTruthy();
     await job!.remove();
+  });
+
+  it("dataset install into a picked space enables dataset tools on its paired endpoint", async () => {
+    const model = await defaultModel();
+    const picked = await createCollection({
+      slug: "my-data-space",
+      name: "My data space",
+      embeddingModelId: model.id,
+    });
+
+    const result = await installCatalogSourceCommand(operator(), {
+      kind: "dataset",
+      entryId: "kolada-kpi",
+      name: "Kolada KPIs",
+      collectionSlug: picked.slug,
+      municipalityCodes: ["1440"],
+      kpiGroupIds: ["G1"],
+      refreshIntervalMinutes: 24 * 60,
+      runNow: false,
+    });
+
+    expect(result.minted).toBe(false);
+    const [paired] = await db
+      .select()
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, "kb-my-data-space"));
+    expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
+
+    await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
   });
 
   it("eservice install creates an open_eplatform source with the open_eplatform tag", async () => {

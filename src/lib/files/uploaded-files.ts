@@ -6,7 +6,7 @@
  */
 import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, sourceDocument, uploadedFile } from "@/lib/db/schema";
+import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import type { AudioMetadata, TranscriptSegment } from "./extract";
@@ -757,6 +757,29 @@ export async function deleteUploadedFilesForDataSource(
     .select({ id: uploadedFile.id })
     .from(uploadedFile)
     .where(eq(uploadedFile.dataSourceId, dataSourceId));
+  for (const row of rows) {
+    await deleteUploadedFile(row.id);
+  }
+  return { deleted: rows.length };
+}
+
+/**
+ * Delete every uploaded file owned by a collection — used before the
+ * `collection` row itself goes. The FK cascade alone would drop the DB rows
+ * but orphan the S3 objects (and xlsx sheet siblings). Catches files keyed
+ * either way: by `collection_id` directly, or by a `data_source` belonging to
+ * the collection (push/dataset/crawled-dataset files).
+ */
+export async function deleteUploadedFilesForCollection(
+  collectionId: string,
+): Promise<{ deleted: number }> {
+  const rows = await db
+    .selectDistinct({ id: uploadedFile.id })
+    .from(uploadedFile)
+    .leftJoin(dataSource, eq(dataSource.id, uploadedFile.dataSourceId))
+    .where(
+      or(eq(uploadedFile.collectionId, collectionId), eq(dataSource.collectionId, collectionId)),
+    );
   for (const row of rows) {
     await deleteUploadedFile(row.id);
   }

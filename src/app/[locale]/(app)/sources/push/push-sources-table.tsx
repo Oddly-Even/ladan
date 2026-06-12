@@ -23,7 +23,7 @@ import {
 export type PushSourceRow = {
   id: string;
   name: string;
-  slug: string | null;
+  slug: string;
   collectionSlug: string;
   collectionName: string;
   readyCount: number;
@@ -59,7 +59,7 @@ export function PushSourcesTable({
               {source.name}
             </Link>
             <span className="text-muted-foreground truncate font-mono text-[11px]">
-              {source.slug ?? source.id}
+              {source.slug}
             </span>
           </div>
         );

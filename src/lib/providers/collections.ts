@@ -20,6 +20,7 @@ import {
   uploadedFile,
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
+import { deleteUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { type Executor, ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
@@ -146,6 +147,7 @@ export async function listCollections(): Promise<CollectionPublic[]> {
   return db.select().from(collection);
 }
 
+
 /**
  * Resolve a set of collection ids to `{ id, name }`, optionally narrowed to
  * collections carrying a system resource tag — used to carve out the `feeds` /
@@ -267,22 +269,73 @@ export async function updateCollection(
 
 /**
  * Delete the collection and its paired knowledge MCP endpoint in one
- * transaction. The paired endpoint is scoped to exactly this collection, so it
- * has nothing left to serve; endpoints the operator wired the collection into
- * by hand are left alone (their materialization drops the now-unresolvable
- * slug per request).
+ * transaction, plus everything the FK cascade alone would strand:
+ *
+ * - Uploaded files go through `deleteUploadedFile` so the S3 objects (and
+ *   xlsx sheet siblings) are removed with the rows.
+ * - Crawl sources whose ONLY collection link this was are deleted — same
+ *   semantics as `unlinkSourceFromCollection`'s last-link path. Left alive,
+ *   the refresh sweep would keep scheduling them and every run would fail
+ *   ("not linked to any Collection"), and /open-data would keep listing
+ *   installed catalog sources that crawl into nothing. Sources shared with
+ *   other collections (URL dedup) are left untouched.
+ * - `resource_tag` rows (polymorphic, no FK) for the collection and the
+ *   deleted sources.
+ *
+ * Endpoints the operator wired the collection into by hand are left alone
+ * (their materialization drops the now-unresolvable slug per request).
  */
 export async function deleteCollectionBySlug(slug: string): Promise<string | null> {
+  const [existing] = await db
+    .select({ id: collection.id })
+    .from(collection)
+    .where(eq(collection.slug, slug))
+    .limit(1);
+  if (!existing) return null;
+
+  // S3 teardown first — the rows must still exist to find the object keys.
+  await deleteUploadedFilesForCollection(existing.id);
+
+  // Crawl sources reachable only through this collection.
+  const lastLinkRows = await db
+    .select({ crawlSourceId: collectionSource.crawlSourceId })
+    .from(collectionSource)
+    .where(
+      and(
+        eq(collectionSource.collectionId, existing.id),
+        sql`NOT EXISTS (
+          SELECT 1 FROM ${collectionSource} cs2
+          WHERE cs2.crawl_source_id = ${collectionSource.crawlSourceId}
+            AND cs2.collection_id <> ${existing.id}
+        )`,
+      ),
+    );
+  const orphanSourceIds = lastLinkRows.map((r) => r.crawlSourceId);
+
   const id = await db.transaction(async (tx) => {
     const deleted = await tx
       .delete(collection)
-      .where(eq(collection.slug, slug))
+      .where(eq(collection.id, existing.id))
       .returning({ id: collection.id, pairedMcpServerId: collection.pairedMcpServerId });
     const row = deleted[0];
     if (!row) return null;
     if (row.pairedMcpServerId) {
       await tx.delete(mcpServer).where(eq(mcpServer.id, row.pairedMcpServerId));
     }
+    if (orphanSourceIds.length > 0) {
+      await tx.delete(crawlSource).where(inArray(crawlSource.id, orphanSourceIds));
+      await tx
+        .delete(resourceTag)
+        .where(
+          and(
+            eq(resourceTag.resourceType, "crawl_source"),
+            inArray(resourceTag.resourceId, orphanSourceIds),
+          ),
+        );
+    }
+    await tx
+      .delete(resourceTag)
+      .where(and(eq(resourceTag.resourceType, "collection"), eq(resourceTag.resourceId, row.id)));
     return row.id;
   });
   // Drop the collection's Tier-2 derived search tables (no reconcile needed —

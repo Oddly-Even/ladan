@@ -1158,11 +1158,12 @@ export const dataSource = pgTable(
     kind: text("kind", { enum: ["web", "manual_upload", "push", "dataset"] }).notNull(),
     name: text("name").notNull(),
     /**
-     * Optional stable identifier within the collection. Push sources use it
-     * for operator-friendly URLs/copy; bridged web/upload sources may leave
-     * it null until they are fully migrated.
+     * Stable identifier within the collection, set at create for every kind
+     * (push/dataset slugify the name, web slugifies the URL hostname,
+     * manual uploads use the fixed `manual-uploads`). Used for
+     * operator-friendly URLs/copy.
      */
-    slug: text("slug"),
+    slug: text("slug").notNull(),
     crawlSourceId: uuid("crawl_source_id").references(() => crawlSource.id, {
       onDelete: "cascade",
     }),
@@ -1189,9 +1190,7 @@ export const dataSource = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("data_source_collection_slug_uq")
-      .on(t.collectionId, t.slug)
-      .where(sql`${t.slug} IS NOT NULL`),
+    uniqueIndex("data_source_collection_slug_uq").on(t.collectionId, t.slug),
     uniqueIndex("data_source_crawl_source_uq")
       .on(t.collectionId, t.crawlSourceId)
       .where(sql`${t.crawlSourceId} IS NOT NULL`),

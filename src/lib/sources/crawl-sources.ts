@@ -25,7 +25,11 @@ import {
   usageEvent,
 } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
-import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-sources";
+import {
+  ensureWebDataSourceForCollection,
+  uniqueDataSourceSlug,
+  webSourceSlug,
+} from "@/lib/data-sources/data-sources";
 import { deleteUploadedFilesForDataSource } from "@/lib/files/uploaded-files";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
@@ -157,12 +161,14 @@ export async function createCrawlSourceForCollection(
         .insert(collectionSource)
         .values({ collectionId: c.id, crawlSourceId: existing.id })
         .onConflictDoNothing();
+      const existingName = input.name ?? existing.url;
       await tx
         .insert(dataSource)
         .values({
           collectionId: c.id,
           kind: "web",
-          name: input.name ?? existing.url,
+          name: existingName,
+          slug: await uniqueDataSourceSlug(tx, c.id, webSourceSlug(existingName)),
           crawlSourceId: existing.id,
         })
         .onConflictDoNothing();
@@ -196,10 +202,12 @@ export async function createCrawlSourceForCollection(
       collectionId: c.id,
       crawlSourceId: inserted.id,
     });
+    const name = input.name ?? inserted.url;
     await tx.insert(dataSource).values({
       collectionId: c.id,
       kind: "web",
-      name: input.name ?? inserted.url,
+      name,
+      slug: await uniqueDataSourceSlug(tx, c.id, webSourceSlug(name)),
       crawlSourceId: inserted.id,
     });
 
