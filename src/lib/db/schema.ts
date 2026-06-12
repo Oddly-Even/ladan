@@ -843,20 +843,6 @@ export const apiKey = pgTable(
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
     /**
-     * Per-grant model overrides — configuration, not access (deliberately NOT
-     * part of the ceiling/attenuation). Null ⇒ deployment default. Applied on
-     * the grant's public chat surface only; MCP servers keep their pinned
-     * model parameters. `set null` on model delete reverts pinning grants to
-     * the default instead of blocking the delete. Safe per-consumer knobs
-     * because neither axis partitions stored data the way embedding models do.
-     */
-    completionModelId: uuid("completion_model_id").references(() => completionModel.id, {
-      onDelete: "set null",
-    }),
-    transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
-      onDelete: "set null",
-    }),
-    /**
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
@@ -2510,6 +2496,10 @@ export const evalResult = pgTable(
  * the tool surface its model gets. The grant's bearer is minted and discarded
  * — every wire gate rejects the `chat` surface; only this endpoint's runtime
  * consumes the scope.
+ *
+ * Model selection lives HERE, never on the grant: a grant answers who may
+ * reach what (access), an endpoint answers what runs there (configuration).
+ * Same split as `mcp_server.parameterValues` pinning models for tool servers.
  */
 export const completionEndpoint = pgTable("completion_endpoint", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2519,6 +2509,22 @@ export const completionEndpoint = pgTable("completion_endpoint", {
   completionModelId: uuid("completion_model_id")
     .references(() => completionModel.id, { onDelete: "restrict" })
     .notNull(),
+  /**
+   * Synthesis model for the surface's gated tools (qa / summarize /
+   * deep_retrieve / overview / deep_research). Null ⇒ same as
+   * `completionModelId`. `set null` on model delete reverts the tools to the
+   * chat model instead of blocking the delete.
+   */
+  toolCompletionModelId: uuid("tool_completion_model_id").references(() => completionModel.id, {
+    onDelete: "set null",
+  }),
+  /**
+   * Transcription model for the surface's audio tools. Null ⇒ deployment
+   * default (the audio tools disappear when no default is registered either).
+   */
+  transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
+    onDelete: "set null",
+  }),
   /** The chat-surface grant whose scope the endpoint's chat consumes. */
   grantId: uuid("grant_id")
     .references((): AnyPgColumn => apiKey.id, { onDelete: "restrict" })

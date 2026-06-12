@@ -81,6 +81,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       model,
       resolved,
       grantId: ep.grantId,
+      endpointModels: ep.row,
       sessionId: claims.sessionId,
       modelMessages,
       attachments: parsed.data.attachments,

@@ -24,6 +24,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { SelectableList } from "@/components/ui/selectable-list";
+import { ModelSelect } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { PlaygroundChatLauncher } from "@/app/[locale]/(app)/_components/playground-chat-launcher";
 import {
@@ -43,6 +44,10 @@ export type EndpointView = {
   name: string;
   description: string;
   completionModelId: string;
+  /** Tool synthesis model. null ⇒ same as the chat model. */
+  toolCompletionModelId: string | null;
+  /** Audio-tool transcription model. null ⇒ deployment default. */
+  transcriptionModelId: string | null;
   enabled: boolean;
   /** Grant scope: collection ceiling ([] ⇒ all) + capability ceiling (null ⇒ all retrieval). */
   collectionIds: string[];
@@ -60,6 +65,10 @@ type FormState = {
   name: string;
   slug: string;
   completionModelId: string;
+  /** "" ⇒ same as the chat model. */
+  toolCompletionModelId: string;
+  /** "" ⇒ deployment default. */
+  transcriptionModelId: string;
   collectionIds: string[];
   capabilities: Capability[];
   enabled: boolean;
@@ -75,11 +84,13 @@ const num = (s: string): number | undefined => (s.trim() === "" ? undefined : Nu
 export function CompletionEndpointsClient({
   endpoints,
   models,
+  transcriptionModels,
   collections,
   turnstileAvailable,
 }: {
   endpoints: EndpointView[];
   models: ModelView[];
+  transcriptionModels: ModelView[];
   collections: CollectionView[];
   /** Whether the deployment carries TURNSTILE_* env — gates the opt-in switch. */
   turnstileAvailable: boolean;
@@ -113,6 +124,8 @@ export function CompletionEndpointsClient({
       name: ep.name,
       slug: ep.slug,
       completionModelId: ep.completionModelId,
+      toolCompletionModelId: ep.toolCompletionModelId ?? "",
+      transcriptionModelId: ep.transcriptionModelId ?? "",
       collectionIds: [...ep.collectionIds],
       capabilities: [...(ep.capabilities ?? [])],
       enabled: ep.enabled,
@@ -146,6 +159,9 @@ export function CompletionEndpointsClient({
         await updateCompletionEndpointAction(editing.slug, {
           name: form.name,
           completionModelId: form.completionModelId,
+          // Full replace: "" ⇒ null clears (same-as-chat / deployment default).
+          toolCompletionModelId: form.toolCompletionModelId || null,
+          transcriptionModelId: form.transcriptionModelId || null,
           collections: form.collectionIds,
           ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
           ...access,
@@ -156,6 +172,10 @@ export function CompletionEndpointsClient({
           slug: form.slug,
           name: form.name,
           completionModelId: form.completionModelId,
+          ...(form.toolCompletionModelId
+            ? { toolCompletionModelId: form.toolCompletionModelId }
+            : {}),
+          ...(form.transcriptionModelId ? { transcriptionModelId: form.transcriptionModelId } : {}),
           ...(form.collectionIds.length > 0 ? { collections: form.collectionIds } : {}),
           ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
           ...access,
@@ -306,27 +326,62 @@ export function CompletionEndpointsClient({
           <p className="text-muted-foreground text-xs">{t("form.slugHelp")}</p>
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="ce-model">{t("form.model")}</Label>
-          <Select
-            value={form.completionModelId}
-            onValueChange={(v) => v && set("completionModelId", v as string)}
-          >
-            <SelectTrigger id="ce-model" className="w-full">
-              <SelectValue>
-                {(v: unknown) => {
-                  const m = modelById.get(v as string);
-                  return m ? `${m.name} (${m.modelName})` : "";
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {models.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.name} ({m.modelName})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label>{t("form.modelsHeading")}</Label>
+          <p className="text-muted-foreground text-xs">{t("form.modelsHint")}</p>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ce-model" className="text-muted-foreground text-xs">
+              {t("form.model")}
+            </Label>
+            <Select
+              value={form.completionModelId}
+              onValueChange={(v) => v && set("completionModelId", v as string)}
+            >
+              <SelectTrigger id="ce-model" className="w-full">
+                <SelectValue>
+                  {(v: unknown) => {
+                    const m = modelById.get(v as string);
+                    return m ? `${m.name} (${m.modelName})` : "";
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {models.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name} ({m.modelName})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ce-tool-model" className="text-muted-foreground text-xs">
+              {t("form.toolModel")}
+            </Label>
+            <ModelSelect
+              id="ce-tool-model"
+              value={form.toolCompletionModelId}
+              options={models.map((m) => ({ id: m.id, label: `${m.name} (${m.modelName})` }))}
+              placeholder={t("form.toolModelSameAsChat")}
+              clearLabel={t("form.toolModelSameAsChat")}
+              onChange={(id) => set("toolCompletionModelId", id)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ce-transcription-model" className="text-muted-foreground text-xs">
+              {t("form.transcriptionModel")}
+            </Label>
+            <ModelSelect
+              id="ce-transcription-model"
+              value={form.transcriptionModelId}
+              options={transcriptionModels.map((m) => ({
+                id: m.id,
+                label: `${m.name} (${m.modelName})`,
+              }))}
+              placeholder={t("form.transcriptionModelDefault")}
+              clearLabel={t("form.transcriptionModelDefault")}
+              onChange={(id) => set("transcriptionModelId", id)}
+            />
+          </div>
         </div>
         <div className="grid gap-2">
           <Label>{t("form.collections")}</Label>
@@ -450,6 +505,8 @@ function emptyForm(modelId: string): FormState {
     name: "",
     slug: "",
     completionModelId: modelId,
+    toolCompletionModelId: "",
+    transcriptionModelId: "",
     collectionIds: [],
     capabilities: [],
     enabled: true,

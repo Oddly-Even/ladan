@@ -15,14 +15,7 @@ import { createApiKeyAction } from "@/app/actions/api-keys";
 import { stashBearer } from "./_components/bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
-import {
-  chatModelRelevant,
-  ScopeFields,
-  SurfacesField,
-  transcriptionModelRelevant,
-  type CollectionOption,
-} from "./_components/scope-fields";
-import type { ModelSelectOption } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
+import { ScopeFields, SurfacesField, type CollectionOption } from "./_components/scope-fields";
 import {
   WizardRail,
   WizardReviewRow,
@@ -35,8 +28,6 @@ const TOTAL_STEPS = 3;
 
 export function NewApiKeyDialog({
   collections,
-  completionModels,
-  transcriptionModels,
   initialOpen = false,
   initialCollectionIds,
   initialName,
@@ -47,13 +38,6 @@ export function NewApiKeyDialog({
   triggerVariant,
 }: {
   collections: CollectionOption[];
-  /**
-   * Model-override options. When omitted (the embedded mint flows: collection
-   * MCP tab, push source, eval set), the Models section is not rendered and
-   * the grant uses the deployment defaults.
-   */
-  completionModels?: ModelSelectOption[];
-  transcriptionModels?: ModelSelectOption[];
   /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
   initialOpen?: boolean;
   /**
@@ -99,10 +83,7 @@ export function NewApiKeyDialog({
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     () => new Set(initialCapabilities ?? []),
   );
-  const [completionModelId, setCompletionModelId] = useState("");
-  const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const showModelOverrides = completionModels !== undefined || transcriptionModels !== undefined;
 
   function reset() {
     setStep(1);
@@ -110,8 +91,6 @@ export function NewApiKeyDialog({
     setSurfaces(new Set(["mcp", "rest"]));
     setSelectedCollections(new Set(initialCollectionIds ?? []));
     setSelectedCapabilities(new Set(initialCapabilities ?? []));
-    setCompletionModelId("");
-    setTranscriptionModelId("");
     setSubmitting(false);
   }
 
@@ -143,22 +122,11 @@ export function NewApiKeyDialog({
     const cols = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const caps = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
     try {
-      // Hidden (capability-irrelevant) pickers never pin a model invisibly.
-      const effectiveCompletionModelId = chatModelRelevant(selectedCapabilities)
-        ? completionModelId
-        : "";
-      const effectiveTranscriptionModelId = transcriptionModelRelevant(selectedCapabilities)
-        ? transcriptionModelId
-        : "";
       const created = await createApiKeyAction({
         name: name.trim(),
         surfaces: [...surfaces],
         collections: cols,
         capabilities: caps,
-        ...(effectiveCompletionModelId ? { completionModelId: effectiveCompletionModelId } : {}),
-        ...(effectiveTranscriptionModelId
-          ? { transcriptionModelId: effectiveTranscriptionModelId }
-          : {}),
       });
       stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
@@ -288,18 +256,6 @@ export function NewApiKeyDialog({
                       onToggleCollection={toggleCollection}
                       selectedCapabilities={selectedCapabilities}
                       onToggleCapability={toggleCapability}
-                      modelOverrides={
-                        showModelOverrides
-                          ? {
-                              completionModels: completionModels ?? [],
-                              transcriptionModels: transcriptionModels ?? [],
-                              completionModelId,
-                              transcriptionModelId,
-                              onCompletionModelChange: setCompletionModelId,
-                              onTranscriptionModelChange: setTranscriptionModelId,
-                            }
-                          : undefined
-                      }
                     />
                   </div>
                 ) : null}
@@ -336,24 +292,6 @@ export function NewApiKeyDialog({
                             : t("scope.collectionsCount", { count: selectedCollections.size })
                         }
                       />
-                      {showModelOverrides && chatModelRelevant(selectedCapabilities) ? (
-                        <WizardReviewRow
-                          label={t("scope.chatModelLabel")}
-                          value={
-                            completionModels?.find((m) => m.id === completionModelId)?.label ??
-                            t("scope.modelDefaultOption")
-                          }
-                        />
-                      ) : null}
-                      {showModelOverrides && transcriptionModelRelevant(selectedCapabilities) ? (
-                        <WizardReviewRow
-                          label={t("scope.transcriptionModelLabel")}
-                          value={
-                            transcriptionModels?.find((m) => m.id === transcriptionModelId)
-                              ?.label ?? t("scope.modelDefaultOption")
-                          }
-                        />
-                      ) : null}
                     </div>
                     <p className="text-muted-foreground text-[12px] leading-snug">
                       {tw("reviewNextHint")}

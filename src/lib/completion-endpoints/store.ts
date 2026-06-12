@@ -45,6 +45,14 @@ export type CompletionEndpointInput = {
   name: string;
   description?: string;
   completionModelId: string;
+  /**
+   * Synthesis model for the surface's gated tools (qa / summarize /
+   * deep_retrieve / overview / deep_research). Omit/null ⇒ same as
+   * `completionModelId`.
+   */
+  toolCompletionModelId?: string | null;
+  /** Transcription model for the surface's audio tools. Omit/null ⇒ deployment default. */
+  transcriptionModelId?: string | null;
   /** Collection ceiling for the chat's knowledge. Omit/empty ⇒ all collections. */
   collections?: string[];
   /** Capability ceiling (retrieval bundles). Omit ⇒ all retrieval capabilities. */
@@ -182,6 +190,8 @@ export async function createCompletionEndpoint(
         name: input.name,
         description: input.description ?? "",
         completionModelId: input.completionModelId,
+        toolCompletionModelId: input.toolCompletionModelId ?? null,
+        transcriptionModelId: input.transcriptionModelId ?? null,
         grantId: grant.id,
         enabled: input.enabled ?? true,
         sessionTtlSeconds: input.sessionTtlSeconds,
@@ -211,6 +221,11 @@ export async function updateCompletionEndpointBySlug(
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
   if (input.completionModelId !== undefined) patch.completionModelId = input.completionModelId;
+  // `null` clears (back to the chat model / deployment default); omit leaves untouched.
+  if (input.toolCompletionModelId !== undefined)
+    patch.toolCompletionModelId = input.toolCompletionModelId;
+  if (input.transcriptionModelId !== undefined)
+    patch.transcriptionModelId = input.transcriptionModelId;
   if (input.enabled !== undefined) patch.enabled = input.enabled;
   if (input.sessionTtlSeconds !== undefined) patch.sessionTtlSeconds = input.sessionTtlSeconds;
   if (input.rateLimitPerIp !== undefined) patch.rateLimitPerIp = input.rateLimitPerIp;

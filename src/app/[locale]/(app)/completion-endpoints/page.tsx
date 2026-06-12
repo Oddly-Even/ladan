@@ -5,6 +5,7 @@ import { requireCan } from "@/lib/auth/authz";
 import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
 import { turnstileConfig } from "@/lib/completion-endpoints/turnstile";
 import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { listCollections } from "@/lib/providers/collections";
 import { CompletionEndpointsClient } from "./_components/completion-endpoints-client";
 
@@ -17,9 +18,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CompletionEndpointsPage() {
   await requireCan("manage", "CompletionEndpoint");
-  const [endpoints, models, collections] = await Promise.all([
+  const [endpoints, models, transcriptionModels, collections] = await Promise.all([
     listCompletionEndpoints(),
     listCompletionModels(),
+    listTranscriptionModels(),
     listCollections(),
   ]);
 
@@ -31,6 +33,8 @@ export default async function CompletionEndpointsPage() {
         name: e.name,
         description: e.description,
         completionModelId: e.completionModelId,
+        toolCompletionModelId: e.toolCompletionModelId,
+        transcriptionModelId: e.transcriptionModelId,
         enabled: e.enabled,
         collectionIds: e.collectionIds,
         capabilities: e.capabilities,
@@ -42,6 +46,11 @@ export default async function CompletionEndpointsPage() {
       }))}
       turnstileAvailable={turnstileConfig() != null}
       models={models.map((m) => ({ id: m.id, name: m.name, modelName: m.modelName }))}
+      transcriptionModels={transcriptionModels.map((m) => ({
+        id: m.id,
+        name: m.name,
+        modelName: m.modelName,
+      }))}
       collections={collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }))}
     />
   );

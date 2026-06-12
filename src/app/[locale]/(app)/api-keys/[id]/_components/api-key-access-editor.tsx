@@ -11,14 +11,7 @@ import { setApiKeyScopeAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { UserPolicy } from "@/lib/auth/identity/policy";
-import {
-  chatModelRelevant,
-  ScopeFields,
-  SurfacesField,
-  transcriptionModelRelevant,
-  type CollectionOption,
-} from "../../_components/scope-fields";
-import type { ModelSelectOption } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
+import { ScopeFields, SurfacesField, type CollectionOption } from "../../_components/scope-fields";
 import {
   EndUserAccessCard,
   joinList,
@@ -41,10 +34,6 @@ export function ApiKeyAccessEditor({
   userPolicy: initialUserPolicy,
   unmappedUserAccess: initialUnmappedUserAccess,
   bindings: initialBindings,
-  completionModelId: initialCompletionModelId,
-  transcriptionModelId: initialTranscriptionModelId,
-  completionModels,
-  transcriptionModels,
   collectionTagOptions,
   collections,
   revoked,
@@ -56,10 +45,6 @@ export function ApiKeyAccessEditor({
   userPolicy: UserPolicy;
   unmappedUserAccess: "none" | "ceiling";
   bindings: AccessBindingRow[];
-  completionModelId: string | null;
-  transcriptionModelId: string | null;
-  completionModels: ModelSelectOption[];
-  transcriptionModels: ModelSelectOption[];
   collectionTagOptions: { key: string; label: string }[];
   collections: CollectionOption[];
   revoked: boolean;
@@ -75,10 +60,6 @@ export function ApiKeyAccessEditor({
   );
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     new Set(initialCapabilities ?? []),
-  );
-  const [completionModelId, setCompletionModelId] = useState(initialCompletionModelId ?? "");
-  const [transcriptionModelId, setTranscriptionModelId] = useState(
-    initialTranscriptionModelId ?? "",
   );
   const [access, setAccess] = useState<AccessFormState>({
     trustForwardedUser: initialUserPolicy.trustForwardedUser,
@@ -143,15 +124,6 @@ export function ApiKeyAccessEditor({
         surfaces: [...surfaces],
         collections,
         capabilities,
-        // Full replace: "" ⇒ null clears back to the deployment default. A
-        // picker hidden by the capability selection clears too — a hidden
-        // axis must never pin a model invisibly.
-        completionModelId: chatModelRelevant(selectedCapabilities)
-          ? completionModelId || null
-          : null,
-        transcriptionModelId: transcriptionModelRelevant(selectedCapabilities)
-          ? transcriptionModelId || null
-          : null,
         userPolicy,
         bindings,
       });
@@ -180,14 +152,6 @@ export function ApiKeyAccessEditor({
             onToggleCollection={toggleCollection}
             selectedCapabilities={selectedCapabilities}
             onToggleCapability={toggleCapability}
-            modelOverrides={{
-              completionModels,
-              transcriptionModels,
-              completionModelId,
-              transcriptionModelId,
-              onCompletionModelChange: setCompletionModelId,
-              onTranscriptionModelChange: setTranscriptionModelId,
-            }}
           />
         </CardContent>
       </Card>

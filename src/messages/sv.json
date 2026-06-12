@@ -267,7 +267,13 @@
       "name": "Namn",
       "slug": "Slug",
       "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
+      "modelsHeading": "Modeller",
+      "modelsHint": "Modeller är en egenskap hos endpointen — åtkomsten styr bara vilken kunskap som nås.",
       "model": "Chattmodell",
+      "toolModel": "Verktygsmodell",
+      "toolModelSameAsChat": "Samma som chattmodellen",
+      "transcriptionModel": "Transkriberingsmodell",
+      "transcriptionModelDefault": "Deploymentens standard",
       "enabled": "Aktiv",
       "advanced": "Åtkomst & gränser",
       "sessionTtl": "Sessionstid (sekunder)",
@@ -2352,13 +2358,6 @@
       "capabilityRequires": {
         "introspection": "Kräver minst en av funktionerna ovan"
       },
-      "showAdvanced": "+ Visa avancerat (modeller)",
-      "hideAdvanced": "− Dölj avancerat (modeller)",
-      "modelsLabel": "Modeller",
-      "modelsHint": "Välj vilka modeller den här åtkomstens verktyg använder i den publika chattytan. MCP-servrar med fast modellkonfiguration behåller den. Tomt = deploymentens standard.",
-      "chatModelLabel": "Chattmodell",
-      "transcriptionModelLabel": "Transkriberingsmodell",
-      "modelDefaultOption": "Standard (deploymentens standardmodell)",
       "capability": {
         "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
         "deep_retrieve": "Fördjupad sökning",

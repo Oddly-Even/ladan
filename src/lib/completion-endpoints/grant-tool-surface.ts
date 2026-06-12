@@ -15,19 +15,17 @@
  * downstream of `resolveTools` (capability filter, read-only filter,
  * instrumentation, steering prompt) applies unchanged.
  *
- * Per-grant model overrides (the api_key's `completion_model_id` /
- * `transcription_model_id` columns) are consumed HERE: configuration, not
- * access — they pick WHICH registered model the gated tools run on, taking
- * precedence over the deployment defaults. An override also surfaces the
- * gated tools on a deployment with NO default registered (the
- * audio-only-grant case).
+ * The models the gated tools run on are ENDPOINT configuration (the
+ * `completion_endpoint` row's model columns) — the grant only scopes access.
+ * The tool synthesis model is the endpoint's tool model, falling back to its
+ * chat model; the transcription model is the endpoint's, falling back to the
+ * deployment default. Pinning a transcription model on the endpoint also
+ * surfaces the audio tools on a deployment with NO default registered.
  */
-import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
 import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollections, listCollectionsByIds } from "@/lib/providers/collections";
 import { fileToolDefs, type FileToolConsumer } from "@/mcp-templates/shared/file-tools";
-import type { ApiKeyModelOverrides } from "@/lib/auth/api-keys";
 import type { CreateMcpServerOptions } from "@/lib/mcp/server";
 import { buildServerScopeSuffix, buildToolDefinitions } from "@/lib/mcp/templates/materialize";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
@@ -52,35 +50,45 @@ export const GRANT_CHAT_SLUG = "grant-chat";
 export const GRANT_CHAT_SERVER_ID = "00000000-0000-0000-0000-000000000000";
 
 /**
+ * The endpoint's model configuration, as the tool surface consumes it. The
+ * tool-model fallback to the endpoint's chat model has already been applied
+ * by the caller (see `buildEndpointChatToolSurface`), so `completionModelId`
+ * is always set; `transcriptionModelId` falls back to the deployment default
+ * here (null ⇒ default, and no audio tools when no default exists either).
+ */
+export type EndpointToolModels = {
+  completionModelId: string;
+  transcriptionModelId: string | null;
+};
+
+/**
  * Build the `TemplateToolDef[]` for a grant's chat surface over an explicit
  * collection set. Collection-bearing tools are emitted only when their corpus
- * is non-empty. Model-dependent tools (deep_retrieve / overview / qa /
- * summarize) are emitted only when a completion model resolves (grant
- * override, else the deployment default); audio intake + its read tools only
- * when a transcription model resolves the same way. Uploaded files are
- * embedded with the deployment-default embedding model (the file workbench is
- * skipped when none is registered).
+ * is non-empty. The synthesis tools (deep_retrieve / overview / qa /
+ * summarize) run on the endpoint's tool model; audio intake + its read tools
+ * are emitted only when a transcription model resolves (endpoint pin, else
+ * the deployment default). Uploaded files are embedded with the
+ * deployment-default embedding model (the file workbench is skipped when none
+ * is registered).
  */
 async function grantToolDefs(
   collectionIds: string[] | null,
-  overrides?: ApiKeyModelOverrides | null,
+  models: EndpointToolModels,
 ): Promise<{ defs: TemplateToolDef[]; collectionNames: string[] }> {
   const allCollections =
     collectionIds === null ? await listCollections() : await listCollectionsByIds(collectionIds);
   const allIds = allCollections.map((c) => c.id);
-  const [feedCollections, eserviceCollections, completion, transcription, fileEmbedding] =
-    await Promise.all([
-      listCollectionsByIds(allIds, { tagKey: FEEDS_TAG_KEY }),
-      listCollectionsByIds(allIds, { tagKey: ESERVICES_TAG_KEY }),
-      loadDefaultCompletionModel(),
-      loadDefaultTranscriptionModel(),
-      loadDefaultEmbeddingModel(),
-    ]);
+  const [feedCollections, eserviceCollections, transcription, fileEmbedding] = await Promise.all([
+    listCollectionsByIds(allIds, { tagKey: FEEDS_TAG_KEY }),
+    listCollectionsByIds(allIds, { tagKey: ESERVICES_TAG_KEY }),
+    loadDefaultTranscriptionModel(),
+    loadDefaultEmbeddingModel(),
+  ]);
 
   const feedIds = feedCollections.map((c) => c.id);
   const eserviceIds = eserviceCollections.map((c) => c.id);
-  const completionModelId = overrides?.completionModelId ?? completion?.id;
-  const transcriptionModelId = overrides?.transcriptionModelId ?? transcription?.id;
+  const completionModelId = models.completionModelId;
+  const transcriptionModelId = models.transcriptionModelId ?? transcription?.id;
 
   const defs: TemplateToolDef[] = [];
 
@@ -98,23 +106,26 @@ async function grantToolDefs(
     defs.push({ kind: "inspect_dataset", collections: allIds });
     defs.push({ kind: "query_dataset", collections: allIds });
     defs.push({ kind: "assert_dataset", collections: allIds });
-    if (completionModelId) {
-      defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
-      defs.push({ kind: "overview", collections: allIds, completionModelId });
-      defs.push({ kind: "deep_research", collections: allIds, completionModelId });
-      // The ladder spans four price points — give the model the price tag.
-      defs.push({ kind: "estimate_cost" });
-    }
+    defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
+    defs.push({ kind: "overview", collections: allIds, completionModelId });
+    defs.push({ kind: "deep_research", collections: allIds, completionModelId });
+    // The ladder spans four price points — give the model the price tag.
+    defs.push({ kind: "estimate_cost" });
   }
 
-  // File workbench: intake + list + delete + tabular; qa/summarize need a
-  // completion model; the audio tools need a transcription model. Uploaded
-  // files are embedded with the deployment default model and qa blends them
-  // with the grant's collection set.
+  // File workbench: intake + list + delete + qa/summarize + tabular; the
+  // audio tools need a transcription model. Uploaded files are embedded with
+  // the deployment default model and qa blends them with the grant's
+  // collection set.
   if (fileEmbedding) {
-    const consumers: FileToolConsumer[] = ["ingest", "list", "delete"];
-    if (completionModelId) consumers.push("qa", "summarize");
-    consumers.push("tabular");
+    const consumers: FileToolConsumer[] = [
+      "ingest",
+      "list",
+      "delete",
+      "qa",
+      "summarize",
+      "tabular",
+    ];
     if (transcriptionModelId)
       consumers.push("transcribe", "getTranscript", "transcriptionStatus", "audioMetadata");
     defs.push(
@@ -138,16 +149,14 @@ async function grantToolDefs(
  * The `resolveTools` implementation for the grant chat surface. The grant's
  * collection ceiling arrives as `opts.collectionCeiling` (threaded from
  * `access.keyCeiling` by `createMcpServerInstance`), so the defs are built
- * directly from the ceiling — no post-hoc clamp needed.
+ * directly from the ceiling — no post-hoc clamp needed. The models come from
+ * the endpoint row (configuration), never from the grant (access).
  */
 export function grantChatToolResolver(
-  overrides?: ApiKeyModelOverrides | null,
+  models: EndpointToolModels,
 ): NonNullable<CreateMcpServerOptions["resolveTools"]> {
   return async (ctx, toolDeps, opts) => {
-    const { defs, collectionNames } = await grantToolDefs(
-      opts.collectionCeiling ?? null,
-      overrides,
-    );
+    const { defs, collectionNames } = await grantToolDefs(opts.collectionCeiling ?? null, models);
     const scopeSuffix = buildServerScopeSuffix(ctx.mcpServerSlug, collectionNames);
     return buildToolDefinitions(defs, ctx, toolDeps, {
       scopeSuffix,

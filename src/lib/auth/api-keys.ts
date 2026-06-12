@@ -38,9 +38,7 @@ import {
   apiKeyDataSource,
   apiKeyUserBinding,
   collection,
-  completionModel,
   resourceTag,
-  transcriptionModel,
 } from "@/lib/db/schema";
 import { assertValidSurfaces, type ApiKeySurface } from "@/lib/auth/surfaces";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
@@ -186,19 +184,6 @@ export type ApiKeyCeiling = {
   capabilities: Capability[] | null;
 };
 
-/**
- * Per-grant model overrides — configuration, not access. Deliberately a
- * sibling of {@link ApiKeyCeiling}, never inside it: the ceiling is the
- * security boundary (attenuated on child mints), while these merely pick
- * WHICH registered model the grant's tools run on. Null = deployment
- * default. Applied on the grant's public chat surface only — MCP servers
- * keep their pinned model parameters.
- */
-export type ApiKeyModelOverrides = {
-  completionModelId: string | null;
-  transcriptionModelId: string | null;
-};
-
 export type ApiKeyWithCleartext = ApiKeyPublic & {
   cleartext: string;
 };
@@ -234,10 +219,6 @@ export type CreateApiKeyInput = {
   origin?: string;
   /** Grouping bucket (parent object). Omit / null ⇒ Ungrouped. */
   groupLabel?: string | null;
-  /** Chat-model override (configuration, not access). Omit/null ⇒ deployment default. */
-  completionModelId?: string | null;
-  /** Transcription-model override (configuration, not access). Omit/null ⇒ deployment default. */
-  transcriptionModelId?: string | null;
   /** Freeform tags to attach on create (`kind='user'`). */
   tags?: { key: string; label: string }[];
   /** End-user policy (subject plane). Omit ⇒ all-permissive (legacy behaviour). */
@@ -269,8 +250,6 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         surfaces,
         capabilityScope: capabilities,
-        completionModelId: input.completionModelId ?? null,
-        transcriptionModelId: input.transcriptionModelId ?? null,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
         ...(input.userPolicy ? userPolicyPatch(input.userPolicy) : {}),
@@ -549,53 +528,6 @@ export async function assertCollectionsExist(ids: string[]): Promise<void> {
   }
 }
 
-/**
- * Throw if a model-override id doesn't reference a registered model — a clean
- * error for the command layer before we lean on the FK. Null/omitted axes are
- * no-ops (deployment default).
- */
-export async function assertModelOverridesExist(input: {
-  completionModelId?: string | null;
-  transcriptionModelId?: string | null;
-}): Promise<void> {
-  if (input.completionModelId) {
-    const [row] = await db
-      .select({ id: completionModel.id })
-      .from(completionModel)
-      .where(eq(completionModel.id, input.completionModelId))
-      .limit(1);
-    if (!row) throw new Error(`completion model not found: ${input.completionModelId}`);
-  }
-  if (input.transcriptionModelId) {
-    const [row] = await db
-      .select({ id: transcriptionModel.id })
-      .from(transcriptionModel)
-      .where(eq(transcriptionModel.id, input.transcriptionModelId))
-      .limit(1);
-    if (!row) throw new Error(`transcription model not found: ${input.transcriptionModelId}`);
-  }
-}
-
-/**
- * Load a grant's model overrides for non-wire callers (grant playground,
- * effective-tools) that resolve the ceiling piecemeal instead of through
- * {@link resolveApiKeyGrant}.
- */
-export async function loadApiKeyModelOverrides(apiKeyId: string): Promise<ApiKeyModelOverrides> {
-  const [row] = await db
-    .select({
-      completionModelId: apiKey.completionModelId,
-      transcriptionModelId: apiKey.transcriptionModelId,
-    })
-    .from(apiKey)
-    .where(eq(apiKey.id, apiKeyId))
-    .limit(1);
-  return {
-    completionModelId: row?.completionModelId ?? null,
-    transcriptionModelId: row?.transcriptionModelId ?? null,
-  };
-}
-
 export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
   const [row] = await db
     .select({ capabilityScope: apiKey.capabilityScope })
@@ -662,8 +594,6 @@ export async function loadApiKeyBindings(apiKeyId: string): Promise<ApiKeyUserBi
  */
 export type ApiKeyGrant = {
   ceiling: ApiKeyCeiling;
-  /** Configuration, not part of the ceiling — see {@link ApiKeyModelOverrides}. */
-  modelOverrides: ApiKeyModelOverrides;
   policy: UserPolicy;
   bindings: ApiKeyUserBinding[];
   unmappedUserAccess: "none" | "ceiling";
@@ -676,8 +606,6 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
   const [row] = await db
     .select({
       capabilityScope: apiKey.capabilityScope,
-      completionModelId: apiKey.completionModelId,
-      transcriptionModelId: apiKey.transcriptionModelId,
       unmappedUserAccess: apiKey.unmappedUserAccess,
       trustForwardedUser: apiKey.trustForwardedUser,
       forwardedHeaderProfile: apiKey.forwardedHeaderProfile,
@@ -706,10 +634,6 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
     ceiling: {
       collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
       capabilities: row.capabilityScope ?? null,
-    },
-    modelOverrides: {
-      completionModelId: row.completionModelId ?? null,
-      transcriptionModelId: row.transcriptionModelId ?? null,
     },
     policy: userPolicyFromColumns(row),
     bindings: bindingRows,
@@ -808,10 +732,6 @@ export async function setApiKeyScope(
      * capabilities). **Omit** (`undefined`) to leave the column untouched.
      */
     capabilities?: Capability[] | null;
-    /** Chat-model override — `null` clears (deployment default). **Omit** to leave untouched. */
-    completionModelId?: string | null;
-    /** Transcription-model override — `null` clears. **Omit** to leave untouched. */
-    transcriptionModelId?: string | null;
     /** End-user policy patch. Only the keys present are rewritten; omit to leave all untouched. */
     userPolicy?: UserPolicyInput;
     /** ABAC bindings — full replace when provided ([] clears). Omit to leave untouched. */
@@ -827,13 +747,6 @@ export async function setApiKeyScope(
         ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
         // Only rewrite the capability column when the caller passed it.
         ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
-        // Only rewrite the model overrides when the caller passed them (null clears).
-        ...(scope.completionModelId !== undefined
-          ? { completionModelId: scope.completionModelId }
-          : {}),
-        ...(scope.transcriptionModelId !== undefined
-          ? { transcriptionModelId: scope.transcriptionModelId }
-          : {}),
         // Only rewrite the policy columns the caller passed.
         ...(scope.userPolicy ? userPolicyPatch(scope.userPolicy) : {}),
       })

@@ -267,7 +267,13 @@
       "name": "Name",
       "slug": "Slug",
       "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
-      "model": "Completion model",
+      "modelsHeading": "Models",
+      "modelsHint": "Models are a property of the endpoint — the access grant only scopes which knowledge is reachable.",
+      "model": "Chat model",
+      "toolModel": "Tool model",
+      "toolModelSameAsChat": "Same as the chat model",
+      "transcriptionModel": "Transcription model",
+      "transcriptionModelDefault": "Deployment default",
       "enabled": "Enabled",
       "advanced": "Access & limits",
       "sessionTtl": "Session TTL (seconds)",
@@ -2377,13 +2383,6 @@
       "capabilityRequires": {
         "introspection": "Requires at least one of the capabilities above"
       },
-      "showAdvanced": "+ Show advanced (models)",
-      "hideAdvanced": "− Hide advanced (models)",
-      "modelsLabel": "Models",
-      "modelsHint": "Pin which chat and transcription model this grant's tools use on the public chat surface. MCP servers with a pinned model configuration keep it. Empty = deployment default.",
-      "chatModelLabel": "Chat model",
-      "transcriptionModelLabel": "Transcription model",
-      "modelDefaultOption": "Default (deployment default model)",
       "capability": {
         "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
         "deep_retrieve": "Deep retrieve",

@@ -108,6 +108,7 @@ describe("completion endpoints scope chat through a grant", () => {
     const resolved = await resolveCompletionEndpointBySlug("wide");
     const surface = await buildEndpointChatToolSurface({
       grantId: resolved!.grantId,
+      endpointModels: resolved!.row,
       sessionId: "test-session",
       locale: "en",
     });
@@ -134,6 +135,7 @@ describe("completion endpoints scope chat through a grant", () => {
     const resolved = await resolveCompletionEndpointBySlug("narrow");
     const surface = await buildEndpointChatToolSurface({
       grantId: resolved!.grantId,
+      endpointModels: resolved!.row,
       sessionId: "test-session",
       locale: "en",
     });

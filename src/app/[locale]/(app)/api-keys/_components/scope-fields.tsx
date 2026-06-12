@@ -1,9 +1,6 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-
-import { Button } from "@/components/ui/button";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -16,10 +13,6 @@ import {
 } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
-import {
-  ModelSelect,
-  type ModelSelectOption,
-} from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 
 export type CollectionOption = {
   id: string;
@@ -106,44 +99,12 @@ export function SurfacesField({
  * of rows. The server-side command + per-request enforcement are the real gate;
  * this is the governance/manual surface.
  */
-/**
- * Capability sets that make each model-override axis meaningful. An empty
- * capability selection means "All" (every implicit bundle), so both axes are
- * relevant then. A knowledge-only grant has no chat-model consumer (search
- * tools are model-less) and no audio tools, so the pickers hide.
- */
-const CHAT_MODEL_CAPABILITIES: readonly Capability[] = [
-  "file_workbench",
-  "deep_retrieve",
-  "overview",
-  "deep_research",
-];
-
-export function chatModelRelevant(caps: ReadonlySet<Capability>): boolean {
-  return caps.size === 0 || CHAT_MODEL_CAPABILITIES.some((c) => caps.has(c));
-}
-
-export function transcriptionModelRelevant(caps: ReadonlySet<Capability>): boolean {
-  return caps.size === 0 || caps.has("audio");
-}
-
-export type ModelOverrideProps = {
-  completionModels: ModelSelectOption[];
-  transcriptionModels: ModelSelectOption[];
-  /** Selected override id; "" = deployment default. */
-  completionModelId: string;
-  transcriptionModelId: string;
-  onCompletionModelChange: (id: string) => void;
-  onTranscriptionModelChange: (id: string) => void;
-};
-
 export function ScopeFields({
   collections,
   selectedCollections,
   onToggleCollection,
   selectedCapabilities,
   onToggleCapability,
-  modelOverrides,
 }: {
   collections: CollectionOption[];
   selectedCollections: Set<string>;
@@ -151,21 +112,8 @@ export function ScopeFields({
   selectedCapabilities: Set<Capability>;
   /** Must be a pure membership flip (both consumers use functional set updates) — the dependency pruning below issues extra flips. */
   onToggleCapability: (cap: Capability) => void;
-  /**
-   * Model-override pickers, folded into the Advanced section. Omitted by the
-   * embedded mint flows (collection tab, push source, eval) — those grants
-   * always use the deployment defaults.
-   */
-  modelOverrides?: ModelOverrideProps;
 }) {
   const t = useTranslations("ApiKeys.scope");
-  // Advanced (model overrides) starts open only when something in it deviates
-  // from the defaults — otherwise it folds away to keep the common path at
-  // name → collections → capabilities.
-  const [showAdvanced, setShowAdvanced] = useState(
-    () =>
-      Boolean(modelOverrides?.completionModelId) || Boolean(modelOverrides?.transcriptionModelId),
-  );
 
   const collectionItems: SelectableItem[] = collections.map((c) => ({
     id: c.id,
@@ -297,93 +245,6 @@ export function ScopeFields({
           searchThreshold={Number.POSITIVE_INFINITY}
         />
       </div>
-
-      {modelOverrides ? (
-        <div className="grid justify-items-start gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground h-auto px-0 text-xs hover:bg-transparent"
-            onClick={() => setShowAdvanced((v) => !v)}
-          >
-            {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
-          </Button>
-
-          {showAdvanced ? (
-            <div className="grid w-full gap-4">
-              <ModelOverrideFields
-                {...modelOverrides}
-                selectedCapabilities={selectedCapabilities}
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
     </>
-  );
-}
-
-/**
- * Per-grant model overrides — the two model axes that are safe to vary per
- * consumer (neither partitions stored data the way embedding models do).
- * Empty value = the deployment default. Applied on the public chat surface;
- * template-backed servers keep their pinned model parameters. Rendered by the
- * create wizard and the detail editor; configuration, not access — these never
- * narrow what the grant may reach, only which registered model serves it.
- */
-function ModelOverrideFields({
-  completionModels,
-  transcriptionModels,
-  completionModelId,
-  transcriptionModelId,
-  onCompletionModelChange,
-  onTranscriptionModelChange,
-  selectedCapabilities,
-}: ModelOverrideProps & { selectedCapabilities: ReadonlySet<Capability> }) {
-  const t = useTranslations("ApiKeys.scope");
-  // Each picker shows only when a granted bundle actually consumes that model
-  // (an empty selection = "All" shows both). The consumers null hidden values
-  // at save time, so an axis hidden here can never pin a model invisibly.
-  const showChat = chatModelRelevant(selectedCapabilities);
-  const showTranscription = transcriptionModelRelevant(selectedCapabilities);
-  if (!showChat && !showTranscription) return null;
-  return (
-    <div className="grid gap-2">
-      <Label>{t("modelsLabel")}</Label>
-      <p className="text-muted-foreground text-[11px]">{t("modelsHint")}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {showChat ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="scope-chat-model" className="text-muted-foreground text-xs">
-              {t("chatModelLabel")}
-            </Label>
-            <ModelSelect
-              id="scope-chat-model"
-              value={completionModelId}
-              options={completionModels}
-              placeholder={t("modelDefaultOption")}
-              clearLabel={t("modelDefaultOption")}
-              onChange={onCompletionModelChange}
-            />
-          </div>
-        ) : null}
-        {showTranscription ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="scope-transcription-model" className="text-muted-foreground text-xs">
-              {t("transcriptionModelLabel")}
-            </Label>
-            <ModelSelect
-              id="scope-transcription-model"
-              value={transcriptionModelId}
-              options={transcriptionModels}
-              placeholder={t("modelDefaultOption")}
-              clearLabel={t("modelDefaultOption")}
-              onChange={onTranscriptionModelChange}
-            />
-          </div>
-        ) : null}
-      </div>
-    </div>
   );
 }

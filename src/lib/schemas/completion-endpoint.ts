@@ -16,6 +16,21 @@ const ChatCapabilitySchema = z.enum(
  * the action/command parse) and the raw `*Shape` (the MCP management tools use
  * it as their wire input), mirroring `completion-model.ts`.
  */
+/**
+ * Model selection is endpoint configuration (what runs on the surface), never
+ * grant configuration — the grant only scopes access.
+ */
+const modelShape = {
+  /**
+   * Synthesis model for the surface's gated tools (qa, summarize,
+   * deep_retrieve, overview, deep_research). Omit/null ⇒ same as
+   * `completionModelId`.
+   */
+  toolCompletionModelId: z.uuid().nullable().optional(),
+  /** Transcription model for the surface's audio tools. Omit/null ⇒ deployment default. */
+  transcriptionModelId: z.uuid().nullable().optional(),
+};
+
 const accessShape = {
   enabled: z.boolean().optional(),
   sessionTtlSeconds: z.number().int().min(60).max(86400).optional(),
@@ -38,6 +53,7 @@ export const CompletionEndpointCreateShape = {
   collections: z.array(z.uuid()).max(100).optional(),
   /** Capability ceiling (retrieval bundles). Omit ⇒ all retrieval capabilities. */
   capabilities: z.array(ChatCapabilitySchema).min(1).optional(),
+  ...modelShape,
   ...accessShape,
 };
 
@@ -53,6 +69,7 @@ export const CompletionEndpointUpdateShape = {
   collections: z.array(z.uuid()).max(100).optional(),
   /** Full replace when present alongside `collections`. Omit both to leave scope untouched. */
   capabilities: z.array(ChatCapabilitySchema).min(1).optional(),
+  ...modelShape,
   ...accessShape,
 };
 

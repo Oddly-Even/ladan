@@ -10,7 +10,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCanApi } from "@/lib/auth/authz";
-import { assertModelOverridesExist, createApiKey, listApiKeys } from "@/lib/auth/api-keys";
+import { createApiKey, listApiKeys } from "@/lib/auth/api-keys";
 import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
 import { withAudit } from "@/lib/audit/audited";
 
@@ -21,10 +21,6 @@ const CreateInputSchema = z
     name: z.string().min(1).max(120),
     /** Where the bearer is valid. Omit for ['mcp','rest']. */
     surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).optional(),
-    /** Chat-model override (public chat surface). Omit/null ⇒ deployment default. */
-    completionModelId: z.string().uuid().nullable().optional(),
-    /** Transcription-model override (public chat surface). Omit/null ⇒ deployment default. */
-    transcriptionModelId: z.string().uuid().nullable().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.surfaces?.includes("provisioning") && v.surfaces.length > 1) {
@@ -62,12 +58,9 @@ export async function POST(request: Request) {
       },
     },
     async () => {
-      await assertModelOverridesExist(parsed.data);
       return createApiKey({
         name: parsed.data.name,
         surfaces: parsed.data.surfaces,
-        completionModelId: parsed.data.completionModelId ?? null,
-        transcriptionModelId: parsed.data.transcriptionModelId ?? null,
       });
     },
   );

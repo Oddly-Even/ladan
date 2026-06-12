@@ -12,7 +12,7 @@ Source: `src/lib/providers/embedding-models.ts`, `src/lib/providers/transcriptio
 
 ## Why same-model only
 
-Vectors in the derived search tables are keyed by the embedding model row. A replacement provider must serve the exact same weights or every existing vector becomes garbage against new queries. The standby mechanism therefore never changes the model identity (weights, dim, prefixes). It only changes which credential the calls go through. The wire id may differ per provider (see below). Chat models are out of scope: any chat model can answer, and per-grant model overrides already cover that case.
+Vectors in the derived search tables are keyed by the embedding model row. A replacement provider must serve the exact same weights or every existing vector becomes garbage against new queries. The standby mechanism therefore never changes the model identity (weights, dim, prefixes). It only changes which credential the calls go through. The wire id may differ per provider (see below). Chat models are out of scope: any chat model can answer, and per-surface model selection (MCP server parameters, completion-endpoint model columns) already covers that case.
 
 ## Catalog check and variant wire ids
 

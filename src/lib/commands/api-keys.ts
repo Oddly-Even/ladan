@@ -9,7 +9,6 @@ import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
   assertCollectionsExist,
-  assertModelOverridesExist,
   createApiKey,
   deleteApiKey,
   getApiKeyDataSources,
@@ -95,23 +94,6 @@ const CapabilitiesField = z
   .describe(
     "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices, introspection). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). introspection (get_lineage, estimate_cost) requires at least one retrieval bundle (knowledge, deep_retrieve, overview, or deep_research). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
   );
-const CompletionModelField = z
-  .string()
-  .uuid()
-  .nullable()
-  .optional()
-  .describe(
-    "Pin the chat/completion model behind this grant's qa, summarize, deep_retrieve, overview, and deep_research tools on the public chat surface. Configuration, not access — exempt from creator-ceiling attenuation. MCP servers keep their configured model. Omit/null for the deployment default.",
-  );
-const TranscriptionModelField = z
-  .string()
-  .uuid()
-  .nullable()
-  .optional()
-  .describe(
-    "Pin the transcription model behind this grant's audio uploads and transcribe tools on the public chat surface. Configuration, not access — exempt from creator-ceiling attenuation. MCP servers keep their configured model. Omit/null for the deployment default.",
-  );
-
 /**
  * End-user (subject) policy + ABAC bindings — the second auth axis on top of the
  * grant scope. Optional everywhere: a grant with no policy is all-permissive
@@ -198,8 +180,6 @@ const ApiKeyCreateObject = z.object({
   ),
   collections: CollectionsField,
   capabilities: CapabilitiesField,
-  completionModelId: CompletionModelField,
-  transcriptionModelId: TranscriptionModelField,
   origin: OriginField,
   groupLabel: GroupLabelField,
   tags: TagsField,
@@ -248,8 +228,6 @@ const ApiKeyScopeObject = z.object({
   surfaces: SurfacesField,
   collections: CollectionsField,
   capabilities: CapabilitiesField,
-  completionModelId: CompletionModelField,
-  transcriptionModelId: TranscriptionModelField,
   userPolicy: UserPolicyField,
   bindings: BindingsField,
 });
@@ -269,11 +247,6 @@ export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
  * never mint a broader one (which would be a privilege-escalation hole).
  * `provisioning` is never key-mintable at all — it is created only via the
  * dedicated operator-session command in `commands/eneo.ts`.
- *
- * The model overrides (completionModelId / transcriptionModelId) are
- * deliberately NOT attenuated: they are configuration (which registered model
- * the tools run on), not an access axis — a scoped child grant may pin any
- * registered model.
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
@@ -355,8 +328,6 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         surfaces: input.surfaces ?? ["mcp", "rest"],
         ...(input.collections ? { collections: input.collections } : {}),
         ...(input.capabilities ? { capabilities: input.capabilities } : {}),
-        ...(input.completionModelId ? { completionModelId: input.completionModelId } : {}),
-        ...(input.transcriptionModelId ? { transcriptionModelId: input.transcriptionModelId } : {}),
         ...(input.origin ? { origin: input.origin } : {}),
         ...(input.groupLabel ? { groupLabel: input.groupLabel } : {}),
         ...(input.tags ? { tags: input.tags } : {}),
@@ -366,7 +337,6 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
     },
     async () => {
       await assertCollectionsExist(input.collections ?? []);
-      await assertModelOverridesExist(input);
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
@@ -377,8 +347,6 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         surfaces: input.surfaces,
         collectionIds: input.collections,
         capabilities: input.capabilities,
-        completionModelId: input.completionModelId ?? null,
-        transcriptionModelId: input.transcriptionModelId ?? null,
         origin: input.origin,
         groupLabel: input.groupLabel ?? null,
         tags: input.tags ? toTagPairs(input.tags) : undefined,
@@ -460,7 +428,6 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
     },
     async () => {
       await assertCollectionsExist(input.collections ?? []);
-      await assertModelOverridesExist(input);
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
@@ -473,10 +440,6 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         // unrestricted collections; `null` capabilities ⇒ all capabilities).
         collectionIds: input.collections ?? [],
         capabilities: input.capabilities ?? null,
-        // Model overrides: full replace — omitting clears back to the
-        // deployment default (configuration, not access).
-        completionModelId: input.completionModelId ?? null,
-        transcriptionModelId: input.transcriptionModelId ?? null,
         // End-user plane: full replace when present. Editor always sends both so
         // clearing a policy/binding set works; omit leaves them untouched.
         userPolicy: input.userPolicy,

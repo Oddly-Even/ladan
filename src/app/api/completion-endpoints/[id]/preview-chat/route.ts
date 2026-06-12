@@ -60,6 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       model,
       resolved,
       grantId: ep.grantId,
+      endpointModels: ep.row,
       sessionId: parsed.data.sessionId,
       modelMessages,
       attachments: parsed.data.attachments,

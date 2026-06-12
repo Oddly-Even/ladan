@@ -16,7 +16,7 @@
 import { stepCountIs, streamText, type ModelMessage, type ToolSet } from "ai";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
-import { loadApiKeyModelOverrides, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { connectInProcessMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { buildAiSdkToolsFromDefs, listToolsSafe } from "@/lib/mcp/chat/mcp-tools-adapter";
@@ -40,12 +40,25 @@ const SYSTEM_PROMPT =
   "instead of inventing facts. Only skip tools for pure chit-chat (greetings, thanks). " +
   "Reply in the user's language (default Swedish).";
 
+/**
+ * The endpoint row's model columns — what the surface's tools run on. Pass
+ * the row itself; the tool-model fallback (`toolCompletionModelId` null ⇒
+ * `completionModelId`) is applied here, in one place.
+ */
+export type EndpointModelConfig = {
+  completionModelId: string;
+  toolCompletionModelId: string | null;
+  transcriptionModelId: string | null;
+};
+
 export type RunEndpointChatInput = {
   model: LanguageModelV3;
   /** For usage attribution / pricing. */
   resolved: ResolvedCompletionModel;
   /** The endpoint's chat-surface grant — its ceiling scopes every tool. */
   grantId: string;
+  /** The endpoint row's model columns — picks the models the tools run on. */
+  endpointModels: EndpointModelConfig;
   sessionId: string;
   modelMessages: ModelMessage[];
   /** Files staged via /api/uploads; handed to the model as URLs to ingest itself. */
@@ -88,19 +101,23 @@ export type EndpointChatToolSurface = {
  * Open ONE grant-scoped, read-only in-process MCP connection over the virtual
  * grant surface — `apiKeyId` threads the grant's collection + capability
  * ceiling, `grantChatToolResolver` builds the tools from that ceiling, and
- * the grant's model overrides pick the completion/transcription models the
- * gated tools run on. Exported for the integration tests, which assert the
- * surface without streaming a model.
+ * the endpoint's model columns pick the completion/transcription models the
+ * gated tools run on (configuration lives on the endpoint, access on the
+ * grant). Exported for the integration tests, which assert the surface
+ * without streaming a model.
  */
 export async function buildEndpointChatToolSurface(input: {
   grantId: string;
+  endpointModels: EndpointModelConfig;
   sessionId: string;
   locale: AppLocale;
 }): Promise<EndpointChatToolSurface> {
-  const [ceiling, modelOverrides] = await Promise.all([
-    resolveApiKeyCeiling(input.grantId),
-    loadApiKeyModelOverrides(input.grantId),
-  ]);
+  const ceiling = await resolveApiKeyCeiling(input.grantId);
+  const toolModels = {
+    completionModelId:
+      input.endpointModels.toolCompletionModelId ?? input.endpointModels.completionModelId,
+    transcriptionModelId: input.endpointModels.transcriptionModelId,
+  };
   const ctx: ToolContext = {
     mcpServerId: GRANT_CHAT_SERVER_ID,
     mcpServerSlug: GRANT_CHAT_SLUG,
@@ -121,7 +138,7 @@ export async function buildEndpointChatToolSurface(input: {
     // tool to the grant's ceiling, read-only.
     exposure: ["flat"],
     readOnlyToolsOnly: true,
-    resolveTools: grantChatToolResolver(modelOverrides),
+    resolveTools: grantChatToolResolver(toolModels),
   });
 
   const defs = await listToolsSafe(conn.client);
@@ -142,6 +159,7 @@ export async function buildEndpointChatToolSurface(input: {
 export async function runEndpointChat(input: RunEndpointChatInput): Promise<Response> {
   const surface = await buildEndpointChatToolSurface({
     grantId: input.grantId,
+    endpointModels: input.endpointModels,
     sessionId: input.sessionId,
     locale: input.locale,
   });

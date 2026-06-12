@@ -35,9 +35,17 @@ uses. A ceiling spanning several embedding models still yields a single
 `search_knowledge`: search groups the collections by model at query time and
 fuses the rankings.
 
-Model bindings for the heavier tools (deep retrieve, overview) come from the
-grant's model overrides, falling back to the deployment defaults. The
-endpoint's own `completionModelId` is the chat's synthesis model.
+## Models live on the endpoint
+
+Model selection is endpoint configuration, never grant configuration — the
+grant only scopes which knowledge is reachable. Three columns on the endpoint
+row:
+
+| Column                     | Meaning                                                                                                                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `completion_model_id`      | Required. The chat's synthesis model — the one that writes the streamed answer.                                                                                                                                     |
+| `tool_completion_model_id` | Optional. Synthesis model for the gated tools (`qa`, `summarize`, `deep_retrieve`, `overview`, `deep_research`). Null ⇒ same as the chat model. Lets a cheap model do tool synthesis under a stronger answer model. |
+| `transcription_model_id`   | Optional. Transcription model for the audio tools. Null ⇒ deployment default. Pinning one also surfaces the audio tools on a deployment with no default registered.                                                 |
 
 ## Wire surface
 
