@@ -16,6 +16,7 @@ export type BrowseDoc = {
   externalId: string;
   kind: BrowseDocKind;
   fetchedAt: Date | null;
+  modifiedAt: Date | null;
 };
 
 export type BrowseFolder = { type: "folder"; name: string; itemCount: number };

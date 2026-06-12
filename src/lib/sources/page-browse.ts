@@ -50,6 +50,7 @@ export async function listBrowseDocsForHost(
       externalId: sourceDocument.externalId,
       kind: sourceDocument.kind,
       fetchedAt: sourceDocument.fetchedAt,
+      modifiedAt: sourceDocument.modifiedAt,
     })
     .from(sourceDocument)
     .where(
@@ -74,6 +75,7 @@ export async function getBrowseDocument(collectionId: string, id: string) {
       title: sourceDocument.title,
       rawText: sourceDocument.rawText,
       fetchedAt: sourceDocument.fetchedAt,
+      modifiedAt: sourceDocument.modifiedAt,
     })
     .from(sourceDocument)
     .where(and(eq(sourceDocument.id, id), eq(sourceDocument.collectionId, collectionId)))

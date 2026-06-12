@@ -1608,6 +1608,7 @@
       "columns": {
         "name": "Name",
         "type": "Type",
+        "modified": "Modified",
         "fetched": "Fetched"
       },
       "itemCount": "{count, plural, one {# item} other {# items}}",
@@ -1619,6 +1620,7 @@
       },
       "openOriginal": "Open original",
       "fetchedAt": "Fetched",
+      "modifiedAt": "Modified",
       "truncated": "Showing the first {shown} of {total} entries.",
       "empty": {
         "title": "Nothing to browse",

@@ -199,6 +199,7 @@ function ListingTable({
           <colgroup>
             <col />
             <col className="w-28" />
+            <col className="w-36" />
             <col className="w-44" />
           </colgroup>
           <TableHeader>
@@ -208,6 +209,9 @@ function ListingTable({
               </TableHead>
               <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                 {t("columns.type")}
+              </TableHead>
+              <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                {t("columns.modified")}
               </TableHead>
               <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
                 {t("columns.fetched")}
@@ -235,6 +239,7 @@ function ListingTable({
                     {t("itemCount", { count: entry.itemCount })}
                   </TableCell>
                   <TableCell />
+                  <TableCell />
                 </TableRow>
               ) : (
                 <TableRow key={`f:${entry.name}`}>
@@ -253,6 +258,15 @@ function ListingTable({
                   </TableCell>
                   <TableCell>
                     <Badge variant="soft">{t(`kind.${entry.doc.kind}`)}</Badge>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-right text-xs">
+                    {entry.doc.modifiedAt
+                      ? format.dateTime(entry.doc.modifiedAt, {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : null}
                   </TableCell>
                   <TableCell className="text-muted-foreground pr-4 text-right text-xs">
                     {entry.doc.fetchedAt
@@ -299,6 +313,16 @@ function FileView({
           <h2 className="text-base font-medium tracking-[-0.01em]">{doc.title ?? fileName}</h2>
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <Badge variant="soft">{t(`kind.${kind}`)}</Badge>
+            {doc.modifiedAt ? (
+              <span>
+                {t("modifiedAt")}{" "}
+                {format.dateTime(doc.modifiedAt, {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </span>
+            ) : null}
             {doc.fetchedAt ? (
               <span>
                 {t("fetchedAt")}{" "}

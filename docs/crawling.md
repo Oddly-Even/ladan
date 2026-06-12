@@ -146,6 +146,7 @@ Every collection page links to a file browser ("Browse content") at `/collection
 - Duplicate URLs (http/https, trailing slash, the same URL in two data sources) collapse to one entry. The freshest fetch wins.
 - Only ready documents with an http(s) URL participate. Push and manual-upload documents have their own folder tree from the `path` column instead.
 - Directory listings cap at 500 entries and show a truncation notice beyond that.
+- Listings and the file view show the normalized content-modified date (see [Page dates](#page-dates)) next to the fetch date. The column stays empty for documents without a resolved `modified_at`.
 
 Source: `src/lib/sources/page-tree.ts` (URL to path mapping), `src/lib/sources/page-browse.ts` (queries), `src/app/[locale]/(app)/collections/[slug]/browse/[[...path]]/page.tsx` (route).
 

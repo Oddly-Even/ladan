@@ -1583,6 +1583,7 @@
       "columns": {
         "name": "Namn",
         "type": "Typ",
+        "modified": "Ändrad",
         "fetched": "Hämtad"
       },
       "itemCount": "{count, plural, one {# objekt} other {# objekt}}",
@@ -1594,6 +1595,7 @@
       },
       "openOriginal": "Öppna originalet",
       "fetchedAt": "Hämtad",
+      "modifiedAt": "Ändrad",
       "truncated": "Visar de första {shown} av {total} poster.",
       "empty": {
         "title": "Inget innehåll att bläddra i",
