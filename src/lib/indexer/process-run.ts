@@ -32,6 +32,7 @@ import {
   sourceDocumentRelation,
   uploadedFile,
 } from "@/lib/db/schema";
+import { uuidArrayLiteral } from "@/lib/db/uuid-array";
 import { decryptString } from "@/lib/crypto/encryption";
 import { getTabularKind } from "@/lib/files/tabular";
 import { deleteUploadedFile } from "@/lib/files/uploaded-files";
@@ -385,6 +386,7 @@ async function markKnownUrlsUnchanged(
   dataSourceIds: string[],
   crawlRunId: string,
   urls: string[],
+  lastmodByUrl?: Map<string, string>,
 ): Promise<number> {
   if (dataSourceIds.length === 0 || urls.length === 0) return 0;
   const rows = await db
@@ -402,6 +404,30 @@ async function markKnownUrlsUnchanged(
     )
     .returning({ id: sourceDocument.id, url: sourceDocument.externalId });
   if (rows.length === 0) return 0;
+
+  // Skipped pages never reach the runner, so kravla's date resolution never
+  // runs for them — without this, documents crawled before the date columns
+  // existed (or whose site only exposes dates via the sitemap) would keep a
+  // NULL modified_at forever. The sitemap <lastmod> is already in hand;
+  // backfill it where no better signal was ever resolved (modified_at IS
+  // NULL), and let effective_date follow the modified-then-published cascade.
+  const backfill = urls
+    .map((url) => ({ url, lastmod: lastmodByUrl?.get(url) }))
+    .filter((e): e is { url: string; lastmod: string } => e.lastmod != null);
+  if (backfill.length > 0) {
+    await db.execute(sql`
+      UPDATE source_document sd
+      SET modified_at = v.lastmod,
+          effective_date = v.lastmod,
+          date_sources = coalesce(sd.date_sources, '{}'::jsonb)
+            || '{"modifiedAt":"sitemap-lastmod"}'::jsonb
+      FROM jsonb_to_recordset(${JSON.stringify(backfill)}::jsonb)
+        AS v(url text, lastmod timestamptz)
+      WHERE sd.data_source_id = ANY(${sql.raw(uuidArrayLiteral(dataSourceIds))})
+        AND sd.external_id = v.url
+        AND sd.modified_at IS NULL
+    `);
+  }
 
   const now = new Date();
   const uniqueByUrl = new Map<string, string>();
@@ -854,7 +880,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     const dataSourceIds = sourceTargets.map((target) => target.dataSource.id);
 
     if (!isResume && sitemapSkippedUrls.length > 0) {
-      const skippedCount = await markKnownUrlsUnchanged(dataSourceIds, run.id, sitemapSkippedUrls);
+      const skippedCount = await markKnownUrlsUnchanged(
+        dataSourceIds,
+        run.id,
+        sitemapSkippedUrls,
+        sitemapLastmodByUrl,
+      );
       unchangedCount += skippedCount;
       processedCount += skippedCount;
       await updateRunProgress();

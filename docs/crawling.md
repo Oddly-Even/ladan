@@ -105,13 +105,15 @@ The crawler resolves two normalized content dates per page and Ladan persists th
 
 Resolution happens in kravla (`resolvePageDates`), in descending explicitness of publisher intent: schema.org JSON-LD, `article:*` meta tags, Dublin Core `dcterms.*`, visible `<time>` elements, then (for `modified_at` only) the sitemap entry's `<lastmod>`. Feed entries take their dates from the feed itself. All values normalize to full ISO 8601 UTC, with a sanity window that rejects pre-1990 dates and future skew beyond 36 hours.
 
+Pages a sitemap refresh skips as unchanged never reach the resolver, so the run backfills their `modified_at` and `effective_date` from the sitemap `<lastmod>` already in hand, but only where `modified_at` is still null. Documents crawled before the date columns existed converge on the next refresh without a forced re-crawl, and a date resolved from stronger page signals is never overwritten.
+
 The HTTP `Last-Modified` header is deliberately not a source. On dynamic CMS pages it reflects template render time, which would produce wrong-but-plausible content dates. It stays on `source_document.last_modified` as a conditional-GET cache hint.
 
 Push documents get the same treatment: `upsertSourceDocument` runs the payload's `metadata` through the same kravla resolver, so a client that pushes `article` or `dcterms` dates gets first-class columns too. Uploaded files and crawled files (PDF and friends) carry no date signal and leave the columns null.
 
 These columns feed `effective_date` (`modified_at`, then `published_at`, then the write time), which backs the temporal `search_knowledge` filters, and they surface to MCP clients as `_meta["ladan.publishedAt"]` / `_meta["ladan.modifiedAt"]` on search hits. See [Temporal filtering and recency](./rag-retrieval-modes.md#temporal-filtering-and-recency).
 
-Source: `page-dates.ts` in the kravla package (resolution), `src/lib/indexer/persistence.ts` and `src/lib/data-sources/documents.ts` (persistence), `src/lib/mcp/search-service.ts` (read path).
+Source: `page-dates.ts` in the kravla package (resolution), `src/lib/indexer/persistence.ts` and `src/lib/data-sources/documents.ts` (persistence), `src/lib/indexer/process-run.ts` (skip-path backfill), `src/lib/mcp/search-service.ts` (read path).
 
 ## Linked datasets (csv/xlsx)
 
