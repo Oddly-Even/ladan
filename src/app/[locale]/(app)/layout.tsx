@@ -53,7 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               }}
             />
             <SidebarInset>
-              <Topbar />
+              <Topbar assistant={isAdmin && managementSlug !== null} />
               <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
                 {children}
               </main>

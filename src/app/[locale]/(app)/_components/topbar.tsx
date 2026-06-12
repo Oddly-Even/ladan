@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { GlobalChatLauncher } from "./global-chat/global-chat-launcher";
 
 type Crumb = {
   /** Translation key under `Topbar.sections`, or `null` for a raw/dynamic segment. */
@@ -114,7 +115,12 @@ function openPaletteFromButton() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: mac, ctrlKey: !mac }));
 }
 
-export function Topbar() {
+export function Topbar({
+  assistant = false,
+}: {
+  /** Show the global-chat launcher (admin-only; the layout resolves the gate). */
+  assistant?: boolean;
+}) {
   const tSections = useTranslations("Topbar.sections");
   const tTopbar = useTranslations("Topbar");
   const pathname = usePathname();
@@ -155,6 +161,7 @@ export function Topbar() {
             })}
           </BreadcrumbList>
         </Breadcrumb>
+        {assistant ? <GlobalChatLauncher mac={mac} /> : null}
         <button
           type="button"
           onClick={openPaletteFromButton}

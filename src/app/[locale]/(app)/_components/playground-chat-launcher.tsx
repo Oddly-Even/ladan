@@ -7,8 +7,8 @@
  * "the end result" of consuming an endpoint. Used by the MCP-server detail
  * playground and the completion-endpoint "Try" panel (the Access-grant
  * playground moved to the global chat widget's impersonation mode). While
- * mounted, it suppresses the global chat's pill so two pills never stack in
- * the same corner.
+ * mounted, it registers with the global chat so the global corner panel
+ * anchors above this pill instead of covering it.
  *
  * Rendered as a child of `PlaygroundSessionProvider` so the panel reads the
  * shared session id, and portaled into `document.body` so its `fixed`
@@ -53,9 +53,10 @@ export function PlaygroundChatLauncher({
     setMounted(true);
   }, []);
 
-  // Hide the global chat's pill while this page-local launcher is mounted —
-  // both pin to the same bottom-right spot. `registerPageLauncher` is a stable
-  // callback, so this registers once per mount.
+  // Tell the global chat this corner is taken while the page-local launcher is
+  // mounted — its corner panel then anchors above this pill instead of over
+  // it. `registerPageLauncher` is a stable callback, so this registers once
+  // per mount.
   const registerPageLauncher = useGlobalChat()?.registerPageLauncher;
   useEffect(() => registerPageLauncher?.(), [registerPageLauncher]);
 

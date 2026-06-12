@@ -11,9 +11,11 @@
  *   - the page-registered impersonation `target`: the grant detail page mounts
  *     a registrar that publishes its grant + selected endpoint + live
  *     playground session here, which is what makes the mode switch appear;
- *   - a suppression counter for pages that still mount their own page-local
- *     chat launcher (MCP-server detail, completion-endpoint try), so two
- *     bottom-right pills never stack.
+ *   - a counter for pages that mount their own page-local chat launcher pill
+ *     (MCP-server detail, completion-endpoint try), so the global corner panel
+ *     anchors above that pill instead of covering it;
+ *   - a ref to the topbar launcher button, so the widget can return focus to
+ *     it when the panel closes (WCAG 2.4.3).
  *
  * `mode` is intentionally NOT persisted — impersonation only exists while a
  * grant page is mounted.
@@ -27,6 +29,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import type { PlaygroundSession } from "../playground-session-context";
 
@@ -60,6 +63,8 @@ type GlobalChatContextValue = {
   /** Page-local launcher mounted — returns the unregister cleanup. */
   registerPageLauncher: () => () => void;
   pageLauncherActive: boolean;
+  /** Attached by the topbar launcher button; focused by the widget on close. */
+  launcherRef: RefObject<HTMLButtonElement | null>;
 };
 
 const GlobalChatContext = createContext<GlobalChatContextValue | null>(null);
@@ -72,6 +77,7 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<GlobalChatMode>("admin");
   const [target, setTarget] = useState<GlobalChatTarget | null>(null);
   const [launcherCount, setLauncherCount] = useState(0);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
 
   // Hydrate UI state from localStorage post-mount (SSR renders closed), and
   // only start writing it back after hydration so the defaults don't clobber a
@@ -138,6 +144,7 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
       unregisterTarget,
       registerPageLauncher,
       pageLauncherActive: launcherCount > 0,
+      launcherRef,
     }),
     [
       open,

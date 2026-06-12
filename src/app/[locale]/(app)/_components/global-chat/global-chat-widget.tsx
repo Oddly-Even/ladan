@@ -17,18 +17,19 @@
  * and drops back to admin mode). Mounted in the persistent app layout, so the
  * admin thread survives client navigations.
  *
- * Three UI states, with `{open, size}` persisted in localStorage:
- * closed pill → corner panel → full-height side panel. The side panel is a
- * custom fixed element, NOT the Sheet primitive — Sheet is modal (focus trap +
- * scroll lock) and the chat must stay non-modal so the operator can keep
- * using the page while chatting. Portaled to <body> so `fixed` anchors to the
- * viewport (the page wrapper is animated/transformed). ⌘/Ctrl+J toggles it
- * (the command palette owns ⌘K).
+ * Launched from the topbar's `GlobalChatLauncher` button (chrome, so it never
+ * overlays page content) or ⌘/Ctrl+J (the command palette owns ⌘K). Two panel
+ * sizes, with `{open, size}` persisted in localStorage: corner panel →
+ * full-height side panel. The side panel is a custom fixed element, NOT the
+ * Sheet primitive — Sheet is modal (focus trap + scroll lock) and the chat
+ * must stay non-modal so the operator can keep using the page while chatting.
+ * Portaled to <body> so `fixed` anchors to the viewport (the page wrapper is
+ * animated/transformed).
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { MessageCircle, PanelRight, PanelRightClose, X } from "lucide-react";
+import { PanelRight, PanelRightClose, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,6 @@ export function GlobalChatWidget({
   const chat = useGlobalChat();
   const [hasOpened, setHasOpened] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const pillRef = useRef<HTMLButtonElement | null>(null);
 
   // Portal target only exists client-side; flip once on mount.
   const [mounted, setMounted] = useState(false);
@@ -83,17 +83,17 @@ export function GlobalChatWidget({
     return () => window.removeEventListener("keydown", onKey);
   }, [setOpen, open]);
 
-  // Focus management: panel grabs focus when opened, pill gets it back on
-  // close (WCAG 2.4.3). Skipped on the very first render of a restored-open
-  // session so a reload doesn't steal focus from the page.
+  // Focus management: panel grabs focus when opened, the topbar launcher gets
+  // it back on close (WCAG 2.4.3). Skipped on the very first render of a
+  // restored-open session so a reload doesn't steal focus from the page.
   const prevOpenRef = useRef<boolean | null>(null);
   useEffect(() => {
     const prev = prevOpenRef.current;
     prevOpenRef.current = open;
     if (prev === null || prev === open) return;
     if (open) panelRef.current?.focus();
-    else pillRef.current?.focus();
-  }, [open]);
+    else chat?.launcherRef.current?.focus();
+  }, [open, chat]);
 
   if (!mounted || !chat) return null;
 
@@ -124,7 +124,12 @@ export function GlobalChatWidget({
             "border-border bg-card fixed z-40 flex flex-col outline-none",
             expanded
               ? "inset-y-0 right-0 w-[560px] max-w-[calc(100vw-2rem)] border-l shadow-xl"
-              : "ring-foreground/10 right-6 bottom-24 h-[36rem] max-h-[80vh] w-[420px] rounded-xl border shadow-lg ring-1",
+              : cn(
+                  "ring-foreground/10 right-6 h-[36rem] max-h-[80vh] w-[420px] rounded-xl border shadow-lg ring-1",
+                  // Clear the page-local launcher pill on pages that mount one
+                  // (MCP-server detail, completion-endpoint try).
+                  pageLauncherActive ? "bottom-24" : "bottom-6",
+                ),
             !open && "hidden",
           )}
         >
@@ -227,32 +232,6 @@ export function GlobalChatWidget({
           ) : null}
         </div>
       ) : null}
-
-      {/* Bottom-right pill: launcher when closed, an X while the corner panel is
-          open (the expanded panel has its own header close). Suppressed on pages
-          that mount their own page-local launcher pill. */}
-      {pageLauncherActive ? null : open ? (
-        expanded ? null : (
-          <button
-            type="button"
-            onClick={() => chat.setOpen(false)}
-            aria-label={t("close")}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 fixed right-6 bottom-6 z-40 inline-flex size-12 items-center justify-center rounded-full shadow-lg transition-colors"
-          >
-            <X className="size-5" />
-          </button>
-        )
-      ) : (
-        <button
-          ref={pillRef}
-          type="button"
-          onClick={() => chat.setOpen(true)}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 fixed right-6 bottom-6 z-40 inline-flex h-12 items-center gap-2 rounded-full pr-5 pl-4 text-[13px] font-medium shadow-lg transition-colors"
-        >
-          <MessageCircle className="size-5" />
-          {t("launcherLabel")}
-        </button>
-      )}
     </>,
     document.body,
   );
