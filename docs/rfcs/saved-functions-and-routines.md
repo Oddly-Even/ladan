@@ -77,11 +77,11 @@ decides which host bindings the sandbox bootstrap injects, which limits profile
 applies, and where the function is allowed to run. Each tier is a strict
 superset of the one below.
 
-| Tier      | Bindings                                | Runs where                                          |
-| --------- | --------------------------------------- | --------------------------------------------------- |
-| **pure**  | none                                     | host hook points, inside any sandbox, routines      |
-| **tools** | `codemode.*`                             | code-mode sandboxes, routines                       |
-| **llm**   | `codemode.*` + `llm.generate`, `agent.run` | routines, explicit playground opt-in              |
+| Tier      | Bindings                                   | Runs where                                     |
+| --------- | ------------------------------------------ | ---------------------------------------------- |
+| **pure**  | none                                       | host hook points, inside any sandbox, routines |
+| **tools** | `codemode.*`                               | code-mode sandboxes, routines                  |
+| **llm**   | `codemode.*` + `llm.generate`, `agent.run` | routines, explicit playground opt-in           |
 
 All tiers are guest code. The body never runs on the host.
 
@@ -210,14 +210,46 @@ share one implementation with RBAC and `withAudit`.
 Three profiles in `src/lib/sandbox/limits.ts`, env-overridable like the
 existing `CODEMODE_*` set:
 
-| Profile     | Wall clock | Per host call | Heap   | Extra budgets               |
-| ----------- | ---------- | ------------- | ------ | --------------------------- |
-| interactive | 2 s        | 10 s          | 64 MB  | 50 tool calls (today's)     |
-| pure        | 100 ms     | n/a           | 16 MB  | none (no bindings)          |
+| Profile     | Wall clock | Per host call | Heap   | Extra budgets                 |
+| ----------- | ---------- | ------------- | ------ | ----------------------------- |
+| interactive | 2 s        | 10 s          | 64 MB  | 50 tool calls (today's)       |
+| pure        | 100 ms     | n/a           | 16 MB  | none (no bindings)            |
 | routine     | 5 min      | 120 s         | 128 MB | LLM calls, tokens, tool calls |
 
 Defaults are starting points, not commitments. New env vars land in
 `docs/configuration.md` when implemented.
+
+## Prototype findings
+
+A prototype (`src/lib/codemode/saved-functions.ts`, exercised by
+`tests/unit/saved-functions-prototype.test.ts`) verified the mechanics on top
+of the existing executor, with zero changes to `quickjs-executor.ts`:
+
+- **Injection needs no executor change.** Saved functions inject as a guest
+  prelude prepended to the program, inside the same async IIFE scope. Pure
+  helpers are synchronously callable next to `await codemode.*` calls.
+- **Shadowing contains a hostile pure body.** Wrapping the body in a closure
+  whose parameters shadow `codemode`, `llm`, `agent`, `__call`, `__log`, and
+  `globalThis` blocks every probe, including `globalThis.__call`. Globals like
+  `JSON` and `Math` still resolve through the scope chain. Names interpolate
+  into guest source, so the registry must reject non-identifier names.
+- **`maxToolCalls: 0` is the second fence.** The standalone pure profile sets
+  it, so even a smuggled bridge reference is rejected as over-budget before
+  dispatch.
+- **Determinism pins work, with one gap.** Pinning `Date.now` and seeding
+  `Math.random` makes repeated runs byte-identical, which makes memoization by
+  `(name, version, input)` sound. `new Date()` is not pinned yet. The
+  implementation should replace the `Date` constructor in the pure profile.
+- **Host-call latency burns the guest wall clock.** The executor's host-level
+  guard races guest settlement against the same deadline as the interrupt
+  handler, so a 700 ms fake LLM call dies under a 300 ms `timeoutMs` even with
+  an ample per-tool budget. The routine profile's `timeoutMs` must cover the
+  sum of all LLM and tool latency in a run. The alternative (charge only guest
+  CPU by extending the deadline when a host call settles) requires an executor
+  change and is left as an implementation decision.
+- **Prelude `const` declarations collide with user code.** A program that
+  declares `const llm` after the prelude is a syntax error. The implementation
+  should bind aliases in a way user code cannot collide with.
 
 ## Open questions
 
