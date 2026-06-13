@@ -2579,8 +2579,8 @@
         "provisioning": "Provisionering",
         "chat": "Chatt"
       },
-      "cost30d": "{cost} / 30 d",
-      "cost30dNone": "Ingen kostnad (30 d)"
+      "cost30dNone": "Ingen kostnad (30 d)",
+      "per30d": "/ 30 d"
     },
     "scope": {
       "collectionsLabel": "Kunskapsytor",

@@ -48,6 +48,7 @@ import {
 import { listCapStatuses, type CapStatus } from "@/lib/usage/cost-caps";
 import type { ModelKind } from "@/lib/usage/types";
 import { formatBytes, formatCost } from "@/lib/format";
+import { CostAmounts } from "@/components/cost-amounts";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -420,7 +421,7 @@ export default async function DashboardPage() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <FeaturedMetric
                   label={t("costs.total")}
-                  value={joinCosts(costTotals, format)}
+                  value={<CostAmounts amounts={costTotals} formatter={format} />}
                   points={[]}
                   trend="flat"
                   sub={
@@ -455,7 +456,7 @@ export default async function DashboardPage() {
                   <FeaturedMetric
                     key={row.kind}
                     label={t(`costs.kind.${row.kind}`)}
-                    value={joinCosts(row.amounts, format)}
+                    value={<CostAmounts amounts={row.amounts} formatter={format} />}
                     points={[]}
                     trend="flat"
                   />
@@ -609,12 +610,6 @@ export default async function DashboardPage() {
 }
 
 /** One formatted amount per currency, joined — currencies are never summed. */
-function joinCosts(
-  amounts: Array<{ currency: string; costTotal: number }>,
-  format: { number: (...args: never[]) => string },
-): string {
-  return amounts.map((a) => formatCost(a.costTotal, a.currency, format)).join(" · ");
-}
 
 function capScopeLabel(cap: CapStatus, t: (key: string) => string): string {
   return cap.scope === "total" ? t("costs.total") : t(`costs.kind.${cap.scope}`);
@@ -704,7 +699,7 @@ function FeaturedMetric({
   sub,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   points: number[];
   trend: Trend;
   sub?: ReactNode;

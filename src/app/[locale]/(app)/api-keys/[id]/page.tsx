@@ -20,7 +20,7 @@ import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import { grantCostFor } from "@/lib/usage/summary";
-import { formatCost } from "@/lib/format";
+import { CostAmounts } from "@/components/cost-amounts";
 import {
   apiKeyEffectiveToolsAction,
   apiKeyLaunchKitAction,
@@ -172,15 +172,14 @@ export default async function ApiKeyDetailPage({
                 : tList("lastUsedNever")}
             </span>
             <span aria-hidden>·</span>
-            <span>
-              {grantCost.length > 0
-                ? tList("cost30d", {
-                    cost: grantCost
-                      .map((c) => formatCost(c.costTotal, c.currency, fmt))
-                      .join(" · "),
-                  })
-                : tList("cost30dNone")}
-            </span>
+            {grantCost.length > 0 ? (
+              <span className="inline-flex items-baseline gap-1">
+                <CostAmounts amounts={grantCost} formatter={fmt} inline />
+                <span>{tList("per30d")}</span>
+              </span>
+            ) : (
+              <span>{tList("cost30dNone")}</span>
+            )}
           </span>
         }
       />

@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatCost } from "@/lib/format";
+import { CostAmounts } from "@/components/cost-amounts";
 import type { GrantCostByCurrency } from "@/lib/usage/summary";
 import type { ApiKeyListRow } from "./api-key-row";
 
@@ -120,9 +120,7 @@ export function ApiKeysTable({
       header: t("columns.cost30d"),
       cell: ({ row }) => (
         <span className="text-muted-foreground font-mono text-[12px] tabular-nums">
-          {row.original.cost30d.length > 0
-            ? row.original.cost30d.map((c) => formatCost(c.costTotal, c.currency, fmt)).join(" · ")
-            : "—"}
+          <CostAmounts amounts={row.original.cost30d} formatter={fmt} align="end" />
         </span>
       ),
       meta: { width: "w-28" },

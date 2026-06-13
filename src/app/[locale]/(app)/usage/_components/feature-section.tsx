@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCost } from "@/lib/format";
+import { CostAmounts } from "@/components/cost-amounts";
 import {
   FEATURE_GROUP_ORDER,
   FEATURE_KEYS,
@@ -51,11 +52,6 @@ export async function FeatureSection({
   const settingFor = new Map(settings.map((s) => [s.feature, s.enabled]));
   const prefillCurrency = summary.totalsByCurrency[0]?.currency ?? caps[0]?.currency ?? "SEK";
 
-  const joinCosts = (amounts: Array<{ currency: string; costTotal: number }>): string =>
-    amounts.length === 0
-      ? "—"
-      : amounts.map((a) => formatCost(a.costTotal, a.currency, format)).join(" · ");
-
   function spendFor(feature: FeatureGroup): Array<{ currency: string; costTotal: number }> {
     return summary.buckets
       .filter((b) => b.feature === feature)
@@ -74,13 +70,23 @@ export async function FeatureSection({
           {t("featureHeading")}
         </span>
         <span className="flex items-center gap-3 normal-case">
-          <span className="text-muted-foreground">
-            {t("capex")}:{" "}
-            <span className="text-foreground">{joinCosts(summary.capexByCurrency)}</span>
+          <span className="text-muted-foreground flex items-baseline gap-1">
+            {t("capex")}:
+            <CostAmounts
+              amounts={summary.capexByCurrency}
+              formatter={format}
+              inline
+              className="text-foreground"
+            />
           </span>
-          <span className="text-muted-foreground">
-            {t("opex")}:{" "}
-            <span className="text-foreground">{joinCosts(summary.opexByCurrency)}</span>
+          <span className="text-muted-foreground flex items-baseline gap-1">
+            {t("opex")}:
+            <CostAmounts
+              amounts={summary.opexByCurrency}
+              formatter={format}
+              inline
+              className="text-foreground"
+            />
           </span>
         </span>
       </div>
@@ -134,7 +140,7 @@ export async function FeatureSection({
                   </span>
                 </TableCell>
                 <TableCell className="py-2 text-right font-mono text-[12px] tabular-nums">
-                  {joinCosts(spend)}
+                  <CostAmounts amounts={spend} formatter={format} align="end" />
                 </TableCell>
                 <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px] tabular-nums">
                   {cappable ? (

@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCost } from "@/lib/format";
+import { CostAmounts } from "@/components/cost-amounts";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { CAP_SCOPE_ORDER, type CapScope, type CapStatus } from "@/lib/usage/cost-caps";
 import type { TotalCostSummary } from "@/lib/usage/summary";
@@ -91,9 +92,6 @@ export async function CostSection({
     return out;
   });
 
-  const joinCosts = (amounts: Array<{ currency: string; costTotal: number }>): string =>
-    amounts.map((a) => formatCost(a.costTotal, a.currency, format)).join(" · ");
-
   return (
     <Card className="overflow-hidden">
       <div className="text-muted-foreground flex items-center justify-between gap-2 border-b px-4 py-2 text-[11px] tracking-wide uppercase">
@@ -131,7 +129,7 @@ export async function CostSection({
                   ) : null}
                 </TableCell>
                 <TableCell className="py-2 text-right font-mono text-[12px] tabular-nums">
-                  {spend.length > 0 ? joinCosts(spend) : "—"}
+                  <CostAmounts amounts={spend} formatter={format} align="end" />
                 </TableCell>
                 <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px] tabular-nums">
                   {cap ? (

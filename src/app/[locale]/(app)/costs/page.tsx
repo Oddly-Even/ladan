@@ -25,6 +25,7 @@ import {
 } from "@/lib/usage/period";
 import { listFeatureSettings } from "@/lib/usage/feature-settings";
 import { formatCost } from "@/lib/format";
+import { CostAmounts } from "@/components/cost-amounts";
 import { cn } from "@/lib/utils";
 import { CostSection } from "../usage/_components/cost-section";
 import { FeatureSection } from "../usage/_components/feature-section";
@@ -72,11 +73,6 @@ export default async function CostsPage({
     listFeatureSettings(),
   ]);
   const canManageUsage = auth.ability.can("manage", "Usage");
-
-  const joinCosts = (amounts: Array<{ currency: string; costTotal: number }>): string =>
-    amounts.length === 0
-      ? "—"
-      : amounts.map((a) => formatCost(a.costTotal, a.currency, format)).join(" · ");
 
   // The month name ("Juni 2026") or the rolling label — shown on the headline
   // tile and in the period switch so the operator always sees which window.
@@ -147,19 +143,19 @@ export default async function CostsPage({
         <KpiTile
           icon={<Coins className="size-4" strokeWidth={1.5} />}
           label={labelForPeriod(period)}
-          value={joinCosts(periodSummary.totalsByCurrency)}
+          value={<CostAmounts amounts={periodSummary.totalsByCurrency} formatter={format} />}
           footer={deltaNode}
         />
         <KpiTile
           icon={<Database className="size-4" strokeWidth={1.5} />}
           label={t("capex")}
-          value={joinCosts(featureSummary.capexByCurrency)}
+          value={<CostAmounts amounts={featureSummary.capexByCurrency} formatter={format} />}
           hint={t("kpi.capexHint")}
         />
         <KpiTile
           icon={<Activity className="size-4" strokeWidth={1.5} />}
           label={t("opex")}
-          value={joinCosts(featureSummary.opexByCurrency)}
+          value={<CostAmounts amounts={featureSummary.opexByCurrency} formatter={format} />}
           hint={t("kpi.opexHint")}
         />
         <KpiTile
@@ -231,7 +227,7 @@ function KpiTile({
 }: {
   icon: React.ReactNode;
   label: string;
-  value: string;
+  value: React.ReactNode;
   hint?: string;
   footer?: React.ReactNode;
 }) {
