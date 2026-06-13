@@ -83,6 +83,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     themeLabel: c.themeLabel,
     suggestedAction: c.suggestedAction,
     collectionName: c.collectionName,
+    collectionSlug: c.collectionSlug,
     queryCount: c.queryCount,
     signalKinds: c.signalKinds,
     exampleQueries: c.exampleQueries,

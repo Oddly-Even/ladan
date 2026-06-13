@@ -4163,6 +4163,33 @@
         "triage": "Triage",
         "questionCount": "{count, plural, one {# question} other {# questions}}"
       },
+      "remediation": {
+        "title": "Suggested actions",
+        "hint": "AI proposals to close this gap, each re-checked against your real sources, models, and spaces before you apply.",
+        "suggest": "Suggest actions",
+        "suggesting": "Thinking...",
+        "regenerate": "Suggest again",
+        "none": "No concrete action applies to this gap.",
+        "apply": "{count, plural, =0 {Apply} one {Apply # action} other {Apply # actions}}",
+        "applying": "Applying...",
+        "applied": "{count, plural, one {# action applied} other {# actions applied}}",
+        "kind": {
+          "install_catalog_source": "Install source",
+          "tune_crawl": "Tune crawl",
+          "tune_retrieval": "Enable rerank",
+          "create_space": "Create space"
+        },
+        "confidence": {
+          "high": "high",
+          "medium": "medium",
+          "low": "low"
+        },
+        "reason": {
+          "no_helper_model": "No helper model is configured. Set one under Models before suggesting actions.",
+          "cluster_not_found": "This gap no longer exists.",
+          "no_collection": "This gap is not bound to a knowledge space."
+        }
+      },
       "actions": {
         "label": "Actions",
         "setTo": {

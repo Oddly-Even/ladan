@@ -272,6 +272,11 @@ export async function loadCollectionBySlug(slug: string): Promise<CollectionRow 
   return row ?? null;
 }
 
+export async function loadCollectionById(id: string): Promise<CollectionRow | null> {
+  const [row] = await db.select().from(collection).where(eq(collection.id, id)).limit(1);
+  return row ?? null;
+}
+
 export type UpdateCollectionInput = {
   name?: string;
   /** End-user-facing audience metadata; `null` clears the field. */

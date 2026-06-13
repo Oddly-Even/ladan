@@ -4163,6 +4163,33 @@
         "triage": "Hantera",
         "questionCount": "{count, plural, one {# fråga} other {# frågor}}"
       },
+      "remediation": {
+        "title": "Föreslagna åtgärder",
+        "hint": "AI-förslag för att täppa till luckan, var och en kontrollerad mot dina riktiga källor, modeller och ytor innan du tillämpar.",
+        "suggest": "Föreslå åtgärder",
+        "suggesting": "Tänker...",
+        "regenerate": "Föreslå igen",
+        "none": "Ingen konkret åtgärd passar den här luckan.",
+        "apply": "{count, plural, =0 {Tillämpa} one {Tillämpa # åtgärd} other {Tillämpa # åtgärder}}",
+        "applying": "Tillämpar...",
+        "applied": "{count, plural, one {# åtgärd tillämpad} other {# åtgärder tillämpade}}",
+        "kind": {
+          "install_catalog_source": "Installera källa",
+          "tune_crawl": "Justera crawl",
+          "tune_retrieval": "Aktivera rerank",
+          "create_space": "Skapa kunskapsyta"
+        },
+        "confidence": {
+          "high": "hög",
+          "medium": "medel",
+          "low": "låg"
+        },
+        "reason": {
+          "no_helper_model": "Ingen hjälpmodell är konfigurerad. Ange en under Modeller innan du föreslår åtgärder.",
+          "cluster_not_found": "Den här luckan finns inte längre.",
+          "no_collection": "Den här luckan är inte kopplad till någon kunskapsyta."
+        }
+      },
       "actions": {
         "label": "Åtgärder",
         "setTo": {

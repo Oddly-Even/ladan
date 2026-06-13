@@ -3,14 +3,24 @@
 import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAbility } from "@casl/react";
-import { ChevronRight, Info, MoreHorizontal } from "lucide-react";
+import { ChevronRight, Info, MoreHorizontal, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import type { AppAbility } from "@/lib/auth/rbac";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/data-table";
+import {
+  suggestGapRemediationAction,
+  applyGapRemediationAction,
+} from "@/app/actions/gap-remediation";
+import type {
+  HydratedRemediationAction,
+  SuggestGapRemediationResult,
+} from "@/lib/commands/gap-remediation";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,6 +46,7 @@ export type GapClusterRowView = {
   themeLabel: string;
   suggestedAction: string;
   collectionName: string | null;
+  collectionSlug: string | null;
   queryCount: number;
   signalKinds: string[];
   exampleQueries: string[];
@@ -116,6 +127,168 @@ function DetailSection({
   );
 }
 
+const CONFIDENCE_BADGE: Record<HydratedRemediationAction["confidence"], BadgeVariant> = {
+  high: "success",
+  medium: "warning",
+  low: "secondary",
+};
+
+/**
+ * The space a remediation action targets: an install can redirect to another
+ * space (`targetSlug`); every other kind acts on the gap's own space; a
+ * create_space action's space does not exist yet, so it is not linkable.
+ */
+function actionTargetSlug(
+  action: HydratedRemediationAction["action"],
+  gapSlug: string | null,
+): string | null {
+  if (action.kind === "create_space") return null;
+  if (action.kind === "install_catalog_source") return action.targetSlug ?? gapSlug;
+  return gapSlug;
+}
+
+/** The established space pill, optionally linking to the collection. */
+function SpacePill({ name, slug }: { name: string; slug: string | null }) {
+  const pill = (
+    <Badge variant="secondary" className="text-[10px]">
+      {name}
+    </Badge>
+  );
+  if (!slug) return pill;
+  return (
+    <Link
+      href={`/collections/${slug}`}
+      className="focus-visible:ring-ring rounded-full transition-opacity outline-none hover:opacity-80 focus-visible:ring-2"
+    >
+      {pill}
+    </Link>
+  );
+}
+
+/**
+ * The remediation assistant: asks the helper model to turn this gap into
+ * concrete, hydrated actions (install a source, tune a crawl, enable rerank,
+ * create a space), lets the operator pick which to apply, and applies them
+ * through the shared command, marking the gap addressed. Mirrors the
+ * suggest/review/apply shape of the space-setup wizard.
+ */
+function RemediationPanel({
+  clusterId,
+  gapSlug,
+  onApplied,
+}: {
+  clusterId: string;
+  gapSlug: string | null;
+  onApplied: () => void;
+}) {
+  const t = useTranslations("Insights.index");
+  const [result, setResult] = useState<SuggestGapRemediationResult | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [isSuggesting, startSuggest] = useTransition();
+  const [isApplying, startApply] = useTransition();
+
+  function suggest() {
+    startSuggest(async () => {
+      try {
+        const res = (await suggestGapRemediationAction({
+          clusterId,
+        })) as SuggestGapRemediationResult;
+        setResult(res);
+        // Pre-select every suggested action; the operator unticks what they skip.
+        setSelected(res.ok ? new Set(res.actions.map((_, i) => i)) : new Set());
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function toggle(i: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  }
+
+  function apply() {
+    if (!result?.ok) return;
+    const actions = result.actions.filter((_, i) => selected.has(i)).map((a) => a.action);
+    if (actions.length === 0) return;
+    startApply(async () => {
+      try {
+        await applyGapRemediationAction({ clusterId, actions, markAddressed: true });
+        toast.success(t("remediation.applied", { count: actions.length }));
+        onApplied();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  if (!result) {
+    return (
+      <Button variant="outline" size="sm" onClick={suggest} disabled={isSuggesting}>
+        <Sparkles className="size-3.5" aria-hidden />
+        {isSuggesting ? t("remediation.suggesting") : t("remediation.suggest")}
+      </Button>
+    );
+  }
+
+  if (!result.ok) {
+    return (
+      <p className="text-muted-foreground text-[12px]">
+        {t(`remediation.reason.${result.reason}`)}
+      </p>
+    );
+  }
+
+  if (result.actions.length === 0) {
+    return <p className="text-muted-foreground text-[12px]">{t("remediation.none")}</p>;
+  }
+
+  const selectedCount = selected.size;
+
+  return (
+    <div className="grid gap-3">
+      <ul className="grid gap-2">
+        {result.actions.map((a, i) => (
+          <li key={i} className="bg-muted/40 flex items-start gap-2 rounded-md px-2.5 py-2">
+            <Checkbox
+              checked={selected.has(i)}
+              onCheckedChange={() => toggle(i)}
+              className="mt-0.5"
+              aria-label={a.label}
+            />
+            <div className="grid min-w-0 gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-foreground text-[12px] font-medium">
+                  {t(`remediation.kind.${a.action.kind}`)}: {a.label}
+                </span>
+                <Badge variant={CONFIDENCE_BADGE[a.confidence]} className="text-[10px]">
+                  {t(`remediation.confidence.${a.confidence}`)}
+                </Badge>
+              </div>
+              <SpacePill name={a.targetSpace} slug={actionTargetSlug(a.action, gapSlug)} />
+              <span className="text-muted-foreground text-[12px] leading-snug">{a.reason}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center gap-2">
+        <Button size="sm" onClick={apply} disabled={isApplying || selectedCount === 0}>
+          {isApplying
+            ? t("remediation.applying")
+            : t("remediation.apply", { count: selectedCount })}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={suggest} disabled={isSuggesting || isApplying}>
+          {t("remediation.regenerate")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The full-detail drawer. Spells out the provenance of each block — the theme +
  * suggested fix are AI-generated, the example questions are real user input —
@@ -126,11 +299,13 @@ function GapDetailSheet({
   canUpdate,
   isPending,
   onSetStatus,
+  onRefresh,
 }: {
   row: GapClusterRowView;
   canUpdate: boolean;
   isPending: boolean;
   onSetStatus: (id: string, status: GapStatus) => void;
+  onRefresh: () => void;
 }) {
   const t = useTranslations("Insights.index");
   const format = useFormatter();
@@ -174,6 +349,19 @@ function GapDetailSheet({
               {row.suggestedAction}
             </p>
           </DetailSection>
+
+          {canUpdate ? (
+            <DetailSection title={t("remediation.title")} hint={t("remediation.hint")}>
+              <RemediationPanel
+                clusterId={row.id}
+                gapSlug={row.collectionSlug}
+                onApplied={() => {
+                  onRefresh();
+                  setOpen(false);
+                }}
+              />
+            </DetailSection>
+          ) : null}
 
           <DetailSection title={t("detail.signals")} hint={t("detail.signalsHint")}>
             <SignalBadges kinds={row.signalKinds} />
@@ -256,6 +444,7 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
             canUpdate={canUpdate}
             isPending={isPending}
             onSetStatus={setStatus}
+            onRefresh={() => router.refresh()}
           />
           <p className="text-muted-foreground mt-0.5 ml-[1.125rem] line-clamp-2 text-[12px]">
             {row.original.suggestedAction}

@@ -112,6 +112,7 @@ export type AuditAction =
   | "admin.eval_run.cancel"
   | "admin.eval_run.orphan-recovered"
   | "admin.gap_cluster.update"
+  | "admin.gap_cluster.remediate"
   | "admin.openwebui_connection.create"
   | "admin.openwebui_connection.update"
   | "admin.openwebui_connection.delete"

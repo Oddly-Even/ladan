@@ -59,6 +59,20 @@ export const RECIPE_DEFAULTS: Recipe[] = [
     },
   },
   {
+    // Operator-facing remediation recipe. Gated on the management op kind so it
+    // surfaces only on the management server (where the gap tools exist). Drives
+    // list_gaps → suggest_gap_remediation → apply_gap_remediation so each
+    // mutation confirms under strict mode.
+    id: "fix_gaps",
+    requiresTools: ["management_op"],
+    title: { en: "Fix a knowledge gap", sv: "Åtgärda en kunskapslucka" },
+    command: { en: "/fix", sv: "/åtgärda" },
+    body: {
+      en: "Help me close a knowledge gap. Call list_gaps (status open), pick the highest-impact cluster by query count, then call suggest_gap_remediation with its id and present the suggested actions in my language. Once I approve, call apply_gap_remediation with the actions I chose.",
+      sv: "Hjälp mig att täppa till en kunskapslucka. Anropa list_gaps (status open), välj klustret med störst påverkan efter antal frågor och anropa sedan suggest_gap_remediation med dess id och presentera de föreslagna åtgärderna på mitt språk. När jag godkänt, anropa apply_gap_remediation med de åtgärder jag valt.",
+    },
+  },
+  {
     id: "overview",
     requiresTools: ["overview"],
     title: { en: "Knowledge overview", sv: "Lägesbild" },

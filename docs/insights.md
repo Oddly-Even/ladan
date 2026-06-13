@@ -26,16 +26,33 @@ Each cluster carries a status: **open**, **addressed** (you added or fixed conte
 
 The **query log** at `/insights/queries` (linked from the Insights header) lists the raw per-query rows newest first: redacted query text, tool, hit count, top score, groundedness, and outcome. Expanding a row shows the sources that were returned for that query. Rows age out with the same retention window as the rest of the table.
 
+### 4. Remediation
+
+The suggested action on a cluster is prose. The remediation assistant turns it into concrete, applyable actions. From a cluster's detail drawer an admin clicks **Suggest actions**, and the helper-default completion model proposes a short set of fixes tailored to the gap, its space, and what is already installed:
+
+- **Install source.** A curated [catalog](./source-catalog.md) feed/crawl preset whose topic fits the theme, into the gap's space (or another existing space). Best for zero-hit gaps where the content is simply missing.
+- **Tune crawl.** Raise depth, widen scope, or shorten the refresh cadence on a crawl source already in the space, when content is too shallow or stale.
+- **Enable rerank.** Turn on a registered reranker for the space's `search_knowledge`. Best for low-score gaps where the content exists but ranks weakly.
+- **Create space.** Propose a new knowledge space when the theme is a domain no space serves.
+
+The model only proposes. Every id it returns is re-resolved against source-of-truth before the operator sees it: catalog ids not in the catalog, crawl source ids not in the space, rerank ids not registered, and target slugs that do not exist are dropped, and crawl-tune values are clamped to their ranges. The operator ticks which actions to apply.
+
+Applying composes the existing audited commands, so each change carries its own row (`admin.crawl_source.create`, `admin.crawl_source.update`, `admin.mcp_server.update`, `admin.collection.create`) under one `admin.gap_cluster.remediate` row that records the chosen action set. On apply the cluster is marked addressed.
+
 ## Over MCP
 
 The [management MCP server](./management-mcp.md) exposes the same surface:
 
 - `list_gaps` reads the clusters, optionally filtered by status or collection.
 - `update_gap_status` sets a cluster's status (admin authority).
+- `suggest_gap_remediation` returns the hydrated actions for one cluster (read-only).
+- `apply_gap_remediation` applies the chosen actions and marks the gap addressed.
+
+The `/fix` (`/åtgärda`) prompt recipe drives the flow from chat: list the gaps, suggest actions for the highest-impact one, and apply on approval. In a strict-mode admin chat, each composed mutation elicits its own confirmation.
 
 ## Configuration
 
 - `QUERY_SIGNAL_RETENTION_DAYS` (default 90) bounds how long signals are kept. See [Configuration](./configuration.md).
 - The labeling model is the helper-default completion model, shared with other platform helper prompts. No separate setting.
 
-Source: `src/lib/analytics/query-signal.ts` (capture), `src/lib/analytics/gap-mine.ts` (mining + retention), `src/lib/analytics/gap-clusters.ts` (read/update), `src/lib/commands/insights.ts` (command layer), `src/app/[locale]/(app)/insights/**` (operator page), and the `gap-mine` job in `src/workers/start/eval.ts`.
+Source: `src/lib/analytics/query-signal.ts` (capture), `src/lib/analytics/gap-mine.ts` (mining + retention), `src/lib/analytics/gap-clusters.ts` (read/update), `src/lib/commands/insights.ts` (command layer), `src/lib/commands/gap-remediation.ts` + `src/lib/schemas/gap-remediation.ts` (remediation), `src/app/[locale]/(app)/insights/**` (operator page), and the `gap-mine` job in `src/workers/start/eval.ts`.

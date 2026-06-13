@@ -15,6 +15,7 @@ export type GapClusterRow = {
   status: GapStatus;
   collectionId: string | null;
   collectionName: string | null;
+  collectionSlug: string | null;
   themeLabel: string;
   suggestedAction: string;
   exampleQueries: string[];
@@ -38,6 +39,7 @@ export async function listGapClusters(
       status: gapCluster.status,
       collectionId: gapCluster.collectionId,
       collectionName: collection.name,
+      collectionSlug: collection.slug,
       themeLabel: gapCluster.themeLabel,
       suggestedAction: gapCluster.suggestedAction,
       exampleQueries: gapCluster.exampleQueries,
@@ -57,6 +59,37 @@ export async function listGapClusters(
     exampleQueries: (r.exampleQueries as string[]) ?? [],
     signalKinds: (r.signalKinds as string[]) ?? [],
   }));
+}
+
+/** One gap cluster by id (with its collection name), or null. */
+export async function getGapCluster(id: string): Promise<GapClusterRow | null> {
+  const rows = await db
+    .select({
+      id: gapCluster.id,
+      status: gapCluster.status,
+      collectionId: gapCluster.collectionId,
+      collectionName: collection.name,
+      collectionSlug: collection.slug,
+      themeLabel: gapCluster.themeLabel,
+      suggestedAction: gapCluster.suggestedAction,
+      exampleQueries: gapCluster.exampleQueries,
+      signalKinds: gapCluster.signalKinds,
+      queryCount: gapCluster.queryCount,
+      firstSeen: gapCluster.firstSeen,
+      lastSeen: gapCluster.lastSeen,
+      updatedAt: gapCluster.updatedAt,
+    })
+    .from(gapCluster)
+    .leftJoin(collection, eq(collection.id, gapCluster.collectionId))
+    .where(eq(gapCluster.id, id))
+    .limit(1);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    ...r,
+    exampleQueries: (r.exampleQueries as string[]) ?? [],
+    signalKinds: (r.signalKinds as string[]) ?? [],
+  };
 }
 
 /** Set a cluster's triage status. Returns the updated id, or null if not found. */

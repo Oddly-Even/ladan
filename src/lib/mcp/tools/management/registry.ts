@@ -330,6 +330,17 @@ import {
   UpdateGapStatusShape,
 } from "@/lib/commands/insights";
 import {
+  applyGapRemediationCommand,
+  renderGapRemediation,
+  suggestGapRemediationCommand,
+} from "@/lib/commands/gap-remediation";
+import {
+  ApplyGapRemediationSchema,
+  ApplyGapRemediationShape,
+  SuggestGapRemediationSchema,
+  SuggestGapRemediationShape,
+} from "@/lib/schemas/gap-remediation";
+import {
   enqueuePiiBackfillCommand,
   enqueuePiiRemaskCommand,
   loadQueueHealthCommand,
@@ -2770,6 +2781,43 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     UpdateGapStatusShape,
     {},
     (authz, id, body) => updateGapStatusCommand(authz, id, body),
+  ),
+  bodyOp(
+    {
+      name: "suggest_gap_remediation",
+      resource: "insights",
+      title: "Suggest gap remediation",
+      description:
+        "Turn one mined gap cluster (from list_gaps) into concrete, applyable actions: install a " +
+        "catalog source, tune an existing crawl, enable a reranker, or create a new space. Each action " +
+        "is re-resolved against the catalog, the space's real sources, the registered rerank models, and " +
+        "existing slugs — invented ids are dropped. Read-only; nothing is changed. Apply the chosen " +
+        "actions with apply_gap_remediation.",
+    },
+    SuggestGapRemediationSchema,
+    SuggestGapRemediationShape,
+    { readOnly: true, present: renderGapRemediation },
+    (authz, input) => suggestGapRemediationCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "apply_gap_remediation",
+      resource: "insights",
+      title: "Apply gap remediation",
+      description:
+        "Apply the chosen remediation actions for a gap cluster (the apply half of " +
+        "suggest_gap_remediation) and mark the gap addressed. Each action composes an existing audited " +
+        "command (install_catalog_source, source update, endpoint rerank, create_collection), so every " +
+        "resource change is individually audited.",
+    },
+    ApplyGapRemediationSchema,
+    ApplyGapRemediationShape,
+    {
+      destructive: true,
+      confirmSummary: (i) =>
+        `Apply ${i.actions.length} remediation action(s) for gap ${i.clusterId}.`,
+    },
+    (authz, input) => applyGapRemediationCommand(authz, input),
   ),
   listOp(
     {

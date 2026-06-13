@@ -189,6 +189,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   // insights
   list_gaps: "Lista kunskapsluckor",
   update_gap_status: "Uppdatera kunskapsluckans status",
+  suggest_gap_remediation: "Föreslå åtgärder för kunskapslucka",
+  apply_gap_remediation: "Tillämpa åtgärder för kunskapslucka",
   // health
   list_queue_health: "Lista köhälsa",
   retry_failed_queue_jobs: "Kör om misslyckade köjobb",
