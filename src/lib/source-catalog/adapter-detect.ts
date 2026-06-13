@@ -42,7 +42,7 @@ const ADAPTER_BY_FRAMEWORK: Record<
   { adapterId: string | null; availability: AdapterAvailability }
 > = {
   kolada: { adapterId: "kolada", availability: "available" },
-  pxweb: { adapterId: "pxweb", availability: "planned" },
+  pxweb: { adapterId: "pxweb", availability: "available" },
   openapi: { adapterId: null, availability: "needs_mapping" },
   rest_json: { adapterId: null, availability: "needs_mapping" },
   ogc_wms: { adapterId: null, availability: "unsupported" },

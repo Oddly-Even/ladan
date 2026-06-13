@@ -241,17 +241,19 @@ in one table — the single place that grows as adapters land:
 
 | framework             | availability    | meaning                                    |
 | --------------------- | --------------- | ------------------------------------------ |
-| `kolada`              | `available`     | built-in provider pulls it today           |
-| `pxweb`               | `planned`       | known shape, the clear next adapter        |
+| `kolada`, `pxweb`     | `available`     | a built-in provider pulls it today         |
 | `rest_json`/`openapi` | `needs_mapping` | ingestable with a per-source field mapping |
 | OGC / ArcGIS / Atom   | `unsupported`   | geospatial, not a tabular dataset          |
 
-PxWeb is the highest-leverage next adapter: one implementation covers SCB, CSN,
-and a long tail of agencies, all returning statistics tables in a uniform
-(JSON-stat-ish) shape that flattens cleanly to the long table the Kolada provider
-already produces. `rest_json`/`openapi` are where a per-source **projection** (a
-sandboxed mapping function) earns its keep: the adapter fetches and pages, the
-projection maps the bespoke JSON into rows.
+PxWeb is now **implemented** (`src/lib/source-catalog/providers/pxweb.ts`,
+`tests/unit/pxweb-provider.test.ts`): one host-agnostic provider covers CSN and
+the long tail of agencies and regions that run PxWeb v1. It reads a table's
+metadata, selects values (with time-batched cell-guard pacing), fetches
+JSON-stat2, and flattens to the same long, tidy CSV the Kolada provider produces.
+It is distinct from the existing `scb` provider, which targets SCB's newer v2beta
+API. `rest_json`/`openapi` are where a per-source **projection** (a sandboxed
+mapping function) earns its keep: the adapter fetches and pages, the projection
+maps the bespoke JSON into rows.
 
 The prototype stops at detection — it classifies and reports, it does not
 auto-provision a `data_source`. Turning a match into a source (and how much to
@@ -445,6 +447,9 @@ Done in this prototype:
   availability) + tests, designed against a real dataportal.se survey.
 - **Pull-job wiring** — `process-dataset-pull.ts` applies `config.projections`
   when present; non-breaking for existing sources.
+- **PxWeb adapter** — `providers/pxweb.ts`, a host-agnostic PxWeb v1 provider
+  (metadata → JSON-stat2 → long CSV), registered and creatable via the dataset
+  create flow; `pxweb` detection now resolves to `available`.
 
 Next, in rough leverage order:
 
@@ -454,12 +459,9 @@ Next, in rough leverage order:
 2. **Providers emit Parquet.** Widen `DatasetPullFile` to bytes + kind; convert
    the Kolada provider to stage NDJSON + `COPY TO`. The pull cadence and
    projection wiring are unchanged.
-3. **PxWeb adapter.** Implement the `pxweb` adapter that detection already
-   recognises — the highest-leverage one, since a single implementation covers
-   SCB, CSN, and a long tail of agencies that all speak the same statistics API,
-   flattening to the same long table the Kolada provider produces. A generic
-   OpenAPI/`rest_json` adapter (fetch + page, then a per-source projection maps
-   the JSON to rows) follows.
+3. **Generic OpenAPI/`rest_json` adapter** (the PxWeb adapter from this work is
+   done). Fetch + page a bespoke JSON API, then a per-source projection maps the
+   JSON to rows — the `needs_mapping` frameworks detection already recognises.
 4. **Projection persistence + surfaces.** Promote inline `config.projections` to
    first-class `saved_function` rows with the approval gate, a web UI, and a
    management MCP entry, once the saved-functions registry lands.
@@ -488,7 +490,8 @@ Next, in rough leverage order:
 ## Source pointers
 
 - Dataset providers (built-in adapters) + pull job:
-  `src/lib/source-catalog/providers/`,
+  `src/lib/source-catalog/providers/` (incl. the new
+  `providers/pxweb.ts` + `tests/unit/pxweb-provider.test.ts`),
   `src/lib/data-sources/process-dataset-pull.ts`
 - Projections (prototype): `src/lib/source-catalog/projection.ts`,
   `tests/unit/dataset-projection.test.ts`

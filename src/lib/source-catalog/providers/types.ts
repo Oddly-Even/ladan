@@ -10,6 +10,7 @@
  * interface.
  */
 import { koladaProvider } from "./kolada";
+import { pxwebProvider } from "./pxweb";
 import { scbProvider } from "./scb";
 import { socialstyrelsenProvider } from "./socialstyrelsen";
 
@@ -30,6 +31,7 @@ export type DatasetProvider = {
 
 const PROVIDERS: readonly DatasetProvider[] = [
   koladaProvider,
+  pxwebProvider,
   scbProvider,
   socialstyrelsenProvider,
 ];

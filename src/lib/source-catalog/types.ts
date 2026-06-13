@@ -55,7 +55,7 @@ export type CrawlCatalogEntry = CatalogEntryBase & {
   crawlScope: z.infer<typeof CrawlScopeSchema>;
 };
 
-export const DATASET_PROVIDER_IDS = ["kolada", "scb", "socialstyrelsen"] as const;
+export const DATASET_PROVIDER_IDS = ["kolada", "pxweb", "scb", "socialstyrelsen"] as const;
 export type DatasetProviderId = (typeof DATASET_PROVIDER_IDS)[number];
 
 export type DatasetCatalogEntry = CatalogEntryBase & {

@@ -20,11 +20,11 @@ describe("detectAdapter", () => {
     });
   });
 
-  it("PxWeb → planned adapter (no provider yet, but a known shape)", () => {
+  it("PxWeb → available built-in adapter", () => {
     const m = detectAdapter({
       endpointUrls: ["https://statistik.csn.se/PXWeb/api/v1/sv/CSNstat/SU/T.px"],
     });
-    expect(m).toMatchObject({ framework: "pxweb", adapterId: "pxweb", availability: "planned" });
+    expect(m).toMatchObject({ framework: "pxweb", adapterId: "pxweb", availability: "available" });
   });
 
   it("generic JSON REST → needs a per-source mapping", () => {
@@ -70,8 +70,8 @@ describe("detectAdapter", () => {
 
 describe("detectAdapterProbed", () => {
   it("sharpens an ambiguous endpoint into an available adapter via the body", async () => {
-    // URL alone is generic JSON REST; the body reveals Kolada is not it —
-    // here the body reveals PxWeb (planned). Confirms probe → mapping flows.
+    // URL alone is generic JSON REST (low); the body reveals PxWeb, which has
+    // an available adapter. Confirms the probe → framework → mapping flow.
     const fetchImpl = (async () =>
       new Response(JSON.stringify({ title: "t", variables: [{ code: "Year", values: [] }] }), {
         status: 200,
@@ -81,7 +81,7 @@ describe("detectAdapterProbed", () => {
       { endpointUrls: ["https://stats.example.se/api/v1/table"] },
       { fetchImpl },
     );
-    expect(m).toMatchObject({ framework: "pxweb", availability: "planned" });
+    expect(m).toMatchObject({ framework: "pxweb", availability: "available" });
   });
 
   it("degrades to the metadata verdict when the probe cannot reach the host", async () => {

@@ -7,6 +7,7 @@
  */
 import type { DatasetProviderId } from "@/lib/source-catalog/types";
 import { KoladaConfigSchema } from "./kolada";
+import { PxWebConfigSchema } from "./pxweb";
 import { ScbConfigSchema } from "./scb";
 import { SocialstyrelsenConfigSchema } from "./socialstyrelsen";
 
@@ -15,6 +16,8 @@ export type DatasetProviderFields = {
   municipalityCodes?: string[];
   kpiGroupIds?: string[];
   tableIds?: string[];
+  tableUrls?: string[];
+  selections?: Record<string, string[]>;
   subject?: string;
   filters?: Record<string, number[]>;
   refreshIntervalMinutes?: number;
@@ -29,6 +32,12 @@ export function datasetParamsSummary(input: DatasetProviderFields): Record<strin
   if (input.municipalityCodes) out.municipalityCodes = input.municipalityCodes;
   if (input.kpiGroupIds) out.kpiGroupIds = input.kpiGroupIds;
   if (input.tableIds) out.tableIds = input.tableIds;
+  if (input.tableUrls) out.tableUrls = input.tableUrls;
+  if (input.selections) {
+    out.selectionCounts = Object.fromEntries(
+      Object.entries(input.selections).map(([dim, codes]) => [dim, codes.length]),
+    );
+  }
   if (input.subject) out.subject = input.subject;
   if (input.filters) {
     out.filterCounts = Object.fromEntries(
@@ -53,6 +62,12 @@ export function buildDatasetProviderConfig(
         ...base,
         municipalityCodes: input.municipalityCodes,
         kpiGroupIds: input.kpiGroupIds,
+      });
+    case "pxweb":
+      return PxWebConfigSchema.parse({
+        ...base,
+        tableUrls: input.tableUrls,
+        selections: input.selections,
       });
     case "scb":
       return ScbConfigSchema.parse({

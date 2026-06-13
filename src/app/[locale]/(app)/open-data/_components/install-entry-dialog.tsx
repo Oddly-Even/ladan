@@ -90,8 +90,13 @@ export function InstallEntryDialog({
   const isDataset = entry?.kind === "dataset";
   const isEservice = target?.mode === "eservice";
   const open = target !== null;
+  // Generic providers (e.g. pxweb) have no catalog-gallery form — they are
+  // created via the API / DCAT detection, not the curated gallery — so a
+  // missing entry here is expected, not an error.
   const DatasetParamsSection =
-    isDataset && entry?.providerId ? DATASET_PARAMS[entry.providerId] : null;
+    isDataset && entry?.providerId
+      ? (DATASET_PARAMS[entry.providerId as keyof typeof DATASET_PARAMS] ?? null)
+      : null;
 
   // The auto-minted space the install would create (or reuse).
   const autoSpaceName = isEservice

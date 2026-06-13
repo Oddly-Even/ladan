@@ -27,7 +27,7 @@ export const DatasetSourceCreateShape = {
   kind: z.literal("dataset"),
   name: z.string().min(1).max(200),
   provider: z
-    .enum(["kolada", "scb", "socialstyrelsen"])
+    .enum(["kolada", "pxweb", "scb", "socialstyrelsen"])
     .describe("Dataset provider id (see list_source_catalog)."),
   catalogEntryId: z
     .string()
@@ -56,6 +56,20 @@ export const DatasetSourceCreateShape = {
     .max(8)
     .optional()
     .describe('scb: required PxWeb table ids, e.g. ["TAB1267"]. One CSV per table.'),
+  tableUrls: z
+    .array(z.string().url().max(500))
+    .min(1)
+    .max(8)
+    .optional()
+    .describe(
+      'pxweb: required full PxWeb v1 table URLs, e.g. ["https://statistik.csn.se/PXWeb/api/v1/sv/CSNstat/SU/E/SH/UT/SUSHUTE08.px"]. One CSV per table.',
+    ),
+  selections: z
+    .record(z.string(), z.array(z.string()).min(1).max(2000))
+    .optional()
+    .describe(
+      "pxweb: optional per-variable value selection, variable code → value codes. A missing variable takes all values.",
+    ),
   subject: z
     .string()
     .min(1)
@@ -87,6 +101,7 @@ export function refineDatasetProviderFields(
     municipalityCodes?: unknown;
     kpiGroupIds?: unknown;
     tableIds?: unknown;
+    tableUrls?: unknown;
     subject?: unknown;
   },
   ctx: z.RefinementCtx,
@@ -103,6 +118,8 @@ export function refineDatasetProviderFields(
   if (input.provider === "kolada") {
     require("municipalityCodes", input.municipalityCodes !== undefined);
     require("kpiGroupIds", input.kpiGroupIds !== undefined);
+  } else if (input.provider === "pxweb") {
+    require("tableUrls", input.tableUrls !== undefined);
   } else if (input.provider === "scb") {
     require("tableIds", input.tableIds !== undefined);
   } else if (input.provider === "socialstyrelsen") {
