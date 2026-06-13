@@ -1,18 +1,12 @@
 "use client";
 
 /**
- * Shared "try in chat" panel, backed by one of two preview routes:
- *
- *   - `mcp-playground` — the MCP server playground. Wires an operator-picked
- *     completion model + tool exposure to the server's tools (via
- *     `/api/mcp-playground/chat`) so the operator can see how a real LLM host
- *     drives the server — which tool the model picks from a natural question,
- *     and the synthesized answer. This is what validates the tool
- *     *descriptions*, which the per-tool Test dialog can't.
- *   - `completion-endpoint` — the chat-endpoint preview
- *     (`/api/completion-endpoints/{id}/preview-chat`). The endpoint's model and
- *     grant scope are pinned server-side, so there is no model or exposure
- *     picker; the preview mirrors exactly what the public endpoint serves.
+ * Shared "try in chat" panel for the MCP server playground. Wires an
+ * operator-picked completion model + tool exposure to the server's tools (via
+ * `/api/mcp-playground/chat`) so the operator can see how a real LLM host drives
+ * the server — which tool the model picks from a natural question, and the
+ * synthesized answer. This is what validates the tool *descriptions*, which the
+ * per-tool Test dialog can't.
  *
  * Shares the page's `PlaygroundSessionContext` session id, so files ingested
  * via the staging/files panels are reachable from the chat too. The thread +
@@ -64,15 +58,13 @@ const EXPOSURE_LABEL_KEY: Record<ExposureChoice, string> = {
   "flat,code": "flatCode",
 };
 
-export type PlaygroundChatBackend =
-  | {
-      kind: "mcp-playground";
-      serverSlug: string;
-      completionModels: PlaygroundChatModelOption[];
-      /** When set, the chat runs under this Access grant's effective scope (collection + capability ceiling). */
-      apiKeyId?: string;
-    }
-  | { kind: "completion-endpoint"; endpointId: string };
+export type PlaygroundChatBackend = {
+  kind: "mcp-playground";
+  serverSlug: string;
+  completionModels: PlaygroundChatModelOption[];
+  /** When set, the chat runs under this Access grant's effective scope (collection + capability ceiling). */
+  apiKeyId?: string;
+};
 
 export function PlaygroundChatPanel({
   backend,
@@ -91,15 +83,11 @@ export function PlaygroundChatPanel({
 }) {
   const t = useTranslations("McpServers.chat");
   const tReset = useTranslations("McpServers.playground.resetConfirm");
-  const tTry = useTranslations("CompletionEndpoints.tryPanel");
   const locale = useLocale();
   const session = usePlaygroundSession();
   const sessionId = session?.sessionId ?? "";
 
-  const isMcp = backend.kind === "mcp-playground";
-  const completionModels = isMcp ? backend.completionModels : [];
-  const apiKeyId = isMcp ? backend.apiKeyId : undefined;
-  const contextLabel = isMcp ? backend.serverSlug : backend.endpointId;
+  const { completionModels, apiKeyId, serverSlug: contextLabel } = backend;
 
   const [modelId, setModelId] = useState<string>(completionModels[0]?.id ?? "");
   const [exposure, setExposure] = useState<ExposureChoice>("default");
@@ -113,15 +101,7 @@ export function PlaygroundChatPanel({
   // (the body is static; per-request fields go through sendMessage's `body`).
   // The backend identity is fixed for a mounted panel — embedders re-key the
   // component when it changes.
-  const [transport] = useState(
-    () =>
-      new DefaultChatTransport({
-        api:
-          backend.kind === "mcp-playground"
-            ? "/api/mcp-playground/chat"
-            : `/api/completion-endpoints/${backend.endpointId}/preview-chat`,
-      }),
-  );
+  const [transport] = useState(() => new DefaultChatTransport({ api: "/api/mcp-playground/chat" }));
   const { messages, sendMessage, setMessages, stop, status, error, clearError } = useChat({
     transport,
   });
@@ -206,7 +186,7 @@ export function PlaygroundChatPanel({
     else clearConversation();
   }
 
-  if (isMcp && completionModels.length === 0) {
+  if (completionModels.length === 0) {
     return (
       <EmptyState
         icon={<Wrench />}
@@ -246,53 +226,43 @@ export function PlaygroundChatPanel({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
       <div className="flex items-center gap-2">
-        {isMcp ? (
-          <>
-            <Select value={modelId} onValueChange={(v) => setModelId((v as string) ?? "")}>
-              <SelectTrigger
-                size="sm"
-                className="min-w-0 flex-1"
-                aria-label={t("modelPlaceholder")}
-              >
-                <SelectValue placeholder={t("modelPlaceholder")}>
-                  {(value: unknown) =>
-                    completionModels.find((m) => m.id === value)?.name ?? t("modelPlaceholder")
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {completionModels.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {showExposure ? (
-              <Select
-                value={exposure}
-                onValueChange={(v) => changeExposure((v as ExposureChoice) ?? "default")}
-              >
-                <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={t("exposureLabel")}>
-                  <SelectValue>
-                    {(value: unknown) =>
-                      t(`exposure.${EXPOSURE_LABEL_KEY[(value as ExposureChoice) ?? "default"]}`)
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {EXPOSURE_CHOICES.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {t(`exposure.${EXPOSURE_LABEL_KEY[c]}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-          </>
-        ) : (
-          <div className="min-w-0 flex-1" />
-        )}
+        <Select value={modelId} onValueChange={(v) => setModelId((v as string) ?? "")}>
+          <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t("modelPlaceholder")}>
+            <SelectValue placeholder={t("modelPlaceholder")}>
+              {(value: unknown) =>
+                completionModels.find((m) => m.id === value)?.name ?? t("modelPlaceholder")
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {completionModels.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {showExposure ? (
+          <Select
+            value={exposure}
+            onValueChange={(v) => changeExposure((v as ExposureChoice) ?? "default")}
+          >
+            <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={t("exposureLabel")}>
+              <SelectValue>
+                {(value: unknown) =>
+                  t(`exposure.${EXPOSURE_LABEL_KEY[(value as ExposureChoice) ?? "default"]}`)
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {EXPOSURE_CHOICES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {t(`exposure.${EXPOSURE_LABEL_KEY[c]}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         <Tooltip>
           <TooltipTrigger
             render={
@@ -330,39 +300,32 @@ export function PlaygroundChatPanel({
       <ChatThread
         messages={messages}
         status={status}
-        emptyText={emptyText ?? (isMcp ? t("threadEmpty") : tTry("empty"))}
+        emptyText={emptyText ?? t("threadEmpty")}
         answeredElicitations={answeredElicitations}
         onAnswerElicitation={answerElicitation}
       />
 
-      {error ? (
-        <p className="text-destructive text-[12px]">{isMcp ? t("streamError") : tTry("error")}</p>
-      ) : null}
+      {error ? <p className="text-destructive text-[12px]">{t("streamError")}</p> : null}
 
       {/* key=sessionId so a reset (new session id) clears the composer too. */}
       <ChatComposer
         key={sessionId}
         busy={busy}
-        disabled={(isMcp && !modelId) || !sessionId}
-        placeholder={isMcp ? undefined : tTry("placeholder")}
+        disabled={!modelId || !sessionId}
         apiKeyId={apiKeyId}
         onSend={(text, attachments) => {
           void sendMessage(
             { text },
             {
-              // The preview-chat route resolves the endpoint's model + grant
-              // server-side, so its body carries only the session + attachments.
-              body: isMcp
-                ? {
-                    serverSlug: contextLabel,
-                    apiKeyId,
-                    sessionId,
-                    completionModelId: modelId,
-                    attachments,
-                    locale,
-                    ...(exposure === "default" ? {} : { exposure: exposure.split(",") }),
-                  }
-                : { sessionId, attachments },
+              body: {
+                serverSlug: contextLabel,
+                apiKeyId,
+                sessionId,
+                completionModelId: modelId,
+                attachments,
+                locale,
+                ...(exposure === "default" ? {} : { exposure: exposure.split(",") }),
+              },
             },
           );
         }}

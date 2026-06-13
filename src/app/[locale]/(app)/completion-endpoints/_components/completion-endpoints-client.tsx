@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ChevronDown, MessagesSquare, Pencil, Play, Trash2 } from "lucide-react";
+import { ChevronDown, MessagesSquare, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,6 @@ import { Switch } from "@/components/ui/switch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { SelectableList } from "@/components/ui/selectable-list";
 import { ModelSelect } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
-import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
-import { PlaygroundChatLauncher } from "@/app/[locale]/(app)/_components/playground-chat-launcher";
 import {
   createCompletionEndpointAction,
   deleteCompletionEndpointAction,
@@ -101,7 +99,6 @@ export function CompletionEndpointsClient({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EndpointView | null>(null);
   const [deleting, setDeleting] = useState<EndpointView | null>(null);
-  const [trying, setTrying] = useState<EndpointView | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -258,13 +255,6 @@ export function CompletionEndpointsClient({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setTrying((cur) => (cur?.id === ep.id ? null : ep))}
-                  >
-                    <Play className="size-3.5" /> {t("try")}
-                  </Button>
                   <Button size="sm" variant="outline" onClick={() => openEdit(ep)}>
                     <Pencil className="size-3.5" /> {t("edit")}
                   </Button>
@@ -282,18 +272,6 @@ export function CompletionEndpointsClient({
           ))}
         </div>
       )}
-
-      {/* Shared "try in chat" experience (same launcher + panel as the MCP
-          endpoint pages), opened immediately by the Try button and re-keyed
-          per endpoint so switching targets starts a fresh session. */}
-      {trying ? (
-        <PlaygroundSessionProvider key={trying.id}>
-          <PlaygroundChatLauncher
-            backend={{ kind: "completion-endpoint", endpointId: trying.id }}
-            defaultOpen
-          />
-        </PlaygroundSessionProvider>
-      ) : null}
 
       <FormDialog
         open={dialogOpen}

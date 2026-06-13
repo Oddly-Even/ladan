@@ -8,12 +8,10 @@
  *     stays where the operator left it across pages and reloads;
  *   - the active `mode` — `admin` (management MCP tools under the operator's
  *     own session) vs `impersonation` (a grant's effective scope);
- *   - the page-registered impersonation `target`: the grant detail page mounts
- *     a registrar that publishes its grant + selected endpoint + live
- *     playground session here, which is what makes the mode switch appear;
- *   - a counter for pages that mount their own page-local chat launcher pill
- *     (MCP-server detail, completion-endpoint try), so the global corner panel
- *     anchors above that pill instead of covering it;
+ *   - the page-registered impersonation `target`: the grant detail page and the
+ *     endpoint detail page mount a registrar that publishes their grant +
+ *     selected endpoint + live playground session here, which is what makes the
+ *     mode switch appear;
  *   - a ref to the topbar launcher button, so the widget can return focus to
  *     it when the panel closes (WCAG 2.4.3).
  *
@@ -60,9 +58,6 @@ type GlobalChatContextValue = {
   target: GlobalChatTarget | null;
   registerTarget: (t: GlobalChatTarget) => void;
   unregisterTarget: (apiKeyId: string) => void;
-  /** Page-local launcher mounted — returns the unregister cleanup. */
-  registerPageLauncher: () => () => void;
-  pageLauncherActive: boolean;
   /** Attached by the topbar launcher button; focused by the widget on close. */
   launcherRef: RefObject<HTMLButtonElement | null>;
 };
@@ -76,7 +71,6 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
   const [size, setSize] = useState<GlobalChatSize>("corner");
   const [mode, setMode] = useState<GlobalChatMode>("admin");
   const [target, setTarget] = useState<GlobalChatTarget | null>(null);
-  const [launcherCount, setLauncherCount] = useState(0);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
 
   // Hydrate UI state from localStorage post-mount (SSR renders closed), and
@@ -126,11 +120,6 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
     if (!target && mode === "impersonation") setMode("admin");
   }, [target, mode]);
 
-  const registerPageLauncher = useCallback(() => {
-    setLauncherCount((c) => c + 1);
-    return () => setLauncherCount((c) => c - 1);
-  }, []);
-
   const value = useMemo<GlobalChatContextValue>(
     () => ({
       open,
@@ -142,20 +131,9 @@ export function GlobalChatProvider({ children }: { children: ReactNode }) {
       target,
       registerTarget,
       unregisterTarget,
-      registerPageLauncher,
-      pageLauncherActive: launcherCount > 0,
       launcherRef,
     }),
-    [
-      open,
-      size,
-      mode,
-      target,
-      registerTarget,
-      unregisterTarget,
-      registerPageLauncher,
-      launcherCount,
-    ],
+    [open, size, mode, target, registerTarget, unregisterTarget],
   );
 
   return <GlobalChatContext.Provider value={value}>{children}</GlobalChatContext.Provider>;

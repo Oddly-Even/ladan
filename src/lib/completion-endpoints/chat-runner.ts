@@ -1,7 +1,6 @@
 /**
- * Shared chat runner for a completion endpoint — the single place that both the
- * public route (`/api/public-chat/[slug]/chat`) and the operator preview
- * (`/api/completion-endpoints/[id]/preview-chat`) call.
+ * Shared chat runner for a completion endpoint — the place the public route
+ * (`/api/public-chat/[slug]/chat`) calls to serve a grounded chat turn.
  *
  * The tool surface is built from the endpoint's **grant**: one grant-scoped,
  * read-only in-process MCP connection over the virtual grant surface

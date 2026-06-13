@@ -97,7 +97,7 @@ export function GlobalChatWidget({
 
   if (!mounted || !chat) return null;
 
-  const { size, setSize, mode, setMode, target, pageLauncherActive } = chat;
+  const { size, setSize, mode, setMode, target } = chat;
   // The stored mode can briefly say "impersonation" while the target is being
   // swapped/cleared — render-side, no target always means admin.
   const activeMode: GlobalChatMode = target && mode === "impersonation" ? "impersonation" : "admin";
@@ -124,12 +124,7 @@ export function GlobalChatWidget({
             "border-border bg-card fixed z-40 flex flex-col outline-none",
             expanded
               ? "inset-y-0 right-0 w-[560px] max-w-[calc(100vw-2rem)] border-l shadow-xl"
-              : cn(
-                  "ring-foreground/10 right-6 h-[36rem] max-h-[80vh] w-[420px] rounded-xl border shadow-lg ring-1",
-                  // Clear the page-local launcher pill on pages that mount one
-                  // (MCP-server detail, completion-endpoint try).
-                  pageLauncherActive ? "bottom-24" : "bottom-6",
-                ),
+              : "ring-foreground/10 right-6 bottom-6 h-[36rem] max-h-[80vh] w-[420px] rounded-xl border shadow-lg ring-1",
             !open && "hidden",
           )}
         >
