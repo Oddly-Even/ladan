@@ -464,7 +464,13 @@
       "subtitle": "Model spend over the last 30 days, by model kind, feature, and grant.",
       "metaTitle": "Costs"
     },
-    "featureCapNote": "Feature spend also counts toward the matching model-kind cap and the total cap."
+    "featureCapNote": "Feature spend also counts toward the matching model-kind cap and the total cap.",
+    "kpi": {
+      "total": "Total (30 d)",
+      "capexHint": "Corpus indexing",
+      "opexHint": "Serving + internal",
+      "topFeature": "Top feature"
+    }
   },
   "Dashboard": {
     "metaTitle": "Dashboard",
@@ -2744,7 +2750,6 @@
       "showEndpoints": "Show endpoints ({count})",
       "hideEndpoints": "Hide endpoints",
       "configLabel": "MCP client config",
-      "showConfig": "Show MCP client config",
       "configHintReveal": "Paste into any MCP client (Claude Code, opencode, a custom agent). The token is filled in — copy it before you leave.",
       "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the grant to mint a fresh token."
     },

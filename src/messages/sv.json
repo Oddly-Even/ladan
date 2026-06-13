@@ -464,7 +464,13 @@
       "subtitle": "Modellförbrukning de senaste 30 dagarna, per modelltyp, funktion och åtkomst.",
       "metaTitle": "Kostnader"
     },
-    "featureCapNote": "Funktionsförbrukning räknas även mot motsvarande modelltyptak och totaltaket."
+    "featureCapNote": "Funktionsförbrukning räknas även mot motsvarande modelltyptak och totaltaket.",
+    "kpi": {
+      "total": "Totalt (30 d)",
+      "capexHint": "Indexering av korpus",
+      "opexHint": "Servering + internt",
+      "topFeature": "Största funktion"
+    }
   },
   "Dashboard": {
     "metaTitle": "Översikt",
@@ -2719,7 +2725,6 @@
       "showEndpoints": "Visa endpoints ({count})",
       "hideEndpoints": "Dölj endpoints",
       "configLabel": "MCP-klientkonfiguration",
-      "showConfig": "Visa MCP-klientkonfiguration",
       "configHintReveal": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent). Token är ifylld — kopiera den innan du lämnar sidan.",
       "configHintGone": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent) och ersätt sedan platshållaren för token. Rotera åtkomsten för att skapa en ny token."
     },
