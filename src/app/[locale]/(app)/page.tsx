@@ -26,6 +26,7 @@ import { Link } from "@/i18n/navigation";
 import { listCollectionsWithStats, type CollectionWithStats } from "@/lib/providers/collections";
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/aggregates";
 import { loadEmbedCostSeries, loadPagesIndexedSeries } from "@/lib/health/timeseries";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
@@ -117,6 +118,7 @@ export default async function DashboardPage() {
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
+  const helperModelConfigured = (await loadDefaultHelperCompletionModel()) !== null;
   const modelsWithProvider = models.map((m) => ({
     id: m.id,
     name: m.name,
@@ -199,6 +201,7 @@ export default async function DashboardPage() {
           <NewCollectionDialog
             availableModels={modelsWithProvider}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
+            helperModelConfigured={helperModelConfigured}
           />
         }
       />

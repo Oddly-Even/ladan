@@ -44,6 +44,21 @@ export const RECIPE_DEFAULTS: Recipe[] = [
     },
   },
   {
+    // Operator-facing setup recipe. Gated on the management op kind so it
+    // surfaces only on the management server (where suggest_space_setup exists),
+    // never in end-user OpenWebUI presets or knowledge-endpoint prompts. Drives
+    // suggest_space_setup, then the granular create/install tools so each
+    // mutation confirms under strict mode.
+    id: "plan_space",
+    requiresTools: ["management_op"],
+    title: { en: "Build a space from a goal", sv: "Bygg en kunskapsyta från ett ändamål" },
+    command: { en: "/build", sv: "/bygg" },
+    body: {
+      en: "I want to set up a knowledge space for this purpose: {{goal}}. Call suggest_space_setup with that goal, then present, in my language: any existing spaces that already match (so I can reuse one), and the proposed new space with its recommended sources. Once I approve, create the space (create_collection) and install the sources (install_catalog_source).",
+      sv: "Jag vill sätta upp en kunskapsyta för detta ändamål: {{ändamål}}. Anropa suggest_space_setup med ändamålet och presentera sedan, på mitt språk: eventuella befintliga ytor som redan matchar (så att jag kan återanvända en) och den föreslagna nya ytan med rekommenderade källor. När jag godkänt, skapa ytan (create_collection) och installera källorna (install_catalog_source).",
+    },
+  },
+  {
     id: "overview",
     requiresTools: ["overview"],
     title: { en: "Knowledge overview", sv: "Lägesbild" },

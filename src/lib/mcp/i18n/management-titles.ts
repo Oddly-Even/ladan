@@ -23,6 +23,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   update_collection: "Uppdatera kunskapsyta",
   delete_collection: "Ta bort kunskapsyta",
   set_collection_tags: "Tagga kunskapsyta",
+  suggest_space_setup: "Föreslå kunskapsyta",
+  apply_space_setup: "Skapa kunskapsyta från förslag",
   // mcp-servers
   list_mcp_servers: "Lista MCP-servrar",
   list_mcp_templates: "Lista MCP-mallar",

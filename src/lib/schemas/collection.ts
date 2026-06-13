@@ -32,6 +32,13 @@ export const CollectionCreateSchema = z
      * Returns 400 if omitted AND no default has been set on the deployment.
      */
     embeddingModelId: z.uuid().optional(),
+    /**
+     * Optional end-user-facing audience metadata, settable at create time. The
+     * space-setup assistant fills these from its proposal; the plain create
+     * dialog leaves them out and the operator edits them later.
+     */
+    audienceDescription: AudienceDescriptionSchema.optional(),
+    exampleQuestions: ExampleQuestionsSchema.optional(),
   })
   .openapi("CollectionCreate");
 

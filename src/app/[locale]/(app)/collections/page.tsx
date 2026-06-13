@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
+import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
@@ -86,6 +87,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const modelsWithProvider = models;
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
   const mcpCountByCollection = await countMcpServersForCollections(collections);
+  const helperModelConfigured = (await loadDefaultHelperCompletionModel()) !== null;
   const modelIds = new Set(["all", ...models.map((model) => model.id)]);
   const query = firstParam(params.q);
   const modelFilter = option(firstParam(params.model), modelIds);
@@ -172,6 +174,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
           <NewCollectionDialog
             availableModels={modelsWithProvider}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
+            helperModelConfigured={helperModelConfigured}
           />
         }
       />
@@ -185,6 +188,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
             <NewCollectionDialog
               availableModels={modelsWithProvider}
               defaultEmbeddingModelId={defaultEmbeddingModelId}
+              helperModelConfigured={helperModelConfigured}
             />
           }
           secondaryAction={

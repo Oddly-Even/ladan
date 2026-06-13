@@ -5,7 +5,8 @@
  * the abort-based timeout, telemetry, and usage recording so each generator
  * only has to build a system/user prompt and sanitize the result.
  */
-import { generateText } from "ai";
+import { generateObject, generateText } from "ai";
+import type { z } from "zod";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
@@ -16,6 +17,8 @@ import type { UsageAttribution } from "@/lib/usage/types";
 
 const HELPER_GENERATE_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 220;
+/** Structured (generateObject) helpers emit JSON, so they need more headroom. */
+const DEFAULT_OBJECT_MAX_OUTPUT_TOKENS = 2000;
 const DEFAULT_TEMPERATURE = 0.2;
 
 export class HelperCompletionError extends Error {
@@ -100,6 +103,81 @@ export async function runHelperCompletion(
 
     return {
       text: result.text,
+      modelId: resolved.completionModelId,
+      generatedAt: new Date().toISOString(),
+    };
+  });
+}
+
+export type HelperObjectInput<S extends z.ZodTypeAny> = {
+  /** `completion_model` id of the resolved deployment helper model. */
+  helperModelId: string;
+  /** Zod schema the model output must conform to (AI SDK structured output). */
+  schema: S;
+  system: string;
+  prompt: string;
+  attribution: UsageAttribution;
+  maxOutputTokens?: number;
+  temperature?: number;
+};
+
+/**
+ * Structured-output sibling of {@link runHelperCompletion}: runs a single
+ * helper-model call through `generateObject`, returning the validated object.
+ * Same timeout + telemetry + usage-recording wrapper, so structured generators
+ * (the space-setup proposal, …) don't re-implement the boilerplate. Throws
+ * {@link HelperCompletionError} on timeout / provider failure.
+ */
+export async function runHelperObject<S extends z.ZodTypeAny>(
+  input: HelperObjectInput<S>,
+  deps: HelperCompletionDeps = {},
+): Promise<{ object: z.infer<S>; modelId: string; generatedAt: string }> {
+  const resolved = await resolveCompletionModel(input.helperModelId);
+  const chatModel = deps.buildChatModel
+    ? await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName)
+    : await buildDefaultChatModel(resolved.providerCredentialId, resolved.modelName);
+
+  return withLlmSpan("helper-generate", async () => {
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
+    const result = await generateObject({
+      model: chatModel,
+      schema: input.schema,
+      system: input.system,
+      prompt: input.prompt,
+      temperature: input.temperature ?? DEFAULT_TEMPERATURE,
+      maxOutputTokens: input.maxOutputTokens ?? DEFAULT_OBJECT_MAX_OUTPUT_TOKENS,
+      abortSignal: controller.signal,
+      experimental_telemetry: llmTelemetry("helper-generate", input.attribution),
+    })
+      .catch((err: unknown) => {
+        throw new HelperCompletionError(
+          controller.signal.aborted || isAbortError(err) ? "timeout" : "provider_error",
+          { cause: err },
+        );
+      })
+      .finally(() => clearTimeout(timeout));
+    const latencyMs = Date.now() - startedAt;
+    await recordLlmUsage({
+      kind: "complete",
+      provider: resolved.providerKind,
+      modelKind: "completion",
+      modelId: resolved.completionModelId,
+      modelName: resolved.modelName,
+      pricing: resolved.pricing,
+      tokens: {
+        inputTokens: result.usage.inputTokens,
+        outputTokens: result.usage.outputTokens,
+        cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+        reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
+      },
+      latencyMs,
+      attribution: input.attribution,
+    });
+
+    return {
+      object: result.object as z.infer<S>,
       modelId: resolved.completionModelId,
       generatedAt: new Date().toISOString(),
     };

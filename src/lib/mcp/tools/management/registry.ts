@@ -242,6 +242,17 @@ import {
   InstallCatalogSourceShape,
 } from "@/lib/schemas/source-catalog";
 import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
+import {
+  applySpaceSetupCommand,
+  renderSpaceSetupSuggestion,
+  suggestSpaceSetupCommand,
+} from "@/lib/commands/space-setup";
+import {
+  ApplySpaceSetupSchema,
+  ApplySpaceSetupShape,
+  SuggestSpaceSetupSchema,
+  SuggestSpaceSetupShape,
+} from "@/lib/schemas/space-setup";
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
@@ -573,6 +584,38 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     SetTagsShape,
     {},
     (authz, s, body) => setCollectionTagsCommand(authz, s, body.tags),
+  ),
+  bodyOp(
+    {
+      name: "suggest_space_setup",
+      resource: "collections",
+      title: "Suggest space setup",
+      description:
+        "Given a natural-language goal (e.g. 'an assistant that answers Sundsvall residents' questions about building permits'), suggest existing knowledge spaces that already match AND a proposed new space — name, audience description, example questions — plus a recommended source set (catalog feeds/crawls, a municipality e-service portal, and relevant datasets). Read-only; nothing is created. Apply with create_collection + install_catalog_source, or in one step with apply_space_setup.",
+    },
+    SuggestSpaceSetupSchema,
+    SuggestSpaceSetupShape,
+    { readOnly: true, present: renderSpaceSetupSuggestion },
+    (authz, input) => suggestSpaceSetupCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "apply_space_setup",
+      resource: "collections",
+      title: "Apply space setup",
+      description:
+        "Create a new knowledge space and install the chosen sources into it in one step (the apply half of suggest_space_setup). `newSpace` carries the slug/name/audience metadata; `catalogEntryIds`, `eservice`, and `datasets` are the sources to install. Each created resource is individually audited. Under strict-mode chats prefer create_collection + install_catalog_source so every mutation elicits its own confirm.",
+    },
+    ApplySpaceSetupSchema,
+    ApplySpaceSetupShape,
+    {
+      destructive: true,
+      confirmSummary: (i) =>
+        `Create knowledge space "${i.newSpace.name}" and install ${
+          i.catalogEntryIds.length + (i.eservice ? 1 : 0) + i.datasets.length
+        } source(s).`,
+    },
+    (authz, input) => applySpaceSetupCommand(authz, input),
   ),
 
   // -------------------------------------------------------------------------

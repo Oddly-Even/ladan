@@ -116,6 +116,8 @@ export function bodyOp<S extends z.ZodTypeAny>(
     destructive?: boolean;
     confirmSummary?: (v: z.infer<S>) => string;
     output?: z.ZodTypeAny;
+    /** Bespoke markdown rendering of the result; defaults to renderResultText. */
+    present?: (result: unknown) => string;
   },
   run: (authz: AuthzContext, input: z.infer<S>) => Promise<unknown>,
 ): ManagementOp {
@@ -127,6 +129,7 @@ export function bodyOp<S extends z.ZodTypeAny>(
     outputSchema: opts.output,
     parse: (raw) => schema.parse(raw),
     confirmSummary: opts.confirmSummary,
+    present: opts.present,
     run,
   });
 }

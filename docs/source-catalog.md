@@ -4,6 +4,8 @@ A curated registry of Swedish open-data sources an operator adds without hunting
 
 The catalog is opt-in by construction. Nothing is preloaded anywhere. It lives on the top-level **Öppna data** page (Datakällor → Öppna data): an always-visible gallery grouped by provider with the standard URL-driven list toolbar (free-text search plus a sector facet: national, municipal, education, building), plus an "Active sources" section listing everything installed from it (hidden until the first install). Ladan serves any agency, not only municipalities, so sector tags keep each organization's view uncluttered.
 
+For a goal-first entry into the catalog (describe a purpose, get a proposed knowledge space with matching catalog sources pre-selected), see the [space-setup assistant](./space-setup.md).
+
 ## Entry kinds
 
 Each entry lands on an existing ingestion primitive. The catalog adds verified configuration, never machinery.
