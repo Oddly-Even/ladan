@@ -38,6 +38,8 @@ const SECTION_HREF: Record<string, string> = {
   "open-data": "/open-data",
   evaluations: "/evaluations",
   insights: "/insights",
+  costs: "/costs",
+  usage: "/usage",
 };
 
 // UUID-shaped segments are noise in breadcrumbs — the page header already
@@ -62,6 +64,7 @@ const SECTION_NAV_KEY: Record<string, string> = {
   prompts: "prompts",
   "completion-endpoints": "completionEndpoints",
   config: "config",
+  costs: "costs",
   usage: "usage",
   audit: "audit",
   // Parent of /integrations/{openwebui,eneo}. No SECTION_HREF entry on purpose —

@@ -7,11 +7,12 @@
  * section directly next to the entity. Heavier reporting belongs in
  * Phase 2's Grafana panels — these helpers cover the in-app need.
  */
-import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { usageEvent } from "@/lib/db/schema";
 import type { ModelKind } from "@/lib/usage/types";
 import { featureForPhase, isIndexingPhase, type FeatureGroup } from "@/lib/usage/features";
+import { comparisonBounds, periodBounds, ROLLING_30, type CostPeriod } from "@/lib/usage/period";
 
 export type UsageSummaryRow = {
   phase: string;
@@ -82,7 +83,7 @@ export type TotalCostBucket = {
 };
 
 export type TotalCostSummary = {
-  sinceDays: number;
+  period: CostPeriod;
   /** Priced rows only, one bucket per (modelKind, currency). */
   buckets: TotalCostBucket[];
   /** Calls in the window whose model carries no registered price. */
@@ -92,14 +93,15 @@ export type TotalCostSummary = {
 };
 
 /**
- * Deployment-wide cost rollup across ALL call phases and kinds — the
- * dashboard "Costs (30 days)" card. One grouped pass bounded by the
- * `usage_event(ts)` index.
+ * Deployment-wide cost rollup across ALL call phases and kinds — the dashboard
+ * cost card and the /costs KPIs. Reported over `period` (default rolling-30-day;
+ * the display surfaces pass a calendar-month period). One grouped pass bounded
+ * by the `usage_event(ts)` index.
  */
 export async function totalUsageCostSummary(
-  sinceDays = DEFAULT_WINDOW_DAYS,
+  period: CostPeriod = ROLLING_30,
 ): Promise<TotalCostSummary> {
-  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+  const { since, until } = periodBounds(period);
 
   const rows = await db
     .select({
@@ -109,7 +111,7 @@ export async function totalUsageCostSummary(
       costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
     })
     .from(usageEvent)
-    .where(gte(usageEvent.ts, since))
+    .where(and(gte(usageEvent.ts, since), until ? lt(usageEvent.ts, until) : undefined))
     .groupBy(usageEvent.modelKind, usageEvent.costCurrency)
     .orderBy(usageEvent.modelKind, usageEvent.costCurrency);
 
@@ -135,11 +137,63 @@ export async function totalUsageCostSummary(
     .sort((a, b) => b.costTotal - a.costTotal);
 
   return {
-    sinceDays,
+    period,
     buckets,
     unpricedCalls,
     totalsByCurrency,
   };
+}
+
+export type CostComparisonRow = {
+  currency: string;
+  current: number;
+  previous: number;
+  /** Signed fraction (0.12 = +12%); `null` when the previous period had no spend. */
+  deltaPct: number | null;
+};
+
+/**
+ * Per-currency total spend for `period` alongside the immediately preceding
+ * period (previous calendar month, or the prior rolling window), for the
+ * period-over-period delta on the headline totals. Currencies stay separate.
+ */
+export async function totalCostComparison(period: CostPeriod): Promise<CostComparisonRow[]> {
+  const cur = periodBounds(period);
+  const prev = comparisonBounds(period);
+
+  const sumByCurrency = async (since: Date, until: Date | null) => {
+    const rows = await db
+      .select({
+        currency: usageEvent.costCurrency,
+        costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+      })
+      .from(usageEvent)
+      .where(
+        and(
+          gte(usageEvent.ts, since),
+          until ? lt(usageEvent.ts, until) : undefined,
+          isNotNull(usageEvent.costCurrency),
+        ),
+      )
+      .groupBy(usageEvent.costCurrency);
+    const map = new Map<string, number>();
+    for (const r of rows) if (r.currency) map.set(r.currency, r.costTotal);
+    return map;
+  };
+
+  const [current, previous] = await Promise.all([
+    sumByCurrency(cur.since, cur.until),
+    sumByCurrency(prev.since, prev.until),
+  ]);
+
+  const currencies = new Set([...current.keys(), ...previous.keys()]);
+  const out: CostComparisonRow[] = [];
+  for (const currency of currencies) {
+    const c = current.get(currency) ?? 0;
+    const p = previous.get(currency) ?? 0;
+    out.push({ currency, current: c, previous: p, deltaPct: p > 0 ? (c - p) / p : null });
+  }
+  return out.sort((a, b) => b.current - a.current);
 }
 
 export type FeatureCostBucket = {
@@ -150,7 +204,7 @@ export type FeatureCostBucket = {
 };
 
 export type FeatureCostSummary = {
-  sinceDays: number;
+  period: CostPeriod;
   /** One bucket per (feature, currency); priced rows only. */
   buckets: FeatureCostBucket[];
   /** Capex (corpus indexing) vs opex (everything else), per currency. */
@@ -170,9 +224,9 @@ export type FeatureCostSummary = {
  * in JS so the mapping stays in one pure module.
  */
 export async function featureUsageCostSummary(
-  sinceDays = DEFAULT_WINDOW_DAYS,
+  period: CostPeriod = ROLLING_30,
 ): Promise<FeatureCostSummary> {
-  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+  const { since, until } = periodBounds(period);
 
   const rows = await db
     .select({
@@ -182,7 +236,7 @@ export async function featureUsageCostSummary(
       costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
     })
     .from(usageEvent)
-    .where(gte(usageEvent.ts, since))
+    .where(and(gte(usageEvent.ts, since), until ? lt(usageEvent.ts, until) : undefined))
     .groupBy(usageEvent.callPhase, usageEvent.costCurrency);
 
   const byFeature = new Map<string, FeatureCostBucket>();
@@ -226,7 +280,7 @@ export async function featureUsageCostSummary(
       .sort((a, b) => b.costTotal - a.costTotal);
 
   return {
-    sinceDays,
+    period,
     buckets: [...byFeature.values()],
     capexByCurrency: toSorted(capexByCurrency),
     opexByCurrency: toSorted(opexByCurrency),
@@ -250,9 +304,9 @@ export type GrantCostBucket = {
  * excluded. The page joins `api_key` for human labels.
  */
 export async function grantUsageCostSummary(
-  sinceDays = DEFAULT_WINDOW_DAYS,
-): Promise<{ sinceDays: number; buckets: GrantCostBucket[] }> {
-  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+  period: CostPeriod = ROLLING_30,
+): Promise<{ period: CostPeriod; buckets: GrantCostBucket[] }> {
+  const { since, until } = periodBounds(period);
 
   const rows = await db
     .select({
@@ -265,6 +319,7 @@ export async function grantUsageCostSummary(
     .where(
       and(
         gte(usageEvent.ts, since),
+        until ? lt(usageEvent.ts, until) : undefined,
         isNotNull(usageEvent.apiKeyId),
         isNotNull(usageEvent.costCurrency),
       ),
@@ -282,7 +337,7 @@ export async function grantUsageCostSummary(
       calls: r.calls,
     });
   }
-  return { sinceDays, buckets };
+  return { period, buckets };
 }
 
 /** Per-currency serving cost for a set of grants, keyed by `api_key.id`. */

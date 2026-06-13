@@ -41,6 +41,7 @@ import {
   type SpendBucket,
 } from "./cost-caps-core";
 import { featureForPhase, type FeatureKey } from "./features";
+import { ROLLING_30 } from "./period";
 import { totalUsageCostSummary } from "./summary";
 import type { CallPhase, ModelKind } from "./types";
 
@@ -160,7 +161,9 @@ export async function assertFeatureCapAllows(feature: FeatureKey): Promise<void>
 export async function listCapStatuses(): Promise<CapStatus[]> {
   const [capRows, summary] = await Promise.all([
     db.select().from(costCap),
-    totalUsageCostSummary(WINDOW_DAYS),
+    // Caps are always a rolling 30-day window, independent of the operator's
+    // chosen reporting period on /costs.
+    totalUsageCostSummary(ROLLING_30),
   ]);
   const caps = capRows.map(toCapRow);
   // Only pay for the feature-spend rollup when a feature cap exists.

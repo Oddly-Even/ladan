@@ -296,6 +296,7 @@
       "runs": "Runs",
       "prompts": "Prompts",
       "completionEndpoints": "Chat endpoints",
+      "costs": "Costs",
       "usage": "Storage & hosting",
       "observability": "Telemetry",
       "audit": "Logs",
@@ -390,10 +391,26 @@
   },
   "Costs": {
     "heading": "Cost (last 30 days)",
+    "rollingTag": "Rolling 30 days",
     "colScope": "Scope",
     "colSpend": "Spend 30 d",
+    "colSpendPeriod": "Spend",
     "colCap": "Cap",
     "colUsed": "Of cap",
+    "period": {
+      "label": "Period",
+      "rolling": "Last 30 days"
+    },
+    "windowNote": {
+      "spendMonth": "Spend figures cover the current calendar month.",
+      "spendRolling": "Spend figures cover the last 30 days (rolling window).",
+      "caps": "Cost caps are always measured over a rolling 30-day window, regardless of the selected period.",
+      "sources": "Per-source cost is always shown over a rolling 30 days."
+    },
+    "comparison": {
+      "delta": "{pct} vs {prev} ({amount})",
+      "prev30d": "previous 30 days"
+    },
     "scope": {
       "total": "Total",
       "embedding": "Embedding",
@@ -425,7 +442,7 @@
       "toastRemoved": "Cost cap removed",
       "toastRemoveFailed": "Could not remove the cost cap"
     },
-    "featureHeading": "Cost by feature (last 30 days)",
+    "featureHeading": "Cost by feature",
     "capex": "One-time",
     "opex": "Ongoing",
     "colFeature": "Feature",
@@ -434,8 +451,8 @@
     "colGrant": "Grant",
     "featureOff": "Off",
     "alwaysOn": "Always on",
-    "grantHeading": "Serving cost by grant (last 30 days)",
-    "grantEmpty": "No grant-attributed serving cost in the last 30 days.",
+    "grantHeading": "Serving cost by grant",
+    "grantEmpty": "No grant-attributed serving cost in this period.",
     "grantDeleted": "(deleted grant)",
     "feature": {
       "indexing": "Indexing",
@@ -461,12 +478,11 @@
     },
     "page": {
       "title": "Costs",
-      "subtitle": "Model spend over the last 30 days, by model kind, feature, and grant.",
+      "subtitle": "Model spend by model kind, feature, and grant.",
       "metaTitle": "Costs"
     },
     "featureCapNote": "Feature spend also counts toward the matching model-kind cap and the total cap.",
     "kpi": {
-      "total": "Total (30 d)",
       "capexHint": "Building the knowledge base",
       "opexHint": "Queries + internal features",
       "topFeature": "Top feature"
@@ -523,9 +539,10 @@
       "tracingOff": "Off — set OTEL_ENABLED + Langfuse keys"
     },
     "costs": {
-      "title": "Costs (30 days)",
+      "title": "Costs this month",
       "viewDetails": "View cost details",
       "total": "Total",
+      "delta": "{pct} vs {prev}",
       "kind": {
         "embedding": "Embedding",
         "completion": "Chat",
@@ -533,7 +550,7 @@
         "rerank": "Rerank"
       },
       "unpriced": "{count, plural, one {# call} other {# calls}} without a registered price",
-      "empty": "No model calls in the last 30 days",
+      "empty": "No model calls this month",
       "capUsed": "{pct} of cap",
       "blocked": "Blocked",
       "blockedDetail": "{count, plural, one {# cost cap reached — new calls are blocked} other {# cost caps reached — new calls are blocked}}"

@@ -2,7 +2,7 @@
 
 Ladan records every LLM provider call (embedding, chat completion, rerank, transcription) as one row in the `usage_event` ledger, priced at insert time from the rates registered on the model. This doc covers the operator-facing cost surfaces built on that ledger and the rolling 30-day cost caps. For the hosting-footprint layer (database and object-storage bytes), see [Storage metering](./storage-metering.md).
 
-Source: `src/lib/usage/`, `src/lib/commands/cost-caps.ts`, `src/app/[locale]/(app)/usage/`.
+Source: `src/lib/usage/`, `src/lib/commands/cost-caps.ts`, `src/app/[locale]/(app)/costs/`.
 
 ## What spend means
 
@@ -10,14 +10,22 @@ Source: `src/lib/usage/`, `src/lib/commands/cost-caps.ts`, `src/app/[locale]/(ap
 - Currency is a label, not a conversion key. Ladan never sums across currencies. Every rollup groups by currency, and every surface shows one amount per currency. A deployment with models priced in both SEK and EUR sees both figures side by side on every line.
 - Calls on models with no registered price are recorded with NULL cost. They appear as an "unpriced calls" count and never count toward totals or caps. Register prices under Providers to make spend visible.
 
+## Reporting window
+
+Two windows are in play, and they answer different questions. The split lives in `src/lib/usage/period.ts`.
+
+- **Spend figures** (the dashboard cost card, the `/costs` KPIs, the by-feature and by-grant sections) report over a **calendar month** by default, with a previous-month comparison. This is the number an operator reconciles against a budget or an invoice. A period switch on `/costs` (URL `?period=rolling`) flips the spend surfaces to a trailing rolling-30-day window for an at-a-glance burn rate. Month boundaries are resolved in a single reporting timezone (`REPORTING_TIME_ZONE`, default `Europe/Stockholm`).
+- **Cost caps** are always a **rolling 30-day window**, independent of the chosen period. A calendar-reset cap could be blown twice across a month boundary, so enforcement stays rolling. The cap table on `/costs` and the per-source embedding cost are always rolling-30-day for the same reason.
+
 ## Surfaces
 
-- **Dashboard, "Costs (30 days)"**: deployment-wide total for the trailing 30 days (one amount per currency) plus a per-kind breakdown (embedding, chat, transcription, rerank). Shows cap usage per scope and a Blocked badge when any cap is hit. Visible to operators with `read Usage`.
-- **`/usage`, "Cost (last 30 days)"**: spend per model-kind scope with cap editing for `manage Usage` operators.
-- **`/usage`, "Cost by feature (last 30 days)"**: spend grouped by the internal feature that incurred it (see below), with a one-time vs ongoing (capex vs opex) split, plus an on/off toggle and an optional cap on each of the four optional features.
-- **`/usage`, "Serving cost by grant (last 30 days)"**: serving cost attributed to the grant (`api_key`) that spent it. Read-only. The lever is the grant's own model and cap config on `/api-keys`.
+- **Dashboard cost card**: deployment-wide total for the current calendar month (one amount per currency) with a previous-month delta, plus a per-kind breakdown (embedding, chat, transcription, rerank). Shows cap usage per scope and a Blocked badge when any cap is hit. Visible to operators with `read Usage`.
+- **`/costs` KPIs**: total (with the month-over-month delta), one-time (capex), ongoing (opex), and top feature, over the selected period.
+- **`/costs`, cost cap table**: spend per model-kind scope with cap editing for `manage Usage` operators. Always rolling-30-day so it lines up with the caps.
+- **`/costs`, "Cost by feature"**: spend grouped by the internal feature that incurred it (see below) over the selected period, with a one-time vs ongoing (capex vs opex) split, plus an on/off toggle and an optional cap on each of the four optional features. Cap progress stays rolling-30-day.
+- **`/costs`, "Serving cost by grant"**: serving cost over the selected period attributed to the grant (`api_key`) that spent it. Read-only. The lever is the grant's own model and cap config on `/api-keys`.
 - **Management MCP**: `list_cost_caps`, `set_cost_cap`, `delete_cost_cap`, `list_feature_settings`, `set_feature_setting`.
-- Collection and MCP-server detail pages keep their scoped 30-day usage tables.
+- Collection and MCP-server detail pages keep their scoped rolling-30-day usage tables.
 
 ## Cost by feature
 

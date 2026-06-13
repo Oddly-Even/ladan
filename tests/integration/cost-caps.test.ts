@@ -416,7 +416,7 @@ describe("commands: RBAC + audit", () => {
       enabled: true,
       exceeded: false,
     });
-    expect(status.summary.sinceDays).toBe(30);
+    expect(status.summary.period).toEqual({ kind: "rolling", days: 30 });
 
     await deleteCostCapCommand(ctx("admin"), { scope: "transcription", currency: "SEK" });
 

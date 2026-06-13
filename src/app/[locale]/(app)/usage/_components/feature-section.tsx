@@ -88,7 +88,7 @@ export async function FeatureSection({
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">{t("colFeature")}</TableHead>
-            <TableHead className="text-right">{t("colSpend")}</TableHead>
+            <TableHead className="text-right">{t("colSpendPeriod")}</TableHead>
             <TableHead className="text-right">{t("colCap")}</TableHead>
             <TableHead className="w-[22%]">{t("colUsed")}</TableHead>
             {canManage ? (

@@ -15,18 +15,20 @@ import { db } from "@/lib/db/client";
 import { apiKey } from "@/lib/db/schema";
 import { formatCost } from "@/lib/format";
 import { grantUsageCostSummary } from "@/lib/usage/summary";
+import type { CostPeriod } from "@/lib/usage/period";
 
 /**
- * "Serving cost by grant (last 30 days)" on /usage: which integration
- * (`api_key`) spent the serving budget. Read-only — the actionable lever is the
- * grant's own model/cap config on /api-keys. Only rows carrying an `apiKeyId`
- * (MCP wire + completion-endpoint chat) appear; internal/indexing cost does not.
+ * "Serving cost by grant" on /costs: which integration (`api_key`) spent the
+ * serving budget over the selected reporting period. Read-only — the actionable
+ * lever is the grant's own model/cap config on /api-keys. Only rows carrying an
+ * `apiKeyId` (MCP wire + completion-endpoint chat) appear; internal/indexing
+ * cost does not.
  */
-export async function GrantSection() {
+export async function GrantSection({ period }: { period: CostPeriod }) {
   const [t, format, summary] = await Promise.all([
     getTranslations("Costs"),
     getFormatter(),
-    grantUsageCostSummary(),
+    grantUsageCostSummary(period),
   ]);
 
   if (summary.buckets.length === 0) {
@@ -59,7 +61,7 @@ export async function GrantSection() {
           <TableRow>
             <TableHead className="pl-4">{t("colGrant")}</TableHead>
             <TableHead className="text-right">{t("colCalls")}</TableHead>
-            <TableHead className="pr-4 text-right">{t("colSpend")}</TableHead>
+            <TableHead className="pr-4 text-right">{t("colSpendPeriod")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

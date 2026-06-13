@@ -4,7 +4,9 @@ import { getFormatter, getNow, getTranslations } from "next-intl/server";
 import {
   Activity,
   AlertTriangle,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
   CircleDashed,
   Coins,
@@ -36,7 +38,13 @@ import { auditLogStats } from "@/lib/audit/queries";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
 import { authorize } from "@/lib/auth/authz";
 import { loadStorageSummary } from "@/lib/storage-metrics/summary";
-import { totalUsageCostSummary } from "@/lib/usage/summary";
+import { totalCostComparison, totalUsageCostSummary } from "@/lib/usage/summary";
+import {
+  comparisonBounds,
+  DEFAULT_PERIOD,
+  periodBounds,
+  REPORTING_TIME_ZONE,
+} from "@/lib/usage/period";
 import { listCapStatuses, type CapStatus } from "@/lib/usage/cost-caps";
 import type { ModelKind } from "@/lib/usage/types";
 import { formatBytes, formatCost } from "@/lib/format";
@@ -101,9 +109,14 @@ export default async function DashboardPage() {
   // The full storage and cost breakdowns live on /usage (gated on `read`
   // Usage); only summarize them here for operators who can see that page.
   const canReadUsage = auth.ability.can("read", "Usage");
-  const [storage, costs, costCaps] = canReadUsage
-    ? await Promise.all([loadStorageSummary(), totalUsageCostSummary(), listCapStatuses()])
-    : [null, null, null];
+  const [storage, costs, costComparison, costCaps] = canReadUsage
+    ? await Promise.all([
+        loadStorageSummary(),
+        totalUsageCostSummary(DEFAULT_PERIOD),
+        totalCostComparison(DEFAULT_PERIOD),
+        listCapStatuses(),
+      ])
+    : [null, null, null, null];
 
   // Processing health (per job-type queue counts + failed-job affected work).
   const canReadHealth = auth.ability.can("read", "Health");
@@ -147,10 +160,21 @@ export default async function DashboardPage() {
   const pagesPoints = pages.map((p) => p.pages);
   const costPoints = cost.map((p) => p.cost);
 
-  // 30-day cost rollup. Every currency is first-class — amounts are never
-  // converted or summed together, so a SEK+EUR deployment sees one figure
-  // per currency on every line instead of a "dominant" headline.
+  // Current-calendar-month cost rollup. Every currency is first-class — amounts
+  // are never converted or summed together, so a SEK+EUR deployment sees one
+  // figure per currency on every line instead of a "dominant" headline.
   const costTotals = costs?.totalsByCurrency ?? [];
+  // Dominant-currency delta vs the previous calendar month for the headline.
+  const topCostDelta = costComparison?.[0] ?? null;
+  // Which month the card covers, e.g. "Juni 2026".
+  const costMonthName = (() => {
+    const name = format.dateTime(periodBounds(DEFAULT_PERIOD).since, {
+      month: "long",
+      year: "numeric",
+      timeZone: REPORTING_TIME_ZONE,
+    });
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  })();
   const costKindRows = costs
     ? COST_KIND_ORDER.map((kind) => ({
         kind,
@@ -373,8 +397,9 @@ export default async function DashboardPage() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <PanelHeading icon={Coins} title={t("costs.title")} />
+              <span className="text-muted-foreground text-[12px]">{costMonthName}</span>
               {blockedCaps.length > 0 ? (
-                <Link href="/usage">
+                <Link href="/costs">
                   <Badge variant="destructive" className="gap-1">
                     <AlertTriangle className="size-3" strokeWidth={1.75} />
                     {t("costs.blocked")}
@@ -383,7 +408,7 @@ export default async function DashboardPage() {
               ) : null}
             </div>
             <Link
-              href="/usage"
+              href="/costs"
               className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px] transition-colors"
             >
               {t("costs.viewDetails")}
@@ -398,6 +423,33 @@ export default async function DashboardPage() {
                   value={joinCosts(costTotals, format)}
                   points={[]}
                   trend="flat"
+                  sub={
+                    topCostDelta && topCostDelta.deltaPct !== null ? (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 text-[11px] tabular-nums",
+                          topCostDelta.deltaPct >= 0 ? "text-warning" : "text-success",
+                        )}
+                      >
+                        {topCostDelta.deltaPct >= 0 ? (
+                          <ArrowUpRight className="size-3" strokeWidth={2} aria-hidden />
+                        ) : (
+                          <ArrowDownRight className="size-3" strokeWidth={2} aria-hidden />
+                        )}
+                        {t("costs.delta", {
+                          pct: format.number(topCostDelta.deltaPct, {
+                            style: "percent",
+                            signDisplay: "exceptZero",
+                            maximumFractionDigits: 0,
+                          }),
+                          prev: format.dateTime(comparisonBounds(DEFAULT_PERIOD).since, {
+                            month: "long",
+                            timeZone: REPORTING_TIME_ZONE,
+                          }),
+                        })}
+                      </span>
+                    ) : null
+                  }
                 />
                 {costKindRows.map((row) => (
                   <FeaturedMetric
@@ -649,11 +701,13 @@ function FeaturedMetric({
   value,
   points,
   trend,
+  sub,
 }: {
   label: string;
   value: string;
   points: number[];
   trend: Trend;
+  sub?: ReactNode;
 }) {
   return (
     <div className="flex items-end justify-between gap-3">
@@ -662,6 +716,7 @@ function FeaturedMetric({
         <span className="text-foreground text-[22px] leading-6 font-semibold tracking-[-0.015em]">
           {value}
         </span>
+        {sub ?? null}
       </div>
       {points.length >= 2 ? (
         <div className="flex items-center gap-1.5">

@@ -296,6 +296,7 @@
       "runs": "Körningar",
       "prompts": "Prompts",
       "completionEndpoints": "Chatt-endpoints",
+      "costs": "Kostnader",
       "usage": "Lagring & drift",
       "observability": "Telemetri",
       "audit": "Loggar",
@@ -390,10 +391,26 @@
   },
   "Costs": {
     "heading": "Kostnad (senaste 30 dagarna)",
+    "rollingTag": "Rullande 30 dagar",
     "colScope": "Omfattning",
     "colSpend": "Förbrukning 30 d",
+    "colSpendPeriod": "Förbrukning",
     "colCap": "Kostnadstak",
     "colUsed": "Av taket",
+    "period": {
+      "label": "Period",
+      "rolling": "Senaste 30 dagarna"
+    },
+    "windowNote": {
+      "spendMonth": "Förbrukningssiffrorna avser innevarande kalendermånad.",
+      "spendRolling": "Förbrukningssiffrorna avser de senaste 30 dagarna (rullande fönster).",
+      "caps": "Kostnadstak mäts alltid över ett rullande 30-dagarsfönster, oavsett vald period.",
+      "sources": "Kostnad per källa visas alltid rullande 30 dagar."
+    },
+    "comparison": {
+      "delta": "{pct} mot {prev} ({amount})",
+      "prev30d": "föregående 30 dagar"
+    },
     "scope": {
       "total": "Totalt",
       "embedding": "Embedding",
@@ -425,7 +442,7 @@
       "toastRemoved": "Kostnadstaket togs bort",
       "toastRemoveFailed": "Kunde inte ta bort kostnadstaket"
     },
-    "featureHeading": "Kostnad per funktion (senaste 30 dagarna)",
+    "featureHeading": "Kostnad per funktion",
     "capex": "Uppbyggnad",
     "opex": "Löpande",
     "colFeature": "Funktion",
@@ -434,8 +451,8 @@
     "colGrant": "Åtkomst",
     "featureOff": "Av",
     "alwaysOn": "Alltid på",
-    "grantHeading": "Serveringskostnad per åtkomst (senaste 30 dagarna)",
-    "grantEmpty": "Ingen åtkomst-attribuerad serveringskostnad de senaste 30 dagarna.",
+    "grantHeading": "Serveringskostnad per åtkomst",
+    "grantEmpty": "Ingen åtkomst-attribuerad serveringskostnad i den här perioden.",
     "grantDeleted": "(borttagen åtkomst)",
     "feature": {
       "indexing": "Indexering",
@@ -461,12 +478,11 @@
     },
     "page": {
       "title": "Kostnader",
-      "subtitle": "Modellförbrukning de senaste 30 dagarna, per modelltyp, funktion och åtkomst.",
+      "subtitle": "Modellförbrukning per modelltyp, funktion och åtkomst.",
       "metaTitle": "Kostnader"
     },
     "featureCapNote": "Funktionsförbrukning räknas även mot motsvarande modelltyptak och totaltaket.",
     "kpi": {
-      "total": "Totalt (30 d)",
       "capexHint": "Bygga kunskapsbasen",
       "opexHint": "Frågor + interna funktioner",
       "topFeature": "Största funktion"
@@ -523,9 +539,10 @@
       "tracingOff": "Av – sätt OTEL_ENABLED + Langfuse-nycklar"
     },
     "costs": {
-      "title": "Kostnad (30 dagar)",
+      "title": "Kostnad denna månad",
       "viewDetails": "Visa kostnadsdetaljer",
       "total": "Totalt",
+      "delta": "{pct} mot {prev}",
       "kind": {
         "embedding": "Embedding",
         "completion": "Chatt",
@@ -533,7 +550,7 @@
         "rerank": "Rerank"
       },
       "unpriced": "{count, plural, one {# anrop} other {# anrop}} utan registrerat pris",
-      "empty": "Inga modellanrop senaste 30 dagarna",
+      "empty": "Inga modellanrop denna månad",
       "capUsed": "{pct} av taket",
       "blocked": "Spärrad",
       "blockedDetail": "{count, plural, one {# kostnadstak nått – nya anrop spärras} other {# kostnadstak nådda – nya anrop spärras}}"

@@ -77,7 +77,7 @@ describe("totalUsageCostSummary", () => {
     ]);
 
     const summary = await totalUsageCostSummary();
-    expect(summary.sinceDays).toBe(30);
+    expect(summary.period).toEqual({ kind: "rolling", days: 30 });
 
     // Ordering compares raw summed amounts per currency (no conversion):
     // SEK 0.40 > USD 0.0395.

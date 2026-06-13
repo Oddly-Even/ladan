@@ -101,6 +101,7 @@ export async function CostSection({
           <Coins className="size-3.5" strokeWidth={1.5} />
           {t("heading")}
         </span>
+        <span className="normal-case">{t("rollingTag")}</span>
       </div>
       <Table>
         <TableHeader>

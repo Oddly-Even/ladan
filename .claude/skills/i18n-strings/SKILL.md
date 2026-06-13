@@ -81,6 +81,18 @@ Use these from `@/i18n/navigation`, never from `next/link` or `next/navigation`:
 
 The wrappers prefix the active locale automatically. A bare `next/link` href will produce a locale-less URL that the next-intl middleware then re-redirects — flickers in the browser and breaks deep links.
 
+## Breadcrumbs — register the route or it shows the raw segment
+
+The topbar breadcrumb (`src/app/[locale]/(app)/_components/topbar.tsx`) maps each path segment to a translation key via `SECTION_NAV_KEY`, then renders `Topbar.sections.<key>`. A segment with **no** `SECTION_NAV_KEY` entry falls back to its **raw, untranslated** value (e.g. the trail reads `costs` instead of `Kostnader`).
+
+When you add a new top-level route under `src/app/[locale]/(app)/<segment>/`:
+
+1. Add `<segment>: "<key>"` to `SECTION_NAV_KEY`.
+2. Add `<segment>: "/<segment>"` to `SECTION_HREF` if the crumb should link to its index page.
+3. Add `Topbar.sections.<key>` to **both** `sv.json` and `en.json` (reuse the sidebar `nav.*` label so the chrome stays consistent).
+
+This is easy to miss because the page itself works fine — only the breadcrumb betrays the gap.
+
 ## Adding a new public path
 
 When you add a route that should bypass auth (e.g. a new login flow page), update **both** in `src/proxy.ts`:
