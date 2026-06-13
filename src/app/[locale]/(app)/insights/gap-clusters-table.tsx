@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAbility } from "@casl/react";
-import { ChevronRight, Info, MoreHorizontal, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Info, MoreHorizontal, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -38,7 +38,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { updateGapStatusAction } from "@/app/actions/insights";
-import type { GapStatus } from "@/lib/analytics/gap-clusters";
+import type { AppliedRemediation, GapStatus } from "@/lib/analytics/gap-clusters";
 
 export type GapClusterRowView = {
   id: string;
@@ -50,6 +50,7 @@ export type GapClusterRowView = {
   queryCount: number;
   signalKinds: string[];
   exampleQueries: string[];
+  appliedRemediations: AppliedRemediation[];
   lastSeen: string;
 };
 
@@ -147,6 +148,42 @@ function actionTargetSlug(
   return gapSlug;
 }
 
+/**
+ * Read-only resolution trail: what fixes were applied to this gap and when.
+ * Shown to every role so a returning operator sees the gap was acted on,
+ * rather than a blank "suggest" button.
+ */
+function AppliedFixes({
+  applied,
+  gapSlug,
+}: {
+  applied: AppliedRemediation[];
+  gapSlug: string | null;
+}) {
+  const t = useTranslations("Insights.index");
+  const format = useFormatter();
+  return (
+    <ul className="grid gap-2">
+      {applied.map((a, i) => (
+        <li
+          key={i}
+          className="border-success/30 bg-success/5 grid gap-1 rounded-md border px-2.5 py-2"
+        >
+          <span className="text-foreground text-[12px] font-medium">
+            {t(`remediation.kind.${a.kind}`)}: {a.label}
+          </span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <SpacePill name={a.targetSpace} slug={a.kind === "create_space" ? null : gapSlug} />
+            <span className="text-muted-foreground text-[11px]">
+              {format.dateTime(new Date(a.appliedAt), { dateStyle: "medium", timeStyle: "short" })}
+            </span>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The established space pill, optionally linking to the collection. */
 function SpacePill({ name, slug }: { name: string; slug: string | null }) {
   const pill = (
@@ -175,10 +212,12 @@ function SpacePill({ name, slug }: { name: string; slug: string | null }) {
 function RemediationPanel({
   clusterId,
   gapSlug,
+  hasApplied,
   onApplied,
 }: {
   clusterId: string;
   gapSlug: string | null;
+  hasApplied: boolean;
   onApplied: () => void;
 }) {
   const t = useTranslations("Insights.index");
@@ -230,7 +269,11 @@ function RemediationPanel({
     return (
       <Button variant="outline" size="sm" onClick={suggest} disabled={isSuggesting}>
         <Sparkles className="size-3.5" aria-hidden />
-        {isSuggesting ? t("remediation.suggesting") : t("remediation.suggest")}
+        {isSuggesting
+          ? t("remediation.suggesting")
+          : hasApplied
+            ? t("remediation.suggestMore")
+            : t("remediation.suggest")}
       </Button>
     );
   }
@@ -350,11 +393,21 @@ function GapDetailSheet({
             </p>
           </DetailSection>
 
+          {row.appliedRemediations.length > 0 ? (
+            <DetailSection
+              title={t("remediation.appliedTitle")}
+              hint={t("remediation.appliedHint")}
+            >
+              <AppliedFixes applied={row.appliedRemediations} gapSlug={row.collectionSlug} />
+            </DetailSection>
+          ) : null}
+
           {canUpdate ? (
             <DetailSection title={t("remediation.title")} hint={t("remediation.hint")}>
               <RemediationPanel
                 clusterId={row.id}
                 gapSlug={row.collectionSlug}
+                hasApplied={row.appliedRemediations.length > 0}
                 onApplied={() => {
                   onRefresh();
                   setOpen(false);
@@ -449,8 +502,14 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
           <p className="text-muted-foreground mt-0.5 ml-[1.125rem] line-clamp-2 text-[12px]">
             {row.original.suggestedAction}
           </p>
-          <div className="mt-1.5 ml-[1.125rem]">
+          <div className="mt-1.5 ml-[1.125rem] flex flex-wrap items-center gap-1">
             <SignalBadges kinds={row.original.signalKinds} />
+            {row.original.appliedRemediations.length > 0 ? (
+              <Badge variant="success" className="gap-1 text-[10px]">
+                <Check className="size-3" aria-hidden />
+                {t("remediation.appliedCount", { count: row.original.appliedRemediations.length })}
+              </Badge>
+            ) : null}
           </div>
         </div>
       ),

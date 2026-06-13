@@ -162,9 +162,17 @@ describe("applyGapRemediationCommand", () => {
     const newSpace = await db.select().from(collection).where(eq(collection.slug, "avfall"));
     expect(newSpace).toHaveLength(1);
 
-    // The gap cluster is addressed.
+    // The gap cluster is addressed and carries the resolution trail.
     const [gap] = await db.select().from(gapCluster).where(eq(gapCluster.id, gapId));
     expect(gap?.status).toBe("addressed");
+    expect(gap?.appliedRemediations).toHaveLength(4);
+    expect(gap?.appliedRemediations.map((r) => r.kind)).toEqual([
+      "install_catalog_source",
+      "tune_crawl",
+      "tune_retrieval",
+      "create_space",
+    ]);
+    expect(gap?.appliedRemediations.every((r) => typeof r.appliedAt === "string")).toBe(true);
 
     // One orchestration row + each composed mutation audited.
     const actions = (await db.select({ action: auditLog.action }).from(auditLog)).map(

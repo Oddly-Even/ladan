@@ -39,6 +39,8 @@ The model only proposes. Every id it returns is re-resolved against source-of-tr
 
 Applying composes the existing audited commands, so each change carries its own row (`admin.crawl_source.create`, `admin.crawl_source.update`, `admin.mcp_server.update`, `admin.collection.create`) under one `admin.gap_cluster.remediate` row that records the chosen action set. On apply the cluster is marked addressed.
 
+Each applied fix is recorded on the cluster as a resolution trail (what was applied, to which space, and when). The drawer shows that trail so a returning operator sees the gap was acted on, and the list badges the cluster with the applied count. Applying more fixes appends to the trail.
+
 ## Over MCP
 
 The [management MCP server](./management-mcp.md) exposes the same surface:

@@ -2220,6 +2220,17 @@ export const querySignal = pgTable(
 // `seq` already mined) so each run only processes new signals.
 // ---------------------------------------------------------------------------
 
+/** One applied fix recorded on a gap cluster (display-only resolution trail). */
+export type AppliedRemediation = {
+  kind: "install_catalog_source" | "tune_crawl" | "tune_retrieval" | "create_space";
+  /** Proper-noun label of what was applied (source/space/model name). */
+  label: string;
+  /** The knowledge space the fix targeted. */
+  targetSpace: string;
+  /** ISO-8601 timestamp the fix was applied. */
+  appliedAt: string;
+};
+
 export const gapCluster = pgTable(
   "gap_cluster",
   {
@@ -2241,6 +2252,15 @@ export const gapCluster = pgTable(
     signalKinds: jsonb("signal_kinds").notNull(),
     /** Number of signals folded into this cluster. */
     queryCount: integer("query_count").notNull(),
+    /**
+     * Remediations the operator applied to this gap, appended on each apply.
+     * The resolution record shown in the Insights drawer so a returning
+     * operator sees what fix landed (and when), not a blank "suggest" button.
+     */
+    appliedRemediations: jsonb("applied_remediations")
+      .$type<AppliedRemediation[]>()
+      .notNull()
+      .default([]),
     /** Cluster centroid (mean of member query embeddings) for incremental merge. */
     centroid: realArray("centroid").notNull(),
     firstSeen: timestamp("first_seen", { withTimezone: true }).notNull().defaultNow(),

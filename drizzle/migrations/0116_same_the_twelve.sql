@@ -1,0 +1,1 @@
+ALTER TABLE "gap_cluster" ADD COLUMN "applied_remediations" jsonb DEFAULT '[]'::jsonb NOT NULL;

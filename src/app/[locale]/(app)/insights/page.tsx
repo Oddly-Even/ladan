@@ -87,6 +87,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     queryCount: c.queryCount,
     signalKinds: c.signalKinds,
     exampleQueries: c.exampleQueries,
+    appliedRemediations: c.appliedRemediations,
     lastSeen: c.lastSeen.toISOString(),
   }));
 

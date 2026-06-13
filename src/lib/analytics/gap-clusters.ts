@@ -3,9 +3,11 @@
  * command (`src/lib/commands/insights.ts`) calls. The centroid + embedding-model
  * key are mining internals and never leave this module.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, gapCluster } from "@/lib/db/schema";
+import { collection, gapCluster, type AppliedRemediation } from "@/lib/db/schema";
+
+export type { AppliedRemediation };
 
 export const GAP_STATUSES = ["open", "addressed", "dismissed"] as const;
 export type GapStatus = (typeof GAP_STATUSES)[number];
@@ -21,6 +23,7 @@ export type GapClusterRow = {
   exampleQueries: string[];
   signalKinds: string[];
   queryCount: number;
+  appliedRemediations: AppliedRemediation[];
   firstSeen: Date;
   lastSeen: Date;
   updatedAt: Date;
@@ -45,6 +48,7 @@ export async function listGapClusters(
       exampleQueries: gapCluster.exampleQueries,
       signalKinds: gapCluster.signalKinds,
       queryCount: gapCluster.queryCount,
+      appliedRemediations: gapCluster.appliedRemediations,
       firstSeen: gapCluster.firstSeen,
       lastSeen: gapCluster.lastSeen,
       updatedAt: gapCluster.updatedAt,
@@ -58,6 +62,7 @@ export async function listGapClusters(
     ...r,
     exampleQueries: (r.exampleQueries as string[]) ?? [],
     signalKinds: (r.signalKinds as string[]) ?? [],
+    appliedRemediations: (r.appliedRemediations as AppliedRemediation[]) ?? [],
   }));
 }
 
@@ -75,6 +80,7 @@ export async function getGapCluster(id: string): Promise<GapClusterRow | null> {
       exampleQueries: gapCluster.exampleQueries,
       signalKinds: gapCluster.signalKinds,
       queryCount: gapCluster.queryCount,
+      appliedRemediations: gapCluster.appliedRemediations,
       firstSeen: gapCluster.firstSeen,
       lastSeen: gapCluster.lastSeen,
       updatedAt: gapCluster.updatedAt,
@@ -89,7 +95,23 @@ export async function getGapCluster(id: string): Promise<GapClusterRow | null> {
     ...r,
     exampleQueries: (r.exampleQueries as string[]) ?? [],
     signalKinds: (r.signalKinds as string[]) ?? [],
+    appliedRemediations: (r.appliedRemediations as AppliedRemediation[]) ?? [],
   };
+}
+
+/** Append applied-remediation entries to a cluster's resolution trail. */
+export async function appendAppliedRemediations(
+  id: string,
+  entries: AppliedRemediation[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  await db
+    .update(gapCluster)
+    .set({
+      appliedRemediations: sql`${gapCluster.appliedRemediations} || ${JSON.stringify(entries)}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(eq(gapCluster.id, id));
 }
 
 /** Set a cluster's triage status. Returns the updated id, or null if not found. */

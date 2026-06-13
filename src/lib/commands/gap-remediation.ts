@@ -20,8 +20,10 @@
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
+  appendAppliedRemediations,
   getGapCluster,
   updateGapClusterStatus,
+  type AppliedRemediation,
   type GapClusterRow,
 } from "@/lib/analytics/gap-clusters";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
@@ -32,8 +34,8 @@ import {
   loadCollectionBySlug,
 } from "@/lib/providers/collections";
 import { listCrawlSourcesForCollection } from "@/lib/sources/crawl-sources";
-import { listRerankModels } from "@/lib/providers/rerank-models";
-import { listCatalogEntries } from "@/lib/source-catalog";
+import { listRerankModels, loadRerankModel } from "@/lib/providers/rerank-models";
+import { listCatalogEntries, SOURCE_CATALOG } from "@/lib/source-catalog";
 import { ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
 import { slugify } from "@/lib/text/slug";
 import {
@@ -354,6 +356,8 @@ export async function applyGapRemediationCommand(
   if (!gapCollection) throw new Error(`collection ${cluster.collectionId} not found`);
 
   const applied: { kind: RemediationAction["kind"]; ok: true }[] = [];
+  const appliedAt = new Date().toISOString();
+  const summaries: AppliedRemediation[] = [];
 
   // One orchestration audit row recording the chosen action set; each composed
   // command below lands its own per-resource audit + RBAC check.
@@ -367,11 +371,15 @@ export async function applyGapRemediationCommand(
     },
     async () => {
       for (const action of input.actions) {
-        await applyOne(authz, action, gapCollection);
+        summaries.push(await applyOne(authz, action, gapCollection, appliedAt));
         applied.push({ kind: action.kind, ok: true });
       }
     },
   );
+
+  // Record what was applied on the cluster (the resolution trail the drawer
+  // shows), then mark it addressed.
+  await appendAppliedRemediations(input.clusterId, summaries);
 
   let status = cluster.status;
   if (input.markAddressed) {
@@ -382,11 +390,17 @@ export async function applyGapRemediationCommand(
   return { clusterId: input.clusterId, applied, status };
 }
 
+/**
+ * Apply one action via its existing audited command and return a readable
+ * summary (label + target space) for the cluster's resolution trail. Labels are
+ * resolved here from source-of-truth, not from the (display-only) suggest data.
+ */
 async function applyOne(
   authz: AuthzContext,
   action: RemediationAction,
   gapCollection: { id: string; slug: string; name: string; externallyManaged: boolean },
-): Promise<void> {
+  appliedAt: string,
+): Promise<AppliedRemediation> {
   if (action.kind === "install_catalog_source") {
     await installCatalogSourceCommand(
       authz,
@@ -397,12 +411,26 @@ async function applyOne(
         runNow: true,
       }),
     );
-    return;
+    const label = SOURCE_CATALOG.find((e) => e.id === action.entryId)?.label ?? action.entryId;
+    const targetSpace = action.targetSlug
+      ? ((await loadCollectionBySlug(action.targetSlug))?.name ?? action.targetSlug)
+      : gapCollection.name;
+    return { kind: action.kind, label, targetSpace, appliedAt };
   }
 
   if (action.kind === "tune_crawl") {
-    await updateSourceCommand(authz, gapCollection.slug, action.sourceId, action.set);
-    return;
+    const updated = await updateSourceCommand(
+      authz,
+      gapCollection.slug,
+      action.sourceId,
+      action.set,
+    );
+    return {
+      kind: action.kind,
+      label: updated?.url ?? action.sourceId,
+      targetSpace: gapCollection.name,
+      appliedAt,
+    };
   }
 
   if (action.kind === "tune_retrieval") {
@@ -413,7 +441,13 @@ async function applyOne(
       ...server.parameterValues,
       rerank_model_id: action.rerankModelId,
     });
-    return;
+    const rerank = await loadRerankModel(action.rerankModelId);
+    return {
+      kind: action.kind,
+      label: rerank?.modelName ?? "rerank",
+      targetSpace: gapCollection.name,
+      appliedAt,
+    };
   }
 
   // create_space
@@ -423,6 +457,7 @@ async function applyOne(
     audienceDescription: action.audienceDescription,
     exampleQuestions: action.exampleQuestions,
   });
+  return { kind: action.kind, label: action.name, targetSpace: action.name, appliedAt };
 }
 
 // ---------------------------------------------------------------------------
