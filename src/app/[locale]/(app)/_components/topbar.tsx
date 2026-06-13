@@ -37,6 +37,7 @@ const SECTION_HREF: Record<string, string> = {
   sources: "/sources",
   "open-data": "/open-data",
   evaluations: "/evaluations",
+  insights: "/insights",
 };
 
 // UUID-shaped segments are noise in breadcrumbs — the page header already
@@ -55,6 +56,8 @@ const SECTION_NAV_KEY: Record<string, string> = {
   "open-data": "openData",
   push: "pushSources",
   evaluations: "evaluations",
+  insights: "insights",
+  queries: "queries",
   runs: "runs",
   prompts: "prompts",
   "completion-endpoints": "completionEndpoints",

@@ -251,7 +251,9 @@
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
       "pushSources": "Push-API",
-      "openData": "Öppna data"
+      "openData": "Öppna data",
+      "insights": "Insikter",
+      "queries": "Frågelogg"
     }
   },
   "CompletionEndpoints": {

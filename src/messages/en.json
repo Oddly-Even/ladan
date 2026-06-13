@@ -251,7 +251,9 @@
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
       "pushSources": "Push API",
-      "openData": "Open data"
+      "openData": "Open data",
+      "insights": "Insights",
+      "queries": "Query log"
     }
   },
   "CompletionEndpoints": {
