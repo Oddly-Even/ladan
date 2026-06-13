@@ -28,6 +28,7 @@ import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { pageTypeForKind, type SourceDocumentKind } from "@/lib/mcp/page-type-kinds";
+import { humanizeTimestamp } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 export const DESCRIBE_SCOPE_KIND = "describe_scope";
@@ -90,9 +91,18 @@ export function buildDescribeScopeTool(args: BuildDescribeScopeArgs): ToolDefini
         args.toolName,
         { title, description, inputSchema: InputSchema.shape, annotations: READ_ONLY_ANNOTATIONS },
         async () => {
-          const spaces = await describeScope(args.config.collectionIds);
-          const text = capJson(spaces, RESPONSE_CAP_BYTES);
-          return { content: [{ type: "text", text }] };
+          const spaces = capSpaces(
+            await describeScope(args.config.collectionIds),
+            RESPONSE_CAP_BYTES,
+          );
+          // Two channels: readable markdown in the text block (what chat hosts
+          // render verbatim and the model reads first), lossless data in
+          // structuredContent. Mirrors the management/metadata tools — never
+          // dump raw JSON into the text block.
+          return {
+            content: [{ type: "text", text: presentSpaces(spaces) }],
+            structuredContent: { count: spaces.length, knowledge_spaces: spaces },
+          };
         },
       );
     },
@@ -153,16 +163,72 @@ export async function describeScope(collectionIds: string[]): Promise<KnowledgeS
   return [...bySpace.values()];
 }
 
-/** Drop example questions, then trailing spaces, until the payload fits the cap. */
-function capJson(spaces: KnowledgeSpaceRecord[], cap: number): string {
+/** Drop example questions, then trailing spaces, until the JSON payload fits the cap. */
+function capSpaces(spaces: KnowledgeSpaceRecord[], cap: number): KnowledgeSpaceRecord[] {
   let working = spaces;
   while (true) {
-    const candidate = JSON.stringify({ count: working.length, knowledge_spaces: working });
-    if (Buffer.byteLength(candidate, "utf8") <= cap || working.length === 0) return candidate;
+    const size = Buffer.byteLength(
+      JSON.stringify({ count: working.length, knowledge_spaces: working }),
+      "utf8",
+    );
+    if (size <= cap || working.length === 0) return working;
     if (working.some((s) => s.example_questions.length > 0)) {
       working = working.map((s) => ({ ...s, example_questions: [] }));
     } else {
       working = working.slice(0, -1);
     }
   }
+}
+
+/** Plural English labels for the content-type mix. Tool output is English-only (see CLAUDE.md i18n scope). */
+const CONTENT_TYPE_LABELS: Record<PageType, [singular: string, plural: string]> = {
+  web_page: ["web page", "web pages"],
+  file: ["file", "files"],
+  e_service: ["e-service", "e-services"],
+  document: ["document", "documents"],
+  feed_entry: ["feed entry", "feed entries"],
+};
+
+function contentTypeSummary(types: Partial<Record<PageType, number>>): string {
+  const parts = (Object.entries(types) as [PageType, number][])
+    .filter(([, n]) => n > 0)
+    .map(([type, n]) => {
+      const [singular, plural] = CONTENT_TYPE_LABELS[type];
+      return `${n} ${n === 1 ? singular : plural}`;
+    });
+  return parts.join(", ");
+}
+
+/**
+ * Render the knowledge spaces as compact markdown for the text block. The model
+ * reads this first and reformats into the user's language; chat hosts show it
+ * verbatim in their tool-output panel. Labels stay English — MCP tool output is
+ * out of i18n scope.
+ */
+function presentSpaces(spaces: KnowledgeSpaceRecord[]): string {
+  if (spaces.length === 0) {
+    return "No knowledge spaces are reachable yet — nothing to search.";
+  }
+  const blocks = spaces.map((space) => {
+    const lines = [`### ${space.name}`];
+    lines.push(space.description ?? "_No description provided._");
+    const stats: string[] = [];
+    if (space.document_count > 0) {
+      const mix = contentTypeSummary(space.content_types);
+      stats.push(
+        `${space.document_count} document${space.document_count === 1 ? "" : "s"}${mix ? ` (${mix})` : ""}`,
+      );
+    } else {
+      stats.push("no content yet");
+    }
+    if (space.last_updated) stats.push(`updated ${humanizeTimestamp(space.last_updated)}`);
+    lines.push("", stats.join(" · "));
+    if (space.example_questions.length > 0) {
+      lines.push("", "Example questions:");
+      lines.push(...space.example_questions.map((q) => `- ${q}`));
+    }
+    return lines.join("\n");
+  });
+  const heading = `I can help with ${spaces.length} knowledge space${spaces.length === 1 ? "" : "s"}:`;
+  return [heading, "", blocks.join("\n\n")].join("\n");
 }

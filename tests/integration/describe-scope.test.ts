@@ -207,15 +207,24 @@ describe("describe_scope", () => {
     expect(search?.description).toContain("Searches the “Test scope-wire” collection.");
     expect(search?.description).toContain("Test scope-wire: Answers about waste collection.");
 
-    const result = await client.callTool({ name: "what_i_can_help_with", arguments: {} });
-    const content = (result as { content: { type: string; text?: string }[] }).content;
-    const text = content.find((b) => b.type === "text")?.text;
-    if (!text) throw new Error("expected a text block");
-    const parsed = JSON.parse(text) as { count: number; knowledge_spaces: KnowledgeSpaceRecord[] };
+    const result = (await client.callTool({ name: "what_i_can_help_with", arguments: {} })) as {
+      content: { type: string; text?: string }[];
+      structuredContent?: { count: number; knowledge_spaces: KnowledgeSpaceRecord[] };
+    };
+    // The lossless data rides in structuredContent; the text block is the
+    // human-facing markdown rendering (never raw JSON — see render-text.ts).
+    const parsed = result.structuredContent;
+    if (!parsed) throw new Error("expected structuredContent");
     expect(parsed.count).toBe(1);
     expect(parsed.knowledge_spaces[0]?.description).toBe("Answers about waste collection.");
     expect(parsed.knowledge_spaces[0]?.example_questions).toEqual(["When is my bin emptied?"]);
     expect(parsed.knowledge_spaces[0]?.document_count).toBe(1);
+
+    const text = result.content.find((b) => b.type === "text")?.text;
+    if (!text) throw new Error("expected a text block");
+    expect(() => JSON.parse(text)).toThrow(); // markdown, not a JSON dump
+    expect(text).toContain("Test scope-wire");
+    expect(text).toContain("When is my bin emptied?");
 
     await client.close();
   });
