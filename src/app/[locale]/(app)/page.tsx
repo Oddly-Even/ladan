@@ -424,6 +424,7 @@ export default async function DashboardPage() {
                   value={<CostAmounts amounts={costTotals} formatter={format} />}
                   points={[]}
                   trend="flat"
+                  align="start"
                   sub={
                     topCostDelta && topCostDelta.deltaPct !== null ? (
                       <span
@@ -459,6 +460,7 @@ export default async function DashboardPage() {
                     value={<CostAmounts amounts={row.amounts} formatter={format} />}
                     points={[]}
                     trend="flat"
+                    align="start"
                   />
                 ))}
               </div>
@@ -697,15 +699,21 @@ function FeaturedMetric({
   points,
   trend,
   sub,
+  align = "end",
 }: {
   label: string;
   value: ReactNode;
   points: number[];
   trend: Trend;
   sub?: ReactNode;
+  /** Vertical alignment within an equal-height grid row. "start" keeps labels
+   *  aligned across columns when some tiles are taller (extra sub / currency). */
+  align?: "start" | "end";
 }) {
   return (
-    <div className="flex items-end justify-between gap-3">
+    <div
+      className={cn("flex justify-between gap-3", align === "start" ? "items-start" : "items-end")}
+    >
       <div className="grid gap-1">
         <span className="text-muted-foreground text-[12px]">{label}</span>
         <span className="text-foreground text-[22px] leading-6 font-semibold tracking-[-0.015em]">
