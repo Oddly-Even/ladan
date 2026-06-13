@@ -426,7 +426,7 @@
       "toastRemoveFailed": "Kunde inte ta bort kostnadstaket"
     },
     "featureHeading": "Kostnad per funktion (senaste 30 dagarna)",
-    "capex": "Engång",
+    "capex": "Uppbyggnad",
     "opex": "Löpande",
     "colFeature": "Funktion",
     "colEnabled": "På",
@@ -467,8 +467,8 @@
     "featureCapNote": "Funktionsförbrukning räknas även mot motsvarande modelltyptak och totaltaket.",
     "kpi": {
       "total": "Totalt (30 d)",
-      "capexHint": "Indexering av korpus",
-      "opexHint": "Servering + internt",
+      "capexHint": "Bygga kunskapsbasen",
+      "opexHint": "Frågor + interna funktioner",
       "topFeature": "Största funktion"
     }
   },

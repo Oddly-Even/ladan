@@ -467,8 +467,8 @@
     "featureCapNote": "Feature spend also counts toward the matching model-kind cap and the total cap.",
     "kpi": {
       "total": "Total (30 d)",
-      "capexHint": "Corpus indexing",
-      "opexHint": "Serving + internal",
+      "capexHint": "Building the knowledge base",
+      "opexHint": "Queries + internal features",
       "topFeature": "Top feature"
     }
   },
