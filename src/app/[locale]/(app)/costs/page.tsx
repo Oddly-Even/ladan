@@ -135,7 +135,7 @@ function KpiTile({
   hint?: string;
 }) {
   return (
-    <Card className="grid gap-1 px-4 py-3">
+    <Card className="grid content-start gap-1 px-4 py-3">
       <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
         {icon}
         <span>{label}</span>
