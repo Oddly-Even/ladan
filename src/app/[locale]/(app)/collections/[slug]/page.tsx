@@ -207,7 +207,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
 
         <TabsContent value="overview">
           <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="grid gap-1 px-4 py-3">
+            <Card className="grid h-full gap-1 px-4 py-3">
               <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
                 <Globe className="size-4" strokeWidth={1.5} />
                 <span>{t("overview.sources")}</span>
@@ -217,7 +217,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               </div>
               <div className="text-muted-foreground text-[11px]">{t("overview.sourcesHint")}</div>
             </Card>
-            <Card className="grid gap-1 px-4 py-3">
+            <Card className="grid h-full gap-1 px-4 py-3">
               <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
                 <FileText className="size-4" strokeWidth={1.5} />
                 <span>{t("overview.files")}</span>
@@ -227,7 +227,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               </div>
               <div className="text-muted-foreground text-[11px]">{t("overview.filesHint")}</div>
             </Card>
-            <Card className="grid gap-1 px-4 py-3">
+            <Card className="grid h-full gap-1 px-4 py-3">
               <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
                 <RefreshCw className="size-4" strokeWidth={1.5} />
                 <span>{t("overview.lastCrawl")}</span>
@@ -244,8 +244,8 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               </div>
               <div className="text-muted-foreground text-[11px]">{t("overview.lastCrawlHint")}</div>
             </Card>
-            <Link href={`/mcp-servers?collection=${c.slug}`} className="block">
-              <Card interactive className="grid gap-1 px-4 py-3">
+            <Link href={`/mcp-servers?collection=${c.slug}`} className="block h-full">
+              <Card interactive className="grid h-full gap-1 px-4 py-3">
                 <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
                   <Plug className="size-4" strokeWidth={1.5} />
                   <span>{t("overview.mcp")}</span>
