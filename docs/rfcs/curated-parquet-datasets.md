@@ -191,45 +191,72 @@ its registry lands.
 
 ## Adapter detection (prototyped)
 
-Source: `src/lib/source-catalog/adapter-detect.ts`,
-`tests/unit/adapter-detect.test.ts`.
+Source: `src/lib/source-catalog/api-framework.ts` (classifier),
+`src/lib/source-catalog/adapter-detect.ts` (adapter mapping), and their tests.
 
-`detectAdapter(signals)` is the seam between DCAT discovery and the built-in
-adapters. It takes the facts DCAT already exposes on a distribution — access /
-download URLs, formats, `dct:conformsTo` and `dcat:endpointDescription` IRIs —
-and decides whether a known adapter can fetch the real data, returning the
-adapter id, a confidence, a rationale, and provisioning hints (base URL, spec
-URL). It is pure and side-effect-free, so it is cheap to run over every hit in a
-`search_dataportal` result.
+### What the catalogue actually contains
 
-Detection is ordered by specificity:
+This was designed against real data, not assumptions. A survey of dataportal.se
+(June 2026, ~330 standalone `dcat:DataService` entries plus a wider API sample)
+found:
 
-- **Known host → high confidence.** A URL under `kolada.se` resolves to the
-  `kolada` adapter (pinning a `/v3` base, since v2 is 410 Gone); `scb.se`
-  resolves to `scb`. These are exact, because the host _is_ the API contract.
-- **Declared spec → medium.** A `conformsTo` / `endpointDescription` /
-  format / URL that names OpenAPI or Swagger resolves to a generic `openapi`
-  adapter with the spec URL as a hint. This is the generalisation beyond the
-  hand-written providers: any OpenAPI-described API is, in principle,
-  machine-drivable from its spec.
-- **Bare JSON endpoint → low.** An access URL serving JSON with no downloadable
-  file is a `rest_json` fallback an operator must confirm.
-- **Otherwise null.** A plain CSV/XLSX distribution needs no adapter — the
-  existing `distribution_url`-style ingest handles it.
+- **It is not an OpenAPI world.** OpenAPI/Swagger is a tiny minority. The bulk is
+  geospatial OGC — **WMS** (by far the most common), WFS, OGC API, and INSPIRE
+  Atom download feeds — plus Esri **ArcGIS REST**. The tabular-relevant tail is
+  **PxWeb** (the statistics-API framework SCB, CSN, and many agencies run) and
+  bespoke **JSON REST** (Riksdagen, PTS, Kolada).
+- **`dcat:endpointDescription` is almost always empty.** You cannot count on a
+  linked machine description. The usable static signals are the endpoint URL
+  shape and the `dct:conformsTo` protocol codes — Sweden's geodata.se codelist
+  tags WMS/WFS/Atom explicitly (`…/protokoll.xml#HTTP:OGC:WMS`).
+- **To be sure, you must fetch.** A `…/TABLE.px`, a `?f=json`, a swagger doc —
+  the response body settles ambiguous cases. But fetching is best-effort: an
+  operator deployment's egress policy can block the host (observed directly in
+  this sandbox — several hosts returned blocked/private-IP), so a probe must
+  degrade to the metadata verdict, never fail.
 
-This is the answer to "detect when adapters should be used from DCAT metadata":
-the registry of `MATCHERS` is the single place that knows "this metadata means
-that API", and new adapters extend it. The prototype stops at detection — it
-returns a match, it does not auto-provision a `data_source`. Turning a match
-into a source (and how much to trust a low-confidence one) is a product decision
-left to the wiring phase, because auto-creating fetchers from third-party
-metadata is exactly the kind of action that wants a human in the loop.
+### Two-pass classification
 
-The `openapi` and `rest_json` adapters are detected but **not yet implemented**
-as providers. A generic OpenAPI-driven provider (read the spec, pick a
-collection-returning operation, page it, flatten to CSV) is the natural next
-adapter and the highest-leverage one, since it covers a whole class of sources
-instead of one vendor.
+`classifyFromMetadata(signals)` is the static pass: deterministic, side-effect
+free, cheap to run over every `search_dataportal` hit. Protocol codes win, then
+URL shape (specificity-ordered). It returns a framework, a confidence, the best
+endpoint, hints, and — crucially — a **`tabular`** flag: whether an ingest
+adapter could turn this into a queryable dataset. The recognised frameworks are
+`kolada`, `pxweb`, `rest_json`, `openapi` (tabular) and `ogc_wms`, `ogc_wfs`,
+`ogc_api`, `arcgis`, `atom`, `soap` (non-tabular, detected so we can say "this is
+a map service, not a dataset").
+
+`probeFramework(signals)` is the optional dynamic pass: it fetches the endpoint
+and lets the body sharpen the guess (a `variables[].code` body is PxWeb; an
+`"openapi"` key is a spec; `<WMS_Capabilities>` is WMS). A body verdict only
+overrides metadata when it is _more_ confident, so a blocked or garbage response
+never downgrades a clean URL match, and any fetch failure falls back to the
+static verdict. This is exactly the "fetch the linked URLs to inspect" step, made
+safe for deployments that cannot reach the host.
+
+### From framework to adapter
+
+`detectAdapter` (and `detectAdapterProbed`) map a framework to its ingest story
+in one table — the single place that grows as adapters land:
+
+| framework             | availability    | meaning                                    |
+| --------------------- | --------------- | ------------------------------------------ |
+| `kolada`              | `available`     | built-in provider pulls it today           |
+| `pxweb`               | `planned`       | known shape, the clear next adapter        |
+| `rest_json`/`openapi` | `needs_mapping` | ingestable with a per-source field mapping |
+| OGC / ArcGIS / Atom   | `unsupported`   | geospatial, not a tabular dataset          |
+
+PxWeb is the highest-leverage next adapter: one implementation covers SCB, CSN,
+and a long tail of agencies, all returning statistics tables in a uniform
+(JSON-stat-ish) shape that flattens cleanly to the long table the Kolada provider
+already produces. `rest_json`/`openapi` are where a per-source **projection** (a
+sandboxed mapping function) earns its keep: the adapter fetches and pages, the
+projection maps the bespoke JSON into rows.
+
+The prototype stops at detection — it classifies and reports, it does not
+auto-provision a `data_source`. Turning a match into a source (and how much to
+trust a `low`-confidence `rest_json`) is a deliberate product gate, because
+auto-creating a fetcher from third-party metadata wants a human in the loop.
 
 ## Parquet as a tabular kind (design)
 
@@ -413,7 +440,9 @@ licence, `fetched_at`), so a citation can point back to the authoritative API.
 Done in this prototype:
 
 - **Projections** — `projection.ts` + tests. Run against the real sandbox.
-- **Adapter detection** — `adapter-detect.ts` + tests.
+- **API framework classification** — `api-framework.ts` (metadata pass + live
+  probe with graceful fallback) and `adapter-detect.ts` (framework → adapter
+  availability) + tests, designed against a real dataportal.se survey.
 - **Pull-job wiring** — `process-dataset-pull.ts` applies `config.projections`
   when present; non-breaking for existing sources.
 
@@ -425,9 +454,12 @@ Next, in rough leverage order:
 2. **Providers emit Parquet.** Widen `DatasetPullFile` to bytes + kind; convert
    the Kolada provider to stage NDJSON + `COPY TO`. The pull cadence and
    projection wiring are unchanged.
-3. **Generic OpenAPI adapter.** Implement the `openapi` adapter that detection
-   already recognises — the highest-leverage adapter, covering a class of
-   sources rather than one vendor.
+3. **PxWeb adapter.** Implement the `pxweb` adapter that detection already
+   recognises — the highest-leverage one, since a single implementation covers
+   SCB, CSN, and a long tail of agencies that all speak the same statistics API,
+   flattening to the same long table the Kolada provider produces. A generic
+   OpenAPI/`rest_json` adapter (fetch + page, then a per-source projection maps
+   the JSON to rows) follows.
 4. **Projection persistence + surfaces.** Promote inline `config.projections` to
    first-class `saved_function` rows with the approval gate, a web UI, and a
    management MCP entry, once the saved-functions registry lands.
@@ -460,8 +492,10 @@ Next, in rough leverage order:
   `src/lib/data-sources/process-dataset-pull.ts`
 - Projections (prototype): `src/lib/source-catalog/projection.ts`,
   `tests/unit/dataset-projection.test.ts`
-- Adapter detection (prototype): `src/lib/source-catalog/adapter-detect.ts`,
-  `tests/unit/adapter-detect.test.ts`
+- API framework classification (prototype):
+  `src/lib/source-catalog/api-framework.ts`,
+  `src/lib/source-catalog/adapter-detect.ts`,
+  `tests/unit/api-framework.test.ts`, `tests/unit/adapter-detect.test.ts`
 - QuickJS pure functions: `src/lib/codemode/saved-functions.ts`,
   `src/lib/codemode/quickjs-executor.ts`
 - DuckDB lanes: `src/lib/files/tabular/duckdb.ts`

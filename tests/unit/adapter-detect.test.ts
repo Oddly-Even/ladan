@@ -1,92 +1,97 @@
 /**
- * Adapter detection from DCAT metadata — the seam that decides whether a known
- * built-in adapter can fetch the real data behind a distribution's metadata.
- * Pure and deterministic, so the tests are plain input/output.
+ * Adapter detection — maps a detected API framework to whether Ladan has an
+ * ingest adapter that can turn it into a queryable tabular dataset. Builds on
+ * api-framework (tested separately); here we assert the availability mapping.
  */
 import { describe, expect, it } from "vitest";
 
-import { detectAdapter } from "@/lib/source-catalog/adapter-detect";
+import { detectAdapter, detectAdapterProbed } from "@/lib/source-catalog/adapter-detect";
 
 describe("detectAdapter", () => {
-  it("matches Kolada by host and pins a v3 base URL", () => {
-    const match = detectAdapter({
-      accessUrls: ["https://api.kolada.se/v3/data/kpi/N00945/municipality/1440"],
-      formats: ["application/json"],
+  it("Kolada → available built-in adapter", () => {
+    const m = detectAdapter({
+      endpointUrls: ["https://api.kolada.se/v3/data/kpi/N00945/municipality/1440"],
     });
-    expect(match).toMatchObject({
+    expect(m).toMatchObject({
+      framework: "kolada",
       adapterId: "kolada",
-      confidence: "high",
-      hints: { baseUrl: "https://api.kolada.se/v3" },
+      availability: "available",
+      tabular: true,
     });
   });
 
-  it("defaults Kolada to v3 when the URL carries no version", () => {
-    const match = detectAdapter({ accessUrls: ["https://api.kolada.se/data"] });
-    expect(match?.hints.baseUrl).toBe("https://api.kolada.se/v3");
+  it("PxWeb → planned adapter (no provider yet, but a known shape)", () => {
+    const m = detectAdapter({
+      endpointUrls: ["https://statistik.csn.se/PXWeb/api/v1/sv/CSNstat/SU/T.px"],
+    });
+    expect(m).toMatchObject({ framework: "pxweb", adapterId: "pxweb", availability: "planned" });
   });
 
-  it("matches SCB by host", () => {
-    const match = detectAdapter({
-      downloadUrls: ["https://api.scb.se/OV0104/v1/doris/sv/ssd/BE/BE0101"],
-      formats: ["application/json"],
+  it("generic JSON REST → needs a per-source mapping", () => {
+    const m = detectAdapter({
+      endpointUrls: ["https://data.riksdagen.se/dokumentlista/?utformat=json"],
     });
-    expect(match).toMatchObject({ adapterId: "scb", confidence: "high" });
-  });
-
-  it("detects OpenAPI via conformsTo and surfaces the spec URL", () => {
-    const match = detectAdapter({
-      accessUrls: ["https://example.gov.se/api/things"],
-      conformsTo: ["https://example.gov.se/api/openapi.json"],
-    });
-    expect(match).toMatchObject({
-      adapterId: "openapi",
-      confidence: "medium",
-      hints: { specUrl: "https://example.gov.se/api/openapi.json" },
+    expect(m).toMatchObject({
+      framework: "rest_json",
+      adapterId: null,
+      availability: "needs_mapping",
+      tabular: true,
     });
   });
 
-  it("detects OpenAPI via an endpointDescription document URL", () => {
-    const match = detectAdapter({
-      endpointDescriptions: ["https://data.example.se/v1/swagger.json"],
+  it("OpenAPI → needs a per-source mapping (operation choice)", () => {
+    const m = detectAdapter({
+      endpointUrls: ["https://gw.api.bolagsverket.se/ssbtgo/v1"],
+      conformsTo: ["https://gw.api.bolagsverket.se/ssbtgo/v1/openapi.json"],
     });
-    expect(match?.adapterId).toBe("openapi");
+    expect(m).toMatchObject({ framework: "openapi", availability: "needs_mapping" });
   });
 
-  it("falls back to rest_json for a bare JSON endpoint with no file", () => {
-    const match = detectAdapter({
-      accessUrls: ["https://opendata.example.se/api/v1/records.json"],
-      formats: ["application/json"],
+  it("OGC WMS → unsupported (geospatial, not a tabular dataset)", () => {
+    const m = detectAdapter({
+      conformsTo: ["https://resources.geodata.se/codelist/metadata/protokoll.xml#HTTP:OGC:WMS"],
+      endpointUrls: ["https://geodata.scb.se/geoserver/stat/wms?service=wms"],
     });
-    expect(match).toMatchObject({ adapterId: "rest_json", confidence: "low" });
+    expect(m).toMatchObject({ framework: "ogc_wms", availability: "unsupported", tabular: false });
   });
 
-  it("does NOT fall back to rest_json when a direct download exists", () => {
-    const match = detectAdapter({
-      accessUrls: ["https://opendata.example.se/api"],
-      downloadUrls: ["https://opendata.example.se/data.csv"],
-      formats: ["text/csv"],
+  it("ArcGIS → unsupported", () => {
+    const m = detectAdapter({
+      endpointUrls: ["https://x.lansstyrelsen.se/arcgis/rest/services/LST/Y/MapServer"],
     });
-    expect(match).toBeNull();
+    expect(m?.availability).toBe("unsupported");
   });
 
-  it("prefers the known host over a generic OpenAPI signal", () => {
-    const match = detectAdapter({
-      accessUrls: ["https://api.kolada.se/v3"],
-      conformsTo: ["https://api.kolada.se/v3/openapi.json"],
-    });
-    expect(match?.adapterId).toBe("kolada");
-  });
-
-  it("returns null for a plain CSV distribution (existing ingest handles it)", () => {
-    const match = detectAdapter({
-      downloadUrls: ["https://example.se/befolkning.csv"],
-      formats: ["text/csv"],
-    });
-    expect(match).toBeNull();
-  });
-
-  it("returns null on empty / unparseable signals", () => {
+  it("returns null for a plain file distribution (no API endpoint)", () => {
+    expect(detectAdapter({ endpointUrls: ["https://example.se/befolkning.csv"] })).toBeNull();
     expect(detectAdapter({})).toBeNull();
-    expect(detectAdapter({ accessUrls: ["not a url"] })).toBeNull();
+  });
+});
+
+describe("detectAdapterProbed", () => {
+  it("sharpens an ambiguous endpoint into an available adapter via the body", async () => {
+    // URL alone is generic JSON REST; the body reveals Kolada is not it —
+    // here the body reveals PxWeb (planned). Confirms probe → mapping flows.
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ title: "t", variables: [{ code: "Year", values: [] }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+    const m = await detectAdapterProbed(
+      { endpointUrls: ["https://stats.example.se/api/v1/table"] },
+      { fetchImpl },
+    );
+    expect(m).toMatchObject({ framework: "pxweb", availability: "planned" });
+  });
+
+  it("degrades to the metadata verdict when the probe cannot reach the host", async () => {
+    const failing = (async () => {
+      throw new Error("egress blocked");
+    }) as unknown as typeof fetch;
+    const m = await detectAdapterProbed(
+      { endpointUrls: ["https://api.kolada.se/v3/kpi_groups"] },
+      { fetchImpl: failing },
+    );
+    expect(m).toMatchObject({ adapterId: "kolada", availability: "available" });
   });
 });
