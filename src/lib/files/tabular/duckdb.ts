@@ -43,8 +43,8 @@
  * `enable_external_access`, the extension switches, and `lock_configuration` are
  * absolute invariants and intentionally NOT configurable. See docs/sandboxing.md.
  */
-import { createHash } from "node:crypto";
-import { mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -168,6 +168,36 @@ async function maybeSweepCache(): Promise<void> {
 /** Escape a path for safe inclusion in a DuckDB single-quoted string literal. */
 function quoteSqlString(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
+}
+
+/**
+ * Convert a CSV buffer to a Parquet buffer on the server-trusted ingest lane.
+ * Used by the dataset-pull job when a source opts into Parquet storage: the
+ * provider builds CSV (cheap, streaming), and this bakes it into a typed,
+ * compressed, columnar file the query lane reads with `read_parquet`. Column
+ * types come from `read_csv_auto`, the same inference the CSV query path uses,
+ * so types are unchanged — only the on-disk format and scan cost differ.
+ *
+ * Runs server-trusted SQL (no user input) on the ingest lane, so no lockdown.
+ * The temp in/out files are unique per call and removed in `finally`.
+ */
+export async function csvToParquet(csv: Buffer): Promise<Buffer> {
+  await mkdir(TMP_DIR, { recursive: true });
+  const id = randomUUID();
+  const inPath = join(TMP_DIR, `${id}.in.csv`);
+  const outPath = join(TMP_DIR, `${id}.out.parquet`);
+  await writeFile(inPath, csv);
+  const conn = await openIngestConnection();
+  try {
+    await conn.run(
+      `COPY (SELECT * FROM read_csv_auto(${quoteSqlString(inPath)})) TO ${quoteSqlString(outPath)} (FORMAT parquet, COMPRESSION zstd)`,
+    );
+    return await readFile(outPath);
+  } finally {
+    conn.closeSync();
+    await rm(inPath, { force: true }).catch(() => {});
+    await rm(outPath, { force: true }).catch(() => {});
+  }
 }
 
 export type DescribeCsvResult = {

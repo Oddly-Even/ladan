@@ -21,6 +21,9 @@ export type DatasetProviderFields = {
   subject?: string;
   filters?: Record<string, number[]>;
   refreshIntervalMinutes?: number;
+  /** Storage format, cross-provider. Appended to the stored blob, not parsed by
+   *  the provider schemas (the pull job reads it directly). */
+  storeAs?: "csv" | "parquet";
 };
 
 /**
@@ -44,6 +47,7 @@ export function datasetParamsSummary(input: DatasetProviderFields): Record<strin
       Object.entries(input.filters).map(([dim, ids]) => [dim, ids.length]),
     );
   }
+  if (input.storeAs) out.storeAs = input.storeAs;
   return out;
 }
 
@@ -56,30 +60,35 @@ export function buildDatasetProviderConfig(
     catalogEntryId: input.catalogEntryId,
     refreshIntervalMinutes: input.refreshIntervalMinutes ?? 24 * 60,
   };
-  switch (providerId) {
-    case "kolada":
-      return KoladaConfigSchema.parse({
-        ...base,
-        municipalityCodes: input.municipalityCodes,
-        kpiGroupIds: input.kpiGroupIds,
-      });
-    case "pxweb":
-      return PxWebConfigSchema.parse({
-        ...base,
-        tableUrls: input.tableUrls,
-        selections: input.selections,
-      });
-    case "scb":
-      return ScbConfigSchema.parse({
-        ...base,
-        tableIds: input.tableIds,
-        municipalityCodes: input.municipalityCodes,
-      });
-    case "socialstyrelsen":
-      return SocialstyrelsenConfigSchema.parse({
-        ...base,
-        subject: input.subject,
-        filters: input.filters,
-      });
-  }
+  // The provider schemas strip unknown keys, so the cross-provider `storeAs` is
+  // appended AFTER the per-provider parse rather than threaded through each one.
+  const parsed = ((): Record<string, unknown> => {
+    switch (providerId) {
+      case "kolada":
+        return KoladaConfigSchema.parse({
+          ...base,
+          municipalityCodes: input.municipalityCodes,
+          kpiGroupIds: input.kpiGroupIds,
+        });
+      case "pxweb":
+        return PxWebConfigSchema.parse({
+          ...base,
+          tableUrls: input.tableUrls,
+          selections: input.selections,
+        });
+      case "scb":
+        return ScbConfigSchema.parse({
+          ...base,
+          tableIds: input.tableIds,
+          municipalityCodes: input.municipalityCodes,
+        });
+      case "socialstyrelsen":
+        return SocialstyrelsenConfigSchema.parse({
+          ...base,
+          subject: input.subject,
+          filters: input.filters,
+        });
+    }
+  })();
+  return input.storeAs ? { ...parsed, storeAs: input.storeAs } : parsed;
 }

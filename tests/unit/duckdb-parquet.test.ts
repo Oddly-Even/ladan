@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DuckDBInstance } from "@duckdb/node-api";
 
-import { describeParquet, runQuery } from "@/lib/files/tabular/duckdb";
+import { csvToParquet, describeParquet, runQuery } from "@/lib/files/tabular/duckdb";
 
 let dir: string;
 let parquetPath: string;
@@ -83,6 +83,31 @@ describe("runQuery (format: parquet)", () => {
     await expect(
       runQuery({ csvPath: parquetPath, format: "parquet", sql: "DROP TABLE t" }),
     ).rejects.toThrow();
+  });
+
+  it("round-trips CSV → Parquet → query, with read_csv_auto type inference", async () => {
+    const csv = Buffer.from(
+      "kommun,year,value\nAle,2022,128000\nAle,2023,131500\nStockholm,2023,142000\n",
+      "utf8",
+    );
+    const parquet = await csvToParquet(csv);
+    expect(parquet.subarray(0, 4).toString("latin1")).toBe("PAR1"); // Parquet magic
+
+    const out = join(dir, "converted.parquet");
+    await rm(out, { force: true });
+    await (await import("node:fs/promises")).writeFile(out, parquet);
+
+    const d = await describeParquet(out);
+    expect(d.rowCount).toBe(3);
+    // year/value inferred numeric by read_csv_auto, not VARCHAR.
+    expect(d.columns.find((c) => c.name === "year")?.type).toBe("BIGINT");
+
+    const r = await runQuery({
+      csvPath: out,
+      format: "parquet",
+      sql: "SELECT SUM(value) AS s FROM t WHERE kommun = 'Ale'",
+    });
+    expect(r.rows).toEqual([["259500"]]); // HUGEINT SUM → string
   });
 
   it("keeps the filesystem locked down — user SQL cannot read another file", async () => {

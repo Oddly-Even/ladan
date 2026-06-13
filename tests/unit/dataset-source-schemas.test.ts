@@ -175,6 +175,40 @@ describe("buildDatasetProviderConfig", () => {
     });
   });
 
+  it("picks only the pxweb fields for pxweb", () => {
+    expect(
+      buildDatasetProviderConfig("pxweb", {
+        tableUrls: ["https://stat.example.se/PXWeb/api/v1/sv/X/T.px"],
+        selections: { Region: ["0180"] },
+        refreshIntervalMinutes: 60,
+      }),
+    ).toEqual({
+      provider: "pxweb",
+      tableUrls: ["https://stat.example.se/PXWeb/api/v1/sv/X/T.px"],
+      selections: { Region: ["0180"] },
+      refreshIntervalMinutes: 60,
+    });
+  });
+
+  it("appends storeAs to the blob after the provider parse", () => {
+    const cfg = buildDatasetProviderConfig("kolada", {
+      municipalityCodes: ["1440"],
+      kpiGroupIds: ["G1"],
+      storeAs: "parquet",
+    });
+    expect(cfg.storeAs).toBe("parquet");
+    // and it survives even though the provider schema doesn't declare it
+    expect(cfg.provider).toBe("kolada");
+  });
+
+  it("omits storeAs when not requested (default csv path)", () => {
+    const cfg = buildDatasetProviderConfig("kolada", {
+      municipalityCodes: ["1440"],
+      kpiGroupIds: ["G1"],
+    });
+    expect("storeAs" in cfg).toBe(false);
+  });
+
   it("rejects when the provider's own schema does", () => {
     expect(() => buildDatasetProviderConfig("scb", { refreshIntervalMinutes: 60 })).toThrow();
   });

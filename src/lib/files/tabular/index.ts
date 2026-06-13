@@ -38,3 +38,6 @@ export function getTabularKind(mimeType: string): TabularKind | null {
 
 /** Operator-facing list — used by upload endpoints in MIME validation messages. */
 export const TABULAR_MIME_TYPES = Object.keys(TABULAR_MIME_TO_KIND);
+
+/** Canonical Parquet content type, used when writing Parquet datasets. */
+export const PARQUET_MIME_TYPE = "application/vnd.apache.parquet";

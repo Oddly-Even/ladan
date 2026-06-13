@@ -2,10 +2,11 @@
  * Dataset-pull job handler (`DATASET_PULL_JOB` on the file-ingest queue).
  *
  * Resolves the source's `DatasetProvider` from its config, fetches the
- * dataset as CSV files, and lands each through `performUpload` with the
- * push upsert identity `(dataSourceId, externalId)` — unchanged bytes are a
- * content-hash no-op, changed bytes replace in place and re-run only the
- * cheap tabular describe (dataset files never have chunks/embeddings).
+ * dataset as CSV files, optionally converts them to Parquet (`storeAs:
+ * "parquet"`), and lands each through `performUpload` with the push upsert
+ * identity `(dataSourceId, externalId)` — unchanged bytes are a content-hash
+ * no-op, changed bytes replace in place and re-run only the cheap tabular
+ * describe (dataset files never have chunks/embeddings).
  *
  * Cadence: `next_refresh_at` is bumped after EVERY pull, success or failure
  * (failure gets a short retry window), mirroring `crawl_source`'s
@@ -18,6 +19,7 @@ import { collection, dataSource } from "@/lib/db/schema";
 import { performUpload } from "@/lib/files/upload";
 import { datasetProviderFor } from "@/lib/source-catalog/providers/types";
 import { applyProjections, ProjectionsConfigSchema } from "@/lib/source-catalog/projection";
+import { datasetUploadFile } from "./dataset-upload-file";
 import { recordAudit } from "@/lib/audit/recorder";
 import { logger } from "@/lib/logger";
 
@@ -83,11 +85,16 @@ export async function processDatasetPull(
       }
     }
 
+    // Optional Parquet storage: the provider emitted CSV; convert to columnar
+    // Parquet at the boundary so large pulls land typed + compressed and query
+    // faster. Opt-in per source; unset/`csv` keeps the existing behaviour.
+    const storeAsParquet = config.storeAs === "parquet";
+
     files = pulled.length;
     for (const file of pulled) {
       const result = await performUpload(
         row.collectionSlug,
-        new File([new Uint8Array(file.csv)], file.fileName, { type: "text/csv" }),
+        await datasetUploadFile(file, storeAsParquet),
         { dataSourceId, externalId: file.externalId },
       );
       if (result.kind === "unchanged") unchanged++;

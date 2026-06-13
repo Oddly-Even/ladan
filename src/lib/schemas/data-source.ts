@@ -89,6 +89,12 @@ export const DatasetSourceCreateShape = {
     .max(60 * 24 * 90)
     .default(60 * 24)
     .describe("Pull cadence in minutes (default daily)."),
+  storeAs: z
+    .enum(["csv", "parquet"])
+    .optional()
+    .describe(
+      "Storage format for the pulled datasets. 'parquet' is columnar, typed, and compressed — suited to large pulls; defaults to 'csv'. Either way the dataset is queried the same way via the dataset tools.",
+    ),
 };
 
 /**

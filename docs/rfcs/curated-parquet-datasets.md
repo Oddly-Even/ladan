@@ -1,11 +1,11 @@
 # RFC: Curated datasets — adapters, projections, and Parquet
 
 **Status: draft (exploration, June 2026). Landed: projections, adapter
-detection, the PxWeb adapter, and Parquet as a queryable tabular kind (read
-path). Still design: providers emitting Parquet on the write path.** This
-records a design direction for turning large external tabular sources (Kolada,
-dataportal.se distributions, recurring API pulls) into curated, columnar
-datasets the existing DuckDB query tools can scan cheaply.
+detection, the PxWeb adapter, and Parquet end to end — a queryable tabular kind
+(read path) and an opt-in `storeAs: "parquet"` on dataset pulls (write path).**
+This records a design direction for turning large external tabular sources
+(Kolada, dataportal.se distributions, recurring API pulls) into curated,
+columnar datasets the existing DuckDB query tools can scan cheaply.
 
 The fetch-and-refresh half **already ships**: the dataset-provider system
 (`src/lib/source-catalog/providers/`) pulls Kolada / SCB / Socialstyrelsen on a
@@ -18,9 +18,9 @@ two layers on top of it:
 - **adapter detection from DCAT metadata** — recognising when a known built-in
   adapter can fetch the real data behind a catalogued distribution
   (`src/lib/source-catalog/adapter-detect.ts`, **prototyped + tested**);
-- and **Parquet** as the storage format underneath both — the read path (ingest
-  + the hardened query lane reading Parquet natively) is **implemented**; the
-  write path (providers emitting Parquet) is design, below.
+- and **Parquet** as the storage format underneath both — **implemented end to
+  end**: the read path (ingest plus the hardened query lane reading Parquet
+  natively) and the write path (opt-in `storeAs: "parquet"` on a dataset pull).
 
 ## Motivation
 
@@ -313,24 +313,43 @@ The `format` (`csv | parquet`, derived from `meta.kind` via `sheetFormat`) threa
 from the tools through `executeTabularQuery` → the `exec` queue job →
 `materializeAndRunQuery` → `runQuery`, so the inline and worker paths agree.
 
-### Letting providers and projections emit Parquet
+### Write path — `storeAs: "parquet"` (implemented)
 
-The provider interface returns `DatasetPullFile` with a `csv: Buffer`. Once the
-query path reads Parquet, the cheapest upgrade is to let a provider (or the
-projection step) emit Parquet instead of CSV, written on the server-trusted
-ingest lane:
+Source: `csvToParquet` (`src/lib/files/tabular/duckdb.ts`),
+`datasetUploadFile` (`src/lib/data-sources/dataset-upload-file.ts`),
+`tests/unit/{duckdb-parquet,dataset-upload-file}.test.ts`.
+
+The implemented design keeps `DatasetPullFile` as `{ fileName, externalId, csv:
+Buffer }` and converts **centrally at the pull boundary** rather than per
+provider. The pull job reads an opt-in `config.storeAs`; when it is `"parquet"`,
+`datasetUploadFile` runs the provider's CSV through `csvToParquet` on the
+server-trusted ingest lane:
 
 ```sql
-COPY (SELECT * FROM read_json_auto('<staged.ndjson>'))
+COPY (SELECT * FROM read_csv_auto('<staged.csv>'))
   TO '<out.parquet>' (FORMAT parquet, COMPRESSION zstd);
 ```
 
-This widens `DatasetPullFile` to carry either bytes + a declared kind, and
-points `performUpload` at the Parquet MIME. The Kolada provider, which today
-builds CSV line by line, instead stages NDJSON and runs one `COPY TO`. Nothing
-about the upsert identity, the pull cadence, or the projection wiring changes —
-only the on-disk format and the reader the query path picks. The user-query lane
-never writes files, so its lockdown is untouched.
+This choice has three properties worth noting:
+
+- **Providers and projections are untouched.** They still build CSV (cheap,
+  streaming); the conversion is one step at the boundary. Projections even run
+  on the CSV _before_ conversion, so they keep working unchanged.
+- **Types match the CSV query path.** Conversion uses `read_csv_auto`, the same
+  inference the CSV query lane uses, so a column's type is identical whether the
+  dataset is stored as CSV or Parquet — only the on-disk format and scan cost
+  differ. (Bonus: numeric columns land typed in the Parquet footer.)
+- **Upsert identity is stable.** Only the file's bytes and name (`.csv` →
+  `.parquet`) change; the `externalId` is unchanged, so flipping a source to
+  Parquet just replaces its files in place on the next pull.
+
+`storeAs` is cross-provider, so `buildDatasetProviderConfig` appends it to the
+stored blob _after_ the per-provider schema parse (the provider schemas strip
+unknown keys). The user-query lane never writes files, so its lockdown is
+untouched. A future provider that wants to emit Parquet directly (staging NDJSON
+
+- `COPY TO`) can still do so by widening `DatasetPullFile`, but the central
+  conversion already covers every provider for free.
 
 ## dataportal as a materialization source
 
@@ -452,14 +471,18 @@ Done in this prototype:
   create flow; `pxweb` detection now resolves to `available`.
 - **Parquet as a queryable tabular kind (read path)** — ingest + the hardened
   query lane read Parquet natively; threaded `format` end to end. See below.
+- **Parquet on the write path** — an opt-in `storeAs: "parquet"` on a dataset
+  source converts each pulled CSV to Parquet at the upload boundary
+  (`csvToParquet` + `datasetUploadFile`), so large pulls land columnar. Providers
+  and projections are untouched (they still produce CSV). See below.
 
 Next, in rough leverage order:
 
 1. ~~**Parquet as a tabular kind** (read path).~~ **Done** — operators can upload
    Parquet and any future writer has a query target.
-2. **Providers emit Parquet** (write path). Widen `DatasetPullFile` to bytes +
-   kind; convert a provider (Kolada/PxWeb) to stage NDJSON + `COPY TO`. The pull
-   cadence and projection wiring are unchanged. This is the next step.
+2. ~~**Parquet on the write path.**~~ **Done** — opt-in `storeAs: "parquet"`
+   converts each pulled CSV at the boundary (`csvToParquet` + `datasetUploadFile`).
+   Providers/projections unchanged; covers every provider for free.
 3. **Generic OpenAPI/`rest_json` adapter** (the PxWeb adapter from this work is
    done). Fetch + page a bespoke JSON API, then a per-source projection maps the
    JSON to rows — the `needs_mapping` frameworks detection already recognises.
