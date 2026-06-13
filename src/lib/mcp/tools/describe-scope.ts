@@ -30,6 +30,7 @@ import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { pageTypeForKind, type SourceDocumentKind } from "@/lib/mcp/page-type-kinds";
 import { humanizeTimestamp } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { summarizeCollectionDatasets, type DatasetSummary } from "./collection-tables/summary";
 
 export const DESCRIBE_SCOPE_KIND = "describe_scope";
 
@@ -42,7 +43,7 @@ export const DescribeScopeConfigSchema = z.object({
 export type DescribeScopeConfig = z.infer<typeof DescribeScopeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Describe what this assistant can help with: lists every knowledge space it can search, with a plain-language description of what each covers, example questions to try, document count, content types, and how recently the content was updated. Call this when the user asks what you can do, what you know about, whether you can answer questions on some broad area, or how up to date your knowledge is. Present the result in the user's language — one short sentence per knowledge space plus a few example questions; do not dump the raw JSON. Takes no input.";
+  "Describe what this assistant can help with: lists every knowledge space it can search, with a plain-language description of what each covers, example questions to try, document count, content types, how recently the content was updated, and any structured datasets it can query (each dataset's name and columns). Call this when the user asks what you can do, what you know about, whether you can answer questions on some broad area, or how up to date your knowledge is. Present the result in the user's language — one short sentence per knowledge space plus a few example questions; when a space has datasets, name them and the columns they hold. Describe only what is listed: do not claim to cover an entire external source, database, or topic when only specific datasets or documents are present. Do not dump the raw JSON. Takes no input.";
 
 const InputSchema = z.object({});
 
@@ -58,6 +59,12 @@ export type KnowledgeSpaceRecord = {
   content_types: Partial<Record<PageType, number>>;
   /** Most recent content (re)index across the space (ISO-8601); null when empty. */
   last_updated: string | null;
+  /**
+   * Structured (csv/xlsx) datasets the space can query, each with its columns.
+   * Their own dimension — NOT folded into `document_count`/`content_types`,
+   * which stay searchable-document metrics. Empty when the space has no tables.
+   */
+  datasets: DatasetSummary[];
 };
 
 const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
@@ -137,6 +144,11 @@ export async function describeScope(collectionIds: string[]): Promise<KnowledgeS
     .groupBy(collection.id, sourceDocument.kind)
     .orderBy(collection.name);
 
+  // Datasets are `uploaded_file` rows (not `source_document`), so they need a
+  // second pass — without it a dataset-only space looks empty and the model
+  // overclaims the upstream source.
+  const datasetsByCollection = await summarizeCollectionDatasets(collectionIds);
+
   const bySpace = new Map<string, KnowledgeSpaceRecord>();
   for (const row of rows) {
     let space = bySpace.get(row.id);
@@ -148,6 +160,7 @@ export async function describeScope(collectionIds: string[]): Promise<KnowledgeS
         document_count: 0,
         content_types: {},
         last_updated: null,
+        datasets: datasetsByCollection.get(row.id) ?? [],
       };
       bySpace.set(row.id, space);
     }
@@ -163,7 +176,11 @@ export async function describeScope(collectionIds: string[]): Promise<KnowledgeS
   return [...bySpace.values()];
 }
 
-/** Drop example questions, then trailing spaces, until the JSON payload fits the cap. */
+/**
+ * Shed detail until the JSON payload fits the cap: example questions first,
+ * then dataset columns (keep the dataset NAMES — cheap and high-value), then
+ * drop trailing spaces.
+ */
 function capSpaces(spaces: KnowledgeSpaceRecord[], cap: number): KnowledgeSpaceRecord[] {
   let working = spaces;
   while (true) {
@@ -174,6 +191,11 @@ function capSpaces(spaces: KnowledgeSpaceRecord[], cap: number): KnowledgeSpaceR
     if (size <= cap || working.length === 0) return working;
     if (working.some((s) => s.example_questions.length > 0)) {
       working = working.map((s) => ({ ...s, example_questions: [] }));
+    } else if (working.some((s) => s.datasets.some((d) => d.columns.length > 0))) {
+      working = working.map((s) => ({
+        ...s,
+        datasets: s.datasets.map((d) => ({ ...d, columns: [] })),
+      }));
     } else {
       working = working.slice(0, -1);
     }
@@ -197,6 +219,13 @@ function contentTypeSummary(types: Partial<Record<PageType, number>>): string {
       return `${n} ${n === 1 ? singular : plural}`;
     });
   return parts.join(", ");
+}
+
+/** `Name — N rows (col1, col2, …)` — the name + columns carry "what's in it". */
+function datasetSummaryLine(d: DatasetSummary): string {
+  const rows = `${d.rows.toLocaleString("en-US")} row${d.rows === 1 ? "" : "s"}`;
+  const cols = d.columns.length > 0 ? ` (${d.columns.join(", ")})` : "";
+  return `${d.name} — ${rows}${cols}`;
 }
 
 /**
@@ -223,6 +252,10 @@ function presentSpaces(spaces: KnowledgeSpaceRecord[]): string {
     }
     if (space.last_updated) stats.push(`updated ${humanizeTimestamp(space.last_updated)}`);
     lines.push("", stats.join(" · "));
+    if (space.datasets.length > 0) {
+      lines.push("", "Datasets:");
+      lines.push(...space.datasets.map((d) => `- ${datasetSummaryLine(d)}`));
+    }
     if (space.example_questions.length > 0) {
       lines.push("", "Example questions:");
       lines.push(...space.example_questions.map((q) => `- ${q}`));

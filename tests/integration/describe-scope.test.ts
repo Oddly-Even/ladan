@@ -18,7 +18,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
-import { dataSource, sourceDocument } from "@/lib/db/schema";
+import { dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { describeScope, type KnowledgeSpaceRecord } from "@/lib/mcp/tools/describe-scope";
@@ -34,7 +34,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, data_source, source_document RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, data_source, source_document, uploaded_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -104,6 +104,34 @@ async function seedDoc(
   });
 }
 
+/** Seed a ready, collection-owned tabular file — datasets live in uploaded_file, not source_document. */
+async function seedDataset(
+  c: SeededCollection,
+  opts: { name: string; columns: string[]; rowCount: number },
+): Promise<void> {
+  await db.insert(uploadedFile).values({
+    collectionId: c.collectionId,
+    name: opts.name,
+    mimeType: "text/csv",
+    sizeBytes: 1024,
+    status: "ready",
+    embeddingModelId: c.embeddingModelId,
+    storageKey: `datasets/${opts.name}`,
+    tabularMetadata: {
+      kind: "csv",
+      sheets: [
+        {
+          name: "Sheet1",
+          columns: opts.columns.map((name) => ({ name, type: "VARCHAR" })),
+          rowCount: opts.rowCount,
+          sheetStorageKey: `datasets/${opts.name}/sheet1`,
+          sampleRows: [],
+        },
+      ],
+    },
+  });
+}
+
 describe("describe_scope", () => {
   it("returns audience metadata, content-type mix, and freshness per knowledge space", async () => {
     const c = await seedCollection("scope-rich", {
@@ -147,6 +175,7 @@ describe("describe_scope", () => {
     expect(space?.last_updated?.slice(0, 10)).toBe(
       new Date(now - 1 * DAY).toISOString().slice(0, 10),
     );
+    expect(space?.datasets).toEqual([]); // prose-only space, no tables
   });
 
   it("includes empty spaces and spaces without audience metadata", async () => {
@@ -158,6 +187,28 @@ describe("describe_scope", () => {
     expect(spaces[0]?.document_count).toBe(0);
     expect(spaces[0]?.content_types).toEqual({});
     expect(spaces[0]?.last_updated).toBeNull();
+    expect(spaces[0]?.datasets).toEqual([]);
+  });
+
+  it("surfaces datasets (name + columns) for a dataset-only space", async () => {
+    // A Kolada-style space whose ONLY content is a tabular dataset: zero
+    // searchable documents, but the scope answer must still name the table so
+    // the assistant doesn't overclaim the whole upstream source.
+    const c = await seedCollection("scope-data", {
+      audienceDescription: "Statistik från Kolada.",
+    });
+    await seedDataset(c, {
+      name: "Medellivslängd",
+      columns: ["år", "kommun", "medellivslängd för män"],
+      rowCount: 290,
+    });
+
+    const [space] = await describeScope([c.collectionId]);
+    expect(space?.document_count).toBe(0);
+    expect(space?.content_types).toEqual({});
+    expect(space?.datasets).toEqual([
+      { name: "Medellivslängd", rows: 290, columns: ["år", "kommun", "medellivslängd för män"] },
+    ]);
   });
 
   it("only describes the given collections", async () => {

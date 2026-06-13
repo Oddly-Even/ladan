@@ -26,6 +26,10 @@ import {
 } from "@/lib/ai-helpers/helper-completion";
 import { loadCollectionContexts } from "@/lib/ai-helpers/tool-descriptions";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
+import {
+  summarizeCollectionDatasets,
+  type DatasetSummary,
+} from "@/lib/mcp/tools/collection-tables/summary";
 
 const MAX_DESCRIPTION_CHARS = 2000;
 const MAX_QUESTIONS = 5;
@@ -63,13 +67,15 @@ export async function generateAudienceMetadataDraft(
     .limit(1);
   if (!row) return { ok: false, reason: "collection_not_found" };
 
-  const [contexts, titles, org] = await Promise.all([
+  const [contexts, titles, datasetsByCollection, org] = await Promise.all([
     loadCollectionContexts([row.slug]),
     sampleDocumentTitles(row.id),
+    summarizeCollectionDatasets([row.id]),
     resolveOrgContext(),
   ]);
   const sources = contexts[0];
-  if (titles.length === 0 && (sources?.sourceUrls.length ?? 0) === 0) {
+  const datasets = datasetsByCollection.get(row.id) ?? [];
+  if (titles.length === 0 && datasets.length === 0 && (sources?.sourceUrls.length ?? 0) === 0) {
     return { ok: false, reason: "no_content" };
   }
 
@@ -81,7 +87,8 @@ export async function generateAudienceMetadataDraft(
     `"description" (1-2 sentences: what questions this knowledge space helps answer) and ` +
     `"questions" (2-${MAX_QUESTIONS} short example questions a real employee or citizen would ask, ` +
     `answerable from the listed content). Base everything on the provided context — do not invent ` +
-    `topics the titles and sources do not support.`;
+    `topics the titles and sources do not support, and do not imply the space covers an entire ` +
+    `external source or database when only the specific datasets and documents listed are present.`;
 
   const lines = [
     `Knowledge space: ${row.name}`,
@@ -92,6 +99,7 @@ export async function generateAudienceMetadataDraft(
     "",
     titles.length > 0 ? `Sample of document titles (${titles.length}):` : "No documents yet.",
     ...titles.map((t) => `- ${t}`),
+    ...datasetLines(datasets),
   ].filter((l): l is string => l !== null);
 
   const completion = await runHelperCompletion(
@@ -118,6 +126,22 @@ export async function generateAudienceMetadataDraft(
     modelId: completion.modelId,
     generatedAt: completion.generatedAt,
   };
+}
+
+/**
+ * Grounding lines for the space's structured datasets (name + columns) — what
+ * tabular content the space actually holds. Empty when there are no datasets,
+ * so it contributes nothing to the prompt for prose-only spaces.
+ */
+function datasetLines(datasets: DatasetSummary[]): string[] {
+  if (datasets.length === 0) return [];
+  return [
+    "",
+    `Datasets (${datasets.length}):`,
+    ...datasets.map((d) =>
+      d.columns.length > 0 ? `- ${d.name} (columns: ${d.columns.join(", ")})` : `- ${d.name}`,
+    ),
+  ];
 }
 
 /** Recent ready documents, deduped by title — what the space actually contains. */
