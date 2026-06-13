@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Sparkles } from "lucide-react";
 
 import { useAbility } from "@casl/react";
 
@@ -17,6 +18,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
+import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
 import {
   ACCESS,
   ADMIN,
@@ -52,7 +54,9 @@ export function CommandPalette() {
   const router = useRouter();
   const tSidebar = useTranslations("Sidebar");
   const t = useTranslations("CommandPalette");
+  const tFunnel = useTranslations("GoalFunnel");
   const ability = useAbility<AppAbility>();
+  const funnel = useGoalFunnel();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -103,9 +107,23 @@ export function CommandPalette() {
         <CommandInput placeholder={t("placeholder")} />
         <CommandList>
           <CommandEmpty>{t("noMatches")}</CommandEmpty>
+          {funnel.canUse ? (
+            <CommandGroup heading={t("actionsHeading")}>
+              <CommandItem
+                value={tFunnel("paletteCommand")}
+                onSelect={() => {
+                  setOpen(false);
+                  funnel.open();
+                }}
+              >
+                <Sparkles className="text-muted-foreground size-4" strokeWidth={1.5} />
+                <span>{tFunnel("paletteCommand")}</span>
+              </CommandItem>
+            </CommandGroup>
+          ) : null}
           {sections.map((section, index) => (
             <div key={section.groupKey}>
-              {index > 0 ? <CommandSeparator /> : null}
+              {index > 0 || funnel.canUse ? <CommandSeparator /> : null}
               <CommandGroup heading={tSidebar(`groups.${section.groupKey}`)}>
                 {section.entries.map(renderItem)}
               </CommandGroup>

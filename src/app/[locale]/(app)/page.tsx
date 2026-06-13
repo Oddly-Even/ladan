@@ -56,6 +56,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { NewCollectionDialog } from "./new-collection-dialog";
+import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
 import { PiiBackfillPanel, PiiMaskPanel } from "./_components/pii-panels";
@@ -223,11 +224,14 @@ export default async function DashboardPage() {
         title={t("header.title")}
         subtitle={t("header.subtitle")}
         action={
-          <NewCollectionDialog
-            availableModels={modelsWithProvider}
-            defaultEmbeddingModelId={defaultEmbeddingModelId}
-            helperModelConfigured={helperModelConfigured}
-          />
+          <div className="flex items-center gap-2">
+            <GoalFunnelCta variant="compact" />
+            <NewCollectionDialog
+              availableModels={modelsWithProvider}
+              defaultEmbeddingModelId={defaultEmbeddingModelId}
+              helperModelConfigured={helperModelConfigured}
+            />
+          </div>
         }
       />
 
@@ -262,6 +266,12 @@ export default async function DashboardPage() {
           </div>
         ) : null}
       </Card>
+
+      {bannerState === "idle" && operatorCollections.length === 0 ? (
+        <Card className="px-5 py-2">
+          <GoalFunnelCta variant="hero" />
+        </Card>
+      ) : null}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard

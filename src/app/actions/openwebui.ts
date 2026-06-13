@@ -13,6 +13,7 @@ import {
 import {
   createOpenWebUiConnectionCommand,
   deleteOpenWebUiConnectionCommand,
+  exposeCollectionToOpenWebUiCommand,
   listOpenWebUiBaseModelsCommand,
   listOpenWebUiBaseModelsForCredentialsCommand,
   listOpenWebUiConnectionsCommand,
@@ -24,6 +25,7 @@ import {
   updateOpenWebUiContentCommand,
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
+import { ExposeCollectionToIntegrationSchema } from "@/lib/schemas/integrations";
 
 const REVALIDATE_PATH = "/integrations/openwebui";
 const CONTENT_PATH = "/integrations/openwebui/content";
@@ -82,6 +84,18 @@ export async function pairOpenWebUiConnectionAction(id: string, input: unknown) 
     OpenWebUiPairSchema.parse(input),
   );
   revalidatePath(REVALIDATE_PATH);
+  return res;
+}
+
+/**
+ * Goal-funnel "Reach": expose one collection to a configured OpenWebUI connection
+ * in one click. Revalidates both the integration page and the collection page.
+ */
+export async function exposeCollectionToOpenWebUiAction(input: unknown) {
+  const parsed = ExposeCollectionToIntegrationSchema.parse(input);
+  const res = await exposeCollectionToOpenWebUiCommand(await authzFromSession(), parsed);
+  revalidatePath(REVALIDATE_PATH);
+  revalidatePath(`/collections/${parsed.collectionSlug}`);
   return res;
 }
 

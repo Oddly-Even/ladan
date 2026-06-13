@@ -138,7 +138,23 @@
     "apply": "Skapa och installera",
     "applying": "Skapar …",
     "applySuccess": "Kunskapsytan skapades med {count, plural, =0 {inga källor} one {# källa} other {# källor}}.",
-    "applyError": "Kunde inte skapa kunskapsytan."
+    "applyError": "Kunde inte skapa kunskapsytan.",
+    "reach": {
+      "title": "Din kunskapsyta är klar",
+      "body": "Gör den sökbar där ditt team redan chattar och testa sedan en fråga för att se att det fungerar.",
+      "reachHeading": "Nå ditt team",
+      "pairOpenWebUi": "Gör sökbar i {label} (OpenWebUI)",
+      "pairEneo": "Gör sökbar i {label} (Eneo)",
+      "pairButton": "Gör sökbar",
+      "paired": "Sökbar",
+      "pairedSuccess": "Klart — frågor om den här ytan besvaras nu i din chatt.",
+      "error": "Kunde inte göra ytan sökbar. Försök igen.",
+      "noIntegration": "Koppla din chatt först och kom sedan tillbaka för att göra ytan sökbar där.",
+      "connectLink": "Koppla en chatt",
+      "testHeading": "Testa",
+      "testEmpty": "Ställ en fråga för att testa den nya ytan, till exempel: {question}",
+      "done": "Klar"
+    }
   },
   "Sort": {
     "label": "Sortera efter",
@@ -273,6 +289,7 @@
     "description": "Hoppa till en sektion.",
     "placeholder": "Hoppa till…",
     "noMatches": "Inga träffar",
+    "actionsHeading": "Åtgärder",
     "hints": {
       "navigate": "navigera",
       "select": "välj",
@@ -482,8 +499,17 @@
       "topFeature": "Största funktion"
     }
   },
+  "GoalFunnel": {
+    "launcher": "Ny från ett ändamål",
+    "paletteCommand": "Beskriv ett ändamål — sätt upp kunskap för ett mål"
+  },
   "Dashboard": {
     "metaTitle": "Översikt",
+    "outcome": {
+      "title": "Vad vill du att ditt team ska kunna hitta?",
+      "body": "Beskriv ett ändamål så sätter vi upp en kunskapsyta, dess källor och gör den sökbar i din chatt.",
+      "cta": "Börja från ett ändamål"
+    },
     "header": {
       "title": "Översikt",
       "subtitle": "Översikt över kunskapsytor, datakällor och MCP-exponering."

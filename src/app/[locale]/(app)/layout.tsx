@@ -11,6 +11,8 @@ import { OperatorAbilityProvider } from "./_components/ability-provider";
 import { CommandPalette } from "./_components/command-palette";
 import { GlobalChatProvider } from "./_components/global-chat/global-chat-context";
 import { GlobalChatWidget } from "./_components/global-chat/global-chat-widget";
+import { GoalFunnelProvider } from "./_components/goal-funnel/goal-funnel-context";
+import { loadGoalFunnelInputs } from "./_components/goal-funnel/inputs";
 import { Topbar } from "./_components/topbar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -38,38 +40,42 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ])
     : [[], null];
 
+  const goalFunnelInputs = await loadGoalFunnelInputs();
+
   return (
     <TooltipProvider delay={150}>
       <OperatorAbilityProvider role={user.role}>
-        <GlobalChatProvider>
-          <SidebarProvider>
-            <AppSidebar
-              user={{
-                id: user.id,
-                displayName: user.displayName,
-                username: user.username,
-                email: user.email,
-                role: user.role,
-              }}
-            />
-            <SidebarInset>
-              <Topbar assistant={isAdmin && managementSlug !== null} />
-              <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
-                {children}
-              </main>
-            </SidebarInset>
-          </SidebarProvider>
-          {/*
+        <GoalFunnelProvider inputs={goalFunnelInputs}>
+          <GlobalChatProvider>
+            <SidebarProvider>
+              <AppSidebar
+                user={{
+                  id: user.id,
+                  displayName: user.displayName,
+                  username: user.username,
+                  email: user.email,
+                  role: user.role,
+                }}
+              />
+              <SidebarInset>
+                <Topbar assistant={isAdmin && managementSlug !== null} />
+                <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
+                  {children}
+                </main>
+              </SidebarInset>
+            </SidebarProvider>
+            {/*
             Portals + fixed-position siblings live outside the sidebar grid so
             their mount elements (e.g. Sonner's <section>) don't auto-place as
             extra rows that compress the aside's height. The palette stays inside
             OperatorAbilityProvider (context only, no DOM) for capability checks.
           */}
-          <CommandPalette />
-          {isAdmin && managementSlug ? (
-            <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
-          ) : null}
-        </GlobalChatProvider>
+            <CommandPalette />
+            {isAdmin && managementSlug ? (
+              <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
+            ) : null}
+          </GlobalChatProvider>
+        </GoalFunnelProvider>
       </OperatorAbilityProvider>
       <Toaster />
     </TooltipProvider>

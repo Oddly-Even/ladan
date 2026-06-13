@@ -21,6 +21,10 @@ import {
   EneoPairShape,
   EneoProvisioningKeyMintSchema,
 } from "@/lib/schemas/eneo";
+import {
+  ExposeCollectionToIntegrationSchema,
+  ExposeCollectionToIntegrationShape,
+} from "@/lib/schemas/integrations";
 import { ImportCrawlSourcesShape } from "@/lib/schemas/import-source";
 import { SetMcpServerDcatSchema } from "@/lib/schemas/dcat";
 import {
@@ -114,6 +118,7 @@ import {
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
+  exposeCollectionToEneoCommand,
   listEneoConnectionsCommand,
   listEneoProvisioningKeysCommand,
   mintEneoProvisioningKeyCommand,
@@ -265,6 +270,7 @@ import {
 import {
   createOpenWebUiConnectionCommand,
   deleteOpenWebUiConnectionCommand,
+  exposeCollectionToOpenWebUiCommand,
   listOpenWebUiBaseModelsCommand,
   listOpenWebUiConnectionsCommand,
   loadOpenWebUiContentCommand,
@@ -864,6 +870,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {},
     (authz, id, body) => pairOpenWebUiConnectionCommand(authz, id, body),
   ),
+  bodyOp(
+    {
+      name: "expose_collection_to_openwebui",
+      resource: "mcp_servers",
+      title: "Expose knowledge space to OpenWebUI",
+      description:
+        "Make one knowledge space reachable in a configured OpenWebUI connection in a single step: add the collection's paired knowledge endpoint to the connection and (re)reconcile the restricted callback key. Additive — preserves every other collection already exposed on that connection and its existing extras. Pass collectionSlug (from list_collections) and connectionId (from list_openwebui_connections). The connection must already be stored; the callback key is managed silently.",
+    },
+    ExposeCollectionToIntegrationSchema,
+    ExposeCollectionToIntegrationShape,
+    {},
+    (authz, input) => exposeCollectionToOpenWebUiCommand(authz, input),
+  ),
   pathBodyOp(
     {
       name: "update_openwebui_provisioning",
@@ -1014,6 +1033,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     EneoPairShape,
     {},
     (authz, id, body) => pairEneoConnectionCommand(authz, id, body),
+  ),
+  bodyOp(
+    {
+      name: "expose_collection_to_eneo",
+      resource: "mcp_servers",
+      title: "Expose knowledge space to Eneo",
+      description:
+        "Make one knowledge space reachable in a configured Eneo connection in a single step: register the collection's paired knowledge endpoint as a native MCP server in Eneo and re-mint the restricted callback key. Additive — preserves every other collection already exposed on that connection. Pass collectionSlug (from list_collections) and connectionId (from list_eneo_connections). The connection must already be stored; the callback key is managed silently.",
+    },
+    ExposeCollectionToIntegrationSchema,
+    ExposeCollectionToIntegrationShape,
+    {},
+    (authz, input) => exposeCollectionToEneoCommand(authz, input),
   ),
   argOp(
     {

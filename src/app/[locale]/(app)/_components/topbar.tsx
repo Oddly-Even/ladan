@@ -16,6 +16,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { GlobalChatLauncher } from "./global-chat/global-chat-launcher";
+import { GoalFunnelLauncher } from "./goal-funnel/goal-funnel-launcher";
 
 type Crumb = {
   /** Translation key under `Topbar.sections`, or `null` for a raw/dynamic segment. */
@@ -167,6 +168,7 @@ export function Topbar({
             })}
           </BreadcrumbList>
         </Breadcrumb>
+        <GoalFunnelLauncher />
         {assistant ? <GlobalChatLauncher mac={mac} /> : null}
         <button
           type="button"

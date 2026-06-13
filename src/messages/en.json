@@ -138,7 +138,23 @@
     "apply": "Create and install",
     "applying": "Creating …",
     "applySuccess": "Knowledge space created with {count, plural, =0 {no sources} one {# source} other {# sources}}.",
-    "applyError": "Could not create the knowledge space."
+    "applyError": "Could not create the knowledge space.",
+    "reach": {
+      "title": "Your knowledge space is ready",
+      "body": "Make it reachable where your team already chats, then try a question to see it work.",
+      "reachHeading": "Reach your team",
+      "pairOpenWebUi": "Make it reachable in {label} (OpenWebUI)",
+      "pairEneo": "Make it reachable in {label} (Eneo)",
+      "pairButton": "Make reachable",
+      "paired": "Reachable",
+      "pairedSuccess": "Done — questions about this space are now answered in your chat tool.",
+      "error": "Could not make the space reachable. Try again.",
+      "noIntegration": "Connect your chat tool first, then come back to make this space reachable there.",
+      "connectLink": "Connect a chat tool",
+      "testHeading": "Try it",
+      "testEmpty": "Ask a question to test the new space, for example: {question}",
+      "done": "Done"
+    }
   },
   "Sort": {
     "label": "Sort by",
@@ -273,6 +289,7 @@
     "description": "Jump to a section.",
     "placeholder": "Jump to…",
     "noMatches": "No matches",
+    "actionsHeading": "Actions",
     "hints": {
       "navigate": "navigate",
       "select": "select",
@@ -482,8 +499,17 @@
       "topFeature": "Top feature"
     }
   },
+  "GoalFunnel": {
+    "launcher": "New from a goal",
+    "paletteCommand": "Describe a goal — set up knowledge for an outcome"
+  },
   "Dashboard": {
     "metaTitle": "Dashboard",
+    "outcome": {
+      "title": "What do you want your team to be able to find?",
+      "body": "Describe a goal and we'll set up a knowledge space, its sources, and make it reachable in your chat tool.",
+      "cta": "Start from a goal"
+    },
     "header": {
       "title": "Dashboard",
       "subtitle": "Operational snapshot across knowledge spaces, data source updates, and MCP exposure."

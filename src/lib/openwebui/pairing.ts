@@ -269,6 +269,48 @@ export async function pairConnection(
 }
 
 /**
+ * Add ONE collection's paired knowledge endpoint to a connection's exposed set,
+ * idempotently — the goal-funnel "Reach" one-click. Critically this UNIONs the
+ * new endpoint with whatever is already exposed (never replaces): `pairConnection`
+ * treats `exposedServerIds` as the full desired set and re-derives the callback
+ * key's collection ceiling + the persisted tool-server list from it, so passing
+ * only the new id would silently un-expose every other collection on this
+ * connection. The optional extras (prompts/assistant/banner) are preserved at
+ * their current state rather than reset.
+ */
+export async function exposeCollectionEndpoint(
+  connectionId: string,
+  endpointId: string,
+): Promise<PairConnectionResult> {
+  const conn = await getConnectionPublic(connectionId);
+  if (!conn) throw new Error(`openwebui_connection ${connectionId} not found`);
+  const current = await currentlyExposedServerIds(conn);
+  const exposedServerIds = [...new Set([...current, endpointId])];
+  return pairConnection(connectionId, {
+    exposedServerIds,
+    // Preserve the connection's current extras (default-on prompts for a
+    // never-paired connection; omit assistant base model so any existing
+    // assistant is kept untouched).
+    provisionPrompts: conn.owuiConfig
+      ? (conn.owuiConfig.providedPromptCommands?.length ?? 0) > 0
+      : true,
+    provisionBanner: Boolean(conn.owuiConfig?.bannerId),
+  });
+}
+
+/**
+ * Resolve a connection's currently-exposed MCP server ids from the persisted
+ * tool-server URLs (`owuiConfig.toolServerUrls`), matched back to live servers by
+ * their public endpoint. Empty for a configured-but-unpaired connection.
+ */
+async function currentlyExposedServerIds(conn: OpenWebUiConnectionPublic): Promise<string[]> {
+  const urls = new Set(conn.owuiConfig?.toolServerUrls ?? []);
+  if (urls.size === 0) return [];
+  const rows = await db.select({ id: mcpServer.id, slug: mcpServer.slug }).from(mcpServer);
+  return rows.filter((r) => urls.has(mcpEndpointFor(r.slug))).map((r) => r.id);
+}
+
+/**
  * Ask OpenWebUI to verify each registered Ladan tool server. Returns the URLs
  * OpenWebUI could NOT reach (a localhost/unreachable PUBLIC_BASE_URL is the usual
  * cause). Indeterminate results (older OpenWebUI without the verify endpoint, or

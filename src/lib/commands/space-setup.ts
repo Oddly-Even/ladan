@@ -240,6 +240,9 @@ export type ApplySpaceSetupResult = {
   slug: string;
   collectionId: string;
   mcpServerId: string;
+  /** Slug of the collection's auto-paired knowledge endpoint — the playground
+   * "test it" chat retrieves from exactly this collection via this slug. */
+  mcpServerSlug: string;
   installed: InstallCatalogSourceResult[];
 };
 
@@ -316,6 +319,7 @@ export async function applySpaceSetupCommand(
     slug,
     collectionId: created.collection.id,
     mcpServerId: created.mcpServer.id,
+    mcpServerSlug: created.mcpServer.slug,
     installed,
   };
 }

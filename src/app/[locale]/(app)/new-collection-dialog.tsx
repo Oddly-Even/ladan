@@ -39,7 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createCollectionAction } from "@/app/actions/collections";
-import { SpaceSetupWizard } from "./collections/space-setup-wizard";
+import { useGoalFunnel } from "./_components/goal-funnel/goal-funnel-context";
 
 type EmbeddingModelOption = {
   id: string;
@@ -68,8 +68,8 @@ export function NewCollectionDialog({
   helperModelConfigured?: boolean;
 }) {
   const t = useTranslations("Collections.newDialog");
+  const funnel = useGoalFunnel();
   const [manualOpen, setManualOpen] = useState(false);
-  const [goalOpen, setGoalOpen] = useState(false);
   const noModels = availableModels.length === 0;
 
   return (
@@ -87,7 +87,7 @@ export function NewCollectionDialog({
           <DropdownMenuItem
             className="items-start gap-2"
             disabled={!helperModelConfigured}
-            onClick={() => setGoalOpen(true)}
+            onClick={() => funnel.open()}
           >
             <Sparkles className="mt-0.5" />
             <span className="grid gap-0.5">
@@ -110,12 +110,6 @@ export function NewCollectionDialog({
       <ManualCollectionDialog
         open={manualOpen}
         onOpenChange={setManualOpen}
-        availableModels={availableModels}
-        defaultEmbeddingModelId={defaultEmbeddingModelId}
-      />
-      <SpaceSetupWizard
-        open={goalOpen}
-        onOpenChange={setGoalOpen}
         availableModels={availableModels}
         defaultEmbeddingModelId={defaultEmbeddingModelId}
       />

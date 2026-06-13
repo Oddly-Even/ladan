@@ -22,7 +22,9 @@ import {
   listConnections,
   updateConnection,
 } from "@/lib/eneo/connection";
-import { pairConnection, unpairConnection } from "@/lib/eneo/pairing";
+import { exposeCollectionEndpoint, pairConnection, unpairConnection } from "@/lib/eneo/pairing";
+import { resolveCollectionPairedEndpointId } from "./integrations";
+import type { ExposeCollectionToIntegration } from "@/lib/schemas/integrations";
 import {
   createApiKey,
   listApiKeys,
@@ -96,6 +98,37 @@ export function pairEneoConnectionCommand(authz: AuthzContext, id: string, input
       params: { connectionId: id, ...input },
     },
     () => pairConnection(id, { servers: input.servers }),
+  );
+}
+
+/**
+ * Goal-funnel "Reach": make one knowledge space reachable in Eneo with a single
+ * click. Adds the collection's paired endpoint to the connection (union, never
+ * replace — see `exposeCollectionEndpoint`); the callback key is re-minted
+ * silently, so the operator never handles a bearer token. Audited as a pairing
+ * (it IS a pair over a superset).
+ */
+export function exposeCollectionToEneoCommand(
+  authz: AuthzContext,
+  input: ExposeCollectionToIntegration,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.eneo_connection.pair",
+      ...actorFields(authz),
+      targetType: "eneo_connection",
+      targetId: input.connectionId,
+      params: {
+        connectionId: input.connectionId,
+        collectionSlug: input.collectionSlug,
+        subtype: "expose-collection",
+      },
+    },
+    async () => {
+      const endpointId = await resolveCollectionPairedEndpointId(input.collectionSlug);
+      return exposeCollectionEndpoint(input.connectionId, endpointId);
+    },
   );
 }
 

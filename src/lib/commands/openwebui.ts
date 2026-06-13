@@ -26,7 +26,14 @@ import {
   testConnection,
   updateConnection,
 } from "@/lib/openwebui/connection";
-import { pairConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
+import {
+  exposeCollectionEndpoint,
+  pairConnection,
+  unpairConnection,
+  updateProvisioning,
+} from "@/lib/openwebui/pairing";
+import { resolveCollectionPairedEndpointId } from "./integrations";
+import type { ExposeCollectionToIntegration } from "@/lib/schemas/integrations";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import {
   loadOpenWebUiContentOverrides,
@@ -156,6 +163,37 @@ export function pairOpenWebUiConnectionCommand(
         assistantBaseModelId: input.assistantBaseModelId,
         provisionBanner: input.provisionBanner,
       }),
+  );
+}
+
+/**
+ * Goal-funnel "Reach": make one knowledge space reachable in OpenWebUI with a
+ * single click. Adds the collection's paired endpoint to the connection (union,
+ * never replace — see `exposeCollectionEndpoint`); the callback key is minted/
+ * reconciled silently, so the operator never handles a bearer token. Audited as a
+ * pairing (it IS a pair over a superset).
+ */
+export function exposeCollectionToOpenWebUiCommand(
+  authz: AuthzContext,
+  input: ExposeCollectionToIntegration,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.openwebui_connection.pair",
+      ...actorFields(authz),
+      targetType: "openwebui_connection",
+      targetId: input.connectionId,
+      params: {
+        connectionId: input.connectionId,
+        collectionSlug: input.collectionSlug,
+        subtype: "expose-collection",
+      },
+    },
+    async () => {
+      const endpointId = await resolveCollectionPairedEndpointId(input.collectionSlug);
+      return exposeCollectionEndpoint(input.connectionId, endpointId);
+    },
   );
 }
 

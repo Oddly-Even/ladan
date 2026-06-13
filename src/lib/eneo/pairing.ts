@@ -202,6 +202,31 @@ export async function pairConnection(
   }
 }
 
+/**
+ * Add ONE collection's paired knowledge endpoint to a connection's exposed set,
+ * idempotently — the goal-funnel "Reach" one-click. UNIONs the new endpoint with
+ * the connection's already-exposed servers (never replaces): `pairConnection`
+ * re-derives the callback key's collection ceiling from the passed set and drops
+ * Eneo servers no longer listed, so passing only the new id would un-register
+ * every other collection on this connection. Prior servers keep their recorded
+ * Eneo display names.
+ */
+export async function exposeCollectionEndpoint(
+  connectionId: string,
+  endpointId: string,
+): Promise<PairConnectionResult> {
+  const conn = await getConnectionPublic(connectionId);
+  if (!conn) throw new Error(`eneo_connection ${connectionId} not found`);
+  const servers = (conn.eneoConfig?.exposed ?? []).map((e) => ({
+    serverId: e.ladanServerId,
+    name: e.name,
+  }));
+  if (!servers.some((s) => s.serverId === endpointId)) {
+    servers.push({ serverId: endpointId, name: undefined });
+  }
+  return pairConnection(connectionId, { servers });
+}
+
 export type UnpairConnectionResult = { connectionId: string; revokedApiKeyId: string | null };
 
 /**

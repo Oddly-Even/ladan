@@ -11,6 +11,7 @@ import {
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
+  exposeCollectionToEneoCommand,
   listEneoConnectionsCommand,
   listEneoProvisioningKeysCommand,
   mintEneoProvisioningKeyCommand,
@@ -19,6 +20,7 @@ import {
   unpairEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
+import { ExposeCollectionToIntegrationSchema } from "@/lib/schemas/integrations";
 
 const REVALIDATE_PATH = "/integrations/eneo";
 
@@ -58,6 +60,18 @@ export async function pairEneoConnectionAction(id: string, input: unknown) {
     EneoPairSchema.parse(input),
   );
   revalidatePath(REVALIDATE_PATH);
+  return res;
+}
+
+/**
+ * Goal-funnel "Reach": expose one collection to a configured Eneo connection in
+ * one click. Revalidates both the integration page and the collection page.
+ */
+export async function exposeCollectionToEneoAction(input: unknown) {
+  const parsed = ExposeCollectionToIntegrationSchema.parse(input);
+  const res = await exposeCollectionToEneoCommand(await authzFromSession(), parsed);
+  revalidatePath(REVALIDATE_PATH);
+  revalidatePath(`/collections/${parsed.collectionSlug}`);
   return res;
 }
 
