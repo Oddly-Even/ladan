@@ -104,14 +104,23 @@ export function ChatMessage({
                 if (p?.type === "dynamic-tool") group.push(p as ChatToolPart);
                 i++;
               }
+              // Collapse consecutive runs of the SAME tool into one summary card
+              // ("Sök verktyg ×3"), so a model that searches or retries several
+              // times doesn't stack identical cards down the thread. A run of one
+              // renders as the plain card it always was.
+              const runs = groupConsecutiveByTool(group);
               blocks.push(
                 <div key={`tools-${start}`} className="grid">
-                  {group.map((p, j) => (
-                    <div key={p.toolCallId || j}>
+                  {runs.map((run, j) => (
+                    <div key={run[0]?.toolCallId || j}>
                       {j > 0 ? (
                         <span aria-hidden className="bg-border ml-[17px] block h-2 w-px" />
                       ) : null}
-                      <ToolCallStep part={p} />
+                      {run.length === 1 ? (
+                        <ToolCallStep part={run[0]!} />
+                      ) : (
+                        <ToolCallRun parts={run} />
+                      )}
                     </div>
                   ))}
                 </div>,
@@ -219,6 +228,27 @@ function toolStatusLabel(t: ReturnType<typeof useTranslations>, state: ToolState
   }
 }
 
+/** Partition a run of tool parts into maximal runs of the same tool name. */
+function groupConsecutiveByTool(parts: ChatToolPart[]): ChatToolPart[][] {
+  const runs: ChatToolPart[][] = [];
+  for (const part of parts) {
+    const last = runs[runs.length - 1];
+    if (last && last[0]?.toolName === part.toolName) last.push(part);
+    else runs.push([part]);
+  }
+  return runs;
+}
+
+/**
+ * Aggregate status for a collapsed run: an error anywhere wins, then any
+ * still-in-flight call, else all done. Lets the summary pill mirror the run.
+ */
+function aggregateToolState(parts: ChatToolPart[]): ToolState {
+  if (parts.some((p) => p.state === "output-error")) return "output-error";
+  const inFlight = parts.find((p) => p.state !== "output-available");
+  return inFlight ? inFlight.state : "output-available";
+}
+
 function ToolCallStep({ part }: { part: ChatToolPart }) {
   const t = useTranslations("McpServers.chat");
   return (
@@ -234,6 +264,37 @@ function ToolCallStep({ part }: { part: ChatToolPart }) {
         {part.state === "output-error" ? (
           <p className="text-destructive text-[11px]">{part.errorText}</p>
         ) : null}
+      </ToolContent>
+    </Tool>
+  );
+}
+
+/**
+ * A collapsed run of N calls to the same tool. The outer card shows the title
+ * with a "×N" multiplier and the aggregate status; expanding it reveals each
+ * individual call (still independently expandable for its own input/output).
+ */
+function ToolCallRun({ parts }: { parts: ChatToolPart[] }) {
+  const t = useTranslations("McpServers.chat");
+  const state = aggregateToolState(parts);
+  return (
+    <Tool>
+      <ToolHeader
+        title={parts[0]?.title ?? parts[0]?.toolName ?? ""}
+        count={parts.length}
+        countLabel={t("toolRepeated", { count: parts.length })}
+        state={state}
+        statusLabel={toolStatusLabel(t, state)}
+      />
+      <ToolContent>
+        <div className="grid">
+          {parts.map((p, j) => (
+            <div key={p.toolCallId || j}>
+              {j > 0 ? <span aria-hidden className="bg-border ml-[17px] block h-2 w-px" /> : null}
+              <ToolCallStep part={p} />
+            </div>
+          ))}
+        </div>
       </ToolContent>
     </Tool>
   );

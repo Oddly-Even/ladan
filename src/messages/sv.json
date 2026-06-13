@@ -704,6 +704,7 @@
       "toolInput": "Indata",
       "toolOutput": "Utdata",
       "toolLinks": "Länkade resurser",
+      "toolRepeated": "{count, plural, one {# anrop} other {# anrop}}",
       "attach": "Bifoga fil",
       "attaching": "Laddar upp…",
       "removeAttachment": "Ta bort bilaga",

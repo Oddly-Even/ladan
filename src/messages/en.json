@@ -704,6 +704,7 @@
       "toolInput": "Input",
       "toolOutput": "Output",
       "toolLinks": "Linked resources",
+      "toolRepeated": "{count, plural, one {# call} other {# calls}}",
       "attach": "Attach file",
       "attaching": "Uploading…",
       "removeAttachment": "Remove attachment",

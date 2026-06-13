@@ -52,10 +52,21 @@ export type ToolHeaderProps = {
   state: ToolState;
   /** Already-translated status label for the badge. */
   statusLabel: string;
+  /** When set (>1), a "×N" multiplier shown after the title for a collapsed run. */
+  count?: number;
+  /** Screen-reader phrase for `count` (e.g. "3 calls"); visually the "×N" suffices. */
+  countLabel?: string;
   className?: string;
 };
 
-export function ToolHeader({ title, state, statusLabel, className }: ToolHeaderProps) {
+export function ToolHeader({
+  title,
+  state,
+  statusLabel,
+  count,
+  countLabel,
+  className,
+}: ToolHeaderProps) {
   return (
     <CollapsibleTrigger
       className={cn(
@@ -65,6 +76,12 @@ export function ToolHeader({ title, state, statusLabel, className }: ToolHeaderP
     >
       <WrenchIcon className="text-muted-foreground size-3.5 shrink-0" />
       <span className="min-w-0 truncate font-medium">{title}</span>
+      {count && count > 1 ? (
+        <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+          <span aria-hidden>×{count}</span>
+          {countLabel ? <span className="sr-only">{countLabel}</span> : null}
+        </span>
+      ) : null}
       <Badge variant="secondary" className="ml-auto gap-1 rounded-full text-[10px]">
         {statusIcons[state]}
         {statusLabel}
