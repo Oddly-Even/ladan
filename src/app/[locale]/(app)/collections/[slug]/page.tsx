@@ -26,7 +26,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { FolderTree, Globe, Plug, RefreshCw } from "lucide-react";
+import { FileText, FolderTree, Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
 import { DatasetSourceCard } from "./dataset-source-card";
@@ -104,18 +104,30 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       `)
       : [];
   const lastFetchedBySource = new Map(lastFetchedRows.map((r) => [r.source_id, r.last_fetched]));
-  const mostRecentFetched =
-    lastFetchedRows.length > 0
-      ? lastFetchedRows.reduce<Date | null>(
-          (latest, row) =>
-            !latest || new Date(row.last_fetched).getTime() > latest.getTime()
-              ? new Date(row.last_fetched)
-              : latest,
-          null,
-        )
-      : null;
+  // Overview "last indexed" spans the whole space — every source kind
+  // (web/push/dataset documents via data_source.collection_id) plus manual
+  // uploads (uploaded_file.processed_at). GREATEST ignores NULLs, so a space
+  // with only one kind of content still resolves correctly.
+  const [lastIndexedRow] = await db.execute<{ last_indexed: Date | null }>(sql`
+    SELECT GREATEST(
+      (SELECT MAX(sd.fetched_at)
+         FROM source_document sd
+         JOIN data_source ds ON ds.id = sd.data_source_id
+         WHERE ds.collection_id = ${c.id}::uuid),
+      (SELECT MAX(uf.processed_at)
+         FROM uploaded_file uf
+         WHERE uf.collection_id = ${c.id}::uuid)
+    ) AS last_indexed
+  `);
+  const mostRecentFetched = lastIndexedRow?.last_indexed
+    ? new Date(lastIndexedRow.last_indexed)
+    : null;
   const pushSources = dataSources.filter((source) => source.kind === "push");
   const datasetSources = dataSources.filter((source) => source.kind === "dataset");
+  // The Källor tab shows web + push + dataset sources, so the overview card
+  // counts all three. `sources` (collection_source links) is the authoritative
+  // web count — the `data_source` kind=web rows are created lazily and can lag.
+  const sourcesCount = sources.length + pushSources.length + datasetSources.length;
 
   const embeddedSourceIds = await sourceIdsWithEmbeddings(
     sources.map((s) => s.id),
@@ -194,16 +206,26 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         </TabsList>
 
         <TabsContent value="overview">
-          <section className="mb-8 grid gap-3 sm:grid-cols-3">
+          <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="grid gap-1 px-4 py-3">
               <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
                 <Globe className="size-4" strokeWidth={1.5} />
                 <span>{t("overview.sources")}</span>
               </div>
               <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
-                {format.number(sources.length)}
+                {format.number(sourcesCount)}
               </div>
               <div className="text-muted-foreground text-[11px]">{t("overview.sourcesHint")}</div>
+            </Card>
+            <Card className="grid gap-1 px-4 py-3">
+              <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
+                <FileText className="size-4" strokeWidth={1.5} />
+                <span>{t("overview.files")}</span>
+              </div>
+              <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+                {format.number(filesTotal)}
+              </div>
+              <div className="text-muted-foreground text-[11px]">{t("overview.filesHint")}</div>
             </Card>
             <Card className="grid gap-1 px-4 py-3">
               <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
