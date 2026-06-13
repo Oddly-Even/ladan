@@ -246,7 +246,8 @@
       "observability": "Telemetri",
       "audit": "Loggar",
       "usage": "Lagring & drift",
-      "openData": "Öppna data"
+      "openData": "Öppna data",
+      "costs": "Kostnader"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -398,7 +399,11 @@
       "embedding": "Embedding",
       "completion": "Chatt",
       "transcription": "Transkribering",
-      "rerank": "Rerank"
+      "rerank": "Rerank",
+      "feature:operator-assist": "Operatörshjälp",
+      "feature:insights": "Insikter",
+      "feature:groundedness": "Källförankring",
+      "feature:playground": "Playground"
     },
     "disabled": "Av",
     "noCap": "Inget tak",
@@ -419,7 +424,47 @@
       "toastSaveFailed": "Kunde inte spara kostnadstaket",
       "toastRemoved": "Kostnadstaket togs bort",
       "toastRemoveFailed": "Kunde inte ta bort kostnadstaket"
-    }
+    },
+    "featureHeading": "Kostnad per funktion (senaste 30 dagarna)",
+    "capex": "Engång",
+    "opex": "Löpande",
+    "colFeature": "Funktion",
+    "colEnabled": "På",
+    "colCalls": "Anrop",
+    "colGrant": "Åtkomst",
+    "featureOff": "Av",
+    "alwaysOn": "Alltid på",
+    "grantHeading": "Serveringskostnad per åtkomst (senaste 30 dagarna)",
+    "grantEmpty": "Ingen åtkomst-attribuerad serveringskostnad de senaste 30 dagarna.",
+    "grantDeleted": "(borttagen åtkomst)",
+    "feature": {
+      "indexing": "Indexering",
+      "retrieval": "Sökning & svar",
+      "operator-assist": "Operatörshjälp",
+      "insights": "Insikter",
+      "evaluations": "Utvärderingar",
+      "playground": "Playground",
+      "groundedness": "Källförankring",
+      "toggledOn": "Funktionen aktiverad",
+      "toggledOff": "Funktionen inaktiverad",
+      "toggleFailed": "Kunde inte ändra funktionen",
+      "toggleAria": "Växla {feature}",
+      "desc": {
+        "indexing": "Bygger kunskapsbasen: embedding av crawlade sidor, filer och pushade dokument, samt ljudtranskribering.",
+        "retrieval": "Besvarar slutanvändarnas frågor: sökning, frågor & svar, sammanfattningar, översikter, djupforskning, rerank och endpoint-chatt.",
+        "operator-assist": "✨-utkastshjälpen i admingränssnittet, samt assistenterna för uppsättning av kunskapsyta och gap-åtgärder.",
+        "insights": "Det dagliga bakgrundsjobbet som gräver fram dåligt besvarade frågor till tematiska kunskapsgap.",
+        "evaluations": "LLM-domare som poängsätter sökning och svarskvalitet när du kör en utvärdering.",
+        "playground": "Operatörschatten för att testa hur en modell driver en MCP-servers verktyg.",
+        "groundedness": "Valfri kontroll per svar som verifierar ett genererat svar mot dess angivna källor."
+      }
+    },
+    "page": {
+      "title": "Kostnader",
+      "subtitle": "Modellförbrukning de senaste 30 dagarna, per modelltyp, funktion och åtkomst.",
+      "metaTitle": "Kostnader"
+    },
+    "featureCapNote": "Funktionsförbrukning räknas även mot motsvarande modelltyptak och totaltaket."
   },
   "Dashboard": {
     "metaTitle": "Översikt",
@@ -2481,7 +2526,8 @@
       "scope": "Omfattning",
       "status": "Status",
       "created": "Skapad",
-      "lastUsed": "Senast använd"
+      "lastUsed": "Senast använd",
+      "cost30d": "Kostnad 30 d"
     },
     "list": {
       "scopeMore": "+{count}",
@@ -2509,7 +2555,9 @@
         "rest": "REST",
         "provisioning": "Provisionering",
         "chat": "Chatt"
-      }
+      },
+      "cost30d": "{cost} / 30 d",
+      "cost30dNone": "Ingen kostnad (30 d)"
     },
     "scope": {
       "collectionsLabel": "Kunskapsytor",
@@ -2657,14 +2705,13 @@
     },
     "connect": {
       "title": "Anslut",
-      "subtitle": "Lämna en av dessa endpoint-URL:er till integrationen tillsammans med token ovan.",
+      "subtitle": "Lämna en av dessa endpoint-URL:er till integrationen, eller klistra in den färdiga MCP-klientkonfigurationen nedan.",
       "reachesAll": "Den här åtkomsten når alla endpoints i api_key-läge.",
       "reachesCount": "Når {count, plural, one {# endpoint} other {# endpoints}}",
       "mcpUrlLabel": "MCP-endpoint",
       "openapiUrlLabel": "OpenAPI-verktygsserver-URL",
       "tokenLabel": "Bearer-token",
       "tokenHintReveal": "Visas en gång, precis nu — kopiera den innan du lämnar sidan.",
-      "tokenHintGone": "Visas bara en gång vid skapandet. Rotera åtkomsten för att skapa en ny token.",
       "copyAriaLabel": "Kopiera {label}",
       "toastCopied": "{label} kopierad",
       "noEndpoints": "Den här åtkomsten når inga endpoints än. Lägg till en under Behörighet nedan.",
@@ -2672,6 +2719,7 @@
       "showEndpoints": "Visa endpoints ({count})",
       "hideEndpoints": "Dölj endpoints",
       "configLabel": "MCP-klientkonfiguration",
+      "showConfig": "Visa MCP-klientkonfiguration",
       "configHintReveal": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent). Token är ifylld — kopiera den innan du lämnar sidan.",
       "configHintGone": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent) och ersätt sedan platshållaren för token. Rotera åtkomsten för att skapa en ny token."
     },

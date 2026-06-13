@@ -246,7 +246,8 @@
       "observability": "Telemetry",
       "audit": "Logs",
       "usage": "Storage & hosting",
-      "openData": "Open data"
+      "openData": "Open data",
+      "costs": "Costs"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -398,7 +399,11 @@
       "embedding": "Embedding",
       "completion": "Chat",
       "transcription": "Transcription",
-      "rerank": "Rerank"
+      "rerank": "Rerank",
+      "feature:operator-assist": "Operator assist",
+      "feature:insights": "Insights",
+      "feature:groundedness": "Groundedness",
+      "feature:playground": "Playground"
     },
     "disabled": "Off",
     "noCap": "No cap",
@@ -419,7 +424,47 @@
       "toastSaveFailed": "Could not save the cost cap",
       "toastRemoved": "Cost cap removed",
       "toastRemoveFailed": "Could not remove the cost cap"
-    }
+    },
+    "featureHeading": "Cost by feature (last 30 days)",
+    "capex": "One-time",
+    "opex": "Ongoing",
+    "colFeature": "Feature",
+    "colEnabled": "On",
+    "colCalls": "Calls",
+    "colGrant": "Grant",
+    "featureOff": "Off",
+    "alwaysOn": "Always on",
+    "grantHeading": "Serving cost by grant (last 30 days)",
+    "grantEmpty": "No grant-attributed serving cost in the last 30 days.",
+    "grantDeleted": "(deleted grant)",
+    "feature": {
+      "indexing": "Indexing",
+      "retrieval": "Retrieval & answers",
+      "operator-assist": "Operator assist",
+      "insights": "Insights",
+      "evaluations": "Evaluations",
+      "playground": "Playground",
+      "groundedness": "Groundedness",
+      "toggledOn": "Feature enabled",
+      "toggledOff": "Feature disabled",
+      "toggleFailed": "Could not change the feature",
+      "toggleAria": "Toggle {feature}",
+      "desc": {
+        "indexing": "Building the knowledge base: embedding crawled pages, files, and pushed documents, plus audio transcription.",
+        "retrieval": "Answering end-user queries: search, Q&A, summaries, overviews, deep research, reranking, and endpoint chat.",
+        "operator-assist": "The ✨ draft helpers in the admin UI, plus the space-setup and gap-remediation assistants.",
+        "insights": "The daily background job that mines poorly-answered questions into themed knowledge gaps.",
+        "evaluations": "LLM judges that score retrieval and answer quality when you run an evaluation.",
+        "playground": "The operator chat for testing how a model drives an MCP server's tools.",
+        "groundedness": "Optional per-answer check that verifies a generated answer against its cited sources."
+      }
+    },
+    "page": {
+      "title": "Costs",
+      "subtitle": "Model spend over the last 30 days, by model kind, feature, and grant.",
+      "metaTitle": "Costs"
+    },
+    "featureCapNote": "Feature spend also counts toward the matching model-kind cap and the total cap."
   },
   "Dashboard": {
     "metaTitle": "Dashboard",
@@ -2506,7 +2551,8 @@
       "scope": "Scope",
       "status": "Status",
       "created": "Created",
-      "lastUsed": "Last used"
+      "lastUsed": "Last used",
+      "cost30d": "Cost 30 d"
     },
     "list": {
       "scopeMore": "+{count}",
@@ -2534,7 +2580,9 @@
         "rest": "REST",
         "provisioning": "Provisioning",
         "chat": "Chat"
-      }
+      },
+      "cost30d": "{cost} / 30 d",
+      "cost30dNone": "No cost (30 d)"
     },
     "scope": {
       "collectionsLabel": "Knowledge spaces",
@@ -2682,14 +2730,13 @@
     },
     "connect": {
       "title": "Connect",
-      "subtitle": "Hand the integration one of these endpoint URLs together with the token above.",
+      "subtitle": "Hand the integration one of these endpoint URLs, or paste the ready-made MCP client config below.",
       "reachesAll": "This grant reaches all api_key-mode endpoints.",
       "reachesCount": "Reaches {count, plural, one {# endpoint} other {# endpoints}}",
       "mcpUrlLabel": "MCP endpoint",
       "openapiUrlLabel": "OpenAPI tool-server URL",
       "tokenLabel": "Bearer token",
       "tokenHintReveal": "Shown once, just now — copy it before you leave this page.",
-      "tokenHintGone": "Shown only once at creation. Rotate the grant to mint a fresh token.",
       "copyAriaLabel": "Copy {label}",
       "toastCopied": "{label} copied",
       "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
@@ -2697,6 +2744,7 @@
       "showEndpoints": "Show endpoints ({count})",
       "hideEndpoints": "Hide endpoints",
       "configLabel": "MCP client config",
+      "showConfig": "Show MCP client config",
       "configHintReveal": "Paste into any MCP client (Claude Code, opencode, a custom agent). The token is filled in — copy it before you leave.",
       "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the grant to mint a fresh token."
     },

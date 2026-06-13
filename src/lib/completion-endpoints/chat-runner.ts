@@ -196,9 +196,10 @@ export async function runEndpointChat(input: RunEndpointChatInput): Promise<Resp
         },
         latencyMs: Date.now() - startedAt,
         attribution: {
-          phase: "mcp-chat-synth",
+          phase: "endpoint-chat-synth",
           mcpServerId: null,
           mcpSessionId: input.sessionId,
+          apiKeyId: input.grantId,
         },
       }).catch((err) => log.warn({ err }, "endpoint chat: usage record failed"));
       await closeAll();

@@ -350,7 +350,12 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               dateTo,
               pathPrefix,
             } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
-            const attribution = { mcpServerId, mcpSessionId, toolName: args.toolName };
+            const attribution = {
+              mcpServerId,
+              mcpSessionId,
+              toolName: args.toolName,
+              apiKeyId: args.ctx?.apiKeyId ?? null,
+            };
             // Rerank only precise mode (chunk-level hits) when a model is set.
             // A recency sort is the caller's explicit ordering, so skip the
             // relevance rerank — it would undo the date ordering.

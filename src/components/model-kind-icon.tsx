@@ -1,7 +1,18 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
-import { ArrowDownWideNarrow, AudioLines, MessageSquare, Wallet, Waypoints } from "lucide-react";
+import {
+  ArrowDownWideNarrow,
+  AudioLines,
+  FlaskConical,
+  Lightbulb,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+  Wallet,
+  Waypoints,
+} from "lucide-react";
 
-import type { CapScope } from "@/lib/usage/cost-caps-core";
+import { featureKeyForScope, type CapScope } from "@/lib/usage/cost-caps-core";
+import type { FeatureGroup, FeatureKey } from "@/lib/usage/features";
 import type { ModelKind } from "@/lib/usage/types";
 
 /**
@@ -22,8 +33,42 @@ export function ModelKindIcon({ kind, ...props }: { kind: ModelKind } & LucidePr
   return <Icon {...props} />;
 }
 
-/** Cap-scope variant: the deployment-wide "total" scope gets a wallet. */
+/**
+ * One icon per feature group, shared by the /usage feature breakdown + the
+ * feature toggle/cap controls so the vocabulary can't drift.
+ */
+export const FEATURE_ICONS: Record<FeatureGroup, LucideIcon> = {
+  indexing: Waypoints,
+  retrieval: MessageSquare,
+  "operator-assist": Sparkles,
+  insights: Lightbulb,
+  evaluations: ArrowDownWideNarrow,
+  playground: FlaskConical,
+  groundedness: ShieldCheck,
+};
+
+export function FeatureIcon({ feature, ...props }: { feature: FeatureGroup } & LucideProps) {
+  const Icon = FEATURE_ICONS[feature];
+  return <Icon {...props} />;
+}
+
+const FEATURE_KEY_ICONS: Record<FeatureKey, LucideIcon> = {
+  "operator-assist": Sparkles,
+  insights: Lightbulb,
+  groundedness: ShieldCheck,
+  playground: FlaskConical,
+};
+
+/**
+ * Cap-scope variant: the deployment-wide "total" scope gets a wallet, model-kind
+ * scopes reuse the model-kind icon, and `feature:*` scopes get the feature icon.
+ */
 export function CapScopeIcon({ scope, ...props }: { scope: CapScope } & LucideProps) {
-  const Icon = scope === "total" ? Wallet : MODEL_KIND_ICONS[scope];
+  const featureKey = featureKeyForScope(scope);
+  const Icon = featureKey
+    ? FEATURE_KEY_ICONS[featureKey]
+    : scope === "total"
+      ? Wallet
+      : MODEL_KIND_ICONS[scope as ModelKind];
   return <Icon {...props} />;
 }

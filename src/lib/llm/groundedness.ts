@@ -28,6 +28,8 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
+import { assertFeatureEnabled } from "@/lib/usage/feature-settings";
+import { assertFeatureCapAllows } from "@/lib/usage/cost-caps";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 
 /** A numbered source as the synthesizer saw it (the grounding reference). */
@@ -117,6 +119,10 @@ export async function createGroundednessScorer(
 
   return {
     async score({ query, answer, sources }): Promise<GroundednessResult> {
+      // Optional feature: a disabled or capped groundedness scorer throws, which
+      // `safeScoreGroundedness` catches → the answer is returned with no score.
+      await assertFeatureEnabled("groundedness");
+      await assertFeatureCapAllows("groundedness");
       return withLlmSpan(phase, async () => {
         const startedAt = Date.now();
         const sourceBlock =

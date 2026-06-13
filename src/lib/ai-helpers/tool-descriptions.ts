@@ -130,7 +130,8 @@ export async function generateToolDescriptionDraft(
       helperModelId: helper.id,
       system,
       prompt,
-      attribution: { phase: "helper-generate", toolName: context.toolName },
+      attribution: { phase: "helper-draft", toolName: context.toolName },
+      featureKey: "operator-assist",
     },
     deps,
   );

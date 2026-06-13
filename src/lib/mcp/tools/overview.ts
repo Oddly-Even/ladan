@@ -211,6 +211,7 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
               mcpServerId: args.ctx.mcpServerId,
               mcpSessionId,
               toolName: args.toolName,
+              apiKeyId: args.ctx.apiKeyId,
             };
             // Optional groundedness scorer, mirroring the rerank knob: created
             // only when the operator set a model AND this answer is sampled,

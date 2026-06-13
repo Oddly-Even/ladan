@@ -370,6 +370,14 @@ import {
   CostCapUpsertSchema,
   CostCapUpsertShape,
 } from "@/lib/schemas/cost-cap";
+import {
+  listFeatureSettingsCommand,
+  setFeatureSettingCommand,
+} from "@/lib/commands/feature-settings";
+import {
+  FeatureSettingUpdateSchema,
+  FeatureSettingUpdateShape,
+} from "@/lib/schemas/feature-setting";
 // Import the queue list from the leaf module (not `queue/health`) so the
 // eval-time `z.enum(SURFACED_QUEUES)` below can't hit the registry↔health cycle.
 import { SURFACED_QUEUES, type SurfacedQueue } from "@/lib/queue/surfaced";
@@ -2975,6 +2983,35 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Delete the ${input.scope} (${input.currency}) cost cap — that spending becomes unlimited.`,
     },
     (authz, input) => deleteCostCapCommand(authz, input),
+  ),
+  // -------------------------------------------------------------------------
+  // Feature settings — on/off switches for the optional internal AI features.
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_feature_settings",
+      resource: "feature-settings",
+      title: "List feature settings",
+      description:
+        "On/off state of the optional internal AI features: operator-assist (the ✨ helper drafts + space-setup/gap-remediation), insights (gap-mining), groundedness (answer verification), playground (MCP-testing chat). A feature not listed as disabled is on.",
+    },
+    (authz) => listFeatureSettingsCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "set_feature_setting",
+      resource: "feature-settings",
+      title: "Set feature setting",
+      description:
+        "Turn one optional internal AI feature on or off. Disabling a feature stops it from making any LLM calls (it no-ops quietly): use this to cut a feature's cost. Core indexing, retrieval, and evaluation are not toggleable.",
+    },
+    FeatureSettingUpdateSchema,
+    FeatureSettingUpdateShape,
+    {
+      confirmSummary: (input) =>
+        `Turn the ${input.feature} feature ${input.enabled ? "ON" : "OFF"}.`,
+    },
+    (authz, input) => setFeatureSettingCommand(authz, input),
   ),
 ];
 

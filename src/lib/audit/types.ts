@@ -103,6 +103,7 @@ export type AuditAction =
   | "admin.pii.safe_value.delete"
   | "admin.cost_cap.upsert"
   | "admin.cost_cap.delete"
+  | "admin.feature_setting.set"
   | "admin.eval_set.create"
   | "admin.eval_set.update"
   | "admin.eval_set.delete"

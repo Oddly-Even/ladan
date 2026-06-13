@@ -14,11 +14,12 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { gapCluster, gapMineState, querySignal } from "@/lib/db/schema";
+import { featureSetting, gapCluster, gapMineState, querySignal } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { mineGaps, type GapMineDeps } from "@/lib/analytics/gap-mine";
+import { invalidateFeatureSettingCache } from "@/lib/usage/feature-settings";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 afterAll(async () => {
@@ -27,8 +28,9 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE query_signal, gap_cluster, gap_mine_state, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE query_signal, gap_cluster, gap_mine_state, collection, embedding_model, embedding_cache, provider_credential, feature_setting RESTART IDENTITY CASCADE`,
   );
+  invalidateFeatureSettingCache();
 });
 
 /** Topic-unit embedder: same topic → identical vector (cosine 1), else orthogonal. */
@@ -122,6 +124,21 @@ describe("mineGaps", () => {
     expect(second.clustersTouched).toBe(0);
     // Still exactly one cluster — the second pass added nothing.
     expect(await db.select().from(gapCluster)).toHaveLength(1);
+  });
+
+  it("no-ops the whole pass when the insights feature is disabled", async () => {
+    const c = await collectionFixture();
+    await seed({ query: "bygglov ansökan", collectionId: c.id });
+    await seed({ query: "bygglov kostnad", collectionId: c.id });
+
+    await db.insert(featureSetting).values({ feature: "insights", enabled: false });
+    invalidateFeatureSettingCache();
+
+    const result = await mineGaps(deps);
+    expect(result).toEqual({ processed: 0, clustersTouched: 0, pruned: 0 });
+    // Nothing mined, cursor not advanced (signals untouched for when it's re-enabled).
+    expect(await db.select().from(gapCluster)).toHaveLength(0);
+    expect(await db.select().from(gapMineState)).toHaveLength(0);
   });
 
   it("prunes query_signal rows past the retention window", async () => {

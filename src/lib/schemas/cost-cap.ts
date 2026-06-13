@@ -1,9 +1,19 @@
 import { z } from "@/lib/openapi/zod";
 
 export const CapScopeSchema = z
-  .enum(["total", "embedding", "completion", "rerank", "transcription"])
+  .enum([
+    "total",
+    "embedding",
+    "completion",
+    "rerank",
+    "transcription",
+    "feature:operator-assist",
+    "feature:insights",
+    "feature:groundedness",
+    "feature:playground",
+  ])
   .describe(
-    '"total" caps the whole deployment; the other scopes cap one model kind. One cap per scope.',
+    '"total" caps the whole deployment; the model-kind scopes cap one kind; the "feature:*" scopes cap one optional feature\'s spend across its call phases. One cap per (scope, currency).',
   );
 
 const CurrencySchema = z

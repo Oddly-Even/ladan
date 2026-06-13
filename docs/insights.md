@@ -18,6 +18,8 @@ Run a pass on demand (for testing, or a refresh after a burst of activity) with 
 
 Each fresh cluster is labeled by the helper-default completion model (set one on the **Providers** page): a short theme and a one-sentence suggested action. With no helper model configured, the cluster still records, labeled by its most common question.
 
+The mining job's LLM cost is recorded under the `insights-embed` (clustering) and `insights-label` (labeling) call phases and rolls up as the `insights` feature in [cost tracking](./cost-tracking.md#cost-by-feature). Insights is an optional feature: an operator can turn it off (or cap its spend) from `/usage`, which makes a mining pass return immediately and record nothing.
+
 After mining, the job prunes `query_signal` rows past `QUERY_SIGNAL_RETENTION_DAYS` (default 90). The miner only needs recent rows, so the table holds a fixed steady-state size regardless of traffic. This is also a privacy control: redacted query text does not accumulate forever.
 
 ### 3. Triage

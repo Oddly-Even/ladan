@@ -17,7 +17,7 @@
  * Embedding + labeling are injectable so tests run without a provider.
  */
 import { and, asc, eq, gt, isNotNull, lte, or, sql } from "drizzle-orm";
-import { embedMany, generateObject } from "ai";
+import { embedMany } from "ai";
 import { z } from "zod";
 
 import { db } from "@/lib/db/client";
@@ -25,10 +25,18 @@ import { collection, embeddingModel, gapCluster, gapMineState, querySignal } fro
 import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
-import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
+import { runHelperObject } from "@/lib/ai-helpers/helper-completion";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
-import { assertCostCapAllows } from "@/lib/usage/cost-caps";
+import {
+  assertCostCapAllows,
+  assertFeatureCapAllows,
+  CostCapExceededError,
+} from "@/lib/usage/cost-caps";
+import { assertFeatureEnabled, FeatureDisabledError } from "@/lib/usage/feature-settings";
+import { recordLlmUsage } from "@/lib/usage/recorder";
+import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 
 const log = logger.child({ component: "gap-mine" });
 
@@ -47,9 +55,16 @@ export type SignalKind = "zero_hit" | "low_score" | "error" | "low_groundedness"
 
 export type GapMineDeps = {
   /** Embed texts in one embedding model's space. Injected deterministically in tests. */
-  embedTexts?: (embeddingModelId: string, texts: string[]) => Promise<number[][]>;
+  embedTexts?: (
+    embeddingModelId: string,
+    texts: string[],
+    collectionId: string,
+  ) => Promise<number[][]>;
   /** Label a cluster from its example queries. Injected deterministically in tests. */
-  labelCluster?: (queries: string[]) => Promise<{ themeLabel: string; suggestedAction: string }>;
+  labelCluster?: (
+    queries: string[],
+    collectionId: string,
+  ) => Promise<{ themeLabel: string; suggestedAction: string }>;
 };
 
 type LowSignal = {
@@ -64,6 +79,20 @@ export async function mineGaps(deps: GapMineDeps = {}): Promise<{
   clustersTouched: number;
   pruned: number;
 }> {
+  // Insights is an optional feature: skip the whole pass (quietly) when the
+  // operator has turned it off or its cost cap is reached. Background job, so
+  // a no-op return beats throwing and churning the queue.
+  try {
+    await assertFeatureEnabled("insights");
+    await assertFeatureCapAllows("insights");
+  } catch (err) {
+    if (err instanceof FeatureDisabledError || err instanceof CostCapExceededError) {
+      log.info({ reason: err.name }, "insights skipped (disabled or cost cap reached)");
+      return { processed: 0, clustersTouched: 0, pruned: 0 };
+    }
+    throw err;
+  }
+
   const lastSeq = await readCursor();
 
   // Snapshot the current max seq so the cursor can skip past high-quality rows
@@ -161,7 +190,7 @@ async function mineCollection(
 
   const texts = group.map((s) => s.queryText);
   const embed = deps.embedTexts ?? defaultEmbedTexts;
-  const vectors = await embed(model.embeddingModelId, texts);
+  const vectors = await embed(model.embeddingModelId, texts, collectionId);
   if (vectors.length !== group.length) {
     throw new Error(`embedder returned ${vectors.length} vectors for ${group.length} queries`);
   }
@@ -246,7 +275,7 @@ async function mineCollection(
         })
         .where(eq(gapCluster.id, w.id));
     } else {
-      const label = await labelOrFallback(w.examples, deps);
+      const label = await labelOrFallback(w.examples, collectionId, deps);
       await db.insert(gapCluster).values({
         collectionId,
         embeddingModelKey: model.modelKey,
@@ -264,11 +293,12 @@ async function mineCollection(
 
 async function labelOrFallback(
   queries: string[],
+  collectionId: string,
   deps: GapMineDeps,
 ): Promise<{ themeLabel: string; suggestedAction: string }> {
   const labeler = deps.labelCluster ?? defaultLabelCluster;
   try {
-    const out = await labeler(queries);
+    const out = await labeler(queries, collectionId);
     if (out.themeLabel.trim()) return out;
   } catch (err) {
     log.warn({ err: err instanceof Error ? err.message : String(err) }, "cluster labeling failed");
@@ -288,18 +318,18 @@ const LabelSchema = z.object({
 
 async function defaultLabelCluster(
   queries: string[],
+  collectionId: string,
 ): Promise<{ themeLabel: string; suggestedAction: string }> {
   const helper = await loadDefaultHelperCompletionModel();
   if (!helper) {
     // No helper model configured — caller falls back to the example query.
     return { themeLabel: "", suggestedAction: "" };
   }
-  const resolved = await resolveCompletionModel(helper.id);
-  const cred = await loadProviderCredential(resolved.providerCredentialId);
-  if (!cred) return { themeLabel: "", suggestedAction: "" };
-  const model = chatModelForCredential(cred, resolved.modelName);
-  const result = await generateObject({
-    model,
+  // Routed through the helper runner so the call is recorded (phase
+  // `insights-label`) and gated on the insights toggle + cap, like every other
+  // helper-model call.
+  const { object } = await runHelperObject({
+    helperModelId: helper.id,
     schema: LabelSchema,
     system:
       "You analyze questions that a knowledge base answered poorly. Given a cluster of related " +
@@ -307,12 +337,17 @@ async function defaultLabelCluster(
       "about, and `suggestedAction`: one sentence telling the operator what content to add or fix to " +
       "answer this topic. Be concrete and specific to the questions.",
     prompt: `Questions:\n${queries.map((q) => `- ${q}`).join("\n")}`,
-    abortSignal: AbortSignal.timeout(loadConfig().EVAL_JUDGE_TIMEOUT_MS),
+    attribution: { phase: "insights-label", collectionId },
+    featureKey: "insights",
   });
-  return result.object;
+  return object;
 }
 
-async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Promise<number[][]> {
+async function defaultEmbedTexts(
+  embeddingModelId: string,
+  texts: string[],
+  collectionId: string,
+): Promise<number[][]> {
   const [row] = await db
     .select({
       modelName: embeddingModel.modelName,
@@ -320,15 +355,37 @@ async function defaultEmbedTexts(embeddingModelId: string, texts: string[]): Pro
       standbyProviderCredentialId: embeddingModel.standbyProviderCredentialId,
       standbyModelName: embeddingModel.standbyModelName,
       queryPrefix: embeddingModel.queryPrefix,
+      pricingCurrency: embeddingModel.pricingCurrency,
+      inputPricePerMillion: embeddingModel.inputPricePerMillion,
     })
     .from(embeddingModel)
     .where(eq(embeddingModel.id, embeddingModelId))
     .limit(1);
   if (!row) throw new Error(`embedding_model ${embeddingModelId} not found`);
   await assertCostCapAllows("embedding");
+  const cred = await loadProviderCredential(row.providerCredentialId);
   const embedder = await embedderForModelRow({ id: embeddingModelId, ...row });
   const values = row.queryPrefix ? texts.map((t) => `${row.queryPrefix}${t}`) : texts;
-  const { embeddings } = await embedMany({ model: embedder, values });
+  const startedAt = Date.now();
+  const { embeddings, usage } = await embedMany({
+    model: embedder,
+    values,
+    experimental_telemetry: llmTelemetry("insights-embed", {
+      phase: "insights-embed",
+      collectionId,
+    }),
+  });
+  await recordLlmUsage({
+    kind: "embed",
+    provider: cred?.kind ?? "openai-compatible",
+    modelKind: "embedding",
+    modelId: embeddingModelId,
+    modelName: row.modelName,
+    pricing: rowToEmbeddingPricing(row),
+    tokens: { inputTokens: usage?.tokens ?? 0 },
+    latencyMs: Date.now() - startedAt,
+    attribution: { phase: "insights-embed", collectionId },
+  });
   return embeddings;
 }
 

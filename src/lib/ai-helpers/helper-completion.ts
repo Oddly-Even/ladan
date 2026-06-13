@@ -14,6 +14,9 @@ import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
+import type { FeatureKey } from "@/lib/usage/features";
+import { assertFeatureEnabled } from "@/lib/usage/feature-settings";
+import { assertFeatureCapAllows } from "@/lib/usage/cost-caps";
 
 const HELPER_GENERATE_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 220;
@@ -44,6 +47,12 @@ export type HelperCompletionInput = {
   system: string;
   prompt: string;
   attribution: UsageAttribution;
+  /**
+   * The feature this call belongs to — gates it on the feature toggle and the
+   * feature-scoped cost cap. `operator-assist` for the ✨ drafts / space-setup /
+   * gap-remediation; `insights` for gap-cluster labeling.
+   */
+  featureKey: FeatureKey;
   maxOutputTokens?: number;
   temperature?: number;
 };
@@ -58,12 +67,14 @@ export async function runHelperCompletion(
   input: HelperCompletionInput,
   deps: HelperCompletionDeps = {},
 ): Promise<{ text: string; modelId: string; generatedAt: string }> {
+  await assertFeatureEnabled(input.featureKey);
+  await assertFeatureCapAllows(input.featureKey);
   const resolved = await resolveCompletionModel(input.helperModelId);
   const chatModel = deps.buildChatModel
     ? await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName)
     : await buildDefaultChatModel(resolved.providerCredentialId, resolved.modelName);
 
-  return withLlmSpan("helper-generate", async () => {
+  return withLlmSpan(input.attribution.phase, async () => {
     const startedAt = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
@@ -74,7 +85,7 @@ export async function runHelperCompletion(
       temperature: input.temperature ?? DEFAULT_TEMPERATURE,
       maxOutputTokens: input.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
       abortSignal: controller.signal,
-      experimental_telemetry: llmTelemetry("helper-generate", input.attribution),
+      experimental_telemetry: llmTelemetry(input.attribution.phase, input.attribution),
     })
       .catch((err: unknown) => {
         throw new HelperCompletionError(
@@ -117,6 +128,8 @@ export type HelperObjectInput<S extends z.ZodTypeAny> = {
   system: string;
   prompt: string;
   attribution: UsageAttribution;
+  /** See {@link HelperCompletionInput.featureKey}. */
+  featureKey: FeatureKey;
   maxOutputTokens?: number;
   temperature?: number;
 };
@@ -132,12 +145,14 @@ export async function runHelperObject<S extends z.ZodTypeAny>(
   input: HelperObjectInput<S>,
   deps: HelperCompletionDeps = {},
 ): Promise<{ object: z.infer<S>; modelId: string; generatedAt: string }> {
+  await assertFeatureEnabled(input.featureKey);
+  await assertFeatureCapAllows(input.featureKey);
   const resolved = await resolveCompletionModel(input.helperModelId);
   const chatModel = deps.buildChatModel
     ? await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName)
     : await buildDefaultChatModel(resolved.providerCredentialId, resolved.modelName);
 
-  return withLlmSpan("helper-generate", async () => {
+  return withLlmSpan(input.attribution.phase, async () => {
     const startedAt = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
@@ -149,7 +164,7 @@ export async function runHelperObject<S extends z.ZodTypeAny>(
       temperature: input.temperature ?? DEFAULT_TEMPERATURE,
       maxOutputTokens: input.maxOutputTokens ?? DEFAULT_OBJECT_MAX_OUTPUT_TOKENS,
       abortSignal: controller.signal,
-      experimental_telemetry: llmTelemetry("helper-generate", input.attribution),
+      experimental_telemetry: llmTelemetry(input.attribution.phase, input.attribution),
     })
       .catch((err: unknown) => {
         throw new HelperCompletionError(

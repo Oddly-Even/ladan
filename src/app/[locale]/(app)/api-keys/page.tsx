@@ -11,6 +11,7 @@ import {
   type ApiKeyListFilter,
 } from "@/lib/auth/api-keys";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { grantCostMap } from "@/lib/usage/summary";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewApiKeyDialog } from "./new-api-key-dialog";
@@ -137,10 +138,18 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
   // the key changes, so a group spanning a page boundary just repeats its
   // header with the same full count. The NUL-prefixed sentinel can't collide
   // with a real (user-named) group key.
+  const pageRows = isFlat ? (flat?.rows ?? []) : (grouped?.rows ?? []);
+  // Serving cost for just this page's grants (one grouped query).
+  const costByGrant = await grantCostMap(pageRows.map((r) => r.id));
   const tableRows: ApiKeyTableRow[] = isFlat
-    ? (flat?.rows ?? []).map((r) => ({ ...toApiKeyListRow(r), section: null }))
+    ? (flat?.rows ?? []).map((r) => ({
+        ...toApiKeyListRow(r),
+        section: null,
+        cost30d: costByGrant.get(r.id) ?? [],
+      }))
     : (grouped?.rows ?? []).map((r) => ({
         ...toApiKeyListRow(r),
+        cost30d: costByGrant.get(r.id) ?? [],
         section: {
           key: r.groupKey ?? "\u0000ungrouped",
           label:

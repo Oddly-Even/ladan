@@ -7,15 +7,19 @@ import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { formatCost } from "@/lib/format";
+import type { GrantCostByCurrency } from "@/lib/usage/summary";
 import type { ApiKeyListRow } from "./api-key-row";
 
 /**
  * Table row for the grants list. `section` carries the grouped view's section
  * metadata (stamped on every row of a grouped page, null in the flat view);
  * the table derives section-header boundaries by comparing adjacent keys.
+ * `cost30d` is this grant's trailing-30-day serving cost per currency.
  */
 export type ApiKeyTableRow = ApiKeyListRow & {
   section: { key: string; label: string; count: number } | null;
+  cost30d: GrantCostByCurrency;
 };
 
 /**
@@ -110,6 +114,18 @@ export function ApiKeysTable({
         </span>
       ),
       meta: { width: "w-32" },
+    },
+    {
+      id: "cost30d",
+      header: t("columns.cost30d"),
+      cell: ({ row }) => (
+        <span className="text-muted-foreground font-mono text-[12px] tabular-nums">
+          {row.original.cost30d.length > 0
+            ? row.original.cost30d.map((c) => formatCost(c.costTotal, c.currency, fmt)).join(" · ")
+            : "—"}
+        </span>
+      ),
+      meta: { width: "w-28" },
     },
   ];
 

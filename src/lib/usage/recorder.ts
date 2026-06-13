@@ -105,6 +105,8 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
         span.setAttribute("ladan.crawl_run_id", input.attribution.crawlRunId);
       if (input.attribution.evalRunId)
         span.setAttribute("ladan.eval_run_id", input.attribution.evalRunId);
+      if (input.attribution.apiKeyId)
+        span.setAttribute("ladan.api_key_id", input.attribution.apiKeyId);
       if (cost.currency) span.setAttribute("ladan.cost.currency", cost.currency);
       if (cost.costInput) span.setAttribute("ladan.cost.input", cost.costInput);
       if (cost.costOutput) span.setAttribute("ladan.cost.output", cost.costOutput);
@@ -138,6 +140,7 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       crawlRunId: input.attribution.crawlRunId ?? null,
       evalRunId: input.attribution.evalRunId ?? null,
       departmentId: input.attribution.departmentId ?? null,
+      apiKeyId: input.attribution.apiKeyId ?? null,
       traceId,
       spanId,
       error: input.error ?? null,
@@ -145,7 +148,7 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
 
     // Bump the cost-cap module's warm spend cache so a high-volume batch
     // trips its cap within the cache TTL instead of one refresh late.
-    noteSpend(input.modelKind, cost.currency, cost.costTotal);
+    noteSpend(input.modelKind, cost.currency, cost.costTotal, input.attribution.phase);
   } catch (err) {
     // Fail-open: never let billing bookkeeping fail the user's request.
     log.error(

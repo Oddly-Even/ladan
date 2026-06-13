@@ -25,12 +25,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { authorize, requireCan } from "@/lib/auth/authz";
+import { requireCan } from "@/lib/auth/authz";
 import { loadStorageStats } from "@/lib/storage-metrics/aggregates";
-import { listCapStatuses } from "@/lib/usage/cost-caps";
-import { totalUsageCostSummary } from "@/lib/usage/summary";
 import { formatBytes } from "@/lib/format";
-import { CostSection } from "./_components/cost-section";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 30;
@@ -43,15 +40,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function UsagePage() {
   await requireCan("read", "Usage");
 
-  const [t, format, stats, auth, caps, costSummary] = await Promise.all([
+  const [t, format, stats] = await Promise.all([
     getTranslations("Storage"),
     getFormatter(),
     loadStorageStats(),
-    authorize(),
-    listCapStatuses(),
-    totalUsageCostSummary(),
   ]);
-  const canManageUsage = auth.ability.can("manage", "Usage");
 
   const num = (v: number) => format.number(v);
   const pct = (v: number | null) =>
@@ -77,10 +70,6 @@ export default async function UsagePage() {
   return (
     <div>
       <PageHeader title={t("page.title")} subtitle={t("page.subtitle")} />
-
-      <section className="mb-8">
-        <CostSection caps={caps} summary={costSummary} canManage={canManageUsage} />
-      </section>
 
       <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <KpiTile

@@ -32,21 +32,28 @@ import { logger } from "@/lib/logger";
 import {
   CostCapExceededError,
   evaluateCaps,
+  featureKeyForScope,
+  sumFeatureSpend,
   sumSpend,
   type CapStatus,
   type CostCapRow,
+  type FeatureSpendBucket,
   type SpendBucket,
 } from "./cost-caps-core";
+import { featureForPhase, type FeatureKey } from "./features";
 import { totalUsageCostSummary } from "./summary";
-import type { ModelKind } from "./types";
+import type { CallPhase, ModelKind } from "./types";
 
 export {
   CAP_SCOPE_ORDER,
   CostCapExceededError,
   evaluateCaps,
+  featureKeyForScope,
+  FEATURE_CAP_SCOPES,
   type CapScope,
   type CapStatus,
   type CostCapRow,
+  type FeatureSpendBucket,
   type SpendBucket,
 } from "./cost-caps-core";
 
@@ -59,6 +66,8 @@ type CapCache = {
   loadedAt: number;
   caps: CostCapRow[];
   spend: SpendBucket[];
+  /** Per-feature spend — only populated when a `feature:*` cap is enabled. */
+  featureSpend: FeatureSpendBucket[];
 };
 
 let cache: CapCache | null = null;
@@ -101,6 +110,50 @@ export async function assertCostCapAllows(kind: ModelKind): Promise<void> {
 }
 
 /**
+ * Pre-flight guard for an optional feature (helper / insights / groundedness /
+ * playground). Throws `CostCapExceededError` when the feature's own cap or the
+ * `total` cap is exhausted. Fail-open on internal errors, symmetric with
+ * {@link assertCostCapAllows}.
+ */
+export async function assertFeatureCapAllows(feature: FeatureKey): Promise<void> {
+  let snapshot: CapCache;
+  try {
+    snapshot = await loadCache();
+  } catch (err) {
+    log.error(
+      { err: err instanceof Error ? err.message : String(err), feature },
+      "feature cost-cap check failed — allowing the call (fail-open)",
+    );
+    return;
+  }
+
+  for (const cap of snapshot.caps) {
+    if (!cap.enabled) continue;
+    if (featureKeyForScope(cap.scope) === feature) {
+      const spend = sumFeatureSpend(snapshot.featureSpend, feature, cap.currency);
+      if (spend >= cap.amount) {
+        throw new CostCapExceededError({
+          scope: cap.scope,
+          capAmount: cap.amount,
+          currency: cap.currency,
+          spend,
+        });
+      }
+    } else if (cap.scope === "total") {
+      const spend = sumSpend(snapshot.spend, null, cap.currency);
+      if (spend >= cap.amount) {
+        throw new CostCapExceededError({
+          scope: cap.scope,
+          capAmount: cap.amount,
+          currency: cap.currency,
+          spend,
+        });
+      }
+    }
+  }
+}
+
+/**
  * Fresh (uncached) cap statuses for the /usage page, the dashboard, and
  * the management MCP read op.
  */
@@ -109,14 +162,20 @@ export async function listCapStatuses(): Promise<CapStatus[]> {
     db.select().from(costCap),
     totalUsageCostSummary(WINDOW_DAYS),
   ]);
+  const caps = capRows.map(toCapRow);
+  // Only pay for the feature-spend rollup when a feature cap exists.
+  const featureSpend = caps.some((c) => featureKeyForScope(c.scope) !== null)
+    ? await loadFeatureSpend(WINDOW_DAYS)
+    : [];
   return evaluateCaps(
-    capRows.map(toCapRow),
+    caps,
     summary.buckets.map((b) => ({
       modelKind: b.modelKind,
       currency: b.currency,
       costTotal: b.costTotal,
     })),
     summary.unpricedCalls,
+    featureSpend,
   );
 }
 
@@ -134,6 +193,7 @@ export function noteSpend(
   kind: ModelKind,
   currency: string | null,
   costTotal: string | null,
+  phase?: CallPhase,
 ): void {
   if (!cache || !currency || !costTotal) return;
   const amount = Number(costTotal);
@@ -144,6 +204,28 @@ export function noteSpend(
   } else {
     cache.spend.push({ modelKind: kind, currency, costTotal: amount });
   }
+
+  // Bump the warm feature bucket too, so a feature cap trips within the TTL.
+  // Only meaningful once the feature-spend view has been populated (i.e. a
+  // feature cap is configured); otherwise the array stays empty and untouched.
+  const feature = phase ? featureForPhase(phase) : null;
+  if (feature && isFeatureKey(feature) && cache.featureSpend.length >= 0) {
+    const fb = cache.featureSpend.find((b) => b.feature === feature && b.currency === currency);
+    if (fb) {
+      fb.costTotal += amount;
+    } else if (cache.caps.some((c) => featureKeyForScope(c.scope) === feature && c.enabled)) {
+      cache.featureSpend.push({ feature, currency, costTotal: amount });
+    }
+  }
+}
+
+function isFeatureKey(value: string): value is FeatureKey {
+  return (
+    value === "operator-assist" ||
+    value === "insights" ||
+    value === "groundedness" ||
+    value === "playground"
+  );
 }
 
 function toCapRow(row: typeof costCap.$inferSelect): CostCapRow {
@@ -192,7 +274,42 @@ async function refresh(): Promise<CapCache> {
       }));
   }
 
-  const next: CapCache = { loadedAt: Date.now(), caps, spend };
+  // Per-feature spend is only needed when a feature cap is enabled (it costs an
+  // extra phase-grouped query). Same lazy gate as the model-kind rollup above.
+  const featureSpend = caps.some((c) => c.enabled && featureKeyForScope(c.scope) !== null)
+    ? await loadFeatureSpend(WINDOW_DAYS)
+    : [];
+
+  const next: CapCache = { loadedAt: Date.now(), caps, spend, featureSpend };
   cache = next;
   return next;
+}
+
+/**
+ * Trailing-window spend grouped by call phase, folded to the disableable
+ * features. Shared by the cap guard's cache refresh and `listCapStatuses`.
+ */
+async function loadFeatureSpend(sinceDays: number): Promise<FeatureSpendBucket[]> {
+  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      phase: usageEvent.callPhase,
+      currency: usageEvent.costCurrency,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(and(gte(usageEvent.ts, since), isNotNull(usageEvent.costCurrency)))
+    .groupBy(usageEvent.callPhase, usageEvent.costCurrency);
+
+  const byKey = new Map<string, FeatureSpendBucket>();
+  for (const r of rows) {
+    if (!r.currency) continue;
+    const feature = featureForPhase(r.phase);
+    if (!feature || !isFeatureKey(feature)) continue;
+    const key = `${feature}:${r.currency}`;
+    const existing = byKey.get(key);
+    if (existing) existing.costTotal += r.costTotal;
+    else byKey.set(key, { feature, currency: r.currency, costTotal: r.costTotal });
+  }
+  return [...byKey.values()];
 }

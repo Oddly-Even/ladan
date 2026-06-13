@@ -134,7 +134,8 @@ export async function suggestSpaceSetupCommand(
       "",
       `Source catalog (JSON):\n${JSON.stringify(catalogContext)}`,
     ].join("\n"),
-    attribution: { phase: "helper-generate" },
+    attribution: { phase: "space-setup" },
+    featureKey: "operator-assist",
   });
 
   // Hydrate against source-of-truth (pure), then de-duplicate the slug (DB).

@@ -19,6 +19,8 @@ import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { grantCostFor } from "@/lib/usage/summary";
+import { formatCost } from "@/lib/format";
 import {
   apiKeyEffectiveToolsAction,
   apiKeyLaunchKitAction,
@@ -96,6 +98,9 @@ export default async function ApiKeyDetailPage({
   ]);
   if (!key) notFound();
 
+  // Trailing-30-day serving cost attributed to this grant (per currency).
+  const grantCost = await grantCostFor(id);
+
   // A chat-surface grant is owned by a completion endpoint: its bearer is
   // unusable on every wire and its scope is edited from the endpoint form, so
   // the grant page renders read-only with a pointer instead of the editors.
@@ -165,6 +170,16 @@ export default async function ApiKeyDetailPage({
               {key.lastUsedAt
                 ? tList("lastUsed", { date: fmt.relativeTime(key.lastUsedAt) })
                 : tList("lastUsedNever")}
+            </span>
+            <span aria-hidden>·</span>
+            <span>
+              {grantCost.length > 0
+                ? tList("cost30d", {
+                    cost: grantCost
+                      .map((c) => formatCost(c.costTotal, c.currency, fmt))
+                      .join(" · "),
+                  })
+                : tList("cost30dNone")}
             </span>
           </span>
         }

@@ -7,10 +7,11 @@
  * section directly next to the entity. Heavier reporting belongs in
  * Phase 2's Grafana panels — these helpers cover the in-app need.
  */
-import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { usageEvent } from "@/lib/db/schema";
 import type { ModelKind } from "@/lib/usage/types";
+import { featureForPhase, isIndexingPhase, type FeatureGroup } from "@/lib/usage/features";
 
 export type UsageSummaryRow = {
   phase: string;
@@ -139,6 +140,199 @@ export async function totalUsageCostSummary(
     unpricedCalls,
     totalsByCurrency,
   };
+}
+
+export type FeatureCostBucket = {
+  feature: FeatureGroup;
+  currency: string;
+  costTotal: number;
+  calls: number;
+};
+
+export type FeatureCostSummary = {
+  sinceDays: number;
+  /** One bucket per (feature, currency); priced rows only. */
+  buckets: FeatureCostBucket[];
+  /** Capex (corpus indexing) vs opex (everything else), per currency. */
+  capexByCurrency: Array<{ currency: string; costTotal: number }>;
+  opexByCurrency: Array<{ currency: string; costTotal: number }>;
+  /** Priced calls whose phase maps to no known feature (legacy rows). */
+  otherCalls: number;
+  unpricedCalls: number;
+  totalsByCurrency: Array<{ currency: string; costTotal: number }>;
+};
+
+/**
+ * Deployment-wide cost rollup grouped by the operator-facing **feature** that
+ * incurred it (the phase→feature mapping in `features.ts`), plus the
+ * capex-vs-opex split. Powers the feature breakdown on /usage. One grouped pass
+ * over the `usage_event(callPhase, ts)` index; the phase→feature fold is done
+ * in JS so the mapping stays in one pure module.
+ */
+export async function featureUsageCostSummary(
+  sinceDays = DEFAULT_WINDOW_DAYS,
+): Promise<FeatureCostSummary> {
+  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      phase: usageEvent.callPhase,
+      currency: usageEvent.costCurrency,
+      calls: sql<number>`count(*)::int`,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(gte(usageEvent.ts, since))
+    .groupBy(usageEvent.callPhase, usageEvent.costCurrency);
+
+  const byFeature = new Map<string, FeatureCostBucket>();
+  const byCurrency = new Map<string, number>();
+  const capexByCurrency = new Map<string, number>();
+  const opexByCurrency = new Map<string, number>();
+  let unpricedCalls = 0;
+  let otherCalls = 0;
+
+  for (const r of rows) {
+    if (!r.currency) {
+      unpricedCalls += r.calls;
+      continue;
+    }
+    const feature = featureForPhase(r.phase);
+    if (!feature) {
+      otherCalls += r.calls;
+      continue;
+    }
+    const key = `${feature}:${r.currency}`;
+    const existing = byFeature.get(key);
+    if (existing) {
+      existing.costTotal += r.costTotal;
+      existing.calls += r.calls;
+    } else {
+      byFeature.set(key, {
+        feature,
+        currency: r.currency,
+        costTotal: r.costTotal,
+        calls: r.calls,
+      });
+    }
+    byCurrency.set(r.currency, (byCurrency.get(r.currency) ?? 0) + r.costTotal);
+    const target = isIndexingPhase(r.phase) ? capexByCurrency : opexByCurrency;
+    target.set(r.currency, (target.get(r.currency) ?? 0) + r.costTotal);
+  }
+
+  const toSorted = (m: Map<string, number>) =>
+    [...m.entries()]
+      .map(([currency, costTotal]) => ({ currency, costTotal }))
+      .sort((a, b) => b.costTotal - a.costTotal);
+
+  return {
+    sinceDays,
+    buckets: [...byFeature.values()],
+    capexByCurrency: toSorted(capexByCurrency),
+    opexByCurrency: toSorted(opexByCurrency),
+    otherCalls,
+    unpricedCalls,
+    totalsByCurrency: toSorted(byCurrency),
+  };
+}
+
+export type GrantCostBucket = {
+  apiKeyId: string;
+  currency: string;
+  costTotal: number;
+  calls: number;
+};
+
+/**
+ * Serving-cost rollup attributed to the grant (`api_key.id`) that incurred it —
+ * "who is spending the serving budget". Only rows that carry an `apiKeyId`
+ * (MCP wire traffic + completion-endpoint chat); indexing / internal paths are
+ * excluded. The page joins `api_key` for human labels.
+ */
+export async function grantUsageCostSummary(
+  sinceDays = DEFAULT_WINDOW_DAYS,
+): Promise<{ sinceDays: number; buckets: GrantCostBucket[] }> {
+  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      apiKeyId: usageEvent.apiKeyId,
+      currency: usageEvent.costCurrency,
+      calls: sql<number>`count(*)::int`,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(
+      and(
+        gte(usageEvent.ts, since),
+        isNotNull(usageEvent.apiKeyId),
+        isNotNull(usageEvent.costCurrency),
+      ),
+    )
+    .groupBy(usageEvent.apiKeyId, usageEvent.costCurrency)
+    .orderBy(sql`4 DESC`);
+
+  const buckets: GrantCostBucket[] = [];
+  for (const r of rows) {
+    if (!r.apiKeyId || !r.currency) continue;
+    buckets.push({
+      apiKeyId: r.apiKeyId,
+      currency: r.currency,
+      costTotal: r.costTotal,
+      calls: r.calls,
+    });
+  }
+  return { sinceDays, buckets };
+}
+
+/** Per-currency serving cost for a set of grants, keyed by `api_key.id`. */
+export type GrantCostByCurrency = Array<{ currency: string; costTotal: number }>;
+
+/**
+ * Trailing-window serving cost per grant, for a set of api-key ids — backs the
+ * cost column on the grants list and the cost line on a grant's detail page.
+ * Empty input short-circuits. Currencies stay separate (largest first).
+ */
+export async function grantCostMap(
+  apiKeyIds: string[],
+  sinceDays = DEFAULT_WINDOW_DAYS,
+): Promise<Map<string, GrantCostByCurrency>> {
+  const out = new Map<string, GrantCostByCurrency>();
+  if (apiKeyIds.length === 0) return out;
+  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      apiKeyId: usageEvent.apiKeyId,
+      currency: usageEvent.costCurrency,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(
+      and(
+        gte(usageEvent.ts, since),
+        inArray(usageEvent.apiKeyId, apiKeyIds),
+        isNotNull(usageEvent.costCurrency),
+      ),
+    )
+    .groupBy(usageEvent.apiKeyId, usageEvent.costCurrency);
+
+  for (const r of rows) {
+    if (!r.apiKeyId || !r.currency) continue;
+    const list = out.get(r.apiKeyId) ?? [];
+    list.push({ currency: r.currency, costTotal: r.costTotal });
+    out.set(r.apiKeyId, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => b.costTotal - a.costTotal);
+  return out;
+}
+
+/** Single-grant serving cost (per currency) for the grant detail page. */
+export async function grantCostFor(
+  apiKeyId: string,
+  sinceDays = DEFAULT_WINDOW_DAYS,
+): Promise<GrantCostByCurrency> {
+  return (await grantCostMap([apiKeyId], sinceDays)).get(apiKeyId) ?? [];
 }
 
 export type ModelCostBucket = {

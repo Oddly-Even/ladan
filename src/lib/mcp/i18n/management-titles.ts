@@ -206,6 +206,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   list_cost_caps: "Lista kostnadstak",
   set_cost_cap: "Ställ in kostnadstak",
   delete_cost_cap: "Ta bort kostnadstak",
+  list_feature_settings: "Lista funktionsinställningar",
+  set_feature_setting: "Ställ in funktion",
 };
 
 /**

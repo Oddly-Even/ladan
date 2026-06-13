@@ -200,6 +200,7 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
               mcpServerId: args.ctx.mcpServerId,
               mcpSessionId,
               toolName: args.toolName,
+              apiKeyId: args.ctx.apiKeyId,
             };
             // Optional groundedness scorer, mirroring the rerank knob. Created
             // only when a model is set AND this report is sampled (cost cap).

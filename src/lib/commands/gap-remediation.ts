@@ -169,7 +169,8 @@ export async function suggestGapRemediationCommand(
       `Other knowledge spaces (JSON):\n${JSON.stringify(otherSpaces)}`,
       `Available rerank models (JSON):\n${JSON.stringify(rerankContext)}`,
     ].join("\n"),
-    attribution: { phase: "helper-generate" },
+    attribution: { phase: "gap-remediation" },
+    featureKey: "operator-assist",
   });
 
   const actions = hydrateRemediation(object, {

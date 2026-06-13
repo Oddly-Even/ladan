@@ -44,6 +44,7 @@ import {
 import { foldPlanParts } from "@/lib/mcp/chat/plan-history";
 import { EXPOSURE_MODES, META_TOOL_NAMES, resolveExposureSettings } from "@/lib/mcp/exposure";
 import { recordLlmUsage } from "@/lib/usage/recorder";
+import { isFeatureEnabled } from "@/lib/usage/feature-settings";
 import type { CallPhase } from "@/lib/usage/types";
 import type { PlanStep, PlanUIData } from "@/lib/mcp/chat/plan-ui";
 import { logger } from "@/lib/logger";
@@ -302,6 +303,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "server not found" }, { status: 404 });
   }
   const strictAdmin = serverRow.templateId === "management";
+
+  // The playground feature toggle gates the operator MCP-testing sandbox. The
+  // management admin assistant (strict) shares this route but is operator
+  // tooling, not a sandbox, so it stays available regardless.
+  if (!strictAdmin && !(await isFeatureEnabled("playground"))) {
+    return NextResponse.json({ error: "playground is disabled" }, { status: 403 });
+  }
 
   const resolved = await resolveCompletionModel(completionModelId);
   const cred = await loadProviderCredential(resolved.providerCredentialId);

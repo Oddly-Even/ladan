@@ -13,20 +13,50 @@ Source: `src/lib/usage/`, `src/lib/commands/cost-caps.ts`, `src/app/[locale]/(ap
 ## Surfaces
 
 - **Dashboard, "Costs (30 days)"**: deployment-wide total for the trailing 30 days (one amount per currency) plus a per-kind breakdown (embedding, chat, transcription, rerank). Shows cap usage per scope and a Blocked badge when any cap is hit. Visible to operators with `read Usage`.
-- **`/usage`, "Cost (last 30 days)"**: spend per scope with cap editing for `manage Usage` operators.
-- **Management MCP**: `list_cost_caps`, `set_cost_cap`, `delete_cost_cap`.
+- **`/usage`, "Cost (last 30 days)"**: spend per model-kind scope with cap editing for `manage Usage` operators.
+- **`/usage`, "Cost by feature (last 30 days)"**: spend grouped by the internal feature that incurred it (see below), with a one-time vs ongoing (capex vs opex) split, plus an on/off toggle and an optional cap on each of the four optional features.
+- **`/usage`, "Serving cost by grant (last 30 days)"**: serving cost attributed to the grant (`api_key`) that spent it. Read-only. The lever is the grant's own model and cap config on `/api-keys`.
+- **Management MCP**: `list_cost_caps`, `set_cost_cap`, `delete_cost_cap`, `list_feature_settings`, `set_feature_setting`.
 - Collection and MCP-server detail pages keep their scoped 30-day usage tables.
+
+## Cost by feature
+
+Every `usage_event` row carries a `call_phase` (the closed enum in `src/lib/usage/types.ts`). Phases are folded into operator-facing **features** by the pure mapping in `src/lib/usage/features.ts`, so spend can be sliced by what the AI was doing rather than only by model kind.
+
+| Feature           | Capex/opex | What it covers                                                                          | Toggleable |
+| ----------------- | ---------- | --------------------------------------------------------------------------------------- | ---------- |
+| `indexing`        | capex      | Building the corpus: crawl/file/push/migrate embeddings, file transcription             | no         |
+| `retrieval`       | opex       | End-user serving: search, qa, summarize, overview, deep-research, rerank, endpoint chat | no         |
+| `operator-assist` | opex       | The ✨ helper drafts, the space-setup and gap-remediation assistants                    | yes        |
+| `insights`        | opex       | The daily gap-mining job (clustering embeddings + cluster labeling)                     | yes        |
+| `evaluations`     | opex       | Eval-run judges (faithfulness + answer quality)                                         | no         |
+| `playground`      | opex       | The operator MCP-testing sandbox chat                                                   | yes        |
+| `groundedness`    | opex       | Optional per-answer verification on qa/overview/deep-research                           | yes        |
+
+Capex is the one-time `indexing` feature; opex is everything else. Grant attribution (`api_key_id` on `usage_event`) is set on serving paths only (MCP wire + completion-endpoint chat); indexing, insights, eval, helper, and playground rows carry no grant.
+
+## Feature toggles
+
+The four optional features can be turned off when their cost is too high, without touching env or config. A toggle lives in the `feature_setting` table (one row per feature; a missing row means on). Disabling a feature stops it from making any LLM call:
+
+- **operator-assist**: the helper generators return their existing "not available" shape; the ✨ buttons no-op.
+- **insights**: the gap-mining pass returns immediately and records nothing.
+- **groundedness**: the scorer is skipped and answers are returned without a groundedness score.
+- **playground**: the playground chat route returns a disabled response (the management admin assistant is exempt and stays available).
+
+Core `indexing`, `retrieval`, and `evaluations` are the product and have no toggle; control their cost with model choice and caps instead. Toggle changes are audited as `admin.feature_setting.set` and edited on `/usage` or via the `set_feature_setting` management op.
 
 ## Cost caps
 
 A cap is a hard budget brake over a **rolling 30-day window**. One cap per (scope, currency) pair, so a deployment with models priced in several currencies sets one cap per currency under the same scope:
 
-| Scope                                                | What it gates                      |
-| ---------------------------------------------------- | ---------------------------------- |
-| `total`                                              | every LLM call, regardless of kind |
-| `embedding`, `completion`, `rerank`, `transcription` | calls of that model kind only      |
+| Scope                                                                                       | What it gates                           |
+| ------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `total`                                                                                     | every LLM call, regardless of kind      |
+| `embedding`, `completion`, `rerank`, `transcription`                                        | calls of that model kind only           |
+| `feature:operator-assist`, `feature:insights`, `feature:groundedness`, `feature:playground` | spend across that feature's call phases |
 
-Each cap declares an amount in its currency. Only spend recorded in that currency counts toward it, and a scope is blocked when ANY of its enabled caps (or any total cap) is exhausted. Spend in a currency with no cap and unpriced calls surface in the UI but never count.
+Each cap declares an amount in its currency. Only spend recorded in that currency counts toward it, and a scope is blocked when ANY of its enabled caps (or any total cap) is exhausted. Spend in a currency with no cap and unpriced calls surface in the UI but never count. A `feature:*` cap auto-blocks the feature at its threshold, the same way model-kind caps work; it is the automatic counterpart to the manual feature toggle above. The feature spend rollup only runs when at least one `feature:*` cap is enabled.
 
 ### What happens at the cap
 
@@ -49,4 +79,6 @@ A broken cap check never blocks calls: the guard fails open, matching the usage 
 
 - Disabling a cap keeps the row and its configuration but blocks nothing.
 - Cap edits take effect immediately in the process that made them and within the cache TTL elsewhere (web and each worker hold separate caches).
-- Cap changes are audited as `admin.cost_cap.upsert` and `admin.cost_cap.delete`.
+- Cap changes are audited as `admin.cost_cap.upsert` and `admin.cost_cap.delete`; feature toggles as `admin.feature_setting.set`.
+- Feature toggles use the same short-TTL cache as caps, so a flip takes effect immediately in the process that made it and within the TTL in the workers.
+- Insights spend is recorded under `insights-embed` and `insights-label`. It counts toward the `total`, `embedding`, and `completion` caps like any other call, and toward a `feature:insights` cap if one is set.

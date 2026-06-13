@@ -2,6 +2,7 @@ import {
   Activity,
   BookText,
   Boxes,
+  Coins,
   Cpu,
   Database,
   FlaskConical,
@@ -98,6 +99,7 @@ export const ADMIN: NavEntry[] = [
     icon: MessagesSquare,
     can: ["manage", "CompletionEndpoint"],
   },
+  { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
   {
     href: "/observability",

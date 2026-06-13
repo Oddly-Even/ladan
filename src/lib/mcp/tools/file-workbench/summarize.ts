@@ -98,6 +98,7 @@ export function buildFileWorkbenchSummarizeTool(
                   mcpSessionId: sessionId,
                   toolName: args.toolName,
                   uploadedFileId: ref.uuid,
+                  apiKeyId: args.ctx.apiKeyId,
                 },
               },
               args.graphDeps,

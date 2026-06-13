@@ -27,6 +27,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { deleteCostCapAction, upsertCostCapAction } from "@/app/actions/cost-caps";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
+import type { CapScope } from "@/lib/usage/cost-caps-core";
 
 export type EditableCostCap = {
   amount: number;
@@ -52,7 +53,7 @@ export function CostCapEditButton({
   defaultCurrency,
   compact = false,
 }: {
-  scope: "total" | "embedding" | "completion" | "rerank" | "transcription";
+  scope: CapScope;
   cap: EditableCostCap | null;
   defaultCurrency: string;
   compact?: boolean;

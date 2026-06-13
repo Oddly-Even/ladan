@@ -1038,6 +1038,13 @@ export type ToolContext = {
    */
   supportsElicitation?: boolean;
   /**
+   * The authenticating grant (`api_key.id`) for serving-cost attribution. Set
+   * by the `/mcp/{slug}` route from the resolved key; null for `none`-auth
+   * servers and operator surfaces (playground). Tools that record LLM usage
+   * stamp it on the `attribution` so spend is sliceable by grant.
+   */
+  apiKeyId?: string | null;
+  /**
    * Strict human-in-the-loop mode for privileged operator surfaces (the admin
    * chat against the management server). When true, EVERY non-read-only
    * management op requires an operator confirmation elicitation, and a

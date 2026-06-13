@@ -1983,6 +1983,9 @@ export const usageEvent = pgTable(
     costOutput: numeric("cost_output", { precision: 18, scale: 8 }),
     costTotal: numeric("cost_total", { precision: 18, scale: 8 }),
     latencyMs: integer("latency_ms").notNull(),
+    // Plain text column (no DB CHECK / pg enum); this list is the TS-level
+    // source of truth, mirrored in `CallPhase` (src/lib/usage/types.ts). Keep
+    // the two in sync. Legacy rows may carry phases since dropped from the list.
     callPhase: text("call_phase", {
       enum: [
         "crawl-embed",
@@ -1991,7 +1994,11 @@ export const usageEvent = pgTable(
         "file-ingest-embed",
         "file-ingest-transcribe",
         "search-embed",
-        "helper-generate",
+        "helper-draft",
+        "space-setup",
+        "gap-remediation",
+        "insights-embed",
+        "insights-label",
         "qa-embed",
         "qa-synth",
         "push-ingest-embed",
@@ -2010,6 +2017,7 @@ export const usageEvent = pgTable(
         "eval-score-answer",
         "mcp-chat-plan",
         "mcp-chat-synth",
+        "endpoint-chat-synth",
         "rerank",
       ],
     }).notNull(),
@@ -2023,6 +2031,12 @@ export const usageEvent = pgTable(
     evalRunId: uuid("eval_run_id"),
     /** Reserved for the future per-department cost-attribution feature. */
     departmentId: uuid("department_id"),
+    /**
+     * Authenticating grant (`api_key.id`) for serving cost. No FK so deleting a
+     * grant doesn't cascade into billing history. NULL for non-serving paths
+     * (indexing / insights / eval / helper / operator playground).
+     */
+    apiKeyId: uuid("api_key_id"),
     /** W3C TraceContext ids. NULL until the OTel SDK is registered (Plan A). */
     traceId: text("trace_id"),
     spanId: text("span_id"),
@@ -2037,6 +2051,7 @@ export const usageEvent = pgTable(
     index("usage_event_model_ts_idx").on(t.modelId, t.ts),
     index("usage_event_eval_run_ts_idx").on(t.evalRunId, t.ts),
     index("usage_event_dept_ts_idx").on(t.departmentId, t.ts),
+    index("usage_event_apikey_ts_idx").on(t.apiKeyId, t.ts),
     check(
       "usage_event_cost_currency_format",
       sql`${t.costCurrency} IS NULL OR ${t.costCurrency} ~ '^[A-Z]{3}$'`,
@@ -2066,8 +2081,22 @@ export const usageEvent = pgTable(
 export const costCap = pgTable(
   "cost_cap",
   {
+    // Plain text (no DB CHECK); TS source of truth is `CapScope` in
+    // src/lib/usage/cost-caps-core.ts. `total` + the four model kinds + the
+    // four `feature:<key>` scopes (operator-assist / insights / groundedness /
+    // playground), which cap a feature's spend across its call phases.
     scope: text("scope", {
-      enum: ["total", "embedding", "completion", "rerank", "transcription"],
+      enum: [
+        "total",
+        "embedding",
+        "completion",
+        "rerank",
+        "transcription",
+        "feature:operator-assist",
+        "feature:insights",
+        "feature:groundedness",
+        "feature:playground",
+      ],
     }).notNull(),
     /** ISO-4217. Part of the key: one cap per currency per scope. */
     currency: text("currency").notNull(),
@@ -2082,6 +2111,24 @@ export const costCap = pgTable(
     check("cost_cap_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
   ],
 );
+
+/**
+ * On/off switch for the optional, internal AI features (the ✨ operator-assist
+ * helper, insights gap-mining, groundedness scoring, the operator playground).
+ * One row per feature; a missing row means enabled (default-on). Lets an
+ * operator turn off a feature whose cost is too high without touching config or
+ * env. Core indexing/retrieval/eval are not listed — they are the product and
+ * stay always-on (visibility + caps only).
+ */
+export const featureSetting = pgTable("feature_setting", {
+  feature: text("feature", {
+    enum: ["operator-assist", "insights", "groundedness", "playground"],
+  })
+    .primaryKey()
+    .notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ---------------------------------------------------------------------------
 // audit_log — compliance-grade append-only record.

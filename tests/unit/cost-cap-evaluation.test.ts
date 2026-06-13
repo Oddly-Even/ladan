@@ -14,8 +14,11 @@ import {
   CAP_SCOPE_ORDER,
   CostCapExceededError,
   evaluateCaps,
+  featureKeyForScope,
+  sumFeatureSpend,
   sumSpend,
   type CostCapRow,
+  type FeatureSpendBucket,
   type SpendBucket,
 } from "@/lib/usage/cost-caps-core";
 
@@ -106,6 +109,80 @@ describe("evaluateCaps", () => {
     expect(statuses.map((s) => s.scope)).toEqual(["total", "transcription", "rerank"]);
     expect(statuses.every((s) => s.unpricedCalls === 7)).toBe(true);
     expect(CAP_SCOPE_ORDER[0]).toBe("total");
+  });
+});
+
+describe("feature-scoped caps", () => {
+  const featureBucket = (
+    feature: FeatureSpendBucket["feature"],
+    costTotal: number,
+    currency = "USD",
+  ): FeatureSpendBucket => ({ feature, currency, costTotal });
+
+  it("evaluates a feature:* cap against featureSpend, not model-kind spend", () => {
+    // A completion model-kind bucket must NOT feed the operator-assist feature cap.
+    const modelSpend = [bucket("completion", 1000)];
+    const featureSpend = [featureBucket("operator-assist", 7)];
+    const [status] = evaluateCaps(
+      [cap({ scope: "feature:operator-assist", amount: 10 })],
+      modelSpend,
+      0,
+      featureSpend,
+    );
+    expect(status!.scope).toBe("feature:operator-assist");
+    expect(status!.spend).toBe(7);
+    expect(status!.exceeded).toBe(false);
+  });
+
+  it("blocks when feature spend reaches the cap, isolated per currency", () => {
+    const featureSpend = [
+      featureBucket("insights", 50, "USD"),
+      featureBucket("insights", 9000, "SEK"),
+    ];
+    const [status] = evaluateCaps(
+      [cap({ scope: "feature:insights", amount: 50 })],
+      [],
+      0,
+      featureSpend,
+    );
+    expect(status!.exceeded).toBe(true);
+    expect(status!.otherCurrencySpend).toEqual([{ currency: "SEK", costTotal: 9000 }]);
+  });
+
+  it("orders feature caps after the model-kind caps", () => {
+    const statuses = evaluateCaps(
+      [
+        cap({ scope: "feature:playground", amount: 1 }),
+        cap({ scope: "total", amount: 1 }),
+        cap({ scope: "embedding", amount: 1 }),
+      ],
+      [],
+      0,
+      [],
+    );
+    expect(statuses.map((s) => s.scope)).toEqual(["total", "embedding", "feature:playground"]);
+  });
+});
+
+describe("featureKeyForScope", () => {
+  it("extracts the key from feature scopes and returns null otherwise", () => {
+    expect(featureKeyForScope("feature:insights")).toBe("insights");
+    expect(featureKeyForScope("feature:operator-assist")).toBe("operator-assist");
+    expect(featureKeyForScope("total")).toBeNull();
+    expect(featureKeyForScope("completion")).toBeNull();
+  });
+});
+
+describe("sumFeatureSpend", () => {
+  it("filters by feature and currency", () => {
+    const buckets: FeatureSpendBucket[] = [
+      { feature: "insights", currency: "USD", costTotal: 5 },
+      { feature: "insights", currency: "SEK", costTotal: 80 },
+      { feature: "playground", currency: "USD", costTotal: 3 },
+    ];
+    expect(sumFeatureSpend(buckets, "insights", "USD")).toBe(5);
+    expect(sumFeatureSpend(buckets, "insights", "SEK")).toBe(80);
+    expect(sumFeatureSpend(buckets, "groundedness", "USD")).toBe(0);
   });
 });
 

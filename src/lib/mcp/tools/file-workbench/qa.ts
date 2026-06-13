@@ -117,6 +117,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               mcpServerId: args.ctx.mcpServerId,
               mcpSessionId: sessionId,
               toolName: args.toolName,
+              apiKeyId: args.ctx.apiKeyId,
             };
             // Optional groundedness scorer, mirroring the rerank knob. Created
             // only when a model is set AND this answer is sampled (cost cap).

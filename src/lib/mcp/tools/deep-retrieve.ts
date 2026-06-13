@@ -187,6 +187,7 @@ export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefiniti
             mcpServerId: args.ctx.mcpServerId,
             mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
             toolName: args.toolName,
+            apiKeyId: args.ctx.apiKeyId,
           };
           // When reranking, let the loop return a larger pool, then rerank it
           // down to top_k for the final, relevance-ordered result.

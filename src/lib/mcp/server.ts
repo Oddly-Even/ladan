@@ -131,6 +131,12 @@ export type CreateMcpServerOptions = {
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
+  // Stamp the authenticating grant onto the context so every tool that records
+  // LLM usage attributes its serving cost to the grant (`api_key.id`). One
+  // place covers the wire and the grant-scoped chat surface alike.
+  if (opts.access?.apiKeyId && opts.ctx.apiKeyId == null) {
+    opts.ctx.apiKeyId = opts.access.apiKeyId;
+  }
   const toolDeps: ToolDeps = {
     searchDeps: opts.toolDeps?.searchDeps,
     qaGraphDeps: opts.toolDeps?.qaGraphDeps,

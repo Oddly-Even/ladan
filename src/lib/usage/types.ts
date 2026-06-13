@@ -14,7 +14,16 @@ export type CallPhase =
   | "file-ingest-transcribe"
   | "push-ingest-embed"
   | "search-embed"
-  | "helper-generate"
+  // Operator-assist (the "helper" feature): the ✨ draft buttons + the
+  // goal-first space-setup and gap-remediation assistants. Split out of the
+  // former single "helper-generate" so helper cost is sliceable on its own.
+  | "helper-draft"
+  | "space-setup"
+  | "gap-remediation"
+  // Insights gap-mining (background): clustering embeddings + the cluster
+  // theme/action labeling. Previously unrecorded.
+  | "insights-embed"
+  | "insights-label"
   | "qa-embed"
   | "qa-synth"
   | "summarize-map"
@@ -32,6 +41,10 @@ export type CallPhase =
   | "eval-score-answer"
   | "mcp-chat-plan"
   | "mcp-chat-synth"
+  // Public/preview completion-endpoint chat synthesis. Distinct from the
+  // operator playground (`mcp-chat-*`) so end-user serving cost isn't
+  // bucketed under the playground feature.
+  | "endpoint-chat-synth"
   | "rerank";
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
@@ -54,6 +67,13 @@ export type UsageAttribution = {
   crawlRunId?: string | null;
   evalRunId?: string | null;
   departmentId?: string | null;
+  /**
+   * The authenticating grant (`api_key.id`) for serving cost — set on MCP wire
+   * traffic and completion-endpoint chat so spend is attributable to the
+   * integration that incurred it. Null for indexing / insights / eval / helper
+   * / operator-playground paths (no grant).
+   */
+  apiKeyId?: string | null;
 };
 
 /**
