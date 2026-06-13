@@ -1,6 +1,6 @@
 /**
  * `list_datasets` tool kind — discovery for the collection-scoped tabular
- * tools. Tabular (csv/xlsx) files skip the chunk/embed pipeline, so
+ * tools. Tabular (csv/xlsx/parquet) files skip the chunk/embed pipeline, so
  * browse_documents / search_knowledge never see them; this listing is how the
  * LLM finds out what tables exist before calling inspect/query/assert_dataset.
  * Pure metadata read from `uploaded_file.tabular_metadata` — no DuckDB.
@@ -22,7 +22,7 @@ export type ListDatasetsConfig = z.infer<typeof ListDatasetsConfigSchema>;
 const MAX_LISTED = 200;
 
 const DEFAULT_DESCRIPTION =
-  "List the tabular datasets (csv/xlsx files) available in this knowledge base. Datasets are queryable tables, NOT searchable text — they never appear in search results. Returns one record per dataset with its `file_id` (pass it verbatim to inspect_dataset / query_dataset / assert_dataset), sheet names, and row/column counts. Call this first when a question needs numbers, statistics, or aggregations over structured data.";
+  "List the tabular datasets (csv/xlsx/parquet files) available in this knowledge base. Datasets are queryable tables, NOT searchable text — they never appear in search results. Returns one record per dataset with its `file_id` (pass it verbatim to inspect_dataset / query_dataset / assert_dataset), sheet names, and row/column counts. Call this first when a question needs numbers, statistics, or aggregations over structured data.";
 
 export const ListDatasetsInputSchema = z.object({
   name_contains: z

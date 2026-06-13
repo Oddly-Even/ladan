@@ -402,7 +402,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   file_workbench_inspect_table: {
     defaultTitle: "Inspect table schema",
     defaultDescription:
-      "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows.",
+      "Inspect a tabular file (csv/xlsx/parquet) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -427,7 +427,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   file_workbench_assert_table: {
     defaultTitle: "Verify table invariants",
     defaultDescription:
-      "Verify declared invariants over a tabular file (csv/xlsx). Each check is a DuckDB SELECT against the alias `t` whose first cell must be boolean true; all checks run and the result reports pass/fail per check with the failing value.",
+      "Verify declared invariants over a tabular file (csv/xlsx/parquet). Each check is a DuckDB SELECT against the alias `t` whose first cell must be boolean true; all checks run and the result reports pass/fail per check with the failing value.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -459,7 +459,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   file_workbench_query_table: {
     defaultTitle: "Query table with SQL",
     defaultDescription:
-      "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t`. DuckDB SQL dialect.",
+      "Run a SQL query against a tabular file (csv/xlsx/parquet) uploaded in this session. The file is exposed as the table alias `t`. DuckDB SQL dialect.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -490,7 +490,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   list_datasets: {
     defaultTitle: "List datasets",
     defaultDescription:
-      "List the tabular datasets (csv/xlsx files) available in this knowledge base, with sheet names and row/column counts.",
+      "List the tabular datasets (csv/xlsx/parquet files) available in this knowledge base, with sheet names and row/column counts.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -509,7 +509,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   inspect_dataset: {
     defaultTitle: "Inspect dataset schema",
     defaultDescription:
-      "Inspect a tabular dataset (csv/xlsx) in this knowledge base. Returns column names + types, row count, and up to 5 sample rows.",
+      "Inspect a tabular dataset (csv/xlsx/parquet) in this knowledge base. Returns column names + types, row count, and up to 5 sample rows.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -534,7 +534,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   query_dataset: {
     defaultTitle: "Query dataset with SQL",
     defaultDescription:
-      "Run a SQL query against a tabular dataset (csv/xlsx) in this knowledge base. The dataset is exposed as the table alias `t`. DuckDB SQL dialect.",
+      "Run a SQL query against a tabular dataset (csv/xlsx/parquet) in this knowledge base. The dataset is exposed as the table alias `t`. DuckDB SQL dialect.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -565,7 +565,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   assert_dataset: {
     defaultTitle: "Verify dataset invariants",
     defaultDescription:
-      "Verify declared invariants over a tabular dataset (csv/xlsx) in this knowledge base. Each check is a DuckDB SELECT against the alias `t` whose first cell must be boolean true; all checks run and the result reports pass/fail per check with the failing value.",
+      "Verify declared invariants over a tabular dataset (csv/xlsx/parquet) in this knowledge base. Each check is a DuckDB SELECT against the alias `t` whose first cell must be boolean true; all checks run and the result reports pass/fail per check with the failing value.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,

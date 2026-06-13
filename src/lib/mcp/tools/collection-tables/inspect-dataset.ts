@@ -26,7 +26,7 @@ export const InspectDatasetConfigSchema = z.object({
 export type InspectDatasetConfig = z.infer<typeof InspectDatasetConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Inspect a tabular dataset (csv/xlsx) in this knowledge base. Returns column names + types, row count, and up to 5 sample rows. Call this before query_dataset so you know the schema and can write valid SQL against the alias `t`. Get the file_id from list_datasets.";
+  "Inspect a tabular dataset (csv/xlsx/parquet) in this knowledge base. Returns column names + types, row count, and up to 5 sample rows. Call this before query_dataset so you know the schema and can write valid SQL against the alias `t`. Get the file_id from list_datasets.";
 
 export const InspectDatasetInputSchema = z.object({
   file_id: FileRefSchema.describe(

@@ -25,11 +25,12 @@ export type TabularCheckResult = {
 export async function runTabularChecks(
   storageKey: string,
   checks: readonly TabularCheck[],
+  format?: "csv" | "parquet",
 ): Promise<TabularCheckResult[]> {
   const results: TabularCheckResult[] = [];
   for (const check of checks) {
     try {
-      const result = await executeTabularQuery({ storageKey, sql: check.sql });
+      const result = await executeTabularQuery({ storageKey, format, sql: check.sql });
       const value: unknown = result.rows[0]?.[0];
       if (value === true) {
         results.push({ name: check.name, passed: true });

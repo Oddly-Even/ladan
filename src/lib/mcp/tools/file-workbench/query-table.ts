@@ -1,6 +1,6 @@
 /**
  * `file_workbench_query_table` tool. Executes an LLM-supplied SQL statement
- * against a tabular (csv/xlsx) file uploaded in this session. The file is
+ * against a tabular (csv/xlsx/parquet) file uploaded in this session. The file is
  * exposed inside DuckDB as a temporary view named `t` — the LLM writes
  * `SELECT … FROM t WHERE …` without needing to know the on-disk path.
  *
@@ -24,6 +24,7 @@ import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   executeQueryResult,
   resolveSheet,
+  sheetFormat,
   SheetInputSchema,
   tabularTextResult,
 } from "../tabular-shared";
@@ -33,7 +34,7 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_QUERY_TABLE_KIND = "file_workbench_query_table" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
+  "Run a SQL query against a tabular file (csv/xlsx/parquet) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
 
 export const QueryTableInputSchema = z.object({
   file_id: FileRefSchema.describe(
@@ -83,6 +84,7 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
             return await executeQueryResult({
               storageKey: resolved.sheet.sheetStorageKey,
+              format: sheetFormat(file.tabularMetadata),
               sql: input.sql,
               explain: input.explain,
             });

@@ -226,8 +226,37 @@ export async function describeCsv(csvPath: string): Promise<DescribeCsvResult> {
   }
 }
 
+/**
+ * Run `DESCRIBE` + `COUNT(*)` + a 5-row sample against a local Parquet file via
+ * DuckDB's native `read_parquet`. The columnar footer carries the schema and
+ * types, so there is no parse step and no reject concept — `rejectedRows` is
+ * always 0 and coverage always reads "full".
+ */
+export async function describeParquet(parquetPath: string): Promise<DescribeCsvResult> {
+  const conn = await openIngestConnection();
+  try {
+    const lit = quoteSqlString(parquetPath);
+    const descReader = await conn.runAndReadAll(`DESCRIBE SELECT * FROM read_parquet(${lit})`);
+    const columns = descReader.getRowObjectsJS().map((r) => ({
+      name: String(r.column_name),
+      type: String(r.column_type),
+    }));
+    const countReader = await conn.runAndReadAll(`SELECT COUNT(*) AS n FROM read_parquet(${lit})`);
+    const rowCount = toFiniteNumber(countReader.getRowsJS()[0]?.[0]);
+    const sampleReader = await conn.runAndReadAll(`SELECT * FROM read_parquet(${lit}) LIMIT 5`);
+    const sampleRows = sampleReader.getRowObjectsJson() as Array<Record<string, unknown>>;
+    return { columns, rowCount, rejectedRows: 0, sampleRows };
+  } finally {
+    conn.closeSync();
+  }
+}
+
+export type TabularFormat = "csv" | "parquet";
+
 export type RunQueryInput = {
   csvPath: string;
+  /** Source format of the file at `csvPath`. Defaults to csv. */
+  format?: TabularFormat;
   sql: string;
   /** Maximum rows returned to the caller. The wrapper requests `rowLimit + 1`
    *  so we can detect truncation. Defaults to `tabularQueryLimits().rowLimit`. */
@@ -320,23 +349,35 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
   try {
     const conn = await instance.connect();
     try {
-      // 1. Materialize into memory. Must happen before lockdown (the CSV
-      //    read needs the local filesystem) and before validation (so
-      //    `prepare()` can resolve `t`). `store_rejects = true` skips
-      //    malformed lines instead of failing the whole scan and records
-      //    them in `reject_errors` — counted below for the coverage envelope.
+      // 1. Materialize into memory. Must happen before lockdown — the file
+      //    read needs the local filesystem, and `enable_external_access = false`
+      //    (step 3) blocks ALL file access, so a lazy view over read_parquet /
+      //    read_csv_auto would fail at query time. Materializing here is also
+      //    what makes the locked-down user query safe: it can only see the
+      //    in-memory table `t`, never the filesystem. The memory cap bounds it.
+      //    Parquet is typed in its footer (no parse, no reject concept); CSV
+      //    uses `store_rejects = true` to skip malformed lines and record them
+      //    in `reject_errors` for the coverage envelope.
+      const fileLit = quoteSqlString(input.csvPath);
+      const isParquet = input.format === "parquet";
       await conn.run(
-        `CREATE TEMPORARY TABLE t AS SELECT * FROM read_csv_auto(${quoteSqlString(input.csvPath)}, store_rejects = true)`,
+        isParquet
+          ? `CREATE TEMPORARY TABLE t AS SELECT * FROM read_parquet(${fileLit})`
+          : `CREATE TEMPORARY TABLE t AS SELECT * FROM read_csv_auto(${fileLit}, store_rejects = true)`,
       );
 
-      // Coverage counts (server-trusted SQL, before lockdown). One CSV line
-      // can carry several cast errors; DISTINCT line = skipped lines.
+      // Coverage counts (server-trusted SQL, before lockdown). Parquet never
+      // rejects rows; for CSV, one line can carry several cast errors, so
+      // DISTINCT line = skipped lines.
       const parsedReader = await conn.runAndReadAll(`SELECT COUNT(*) FROM t`);
       const parsedRows = toFiniteNumber(parsedReader.getRowsJS()[0]?.[0]);
-      const rejectReader = await conn.runAndReadAll(
-        `SELECT COUNT(DISTINCT line) FROM reject_errors`,
-      );
-      const rejectedRows = toFiniteNumber(rejectReader.getRowsJS()[0]?.[0]);
+      let rejectedRows = 0;
+      if (!isParquet) {
+        const rejectReader = await conn.runAndReadAll(
+          `SELECT COUNT(DISTINCT line) FROM reject_errors`,
+        );
+        rejectedRows = toFiniteNumber(rejectReader.getRowsJS()[0]?.[0]);
+      }
 
       // 2. Structural validation — single SELECT. prepare() plans but does
       //    not execute, so a malicious `read_csv_auto('/etc/passwd')` is
@@ -393,6 +434,7 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
  */
 export async function materializeAndRunQuery(input: {
   storageKey: string;
+  format?: TabularFormat;
   sql: string;
   rowLimit?: number;
   timeoutMs?: number;
@@ -404,6 +446,7 @@ export async function materializeAndRunQuery(input: {
   const csvPath = await materializeCsvFromS3(input.storageKey);
   return runQuery({
     csvPath,
+    format: input.format,
     sql: input.sql,
     rowLimit: input.rowLimit,
     timeoutMs: input.timeoutMs,

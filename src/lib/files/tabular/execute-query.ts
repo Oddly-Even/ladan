@@ -18,6 +18,8 @@ import { materializeAndRunQuery, type RunQueryResult } from "./duckdb";
 
 export async function executeTabularQuery(input: {
   storageKey: string;
+  /** Source format of the blob at `storageKey`. Defaults to csv. */
+  format?: "csv" | "parquet";
   sql: string;
   /** Dry-run: return the EXPLAIN plan (estimated cardinalities) instead of executing. */
   explain?: boolean;
@@ -25,6 +27,7 @@ export async function executeTabularQuery(input: {
   const limits = tabularQueryLimits();
   const spec: ExecQueryJobData = {
     storageKey: input.storageKey,
+    format: input.format,
     sql: input.sql,
     rowLimit: limits.rowLimit,
     timeoutMs: limits.timeoutMs,

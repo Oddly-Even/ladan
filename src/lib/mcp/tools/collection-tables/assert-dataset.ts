@@ -12,6 +12,7 @@ import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   resolveSheet,
   runChecksResult,
+  sheetFormat,
   SheetInputSchema,
   tabularTextResult,
 } from "../tabular-shared";
@@ -28,7 +29,7 @@ export type AssertDatasetConfig = z.infer<typeof AssertDatasetConfigSchema>;
 const MAX_CHECKS = 20;
 
 const DEFAULT_DESCRIPTION =
-  "Verify invariants over a tabular dataset (csv/xlsx) in this knowledge base — the self-check companion to query_dataset. Each check is a DuckDB SELECT against the alias `t` whose FIRST cell must evaluate to boolean true, e.g. `SELECT COUNT(*) = 0 FROM t WHERE value IS NULL` (no nulls), `SELECT COUNT(*) = COUNT(DISTINCT id) FROM t` (key unique). Returns pass/fail per check with the actual value on failure. Use it to catch your own drift before reporting numbers: declare what must hold, assert it, and only then state the conclusion.";
+  "Verify invariants over a tabular dataset (csv/xlsx/parquet) in this knowledge base — the self-check companion to query_dataset. Each check is a DuckDB SELECT against the alias `t` whose FIRST cell must evaluate to boolean true, e.g. `SELECT COUNT(*) = 0 FROM t WHERE value IS NULL` (no nulls), `SELECT COUNT(*) = COUNT(DISTINCT id) FROM t` (key unique). Returns pass/fail per check with the actual value on failure. Use it to catch your own drift before reporting numbers: declare what must hold, assert it, and only then state the conclusion.";
 
 const CheckSchema = z.object({
   name: z
@@ -86,7 +87,11 @@ export function buildAssertDatasetTool(args: BuildAssertDatasetArgs): ToolDefini
             const file = await loadAuthorizedCollectionTable(ref, args.config.collectionIds);
             const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
-            return await runChecksResult(resolved.sheet.sheetStorageKey, input.checks);
+            return await runChecksResult(
+              resolved.sheet.sheetStorageKey,
+              input.checks,
+              sheetFormat(file.tabularMetadata),
+            );
           } catch (err) {
             if (err instanceof CollectionTableAuthError) {
               return tabularTextResult(err.message, true);

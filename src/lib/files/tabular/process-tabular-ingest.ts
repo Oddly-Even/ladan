@@ -29,7 +29,7 @@ import { logger } from "@/lib/logger";
 import { slugifyName } from "@/lib/mcp/tools/session-files/file-ref";
 import { loadUploadedFile, updateFileStatus } from "@/lib/files/uploaded-files";
 import { s3GetBuffer, s3Storage, storageKeyForSheetCsv } from "@/lib/files/storage";
-import { describeCsv } from "./duckdb";
+import { describeCsv, describeParquet } from "./duckdb";
 import { getTabularKind } from "./index";
 import { convertXlsxToCsvSheets } from "./xlsx-to-csv";
 import type { TabularMetadata } from "./types";
@@ -68,7 +68,12 @@ export async function processTabularIngest(uploadedFileId: string): Promise<void
   await updateFileStatus(file.id, { status: "processing" });
 
   try {
-    const metadata = kind === "csv" ? await ingestCsv(file) : await ingestXlsx(file);
+    const metadata =
+      kind === "csv"
+        ? await ingestCsv(file)
+        : kind === "parquet"
+          ? await ingestParquet(file)
+          : await ingestXlsx(file);
 
     await db
       .update(uploadedFile)
@@ -117,6 +122,33 @@ async function ingestCsv(file: UploadedRow): Promise<TabularMetadata> {
         columns: described.columns,
         rowCount: described.rowCount,
         rejectedRows: described.rejectedRows,
+        sheetStorageKey: file.storageKey,
+        sampleRows: described.sampleRows,
+      },
+    ],
+  };
+}
+
+/**
+ * Parquet path: stage the bytes locally and describe via DuckDB's native
+ * `read_parquet`. One sheet (Parquet has no sheet concept); `sheetStorageKey`
+ * reuses the file's own S3 key, and the query path reads it with `read_parquet`.
+ * Self-describing, so there is no parse step and never any rejected rows.
+ */
+async function ingestParquet(file: UploadedRow): Promise<TabularMetadata> {
+  const tmpPath = await stageS3ToTmp(file.storageKey);
+  const described = await describeParquet(tmpPath);
+  if (described.columns.length === 0) {
+    throw new Error("Parquet file has no columns");
+  }
+  return {
+    kind: "parquet",
+    sheets: [
+      {
+        name: "Sheet1",
+        columns: described.columns,
+        rowCount: described.rowCount,
+        rejectedRows: 0,
         sheetStorageKey: file.storageKey,
         sampleRows: described.sampleRows,
       },

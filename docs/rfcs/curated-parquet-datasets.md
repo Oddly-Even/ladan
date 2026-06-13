@@ -1,10 +1,11 @@
 # RFC: Curated datasets — adapters, projections, and Parquet
 
-**Status: draft (exploration, June 2026). Projection + adapter-detection
-prototype landed; Parquet output is still design.** This records a design
-direction for turning large external tabular sources (Kolada, dataportal.se
-distributions, recurring API pulls) into curated, columnar datasets the existing
-DuckDB query tools can scan cheaply.
+**Status: draft (exploration, June 2026). Landed: projections, adapter
+detection, the PxWeb adapter, and Parquet as a queryable tabular kind (read
+path). Still design: providers emitting Parquet on the write path.** This
+records a design direction for turning large external tabular sources (Kolada,
+dataportal.se distributions, recurring API pulls) into curated, columnar
+datasets the existing DuckDB query tools can scan cheaply.
 
 The fetch-and-refresh half **already ships**: the dataset-provider system
 (`src/lib/source-catalog/providers/`) pulls Kolada / SCB / Socialstyrelsen on a
@@ -17,9 +18,9 @@ two layers on top of it:
 - **adapter detection from DCAT metadata** — recognising when a known built-in
   adapter can fetch the real data behind a catalogued distribution
   (`src/lib/source-catalog/adapter-detect.ts`, **prototyped + tested**);
-- and **Parquet** as the storage format underneath both, so large pulls scan
-  with predicate/projection pushdown instead of re-parsing CSV text (design,
-  below).
+- and **Parquet** as the storage format underneath both — the read path (ingest
+  + the hardened query lane reading Parquet natively) is **implemented**; the
+  write path (providers emitting Parquet) is design, below.
 
 ## Motivation
 
@@ -260,58 +261,57 @@ auto-provision a `data_source`. Turning a match into a source (and how much to
 trust a `low`-confidence `rest_json`) is a deliberate product gate, because
 auto-creating a fetcher from third-party metadata wants a human in the loop.
 
-## Parquet as a tabular kind (design)
+## Parquet as a tabular kind (implemented)
 
-This is the smaller, self-contained change. It makes Parquet a first-class
-tabular kind so any Parquet blob in a collection is queryable through the
-existing dataset tools.
+Source: `src/lib/files/tabular/{index,duckdb,process-tabular-ingest}.ts`,
+`tests/unit/duckdb-parquet.test.ts`. Parquet is now a first-class tabular kind:
+any Parquet blob in a collection is queryable through the existing dataset tools,
+with no new tool and no new auth path.
 
 ### Registry and metadata
 
-- Add `"parquet"` to `TabularKind` and map `application/vnd.apache.parquet`
-  (and the common `application/x-parquet` / `application/octet-stream` +
-  `.parquet` extension) in `TABULAR_MIME_TO_KIND`.
-- Widen `tabular_metadata.kind` and the `TabularMetadata` type to include
-  `"parquet"`. A Parquet dataset is one sheet (Parquet has no sheet concept), so
-  `sheets` stays length-1 with `name: "Sheet1"`.
+- `"parquet"` is in `TabularKind`, mapped from `application/vnd.apache.parquet`,
+  `application/x-parquet`, and `application/parquet` in `TABULAR_MIME_TO_KIND`.
+  `application/octet-stream` is intentionally **not** mapped — it is the
+  catch-all binary MIME, so a producer must send a real Parquet content type.
+- `tabular_metadata.kind` includes `"parquet"`. A Parquet dataset is one sheet
+  (Parquet has no sheet concept), `name: "Sheet1"`.
 
 ### Ingest
 
-Parquet is self-describing, so the ingest path is simpler than CSV, not harder.
-`describeParquet(path)` runs three server-trusted statements on the ingest lane:
+Parquet is self-describing, so ingest is simpler than CSV. `describeParquet`
+runs three server-trusted statements on the ingest lane (`DESCRIBE` / `COUNT` /
+`LIMIT 5` over `read_parquet`). There is no reject-row concept, so `rejectedRows`
+is always `0` and the coverage envelope reads "full".
+
+### Query — materialize, do NOT view
+
+The original design proposed a `CREATE TEMPORARY VIEW t AS read_parquet(...)` for
+predicate/projection pushdown. **That is unsafe and does not work here**: the
+sandbox sets `enable_external_access = false` _after_ table creation, which
+disables all filesystem access. A lazy view defers the file read until the user
+query runs — at which point access is already blocked, so the query fails. More
+importantly, keeping file access open during the user query is exactly what the
+lockdown prevents (user SQL could then `read_parquet`/`read_csv_auto` any path).
+
+So `runQuery` materializes Parquet into the in-memory `TEMP TABLE t` _before_
+lockdown, identical to the CSV path, only swapping `read_csv_auto(..., store_rejects)`
+for `read_parquet(...)`:
 
 ```sql
-DESCRIBE SELECT * FROM read_parquet('<path>');      -- columns + types
-SELECT COUNT(*) FROM read_parquet('<path>');        -- row count
-SELECT * FROM read_parquet('<path>') LIMIT 5;       -- sample rows
+CREATE TEMPORARY TABLE t AS SELECT * FROM read_parquet('<local-path>');
 ```
 
-There is no reject-row concept (Parquet is typed at write time), so
-`rejectedRows` is `0` for Parquet sheets and the coverage envelope always reads
-"full".
+The user query then sees only the in-memory table; the memory cap bounds the
+materialization. Everything else in the lane is format-agnostic — the SELECT-only
+gate, the SET hardening barrage, the row-limit wrapper, and the timeout race all
+apply unchanged. The DuckDB-backed test asserts both the query path and that a
+user `read_parquet('<other>')` is blocked by the lockdown. Pushdown over a live
+file scan is incompatible with this isolation model and is not pursued.
 
-### Query
-
-`runQuery` branches the table source on the sheet kind. For CSV it keeps the
-current `CREATE TEMPORARY TABLE t AS SELECT * FROM read_csv_auto(...)`. For
-Parquet it should **not** materialize into a temp table. Instead, expose the
-file directly so DuckDB's Parquet reader can push the query's `WHERE` and column
-list down into the scan:
-
-```sql
--- Parquet: a view, so predicate + projection pushdown reach the file scan.
-CREATE TEMPORARY VIEW t AS SELECT * FROM read_parquet('<local-path>');
-```
-
-Everything else in the lane is format-agnostic: the SELECT-only gate, the SET
-hardening barrage, the row-limit wrapper, and the timeout race all apply
-unchanged. The local-file caching (`materializeCsvFromS3`) generalizes to any
-blob and should be renamed to `materializeSheetFromS3`.
-
-That is the entire query-side change. Once it lands, a Parquet file attached to
-a collection is queryable with no new tool, no new auth path, and the same
-sandbox guarantees as CSV. It is shippable on its own and is the recommended
-first PR for the storage upgrade.
+The `format` (`csv | parquet`, derived from `meta.kind` via `sheetFormat`) threads
+from the tools through `executeTabularQuery` → the `exec` queue job →
+`materializeAndRunQuery` → `runQuery`, so the inline and worker paths agree.
 
 ### Letting providers and projections emit Parquet
 
@@ -450,15 +450,16 @@ Done in this prototype:
 - **PxWeb adapter** — `providers/pxweb.ts`, a host-agnostic PxWeb v1 provider
   (metadata → JSON-stat2 → long CSV), registered and creatable via the dataset
   create flow; `pxweb` detection now resolves to `available`.
+- **Parquet as a queryable tabular kind (read path)** — ingest + the hardened
+  query lane read Parquet natively; threaded `format` end to end. See below.
 
 Next, in rough leverage order:
 
-1. **Parquet as a tabular kind.** Ingest + query (read path). Ships value on its
-   own: operators can upload Parquet, and providers/projections gain a target
-   format. Smallest surface, no new entities.
-2. **Providers emit Parquet.** Widen `DatasetPullFile` to bytes + kind; convert
-   the Kolada provider to stage NDJSON + `COPY TO`. The pull cadence and
-   projection wiring are unchanged.
+1. ~~**Parquet as a tabular kind** (read path).~~ **Done** — operators can upload
+   Parquet and any future writer has a query target.
+2. **Providers emit Parquet** (write path). Widen `DatasetPullFile` to bytes +
+   kind; convert a provider (Kolada/PxWeb) to stage NDJSON + `COPY TO`. The pull
+   cadence and projection wiring are unchanged. This is the next step.
 3. **Generic OpenAPI/`rest_json` adapter** (the PxWeb adapter from this work is
    done). Fetch + page a bespoke JSON API, then a per-source projection maps the
    JSON to rows — the `needs_mapping` frameworks detection already recognises.

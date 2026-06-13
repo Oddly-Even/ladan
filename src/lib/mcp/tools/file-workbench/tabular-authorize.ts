@@ -84,7 +84,7 @@ export async function loadAuthorizedTabularFile(
       .limit(1);
     if (maybeNonTabular) {
       throw new FileWorkbenchAuthError(
-        `file ${ref.uuid} is not tabular — use qa or summarize for prose/document files; inspect_table and query_table only operate on csv/xlsx`,
+        `file ${ref.uuid} is not tabular — use qa or summarize for prose/document files; inspect_table and query_table only operate on csv/xlsx/parquet`,
       );
     }
     // Diagnostic: when the row genuinely doesn't match the caller's scope,

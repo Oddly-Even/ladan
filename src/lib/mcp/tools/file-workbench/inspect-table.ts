@@ -1,6 +1,6 @@
 /**
  * `file_workbench_inspect_table` tool. Returns the cached schema, row count,
- * and a small sample of rows for a tabular (csv/xlsx) file. Pure metadata
+ * and a small sample of rows for a tabular (csv/xlsx/parquet) file. Pure metadata
  * read — no DuckDB roundtrip — because the ingest path persists everything
  * the LLM needs into `uploaded_file.tabular_metadata`. Response shaping is
  * shared with the collection-scoped `inspect_dataset` via `tabular-shared.ts`.
@@ -26,7 +26,7 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_INSPECT_TABLE_KIND = "file_workbench_inspect_table" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows. Call this before query_table so you know the schema and can write valid SQL against the alias `t`.";
+  "Inspect a tabular file (csv/xlsx/parquet) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows. Call this before query_table so you know the schema and can write valid SQL against the alias `t`.";
 
 export const InspectTableInputSchema = z.object({
   file_id: FileRefSchema.describe(

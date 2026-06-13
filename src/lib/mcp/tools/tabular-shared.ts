@@ -60,6 +60,15 @@ export function resolveSheet(
   return { sheet };
 }
 
+/**
+ * The DuckDB source format for a file's sheets, derived from its kind. CSV and
+ * XLSX both store CSV blobs (XLSX is converted at ingest); Parquet stores the
+ * Parquet blob, read via `read_parquet`.
+ */
+export function sheetFormat(meta: TabularMetadata): "csv" | "parquet" {
+  return meta.kind === "parquet" ? "parquet" : "csv";
+}
+
 /** The inspect tools' response: cached schema + samples, no DuckDB roundtrip. */
 export function inspectSheetResult(
   fileName: string,
@@ -93,12 +102,18 @@ export function inspectSheetResult(
  */
 export async function executeQueryResult(args: {
   storageKey: string;
+  format?: "csv" | "parquet";
   sql: string;
   explain?: boolean;
 }): Promise<TabularToolResult> {
   let result;
   try {
-    result = await executeTabularQuery(args);
+    result = await executeTabularQuery({
+      storageKey: args.storageKey,
+      format: args.format,
+      sql: args.sql,
+      explain: args.explain,
+    });
   } catch (err) {
     // Across the worker boundary the concrete error class is lost, but the
     // message is preserved.
@@ -136,8 +151,9 @@ export async function executeQueryResult(args: {
 export async function runChecksResult(
   storageKey: string,
   checks: readonly TabularCheck[],
+  format?: "csv" | "parquet",
 ): Promise<TabularToolResult> {
-  const results = await runTabularChecks(storageKey, checks);
+  const results = await runTabularChecks(storageKey, checks, format);
   const failed = results.filter((r) => !r.passed).length;
   return tabularTextResult(
     JSON.stringify({

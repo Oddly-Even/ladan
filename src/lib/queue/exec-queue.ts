@@ -23,6 +23,8 @@ export const EXEC_QUERY_JOB = "exec-query" as const;
 
 export type ExecQueryJobData = {
   storageKey: string;
+  /** Source format of the blob at `storageKey`. Defaults to csv when absent. */
+  format?: "csv" | "parquet";
   sql: string;
   rowLimit: number;
   timeoutMs: number;

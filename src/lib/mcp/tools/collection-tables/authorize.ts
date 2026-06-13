@@ -66,7 +66,7 @@ export async function loadAuthorizedCollectionTable(
       .limit(1);
     if (maybeNonTabular) {
       throw new CollectionTableAuthError(
-        `file ${ref.uuid} is not tabular — the dataset tools only operate on csv/xlsx files; use search/get_document for prose documents`,
+        `file ${ref.uuid} is not tabular — the dataset tools only operate on csv/xlsx/parquet files; use search/get_document for prose documents`,
       );
     }
     // Diagnostic probe for the operator log: WHY did the lookup miss (wrong

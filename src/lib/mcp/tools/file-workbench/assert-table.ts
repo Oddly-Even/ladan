@@ -1,6 +1,6 @@
 /**
  * `file_workbench_assert_table` tool. Declares and verifies invariants over a
- * tabular (csv/xlsx) file — a cheap oracle for quantitative claims, the analog
+ * tabular (csv/xlsx/parquet) file — a cheap oracle for quantitative claims, the analog
  * of a compiler for code. Each check is a SELECT whose first cell must
  * evaluate to boolean `true`:
  *
@@ -28,6 +28,7 @@ import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   resolveSheet,
   runChecksResult,
+  sheetFormat,
   SheetInputSchema,
   tabularTextResult,
 } from "../tabular-shared";
@@ -39,7 +40,7 @@ export const FILE_WORKBENCH_ASSERT_TABLE_KIND = "file_workbench_assert_table" as
 const MAX_CHECKS = 20;
 
 const DEFAULT_DESCRIPTION =
-  "Verify invariants over a tabular file (csv/xlsx) uploaded in this session — the self-check companion to query_table. Each check is a DuckDB SELECT against the alias `t` whose FIRST cell must evaluate to boolean true, e.g. `SELECT COUNT(*) = 0 FROM t WHERE salary IS NULL` (no nulls), `SELECT COUNT(*) = COUNT(DISTINCT id) FROM t` (key unique), `SELECT SUM(part) = SUM(total) FROM t` (sums reconcile). Returns pass/fail per check with the actual value on failure. Use it to catch your own drift before reporting numbers: declare what must hold, assert it, and only then state the conclusion.";
+  "Verify invariants over a tabular file (csv/xlsx/parquet) uploaded in this session — the self-check companion to query_table. Each check is a DuckDB SELECT against the alias `t` whose FIRST cell must evaluate to boolean true, e.g. `SELECT COUNT(*) = 0 FROM t WHERE salary IS NULL` (no nulls), `SELECT COUNT(*) = COUNT(DISTINCT id) FROM t` (key unique), `SELECT SUM(part) = SUM(total) FROM t` (sums reconcile). Returns pass/fail per check with the actual value on failure. Use it to catch your own drift before reporting numbers: declare what must hold, assert it, and only then state the conclusion.";
 
 const CheckSchema = z.object({
   name: z
@@ -102,7 +103,11 @@ export function buildAssertTableTool(args: BuildAssertTableArgs): ToolDefinition
             const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
             const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
-            return await runChecksResult(resolved.sheet.sheetStorageKey, input.checks);
+            return await runChecksResult(
+              resolved.sheet.sheetStorageKey,
+              input.checks,
+              sheetFormat(file.tabularMetadata),
+            );
           } catch (err) {
             if (err instanceof FileWorkbenchAuthError) {
               return tabularTextResult(err.message, true);

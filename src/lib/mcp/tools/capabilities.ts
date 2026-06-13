@@ -172,7 +172,7 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   estimate_cost: "introspection",
   // Durable, collection-scoped file ingest (≠ the ephemeral file_workbench).
   ingest_collection_file: "ingest",
-  // Collection-scoped tabular tools (DuckDB over csv/xlsx files that live IN
+  // Collection-scoped tabular tools (DuckDB over csv/xlsx/parquet files that live IN
   // collections). Their own bundle: `file_workbench` would drag in session
   // intake (a different trust surface) and `introspection` would wrongly
   // require a retrieval bundle.

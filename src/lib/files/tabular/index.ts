@@ -10,10 +10,11 @@
  * lie about what the file is — better to gate the ingest worker on
  * `getTabularKind(mime)` and dispatch to a parallel path.
  *
- * Phase 1: CSV only. Phase 2 adds XLSX via SheetJS conversion at ingest.
+ * CSV and XLSX (converted to CSV at ingest) plus Parquet, queried directly via
+ * DuckDB's `read_parquet`.
  */
 
-export type TabularKind = "csv" | "xlsx";
+export type TabularKind = "csv" | "xlsx" | "parquet";
 
 const TABULAR_MIME_TO_KIND: Record<string, TabularKind> = {
   "text/csv": "csv",
@@ -21,6 +22,13 @@ const TABULAR_MIME_TO_KIND: Record<string, TabularKind> = {
   // ExcelJS supports reading it but the format is rare enough that we
   // wait for a real ask before widening.
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  // Apache Parquet — columnar and self-describing (schema + types in the
+  // footer), so ingest reads it natively with no CSV parse or reject handling.
+  // `application/octet-stream` is intentionally NOT mapped: it is the catch-all
+  // MIME for any binary, so a producer must send a real Parquet content type.
+  "application/vnd.apache.parquet": "parquet",
+  "application/x-parquet": "parquet",
+  "application/parquet": "parquet",
 };
 
 export function getTabularKind(mimeType: string): TabularKind | null {

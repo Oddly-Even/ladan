@@ -4,7 +4,7 @@
 
 Every Collection accepts file uploads alongside crawled pages. The two content sources share the embedding pipeline and the same two-tier embedding store (see [Architecture](./architecture.md)). `search_knowledge` returns hits from both in one ranked list, with citations that point at the right page of a PDF or section of a DOCX.
 
-**Supported MIME types** (v1): `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`, `text/plain`. Tabular files (`text/csv`, XLSX) are also accepted but take the dataset path described below instead of the chunk/embed pipeline.
+**Supported MIME types** (v1): `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`, `text/plain`. Tabular files (`text/csv`, XLSX, and Apache **Parquet** — `application/vnd.apache.parquet` / `application/x-parquet`) are also accepted but take the dataset path described below instead of the chunk/embed pipeline. `application/octet-stream` is not treated as Parquet — a producer must send a real Parquet content type.
 
 **Pipeline** (per file):
 
@@ -33,7 +33,7 @@ It is gated by the **`ingest`** capability bundle (distinct from `file_workbench
 
 ### Tabular collection files: the dataset tools
 
-A CSV or XLSX uploaded into a collection (operator UI, push API, or `ingest_documents`) is a **dataset**, not a text document. Rows of a table are near-duplicates in embedding space and aggregations need the whole table, so tabular files skip chunking and embedding entirely: ingest extracts the schema, row counts, and sample rows into `uploaded_file.tabular_metadata`, and the file is served by SQL instead of vector search. Datasets never appear in `search_knowledge` or `browse_documents` results.
+A CSV, XLSX, or Parquet file uploaded into a collection (operator UI, push API, or `ingest_documents`) is a **dataset**, not a text document. Rows of a table are near-duplicates in embedding space and aggregations need the whole table, so tabular files skip chunking and embedding entirely: ingest extracts the schema, row counts, and sample rows into `uploaded_file.tabular_metadata`, and the file is served by SQL instead of vector search. Parquet is read natively by DuckDB (`read_parquet`) and is self-describing — it has one sheet, no parse step, and never any rejected rows; CSV/XLSX continue to carry the `rejected_rows` coverage signal. The hardened query lane materializes the file into an in-memory table before locking the sandbox down (`enable_external_access = false`), so the same isolation applies to every format. Datasets never appear in `search_knowledge` or `browse_documents` results.
 
 Four collection-scoped tools cover the flow, mirroring the file-workbench tabular trio but authorized by collection reachability (the grant's collection ceiling clamps them like every other retrieval tool) instead of session visibility:
 

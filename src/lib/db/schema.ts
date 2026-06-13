@@ -1710,7 +1710,7 @@ export const uploadedFile = pgTable(
      * chunk/embed pipeline).
      */
     tabularMetadata: jsonb("tabular_metadata").$type<{
-      kind: "csv" | "xlsx";
+      kind: "csv" | "xlsx" | "parquet";
       sheets: Array<{
         name: string;
         columns: Array<{ name: string; type: string }>;

@@ -14,6 +14,7 @@ import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   executeQueryResult,
   resolveSheet,
+  sheetFormat,
   SheetInputSchema,
   tabularTextResult,
 } from "../tabular-shared";
@@ -28,7 +29,7 @@ export const QueryDatasetConfigSchema = z.object({
 export type QueryDatasetConfig = z.infer<typeof QueryDatasetConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Run a SQL query against a tabular dataset (csv/xlsx) in this knowledge base. The dataset is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT municipality, SUM(value) FROM t GROUP BY 1`. DuckDB SQL dialect. Call list_datasets to find datasets and inspect_dataset to learn the columns first. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
+  "Run a SQL query against a tabular dataset (csv/xlsx/parquet) in this knowledge base. The dataset is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT municipality, SUM(value) FROM t GROUP BY 1`. DuckDB SQL dialect. Call list_datasets to find datasets and inspect_dataset to learn the columns first. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
 
 export const QueryDatasetInputSchema = z.object({
   file_id: FileRefSchema.describe(
@@ -75,6 +76,7 @@ export function buildQueryDatasetTool(args: BuildQueryDatasetArgs): ToolDefiniti
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
             return await executeQueryResult({
               storageKey: resolved.sheet.sheetStorageKey,
+              format: sheetFormat(file.tabularMetadata),
               sql: input.sql,
               explain: input.explain,
             });
