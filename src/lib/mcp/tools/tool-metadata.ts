@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { isSessionScopedToolKind } from "./capabilities";
 
@@ -197,6 +198,18 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
     defaultTitle: "Get chat grounding",
     defaultDescription:
       "Returns today's date and organization-specific grounding context. Call this tool at the start of any conversation, and whenever the user asks about dates, deadlines, schedules, opening hours, fiscal years, or organization-specific terms. The response includes today's date in the configured locale, the organization name and primary language, plus any operator-configured context.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [],
+  },
+  describe_scope: {
+    defaultTitle: "What I can help with",
+    defaultDescription:
+      "Describe what this assistant can help with: lists every knowledge space it can search, with a plain-language description of what each covers, example questions to try, document count, content types, how recently the content was updated, and any structured datasets it can query (each dataset's name and columns). Call this when the user asks what you can do, what you know about, whether you can answer questions on some broad area, or how up to date your knowledge is. Present the result in the user's language — one short sentence per knowledge space plus a few example questions; when a space has datasets, name them and the columns they hold. Describe only what is listed: do not claim to cover an entire external source, database, or topic when only specific datasets or documents are present. Do not dump the raw JSON. Takes no input.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -594,6 +607,515 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  browse_documents: {
+    defaultTitle: "Browse documents",
+    defaultDescription:
+      "Enumerate and navigate documents in this knowledge base by metadata — NOT a relevance search. Use it to list documents, COUNT how many match, or page through them. Optional filters: `query` (Swedish full-text; a document matches when any of its passages match), `title_contains` (case-insensitive substring of the title), `date_from`/`date_to` (content-date bounds, ISO-8601), and `types`. Returns `total_count` (the size of the WHOLE matching set, for answering 'how many'), `has_more`, and a page of records (title, url, type, effective_date, changed_at), newest content first. For ranked answers to a topical question use search_knowledge instead; to read one document in full use get_document.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: false,
+        description:
+          "Optional full-text term (Swedish). A document is included if any of its passages match. Counts and lists every match — use this to answer 'how many documents mention X' or 'list all documents about X'.",
+      },
+      {
+        name: "title_contains",
+        type: "string",
+        required: false,
+        description: "Only documents whose title contains this substring (case-insensitive).",
+      },
+      {
+        name: "types",
+        type: "enum[]",
+        required: false,
+        description:
+          "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`). Narrows within any operator-configured ceiling.",
+      },
+      {
+        name: "date_from",
+        type: "string",
+        required: false,
+        description: "Only documents with a content date on/after this ISO-8601 date or datetime.",
+      },
+      {
+        name: "date_to",
+        type: "string",
+        required: false,
+        description: "Only documents with a content date on/before this ISO-8601 date or datetime.",
+      },
+      {
+        name: "path_prefix",
+        type: "string[]",
+        required: false,
+        description:
+          'Navigate the folder tree (hierarchical push sources). Pass a folder path (ancestor chain, root-first), e.g. ["Shared Documents","HR"], to scope to that subtree. `folders` then lists the immediate subfolders under it (with recursive document counts) and `documents` lists every matching document in the subtree. Omit to browse from the root: `folders` returns the top-level folders, `documents` enumerates all matches.',
+      },
+      {
+        name: "limit",
+        type: "integer",
+        required: false,
+        description: "Maximum number of records to return (1-50, default 20).",
+      },
+      {
+        name: "offset",
+        type: "integer",
+        required: false,
+        description: "Number of records to skip, for paging through the matching set.",
+      },
+    ],
+  },
+  get_document: {
+    defaultTitle: "Get document",
+    defaultDescription:
+      "Fetch ONE document in full by its exact `document_id` (from browse_documents / search_knowledge results) or its `url`. Returns the document's full text plus metadata (title, url, type, dates). Provide exactly one of `document_id` or `url`. This is an exact lookup, not a search — to find documents use browse_documents (enumerate/count) or search_knowledge (ranked relevance) first, then fetch the one you want here.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "document_id",
+        type: "string",
+        required: false,
+        description: "The document's id (as returned by browse_documents / search_knowledge).",
+      },
+      {
+        name: "url",
+        type: "string",
+        required: false,
+        description: "The document's canonical URL (exact match). Use for crawled pages.",
+      },
+    ],
+  },
+  list_recent_changes: {
+    defaultTitle: "Recent changes",
+    defaultDescription:
+      "List documents recently added or changed in this knowledge base — the 'what's new' / omvärldsbevakning feed. Returns newly indexed (`new`) and re-indexed (`updated`) documents within the last `window_days`, ordered by when the change was observed (newest first), as structured records (title, url, type, change_type, dates). This is a chronological change listing, NOT a search: it takes no query. To find recent content ABOUT a specific topic, use search_knowledge with sort=recency instead.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "window_days",
+        type: "integer",
+        required: false,
+        description: "How many days back to look (1-365, default 7).",
+      },
+      {
+        name: "change_type",
+        type: "enum",
+        required: false,
+        description:
+          "Which changes to include. `new`: documents first indexed in the window. `updated`: existing documents whose content changed in the window. `any` (default): both.",
+      },
+      {
+        name: "limit",
+        type: "integer",
+        required: false,
+        description: "Maximum number of records to return (1-50, default 20).",
+      },
+    ],
+  },
+  overview: {
+    defaultTitle: "Topic overview",
+    defaultDescription:
+      "Build a concise, cited situational overview ('lägesbild') of a topic by synthesizing across many sources in this knowledge base — for 'give me the overall picture of X' questions that no single passage answers. Returns FINISHED prose with inline [n] citations, not passages. Slower and more costly than a search (it reads and summarizes many sources), so use it for genuine overview/synthesis questions; for a specific fact use search_knowledge, and to enumerate or count documents use browse_documents. Optionally bound by date to get 'the picture on X over <period>'. The answer is a text block; structuredContent carries the citations.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description: "The topic to build an overview of, in natural language.",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description:
+          "How many sources to synthesize across (1-20, default 8). More sources = broader but slower.",
+      },
+      {
+        name: "filters",
+        type: "object",
+        required: false,
+        description: "Optional metadata filters applied before synthesis.",
+      },
+    ],
+  },
+  search_eservices: {
+    defaultTitle: "Search e-services",
+    defaultDescription:
+      "Search a municipality's catalog of digital e-services (Nordic Peak / Open ePlatform). Returns the top matches as structured records — name, description, category, login flag, provider, and click-through URL — for the LLM to summarise or link to.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description:
+          "Natural-language description of the service the user is looking for. Examples: 'ansök om bygglov', 'snöröjning', 'förskoleplats'. (1-512 chars)",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description: "Number of e-services to return (1-25, default 5)",
+      },
+    ],
+  },
+  search_feeds: {
+    defaultTitle: "Search feeds",
+    defaultDescription:
+      "Search RSS/Atom feed entries in this knowledge base. Provide a `query` for topical search, or omit it to list the most recent entries. Filter by publish date (`since`/`until`, ISO-8601) or `category`. Returns structured records — title, link, published date, author, categories, source feed, and a snippet.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: false,
+        description:
+          "Topic to search for across feed entries. Omit to list the latest entries by publish date.",
+      },
+      {
+        name: "sort",
+        type: "enum",
+        required: false,
+        description:
+          "Ordering. Defaults to `relevance` when `query` is set, else `recent` (newest first). Set `recent` with a `query` to get topical matches ordered by date.",
+      },
+      {
+        name: "since",
+        type: "string",
+        required: false,
+        description: "Only entries published on/after this ISO-8601 date or datetime.",
+      },
+      {
+        name: "until",
+        type: "string",
+        required: false,
+        description: "Only entries published on/before this ISO-8601 date or datetime.",
+      },
+      {
+        name: "category",
+        type: "string",
+        required: false,
+        description: "Only entries tagged with this feed category (exact match).",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description: "Number of entries to return (1-50).",
+      },
+    ],
+  },
+  search_dataportal: {
+    defaultTitle: "Search Sveriges dataportal",
+    defaultDescription:
+      "Search Sveriges dataportal (dataportal.se), Sweden's national open-data portal, for datasets, APIs (data services), and dataset series. Supports the portal's full filter set: publisher, publisher type, theme, format, license, update frequency, HVD category, access rights, national basic data, specification conformance, APIs-only, series-only, and series membership. Multiple values within one filter OR together; different filters AND. Returns {total, offset, limit, has_more, results}; paginate with limit/offset. Each hit carries context_id and entry_id for get_dataportal_dataset. With include_facets, a `facets` object is added — use it to discover what filter values exist before filtering.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: false,
+        description:
+          "Free-text search over titles, descriptions, and keywords. Omit to list everything.",
+      },
+      {
+        name: "resource_types",
+        type: "enum[]",
+        required: false,
+        description: "Restrict to dataset / data_service / dataset_series. Default: all three.",
+      },
+      {
+        name: "publishers",
+        type: "string[]",
+        required: false,
+        description:
+          "Publishers: 10-digit Swedish organisation numbers (no hyphen, e.g. 2120002411 for Sundsvalls kommun) and/or publisher URIs from find_dataportal_organisations or the publisher facet.",
+      },
+      {
+        name: "publisher_types",
+        type: "string[]",
+        required: false,
+        description:
+          "Publisher types: NationalAuthority, RegionalAuthority, LocalAuthority (kommun), Academia-ScientificOrganisation, NonGovernmentalOrganisation, NonProfitOrganisation, Company — or full adms publishertype IRIs.",
+      },
+      {
+        name: "themes",
+        type: "string[]",
+        required: false,
+        description:
+          "EU data-theme codes: AGRI, ECON, EDUC, ENER, ENVI, GOVE, HEAL, INTR, JUST, REGI, SOCI, TECH, TRAN — or full data-theme IRIs.",
+      },
+      {
+        name: "formats",
+        type: "string[]",
+        required: false,
+        description: 'Distribution formats, e.g. "text/csv" or "application/json".',
+      },
+      {
+        name: "licenses",
+        type: "string[]",
+        required: false,
+        description:
+          'License IRIs, e.g. "http://creativecommons.org/publicdomain/zero/1.0/" (CC0). Discover values via the license facet.',
+      },
+      {
+        name: "frequencies",
+        type: "string[]",
+        required: false,
+        description:
+          "Update frequencies, EU frequency codes: ANNUAL, ANNUAL_2, BIWEEKLY, CONT, DAILY, IRREG, MONTHLY, NEVER, OTHER, QUARTERLY, UNKNOWN, UPDATE_CONT, WEEKLY — or full frequency IRIs.",
+      },
+      {
+        name: "hvd_categories",
+        type: "string[]",
+        required: false,
+        description:
+          "EU high-value-dataset categories: geospatial, statistics, meteorological, mobility, companies, earth_observation — or full data.europa.eu/bna IRIs.",
+      },
+      {
+        name: "access_rights",
+        type: "enum[]",
+        required: false,
+        description:
+          "Access-rights filter. public = open data; non_public and restricted are protected.",
+      },
+      {
+        name: "national_basic_data",
+        type: "boolean",
+        required: false,
+        description: 'Only Swedish national basic data ("nationella grunddata").',
+      },
+      {
+        name: "conforms_to_spec",
+        type: "boolean",
+        required: false,
+        description: "Only entries declaring conformance to a specification (dcterms:conformsTo).",
+      },
+      {
+        name: "apis_only",
+        type: "boolean",
+        required: false,
+        description: "Only APIs: standalone data services plus datasets served by one.",
+      },
+      {
+        name: "series_only",
+        type: "boolean",
+        required: false,
+        description: "Only dataset series.",
+      },
+      {
+        name: "in_series",
+        type: "string",
+        required: false,
+        description: "List the member datasets of one series, by the series hit's resource_uri.",
+      },
+      {
+        name: "sort",
+        type: "enum",
+        required: false,
+        description:
+          "Sort order: relevance (default), or by the portal entry's last-modified time (modified_desc / modified_asc).",
+      },
+      {
+        name: "limit",
+        type: "integer",
+        required: false,
+        description: "Hits to return (1-100, default 10).",
+      },
+      {
+        name: "offset",
+        type: "integer",
+        required: false,
+        description: "Hits to skip, for pagination.",
+      },
+      {
+        name: "include_facets",
+        type: "boolean",
+        required: false,
+        description:
+          "Adds `facets`: for each dimension (publisher, publisher_type, theme, format, license, frequency, hvd_category, access_rights), {values: [{value, label?, count}], total_values}. `count` is the hit count under the current filters; `value` is the exact string the matching plural filter input accepts (e.g. facets.theme values go into `themes`); publisher and hvd_category values carry a human-readable `label`. Only the top values are listed — total_values is the full count; use find_dataportal_organisations to search beyond the publisher facet's cap. A dimension you filtered on still lists its alternatives, so facets work for narrowing AND switching filters.",
+      },
+    ],
+  },
+  get_dataportal_dataset: {
+    defaultTitle: "Get dataset from Sveriges dataportal",
+    defaultDescription:
+      "Fetch one dataset, API, or dataset series from Sveriges dataportal by the context_id and entry_id returned by search_dataportal. Returns the full metadata as JSON: structured distributions with download/API URLs and API documentation links, plus every RDF property on the entry (title, description, publisher, contact point, spatial/temporal coverage, ...).",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    params: [
+      {
+        name: "context_id",
+        type: "string",
+        required: true,
+        description: "EntryStore context id from a search_dataportal hit.",
+      },
+      {
+        name: "entry_id",
+        type: "string",
+        required: true,
+        description: "EntryStore entry id from a search_dataportal hit.",
+      },
+    ],
+  },
+  find_dataportal_organisations: {
+    defaultTitle: "Find organisations on Sveriges dataportal",
+    defaultDescription:
+      "Look up publisher organisations on Sveriges dataportal by name fragment or organisation number (autocomplete). Returns each organisation's name, publisher URI, 10-digit organisation number, and published dataset/API count. Use the uri or org_number with search_dataportal's publishers filter. Omit the query to list every publisher, ordered by dataset count.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: false,
+        description:
+          'Name fragment (case-insensitive, e.g. "sundsvall") or 10-digit organisation number. Omit to list all publishers.',
+      },
+      {
+        name: "limit",
+        type: "integer",
+        required: false,
+        description: "Organisations to return (1-100, default 20).",
+      },
+      {
+        name: "offset",
+        type: "integer",
+        required: false,
+        description: "Organisations to skip, for pagination.",
+      },
+    ],
+  },
+  ingest_collection_file: {
+    defaultTitle: "Add documents to the knowledge base",
+    defaultDescription:
+      "Add documents to the knowledge base PERMANENTLY by ingesting files from (signed) HTTPS URLs — PDF, DOCX, Markdown, plain text, CSV, XLSX. Use this when the user wants to save attached/linked files into the knowledge collection so they become searchable later (not just for this chat). Each file is fetched server-side, stored, and indexed; it then shows up in search_knowledge. Returns a status per URL. Multiple URLs ingest in parallel; bytes never travel over the tool — only URLs do.",
+    defaultAnnotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    params: [
+      {
+        name: "urls",
+        type: "string[]",
+        required: true,
+        description:
+          "HTTPS URLs of files to add to the knowledge base. Up to 20 per call. Order is preserved in the response.",
+      },
+      {
+        name: "collection",
+        type: "string",
+        required: false,
+        description:
+          "Target collection slug. Optional when this tool exposes exactly one collection (the common case); required to disambiguate when it spans several.",
+      },
+    ],
+  },
+  ask_user: {
+    defaultTitle: "Ask the user a multiple-choice question",
+    defaultDescription:
+      "Ask the user ONE multiple-choice question when you need their input to proceed — to disambiguate an unclear request, confirm before acting, or have them choose among options when the search results span unrelated topics. Provide the question and 2–8 options; the user's pick is returned to you. Prefer this over guessing. Elicitation-capable clients render a native form; MCP Apps hosts render an interactive card; other hosts show the question and options as text.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "question",
+        type: "string",
+        required: true,
+        description: "The single question to ask the user.",
+      },
+      {
+        name: "options",
+        type: "object[]",
+        required: true,
+        description: "The 2–8 choices to present to the user.",
+      },
+      {
+        name: "allowOther",
+        type: "boolean",
+        required: false,
+        description:
+          "Show a free-text field so the user can answer with something not in the list.",
+      },
+      {
+        name: "selected",
+        type: "string",
+        required: false,
+        description:
+          "Internal: the user's chosen value. The widget sets this when it re-invokes the tool; do not set it on the first call.",
+      },
+    ],
+  },
+  apps_demo_greeting: {
+    defaultTitle: "Greeting card (MCP App demo)",
+    defaultDescription:
+      "Demo of the MCP Apps flow: returns a greeting and renders it in an interactive greeting-card UI. Pass a name; the response carries both a text greeting and structured data the bundled ui:// resource displays.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "name",
+        type: "string",
+        required: true,
+        description: "The name of the person to greet.",
+      },
+    ],
+  },
 };
 
 /**
@@ -643,4 +1165,62 @@ export function toolKindAcceptsUrlInput(kind: string): boolean {
   return Boolean(
     TOOL_KIND_METADATA[kind]?.params.some((p) => p.name === "url" || p.name === "urls"),
   );
+}
+
+/**
+ * Derive the operator-UI params table from a tool's Zod input shape — the same
+ * `Record<string, ZodTypeAny>` a tool registers. The hand-written `params` above
+ * cover the fixed tool *kinds*; per-op tools (management/openwebui, hundreds of
+ * them) can't live in a kind-keyed catalog, so the card derives their params
+ * straight from the op's schema instead. Produces the same `ToolParamMeta`
+ * shape: field name, a JSON-schema type label, required flag, and `.describe()`
+ * text. Field order follows the shape's declaration order.
+ */
+export function paramsFromZodShape(shape: Record<string, z.ZodTypeAny>): ToolParamMeta[] {
+  const keys = Object.keys(shape);
+  if (keys.length === 0) return [];
+  let json: Record<string, unknown>;
+  try {
+    json = z.toJSONSchema(z.object(shape), { io: "input", unrepresentable: "any" }) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    // A shape Zod can't project (exotic refinement) — still list the names so
+    // the card shows the fields rather than a misleading "no inputs".
+    return keys.map((name) => ({ name, type: "unknown", required: false, description: "" }));
+  }
+  const properties = (json.properties ?? {}) as Record<string, Record<string, unknown>>;
+  const required = new Set((json.required as string[] | undefined) ?? []);
+  return keys.map((name) => {
+    const prop = properties[name] ?? {};
+    return {
+      name,
+      type: jsonSchemaTypeLabel(prop),
+      required: required.has(name),
+      description: typeof prop.description === "string" ? prop.description : "",
+    };
+  });
+}
+
+/** Compact, params-table-friendly type label for one JSON-schema property. */
+function jsonSchemaTypeLabel(prop: Record<string, unknown>): string {
+  if (Array.isArray(prop.enum)) return "enum";
+  const t = prop.type;
+  if (t === "array")
+    return `${jsonSchemaTypeLabel((prop.items ?? {}) as Record<string, unknown>)}[]`;
+  if (Array.isArray(t)) {
+    const nonNull = (t as string[]).filter((x) => x !== "null");
+    return nonNull.length > 0 ? nonNull.join("|") : "unknown";
+  }
+  if (typeof t === "string") return t;
+  // Nullable / union fields project as `anyOf` (Zod 4 renders `.nullable()` this
+  // way) — drop the `null` branch and label the real type(s).
+  const variants = (prop.anyOf ?? prop.oneOf) as Record<string, unknown>[] | undefined;
+  if (Array.isArray(variants)) {
+    const real = variants.filter((v) => v.type !== "null");
+    if (real.length === 0) return "unknown";
+    return real.map(jsonSchemaTypeLabel).join("|");
+  }
+  return "unknown";
 }

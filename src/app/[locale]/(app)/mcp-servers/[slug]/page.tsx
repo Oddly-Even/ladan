@@ -4,11 +4,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
-import {
-  getMcpTemplate,
-  resolveToolDescriptionOverridePolicy,
-  toolNameForTemplateTool,
-} from "@/lib/mcp/templates";
+import { getMcpTemplate } from "@/lib/mcp/templates";
+import { enrichToolView } from "@/lib/mcp/templates/tool-view";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { loadConfig } from "@/lib/config";
 import { mcpServerUsageSummary } from "@/lib/usage/summary";
@@ -20,15 +17,10 @@ import { Card } from "@/components/ui/card";
 import { McpServerActions } from "../mcp-server-actions";
 import { McpServerTitleEditor } from "./_components/mcp-server-title-editor";
 import { listApiKeys } from "@/lib/auth/api-keys";
-import { listCompletionModels } from "@/lib/providers/completion-models";
 import { KeysWithAccessPanel, type GrantOnEndpointRow } from "./_components/keys-with-access-panel";
-import { McpServerPlaygroundPanel } from "./_components/mcp-server-playground-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { ManagementBadge } from "../management-badge";
-import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { anyToolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
-import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
-import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import type { AppLocale } from "@/i18n/routing";
 import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
 import { ToolListReveal } from "./_components/tool-list-reveal";
@@ -87,21 +79,19 @@ export default async function McpServerDetailPage({
     ? (tab as EndpointDetailTab)
     : "connect";
   const t = await getTranslations("McpServers.detail");
-  // Operator UI locale — used to resolve localized default tool titles for kinds
-  // that have no TOOL_KIND_METADATA entry. The route is under [locale], so the
-  // active value is always a valid AppLocale.
+  // Operator UI locale — passed to `enrichToolView` to resolve localized default
+  // tool titles. The route is under [locale], so the value is always a valid
+  // AppLocale.
   const locale = (await getLocale()) as AppLocale;
 
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [usage, allKeys, tags, completionModelRows] = await Promise.all([
+  const [usage, allKeys, tags] = await Promise.all([
     mcpServerUsageSummary(server.id),
     server.authMode === "api_key" ? listApiKeys() : Promise.resolve([]),
     listResourceTagsById("mcp_server", server.id),
-    listCompletionModels(),
   ]);
-  const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
   const template = getMcpTemplate(server.templateId) ?? null;
@@ -111,24 +101,11 @@ export default async function McpServerDetailPage({
   // against the raw parameter values (pure function, display only — the wire
   // resolves slugs → ids).
   const tools: ToolSpecItem[] = template
-    ? template.materialize(server.parameterValues ?? {}).map((td) => {
-        const meta = TOOL_KIND_METADATA[td.kind];
-        const name = toolNameForTemplateTool(td);
-        const override = descriptionOverrideFor(server.toolOverrides, name);
-        const policy = resolveToolDescriptionOverridePolicy(td);
-        return {
-          name,
-          kind: td.kind,
-          title: td.title ?? defaultToolTitle(td.kind, locale) ?? td.kind,
-          description:
-            (policy.enabled ? override : undefined) ??
-            td.description ??
-            meta?.defaultDescription ??
-            null,
-          annotations: meta?.defaultAnnotations ?? null,
-          params: meta?.params ?? [],
-        };
-      })
+    ? template
+        .materialize(server.parameterValues ?? {})
+        .map((td) =>
+          enrichToolView(td, { locale, toolOverrides: server.toolOverrides, active: true }),
+        )
     : [];
 
   const toolCards = tools.map((tool) => <ToolSpecDisclosure key={tool.name} tool={tool} />);
@@ -241,32 +218,23 @@ export default async function McpServerDetailPage({
           ) : null
         }
         tools={
-          /* Tool surface (left) + try-in-chat playground (right) — the same
-             two-column layout as the grant page's Tools tab, with the scope
-             (Full access / a grant) chosen here instead of the endpoint. */
-          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <section className="grid min-w-0 gap-3">
-              <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
-              <p className="text-muted-foreground text-[11px] leading-snug">
-                {t("toolSurfaceReadonlyHint")}
-              </p>
-              {tools.length === 0 ? (
-                <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
-              ) : (
-                <ToolListReveal
-                  pinned={toolCards.slice(0, TOOL_PREVIEW_VISIBLE)}
-                  collapsible={toolCards.slice(TOOL_PREVIEW_VISIBLE)}
-                />
-              )}
-            </section>
-            {tools.length > 0 ? (
-              <McpServerPlaygroundPanel
-                serverSlug={server.slug}
-                grants={keysWithAccess.map((k) => ({ id: k.id, name: k.name }))}
-                completionModels={completionModels}
+          /* The full tool surface this endpoint exposes (read-only). Testing
+             happens on the grant (Access) page, which scopes the surface per
+             integration and hosts the impersonation chat. */
+          <section className="grid min-w-0 gap-3">
+            <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
+            <p className="text-muted-foreground text-[11px] leading-snug">
+              {t("toolSurfaceReadonlyHint")}
+            </p>
+            {tools.length === 0 ? (
+              <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
+            ) : (
+              <ToolListReveal
+                pinned={toolCards.slice(0, TOOL_PREVIEW_VISIBLE)}
+                collapsible={toolCards.slice(TOOL_PREVIEW_VISIBLE)}
               />
-            ) : null}
-          </div>
+            )}
+          </section>
         }
         usage={
           <div className="grid gap-8">

@@ -23,13 +23,13 @@
 import { z } from "zod";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { pageTypeForKind, type SourceDocumentKind } from "@/lib/mcp/page-type-kinds";
 import { humanizeTimestamp } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { TOOL_KIND_METADATA } from "./tool-metadata";
 import { summarizeCollectionDatasets, type DatasetSummary } from "./collection-tables/summary";
 
 export const DESCRIBE_SCOPE_KIND = "describe_scope";
@@ -67,13 +67,6 @@ export type KnowledgeSpaceRecord = {
   datasets: DatasetSummary[];
 };
 
-const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-};
-
 // Descriptions + a dozen questions per space; generous but bounded.
 const RESPONSE_CAP_BYTES = 16_384;
 
@@ -85,18 +78,20 @@ export type BuildDescribeScopeArgs = {
 };
 
 export function buildDescribeScopeTool(args: BuildDescribeScopeArgs): ToolDefinition {
-  const title = args.title ?? "What I can help with";
+  const meta = TOOL_KIND_METADATA[DESCRIBE_SCOPE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   return {
     name: args.toolName,
     title,
     description,
-    annotations: READ_ONLY_ANNOTATIONS,
+    annotations,
     inputSchema: InputSchema.shape,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema: InputSchema.shape, annotations: READ_ONLY_ANNOTATIONS },
+        { title, description, inputSchema: InputSchema.shape, annotations },
         async () => {
           const spaces = capSpaces(
             await describeScope(args.config.collectionIds),

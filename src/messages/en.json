@@ -321,7 +321,6 @@
     "modelLabel": "Model",
     "edit": "Edit",
     "delete": "Delete",
-    "try": "Try",
     "form": {
       "newTitle": "New chat endpoint",
       "editTitle": "Edit chat endpoint",
@@ -380,11 +379,6 @@
       "updated": "Endpoint updated",
       "deleted": "Endpoint deleted",
       "failed": "Something went wrong"
-    },
-    "tryPanel": {
-      "placeholder": "Ask a question…",
-      "empty": "Ask a question to test the endpoint's model + servers.",
-      "error": "Something went wrong. Try again."
     },
     "knowledgeLabel": "Knowledge",
     "allCollections": "All knowledge spaces"
@@ -788,9 +782,6 @@
       }
     },
     "chat": {
-      "widgetTitle": "Chat preview",
-      "launcherLabel": "Try in chat",
-      "launcherClose": "Close chat preview",
       "modelPlaceholder": "Choose a model",
       "exposureLabel": "Tool exposure",
       "exposure": {
@@ -1193,10 +1184,6 @@
       }
     },
     "playground": {
-      "title": "Try in chat",
-      "subtitle": "Chat against this endpoint. Full access sees the whole tool surface; pick a grant to see exactly what its bearer sees.",
-      "fullAccess": "Full access",
-      "scopePlaceholder": "Pick a scope",
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",
         "generating": "Generating…",

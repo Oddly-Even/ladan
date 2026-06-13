@@ -321,7 +321,6 @@
     "modelLabel": "Modell",
     "edit": "Redigera",
     "delete": "Ta bort",
-    "try": "Prova",
     "form": {
       "newTitle": "Ny chatt-endpoint",
       "editTitle": "Redigera chatt-endpoint",
@@ -380,11 +379,6 @@
       "updated": "Endpoint uppdaterad",
       "deleted": "Endpoint borttagen",
       "failed": "Något gick fel"
-    },
-    "tryPanel": {
-      "placeholder": "Ställ en fråga…",
-      "empty": "Ställ en fråga för att testa endpointens modell + servrar.",
-      "error": "Något gick fel. Försök igen."
     },
     "knowledgeLabel": "Kunskap",
     "allCollections": "Alla kunskapsytor"
@@ -788,9 +782,6 @@
       }
     },
     "chat": {
-      "widgetTitle": "Chattförhandsvisning",
-      "launcherLabel": "Testa i chatten",
-      "launcherClose": "Stäng chattförhandsvisning",
       "modelPlaceholder": "Välj en modell",
       "exposureLabel": "Verktygsexponering",
       "exposure": {
@@ -1193,10 +1184,6 @@
       }
     },
     "playground": {
-      "title": "Testa i chatt",
-      "subtitle": "Chatta mot den här endpointen. Full åtkomst ser hela verktygsytan; välj en åtkomst för att se exakt vad dess innehavare ser.",
-      "fullAccess": "Full åtkomst",
-      "scopePlaceholder": "Välj omfattning",
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",
         "generating": "Genererar…",
