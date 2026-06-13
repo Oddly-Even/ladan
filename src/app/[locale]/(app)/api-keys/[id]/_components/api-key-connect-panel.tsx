@@ -7,6 +7,12 @@ import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { subscribeBearer, takeBearer } from "../../_components/bearer-handoff";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Card } from "@/components/ui/card";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { InputGroupButton } from "@/components/ui/input-group";
@@ -42,29 +48,36 @@ function configKeyBase(name: string): string {
 
 /**
  * Build a client-agnostic MCP config snippet (the standard `mcpServers` shape
- * Claude Code, opencode, and most MCP clients read). Keyed off the grant name;
- * a grant that resolves to several endpoints gets a per-endpoint suffix so the
- * keys stay unique. The bearer is inlined only while it's still revealed;
- * afterwards a placeholder keeps the snippet shape intact without leaking a
- * stale token.
+ * Claude Code, opencode, and most MCP clients read) for ONE endpoint — the
+ * config lives inside that endpoint's accordion, so each is a standalone
+ * single-server snippet. Keyed off the grant name; when the grant resolves to
+ * several endpoints the key gets a per-endpoint suffix so the keys stay unique
+ * if an operator pastes more than one. The bearer is inlined only while it's
+ * still revealed; afterwards a placeholder keeps the snippet shape intact
+ * without leaking a stale token.
  */
-function buildClientConfig(
+function buildEndpointConfig(
   name: string,
-  endpoints: ConnectEndpoint[],
+  endpoint: ConnectEndpoint,
   bearer: string | null,
+  multiple: boolean,
 ): string {
   const token = bearer ?? BEARER_PLACEHOLDER;
   const base = configKeyBase(name);
-  const servers: Record<string, unknown> = {};
-  for (const ep of endpoints) {
-    const key = endpoints.length === 1 ? base : `${base}-${ep.slug}`;
-    servers[key] = {
-      type: "http",
-      url: ep.mcpUrl,
-      headers: { Authorization: `Bearer ${token}` },
-    };
-  }
-  return JSON.stringify({ mcpServers: servers }, null, 2);
+  const key = multiple ? `${base}-${endpoint.slug}` : base;
+  return JSON.stringify(
+    {
+      mcpServers: {
+        [key]: {
+          type: "http",
+          url: endpoint.mcpUrl,
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      },
+    },
+    null,
+    2,
+  );
 }
 
 export function ApiKeyConnectPanel({
@@ -107,7 +120,7 @@ export function ApiKeyConnectPanel({
     toast.success(t("toastCopied", { label }));
   }
 
-  const configJson = buildClientConfig(name, endpoints, bearer);
+  const multiple = endpoints.length > 1;
 
   return (
     <Card className="mt-5 grid gap-4 px-4 py-4">
@@ -118,14 +131,16 @@ export function ApiKeyConnectPanel({
         <p className="text-muted-foreground text-[12px]">{t("subtitle")}</p>
       </div>
 
-      <CopyRow
-        icon={KeyRound}
-        label={t("tokenLabel")}
-        copyAria={t("copyAriaLabel", { label: t("tokenLabel") })}
-        value={bearer}
-        hint={bearer ? t("tokenHintReveal") : t("tokenHintGone")}
-        onCopy={copy}
-      />
+      {bearer !== null ? (
+        <CopyRow
+          icon={KeyRound}
+          label={t("tokenLabel")}
+          copyAria={t("copyAriaLabel", { label: t("tokenLabel") })}
+          value={bearer}
+          hint={t("tokenHintReveal")}
+          onCopy={copy}
+        />
+      ) : null}
 
       <div className="grid gap-2">
         <span className="text-muted-foreground text-[12px] font-medium">
@@ -136,34 +151,70 @@ export function ApiKeyConnectPanel({
           <p className="text-muted-foreground text-[12px] italic">{t("noEndpoints")}</p>
         ) : (
           <div className="grid gap-4">
-            {showEndpointBlocks
-              ? endpoints.map((ep) => (
-                  <div key={ep.slug} className="grid gap-2">
-                    <Link
-                      href={`/mcp-servers/${ep.slug}`}
-                      className="text-foreground hover:text-brand inline-flex w-fit items-center gap-1.5 text-[12px] font-medium transition-colors"
-                    >
-                      {ep.name}
-                      <ExternalLink className="size-3" aria-hidden />
-                      <span className="sr-only">{t("viewEndpoint")}</span>
-                    </Link>
-                    <CopyRow
-                      icon={McpIcon}
-                      label={t("mcpUrlLabel")}
-                      copyAria={t("copyAriaLabel", { label: t("mcpUrlLabel") })}
-                      value={ep.mcpUrl}
-                      onCopy={copy}
-                    />
-                    <CopyRow
-                      icon={Braces}
-                      label={t("openapiUrlLabel")}
-                      copyAria={t("copyAriaLabel", { label: t("openapiUrlLabel") })}
-                      value={ep.openApiUrl}
-                      onCopy={copy}
-                    />
-                  </div>
-                ))
-              : null}
+            {showEndpointBlocks ? (
+              <Accordion className="border-t" defaultValue={[endpoints[0]!.slug]}>
+                {endpoints.map((ep) => (
+                  <AccordionItem key={ep.slug} value={ep.slug}>
+                    <AccordionTrigger className="text-[12px]">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <McpIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                        <span className="truncate">{ep.name}</span>
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="grid gap-3">
+                        <CopyRow
+                          icon={McpIcon}
+                          label={t("mcpUrlLabel")}
+                          copyAria={t("copyAriaLabel", { label: t("mcpUrlLabel") })}
+                          value={ep.mcpUrl}
+                          onCopy={copy}
+                        />
+                        <CopyRow
+                          icon={Braces}
+                          label={t("openapiUrlLabel")}
+                          copyAria={t("copyAriaLabel", { label: t("openapiUrlLabel") })}
+                          value={ep.openApiUrl}
+                          onCopy={copy}
+                        />
+                        {(() => {
+                          const configJson = buildEndpointConfig(name, ep, bearer, multiple);
+                          return (
+                            <div className="grid gap-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
+                                  <Braces aria-hidden className="size-4" strokeWidth={1.75} />
+                                  {t("configLabel")}
+                                </span>
+                                <InputGroupButton
+                                  size="icon-xs"
+                                  onClick={() => copy(configJson, t("configLabel"))}
+                                  aria-label={t("copyAriaLabel", { label: t("configLabel") })}
+                                >
+                                  <Copy />
+                                </InputGroupButton>
+                              </div>
+                              <CodeBlock code={configJson} language="json" />
+                              <p className="text-muted-foreground text-[12px]">
+                                {bearer ? t("configHintReveal") : t("configHintGone")}
+                              </p>
+                            </div>
+                          );
+                        })()}
+                        <Link
+                          href={`/mcp-servers/${ep.slug}`}
+                          className="text-foreground hover:text-brand inline-flex w-fit items-center gap-1.5 text-[12px] font-medium transition-colors"
+                        >
+                          {ep.name}
+                          <ExternalLink className="size-3" aria-hidden />
+                          <span className="sr-only">{t("viewEndpoint")}</span>
+                        </Link>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            ) : null}
             {isAll ? (
               <button
                 type="button"
@@ -176,28 +227,6 @@ export function ApiKeyConnectPanel({
           </div>
         )}
       </div>
-
-      {endpoints.length > 0 ? (
-        <div className="grid gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
-              <Braces aria-hidden className="size-4" strokeWidth={1.75} />
-              {t("configLabel")}
-            </span>
-            <InputGroupButton
-              size="icon-xs"
-              onClick={() => copy(configJson, t("configLabel"))}
-              aria-label={t("copyAriaLabel", { label: t("configLabel") })}
-            >
-              <Copy />
-            </InputGroupButton>
-          </div>
-          <CodeBlock code={configJson} language="json" />
-          <p className="text-muted-foreground text-[12px]">
-            {bearer ? t("configHintReveal") : t("configHintGone")}
-          </p>
-        </div>
-      ) : null}
     </Card>
   );
 }
