@@ -58,9 +58,6 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   pair_eneo_connection: "Parkoppla Eneo-anslutning",
   expose_collection_to_eneo: "Gör kunskapsyta sökbar i Eneo",
   unpair_eneo_connection: "Avparkoppla Eneo-anslutning",
-  list_eneo_provisioning_keys: "Lista Eneo-provisioneringsnycklar",
-  mint_eneo_provisioning_key: "Skapa Eneo-provisioneringsnyckel",
-  revoke_eneo_provisioning_key: "Återkalla Eneo-provisioneringsnyckel",
   // api-keys
   list_api_keys: "Lista API-nycklar",
   get_api_key: "Hämta API-nyckel",
@@ -77,6 +74,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   provision_grant_to_target: "Koppla åtkomst till ett chattverktyg",
   unprovision_grant_from_target: "Koppla bort åtkomst från målet",
   get_grant_target_binding: "Hämta åtkomstens kopplingsmål",
+  list_provisionable_spaces: "Lista Eneo-spaces att koppla till",
+  list_provisionable_assistants: "Lista assistenter i en Eneo-space",
   // providers
   list_provider_credentials: "Lista leverantörsuppgifter",
   create_provider_credential: "Skapa leverantörsuppgift",

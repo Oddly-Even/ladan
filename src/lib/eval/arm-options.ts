@@ -92,7 +92,7 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
  * Grants for the set-creation "test a grant" picker — exactly the grants that can
  * actually be run as an eval arm (≥1 reachable endpoint exposing an eval tool, per
  * the grant's capabilities). This keeps the picker consistent with the run dialog
- * and drops noise (provisioning keys, keys with no retrieval access).
+ * and drops noise (keys with no retrieval access).
  */
 export async function listEvalSetGrantOptions(): Promise<EvalSetGrantOption[]> {
   const { grants } = await listEvalArmOptions();

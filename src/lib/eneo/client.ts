@@ -5,11 +5,12 @@
  * response shapes loose (Eneo's are versioned and carry many fields we don't
  * touch), name only what pairing uses, and round-trip the rest.
  *
- * Only the surface pairing needs is implemented — registering a remote MCP
- * server, enabling it for the tenant with a bearer credential, syncing +
- * approving its tools, listing, and deleting. Eneo speaks native MCP over
- * Streamable HTTP, so (unlike OpenWebUI) there is no OpenAPI tool-server,
- * bridge tool, or valve surface to drive.
+ * Two surfaces are implemented: (1) pairing — registering a remote MCP server,
+ * enabling it for the tenant with a bearer credential, syncing + approving its
+ * tools, listing, and deleting; (2) outward grant→space provisioning — reading /
+ * creating spaces + assistants and enabling MCP servers/tools on them. Eneo
+ * speaks native MCP over Streamable HTTP, so (unlike OpenWebUI) there is no
+ * OpenAPI tool-server, bridge tool, or valve surface to drive.
  *
  * The base URL + service key come from a decrypted `eneo_connection` row
  * (`src/lib/eneo/connection.ts`), loaded at command time.
@@ -84,6 +85,41 @@ export type EneoToolSyncResult = {
   [key: string]: unknown;
 };
 
+/** Eneo's `MCPToolSetting` — per-space / per-assistant tool enablement. */
+export type EneoMcpToolSetting = { tool_id: string; is_enabled: boolean };
+
+/** One tool of a registered MCP server (Eneo's `MCPServerToolPublic`). Loose. */
+export type EneoMcpTool = { id: string; name?: string; [key: string]: unknown };
+
+/**
+ * An Eneo space as the spaces API returns it (`SpacePublic`). Loose — we read
+ * only the id, name, the enabled MCP servers (for union PATCH), and the
+ * assistants (for the provisioning picker); everything else round-trips.
+ */
+export type EneoSpace = {
+  id: string;
+  name?: string;
+  mcp_servers?: { id: string; name?: string }[];
+  default_assistant?: { id: string; name?: string } | null;
+  applications?: { assistants?: { items?: { id: string; name?: string }[] } } | null;
+  [key: string]: unknown;
+};
+
+/** An Eneo assistant (`AssistantPublic`). Loose — we read id, name, and the MCP wiring. */
+export type EneoAssistant = {
+  id: string;
+  name?: string;
+  mcp_servers?: { id: string; name?: string }[];
+  mcp_tools?: EneoMcpToolSetting[];
+  [key: string]: unknown;
+};
+
+/** Body for `updateSpace` / `updateAssistant` — the MCP-wiring subset of Eneo's partial update. */
+export type EneoMcpWiringUpdate = {
+  mcp_servers?: { id: string }[];
+  mcp_tools?: EneoMcpToolSetting[];
+};
+
 export class EneoApiError extends Error {
   readonly status: number;
   readonly body: string;
@@ -116,6 +152,25 @@ export type EneoClient = {
   approveAllTools(id: string): Promise<void>;
   /** DELETE `/mcp-servers/{id}/` — remove a registered server (no-op on 404). */
   deleteMcpServer(id: string): Promise<void>;
+  /** GET `/mcp-servers/{id}/tools/` — the server's tools (after sync + approve). */
+  getMcpServerTools(id: string): Promise<EneoMcpTool[]>;
+
+  // --- Spaces + assistants (outward grant→space provisioning) ---
+
+  /** GET `/spaces/` — the spaces the connection's key can see (provisioning picker). */
+  listSpaces(): Promise<EneoSpace[]>;
+  /** GET `/spaces/{id}/` — full space (carries `mcp_servers` + assistants). */
+  getSpace(id: string): Promise<EneoSpace>;
+  /** POST `/spaces/` — create a shared space. Needs a user-owned Eneo key. */
+  createSpace(name: string): Promise<EneoSpace>;
+  /** PATCH `/spaces/{id}/` — enable MCP servers/tools on the space (partial, arrays replace). */
+  updateSpace(id: string, body: EneoMcpWiringUpdate): Promise<EneoSpace>;
+  /** POST `/spaces/{id}/applications/assistants/` — create an assistant. Needs a user-owned key. */
+  createAssistant(spaceId: string, name: string): Promise<EneoAssistant>;
+  /** GET `/assistants/{id}/` — full assistant (carries `mcp_servers` + `mcp_tools`). */
+  getAssistant(id: string): Promise<EneoAssistant>;
+  /** POST `/assistants/{id}/` — update (partial). We send the MCP-wiring subset (arrays replace). */
+  updateAssistant(id: string, body: EneoMcpWiringUpdate): Promise<EneoAssistant>;
 };
 
 export function createEneoClient(conn: { baseUrl: string; apiKey: string }): EneoClient {
@@ -123,7 +178,7 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
 
   async function call(
     path: string,
-    init: { method: "GET" | "POST" | "DELETE"; body?: unknown } = { method: "GET" },
+    init: { method: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = { method: "GET" },
   ): Promise<unknown> {
     const res = await fetch(`${base}/api/v1${path}`, {
       method: init.method,
@@ -145,13 +200,15 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
   }
 
   /** Eneo list endpoints variously return a bare array, `{items}`, or `{data}`. */
-  function asServerArray(value: unknown): EneoMcpServer[] {
-    if (Array.isArray(value)) return value as EneoMcpServer[];
+  function asArray<T>(value: unknown): T[] {
+    if (Array.isArray(value)) return value as T[];
     const obj = value as { items?: unknown; data?: unknown } | null;
-    if (obj && Array.isArray(obj.items)) return obj.items as EneoMcpServer[];
-    if (obj && Array.isArray(obj.data)) return obj.data as EneoMcpServer[];
+    if (obj && Array.isArray(obj.items)) return obj.items as T[];
+    if (obj && Array.isArray(obj.data)) return obj.data as T[];
     return [];
   }
+  const asServerArray = (v: unknown): EneoMcpServer[] => asArray<EneoMcpServer>(v);
+  const asSpaceArray = (v: unknown): EneoSpace[] => asArray<EneoSpace>(v);
 
   return {
     async listMcpServers() {
@@ -192,6 +249,43 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
         if (err instanceof EneoApiError && err.status === 404) return;
         throw err;
       }
+    },
+    async getMcpServerTools(id) {
+      const res = await call(`/mcp-servers/${encodeURIComponent(id)}/tools/`);
+      // `MCPServerToolList` is `{ items, count }`; tolerate a bare array too.
+      const items = Array.isArray(res) ? res : ((res as { items?: unknown } | null)?.items ?? []);
+      return (Array.isArray(items) ? items : []) as EneoMcpTool[];
+    },
+
+    async listSpaces() {
+      return asSpaceArray(await call("/spaces/"));
+    },
+    async getSpace(id) {
+      return (await call(`/spaces/${encodeURIComponent(id)}/`)) as EneoSpace;
+    },
+    async createSpace(name) {
+      return (await call("/spaces/", { method: "POST", body: { name } })) as EneoSpace;
+    },
+    async updateSpace(id, body) {
+      return (await call(`/spaces/${encodeURIComponent(id)}/`, {
+        method: "PATCH",
+        body,
+      })) as EneoSpace;
+    },
+    async createAssistant(spaceId, name) {
+      return (await call(`/spaces/${encodeURIComponent(spaceId)}/applications/assistants/`, {
+        method: "POST",
+        body: { name },
+      })) as EneoAssistant;
+    },
+    async getAssistant(id) {
+      return (await call(`/assistants/${encodeURIComponent(id)}/`)) as EneoAssistant;
+    },
+    async updateAssistant(id, body) {
+      return (await call(`/assistants/${encodeURIComponent(id)}/`, {
+        method: "POST",
+        body,
+      })) as EneoAssistant;
     },
   };
 }

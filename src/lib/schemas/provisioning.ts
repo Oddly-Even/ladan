@@ -3,11 +3,11 @@
  * by the command (`@/lib/commands/provisioning`) and projected to the management
  * MCP `inputSchema` via `ProvisionGrantTargetShape`.
  *
- * `target` is a discriminated union on `type`. Only the `openwebui` arm ships
- * today; the `eneo` arm (target = a space, via `PATCH /api/v1/spaces/{id}`
- * `mcp_server_ids`, optionally creating an assistant) is the documented seam —
- * adding it is a new union member + a new provisioner module + a registry case,
- * with no change to the command's authz/audit envelope.
+ * `target` is a discriminated union on `type`. The `openwebui` arm binds a grant
+ * to a model preset; the `eneo` arm enables the grant's tools on an Eneo space
+ * (and optionally an assistant inside it). Each arm is a union member + a
+ * provisioner module (`@/lib/openwebui/provision-grant`, `@/lib/eneo/provision-grant`)
+ * routed from the command, with one shared authz/audit envelope.
  */
 import { z } from "@/lib/openapi/zod";
 
@@ -40,24 +40,61 @@ const OpenWebUiTarget = z.object({
     .describe("Also bind the Ladan file-upload bridge tool to the model (default false)."),
 });
 
-// ENEO SEAM (not built yet):
-//   z.object({
-//     type: z.literal("eneo"),
-//     connectionId: z.string().uuid(),
-//     space: z.discriminatedUnion("mode", [
-//       z.object({ mode: z.literal("existing"), spaceId: z.string() }),
-//       z.object({ mode: z.literal("create"), name: z.string() }),
-//     ]),
-//     createAssistant: z.boolean().optional(),
-//   })
+/** Target an existing Eneo space, or create a new one (create needs a user-owned Eneo key). */
+const EneoSpaceChoice = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("existing"),
+    spaceId: z.string().uuid().describe("Id of an existing Eneo space to enable the tools on."),
+  }),
+  z.object({
+    mode: z.literal("create"),
+    name: z.string().min(1).max(200).describe("Name for the new Eneo space."),
+  }),
+]);
+
+/** Optionally also wire an assistant (the chat surface) — omit for space-level only. */
+const EneoAssistantChoice = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("existing"),
+    assistantId: z.string().uuid().describe("Id of an existing assistant in the space."),
+  }),
+  z.object({
+    mode: z.literal("create"),
+    name: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("Name for the new assistant (create needs a user key)."),
+  }),
+]);
+
+const EneoTarget = z.object({
+  type: z.literal("eneo"),
+  connectionId: z.string().uuid().describe("The stored Eneo connection to provision into."),
+  space: EneoSpaceChoice,
+  assistant: EneoAssistantChoice.optional().describe(
+    "Assistant to enable the grant's tools on. Omit to only enable them at the space level.",
+  ),
+});
 
 export const ProvisionGrantTargetSchema = z.object({
-  apiKeyId: z.string().uuid().describe("The grant to provision (it becomes the model's bearer)."),
-  target: z.discriminatedUnion("type", [OpenWebUiTarget]),
+  apiKeyId: z
+    .string()
+    .uuid()
+    .describe("The grant to provision (it becomes the integration's bearer to Ladan)."),
+  target: z.discriminatedUnion("type", [OpenWebUiTarget, EneoTarget]),
 });
 export const ProvisionGrantTargetShape = ProvisionGrantTargetSchema.shape;
 export type ProvisionGrantTargetInput = z.infer<typeof ProvisionGrantTargetSchema>;
 export type ProvisionGrantTarget = ProvisionGrantTargetInput["target"];
+
+/** Input for `list_provisionable_assistants` — assistants inside one Eneo space. */
+export const ListProvisionableAssistantsSchema = z.object({
+  connectionId: z.string().uuid().describe("The stored Eneo connection."),
+  spaceId: z.string().uuid().describe("The Eneo space to list assistants from."),
+});
+export const ListProvisionableAssistantsShape = ListProvisionableAssistantsSchema.shape;
+export type ListProvisionableAssistantsInput = z.infer<typeof ListProvisionableAssistantsSchema>;
 
 /** Tear down a grant's provisioning. The grant binds at most one target, so its id is enough. */
 export const UnprovisionGrantTargetSchema = z.object({

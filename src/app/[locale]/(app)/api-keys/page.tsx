@@ -60,8 +60,6 @@ function originLabel(origin: string, t: (k: string) => string): string {
       return t("eneo");
     case "openwebui":
       return t("openwebui");
-    case "external-knowledge":
-      return t("externalKnowledge");
     default:
       return origin;
   }

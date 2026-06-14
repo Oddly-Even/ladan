@@ -11,7 +11,7 @@
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { grantTargetBinding } from "@/lib/db/schema";
+import { grantTargetBinding, type GrantTargetMeta } from "@/lib/db/schema";
 
 export type GrantTargetType = "openwebui" | "eneo";
 
@@ -25,13 +25,15 @@ export type RecordBindingInput = {
   toolServerUrls: string[];
   /** True when Ladan created the target model (so teardown may delete it). */
   modelCreated: boolean;
+  /** Vendor-specific provisioning state (Eneo space/assistant/server ids). Null for OpenWebUI. */
+  targetMeta?: GrantTargetMeta | null;
 };
 
 /** Upsert the binding for a grant (1:1) — re-provisioning the same grant replaces it. */
 export async function recordBinding(input: RecordBindingInput): Promise<GrantTargetBinding> {
   const [row] = await db
     .insert(grantTargetBinding)
-    .values(input)
+    .values({ ...input, targetMeta: input.targetMeta ?? null })
     .onConflictDoUpdate({
       target: grantTargetBinding.apiKeyId,
       set: {
@@ -40,6 +42,7 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
         targetRef: input.targetRef,
         toolServerUrls: input.toolServerUrls,
         modelCreated: input.modelCreated,
+        targetMeta: input.targetMeta ?? null,
       },
     })
     .returning();

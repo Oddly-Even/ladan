@@ -16,21 +16,11 @@ import { withAudit } from "@/lib/audit/audited";
 
 export const dynamic = "force-dynamic";
 
-const CreateInputSchema = z
-  .object({
-    name: z.string().min(1).max(120),
-    /** Where the bearer is valid. Omit for ['mcp','rest']. */
-    surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).optional(),
-  })
-  .superRefine((v, ctx) => {
-    if (v.surfaces?.includes("provisioning") && v.surfaces.length > 1) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["surfaces"],
-        message: "a provisioning grant is exclusive — it cannot carry other surfaces",
-      });
-    }
-  });
+const CreateInputSchema = z.object({
+  name: z.string().min(1).max(120),
+  /** Where the bearer is valid. Omit for ['mcp','rest']. */
+  surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).optional(),
+});
 
 export async function GET(_request: Request) {
   const { denied } = await requireCanApi("manage", "ApiKey");

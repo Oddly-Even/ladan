@@ -6,9 +6,6 @@ import { requireCan } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/eneo/connection";
 import { defaultEneoServerName } from "@/lib/eneo/naming";
 import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
-import { listEneoProvisioningKeysCommand } from "@/lib/commands/eneo";
-import { authzFromSession } from "@/lib/auth/authz";
-import { loadConfig } from "@/lib/config";
 import { listMcpServers, listToolKindsForMcpServer } from "@/lib/mcp/mcp-servers";
 import { isSessionScopedToolKind } from "@/lib/mcp/tools/capabilities";
 import { Link } from "@/i18n/navigation";
@@ -20,7 +17,6 @@ import { ApiKeySteeringPromptPanel } from "../../api-keys/[id]/_components/api-k
 import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { PairConnectionButton, type PairableServer } from "./_components/pair-connection-button";
-import { ProvisioningKeyCard } from "./_components/provisioning-key-card";
 import { CompatibilityCard } from "./_components/compatibility-card";
 
 export const dynamic = "force-dynamic";
@@ -35,13 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EneoIntegrationPage() {
   await requireCan("manage", "McpServer");
   const t = await getTranslations("Eneo.page");
-  const authz = await authzFromSession();
-  const [connections, servers, provisioningKeys] = await Promise.all([
-    listConnections(),
-    listMcpServers(),
-    listEneoProvisioningKeysCommand(authz),
-  ]);
-  const providerUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
+  const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
 
   // Per paired connection, the assistant steering prompt for its callback key —
   // the restricted-scope grant that defines exactly what that pairing exposes.
@@ -87,9 +77,6 @@ export default async function EneoIntegrationPage() {
 
   return (
     <div className="grid gap-5">
-      {/* "Ny anslutning" lives in the empty state until a connection exists —
-          one CTA per state, so it never competes with the provider card's
-          "Skapa nyckel" (an independent, experimental flow further down). */}
       <PageHeader
         title={t("title")}
         subtitle={t("subtitle")}
@@ -182,16 +169,6 @@ export default async function EneoIntegrationPage() {
           })}
         </div>
       )}
-
-      <ProvisioningKeyCard
-        providerUrl={providerUrl}
-        keys={provisioningKeys.map((k) => ({
-          id: k.id,
-          name: k.name,
-          tokenPreview: k.tokenPreview,
-          createdAt: k.createdAt.toISOString(),
-        }))}
-      />
 
       <CompatibilityCard />
     </div>

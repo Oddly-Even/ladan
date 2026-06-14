@@ -4,10 +4,8 @@
  *
  *   - `mcp`-surface bearers authorize on ANY `api_key`-mode endpoint (the
  *     grant's collection/capability ceiling narrows what they see there);
- *   - `rest`-only and `provisioning`-only bearers are rejected on `/mcp/{slug}`
- *     with 403/insufficient_scope (a recognised key, the wrong surface);
- *   - the provisioning routes accept ONLY `provisioning`-surface bearers;
- *   - `provisioning` is exclusive (cannot be combined at mint time).
+ *   - `rest`-only bearers are rejected on `/mcp/{slug}` with
+ *     403/insufficient_scope (a recognised key, the wrong surface).
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -18,7 +16,6 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { createMcpServerFromTemplate, resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
 import { createApiKey } from "@/lib/auth/api-keys";
-import { resolveProvisioningBearer } from "@/lib/auth/provisioning";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 
@@ -36,13 +33,6 @@ beforeEach(async () => {
 
 function mcpRequest(slug: string, token: string): Request {
   return new Request(`http://localhost/mcp/${slug}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-  });
-}
-
-function provisioningRequest(token: string): Request {
-  return new Request("http://localhost/api/collections", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
   });
@@ -87,41 +77,17 @@ describe("surfaces enforcement on /mcp/{slug}", () => {
     }
   });
 
-  it("rest-only and provisioning-only bearers are rejected with insufficient_scope", async () => {
+  it("a rest-only bearer is rejected with insufficient_scope", async () => {
     const slug = await makeUniversalEndpointSlug();
     const restOnly = await createApiKey({ name: "rest only", surfaces: ["rest"] });
-    const provisioning = await createApiKey({ name: "prov", surfaces: ["provisioning"] });
 
-    for (const key of [restOnly, provisioning]) {
-      const res = await resolveMcpServerForRequest(slug, mcpRequest(slug, key.cleartext));
-      expect(res.ok).toBe(false);
-      if (!res.ok) expect(res.code).toBe("insufficient_scope");
-    }
-  });
-});
-
-describe("surfaces enforcement on the provisioning routes", () => {
-  it("accepts only provisioning-surface bearers", async () => {
-    const provisioning = await createApiKey({ name: "prov", surfaces: ["provisioning"] });
-    const ordinary = await createApiKey({ name: "ordinary" }); // default mcp+rest
-
-    const ok = await resolveProvisioningBearer(provisioningRequest(provisioning.cleartext));
-    expect(ok.denied).toBeNull();
-    expect(ok.apiKeyId).toBe(provisioning.id);
-
-    const denied = await resolveProvisioningBearer(provisioningRequest(ordinary.cleartext));
-    expect(denied.apiKeyId).toBeNull();
-    expect(denied.denied?.status).toBe(403);
+    const res = await resolveMcpServerForRequest(slug, mcpRequest(slug, restOnly.cleartext));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("insufficient_scope");
   });
 });
 
 describe("surface validity at mint time", () => {
-  it("provisioning is exclusive", async () => {
-    await expect(createApiKey({ name: "bad", surfaces: ["provisioning", "mcp"] })).rejects.toThrow(
-      /exclusive/,
-    );
-  });
-
   it("an empty surface set is rejected", async () => {
     await expect(createApiKey({ name: "bad", surfaces: [] })).rejects.toThrow(/at least one/);
   });

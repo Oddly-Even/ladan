@@ -2257,7 +2257,7 @@
       "newTitle": "Lägg till Eneo-anslutning",
       "editTitle": "Redigera Eneo-anslutning",
       "newDescription": "Spara en Eneo-instans bas-URL och en service-API-nyckel. Nyckeln krypteras i vila.",
-      "editDescription": "Uppdatera etikett eller bas-URL. Lämna service-nyckeln tom för att behålla den sparade.",
+      "editDescription": "Uppdatera etikett eller bas-URL. Lämna nyckeln tom för att behålla den sparade.",
       "saving": "Sparar…",
       "saveButton": "Spara",
       "labelLabel": "Etikett",
@@ -2265,9 +2265,9 @@
       "baseUrlLabel": "Bas-URL",
       "baseUrlPlaceholder": "https://eneo.example.com",
       "baseUrlHelp": "Eneo-instansens bas-URL. Ladan anropar dess /api/v1-admin-API.",
-      "keyLabel": "Service-API-nyckel",
+      "keyLabel": "Admin-API-nyckel",
       "keyKeepPlaceholder": "Behåll sparad nyckel (…{preview})",
-      "keyHelp": "En Eneo-admin-servicenyckel (X-API-Key), skapad i Eneo. Eneo tillåter inte att API-nycklar skapas via API:t, så klistra in den här.",
+      "keyHelp": "En användarägd Eneo-admin-nyckel (X-API-Key, tenant-scope, admin-behörighet) — skapad i Eneo av en verklig användare, inte en servicenyckel. Eneo avvisar servicenycklar när MCP-servrar registreras, så en servicenyckel misslyckas vid första parkopplingen. Eneo tillåter inte att API-nycklar skapas via API:t, så klistra in den här.",
       "toastAdded": "Anslutning tillagd",
       "toastUpdated": "Anslutning uppdaterad",
       "toastFailed": "Kunde inte spara anslutningen",
@@ -2305,28 +2305,6 @@
       "fileToolsBadge": "Experimentella filverktyg",
       "fileToolsWarning": "Serverns filverktyg visas i Eneo men misslyckas vid anrop — Eneo kan ännu inte mellanlagra eller lämna över filer. Övriga verktyg fungerar som vanligt."
     },
-    "provider": {
-      "title": "Använd Ladan som extern kunskapsleverantör",
-      "subtitle": "Låt Eneo skapa kunskapsytor i Ladan vid behov och söka i dem som inbyggda kunskapskällor.",
-      "generate": "Skapa nyckel",
-      "generated": "Provisioneringsnyckel skapad",
-      "generateFailed": "Kunde inte skapa nyckeln",
-      "copied": "{label} kopierad",
-      "copyAria": "Kopiera {label}",
-      "urlLabel": "leverantörs-URL",
-      "keyLabel": "provisioneringsnyckel",
-      "keyRevealHint": "Kopiera den nu — den visas bara en gång. Klistra in den i Eneos EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY.",
-      "keyGoneHint": "Skapa en nyckel för att visa den en gång, klistra sedan in båda värdena i Eneos miljö.",
-      "instructions": "Ange båda värdena i Eneos miljö och skapa sedan en kunskapskälla som backas av Ladan. Eneo skapar automatiskt en kunskapsyta och en MCP-slutpunkt per kunskapsyta.",
-      "activeKeysTitle": "Aktiva provisioneringsnycklar",
-      "noKeys": "Inga provisioneringsnycklar än.",
-      "keyPreview": "nyckel …{preview}",
-      "revoke": "Återkalla nyckel",
-      "revokeConfirm": "Återkalla provisioneringsnyckeln ”{name}”? Eneo kan då inte längre skapa kunskapsytor med den.",
-      "revoked": "Nyckel återkallad",
-      "revokeFailed": "Kunde inte återkalla nyckeln",
-      "experimentalNote": "Experimentell — kräver Eneos stöd för externa kunskapsleverantörer, som ännu inte finns i någon släppt Eneo-version."
-    },
     "compat": {
       "title": "Eneo-kompatibilitet",
       "subtitle": "Vad som fungerar mot ett släppt Eneo i dag, och vad som kräver Eneo-stöd som ännu inte släppts.",
@@ -2345,13 +2323,13 @@
           "name": "Styrprompt",
           "note": "Kopiera och klistra in per parning, levereras också via MCP-fältet instructions."
         },
+        "spaceProvisioning": {
+          "name": "Provisionera en åtkomst till en space",
+          "note": "Registrera åtkomstens verktyg i Eneos rot och aktivera dem på en space och assistent."
+        },
         "identityForwarding": {
           "name": "Identitetsvidarebefordran (åtkomst per användare)",
           "note": "Kräver flaggan forward_identity, som inte finns i någon släppt Eneo-version."
-        },
-        "provisioning": {
-          "name": "Extern kunskapsleverantör",
-          "note": "Eneo levererar ännu inte konceptet extern kunskapsleverantör. Ladans sida är klar."
         },
         "fileWorkbench": {
           "name": "Filer i chatten från Eneo",
@@ -2602,7 +2580,6 @@
       "surface": {
         "mcp": "MCP",
         "rest": "REST",
-        "provisioning": "Provisionering",
         "chat": "Chatt"
       },
       "cost30dNone": "Ingen kostnad (30 d)",
@@ -2650,16 +2627,14 @@
         "openwebui_admin": "Administrera den kopplade OpenWebUI-instansen (modeller, promptar, assistenter)."
       },
       "surfacesLabel": "Ytor",
-      "surfacesHint": "Var det här åtkomstbevisets nyckel gäller. MCP och REST kan kombineras fritt; provisionering är exklusiv.",
+      "surfacesHint": "Var det här åtkomstbevisets nyckel gäller. MCP och REST kan kombineras fritt.",
       "surface": {
         "mcp": "MCP",
-        "rest": "REST",
-        "provisioning": "Provisionering"
+        "rest": "REST"
       },
       "surfaceHelp": {
         "mcp": "MCP-endpointerna (/mcp/…) och deras OpenAPI-projektion — bevisets verktygsyta.",
-        "rest": "REST-dataplanet: filuppladdning och push-datakällor.",
-        "provisioning": "Provisionering av samlingar för en extern kunskapsleverantör — exklusiv: nyckeln gäller ingen annanstans."
+        "rest": "REST-dataplanet: filuppladdning och push-datakällor."
       }
     },
     "tabs": {
@@ -2821,8 +2796,32 @@
         "unprovisionFailed": "Kunde inte koppla bort åtkomsten.",
         "reactivateFailed": "Kunde inte regenerera token.",
         "detailFailed": "Kunde inte hämta provisioneringsdetaljer.",
-        "loadModelsFailed": "Kunde inte ladda modeller."
-      }
+        "loadModelsFailed": "Kunde inte ladda modeller.",
+        "loadSpacesFailed": "Kunde inte ladda spaces.",
+        "loadAssistantsFailed": "Kunde inte ladda assistenter."
+      },
+      "integrationLabel": "Integration",
+      "integrationOpenWebUi": "OpenWebUI",
+      "integrationEneo": "Eneo",
+      "noConnectionsAny": "Ingen OpenWebUI- eller Eneo-integration konfigurerad.",
+      "spaceLabel": "Space",
+      "spaceExisting": "Befintlig",
+      "spaceCreate": "Ny",
+      "pickSpace": "Välj en space",
+      "spacesLoading": "Laddar spaces…",
+      "newSpaceName": "Namn på ny space",
+      "newSpaceNamePlaceholder": "t.ex. Support",
+      "assistantLabel": "Assistent",
+      "assistantNone": "Endast space",
+      "assistantExisting": "Befintlig",
+      "assistantCreate": "Ny",
+      "pickAssistant": "Välj en assistent",
+      "assistantsLoading": "Laddar assistenter…",
+      "newAssistantName": "Namn på ny assistent",
+      "newAssistantNamePlaceholder": "t.ex. Supportassistent",
+      "createNeedsUserKey": "Att skapa en space eller assistent kräver en användarägd Eneo-API-nyckel på anslutningen.",
+      "noEneoConnections": "Ingen Eneo-anslutning konfigurerad.",
+      "noEneoConnectionsLink": "Konfigurera Eneo"
     },
     "newDialog": {
       "title": "Ny åtkomst",
@@ -2971,8 +2970,7 @@
       "ungrouped": "Ogrupperade",
       "manual": "Manuell",
       "eneo": "Eneo",
-      "openwebui": "OpenWebUI",
-      "externalKnowledge": "Extern kunskap"
+      "openwebui": "OpenWebUI"
     },
     "pagination": {
       "previous": "Föregående",

@@ -6,99 +6,58 @@ Ladan drives the whole setup from one **Pair** action on a stored Eneo connectio
 
 This integration is a self-contained module (`src/lib/eneo/**`) with its own admin surface at **Ladan ▸ Integrations ▸ Eneo**. Eneo is one consumer of Ladan's standard MCP surface. There is no Eneo-specific code in Ladan's core MCP/auth paths.
 
-> **Two directions.** This document covers two independent integrations on the same admin page:
+> **Two directions.** This document covers independent integrations on the same admin page:
 >
-> 1. **[Use Ladan as an external knowledge provider](#use-ladan-as-an-external-knowledge-provider)**: _Eneo_ is the MCP client. An Eneo operator points Eneo at Ladan once (a URL + a key). Eneo then provisions a collection per knowledge source on demand. Eneo-driven, needs no stored Eneo connection.
-> 2. **[Add Ladan's MCP servers to Eneo (pairing)](#prerequisites)**: _Ladan_ drives the setup, registering pre-existing Ladan MCP servers inside Eneo from a stored connection. The rest of this document.
+> 1. **[Add Ladan's MCP servers to Eneo (pairing)](#prerequisites)**: _Ladan_ drives the setup, registering pre-existing Ladan MCP servers inside Eneo (tenant-wide) from a stored connection.
+> 2. **[Provision a grant to an Eneo space](#provision-a-grant-to-an-eneo-space)**: _Ladan_ drives a narrower, turnkey setup — it provisions one **grant** to one Eneo **space** (and optionally an assistant), so a specific team's chat gets exactly that grant's knowledge.
 
 ## Compatibility with released Eneo
 
 Parts of this integration target Eneo capabilities that exist only on unreleased Eneo branches. The matrix below states what runs against a released Eneo today. The same matrix is shown on Ladan ▸ Integrations ▸ Eneo, and the unreleased-dependent surfaces carry an **Experimental** label in the UI.
 
-| Surface                                         | Status       | Needs                                                                                     |
-| ----------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------- |
-| Pairing (register Ladan servers in Eneo)        | Works today  | Eneo's `/api/v1/mcp-servers` admin API (released)                                         |
-| Knowledge tools over paired servers             | Works today  | Plain `tools/call` (released)                                                             |
-| Steering prompt                                 | Works today  | Copy-paste always works. The MCP `instructions` route depends on the Eneo host.           |
-| Identity forwarding (per-user access)           | Experimental | Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) (`forward_identity`), unreleased |
-| External knowledge provider                     | Experimental | The Eneo-side provider concept and `EXTERNAL_KNOWLEDGE_PROVIDER_*` env vars, unreleased   |
-| File workbench from Eneo                        | Experimental | Eneo staging files or handing file URLs to tools, unreleased                              |
-| File ingest from Eneo chat (`ingest_documents`) | Experimental | Eneo handing signed file URLs to the model, unreleased                                    |
+| Surface                                         | Status       | Needs                                                                                                                      |
+| ----------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Pairing (register Ladan servers in Eneo)        | Works today  | Eneo's `/api/v1/mcp-servers` admin API (released). Needs a [user-owned admin key](#eneo-api-key-permission-levels).        |
+| Knowledge tools over paired servers             | Works today  | Plain `tools/call` (released)                                                                                              |
+| Steering prompt                                 | Works today  | Copy-paste always works. The MCP `instructions` route depends on the Eneo host.                                            |
+| Provision a grant to a space                    | Works today  | Eneo's spaces / assistants / mcp-servers APIs (released). Needs a [user-owned admin key](#eneo-api-key-permission-levels). |
+| Identity forwarding (per-user access)           | Experimental | Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) (`forward_identity`), unreleased                                  |
+| File workbench from Eneo                        | Experimental | Eneo staging files or handing file URLs to tools, unreleased                                                               |
+| File ingest from Eneo chat (`ingest_documents`) | Experimental | Eneo handing signed file URLs to the model, unreleased                                                                     |
 
 Pairing sends `forward_identity: true` for every registered server. A released Eneo ignores the unknown field, which is harmless. The flag becomes active once Eneo ships PR #464.
 
 `Source:` [`src/lib/eneo/compatibility.ts`](../src/lib/eneo/compatibility.ts).
 
-## Use Ladan as an external knowledge provider
+## Eneo API key permission levels
 
-> **Experimental.** No released Eneo version ships the external knowledge provider concept or reads the `EXTERNAL_KNOWLEDGE_PROVIDER_*` env vars. Ladan's side is complete and testable with `curl` against the provisioning contract below.
+Ladan calls Eneo's `/api/v1` admin API with the **single key stored on the connection** (`X-API-Key`), for both pairing and grant provisioning. What that key may do is decided by three properties Eneo records on it, so set all three when you mint it in Eneo:
 
-Eneo's proposed **external knowledge server** concept lets an Eneo operator back a knowledge source with Ladan. Here **Eneo is the MCP client and Ladan is the server**: Eneo calls Ladan to create a collection when an operator adds a source, and registers the per-collection MCP endpoint Ladan returns. No stored Eneo connection is involved. The configuration lives entirely on Eneo's side.
+- **Scope** (`scope_type`) — use `tenant`. A tenant-scoped key acts on every space in the tenant. (Eneo derives a per-space role from the scope too: `tenant` covers all spaces, `space` only its own space, `assistant`/`app` only the parent space.)
+- **Permission** (`permission`) — use `admin`. Every MCP-server catalog call is gated `@validate_permissions(ADMIN)`, and the per-space role is derived from the permission (`read` → viewer, `write` → editor, `admin` → space-admin). `admin` is the only level that satisfies both the catalog calls and editing spaces/assistants.
+- **Ownership** — make it **user-owned**, not a service key. Eneo (v2.0.0+, [PR #410](https://github.com/eneo-ai/eneo/pull/410)) rejects _service_ keys on every endpoint that **creates** a resource (`require_user_for_creation`): registering a new MCP server, creating a space, and creating an assistant. A service-owned key can still read, update, sync, approve, delete, and re-point resources that already exist.
 
-### Setup
+**Net: a tenant-scoped, `admin`, user-owned key does everything Ladan needs** — pairing and provisioning, create and update. A service-owned `admin` key works only when nothing new has to be created (re-pairing or re-provisioning over MCP servers, spaces, and assistants that already exist). Because Ladan registers an MCP server at Eneo's tenant root on every first pairing or provisioning (`server-registration.ts`), and that registration is a _create_, the first run of either flow needs the user-owned key — there is no service-key-only path for it.
 
-1. **Generate a provisioning key.** Ladan ▸ Integrations ▸ Eneo ▸ _Use Ladan as an external knowledge provider_ ▸ **Generate key**. The key is shown **once**. Copy it immediately. It is a Ladan grant with `surfaces: ["provisioning"]`, an exclusive surface: it reaches the collection-provisioning routes and nothing else (it cannot call `/mcp/{slug}`). Rotate or revoke it from the same card.
-2. **Configure Eneo.** Set both env vars in Eneo's environment (both are required or the feature is inert):
+Per Eneo call Ladan makes:
 
-   ```sh
-   EXTERNAL_KNOWLEDGE_PROVIDER_URL=<Ladan PUBLIC_BASE_URL>      # shown on the card
-   EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY=<the generated key>
-   ```
+| Eneo call (method + path)                                          | Used by                    | Permission | User-owned?      |
+| ------------------------------------------------------------------ | -------------------------- | ---------- | ---------------- |
+| `POST /mcp-servers/` — register a server                           | pairing + provisioning     | `admin`    | **Yes** (create) |
+| `POST /mcp-servers/{id}/` — update a server                        | pairing + provisioning     | `admin`    | No               |
+| `POST /mcp-servers/settings/{id}/` — push tenant credential        | pairing + provisioning     | `admin`    | No               |
+| `POST /mcp-servers/{id}/tools/sync/` — sync tools                  | pairing + provisioning     | `admin`    | No               |
+| `POST /mcp-servers/{id}/tools/review/approve-all/` — approve tools | pairing + provisioning     | `admin`    | No               |
+| `GET /mcp-servers/`, `GET /mcp-servers/{id}/tools/`                | pairing + provisioning     | `admin`    | No               |
+| `DELETE /mcp-servers/{id}/` — remove a server                      | unpair + unprovision       | `admin`    | No               |
+| `GET /spaces/`, `GET /spaces/{id}/`                                | provisioning               | `read`+    | No               |
+| `PATCH /spaces/{id}/` — enable servers on the space                | provisioning               | `write`+   | No               |
+| `POST /spaces/` — create a space                                   | provisioning (create-mode) | space role | **Yes** (create) |
+| `POST /spaces/{id}/applications/assistants/` — create an assistant | provisioning (create-mode) | `write`+   | **Yes** (create) |
+| `GET /assistants/{id}/`                                            | provisioning               | `read`+    | No               |
+| `POST /assistants/{id}/` — enable servers + tools                  | provisioning               | `write`+   | No               |
 
-3. **Add a knowledge source in Eneo** backed by Ladan. Eneo creates a collection in Ladan and registers the returned MCP endpoint as a source. No manual step in Ladan.
-
-### Provisioning contract
-
-Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
-
-- **`POST /api/collections`** `{"name": "<name>"}` → **201** with the collection id, slug, and a live MCP block:
-
-  ```json
-  {
-    "id": "…",
-    "slug": "…",
-    "name": "…",
-    "mcp": { "endpoint": "<PUBLIC_BASE_URL>/mcp/<slug>", "token": "<per-collection bearer>" }
-  }
-  ```
-
-  The slug is derived from `name` when not supplied. The endpoint is the collection's **paired knowledge endpoint** (scoped to exactly this collection) and is live the instant it is returned (an `initialize` + `tools/list` handshake succeeds and exposes `search_knowledge`).
-
-  Optional fields organize the minted grant in Ladan's `/api-keys` list (one grant is minted per provisioned collection, so a busy Eneo deployment produces many):
-  - `group` (string): the grant's grouping bucket, typically the Eneo **assistant/space** the source belongs to. Grants sharing a `group` collapse under one header in the list.
-  - `tags` (string[]): freeform tag labels used as filter facets (e.g. `["excel", "sales"]`).
-  - `origin` (string): the navigation origin recorded on the grant. Defaults to `external-knowledge`. Pass `eneo` to bucket these alongside Eneo's other grants.
-
-  ```json
-  {
-    "name": "Sales 2024 (Excel)",
-    "group": "Sales 2024 assistant",
-    "tags": ["excel", "sales"],
-    "origin": "eneo"
-  }
-  ```
-
-- **`GET /api/collections/{slug}/mcp`** → the same MCP block. A recovery fallback for when the create response wasn't captured. It **rotates** the per-collection token (cleartext is never stored), so any previously issued token for that collection stops working.
-
-- **`PATCH /api/collections/{slug}/mcp`** `{"group": "<bucket>" | null, "tags": ["…"]}` → **200**. Re-group or re-tag an already-provisioned collection's grant **without** re-minting its token (the bearer can otherwise only set grouping at create time). Pass `group: null` to move the grant to Ungrouped; omit a field to leave it unchanged. **404** when the slug is unknown. Audited as `collection.regroup`.
-
-**Per-collection isolation.** The endpoint is shared across the model's collections, but the `token` is a dedicated grant (`surfaces: ["mcp"]`) whose collection ceiling is exactly the provisioned collection. Retrieval is clamped to that collection at request build time, so one source's token can never read another's. The grant is an ordinary, Access-page-visible row, and its id is recorded on `collection.provisioned_grant_id` so the GET fallback can rotate + re-issue the token. `Source:` [`src/lib/providers/external-knowledge.ts`](../src/lib/providers/external-knowledge.ts), [`src/lib/auth/provisioning.ts`](../src/lib/auth/provisioning.ts).
-
-### File ingest
-
-To add operator-attached **files** to a collection, Ladan exposes a normal MCP tool. **No Eneo-side byte push, no custom ingest endpoint.** The provisioned per-collection endpoint includes `ingest_documents(urls)`. The per-collection token grants the `knowledge` + `ingest` capabilities. The flow:
-
-> **Experimental.** Step 1 is the unreleased Eneo-side capability: a released Eneo does not hand signed file URLs to the model. See the [compatibility matrix](#compatibility-with-released-eneo).
-
-1. A user attaches files in Eneo chat. Eneo uploads them to its object storage and surfaces a **signed download URL** per file to the model.
-2. The model calls Ladan's `ingest_documents` with those URLs.
-3. Ladan **fetches the bytes itself** (SSRF-guarded), stores each as a collection-scoped file, and indexes it, so it becomes searchable via `search_knowledge`. Bytes never travel over MCP. Only URLs do.
-
-This is the conformant split: ingest is the knowledge provider's MCP tool, not an Eneo capability. `Source:` [`src/lib/mcp/tools/ingest-documents.ts`](../src/lib/mcp/tools/ingest-documents.ts).
-
-> **Object storage is required for file ingest.** Signed download URLs only exist for files whose originals live in Eneo's object storage. Without it Eneo keeps only extracted _text_, for which the text-only [`capture_document`](#capturing-a-document-from-chat) (Management server) remains the fallback. `ingest_documents` ≠ the ephemeral file-workbench `ingest_urls` (session-scoped qa/summarize). It adds documents to the knowledge base permanently.
-
----
+The `read`/`write`/`admin` levels are the per-space role the tenant-scoped key resolves to, so a `tenant` + `admin` key satisfies the highest cell in the table — it is the one to mint. Requirements ground-truthed against Eneo's backend (`mcp_servers/.../mcp_server_router.py` + `mcp_server_service.py` for `@validate_permissions(ADMIN)`, `spaces/api/space_router.py` + `assistants/api/assistant_router.py`, `authentication/auth_dependencies.py` for `require_user_for_creation`, and `actors/.../space_actor.py` for `_get_api_key_role`). `Source:` [`src/lib/eneo/client.ts`](../src/lib/eneo/client.ts), [`src/lib/eneo/server-registration.ts`](../src/lib/eneo/server-registration.ts), [`src/lib/eneo/provision-grant.ts`](../src/lib/eneo/provision-grant.ts).
 
 ## Add Ladan's MCP servers to Eneo (pairing)
 
@@ -107,7 +66,7 @@ The rest of this document covers the reverse direction: Ladan registering its ow
 ## Prerequisites
 
 1. **A Ladan MCP server to expose.** Create one from a template under `/mcp-servers` (e.g. the `knowledge` template bound to a Collection). Eneo authenticates with a static bearer, so `oauth`-mode servers cannot be exposed.
-2. **An Eneo service API key.** In Eneo, create an **admin service key** (`X-API-Key`, `key_type=sk_`, `permission=ADMIN`, `scope_type=tenant`). Ladan uses it to call Eneo's `/api/v1` admin API on your behalf.
+2. **An Eneo API key.** In Eneo, create a **user-owned admin key** (`X-API-Key`, `permission=ADMIN`, `scope_type=tenant`, ownership = a user, not a service key). Ladan uses it to call Eneo's `/api/v1` admin API on your behalf. See [Eneo API key permission levels](#eneo-api-key-permission-levels) for exactly why each property is needed — in short, registering an MCP server is a _create_, which Eneo refuses for service-owned keys.
 
    > Eneo blocks API-key creation over its API (`POST /api/v1/api-keys` requires an interactive session), so Ladan cannot self-provision this key. You create it in Eneo's UI and paste it into Ladan. See [Eneo-side limitations](#eneo-side-limitations).
 
@@ -118,7 +77,7 @@ The rest of this document covers the reverse direction: Ladan registering its ow
 1. **Add the connection.** Ladan ▸ Integrations ▸ Eneo ▸ **New connection**. Enter a label, Eneo's base URL, and the service key. The key is AES-GCM encrypted at rest. Only its last 4 characters are shown afterwards.
 2. **Pair.** On the connection, click **Pair** and select the MCP servers to register in Eneo. Each gets an editable **Name in Eneo** (defaults to `Ladan · {server name}`, blank keeps the default). Include the **Management** (control-plane) server to manage Ladan data from inside Eneo (see below). Submit. **Manage** (on a paired connection) reopens this dialog to change the selection, rename servers, and re-push their settings.
 
-   > Everything in this flow is also available as management MCP ops (`list_eneo_connections`, `create_eneo_connection`, `pair_eneo_connection`, `mint_eneo_provisioning_key`, …), so an agent — including the in-app assistant chat — can set up or tear down an Eneo integration. See [Management MCP server](management-mcp.md).
+   > Everything in this flow is also available as management MCP ops (`list_eneo_connections`, `create_eneo_connection`, `pair_eneo_connection`, …), so an agent — including the in-app assistant chat — can set up or tear down an Eneo integration. See [Management MCP server](management-mcp.md).
 
 3. **Attach in Eneo.** Pairing registers + approves the servers but does not wire them into assistants. In Eneo, open the assistant you want and attach the registered MCP server(s) and their tools.
 4. **Steer the assistant** (recommended). Paste the steering prompt into the assistant (see below).
@@ -150,6 +109,29 @@ Per selected Ladan server, Ladan drives Eneo's four-call registration flow:
 
 `Source:` [`src/lib/eneo/pairing.ts`](../src/lib/eneo/pairing.ts), [`src/lib/eneo/client.ts`](../src/lib/eneo/client.ts), [`src/lib/commands/eneo.ts`](../src/lib/commands/eneo.ts).
 
+## Provision a grant to an Eneo space
+
+Pairing is tenant-wide: it registers servers under one connection-scoped callback key and leaves you to attach them to assistants. **Provisioning a grant to a space** is the narrower, turnkey path — it takes one Ladan grant (an Access key scoped to some knowledge) and wires exactly that knowledge into one Eneo space and assistant, so a team can chat against it immediately. The grant becomes the bearer (1:1 with the target), so it cannot also back a completion endpoint or another target.
+
+Do it from a grant's detail page (Ladan ▸ Access ▸ the grant ▸ **Provision**) or inline at the end of the goal funnel / new-space wizard. Pick the **Eneo** integration, then:
+
+- **Space** — an existing space, or a new one by name.
+- **Assistant** — an existing assistant in that space, a new one by name, or none (enable the tools at the space level only).
+
+What Ladan does, per MCP endpoint the grant reaches:
+
+1. **Register at Eneo's root** (`POST /api/v1/mcp-servers/` + settings + tools sync + approve-all) carrying the grant's own rotated bearer. This is the shared registration step pairing also uses (`src/lib/eneo/server-registration.ts`).
+2. **Enable on the space** (`PATCH /api/v1/spaces/{id}/`, `mcp_servers` unioned with whatever the space already has).
+3. **Enable on the assistant** (`POST /api/v1/assistants/{id}/`, `mcp_servers` + `mcp_tools` unioned), when an assistant is targeted.
+
+The grant's token is **rotated** to obtain the bearer (Ladan never stores grant cleartext). **Unprovision** removes Ladan's servers + tools from the assistant and space, deletes the registered Eneo MCP servers, and rotates the grant again — leaving the grant active and re-provisionable. Spaces and assistants Ladan created are left in place (they may hold operator customizations).
+
+> **Provisioning needs a user-owned Eneo key.** Eneo's `require_user_for_creation` gate blocks _service_ keys from creating resources. Even attaching to an **existing** space + assistant still registers the grant's MCP endpoints at Eneo's tenant root first (`POST /mcp-servers/`), and that registration is a _create_ — so any first provisioning needs a user-owned tenant-admin key, the same as pairing. Creating a new space/assistant likewise needs it (the created resource is owned by that user). A service-owned key only suffices when every MCP server, space, and assistant already exists (re-provisioning). See [Eneo API key permission levels](#eneo-api-key-permission-levels).
+>
+> **Today's flow is admin-rooted.** Every MCP server must be registered at the tenant root before it can be enabled on a space. Eneo's roadmap is to let MCP servers be added directly to a space; when that lands, only `server-registration.ts` changes — the rest of the choreography is unaffected.
+
+This is also available as management MCP ops (`provision_grant_to_target` with `type: "eneo"`, `unprovision_grant_from_target`, `list_provisionable_spaces`, `list_provisionable_assistants`), so an agent can drive it. `Source:` [`src/lib/eneo/provision-grant.ts`](../src/lib/eneo/provision-grant.ts), [`src/lib/commands/provisioning.ts`](../src/lib/commands/provisioning.ts).
+
 ## Managing Ladan data from Eneo
 
 Two paths let an Eneo assistant add and manage knowledge in Ladan. Both are delivered by exposing the **Management** (control-plane) server during pairing.
@@ -178,7 +160,7 @@ Best-practice integration capabilities Eneo lacks today. Each would let Ladan dr
 
 Three candidate integration points exist for getting Eneo-held knowledge into Ladan. None of the code ships today. This section records the comparison.
 
-1. **External knowledge provider (Eneo-driven).** The provisioning contract above. Eneo decides when a source is backed by Ladan and adds documents through `ingest_documents`. Requires the unreleased Eneo provider concept.
+1. **External knowledge provider (Eneo-driven).** Eneo's proposed external-knowledge-server concept, where Eneo creates a collection per source and adds documents through `ingest_documents`. Requires the unreleased Eneo provider concept; Ladan would need to rebuild the provisioning endpoints it once carried for this.
 2. **Pull from Eneo (Ladan-driven).** A Ladan source type that polls Eneo's existing read APIs: `/api/v1/files/` plus `/api/v1/files/{id}/signed-url/` for original bytes, and `/api/v1/info-blobs/` (also listable per group and per space) for extracted text. These endpoints exist in released Eneo, and the stored connection's service key already authenticates them. Eneo stays the system of record and the operator curates knowledge in Eneo spaces. The gap: Eneo has no webhooks (limitation 4), so this polls on an interval.
 3. **Push into Ladan (Eneo-driven).** Eneo pushes documents into Ladan's generic [push ingestion API](./push-ingestion.md). The Ladan surface exists today, but the pusher is Eneo-side work.
 
@@ -188,5 +170,4 @@ Option 2 is the only one that works against a released Eneo with no Eneo-side ch
 
 ## Not yet supported
 
-- **Auto-provisioning an Eneo assistant.** Pairing registers servers. You attach them to assistants in Eneo yourself.
 - **Eneo-to-Ladan knowledge mirroring** (syncing Eneo's own collections/files into Ladan). See [Pulling knowledge from Eneo](#pulling-knowledge-from-eneo-design-note) for the candidate designs. Event-driven sync depends on Eneo webhooks (gap 4), polling does not.

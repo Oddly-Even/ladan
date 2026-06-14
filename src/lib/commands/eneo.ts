@@ -10,12 +10,7 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import type {
-  EneoConnectionCreate,
-  EneoConnectionUpdate,
-  EneoPair,
-  EneoProvisioningKeyMint,
-} from "@/lib/schemas/eneo";
+import type { EneoConnectionCreate, EneoConnectionUpdate, EneoPair } from "@/lib/schemas/eneo";
 import {
   createConnection,
   deleteConnection,
@@ -25,16 +20,7 @@ import {
 import { exposeCollectionEndpoint, pairConnection, unpairConnection } from "@/lib/eneo/pairing";
 import { resolveCollectionPairedEndpointId } from "./integrations";
 import type { ExposeCollectionToIntegration } from "@/lib/schemas/integrations";
-import {
-  createApiKey,
-  listApiKeys,
-  loadApiKeyById,
-  revokeApiKey,
-  type ApiKeyPublic,
-} from "@/lib/auth/api-keys";
 import { actorFields } from "./audit";
-
-const DEFAULT_PROVISIONING_KEY_NAME = "Eneo provisioning key";
 
 export function listEneoConnectionsCommand(authz: AuthzContext) {
   authz.require("manage", "McpServer");
@@ -157,69 +143,5 @@ export function deleteEneoConnectionCommand(authz: AuthzContext, id: string) {
       params: { id },
     },
     () => deleteConnection(id),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// External-knowledge-provider provisioning key
-//
-// A deployment-wide `api_key` carrying only the `provisioning` surface that an
-// external provider (Eneo) presents to `POST /api/collections`.
-// Minted + shown once here, then pasted into Eneo's
-// `EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY`. Same admin gate as the connections.
-// ---------------------------------------------------------------------------
-
-/** The active (non-revoked) provisioning keys, newest first. */
-export async function listEneoProvisioningKeysCommand(
-  authz: AuthzContext,
-): Promise<ApiKeyPublic[]> {
-  authz.require("manage", "McpServer");
-  const keys = await listApiKeys();
-  return keys.filter((k) => k.surfaces.includes("provisioning") && k.revokedAt == null);
-}
-
-export function mintEneoProvisioningKeyCommand(
-  authz: AuthzContext,
-  input: EneoProvisioningKeyMint,
-) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.eneo_provisioning_key.create",
-      ...actorFields(authz),
-      targetType: "api_key",
-      resolveTargetId: (k) => k.id,
-      params: { name: input.name ?? DEFAULT_PROVISIONING_KEY_NAME },
-    },
-    () =>
-      createApiKey({
-        name: input.name ?? DEFAULT_PROVISIONING_KEY_NAME,
-        surfaces: ["provisioning"],
-        origin: "eneo",
-      }),
-  );
-}
-
-export function revokeEneoProvisioningKeyCommand(authz: AuthzContext, id: string) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.eneo_provisioning_key.revoke",
-      ...actorFields(authz),
-      targetType: "api_key",
-      targetId: id,
-      params: { id },
-    },
-    async () => {
-      // Guard the surface: only revoke keys that are actually provisioning keys,
-      // so this admin action can't be turned into an arbitrary-key revoker.
-      const existing = await loadApiKeyById(id);
-      if (!existing || !existing.surfaces.includes("provisioning")) {
-        throw new Error(`provisioning key ${id} not found`);
-      }
-      const revoked = await revokeApiKey(id);
-      if (!revoked) throw new Error(`provisioning key ${id} not found`);
-      return revoked;
-    },
   );
 }

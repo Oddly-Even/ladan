@@ -6,17 +6,13 @@ import {
   EneoConnectionCreateSchema,
   EneoConnectionUpdateSchema,
   EneoPairSchema,
-  EneoProvisioningKeyMintSchema,
 } from "@/lib/schemas/eneo";
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
   exposeCollectionToEneoCommand,
   listEneoConnectionsCommand,
-  listEneoProvisioningKeysCommand,
-  mintEneoProvisioningKeyCommand,
   pairEneoConnectionCommand,
-  revokeEneoProvisioningKeyCommand,
   unpairEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
@@ -77,26 +73,6 @@ export async function exposeCollectionToEneoAction(input: unknown) {
 
 export async function unpairEneoConnectionAction(id: string) {
   const res = await unpairEneoConnectionCommand(await authzFromSession(), id);
-  revalidatePath(REVALIDATE_PATH);
-  return res;
-}
-
-export async function listEneoProvisioningKeysAction() {
-  return listEneoProvisioningKeysCommand(await authzFromSession());
-}
-
-/** Mints a provisioning key and returns its cleartext — shown to the operator once. */
-export async function mintEneoProvisioningKeyAction(input: unknown) {
-  const key = await mintEneoProvisioningKeyCommand(
-    await authzFromSession(),
-    EneoProvisioningKeyMintSchema.parse(input),
-  );
-  revalidatePath(REVALIDATE_PATH);
-  return key;
-}
-
-export async function revokeEneoProvisioningKeyAction(id: string) {
-  const res = await revokeEneoProvisioningKeyCommand(await authzFromSession(), id);
   revalidatePath(REVALIDATE_PATH);
   return res;
 }

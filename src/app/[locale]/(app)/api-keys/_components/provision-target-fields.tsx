@@ -21,7 +21,12 @@ import {
   listOpenWebUiConnectionsAction,
   loadOpenWebUiContentAction,
 } from "@/app/actions/openwebui";
-import { listProvisionableModelsAction } from "@/app/actions/provisioning";
+import { listEneoConnectionsAction } from "@/app/actions/eneo";
+import {
+  listProvisionableAssistantsAction,
+  listProvisionableModelsAction,
+  listProvisionableSpacesAction,
+} from "@/app/actions/provisioning";
 import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
 import { slugify } from "@/lib/text/slug";
 import { useBaseModels } from "@/app/[locale]/(app)/integrations/openwebui/_components/extras-fields";
@@ -36,20 +41,113 @@ export type OwuiProvisionTarget = {
   bindBridge?: boolean;
 };
 
+/** The Eneo provision target the parent submits (the `target` arm of the action). */
+export type EneoProvisionTarget = {
+  type: "eneo";
+  connectionId: string;
+  space: { mode: "existing"; spaceId: string } | { mode: "create"; name: string };
+  assistant?: { mode: "existing"; assistantId: string } | { mode: "create"; name: string };
+};
+
+/** Either integration's provision target. */
+export type ProvisionTarget = OwuiProvisionTarget | EneoProvisionTarget;
+
 type Conn = { id: string; label: string };
 type Model = { id: string; name: string };
+type Item = { id: string; name: string };
 
 /**
- * The connection + model picker shared by the grant-creation wizard step and the
- * grant-detail "Provision" dialog. Self-contained: it loads the OpenWebUI
- * connections, then the chosen connection's models (existing) or base models
- * (create), and reports the assembled target (or null while incomplete) via
- * `onChange`. Pass a referentially-stable `onChange` (a useState setter is fine).
+ * The integration-aware provision target picker, shared by the grant-creation
+ * wizard step and the grant-detail "Provision" dialog. Reports the assembled
+ * target (or null while incomplete) via `onChange` — pass a referentially-stable
+ * `onChange` (a useState setter is fine).
  *
- * OpenWebUI only today — the Eneo (space) arm slots in beside the connection
- * picker when that provisioner ships.
+ * It loads which integrations are configured (OpenWebUI + Eneo). When both exist
+ * it offers a type switch; otherwise it drops straight into the one configured.
+ * Each integration's fields live in a self-contained child.
  */
 export function ProvisionTargetFields({
+  onChange,
+  apiKeyId,
+}: {
+  onChange: (target: ProvisionTarget | null) => void;
+  apiKeyId?: string;
+}) {
+  const t = useTranslations("ApiKeys.provision");
+  const [avail, setAvail] = useState<{ owui: boolean; eneo: boolean } | null>(null);
+  const [integration, setIntegration] = useState<"openwebui" | "eneo">("openwebui");
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      listOpenWebUiConnectionsAction().catch(() => []),
+      listEneoConnectionsAction().catch(() => []),
+    ]).then(([owui, eneo]) => {
+      if (!active) return;
+      const a = { owui: owui.length > 0, eneo: eneo.length > 0 };
+      setAvail(a);
+      setIntegration(a.owui ? "openwebui" : "eneo");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Switching integration clears the in-progress target so a stale arm can't submit.
+  function switchIntegration(next: "openwebui" | "eneo") {
+    if (next === integration) return;
+    onChange(null);
+    setIntegration(next);
+  }
+
+  if (avail === null) {
+    return <p className="text-muted-foreground text-sm">{t("loading")}</p>;
+  }
+  if (!avail.owui && !avail.eneo) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        {t("noConnectionsAny")}{" "}
+        <Link href="/integrations/openwebui" className="text-brand underline">
+          {t("noConnectionsLink")}
+        </Link>
+      </p>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      {avail.owui && avail.eneo ? (
+        <div className="grid gap-2">
+          <Label>{t("integrationLabel")}</Label>
+          <div className="flex gap-2">
+            <ModeButton
+              active={integration === "openwebui"}
+              onClick={() => switchIntegration("openwebui")}
+            >
+              {t("integrationOpenWebUi")}
+            </ModeButton>
+            <ModeButton active={integration === "eneo"} onClick={() => switchIntegration("eneo")}>
+              {t("integrationEneo")}
+            </ModeButton>
+          </div>
+        </div>
+      ) : null}
+
+      {integration === "openwebui" ? (
+        <OwuiProvisionFields onChange={onChange} apiKeyId={apiKeyId} />
+      ) : (
+        <EneoProvisionFields onChange={onChange} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The OpenWebUI connection + model picker. Self-contained: it loads the OpenWebUI
+ * connections, then the chosen connection's models (existing) or base models
+ * (create), and reports the assembled OpenWebUI target via `onChange`.
+ */
+function OwuiProvisionFields({
   onChange,
   apiKeyId,
 }: {
@@ -382,21 +480,317 @@ export function ProvisionTargetFields({
   );
 }
 
+/**
+ * The Eneo connection → space → assistant picker. Self-contained: it loads the
+ * Eneo connections, then the chosen connection's spaces (existing) and the chosen
+ * space's assistants (existing), and reports the assembled Eneo target via
+ * `onChange`. Create modes (new space / new assistant) need a user-owned Eneo key
+ * on the connection — surfaced as a note.
+ */
+function EneoProvisionFields({
+  onChange,
+}: {
+  onChange: (target: EneoProvisionTarget | null) => void;
+}) {
+  const t = useTranslations("ApiKeys.provision");
+
+  const [conns, setConns] = useState<Conn[] | null>(null);
+  const [connectionId, setConnectionId] = useState("");
+
+  const [spaceMode, setSpaceMode] = useState<"existing" | "create">("existing");
+  const [spaces, setSpaces] = useState<Item[]>([]);
+  const [loadingSpaces, setLoadingSpaces] = useState(false);
+  const [spaceId, setSpaceId] = useState("");
+  const [newSpaceName, setNewSpaceName] = useState("");
+
+  const [assistantMode, setAssistantMode] = useState<"none" | "existing" | "create">("none");
+  const [assistants, setAssistants] = useState<Item[]>([]);
+  const [loadingAssistants, setLoadingAssistants] = useState(false);
+  const [assistantId, setAssistantId] = useState("");
+  const [newAssistantName, setNewAssistantName] = useState("");
+
+  // Existing-assistant only makes sense for an existing space (a created space has
+  // no assistants yet). Fall back to "none" if the space mode flips to create.
+  const canPickAssistant = spaceMode === "existing" && Boolean(spaceId);
+
+  // Load the configured Eneo connections once, auto-selecting the first.
+  useEffect(() => {
+    let active = true;
+    listEneoConnectionsAction()
+      .then((rows) => {
+        if (!active) return;
+        const list = rows.map((r) => ({ id: r.id, label: r.label }));
+        setConns(list);
+        if (list[0]) selectConnection(list[0].id);
+      })
+      .catch(() => {
+        if (active) setConns([]);
+      });
+    return () => {
+      active = false;
+    };
+    // selectConnection is a stable handler over setState setters; run-once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function selectConnection(id: string) {
+    setConnectionId(id);
+    setSpaceId("");
+    setSpaces([]);
+    setAssistants([]);
+    setAssistantMode("none");
+    setAssistantId("");
+    if (!id) return;
+    setLoadingSpaces(true);
+    listProvisionableSpacesAction(id)
+      .then(setSpaces)
+      .catch((err) =>
+        toast.error(err instanceof Error ? err.message : t("errors.loadSpacesFailed")),
+      )
+      .finally(() => setLoadingSpaces(false));
+  }
+
+  function selectSpace(id: string) {
+    setSpaceId(id);
+    setAssistants([]);
+    setAssistantId("");
+    if (id && assistantMode === "existing") void loadAssistants(id);
+  }
+
+  async function loadAssistants(sid: string) {
+    setLoadingAssistants(true);
+    try {
+      setAssistants(await listProvisionableAssistantsAction(connectionId, sid));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("errors.loadAssistantsFailed"));
+    } finally {
+      setLoadingAssistants(false);
+    }
+  }
+
+  function pickAssistantMode(next: "none" | "existing" | "create") {
+    setAssistantMode(next);
+    setAssistantId("");
+    if (next === "existing" && spaceId) void loadAssistants(spaceId);
+  }
+
+  // Emit the assembled target (or null while incomplete).
+  useEffect(() => {
+    if (!connectionId) return onChange(null);
+    const space =
+      spaceMode === "existing"
+        ? spaceId
+          ? ({ mode: "existing", spaceId } as const)
+          : null
+        : newSpaceName.trim()
+          ? ({ mode: "create", name: newSpaceName.trim() } as const)
+          : null;
+    if (!space) return onChange(null);
+
+    let assistant: EneoProvisionTarget["assistant"];
+    if (assistantMode === "existing") {
+      if (!canPickAssistant || !assistantId) return onChange(null);
+      assistant = { mode: "existing", assistantId };
+    } else if (assistantMode === "create") {
+      if (!newAssistantName.trim()) return onChange(null);
+      assistant = { mode: "create", name: newAssistantName.trim() };
+    }
+    onChange({ type: "eneo", connectionId, space, ...(assistant ? { assistant } : {}) });
+  }, [
+    connectionId,
+    spaceMode,
+    spaceId,
+    newSpaceName,
+    assistantMode,
+    assistantId,
+    newAssistantName,
+    canPickAssistant,
+    onChange,
+  ]);
+
+  if (conns === null) {
+    return <p className="text-muted-foreground text-sm">{t("loading")}</p>;
+  }
+  if (conns.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        {t("noEneoConnections")}{" "}
+        <Link href="/integrations/eneo" className="text-brand underline">
+          {t("noEneoConnectionsLink")}
+        </Link>
+      </p>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-1.5">
+        <Label htmlFor="eneo-connection">{t("connectionLabel")}</Label>
+        <Select value={connectionId} onValueChange={(v) => selectConnection(v ?? "")}>
+          <SelectTrigger id="eneo-connection" className="w-full min-w-0 overflow-hidden">
+            <SelectValue placeholder={t("connectionPlaceholder")}>
+              {(value: unknown) =>
+                conns.find((c) => c.id === value)?.label ?? t("connectionPlaceholder")
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {conns.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {connectionId ? (
+        <>
+          <div className="grid gap-2">
+            <Label>{t("spaceLabel")}</Label>
+            <div className="flex gap-2">
+              <ModeButton
+                active={spaceMode === "existing"}
+                onClick={() => setSpaceMode("existing")}
+              >
+                {t("spaceExisting")}
+              </ModeButton>
+              <ModeButton
+                active={spaceMode === "create"}
+                onClick={() => {
+                  setSpaceMode("create");
+                  if (assistantMode === "existing") pickAssistantMode("none");
+                }}
+              >
+                {t("spaceCreate")}
+              </ModeButton>
+            </div>
+          </div>
+
+          {spaceMode === "existing" ? (
+            <Select
+              value={spaceId}
+              onValueChange={(v) => selectSpace(v ?? "")}
+              disabled={loadingSpaces}
+            >
+              <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                <SelectValue placeholder={loadingSpaces ? t("spacesLoading") : t("pickSpace")}>
+                  {(value: unknown) =>
+                    spaces.find((s) => s.id === value)?.name ??
+                    (loadingSpaces ? t("spacesLoading") : t("pickSpace"))
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {spaces.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-space-name">{t("newSpaceName")}</Label>
+              <Input
+                id="new-space-name"
+                value={newSpaceName}
+                onChange={(e) => setNewSpaceName(e.target.value)}
+                placeholder={t("newSpaceNamePlaceholder")}
+              />
+            </div>
+          )}
+
+          <div className="grid gap-2">
+            <Label>{t("assistantLabel")}</Label>
+            <div className="flex gap-2">
+              <ModeButton
+                active={assistantMode === "none"}
+                onClick={() => pickAssistantMode("none")}
+              >
+                {t("assistantNone")}
+              </ModeButton>
+              <ModeButton
+                active={assistantMode === "existing"}
+                disabled={!canPickAssistant}
+                onClick={() => pickAssistantMode("existing")}
+              >
+                {t("assistantExisting")}
+              </ModeButton>
+              <ModeButton
+                active={assistantMode === "create"}
+                onClick={() => pickAssistantMode("create")}
+              >
+                {t("assistantCreate")}
+              </ModeButton>
+            </div>
+          </div>
+
+          {assistantMode === "existing" ? (
+            <Select
+              value={assistantId}
+              onValueChange={(v) => setAssistantId(v ?? "")}
+              disabled={loadingAssistants}
+            >
+              <SelectTrigger className="w-full min-w-0 overflow-hidden">
+                <SelectValue
+                  placeholder={loadingAssistants ? t("assistantsLoading") : t("pickAssistant")}
+                >
+                  {(value: unknown) =>
+                    assistants.find((a) => a.id === value)?.name ??
+                    (loadingAssistants ? t("assistantsLoading") : t("pickAssistant"))
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {assistants.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+
+          {assistantMode === "create" ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-assistant-name">{t("newAssistantName")}</Label>
+              <Input
+                id="new-assistant-name"
+                value={newAssistantName}
+                onChange={(e) => setNewAssistantName(e.target.value)}
+                placeholder={t("newAssistantNamePlaceholder")}
+              />
+            </div>
+          ) : null}
+
+          {spaceMode === "create" || assistantMode === "create" ? (
+            <p className="text-muted-foreground text-xs">{t("createNeedsUserKey")}</p>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function ModeButton({
   active,
   onClick,
   children,
+  disabled,
 }: {
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={active}
-      className={`rounded-md border px-3 py-1.5 text-sm ${
+      className={`rounded-md border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
         active ? "border-brand bg-brand/10 text-brand" : "border-border text-muted-foreground"
       }`}
     >

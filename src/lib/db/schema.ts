@@ -617,20 +617,6 @@ export const collection = pgTable("collection", {
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
   /**
-   * The per-collection retrieval grant minted when an external knowledge
-   * provider (e.g. Eneo) provisioned this collection over `POST /api/collections`.
-   * A plain pointer to an ordinary, Access-page-visible `api_key` row — scoped
-   * to exactly this collection (its `api_key_collection` ceiling) so the bearer
-   * handed back to the provider only ever searches this collection through its
-   * paired knowledge endpoint. Recorded so the `GET /api/collections/{slug}/mcp`
-   * fallback can rotate + re-issue the token. `null` for operator-created
-   * collections. `set null` on grant delete — the collection outlives a revoked
-   * token.
-   */
-  provisionedGrantId: uuid("provisioned_grant_id").references((): AnyPgColumn => apiKey.id, {
-    onDelete: "set null",
-  }),
-  /**
    * The knowledge MCP endpoint auto-paired at collection creation
    * (`ensurePairedKnowledgeEndpoint`): a plain template-backed `mcp_server`
    * scoped to exactly this collection. Deleting the collection deletes the
@@ -870,8 +856,7 @@ export const apiKey = pgTable(
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
-     * `openwebui`, `external-knowledge` (a generic provider that didn't name a
-     * vendor). New integrations introduce their own constant. Backs the
+     * `openwebui`. New integrations introduce their own constant. Backs the
      * origin facet + a `groupBy=origin` view.
      */
     origin: text("origin").notNull().default("manual"),
@@ -1548,10 +1533,33 @@ export const grantTargetBinding = pgTable(
      * operator's pre-existing model is only unbound, never disabled.
      */
     modelCreated: boolean("model_created").notNull().default(false),
+    /**
+     * Vendor-specific provisioning state the generic columns can't hold. Null for
+     * OpenWebUI (its `targetRef` + `toolServerUrls` + `modelCreated` are enough).
+     * Eneo stores `{ spaceId, assistantId?, eneoServerIds, spaceCreated, assistantCreated }`
+     * here so teardown can detach + delete exactly what it provisioned.
+     */
+    targetMeta: jsonb("target_meta").$type<GrantTargetMeta | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("grant_target_binding_api_key_uq").on(t.apiKeyId)],
 );
+
+/** Eneo-specific provisioning state stored in `grant_target_binding.target_meta`. */
+export type GrantTargetMeta = {
+  /** The Eneo space the grant's servers were enabled on. */
+  spaceId: string;
+  /** The Eneo assistant the grant's tools were enabled on (omitted ⇒ space-level only). */
+  assistantId?: string;
+  /** The Eneo MCP server ids Ladan registered for this grant (one per reachable endpoint). */
+  eneoServerIds: string[];
+  /** The Eneo tool ids enabled on the assistant — so teardown removes exactly ours. */
+  toolIds?: string[];
+  /** True when Ladan created the space during provisioning (vs binding to an existing one). */
+  spaceCreated?: boolean;
+  /** True when Ladan created the assistant during provisioning. */
+  assistantCreated?: boolean;
+};
 
 /**
  * Generic operator/system tags for first-class resources. `resourceId` is a

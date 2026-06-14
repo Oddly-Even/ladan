@@ -19,7 +19,6 @@ import {
   EneoConnectionUpdateShape,
   EneoPairSchema,
   EneoPairShape,
-  EneoProvisioningKeyMintSchema,
 } from "@/lib/schemas/eneo";
 import {
   ExposeCollectionToIntegrationSchema,
@@ -120,10 +119,7 @@ import {
   deleteEneoConnectionCommand,
   exposeCollectionToEneoCommand,
   listEneoConnectionsCommand,
-  listEneoProvisioningKeysCommand,
-  mintEneoProvisioningKeyCommand,
   pairEneoConnectionCommand,
-  revokeEneoProvisioningKeyCommand,
   unpairEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
@@ -154,10 +150,14 @@ import {
 } from "@/lib/commands/api-keys";
 import {
   getGrantTargetBindingCommand,
+  listProvisionableAssistantsCommand,
+  listProvisionableSpacesCommand,
   provisionGrantToTargetCommand,
   unprovisionGrantFromTargetCommand,
 } from "@/lib/commands/provisioning";
 import {
+  ListProvisionableAssistantsSchema,
+  ListProvisionableAssistantsShape,
   ProvisionGrantTargetSchema,
   ProvisionGrantTargetShape,
   UnprovisionGrantTargetSchema,
@@ -977,7 +977,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
   ),
 
   // -------------------------------------------------------------------------
-  // Eneo pairing + provisioning keys
+  // Eneo pairing
   // -------------------------------------------------------------------------
   listOp(
     {
@@ -1077,44 +1077,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         "Unpair Eneo — deletes the registered Eneo servers and revokes the callback key.",
     },
     (authz, id) => unpairEneoConnectionCommand(authz, id),
-  ),
-  listOp(
-    {
-      name: "list_eneo_provisioning_keys",
-      resource: "mcp_servers",
-      title: "List Eneo provisioning keys",
-      description:
-        "List the active provisioning-surface API keys an external knowledge provider (Eneo) presents to POST /api/collections (label, preview, last used).",
-    },
-    (authz) => listEneoProvisioningKeysCommand(authz),
-  ),
-  bodyOp(
-    {
-      name: "mint_eneo_provisioning_key",
-      resource: "mcp_servers",
-      title: "Mint Eneo provisioning key",
-      description:
-        "Mint a provisioning-surface API key an external knowledge provider (Eneo) uses to create collections via POST /api/collections. Returns the cleartext token ONCE — store it securely.",
-    },
-    EneoProvisioningKeyMintSchema,
-    EneoProvisioningKeyMintSchema.shape,
-    {},
-    (authz, input) => mintEneoProvisioningKeyCommand(authz, input),
-  ),
-  argOp(
-    {
-      name: "revoke_eneo_provisioning_key",
-      resource: "mcp_servers",
-      title: "Revoke Eneo provisioning key",
-      description: "Revoke a provisioning key — the external provider can no longer use it.",
-    },
-    "id",
-    uuid("Provisioning key id (UUID, from list_eneo_provisioning_keys)."),
-    {
-      destructive: true,
-      confirmSummary: (id) => `Revoke Eneo provisioning key ${id} — it stops working immediately.`,
-    },
-    (authz, id) => revokeEneoProvisioningKeyCommand(authz, id),
   ),
 
   // -------------------------------------------------------------------------
@@ -1290,7 +1252,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Provision grant to a chat integration",
       description:
-        "Provision a grant (Access key) to an integration target so a chat model can use its knowledge. For OpenWebUI: pick a connection + an existing model (or create one) and Ladan installs the grant as that model's tool-server bearer, binding only the endpoints the grant reaches. The grant becomes 1:1 with the target (its token is rotated to obtain the bearer), so it cannot already back a completion endpoint or another target. No token is returned.",
+        "Provision a grant (Access key) to an integration target so a chat surface can use its knowledge. OpenWebUI (type 'openwebui'): pick a connection + an existing model (or create one); Ladan installs the grant as that model's tool-server bearer. Eneo (type 'eneo'): pick a connection + an existing space (or create one) and optionally an assistant; Ladan registers the grant's reachable endpoints in Eneo, enables them on the space, and enables their tools on the assistant. Creating an Eneo space/assistant needs a user-owned Eneo key. Either way the grant becomes 1:1 with the target (its token is rotated to obtain the bearer), so it cannot already back a completion endpoint or another target. No token is returned. Discover ids with list_provisionable_spaces / list_provisionable_assistants.",
     },
     ProvisionGrantTargetSchema,
     ProvisionGrantTargetShape,
@@ -1303,7 +1265,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Unprovision grant from its target",
       description:
-        "Tear down a grant's provisioning: unbind it from the model, remove its tool-server entries (kept only while another provisioned grant on the connection still uses them), then rotate the grant's token (invalidating the installed bearer). The grant stays active and keeps its scope, so it can be provisioned to a model again without minting a new one.",
+        "Tear down a grant's provisioning (routes on the recorded target). OpenWebUI: unbind it from the model and remove its tool-server entries. Eneo: remove its servers + tools from the assistant and space and delete the registered Eneo MCP servers. Then rotate the grant's token (invalidating the installed bearer). The grant stays active and keeps its scope, so it can be provisioned again without minting a new one. Spaces/assistants Ladan created are left in place.",
     },
     UnprovisionGrantTargetSchema,
     UnprovisionGrantTargetShape,
@@ -1325,6 +1287,32 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("API key id (UUID)."),
     { readOnly: true },
     (authz, apiKeyId) => getGrantTargetBindingCommand(authz, apiKeyId),
+  ),
+  argOp(
+    {
+      name: "list_provisionable_spaces",
+      resource: "api_keys",
+      title: "List Eneo spaces to provision into",
+      description:
+        "List the Eneo spaces a stored Eneo connection can see (id + name) — pick one as the 'eneo' provision target's space.",
+    },
+    "connectionId",
+    uuid("Eneo connection id (UUID, from list_eneo_connections)."),
+    { readOnly: true },
+    (authz, connectionId) => listProvisionableSpacesCommand(authz, connectionId),
+  ),
+  bodyOp(
+    {
+      name: "list_provisionable_assistants",
+      resource: "api_keys",
+      title: "List assistants in an Eneo space",
+      description:
+        "List the assistants in an Eneo space (id + name, including the default assistant) — pick one as the 'eneo' provision target's assistant.",
+    },
+    ListProvisionableAssistantsSchema,
+    ListProvisionableAssistantsShape,
+    { readOnly: true },
+    (authz, input) => listProvisionableAssistantsCommand(authz, input.connectionId, input.spaceId),
   ),
 
   // -------------------------------------------------------------------------

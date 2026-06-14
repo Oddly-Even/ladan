@@ -153,25 +153,14 @@ const BindingsField = z
 
 /**
  * Where the grant's bearer is valid. `chat` is internal-only (minted by the
- * completion-endpoint service) and never settable here; `provisioning` is
- * exclusive (refined below).
+ * completion-endpoint service) and never settable here.
  */
 const SurfacesField = z
   .array(z.enum(OPERATOR_GRANT_SURFACES))
   .min(1)
   .describe(
-    "Where the bearer is valid: 'mcp' (the /mcp endpoints + their OpenAPI projection), 'rest' (upload staging + push data sources), 'provisioning' (collection-provisioning routes; exclusive — cannot combine with other surfaces).",
+    "Where the bearer is valid: 'mcp' (the /mcp endpoints + their OpenAPI projection), 'rest' (upload staging + push data sources).",
   );
-
-function refineSurfaces(surfaces: readonly string[] | undefined, ctx: z.RefinementCtx): void {
-  if (surfaces?.includes("provisioning") && surfaces.length > 1) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["surfaces"],
-      message: "a provisioning grant is exclusive — it cannot carry other surfaces",
-    });
-  }
-}
 
 const ApiKeyCreateObject = z.object({
   name: NameSchema,
@@ -186,9 +175,7 @@ const ApiKeyCreateObject = z.object({
   userPolicy: UserPolicyField,
   bindings: BindingsField,
 });
-export const ApiKeyCreateSchema = ApiKeyCreateObject.superRefine((v, ctx) =>
-  refineSurfaces(v.surfaces, ctx),
-);
+export const ApiKeyCreateSchema = ApiKeyCreateObject;
 export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
 
 /** Flat wire shape for the management tool (the refined schema is the validator). */
@@ -231,9 +218,7 @@ const ApiKeyScopeObject = z.object({
   userPolicy: UserPolicyField,
   bindings: BindingsField,
 });
-export const ApiKeyScopeSchema = ApiKeyScopeObject.superRefine((v, ctx) =>
-  refineSurfaces(v.surfaces, ctx),
-);
+export const ApiKeyScopeSchema = ApiKeyScopeObject;
 export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
 
 export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
@@ -245,19 +230,12 @@ export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
  * capabilities. Operators (UI) are unrestricted. This is the server-side gate
  * behind the UI's picker narrowing — defense-in-depth so a scoped key can
  * never mint a broader one (which would be a privilege-escalation hole).
- * `provisioning` is never key-mintable at all — it is created only via the
- * dedicated operator-session command in `commands/eneo.ts`.
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
   child: { collections?: string[]; capabilities?: Capability[]; surfaces?: ApiKeySurface[] },
 ): Promise<void> {
   if (authz.actorKind !== "api-key" || !authz.actorRef) return;
-  // A provisioning credential creates collections — minting one is an
-  // operator-only act, never something a key can do to itself or a child.
-  if (child.surfaces?.includes("provisioning")) {
-    throw new Error("an api key cannot mint or edit a provisioning grant");
-  }
   const parent = await loadApiKeyWithScope(authz.actorRef);
   if (!parent) throw new Error("minting api key not found");
   // Surfaces: the child's set must be ⊆ the parent's (an mcp-only key can't

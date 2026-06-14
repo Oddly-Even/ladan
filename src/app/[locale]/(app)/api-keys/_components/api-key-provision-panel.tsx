@@ -32,7 +32,7 @@ import {
   unprovisionGrantFromTargetAction,
 } from "@/app/actions/provisioning";
 import { rotateApiKeyAction } from "@/app/actions/api-keys";
-import { ProvisionTargetFields, type OwuiProvisionTarget } from "./provision-target-fields";
+import { ProvisionTargetFields, type ProvisionTarget } from "./provision-target-fields";
 import { stashBearer } from "./bearer-handoff";
 
 type BindingDetail = NonNullable<Awaited<ReturnType<typeof getProvisionBindingDetailAction>>>;
@@ -72,14 +72,14 @@ export function ApiKeyProvisionPanel({
 
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [target, setTarget] = useState<OwuiProvisionTarget | null>(null);
+  const [target, setTarget] = useState<ProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reactivating, setReactivating] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<BindingDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  const onTargetChange = useCallback((next: OwuiProvisionTarget | null) => setTarget(next), []);
+  const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
 
   // Lazily load the live binding detail (reads the model back from OpenWebUI) so
   // the operator can verify exactly what's provisioned and reach its settings.

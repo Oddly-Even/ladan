@@ -39,12 +39,11 @@ import {
   type WizardStepItem,
 } from "../_components/wizard";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
-import { exposeCollectionToEneoAction } from "@/app/actions/eneo";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
 import {
   ProvisionTargetFields,
-  type OwuiProvisionTarget,
+  type ProvisionTarget,
 } from "../api-keys/_components/provision-target-fields";
 import type { HydratedSpaceSetupProposal } from "@/lib/commands/space-setup";
 import type { ReachTargets } from "@/lib/commands/integrations";
@@ -699,11 +698,11 @@ export function SpaceSetupWizard({
 type ExposeState = "idle" | "pending" | "done" | "error";
 
 /**
- * Post-apply phase: the knowledge is assembled. Expose it to a chat **client** —
- * for OpenWebUI, target a specific model (a grant scoped to the assembled spaces
- * is minted silently and provisioned to that model); Eneo + the no-integration
- * case keep the connection-wide reach handoff for now. Then try a question
- * against the corpus right here. The operator never sees a bearer token.
+ * Post-apply phase: the knowledge is assembled. Expose it to a chat **client** via
+ * the integration-aware target picker — for OpenWebUI a specific model, for Eneo a
+ * space (+ optional assistant). A grant scoped to the assembled spaces is minted
+ * silently and provisioned to that target; the operator never sees a bearer token.
+ * Then try a question against the corpus right here.
  */
 function ExposeAndTestPhase({
   applied,
@@ -723,14 +722,15 @@ function ExposeAndTestPhase({
   const hasOwui = reachTargets.openwebui.length > 0;
   const hasEneo = reachTargets.eneo.length > 0;
 
-  // OpenWebUI: pick a model, mint a grant scoped to the assembled spaces, provision.
-  const [target, setTarget] = useState<OwuiProvisionTarget | null>(null);
-  const [owuiState, setOwuiState] = useState<ExposeState>("idle");
-  const onTargetChange = useCallback((next: OwuiProvisionTarget | null) => setTarget(next), []);
+  // Integration-aware: pick a target (OpenWebUI model or Eneo space + assistant),
+  // mint a grant scoped to the assembled spaces, and provision it to that target.
+  const [target, setTarget] = useState<ProvisionTarget | null>(null);
+  const [exposeState, setExposeState] = useState<ExposeState>("idle");
+  const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
 
-  async function exposeToOwui() {
+  async function exposeToTarget() {
     if (!target) return;
-    setOwuiState("pending");
+    setExposeState("pending");
     try {
       const grant = await createApiKeyAction({
         name: primary ? primary.name : "Assistant",
@@ -738,28 +738,11 @@ function ExposeAndTestPhase({
         collections: applied.collectionIds,
       });
       await provisionGrantToTargetAction({ apiKeyId: grant.id, target });
-      setOwuiState("done");
+      setExposeState("done");
       toast.success(t("expose.success"));
     } catch (err) {
-      setOwuiState("error");
+      setExposeState("error");
       toast.error(err instanceof Error ? err.message : t("expose.error"));
-    }
-  }
-
-  // Eneo: connection-wide reach over every assembled space (per-space targeting
-  // is the documented follow-up).
-  const [eneoStatus, setEneoStatus] = useState<Record<string, ExposeState>>({});
-  async function exposeToEneo(connectionId: string) {
-    setEneoStatus((s) => ({ ...s, [connectionId]: "pending" }));
-    try {
-      for (const sp of applied.spaces) {
-        await exposeCollectionToEneoAction({ collectionSlug: sp.slug, connectionId });
-      }
-      setEneoStatus((s) => ({ ...s, [connectionId]: "done" }));
-      toast.success(t("reach.pairedSuccess"));
-    } catch (err) {
-      setEneoStatus((s) => ({ ...s, [connectionId]: "error" }));
-      toast.error(err instanceof Error ? err.message : t("reach.error"));
     }
   }
 
@@ -780,9 +763,9 @@ function ExposeAndTestPhase({
           <div className="text-sm font-medium">{t("expose.heading")}</div>
           <p className="text-muted-foreground text-xs">{t("expose.body")}</p>
 
-          {hasOwui ? (
+          {hasOwui || hasEneo ? (
             <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
-              {owuiState === "done" ? (
+              {exposeState === "done" ? (
                 <div className="text-success flex items-center gap-2 text-sm">
                   <Check className="size-4" />
                   {t("expose.success")}
@@ -794,44 +777,16 @@ function ExposeAndTestPhase({
                     type="button"
                     size="sm"
                     className="justify-self-start"
-                    disabled={!target || owuiState === "pending"}
-                    onClick={exposeToOwui}
+                    disabled={!target || exposeState === "pending"}
+                    onClick={exposeToTarget}
                   >
-                    {owuiState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
+                    {exposeState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
                     {t("expose.button")}
                   </Button>
                 </>
               )}
             </div>
           ) : null}
-
-          {hasEneo
-            ? reachTargets.eneo.map((c) => {
-                const state = eneoStatus[c.id];
-                const done = state === "done";
-                return (
-                  <div
-                    key={c.id}
-                    className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3"
-                  >
-                    <span className="text-sm font-medium">
-                      {t("reach.pairEneo", { label: c.label })}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={done ? "ghost" : "default"}
-                      disabled={state === "pending" || done}
-                      onClick={() => exposeToEneo(c.id)}
-                    >
-                      {state === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
-                      {done ? <Check className="size-4" /> : null}
-                      {done ? t("reach.paired") : t("reach.pairButton")}
-                    </Button>
-                  </div>
-                );
-              })
-            : null}
 
           {!hasOwui && !hasEneo ? (
             <div className="border-border bg-card grid gap-2 rounded-lg border p-3 text-sm">

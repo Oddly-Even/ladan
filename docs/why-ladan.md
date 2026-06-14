@@ -33,13 +33,11 @@ in the shape that host understands:
   so chat-attached files reach the workbench.
 
 Curate a collection, tune its retrieval, run an evaluation, then expose it to every paired client with no
-duplicated work and no per-client re-indexing. Eneo also uses Ladan as an **external knowledge
-provider**: it provisions a collection in Ladan on demand and gets back a scoped, per-collection MCP
-endpoint. One-click pairing auto-configures the host side and is fully reversible (unpair revokes the key
-and removes everything it created).
+duplicated work and no per-client re-indexing. One-click pairing auto-configures the host side and is
+fully reversible (unpair revokes the key and removes everything it created).
 
 _Source:_ `src/lib/mcp/tool-registry.ts`, `src/lib/mcp/server.ts`, `src/lib/mcp/rest-projection.ts`,
-`src/lib/openapi/mcp-tool-spec.ts`, `src/lib/providers/external-knowledge.ts`, `src/lib/eneo/pairing.ts`,
+`src/lib/openapi/mcp-tool-spec.ts`, `src/lib/eneo/pairing.ts`,
 `src/lib/openwebui/pairing.ts`, [Integrations overview](integrations.md).
 
 ### 3. Superior knowledge retrieval
@@ -141,8 +139,8 @@ _Source:_ [OpenWebUI integration](openwebui.md).
 
 ### If you run Eneo
 
-**What the built-in knowledge gives you:** Eneo is a native MCP consumer, crawls websites and sitemaps
-into its own knowledge, and pulls from an external knowledge provider.
+**What the built-in knowledge gives you:** Eneo is a native MCP consumer and crawls websites and sitemaps
+into its own knowledge.
 
 **Where it hurts at scale:** Eneo's built-in crawl is basic: no e-service catalogs or feeds, one
 dense-vector pass with no keyword fusion, reranking, multi-hop, or cited synthesis, no SQL/code over files,
@@ -155,12 +153,11 @@ built-in.
   approves the tools. The full retrieval + file-workbench surface shows up for your Eneo assistants. The
   MCP `initialize` instructions inject a steering prompt automatically (generated from the exposed tools,
   telling the model to use them and answer in the user's language).
-- **External knowledge provider**: when an operator adds a knowledge source in Eneo, Eneo calls Ladan to
-  provision a collection and gets back a per-collection MCP endpoint and token. The `ingest_documents` tool
-  takes signed URLs and Ladan fetches the bytes itself. File bytes never travel over MCP, only URLs do.
-  Each collection is isolated by its own token.
+- **Provision a grant to a space**: take one Ladan grant (an Access key scoped to some knowledge) and wire
+  exactly that knowledge into one Eneo space and assistant in one click, so a team can chat against it
+  immediately. Fully reversible (unprovision removes the servers and tools and rotates the grant).
 
-**Still manual on the Eneo side:** attaching the registered servers to your assistant(s).
+**Still manual on the Eneo side (pairing path):** attaching the registered servers to your assistant(s).
 
 _Source:_ [Eneo integration](eneo.md).
 
@@ -223,7 +220,7 @@ or want one governed knowledge layer shared across several AI clients.
   servers as OpenAPI tool servers, installs the file-bridge and curated prompts, and optionally provisions
   a knowledge assistant and banner. Full walkthrough: [OpenWebUI integration](openwebui.md).
 - **Eneo**: from `/integrations/eneo`, one click registers Ladan's MCP servers in Eneo (synced and
-  approved) and/or issues a provisioning key so Eneo uses Ladan as an external knowledge provider. Full
+  approved), or provisions a single grant into one Eneo space and assistant. Full
   walkthrough: [Eneo integration](eneo.md).
 
 Both surfaces share one vendor-neutral command and MCP core. See

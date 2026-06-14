@@ -7,9 +7,13 @@
  * everywhere else reads the encrypted blob and decrypts at the point of use
  * (`loadConnectionSecret`). The public shapes never carry the ciphertext.
  *
- * The Eneo service key is a tenant-scoped admin key (`X-API-Key`) the operator
- * mints in Eneo's own UI and pastes here — Eneo blocks API-key creation over
- * its API, so Ladan cannot self-provision it.
+ * The stored key is a tenant-scoped, admin, **user-owned** Eneo key (`X-API-Key`)
+ * the operator mints in Eneo's own UI and pastes here. It must be user-owned (not
+ * a service key): Eneo's `require_user_for_creation` rejects service keys on every
+ * resource-create call, and registering an MCP server is a create, so a service
+ * key fails on the first pairing/provisioning. Eneo blocks API-key creation over
+ * its API, so Ladan cannot self-provision it. See `docs/eneo.md` ▸ "Eneo API key
+ * permission levels". (The `serviceKey*` field names are historical.)
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";

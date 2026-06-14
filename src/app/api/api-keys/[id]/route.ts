@@ -26,15 +26,6 @@ const PatchInputSchema = z.object({
     .object({
       surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1),
     })
-    .superRefine((v, ctx) => {
-      if (v.surfaces.includes("provisioning") && v.surfaces.length > 1) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["surfaces"],
-          message: "a provisioning grant is exclusive — it cannot carry other surfaces",
-        });
-      }
-    })
     .optional(),
 });
 

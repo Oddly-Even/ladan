@@ -31,7 +31,7 @@ The fan-out from `api_key`:
 
 ```
 api_key (a grant)
-  ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / provisioning / chat
+  ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / chat
   ├─ api_key_collection ─────▶ collection              the collection ceiling (absent ⇒ all)
   ├─ capabilityScope (jsonb)                           tool bundles, inline
   ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: role/group claim → tagKey
@@ -43,7 +43,6 @@ mcp_server (Endpoint)
 collection ─ pairedMcpServerId ─▶ mcp_server            the knowledge endpoint minted with the collection
 
 completion_endpoint ─ grantId ─▶ api_key               a published chat consumes the same scope object
-collection ─ provisionedGrantId ─▶ api_key             the grant minted for an externally provisioned collection
 ```
 
 Every axis only ever **narrows**. There is no server axis: any `api_key`-mode
@@ -55,16 +54,15 @@ there is the endpoint's universe intersected with the grant's own ceiling.
 Where the grant's bearer is valid. A set, not an enum (a grant serves MCP and
 REST at once when both are checked).
 
-| Surface        | Gates                                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `mcp`          | `/mcp/{slug}` (Streamable HTTP) and its REST/OpenAPI projection (`/mcp/{slug}/openapi.json`, `/tools/{n}`). |
-| `rest`         | The REST data plane: upload staging (`/api/uploads`) and push data sources (`/api/sources/{id}/documents`). |
-| `provisioning` | The collection-provisioning routes an external knowledge provider drives. **Exclusive.**                    |
-| `chat`         | Internal: the grant a completion endpoint owns. Every wire gate rejects this bearer. **Exclusive.**         |
+| Surface | Gates                                                                                                       |
+| ------- | ----------------------------------------------------------------------------------------------------------- |
+| `mcp`   | `/mcp/{slug}` (Streamable HTTP) and its REST/OpenAPI projection (`/mcp/{slug}/openapi.json`, `/tools/{n}`). |
+| `rest`  | The REST data plane: upload staging (`/api/uploads`) and push data sources (`/api/sources/{id}/documents`). |
+| `chat`  | Internal: the grant a completion endpoint owns. Every wire gate rejects this bearer. **Exclusive.**         |
 
-A bearer presented outside its surfaces gets `insufficient_scope` (403). A
-provisioning grant reaches nothing but the provisioning routes. A chat grant's
-bearer is minted and discarded: only the endpoint's runtime consumes its scope.
+A bearer presented outside its surfaces gets `insufficient_scope` (403). A chat
+grant's bearer is minted and discarded: only the endpoint's runtime consumes its
+scope.
 
 ## Endpoint (`mcp_server`)
 
@@ -141,8 +139,7 @@ explicit-only capability only when its own array literally contains it.
 Two metadata columns drive the `/api-keys` list, never authz:
 
 - `origin`: who minted the grant (`manual`, `eneo`, `openwebui`,
-  `external-knowledge`, `completion-endpoint`, `config`). Backs the origin
-  facet.
+  `completion-endpoint`, `config`). Backs the origin facet.
 - `groupLabel`: the parent object the grant belongs to (an Eneo assistant, an
   OpenWebUI connection, a chat endpoint). `null` ⇒ "Ungrouped". The primary
   collapsible-group axis.
@@ -204,20 +201,14 @@ model its vectors live in). Notable columns:
   still edits/deletes, but the UI collapses these rows into an accordion.
 - `audienceDescription` + `exampleQuestions`: operator-authored, **end-user
   facing** metadata in the org's language ("what this knowledge space helps
-  with" + "try asking" suggestions). Edited on the collection page, accepted on
-  the provisioning `POST /api/collections`, and relayed verbatim to chat users
-  by the always-on `what_i_can_help_with` tool and the grant's launch kit
+  with" + "try asking" suggestions). Edited on the collection page, settable at
+  create time, and relayed verbatim to chat users by the always-on
+  `what_i_can_help_with` tool and the grant's launch kit
   (see [MCP servers](mcp-servers.md)). Null ⇒ those surfaces fall back to the
   name + derived stats. The collection page's ✨ **Suggest** button drafts both
   fields with the deployment helper model from the collection's sources and a
   sample of document titles (in the org's language); the operator reviews and
   saves. Source: `src/lib/ai-helpers/audience-metadata.ts`.
-- `provisionedGrantId`: the per-collection retrieval grant minted when an
-  external provider provisioned the collection over `POST /api/collections`. An
-  ordinary, Access-page-visible grant scoped to this one collection
-  (`surfaces: ["mcp"]`). The pointer exists so
-  `GET /api/collections/{slug}/mcp` rotates + re-issues the token. `set null`
-  on grant delete: the collection outlives a revoked token.
 
 The embedding-storage tiers behind a collection (`ce_*` tables, the reconcile
 worker, model migrations) are a retrieval-internals concern documented in
@@ -230,7 +221,6 @@ worker, model migrations) are a retrieval-internals concern documented in
 | MCP wire (`/mcp/{slug}`)                   | mcp-surface grant bearer                  | the grant's ceiling (collections × capabilities × end-user)                                        |
 | REST tool projection (`/mcp/{slug}/tools`) | the same bearer                           | the same ceiling                                                                                   |
 | Upload staging + push sources              | rest-surface grant bearer                 | `api_key_data_source` rows (absent ⇒ all sources)                                                  |
-| Collection provisioning REST               | provisioning-surface grant bearer         | the provisioning routes only                                                                       |
 | Published chat (`/api/public-chat/{slug}`) | none on the wire (session token + limits) | the endpoint's own chat-surface grant ceiling, see [Completion endpoints](completion-endpoints.md) |
 
 ## How a request resolves

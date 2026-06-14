@@ -16,8 +16,8 @@ export type EneoCompatRowId =
   | "pairing"
   | "knowledgeTools"
   | "steeringPrompt"
+  | "spaceProvisioning"
   | "identityForwarding"
-  | "provisioning"
   | "fileWorkbench"
   | "ingestFromChat";
 
@@ -32,8 +32,10 @@ export const ENEO_COMPATIBILITY: readonly EneoCompatRow[] = [
   { id: "pairing", status: "works" },
   { id: "knowledgeTools", status: "works" },
   { id: "steeringPrompt", status: "works" },
+  // Outward grant→space provisioning: register at root, enable on space +
+  // assistant. Verified against latest Eneo develop (spaces/assistants/mcp APIs).
+  { id: "spaceProvisioning", status: "works" },
   { id: "identityForwarding", status: "experimental", reference: "Eneo PR #464" },
-  { id: "provisioning", status: "experimental" },
   { id: "fileWorkbench", status: "experimental" },
   { id: "ingestFromChat", status: "experimental" },
 ];

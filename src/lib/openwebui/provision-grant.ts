@@ -99,9 +99,9 @@ export async function provisionGrantToModel(
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) throw new Error(`api_key ${apiKeyId} not found`);
   if (grant.revokedAt) throw new Error("cannot provision a revoked grant");
-  if (grant.surfaces.includes("chat") || grant.surfaces.includes("provisioning")) {
+  if (grant.surfaces.includes("chat")) {
     throw new Error(
-      "this grant's surfaces cannot be provisioned to a model (a chat or provisioning bearer is not usable on the MCP wire); create an mcp-surface grant",
+      "this grant's surfaces cannot be provisioned to a model (a chat bearer is not usable on the MCP wire); create an mcp-surface grant",
     );
   }
 

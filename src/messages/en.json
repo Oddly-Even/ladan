@@ -2282,7 +2282,7 @@
       "newTitle": "Add Eneo connection",
       "editTitle": "Edit Eneo connection",
       "newDescription": "Store an Eneo instance's base URL and a service API key. The key is encrypted at rest.",
-      "editDescription": "Update the label or base URL. Leave the service key blank to keep the stored one.",
+      "editDescription": "Update the label or base URL. Leave the key blank to keep the stored one.",
       "saving": "Saving…",
       "saveButton": "Save",
       "labelLabel": "Label",
@@ -2290,9 +2290,9 @@
       "baseUrlLabel": "Base URL",
       "baseUrlPlaceholder": "https://eneo.example.com",
       "baseUrlHelp": "The Eneo instance's base URL. Ladan calls its /api/v1 admin API.",
-      "keyLabel": "Service API key",
+      "keyLabel": "Admin API key",
       "keyKeepPlaceholder": "Keep stored key (…{preview})",
-      "keyHelp": "An Eneo admin service key (X-API-Key), created in Eneo. Eneo blocks API-key creation over its API, so paste it here.",
+      "keyHelp": "A user-owned Eneo admin key (X-API-Key, tenant scope, admin permission) — created in Eneo by a real user, not a service key. Eneo refuses service keys when registering MCP servers, so a service key fails on the first pairing. Eneo blocks API-key creation over its API, so paste it here.",
       "toastAdded": "Connection added",
       "toastUpdated": "Connection updated",
       "toastFailed": "Could not save the connection",
@@ -2330,28 +2330,6 @@
       "fileToolsBadge": "Experimental file tools",
       "fileToolsWarning": "This server's file tools will appear in Eneo but fail when called — Eneo cannot stage or hand over files yet. Its other tools work normally."
     },
-    "provider": {
-      "title": "Use Ladan as an external knowledge provider",
-      "subtitle": "Let Eneo provision knowledge spaces in Ladan on demand and search them as native knowledge sources.",
-      "generate": "Generate key",
-      "generated": "Provisioning key generated",
-      "generateFailed": "Could not generate the key",
-      "copied": "{label} copied",
-      "copyAria": "Copy {label}",
-      "urlLabel": "provider URL",
-      "keyLabel": "provisioning key",
-      "keyRevealHint": "Copy this now — it is shown only once. Paste it into Eneo's EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY.",
-      "keyGoneHint": "Generate a key to reveal it once, then paste both values into Eneo's environment.",
-      "instructions": "Set both values in Eneo's environment, then create a knowledge source backed by Ladan. Eneo creates a knowledge space and a per-knowledge space MCP endpoint automatically.",
-      "activeKeysTitle": "Active provisioning keys",
-      "noKeys": "No provisioning keys yet.",
-      "keyPreview": "key …{preview}",
-      "revoke": "Revoke key",
-      "revokeConfirm": "Revoke the provisioning key “{name}”? Eneo can no longer provision knowledge spaces with it.",
-      "revoked": "Key revoked",
-      "revokeFailed": "Could not revoke the key",
-      "experimentalNote": "Experimental — requires Eneo's external knowledge provider support, which is not in any released Eneo version yet."
-    },
     "compat": {
       "title": "Eneo compatibility",
       "subtitle": "What works against a released Eneo today, and what needs unreleased Eneo support.",
@@ -2370,13 +2348,13 @@
           "name": "Steering prompt",
           "note": "Copy-paste prompt per pairing, also served via the MCP instructions field."
         },
+        "spaceProvisioning": {
+          "name": "Provision a grant to a space",
+          "note": "Register the grant’s tools at Eneo’s root, enable them on a space and assistant."
+        },
         "identityForwarding": {
           "name": "Identity forwarding (per-user access)",
           "note": "Requires the forward_identity flag, which is not in a released Eneo version."
-        },
-        "provisioning": {
-          "name": "External knowledge provider",
-          "note": "Eneo does not ship the external knowledge provider concept yet. Ladan's side is ready."
         },
         "fileWorkbench": {
           "name": "Files in chat from Eneo",
@@ -2627,7 +2605,6 @@
       "surface": {
         "mcp": "MCP",
         "rest": "REST",
-        "provisioning": "Provisioning",
         "chat": "Chat"
       },
       "cost30dNone": "No cost (30 d)",
@@ -2675,16 +2652,14 @@
         "openwebui_admin": "Administer the paired OpenWebUI instance (models, prompts, assistants)."
       },
       "surfacesLabel": "Surfaces",
-      "surfacesHint": "Where this grant's bearer is valid. MCP and REST combine freely; provisioning is exclusive.",
+      "surfacesHint": "Where this grant's bearer is valid. MCP and REST combine freely.",
       "surface": {
         "mcp": "MCP",
-        "rest": "REST",
-        "provisioning": "Provisioning"
+        "rest": "REST"
       },
       "surfaceHelp": {
         "mcp": "The MCP endpoints (/mcp/…) and their OpenAPI tool projection — the grant's tool surface.",
-        "rest": "The REST data plane: upload staging and push data sources.",
-        "provisioning": "Collection provisioning for an external knowledge provider — exclusive: the bearer is valid nowhere else."
+        "rest": "The REST data plane: upload staging and push data sources."
       }
     },
     "tabs": {
@@ -2846,8 +2821,32 @@
         "unprovisionFailed": "Could not unprovision the grant.",
         "reactivateFailed": "Could not regenerate the token.",
         "detailFailed": "Could not load provisioning details.",
-        "loadModelsFailed": "Could not load models."
-      }
+        "loadModelsFailed": "Could not load models.",
+        "loadSpacesFailed": "Could not load spaces.",
+        "loadAssistantsFailed": "Could not load assistants."
+      },
+      "integrationLabel": "Integration",
+      "integrationOpenWebUi": "OpenWebUI",
+      "integrationEneo": "Eneo",
+      "noConnectionsAny": "No OpenWebUI or Eneo integration configured.",
+      "spaceLabel": "Space",
+      "spaceExisting": "Existing",
+      "spaceCreate": "New",
+      "pickSpace": "Pick a space",
+      "spacesLoading": "Loading spaces…",
+      "newSpaceName": "New space name",
+      "newSpaceNamePlaceholder": "e.g. Support",
+      "assistantLabel": "Assistant",
+      "assistantNone": "Space only",
+      "assistantExisting": "Existing",
+      "assistantCreate": "New",
+      "pickAssistant": "Pick an assistant",
+      "assistantsLoading": "Loading assistants…",
+      "newAssistantName": "New assistant name",
+      "newAssistantNamePlaceholder": "e.g. Support assistant",
+      "createNeedsUserKey": "Creating a space or assistant needs a user-owned Eneo API key on this connection.",
+      "noEneoConnections": "No Eneo connection configured.",
+      "noEneoConnectionsLink": "Configure Eneo"
     },
     "newDialog": {
       "title": "New access grant",
@@ -2996,8 +2995,7 @@
       "ungrouped": "Ungrouped",
       "manual": "Manual",
       "eneo": "Eneo",
-      "openwebui": "OpenWebUI",
-      "externalKnowledge": "External knowledge"
+      "openwebui": "OpenWebUI"
     },
     "pagination": {
       "previous": "Previous",

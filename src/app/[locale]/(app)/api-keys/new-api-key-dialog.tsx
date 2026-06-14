@@ -17,10 +17,7 @@ import { stashBearer } from "./_components/bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { ScopeFields, SurfacesField, type CollectionOption } from "./_components/scope-fields";
-import {
-  ProvisionTargetFields,
-  type OwuiProvisionTarget,
-} from "./_components/provision-target-fields";
+import { ProvisionTargetFields, type ProvisionTarget } from "./_components/provision-target-fields";
 import {
   WizardRail,
   WizardReviewRow,
@@ -87,7 +84,7 @@ export function NewApiKeyDialog({
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     () => new Set(initialCapabilities ?? []),
   );
-  const [provisionTarget, setProvisionTarget] = useState<OwuiProvisionTarget | null>(null);
+  const [provisionTarget, setProvisionTarget] = useState<ProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // The optional "Provision to integration" step is only offered in the standalone

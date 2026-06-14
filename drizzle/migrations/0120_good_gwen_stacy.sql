@@ -1,0 +1,1 @@
+ALTER TABLE "grant_target_binding" ADD COLUMN "target_meta" jsonb;
