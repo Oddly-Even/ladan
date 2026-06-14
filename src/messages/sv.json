@@ -2601,6 +2601,9 @@
       "fileWorkbenchHint": "Ladda upp tillfälliga filer i chatten: frågor och svar, sammanfattning, SQL mot tabellfiler. Inget sparas i kunskapsytan.",
       "tabularHintHasFiles": "Kunskapsytorna i åtkomsten innehåller tabellfiler (csv/xlsx) som verktygen kan fråga.",
       "tabularHintNoFiles": "Kunskapsytorna i åtkomsten innehåller inga tabellfiler (csv/xlsx) ännu.",
+      "datasetBadge": "Dataset",
+      "tabularMissingWarning": "Kunskapsytorna i åtkomsten innehåller tabellfiler (csv/xlsx). Utan funktionen Dataset kan klienten inte fråga dem.",
+      "tabularMissingAddAction": "Lägg till Dataset",
       "capabilityRequires": {
         "introspection": "Kräver minst en av funktionerna ovan"
       },

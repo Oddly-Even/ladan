@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
@@ -92,6 +94,9 @@ export function ScopeFields({
     id: c.id,
     label: c.name,
     sublabel: c.slug,
+    // Flag structured-data collections so the operator recognizes at pick time
+    // that the data is reached via the Dataset capability, not text search.
+    badge: c.hasTabularFiles ? t("datasetBadge") : undefined,
   }));
   // Retrieval bundles in the main picker; the explicit-only control planes
   // (management, openwebui_admin) live in their own admin-warned section —
@@ -122,6 +127,13 @@ export function ScopeFields({
       ? collections
       : collections.filter((c) => selectedCollections.has(c.id));
   const tabularFilesInScope = scopedCollections.some((c) => c.hasTabularFiles);
+
+  // Empty capabilities = "All" (Dataset included), so the nudge only fires once
+  // the operator has narrowed the set and left Dataset out — otherwise the
+  // tabular files in scope are unreachable. A nudge, not a hard gate: a mixed
+  // collection may legitimately be scoped to search over its prose only.
+  const datasetCapabilityMissing =
+    tabularFilesInScope && selectedCapabilities.size > 0 && !selectedCapabilities.has("tabular");
 
   const capabilityItems: SelectableItem[] = CAPABILITIES.filter(
     (cap) => !isExplicitOnlyCapability(cap),
@@ -193,6 +205,22 @@ export function ScopeFields({
         <p className="text-muted-foreground text-[11px]">
           {selectedCapabilities.size === 0 ? t("capabilitiesAllHint") : t("capabilitiesSomeHint")}
         </p>
+        {datasetCapabilityMissing ? (
+          <Alert className="text-warning border-warning/40 flex items-center justify-between gap-3">
+            <AlertDescription className="text-warning/90 text-[11px] leading-snug">
+              {t("tabularMissingWarning")}
+            </AlertDescription>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="text-foreground h-7 shrink-0 text-[11px]"
+              onClick={() => handleToggleCapability("tabular")}
+            >
+              {t("tabularMissingAddAction")}
+            </Button>
+          </Alert>
+        ) : null}
         <SelectableList
           items={capabilityItems}
           selected={selectedCapabilities as Set<string>}

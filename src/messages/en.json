@@ -2626,6 +2626,9 @@
       "fileWorkbenchHint": "Upload temporary files in the chat: Q&A, summarization, SQL over tabular files. Nothing is stored in the collection.",
       "tabularHintHasFiles": "The collections in scope contain tabular files (csv/xlsx) the tools can query.",
       "tabularHintNoFiles": "The collections in scope contain no tabular files (csv/xlsx) yet.",
+      "datasetBadge": "Dataset",
+      "tabularMissingWarning": "The collections in scope contain tabular files (csv/xlsx). Without the Dataset capability the client can't query them.",
+      "tabularMissingAddAction": "Add Dataset",
       "capabilityRequires": {
         "introspection": "Requires at least one of the capabilities above"
       },

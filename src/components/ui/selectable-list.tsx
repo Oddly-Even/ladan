@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,8 @@ export type SelectableItem = {
   sublabel?: string;
   /** When true the row is shown but cannot be toggled (e.g. a cross-constraint option). */
   disabled?: boolean;
+  /** Optional pill rendered after the label — flags a row trait (e.g. "Dataset"). */
+  badge?: string;
   /** Render nested within its cluster (a dependent option). */
   indent?: boolean;
   /**
@@ -104,7 +107,14 @@ export function SelectableList({
         className="mt-0.5"
       />
       <div className="grid min-w-0 gap-0.5">
-        <span className="truncate font-medium">{item.label}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-medium">{item.label}</span>
+          {item.badge ? (
+            <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
+              {item.badge}
+            </Badge>
+          ) : null}
+        </span>
         {item.sublabel ? (
           <span
             className={cn(
