@@ -15,6 +15,7 @@
  */
 import { z } from "zod";
 import { logger } from "@/lib/logger";
+import { datasetFileName } from "./naming";
 import type { DatasetProvider, DatasetPullFile } from "./types";
 
 const KOLADA_BASE = "https://api.kolada.se/v3";
@@ -150,7 +151,7 @@ async function pull(rawConfig: Record<string, unknown>): Promise<DatasetPullFile
     body.sort();
     log.info({ groupId, rows: body.length }, "kolada group fetched");
     files.push({
-      fileName: `kolada-${groupId.toLowerCase()}.csv`,
+      fileName: datasetFileName("kolada", groupId, group.title),
       externalId: `kolada:${groupId}`,
       csv: Buffer.from([header, ...body].join("\n") + "\n", "utf8"),
     });

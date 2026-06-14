@@ -22,6 +22,7 @@
  */
 import { z } from "zod";
 import { logger } from "@/lib/logger";
+import { datasetFileName } from "./naming";
 import type { DatasetProvider, DatasetPullFile } from "./types";
 
 const SDB_BASE = "https://sdb.socialstyrelsen.se/api/v1";
@@ -177,7 +178,7 @@ async function pull(rawConfig: Record<string, unknown>): Promise<DatasetPullFile
   );
   return [
     {
-      fileName: `socialstyrelsen-${config.subject}.csv`,
+      fileName: datasetFileName("socialstyrelsen", config.subject),
       externalId: `socialstyrelsen:${config.subject}`,
       csv: Buffer.from([header, ...body].join("\n") + "\n", "utf8"),
     },

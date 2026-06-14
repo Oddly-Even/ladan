@@ -52,6 +52,7 @@ function metadataFixture(konSize: number, withRegion = true) {
   const dims = withRegion ? ["Region", "Kon", "Tid"] : ["Kon", "Tid"];
   const sizes = withRegion ? [2, konSize, 3] : [konSize, 3];
   return {
+    label: "Folkmängd efter region",
     id: dims,
     size: sizes,
     role: { time: ["Tid"], ...(withRegion ? { geo: ["Region"] } : {}) },
@@ -130,7 +131,10 @@ describe("scb dataset pulls", () => {
 
     const files = await filesFor(source.id);
     expect(files.map((f) => f.externalId).sort()).toEqual(["scb:TAB0001", "scb:TAB0002"]);
-    expect(files.map((f) => f.name).sort()).toEqual(["scb-tab0001.csv", "scb-tab0002.csv"]);
+    expect(files.map((f) => f.name).sort()).toEqual([
+      "scb-folkmangd-efter-region-tab0001.csv",
+      "scb-folkmangd-efter-region-tab0002.csv",
+    ]);
     expect(files.every((f) => f.mimeType === "text/csv")).toBe(true);
 
     await processFileIngest(files[0]!.id);

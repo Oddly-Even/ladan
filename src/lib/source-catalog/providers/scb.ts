@@ -23,6 +23,7 @@
  */
 import { z } from "zod";
 import { logger } from "@/lib/logger";
+import { datasetFileName } from "./naming";
 import type { DatasetProvider, DatasetPullFile } from "./types";
 
 const SCB_BASE = "https://api.scb.se/OV0104/v2beta/api/v2";
@@ -62,6 +63,8 @@ export type ScbConfig = z.infer<typeof ScbConfigSchema>;
 
 /** JSON-stat2 slice of /tables/{id}/metadata the pull needs. */
 type ScbMetadata = {
+  /** Human-readable table title (dataset-level `label` in JSON-stat2). */
+  label?: string;
   id: string[];
   size: number[];
   role?: { time?: string[]; geo?: string[] };
@@ -194,7 +197,7 @@ async function pullTable(tableId: string, config: ScbConfig): Promise<DatasetPul
   const [header, ...body] = lines;
   body.sort();
   return {
-    fileName: `scb-${tableId.toLowerCase()}.csv`,
+    fileName: datasetFileName("scb", tableId, meta.label),
     externalId: `scb:${tableId}`,
     csv: Buffer.from([header, ...body].join("\n") + "\n", "utf8"),
   };

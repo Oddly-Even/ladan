@@ -111,7 +111,7 @@ describe("kolada provider", () => {
     });
     const files = await koladaProvider.pull(CONFIG);
     expect(files.length).toBe(1);
-    expect(files[0]!.fileName).toBe("kolada-g1.csv");
+    expect(files[0]!.fileName).toBe("kolada-befolkning-g1.csv");
     expect(files[0]!.externalId).toBe("kolada:G1");
 
     const lines = files[0]!.csv.toString("utf8").trim().split("\n");
