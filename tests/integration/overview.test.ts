@@ -184,6 +184,7 @@ describe("overview tool kind", () => {
 
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "ask_user",
       "overview",
       "search_knowledge",
       "what_i_can_help_with",

@@ -161,7 +161,8 @@ describe("template-backed MCP server (feeds template)", () => {
     const { client } = await connectedClient(mcp.id);
 
     const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name)).toEqual(["search_feeds"]);
+    // ask_user is always-on on every end-user template.
+    expect(tools.tools.map((t) => t.name).sort()).toEqual(["ask_user", "search_feeds"]);
 
     // Recency mode (no query): newest first, structured fields populated.
     const recent = await client.callTool({ name: "search_feeds", arguments: { top_k: 10 } });

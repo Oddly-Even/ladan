@@ -160,6 +160,7 @@ describe("knowledge template — enable_tabular", () => {
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      "ask_user",
       "assert_dataset",
       "inspect_dataset",
       "list_datasets",

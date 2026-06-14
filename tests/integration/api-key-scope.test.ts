@@ -74,7 +74,6 @@ async function knowledgeServerOver(slugs: string[]): Promise<McpServerPublic> {
       enable_get_document: true,
       enable_recent_changes: true,
       enable_feed_search: true,
-      enable_ask_user: true,
     },
     auth: { mode: "api_key" },
   });

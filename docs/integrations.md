@@ -11,6 +11,10 @@ For OpenWebUI there are two ways to wire that exposure, and they do not overlap:
 
 The old connection-wide "Knowledge Assistant" model was removed in favor of per-grant provisioning: binding a knowledge space to a specific model is the funnel's job, scoped to that space, not a connection-wide extra. Eneo provisioning binds a grant to a space the same way (the seam exists; see [Eneo](./eneo.md)).
 
+### Keeping a provisioned target in sync
+
+Provisioning is a one-time push: it copies the grant's reachable endpoints, exposed tools, and (for OpenWebUI) steering prompt + starter chips to the target at the moment you provision. Editing the grant afterwards (its collections, capabilities, or surfaces) does **not** re-push, so the downstream model/space silently goes stale. To surface that, each provision records a `provisioned_fingerprint` on `grant_target_binding` — a hash of exactly the grant-derived inputs it pushed. The grant detail page recomputes the fingerprint from the grant's current state on load; when it differs, the provision panel shows an "out of date" nudge with a one-click **Sync changes** button. Sync re-runs the provisioner against the same recorded target (model/space/assistant), so it re-installs the bearer, rebinds the tool servers to exactly the endpoints the grant now reaches, and refreshes the steering prompt — then re-records the fingerprint so the nudge clears. It never creates a new model/space. The same is exposed over the management MCP as `get_provision_drift` (read: `{ provisioned, stale }`) and `sync_grant_provisioning`. `Source:` [`src/lib/grants/provision-fingerprint.ts`](../src/lib/grants/provision-fingerprint.ts), [`src/lib/commands/provisioning.ts`](../src/lib/commands/provisioning.ts).
+
 ## Authentication model
 
 Three independent auth surfaces. Don't confuse them:

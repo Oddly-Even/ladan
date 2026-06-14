@@ -165,10 +165,11 @@ describe("template-backed MCP server (open-eplatform template)", () => {
     const { client } = await connectedClient(server.id);
 
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(1);
-    expect(tools.tools[0]!.name).toBe("search_eservices");
-    expect(tools.tools[0]!.title).toBe("Search Sundsvall e-services");
-    expect(tools.tools[0]!.description).toMatch(/Sundsvall's Open ePlatform/i);
+    // ask_user is always-on on every end-user template.
+    expect(tools.tools.map((t) => t.name).sort()).toEqual(["ask_user", "search_eservices"]);
+    const eservices = tools.tools.find((t) => t.name === "search_eservices")!;
+    expect(eservices.title).toBe("Search Sundsvall e-services");
+    expect(eservices.description).toMatch(/Sundsvall's Open ePlatform/i);
 
     const result = await client.callTool({
       name: "search_eservices",

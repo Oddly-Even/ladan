@@ -135,8 +135,10 @@ describe("template-backed MCP server (knowledge template)", () => {
     const { client } = await connectedClient(server.id);
 
     const tools = await client.listTools();
-    // search_knowledge + the always-on what_i_can_help_with self-description.
+    // search_knowledge + the always-on what_i_can_help_with self-description
+    // + the always-on ask_user disambiguation primitive.
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "ask_user",
       "search_knowledge",
       "what_i_can_help_with",
     ]);

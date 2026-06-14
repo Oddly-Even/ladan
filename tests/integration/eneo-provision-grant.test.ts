@@ -17,9 +17,10 @@ import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
-import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { createApiKey, loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
+import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import { provisionGrantToSpace, unprovisionGrantFromSpace } from "@/lib/eneo/provision-grant";
 // Side-effect: register the `knowledge` template (paired endpoints are knowledge-template servers).
 import "@/mcp-templates";
@@ -231,6 +232,44 @@ describe("provisionGrantToSpace", () => {
     // The grant was rotated (the original cleartext is no longer valid).
     const reloaded = await loadApiKeyWithScope(grant.id);
     expect(reloaded?.revokedAt).toBeNull();
+  });
+
+  it("records a fingerprint, detects drift after a scope change, and clears it on re-sync", async () => {
+    stubEneo();
+    const grant = await mintGrant();
+    await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+      assistant: { mode: "existing", assistantId: "as1" },
+    });
+
+    // Fresh provision is in sync: the recorded fingerprint matches the grant's
+    // current state, so drift detection reports no drift.
+    const provisioned = await findBindingForGrant(grant.id);
+    expect(provisioned?.provisionedFingerprint).toBeTruthy();
+    expect(provisioned?.provisionedFingerprint).toBe(
+      await computeProvisionFingerprint(grant.id, "eneo"),
+    );
+
+    // Narrow the grant's capabilities — the tools it exposes change, so the
+    // freshly computed fingerprint no longer matches what was pushed (drift).
+    await setApiKeyScope(grant.id, { capabilities: ["knowledge"] });
+    const drifted = await computeProvisionFingerprint(grant.id, "eneo");
+    expect(drifted).not.toBe(provisioned?.provisionedFingerprint);
+
+    // Re-syncing (re-provision to the same existing target — what the sync
+    // command does) re-records the fingerprint so drift clears, and preserves
+    // the recorded teardown target.
+    await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+      assistant: { mode: "existing", assistantId: "as1" },
+    });
+    const resynced = await findBindingForGrant(grant.id);
+    expect(resynced?.targetRef).toBe("sp1");
+    expect(resynced?.provisionedFingerprint).toBe(drifted);
   });
 
   it("rejects a second grant that would collide on the same endpoint URL", async () => {

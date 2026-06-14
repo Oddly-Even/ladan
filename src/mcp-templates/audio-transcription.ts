@@ -136,30 +136,34 @@ export default defineMcpTemplate({
     // upload gate accept audio for this server. Exposed under an audio-specific
     // name + copy so an operator never has to also stand up a file-workbench
     // server to get audio in.
-    return fileToolDefs({
-      consumers: [
-        "ingest",
-        "list",
-        "transcribe",
-        "getTranscript",
-        "transcriptionStatus",
-        "audioMetadata",
-        "qa",
-        "summarize",
-      ],
-      embeddingModelId: embedding_model_id,
-      completionModelId: completion_model_id,
-      transcriptionModelId: transcription_model_id,
-      pinnedCollectionIds,
-      fileTtlHours,
-      maxFilesPerSession,
-      skipSessionCheck,
-      names: { ingest: "ingest_audiofiles" },
-      ingestTitle: "Ingest audio files",
-      ingestDescription:
-        "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. Ingest only stores the file and probes its metadata — it does NOT transcribe (transcription is billed and starts only when `transcribe` is called). Returns a file_id per URL (composite '{name}#{uuid}'). After ingesting, just confirm the upload to the user — do NOT call transcribe unprompted; wait until they ask for the transcript or about the content. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
-      // Operator-editable copy on top of the auto scope suffix (matches `knowledge`).
-      descriptionOverride: { enabled: true, helperGeneration: true },
-    });
+    return [
+      ...fileToolDefs({
+        consumers: [
+          "ingest",
+          "list",
+          "transcribe",
+          "getTranscript",
+          "transcriptionStatus",
+          "audioMetadata",
+          "qa",
+          "summarize",
+        ],
+        embeddingModelId: embedding_model_id,
+        completionModelId: completion_model_id,
+        transcriptionModelId: transcription_model_id,
+        pinnedCollectionIds,
+        fileTtlHours,
+        maxFilesPerSession,
+        skipSessionCheck,
+        names: { ingest: "ingest_audiofiles" },
+        ingestTitle: "Ingest audio files",
+        ingestDescription:
+          "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. Ingest only stores the file and probes its metadata — it does NOT transcribe (transcription is billed and starts only when `transcribe` is called). Returns a file_id per URL (composite '{name}#{uuid}'). After ingesting, just confirm the upload to the user — do NOT call transcribe unprompted; wait until they ask for the transcript or about the content. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
+        // Operator-editable copy on top of the auto scope suffix (matches `knowledge`).
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      }),
+      // Always-on disambiguation primitive.
+      { kind: "ask_user", descriptionOverride: { enabled: true, helperGeneration: true } },
+    ];
   },
 });

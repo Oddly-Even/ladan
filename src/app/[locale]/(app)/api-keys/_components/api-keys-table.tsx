@@ -227,16 +227,21 @@ function IntegrationBadge({ binding }: { binding: ApiKeyTableRow["binding"] }) {
     );
   }
 
+  const typeLabel = t(`integration.${binding.targetType}`);
   const target =
     binding.targetType === "openwebui"
       ? (binding.ref ?? binding.connectionLabel)
       : binding.connectionLabel;
+  // Suppress the connection label when it just restates the integration name
+  // (e.g. the default Eneo connection is itself named "Eneo" → "Eneo · Eneo").
+  const showTarget = target && target.trim().toLowerCase() !== typeLabel.toLowerCase();
 
   return (
     <span className="flex min-w-0 items-center overflow-hidden">
       <Badge variant="soft" className="min-w-0 shrink text-[10px]">
         <span className="truncate">
-          {t(`integration.${binding.targetType}`)} · {target}
+          {typeLabel}
+          {showTarget ? ` · ${target}` : ""}
         </span>
       </Badge>
     </span>

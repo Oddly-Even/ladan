@@ -17,7 +17,11 @@ const toggle = (caps: ReturnType<typeof deriveTemplateToolCapabilities>, key: st
 describe("deriveTemplateToolCapabilities (knowledge)", () => {
   it("treats search_knowledge + describe_scope as the always-on core tools", () => {
     const caps = deriveTemplateToolCapabilities(knowledgeTemplate, {});
-    expect(caps.coreToolDefs.map((d) => d.kind)).toEqual(["search_knowledge", "describe_scope"]);
+    expect(caps.coreToolDefs.map((d) => d.kind)).toEqual([
+      "search_knowledge",
+      "describe_scope",
+      "ask_user",
+    ]);
   });
 
   it("folds non-gating booleans and stray models into core settings", () => {
@@ -43,7 +47,6 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
       "enable_overview",
       "enable_deep_research",
       "enable_recent_changes",
-      "enable_ask_user",
       "enable_file_upload",
       "enable_feed_search",
       "enable_browse_documents",
@@ -86,7 +89,6 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
     // Needs a model → inline config; no dependents → instant toggle.
     expect(toggle(caps, "enable_overview")?.requiresConfig).toBe(true);
     expect(toggle(caps, "enable_deep_retrieve")?.requiresConfig).toBe(true);
-    expect(toggle(caps, "enable_ask_user")?.requiresConfig).toBe(false);
     expect(toggle(caps, "enable_browse_documents")?.requiresConfig).toBe(false);
   });
 
@@ -107,6 +109,6 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
       overview_model_id: "00000000-0000-0000-0000-000000000000",
     });
     expect(toggle(caps, "enable_overview")?.enabled).toBe(true);
-    expect(toggle(caps, "enable_ask_user")?.enabled).toBe(false);
+    expect(toggle(caps, "enable_browse_documents")?.enabled).toBe(false);
   });
 });

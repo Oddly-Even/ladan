@@ -34,6 +34,7 @@ import {
   recordBinding,
   sharedToolServerUrls,
 } from "@/lib/grants/target-bindings";
+import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { getConnectionPublic, loadConnectionSecret } from "./connection";
 import { resolveOpenWebUiContent } from "./content";
@@ -186,7 +187,10 @@ export async function provisionGrantToModel(
   const targetUrlSet = new Set(targetUrls);
   const boundIndexes = merged.flatMap((e, i) => (targetUrlSet.has(e.url) ? [`server:${i}`] : []));
 
-  let modelCreated = false;
+  // Default to the existing binding's flag so a re-provision/sync of a
+  // Ladan-created model keeps `modelCreated` true (teardown must still know to
+  // disable rather than unbind it). The create branch sets it true outright.
+  let modelCreated = existingBinding?.modelCreated ?? false;
   // The Ladan steering block — tailored to the EXACT tools this grant exposes (the
   // same text shown on the grant page + sent as the MCP `instructions`). It's wrapped
   // in begin/end markers so we add/refresh ONLY our section, never clobbering a model
@@ -267,6 +271,7 @@ export async function provisionGrantToModel(
     targetRef: modelId,
     toolServerUrls: targetUrls,
     modelCreated,
+    provisionedFingerprint: await computeProvisionFingerprint(apiKeyId, "openwebui"),
   });
 
   return {

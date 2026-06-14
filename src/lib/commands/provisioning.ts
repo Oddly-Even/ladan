@@ -24,6 +24,7 @@ import {
 } from "@/lib/openwebui/provision-grant";
 import { provisionGrantToSpace, unprovisionGrantFromSpace } from "@/lib/eneo/provision-grant";
 import { findBindingForGrant, type GrantTargetBinding } from "@/lib/grants/target-bindings";
+import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import { loadConnectionSecret } from "@/lib/openwebui/connection";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { loadConnectionSecret as loadEneoConnectionSecret } from "@/lib/eneo/connection";
@@ -84,6 +85,80 @@ export function getGrantTargetBindingCommand(
 ): Promise<GrantTargetBinding | null> {
   authz.require("read", "ApiKey");
   return findBindingForGrant(apiKeyId);
+}
+
+export type GrantProvisionDrift = {
+  /** Whether the grant is provisioned to any target. */
+  provisioned: boolean;
+  /**
+   * Whether the grant's current state differs from what was last pushed to the
+   * target — i.e. a re-sync is needed. Always false when not provisioned. A
+   * binding recorded before fingerprinting (null fingerprint) reads as stale so
+   * the operator is nudged to push the current state once.
+   */
+  stale: boolean;
+};
+
+/**
+ * Whether a provisioned grant has drifted from its downstream target. Compares a
+ * freshly computed fingerprint of the grant's current state against the one
+ * recorded at the last push. Plain read, gated on `ApiKey` (the subject).
+ */
+export async function getProvisionDriftCommand(
+  authz: AuthzContext,
+  apiKeyId: string,
+): Promise<GrantProvisionDrift> {
+  authz.require("read", "ApiKey");
+  const binding = await findBindingForGrant(apiKeyId);
+  if (!binding) return { provisioned: false, stale: false };
+  const current = await computeProvisionFingerprint(apiKeyId, binding.targetType);
+  // current === null ⇒ grant vanished; treat as not-stale (nothing to push).
+  const stale = current !== null && current !== binding.provisionedFingerprint;
+  return { provisioned: true, stale };
+}
+
+/**
+ * Re-push a provisioned grant's CURRENT state to its existing target — the
+ * "sync" action behind the grant page's drift nudge. Reconstructs an
+ * `existing`-mode provision target from the recorded binding and re-runs the
+ * same provisioner, which re-installs the bearer, rebinds the tool servers,
+ * refreshes the steering prompt (OpenWebUI), and re-records the fingerprint so
+ * drift clears. Routes on the recorded binding's target type; owns authz + audit.
+ */
+export function syncGrantProvisioningCommand(authz: AuthzContext, apiKeyId: string) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.sync_provisioning",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: apiKeyId,
+      params: { apiKeyId },
+    },
+    async () => {
+      const binding = await findBindingForGrant(apiKeyId);
+      if (!binding) throw new Error("this grant is not provisioned to any target");
+      if (binding.targetType === "eneo") {
+        return provisionGrantToSpace(apiKeyId, {
+          type: "eneo",
+          connectionId: binding.connectionId,
+          space: { mode: "existing", spaceId: binding.targetRef },
+          // Re-wire the same assistant when one was bound; space-level only otherwise.
+          assistant: binding.targetMeta?.assistantId
+            ? { mode: "existing", assistantId: binding.targetMeta.assistantId }
+            : undefined,
+        });
+      }
+      return provisionGrantToModel(apiKeyId, {
+        type: "openwebui",
+        connectionId: binding.connectionId,
+        model: { mode: "existing", modelId: binding.targetRef },
+        // The file-bridge tool, if present, is preserved by the existing-model
+        // union path — no need to re-request it here.
+        bindBridge: false,
+      });
+    },
+  );
 }
 
 /**

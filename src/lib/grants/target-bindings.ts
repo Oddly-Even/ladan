@@ -27,13 +27,19 @@ export type RecordBindingInput = {
   modelCreated: boolean;
   /** Vendor-specific provisioning state (Eneo space/assistant/server ids). Null for OpenWebUI. */
   targetMeta?: GrantTargetMeta | null;
+  /** Fingerprint of the grant-derived inputs pushed (for drift detection). */
+  provisionedFingerprint?: string | null;
 };
 
 /** Upsert the binding for a grant (1:1) — re-provisioning the same grant replaces it. */
 export async function recordBinding(input: RecordBindingInput): Promise<GrantTargetBinding> {
   const [row] = await db
     .insert(grantTargetBinding)
-    .values({ ...input, targetMeta: input.targetMeta ?? null })
+    .values({
+      ...input,
+      targetMeta: input.targetMeta ?? null,
+      provisionedFingerprint: input.provisionedFingerprint ?? null,
+    })
     .onConflictDoUpdate({
       target: grantTargetBinding.apiKeyId,
       set: {
@@ -43,6 +49,7 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
         toolServerUrls: input.toolServerUrls,
         modelCreated: input.modelCreated,
         targetMeta: input.targetMeta ?? null,
+        provisionedFingerprint: input.provisionedFingerprint ?? null,
       },
     })
     .returning();

@@ -138,20 +138,24 @@ export default defineMcpTemplate({
     const maxFilesPerSession =
       typeof params.max_files_per_session === "number" ? params.max_files_per_session : 20;
 
-    return fileToolDefs({
-      consumers: ["ingest", "list", "delete", "qa", "summarize", "tabular"],
-      embeddingModelId: embedding_model_id,
-      completionModelId: completion_model_id,
-      ...(groundedness_model_id ? { groundednessModelId: groundedness_model_id } : {}),
-      ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
-      pinnedCollectionIds,
-      fileTtlHours,
-      maxFilesPerSession,
-      skipSessionCheck,
-      // Operator-editable copy: when several upload-capable servers share a
-      // client the operator can hand-tune each tool's description on top of
-      // the auto scope suffix (matches `knowledge`).
-      descriptionOverride: { enabled: true, helperGeneration: true },
-    });
+    return [
+      ...fileToolDefs({
+        consumers: ["ingest", "list", "delete", "qa", "summarize", "tabular"],
+        embeddingModelId: embedding_model_id,
+        completionModelId: completion_model_id,
+        ...(groundedness_model_id ? { groundednessModelId: groundedness_model_id } : {}),
+        ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
+        pinnedCollectionIds,
+        fileTtlHours,
+        maxFilesPerSession,
+        skipSessionCheck,
+        // Operator-editable copy: when several upload-capable servers share a
+        // client the operator can hand-tune each tool's description on top of
+        // the auto scope suffix (matches `knowledge`).
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      }),
+      // Always-on disambiguation primitive.
+      { kind: "ask_user", descriptionOverride: { enabled: true, helperGeneration: true } },
+    ];
   },
 });

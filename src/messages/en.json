@@ -514,7 +514,6 @@
     }
   },
   "GoalFunnel": {
-    "launcher": "New from a goal",
     "paletteCommand": "Describe a goal — set up knowledge for an outcome"
   },
   "Dashboard": {
@@ -1411,10 +1410,6 @@
             "enable_recent_changes": {
               "label": "Expose list_recent_changes",
               "description": "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's knowledge spaces, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content."
-            },
-            "enable_ask_user": {
-              "label": "Enable \"Ask the user\"",
-              "description": "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required."
             },
             "enable_file_upload": {
               "label": "Chat file uploads",
@@ -2617,7 +2612,7 @@
       "scopeMore": "+{count}",
       "scopeMoreAria": "Show {count} more",
       "surfaceOnly": "Only {surface}",
-      "preview": "token …{token}",
+      "preview": "…{token}",
       "lastUsed": "Last used {date}",
       "lastUsedNever": "Never used",
       "revoked": "Revoked",
@@ -2872,6 +2867,10 @@
       "revokedNotice": "This grant is revoked. Regenerate a token to provision it to a model again — its access is kept.",
       "regenerateToken": "Regenerate token",
       "regenerating": "Regenerating…",
+      "staleTitle": "Out of date",
+      "staleBody": "This grant changed since it was last provisioned. Sync to push the current knowledge and tools to the target.",
+      "sync": "Sync changes",
+      "syncing": "Syncing…",
       "integration": {
         "openwebui": "OpenWebUI",
         "eneo": "Eneo"
@@ -2879,11 +2878,13 @@
       "toast": {
         "provisioned": "Grant provisioned.",
         "unprovisioned": "Grant unprovisioned.",
+        "synced": "Target synced with the grant's current state.",
         "reactivated": "Token regenerated. The grant is active again."
       },
       "errors": {
         "provisionFailed": "Could not provision the grant.",
         "unprovisionFailed": "Could not unprovision the grant.",
+        "syncFailed": "Could not sync the grant to its target.",
         "reactivateFailed": "Could not regenerate the token.",
         "detailFailed": "Could not load provisioning details.",
         "loadModelsFailed": "Could not load models.",

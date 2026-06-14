@@ -168,7 +168,12 @@ describe("deep_retrieve tool kind", () => {
 
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
-    expect(names).toEqual(["deep_retrieve", "search_knowledge", "what_i_can_help_with"]);
+    expect(names).toEqual([
+      "ask_user",
+      "deep_retrieve",
+      "search_knowledge",
+      "what_i_can_help_with",
+    ]);
     const deep = tools.tools.find((t) => t.name === "deep_retrieve")!;
     // Titles localize from MCP_DEFAULT_LOCALE (default "sv"); see src/lib/mcp/i18n/tool-titles.ts.
     expect(deep.title).toBe("Fördjupad sökning");

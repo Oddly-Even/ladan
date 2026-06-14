@@ -1,13 +1,13 @@
 /**
- * The optional `ask_user` tool on the knowledge template.
+ * The always-on `ask_user` tool on the knowledge template.
  *
  *  1. `buildAskUserResult` — the pure handler: a first call returns the
  *     question + options as text fallback + `structuredContent`; the widget's
  *     re-invocation (`selected` set) returns the "User selected: …" text the
  *     model reads.
- *  2. Wire contract via the MCP Inspector: a knowledge server with
- *     `enable_ask_user: true` advertises `ask_user` with `_meta.ui.resourceUri`
- *     and serves the app at that `ui://` URI; with it off, the tool is absent.
+ *  2. Wire contract via the MCP Inspector: a knowledge server advertises the
+ *     always-on `ask_user` with `_meta.ui.resourceUri` and serves the app at
+ *     that `ui://` URI.
  *
  * The tool-call path with nested `options` is covered by (1) — the Inspector
  * CLI's `--tool-arg` only takes primitives, so it can't pass the options array.
@@ -57,7 +57,7 @@ function toolText(result: unknown): string | undefined {
 }
 
 /** Create a knowledge server (no auth) with `ask_user` optionally enabled. */
-async function knowledgeServer(slug: string, enableAskUser: boolean) {
+async function knowledgeServer(slug: string) {
   const cred = await createProviderCredential({
     kind: "openai",
     label: `${slug}-cred`,
@@ -78,7 +78,7 @@ async function knowledgeServer(slug: string, enableAskUser: boolean) {
     slug,
     name: `Knowledge ${slug}`,
     templateId: "knowledge",
-    parameterValues: { collections: [collection.slug], enable_ask_user: enableAskUser },
+    parameterValues: { collections: [collection.slug] },
     auth: { mode: "none" },
   });
 }
@@ -220,8 +220,8 @@ describe("knowledge ask_user — over the wire", () => {
     );
   });
 
-  it("advertises ask_user with _meta.ui.resourceUri on tools/list when enabled", async () => {
-    const server = await knowledgeServer("ask_user-on", true);
+  it("advertises ask_user with _meta.ui.resourceUri on tools/list (always-on)", async () => {
+    const server = await knowledgeServer("ask_user-on");
     const out = (await runInspector({
       url: httpServer.endpoint(server.slug),
       method: "tools/list",
@@ -232,20 +232,8 @@ describe("knowledge ask_user — over the wire", () => {
     expect(tool!._meta?.ui?.resourceUri).toBe(ASK_USER_RESOURCE_URI);
   });
 
-  it("does not expose ask_user when the toggle is off", async () => {
-    const server = await knowledgeServer("ask_user-off", false);
-    const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
-      method: "tools/list",
-    })) as ToolsListResult;
-
-    expect(out.tools.find((t) => t.name === "ask_user")).toBeUndefined();
-    // sanity: the default search tool is still there
-    expect(out.tools.find((t) => t.name === "search_knowledge")).toBeDefined();
-  });
-
   it("serves the ask_user app at its ui:// resource", async () => {
-    const server = await knowledgeServer("ask_user-res", true);
+    const server = await knowledgeServer("ask_user-res");
     const out = (await runInspector({
       url: httpServer.endpoint(server.slug),
       method: "resources/read",
@@ -266,7 +254,7 @@ describe("knowledge ask_user — over the wire", () => {
   // SSE response mode so the request can be pushed mid-tool-call). The Inspector
   // CLI can't do this — it never answers a server-initiated request.
   it("uses MCP elicitation over HTTP: ask_user asks, the client answers, the model reads the pick", async () => {
-    const server = await knowledgeServer("ask_user-elicit", true);
+    const server = await knowledgeServer("ask_user-elicit");
     const client = new Client(
       { name: "elicit-client", version: "1.0.0" },
       { capabilities: { elicitation: {} } },
@@ -294,7 +282,7 @@ describe("knowledge ask_user — over the wire", () => {
   });
 
   it("falls back to the card/text path when the client declares no elicitation capability", async () => {
-    const server = await knowledgeServer("ask_user-noelicit", true);
+    const server = await knowledgeServer("ask_user-noelicit");
     // No `capabilities.elicitation` → the route keeps JSON-response mode and the
     // tool never attempts a roundtrip; it returns the text fallback instead.
     const client = new Client({ name: "plain-client", version: "1.0.0" });
@@ -318,7 +306,7 @@ describe("knowledge ask_user — over the wire", () => {
   // capability and sets `ctx.supportsElicitation`, so ask_user elicits over the
   // in-memory transport and the handler's answer comes back as the model text.
   it("playground client: an onElicit handler drives ask_user's elicitation roundtrip", async () => {
-    const server = await knowledgeServer("ask_user-playground", true);
+    const server = await knowledgeServer("ask_user-playground");
     const received: unknown[] = [];
     const connection = await connectPlaygroundMcpClient({
       serverSlug: server.slug,

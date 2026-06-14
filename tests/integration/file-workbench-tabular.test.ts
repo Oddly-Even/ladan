@@ -186,6 +186,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     const { client } = await connectedClient(server.id, server.slug, "session-tools");
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "ask_user",
       "assert_table",
       "delete_file",
       "ingest_urls",

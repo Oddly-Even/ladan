@@ -122,13 +122,6 @@ export default defineMcpTemplate({
         "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's collections, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content.",
       defaultValue: false,
     },
-    enable_ask_user: {
-      type: "boolean",
-      label: 'Enable "Ask the user"',
-      description:
-        "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required.",
-      defaultValue: false,
-    },
     enable_file_upload: {
       type: "boolean",
       label: "Accept file uploads",
@@ -333,12 +326,12 @@ export default defineMcpTemplate({
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }
-    if (params.enable_ask_user === true) {
-      tools.push({
-        kind: "ask_user",
-        descriptionOverride: { enabled: true, helperGeneration: true },
-      });
-    }
+    // Always-on disambiguation primitive — content-free, read-only,
+    // REST-excluded; degrades to card/text where elicitation isn't available.
+    tools.push({
+      kind: "ask_user",
+      descriptionOverride: { enabled: true, helperGeneration: true },
+    });
     if (params.enable_file_upload === true) {
       // The embedding model is derived from the collections at save time
       // (`deriveFromCollections`); the operator only picks the chat model.

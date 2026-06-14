@@ -514,7 +514,6 @@
     }
   },
   "GoalFunnel": {
-    "launcher": "Ny från ett ändamål",
     "paletteCommand": "Beskriv ett ändamål — sätt upp kunskap för ett mål"
   },
   "Dashboard": {
@@ -1411,10 +1410,6 @@
             "enable_recent_changes": {
               "label": "Exponera list_recent_changes",
               "description": "Lägg till ett list_recent_changes-verktyg — omvärldsbevakningens \"vad är nytt\"-flöde. Listar dokument som nyligen lagts till eller ändrats i serverns kunskapsytor, ordnade efter ändringstid (ingen fråga, ingen modell). Användbart för att bevaka crawlade källor efter nytt eller uppdaterat innehåll."
-            },
-            "enable_ask_user": {
-              "label": "Aktivera \"Fråga användaren\"",
-              "description": "Lägg till ett ask_user-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när den behöver indata — för att reda ut en otydlig förfrågan, bekräfta en åtgärd eller låta användaren välja bland alternativ. Klienter som stöder elicitation visar ett formulär; värdar med MCP Apps visar ett interaktivt kort; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
             },
             "enable_file_upload": {
               "label": "Filuppladdning i chatten",
@@ -2592,7 +2587,7 @@
       "scopeMore": "+{count}",
       "scopeMoreAria": "Visa {count} till",
       "surfaceOnly": "Endast {surface}",
-      "preview": "token …{token}",
+      "preview": "…{token}",
       "lastUsed": "Senast använd {date}",
       "lastUsedNever": "Aldrig använd",
       "revoked": "Spärrad",
@@ -2847,6 +2842,10 @@
       "revokedNotice": "Den här åtkomsten är spärrad. Regenerera en token för att koppla den till en modell igen — behörigheterna behålls.",
       "regenerateToken": "Regenerera token",
       "regenerating": "Regenererar…",
+      "staleTitle": "Inaktuell",
+      "staleBody": "Åtkomsten har ändrats sedan den senast kopplades. Synka för att skicka den aktuella kunskapen och verktygen till målet.",
+      "sync": "Synka ändringar",
+      "syncing": "Synkar…",
       "integration": {
         "openwebui": "OpenWebUI",
         "eneo": "Eneo"
@@ -2854,11 +2853,13 @@
       "toast": {
         "provisioned": "Åtkomst kopplad.",
         "unprovisioned": "Åtkomst bortkopplad.",
+        "synced": "Målet är synkat med åtkomstens aktuella tillstånd.",
         "reactivated": "Token regenererad. Åtkomsten är aktiv igen."
       },
       "errors": {
         "provisionFailed": "Kunde inte koppla åtkomsten.",
         "unprovisionFailed": "Kunde inte koppla bort åtkomsten.",
+        "syncFailed": "Kunde inte synka åtkomsten till målet.",
         "reactivateFailed": "Kunde inte regenerera token.",
         "detailFailed": "Kunde inte hämta provisioneringsdetaljer.",
         "loadModelsFailed": "Kunde inte ladda modeller.",

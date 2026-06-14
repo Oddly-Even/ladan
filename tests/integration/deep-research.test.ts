@@ -203,7 +203,7 @@ describe("deep_research tool kind", () => {
 
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
-    expect(names).toEqual(["research", "search_knowledge", "what_i_can_help_with"]);
+    expect(names).toEqual(["ask_user", "research", "search_knowledge", "what_i_can_help_with"]);
     const research = tools.tools.find((t) => t.name === "research")!;
     // Title localizes from MCP_DEFAULT_LOCALE (default "sv").
     expect(research.title).toBe("Djupresearch");

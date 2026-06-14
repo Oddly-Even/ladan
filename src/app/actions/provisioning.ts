@@ -9,11 +9,13 @@ import {
 import {
   getGrantTargetBindingCommand,
   getProvisionBindingDetailCommand,
+  getProvisionDriftCommand,
   listProvisionableAssistantsCommand,
   listProvisionableGroupsCommand,
   listProvisionableModelsCommand,
   listProvisionableSpacesCommand,
   provisionGrantToTargetCommand,
+  syncGrantProvisioningCommand,
   unprovisionGrantFromTargetCommand,
 } from "@/lib/commands/provisioning";
 
@@ -35,6 +37,17 @@ export async function unprovisionGrantFromTargetAction(input: unknown) {
 
 export async function getGrantTargetBindingAction(apiKeyId: string) {
   return getGrantTargetBindingCommand(await authzFromSession(), apiKeyId);
+}
+
+export async function getProvisionDriftAction(apiKeyId: string) {
+  return getProvisionDriftCommand(await authzFromSession(), apiKeyId);
+}
+
+export async function syncGrantProvisioningAction(apiKeyId: string) {
+  const result = await syncGrantProvisioningCommand(await authzFromSession(), apiKeyId);
+  revalidatePath("/api-keys");
+  revalidatePath(`/api-keys/${apiKeyId}`);
+  return result;
 }
 
 export async function getProvisionBindingDetailAction(apiKeyId: string) {

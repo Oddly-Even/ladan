@@ -35,6 +35,7 @@ import {
   recordBinding,
   sharedToolServerUrls,
 } from "@/lib/grants/target-bindings";
+import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { getConnectionPublic, loadConnectionSecret } from "./connection";
 import { createEneoClient, type EneoClient, type EneoMcpToolSetting } from "./client";
@@ -240,6 +241,10 @@ export async function provisionGrantToSpace(
     });
   }
 
+  // Preserve the original created-flags across a re-provision/sync: a sync binds
+  // mode "existing" (so the locals are false), but teardown must still know Ladan
+  // created the space/assistant. The first provision sets them; sync keeps them.
+  const prevMeta = existingBinding?.targetMeta;
   const targetMeta: GrantTargetMeta = {
     spaceId,
     ...(spaceName ? { spaceName } : {}),
@@ -247,8 +252,8 @@ export async function provisionGrantToSpace(
     ...(assistantName ? { assistantName } : {}),
     eneoServerIds,
     toolIds,
-    spaceCreated,
-    assistantCreated,
+    spaceCreated: spaceCreated || (prevMeta?.spaceCreated ?? false),
+    assistantCreated: assistantCreated || (prevMeta?.assistantCreated ?? false),
   };
   await recordBinding({
     apiKeyId,
@@ -258,6 +263,7 @@ export async function provisionGrantToSpace(
     toolServerUrls: targetUrls,
     modelCreated: false,
     targetMeta,
+    provisionedFingerprint: await computeProvisionFingerprint(apiKeyId, "eneo"),
   });
 
   return {

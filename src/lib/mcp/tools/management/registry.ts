@@ -156,9 +156,11 @@ import {
 } from "@/lib/commands/api-keys";
 import {
   getGrantTargetBindingCommand,
+  getProvisionDriftCommand,
   listProvisionableAssistantsCommand,
   listProvisionableSpacesCommand,
   provisionGrantToTargetCommand,
+  syncGrantProvisioningCommand,
   unprovisionGrantFromTargetCommand,
 } from "@/lib/commands/provisioning";
 import {
@@ -1311,6 +1313,32 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("API key id (UUID)."),
     { readOnly: true },
     (authz, apiKeyId) => getGrantTargetBindingCommand(authz, apiKeyId),
+  ),
+  argOp(
+    {
+      name: "get_provision_drift",
+      resource: "api_keys",
+      title: "Check if a provisioned grant has drifted",
+      description:
+        "Report whether a provisioned grant's current state (its collections, capabilities, and the tools it exposes) still matches what was last pushed to its integration target. Returns { provisioned, stale }: stale=true means the downstream OpenWebUI model / Eneo space is out of date and sync_grant_provisioning should be run. Returns provisioned=false when the grant is not provisioned anywhere.",
+    },
+    "apiKeyId",
+    uuid("API key id (UUID)."),
+    { readOnly: true },
+    (authz, apiKeyId) => getProvisionDriftCommand(authz, apiKeyId),
+  ),
+  argOp(
+    {
+      name: "sync_grant_provisioning",
+      resource: "api_keys",
+      title: "Sync a provisioned grant to its target",
+      description:
+        "Re-push a provisioned grant's current state to its existing integration target — use after editing the grant when get_provision_drift reports stale=true. Re-installs the grant's bearer, rebinds the tool servers to exactly the endpoints it now reaches, and refreshes the steering prompt (OpenWebUI). Binds to the same model/space/assistant already recorded; does not create new ones. The grant's token is rotated (the previous installed bearer stops working). No token is returned.",
+    },
+    "apiKeyId",
+    uuid("API key id (UUID) of a provisioned grant."),
+    {},
+    (authz, apiKeyId) => syncGrantProvisioningCommand(authz, apiKeyId),
   ),
   argOp(
     {

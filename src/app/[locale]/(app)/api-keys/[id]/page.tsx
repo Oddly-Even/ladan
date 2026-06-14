@@ -19,6 +19,7 @@ import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
+import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
@@ -121,6 +122,17 @@ export default async function ApiKeyDetailPage({
       ? (binding.targetMeta?.spaceName ?? binding.targetRef)
       : binding.targetRef
     : null;
+  // Drift: does the grant's current state still match what was last pushed to the
+  // target? If not, the panel offers a one-click sync. A null current fingerprint
+  // means the grant vanished (impossible here) — treat as not-stale.
+  const provisionFingerprint = binding
+    ? await computeProvisionFingerprint(key.id, binding.targetType)
+    : null;
+  const provisionStale = Boolean(
+    binding &&
+    provisionFingerprint !== null &&
+    provisionFingerprint !== binding.provisionedFingerprint,
+  );
 
   // Trailing-30-day serving cost attributed to this grant (per currency).
   const grantCost = await grantCostFor(id);
@@ -221,6 +233,7 @@ export default async function ApiKeyDetailPage({
                     apiKeyId={key.id}
                     revoked={key.revokedAt !== null}
                     hasIntegration={hasIntegration}
+                    stale={provisionStale}
                     binding={
                       binding
                         ? {

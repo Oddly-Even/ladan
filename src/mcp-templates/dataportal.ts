@@ -45,6 +45,8 @@ export default defineMcpTemplate({
       // A pinned server searches one publisher only — organisation lookup
       // would suggest filters the pin overrides.
       ...(publisherUri ? [] : [{ kind: "find_dataportal_organisations" as const }]),
+      // Always-on disambiguation primitive.
+      { kind: "ask_user", descriptionOverride: { enabled: true, helperGeneration: true } },
     ];
   },
 });

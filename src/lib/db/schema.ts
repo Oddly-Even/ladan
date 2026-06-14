@@ -1540,6 +1540,16 @@ export const grantTargetBinding = pgTable(
      * here so teardown can detach + delete exactly what it provisioned.
      */
     targetMeta: jsonb("target_meta").$type<GrantTargetMeta | null>(),
+    /**
+     * Fingerprint of the grant-derived inputs that shaped the LAST push downstream
+     * (the resolved tool-server endpoints, effective tool kinds, and — for
+     * OpenWebUI — the steering prompt + grounded starter chips). Recomputing it
+     * from the grant's CURRENT state and comparing reveals drift: when it differs,
+     * the downstream target is stale and the grant page offers a one-click sync.
+     * Null for bindings recorded before fingerprinting existed (treated as stale).
+     * See `@/lib/grants/provision-fingerprint`.
+     */
+    provisionedFingerprint: text("provisioned_fingerprint"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("grant_target_binding_api_key_uq").on(t.apiKeyId)],

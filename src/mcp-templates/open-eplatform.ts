@@ -75,6 +75,8 @@ export default defineMcpTemplate({
         descriptionOverride: { enabled: true, helperGeneration: true },
         collections: [collection],
       },
+      // Always-on disambiguation primitive.
+      { kind: "ask_user", descriptionOverride: { enabled: true, helperGeneration: true } },
     ];
   },
 });

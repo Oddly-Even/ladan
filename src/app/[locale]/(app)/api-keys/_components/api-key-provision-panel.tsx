@@ -29,6 +29,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   getProvisionBindingDetailAction,
   provisionGrantToTargetAction,
+  syncGrantProvisioningAction,
   unprovisionGrantFromTargetAction,
 } from "@/app/actions/provisioning";
 import { rotateApiKeyAction } from "@/app/actions/api-keys";
@@ -56,6 +57,7 @@ export function ApiKeyProvisionPanel({
   binding,
   revoked,
   hasIntegration,
+  stale,
 }: {
   apiKeyId: string;
   binding: Binding;
@@ -67,6 +69,11 @@ export function ApiKeyProvisionPanel({
    * `false` ⇒ the panel becomes a feature-promo CTA pointing to the integrations page.
    */
   hasIntegration: boolean;
+  /**
+   * Whether the grant has been edited since it was last pushed to its target —
+   * the downstream model/space is out of date. Shows a "sync changes" nudge.
+   */
+  stale: boolean;
 }) {
   const t = useTranslations("ApiKeys.provision");
   const router = useRouter();
@@ -75,6 +82,7 @@ export function ApiKeyProvisionPanel({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [target, setTarget] = useState<ProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [reactivating, setReactivating] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<BindingDetail | null>(null);
@@ -124,6 +132,20 @@ export function ApiKeyProvisionPanel({
       toast.error(err instanceof Error ? err.message : t("errors.provisionFailed"));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function sync() {
+    setSyncing(true);
+    try {
+      await syncGrantProvisioningAction(apiKeyId);
+      toast.success(t("toast.synced"));
+      setDetail(null);
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("errors.syncFailed"));
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -190,45 +212,70 @@ export function ApiKeyProvisionPanel({
           </div>
         </div>
       ) : binding ? (
-        <div className="border-border flex items-center justify-between gap-3 rounded-md border p-3">
-          {/* OpenWebUI offers a live detail view (model read-back); Eneo has none,
-              so its row is static — never open the OWUI-only detail dialog for it. */}
-          {binding.targetType === "openwebui" ? (
-            <button
-              type="button"
-              onClick={openDetail}
-              className="focus-visible:ring-brand-ring -m-1 grid min-w-0 gap-0.5 rounded-md p-1 text-left transition-opacity hover:opacity-70 focus-visible:ring-[3px] focus-visible:outline-none"
-            >
-              <div className="flex items-center gap-2">
-                <Badge variant="soft" className="font-mono text-[10px]">
-                  {t(`integration.${binding.targetType}`)}
-                </Badge>
-                <span className="truncate text-sm font-medium">{binding.label}</span>
-                <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+        <div className="grid gap-3">
+          {stale ? (
+            <div className="border-warning/40 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+              <div className="flex min-w-0 items-start gap-2">
+                <AlertTriangle className="text-warning-foreground mt-0.5 size-4 shrink-0" />
+                <div className="grid gap-0.5">
+                  <span className="text-warning-foreground text-[13px] font-medium">
+                    {t("staleTitle")}
+                  </span>
+                  <span className="text-muted-foreground text-xs leading-snug">
+                    {t("staleBody")}
+                  </span>
+                </div>
               </div>
-              <span className="text-muted-foreground text-xs">{t("boundToClick")}</span>
-            </button>
-          ) : (
-            <div className="grid min-w-0 gap-0.5">
-              <div className="flex items-center gap-2">
-                <Badge variant="soft" className="font-mono text-[10px]">
-                  {t(`integration.${binding.targetType}`)}
-                </Badge>
-                <span className="truncate text-sm font-medium">{binding.label}</span>
-              </div>
-              <span className="text-muted-foreground text-xs">{t("boundToStatic")}</span>
+              <Button type="button" size="sm" disabled={syncing} onClick={sync}>
+                {syncing ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-4" />
+                )}
+                {syncing ? t("syncing") : t("sync")}
+              </Button>
             </div>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={submitting}
-            onClick={() => setConfirmOpen(true)}
-          >
-            <Trash2 className="size-4" />
-            {t("unprovision")}
-          </Button>
+          ) : null}
+          <div className="border-border flex items-center justify-between gap-3 rounded-md border p-3">
+            {/* OpenWebUI offers a live detail view (model read-back); Eneo has none,
+              so its row is static — never open the OWUI-only detail dialog for it. */}
+            {binding.targetType === "openwebui" ? (
+              <button
+                type="button"
+                onClick={openDetail}
+                className="focus-visible:ring-brand-ring -m-1 grid min-w-0 gap-0.5 rounded-md p-1 text-left transition-opacity hover:opacity-70 focus-visible:ring-[3px] focus-visible:outline-none"
+              >
+                <div className="flex items-center gap-2">
+                  <Badge variant="soft" className="font-mono text-[10px]">
+                    {t(`integration.${binding.targetType}`)}
+                  </Badge>
+                  <span className="truncate text-sm font-medium">{binding.label}</span>
+                  <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+                </div>
+                <span className="text-muted-foreground text-xs">{t("boundToClick")}</span>
+              </button>
+            ) : (
+              <div className="grid min-w-0 gap-0.5">
+                <div className="flex items-center gap-2">
+                  <Badge variant="soft" className="font-mono text-[10px]">
+                    {t(`integration.${binding.targetType}`)}
+                  </Badge>
+                  <span className="truncate text-sm font-medium">{binding.label}</span>
+                </div>
+                <span className="text-muted-foreground text-xs">{t("boundToStatic")}</span>
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={submitting}
+              onClick={() => setConfirmOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              {t("unprovision")}
+            </Button>
+          </div>
         </div>
       ) : (
         <div>

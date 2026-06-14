@@ -183,7 +183,9 @@ describe("template-backed MCP server (dataportal template)", () => {
     const { client } = await connectedClient(mcp.id);
 
     const tools = await client.listTools();
+    // ask_user is always-on on every end-user template.
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "ask_user",
       "find_dataportal_organisations",
       "get_dataportal_dataset",
       "search_dataportal",

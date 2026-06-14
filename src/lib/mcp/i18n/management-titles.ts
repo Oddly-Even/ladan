@@ -75,6 +75,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   provision_grant_to_target: "Koppla åtkomst till ett chattverktyg",
   unprovision_grant_from_target: "Koppla bort åtkomst från målet",
   get_grant_target_binding: "Hämta åtkomstens kopplingsmål",
+  get_provision_drift: "Kontrollera om en kopplad åtkomst är inaktuell",
+  sync_grant_provisioning: "Synka en kopplad åtkomst till målet",
   list_provisionable_spaces: "Lista Eneo-spaces att koppla till",
   list_provisionable_assistants: "Lista assistenter i en Eneo-space",
   // providers

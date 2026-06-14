@@ -173,6 +173,7 @@ describe("file-workbench Phase 1", () => {
 
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
+      "ask_user",
       "assert_table",
       "delete_file",
       "ingest_urls",
