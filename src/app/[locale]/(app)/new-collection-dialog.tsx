@@ -204,7 +204,16 @@ function ManualCollectionDialog({
             </Select>
           </div>
 
-          {requiresDomain ? (
+          {requiresDomain && ownedDomains.length === 1 ? (
+            // Single domain: nothing to choose — it is pre-filled, so just show
+            // where the space will land instead of a one-option dropdown.
+            <div className="grid gap-2">
+              <Label>{t("domainLabel")}</Label>
+              <p className="text-muted-foreground text-[13px]">
+                {t("domainSingle", { name: toDomainName(ownedDomains[0]!) })}
+              </p>
+            </div>
+          ) : requiresDomain ? (
             <div className="grid gap-2">
               <Label htmlFor="domain">{t("domainLabel")}</Label>
               <Select value={domainKey} onValueChange={(v) => v && setDomainKey(v)} required>

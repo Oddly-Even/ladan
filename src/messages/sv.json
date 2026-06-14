@@ -1715,6 +1715,7 @@
       "modelPlaceholder": "Välj en modell",
       "domainLabel": "Domän",
       "domainPlaceholder": "Välj en domän",
+      "domainSingle": "Skapas i {name}",
       "domainOptionalLabel": "Avdelning (valfritt)",
       "domainOptionalPlaceholder": "t.ex. HR — lämna tomt för delad",
       "create": "Skapa",

@@ -1740,6 +1740,7 @@
       "modelPlaceholder": "Choose a model",
       "domainLabel": "Domain",
       "domainPlaceholder": "Choose a domain",
+      "domainSingle": "Created in {name}",
       "domainOptionalLabel": "Department (optional)",
       "domainOptionalPlaceholder": "e.g. HR — leave blank for shared",
       "create": "Create",
