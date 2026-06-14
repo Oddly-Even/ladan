@@ -74,13 +74,19 @@ export function ApiKeysTable({
           {t("list.preview", { token: row.original.tokenPreview })}
         </span>
       ),
-      meta: { width: "w-36", truncate: true },
+      meta: { width: "w-28", truncate: true },
     },
     {
       id: "scope",
       header: t("columns.scope"),
       cell: ({ row }) => <ScopeBadges row={row.original} />,
-      meta: { width: "w-64" },
+      meta: { width: "w-56", truncate: true },
+    },
+    {
+      id: "integrations",
+      header: t("columns.integrations"),
+      cell: ({ row }) => <IntegrationBadge binding={row.original.binding} />,
+      meta: { width: "w-48", truncate: true },
     },
     {
       id: "status",
@@ -92,16 +98,6 @@ export function ApiKeysTable({
           <Badge variant="outline">{t("list.statusActive")}</Badge>
         ),
       meta: { width: "w-24" },
-    },
-    {
-      id: "created",
-      header: t("columns.created"),
-      cell: ({ row }) => (
-        <span className="text-muted-foreground text-[12px]">
-          {fmt.dateTime(new Date(row.original.createdAt), { dateStyle: "short" })}
-        </span>
-      ),
-      meta: { width: "w-28" },
     },
     {
       id: "lastUsed",
@@ -154,37 +150,48 @@ export function ApiKeysTable({
 const SCOPE_BADGE_CAP = 2;
 
 /**
- * The grant's scope badge cluster, capped to one line: the first two badges
- * inline, the rest behind a clickable "+N" popover so a wide scope can't wrap
- * the row.
+ * The grant's scope badge cluster, capped to one line: it names what the grant
+ * reaches — the collections (by name) and capabilities (by label) — with the
+ * overflow behind a clickable "+N" popover that lists the actual names. A fully
+ * unrestricted grant shows a single "full access" badge. The MCP/REST surface
+ * is shown only as an exception (a single-surface grant), since the common case
+ * (both surfaces) carries no signal.
  */
 function ScopeBadges({ row }: { row: ApiKeyTableRow }) {
   const t = useTranslations("ApiKeys");
 
-  const labels = [
-    ...row.surfaces.map((s) => t(`list.surface.${s}`)),
-    ...(row.capabilityCount !== null
-      ? [t("scope.capabilitiesCount", { count: row.capabilityCount })]
-      : []),
-    ...(row.collectionCount > 0
-      ? [t("scope.collectionsCount", { count: row.collectionCount })]
-      : []),
-  ];
+  const surfaceException =
+    row.surfaces.length === 1
+      ? t("list.surfaceOnly", { surface: t(`list.surface.${row.surfaces[0]}`) })
+      : null;
+
+  const isFullAccess = row.capabilities === null && row.collections.length === 0;
+  // Inline chips use the SHORT capability label (a word, not the full
+  // description) so the column stays compact; the popover keeps the same short
+  // names. Collection names render verbatim (user content).
+  const scopeLabels = isFullAccess
+    ? [t("scope.fullAccess")]
+    : [
+        ...row.collections.map((c) => c.name),
+        ...(row.capabilities ?? []).map((c) => t(`scope.capabilityShort.${c}`)),
+      ];
+
+  const labels = [...(surfaceException ? [surfaceException] : []), ...scopeLabels];
   const shown = labels.slice(0, SCOPE_BADGE_CAP);
   const hidden = labels.slice(SCOPE_BADGE_CAP);
 
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
       {shown.map((label) => (
-        <Badge key={label} variant="soft" className="font-mono text-[10px]">
-          {label}
+        <Badge key={label} variant="soft" className="min-w-0 shrink text-[10px]">
+          <span className="truncate">{label}</span>
         </Badge>
       ))}
       {hidden.length > 0 ? (
         <Popover>
           <PopoverTrigger
             aria-label={t("list.scopeMoreAria", { count: hidden.length })}
-            className="focus-visible:ring-brand-ring rounded-full outline-none focus-visible:ring-2"
+            className="focus-visible:ring-brand-ring shrink-0 rounded-full outline-none focus-visible:ring-2"
           >
             <Badge variant="outline" className="cursor-pointer font-mono text-[10px]">
               {t("list.scopeMore", { count: hidden.length })}
@@ -192,13 +199,46 @@ function ScopeBadges({ row }: { row: ApiKeyTableRow }) {
           </PopoverTrigger>
           <PopoverContent side="top" className="flex w-auto max-w-72 flex-wrap gap-1 p-2">
             {hidden.map((label) => (
-              <Badge key={label} variant="soft" className="font-mono text-[10px]">
+              <Badge key={label} variant="soft" className="text-[10px]">
                 {label}
               </Badge>
             ))}
           </PopoverContent>
         </Popover>
       ) : null}
+    </span>
+  );
+}
+
+/**
+ * The integration this grant is provisioned to — the real "where is this
+ * exposed" signal. One binding per grant (or "not provisioned"). For OpenWebUI
+ * the target is the model id; the Eneo target is an opaque id, so the
+ * connection label stands in.
+ */
+function IntegrationBadge({ binding }: { binding: ApiKeyTableRow["binding"] }) {
+  const t = useTranslations("ApiKeys");
+
+  if (!binding) {
+    return (
+      <Badge variant="outline" className="text-muted-foreground text-[10px]">
+        {t("integration.unprovisioned")}
+      </Badge>
+    );
+  }
+
+  const target =
+    binding.targetType === "openwebui"
+      ? (binding.ref ?? binding.connectionLabel)
+      : binding.connectionLabel;
+
+  return (
+    <span className="flex min-w-0 items-center overflow-hidden">
+      <Badge variant="soft" className="min-w-0 shrink text-[10px]">
+        <span className="truncate">
+          {t(`integration.${binding.targetType}`)} · {target}
+        </span>
+      </Badge>
     </span>
   );
 }

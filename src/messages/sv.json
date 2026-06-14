@@ -2550,14 +2550,20 @@
       "name": "Namn",
       "token": "Token",
       "scope": "Omfattning",
+      "integrations": "Kopplingar",
       "status": "Status",
-      "created": "Skapad",
       "lastUsed": "Senast använd",
       "cost30d": "Kostnad 30 d"
+    },
+    "integration": {
+      "openwebui": "OpenWebUI",
+      "eneo": "Eneo",
+      "unprovisioned": "Ej kopplad"
     },
     "list": {
       "scopeMore": "+{count}",
       "scopeMoreAria": "Visa {count} till",
+      "surfaceOnly": "Endast {surface}",
       "preview": "token …{token}",
       "lastUsed": "Senast använd {date}",
       "lastUsedNever": "Aldrig använd",
@@ -2586,6 +2592,7 @@
       "per30d": "/ 30 d"
     },
     "scope": {
+      "fullAccess": "Full åtkomst",
       "collectionsLabel": "Kunskapsytor",
       "collectionsAllHint": "Alla kunskapsytor. Välj för att begränsa åtkomsten till specifika kunskapsytor.",
       "collectionsSomeHint": "Åtkomsten kan bara hämta från de valda kunskapsytorna.",
@@ -2622,6 +2629,22 @@
         "tabular": "Dataset (SQL mot tabellfiler)",
         "management": "Administration",
         "openwebui_admin": "OpenWebUI-administration"
+      },
+      "capabilityShort": {
+        "knowledge": "Kunskap",
+        "deep_retrieve": "Fördjupad sökning",
+        "overview": "Översikt",
+        "deep_research": "Djupresearch",
+        "file_workbench": "Filer i chatten",
+        "audio": "Ljud",
+        "ingest": "Indexering",
+        "feeds": "Flöden",
+        "eservices": "E-tjänster",
+        "dataportal": "Dataportal",
+        "introspection": "Insyn",
+        "tabular": "Dataset",
+        "management": "Administration",
+        "openwebui_admin": "OpenWebUI-admin"
       },
       "privilegedLabel": "Privilegierad åtkomst",
       "privilegedHint": "Kontrollplanets funktioner ingår aldrig i ”Alla” — ett åtkomstbevis når dem bara när de uttryckligen bockas i här. De ger innehavaren administrativ makt över hela installationen.",
@@ -2725,7 +2748,7 @@
     "provision": {
       "title": "Koppla till ett chattverktyg",
       "titleNamed": "Koppla till {name}",
-      "description": "Koppla den här åtkomsten till en modell i OpenWebUI så att modellen kan söka i dess kunskap. Åtkomsten blir modellens autentisering.",
+      "description": "Koppla den här åtkomsten till ett chattverktyg — en modell i OpenWebUI eller en space i Eneo — så att det kan söka i den här kunskapen. Åtkomsten blir verktygets autentisering.",
       "promoTitle": "Koppla ett chattverktyg",
       "promoBody": "Koppla ditt chattverktyg så kan du publicera den här åtkomsten som en färdig assistent där ditt team redan chattar.",
       "promoCta": "Koppla en chatt",
@@ -2765,6 +2788,7 @@
       "cancel": "Avbryt",
       "boundTo": "Kopplad modell",
       "boundToClick": "Kopplad modell · visa detaljer",
+      "boundToStatic": "Kopplad space",
       "detailTitle": "Provisioneringsdetaljer",
       "detailLoading": "Hämtar detaljer från OpenWebUI…",
       "detailConnection": "Anslutning",

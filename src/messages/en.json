@@ -2575,14 +2575,20 @@
       "name": "Name",
       "token": "Token",
       "scope": "Scope",
+      "integrations": "Integrations",
       "status": "Status",
-      "created": "Created",
       "lastUsed": "Last used",
       "cost30d": "Cost 30 d"
+    },
+    "integration": {
+      "openwebui": "OpenWebUI",
+      "eneo": "Eneo",
+      "unprovisioned": "Not provisioned"
     },
     "list": {
       "scopeMore": "+{count}",
       "scopeMoreAria": "Show {count} more",
+      "surfaceOnly": "Only {surface}",
       "preview": "token …{token}",
       "lastUsed": "Last used {date}",
       "lastUsedNever": "Never used",
@@ -2611,6 +2617,7 @@
       "per30d": "/ 30 d"
     },
     "scope": {
+      "fullAccess": "Full access",
       "collectionsLabel": "Knowledge spaces",
       "collectionsAllHint": "All knowledge spaces. Select to limit this grant to specific knowledge spaces.",
       "collectionsSomeHint": "This grant can only retrieve from the selected knowledge spaces.",
@@ -2645,6 +2652,22 @@
         "dataportal": "Sveriges dataportal (live search)",
         "introspection": "Introspection (provenance, cost estimate)",
         "tabular": "Datasets (SQL over table files)",
+        "management": "Management",
+        "openwebui_admin": "OpenWebUI admin"
+      },
+      "capabilityShort": {
+        "knowledge": "Knowledge",
+        "deep_retrieve": "Deep retrieve",
+        "overview": "Overview",
+        "deep_research": "Deep research",
+        "file_workbench": "Files in chat",
+        "audio": "Audio",
+        "ingest": "Ingest",
+        "feeds": "Feeds",
+        "eservices": "E-services",
+        "dataportal": "Data portal",
+        "introspection": "Introspection",
+        "tabular": "Datasets",
         "management": "Management",
         "openwebui_admin": "OpenWebUI admin"
       },
@@ -2750,7 +2773,7 @@
     "provision": {
       "title": "Provision to a chat tool",
       "titleNamed": "Provision to {name}",
-      "description": "Attach this grant to a model in OpenWebUI so the model can search its knowledge. The grant becomes the model's credential.",
+      "description": "Attach this grant to a chat tool — an OpenWebUI model or an Eneo space — so it can search this knowledge. The grant becomes the tool's credential.",
       "promoTitle": "Connect a chat tool",
       "promoBody": "Connect your chat tool to publish this grant as a ready-made assistant where your team already chats.",
       "promoCta": "Connect a chat",
@@ -2790,6 +2813,7 @@
       "cancel": "Cancel",
       "boundTo": "Provisioned model",
       "boundToClick": "Provisioned model · view details",
+      "boundToStatic": "Provisioned space",
       "detailTitle": "Provisioning details",
       "detailLoading": "Fetching details from OpenWebUI…",
       "detailConnection": "Connection",

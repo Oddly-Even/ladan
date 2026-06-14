@@ -9,7 +9,7 @@
  * not be overwritten on provision, nor removed on unprovision) when another
  * binding on that connection lists its URL.
  */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { grantTargetBinding, type GrantTargetMeta } from "@/lib/db/schema";
 
@@ -48,6 +48,15 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
     .returning();
   if (!row) throw new Error("grant_target_binding upsert returned no row");
   return row;
+}
+
+/** The bindings for a set of grants (those that are provisioned). One query. */
+export async function findBindingsForGrants(apiKeyIds: string[]): Promise<GrantTargetBinding[]> {
+  if (apiKeyIds.length === 0) return [];
+  return db
+    .select()
+    .from(grantTargetBinding)
+    .where(inArray(grantTargetBinding.apiKeyId, apiKeyIds));
 }
 
 /** The grant's current binding, or null when it is not provisioned anywhere. */

@@ -11,6 +11,9 @@ import {
   type ApiKeyListFilter,
 } from "@/lib/auth/api-keys";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { listConnections as listOwuiConnections } from "@/lib/openwebui/connection";
+import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
+import { findBindingsForGrants } from "@/lib/grants/target-bindings";
 import { grantCostMap } from "@/lib/usage/summary";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -68,16 +71,34 @@ function originLabel(origin: string, t: (k: string) => string): string {
 export default async function ApiKeysPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "ApiKey");
   const params = await searchParams;
-  const [collections, origins, tagOptions, t, tGroups, tCommon, tabularCollectionIds] =
-    await Promise.all([
-      listCollections(),
-      listApiKeyOrigins(),
-      listApiKeyTagOptions(),
-      getTranslations("ApiKeys"),
-      getTranslations("ApiKeys.groups"),
-      getTranslations("Common"),
-      listCollectionIdsWithTabularFiles(),
-    ]);
+  const [
+    collections,
+    origins,
+    tagOptions,
+    t,
+    tGroups,
+    tCommon,
+    tabularCollectionIds,
+    owuiConnections,
+    eneoConnections,
+  ] = await Promise.all([
+    listCollections(),
+    listApiKeyOrigins(),
+    listApiKeyTagOptions(),
+    getTranslations("ApiKeys"),
+    getTranslations("ApiKeys.groups"),
+    getTranslations("Common"),
+    listCollectionIdsWithTabularFiles(),
+    listOwuiConnections(),
+    listEneoConnections(),
+  ]);
+
+  // Resolve collection ids and connection ids to display labels for the list —
+  // both already loaded, so the row mapper adds no queries.
+  const collectionNameById = new Map(collections.map((c) => [c.id, c.name]));
+  const connectionLabelById = new Map(
+    [...owuiConnections, ...eneoConnections].map((c) => [c.id, c.label]),
+  );
 
   const openWizard = firstParam(params.new) === "1";
   const collectionOptions = collections.map((c) => ({
@@ -137,16 +158,25 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
   // header with the same full count. The NUL-prefixed sentinel can't collide
   // with a real (user-named) group key.
   const pageRows = isFlat ? (flat?.rows ?? []) : (grouped?.rows ?? []);
-  // Serving cost for just this page's grants (one grouped query).
-  const costByGrant = await grantCostMap(pageRows.map((r) => r.id));
+  // Serving cost + integration bindings for just this page's grants (one query each).
+  const [costByGrant, bindings] = await Promise.all([
+    grantCostMap(pageRows.map((r) => r.id)),
+    findBindingsForGrants(pageRows.map((r) => r.id)),
+  ]);
+  const bindingByGrant = new Map(bindings.map((b) => [b.apiKeyId, b]));
+  const rowOpts = (id: string) => ({
+    collectionName: (cid: string) => collectionNameById.get(cid),
+    connectionLabel: (connId: string) => connectionLabelById.get(connId),
+    binding: bindingByGrant.get(id) ?? null,
+  });
   const tableRows: ApiKeyTableRow[] = isFlat
     ? (flat?.rows ?? []).map((r) => ({
-        ...toApiKeyListRow(r),
+        ...toApiKeyListRow(r, rowOpts(r.id)),
         section: null,
         cost30d: costByGrant.get(r.id) ?? [],
       }))
     : (grouped?.rows ?? []).map((r) => ({
-        ...toApiKeyListRow(r),
+        ...toApiKeyListRow(r, rowOpts(r.id)),
         cost30d: costByGrant.get(r.id) ?? [],
         section: {
           key: r.groupKey ?? "\u0000ungrouped",

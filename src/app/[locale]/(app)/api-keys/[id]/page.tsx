@@ -20,6 +20,7 @@ import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
+import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import { grantCostFor } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
@@ -85,6 +86,7 @@ export default async function ApiKeyDetailPage({
     tabularCollectionIds,
     binding,
     owuiConnections,
+    eneoConnections,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -102,13 +104,22 @@ export default async function ApiKeyDetailPage({
     listCollectionIdsWithTabularFiles(),
     findBindingForGrant(id),
     listOpenWebUiConnections(),
+    listEneoConnections(),
   ]);
   if (!key) notFound();
 
-  // A live chat integration (an OpenWebUI connection today) earns the provision
-  // panel prime placement on the Connect tab + a named header; without one the
-  // panel becomes a feature-promo CTA in the trailing slot.
-  const integrationName = owuiConnections.length > 0 ? "OpenWebUI" : undefined;
+  // A live chat integration (OpenWebUI or Eneo) earns the provision panel prime
+  // placement on the Connect tab; without any, the panel is a feature-promo CTA
+  // in the trailing slot.
+  const hasIntegration = owuiConnections.length > 0 || eneoConnections.length > 0;
+  // Human-readable target for the bound row: Eneo records the space name in
+  // targetMeta (targetRef is the space id/UUID); OpenWebUI's targetRef is the
+  // model id, which is already readable.
+  const bindingLabel = binding
+    ? binding.targetType === "eneo"
+      ? (binding.targetMeta?.spaceName ?? binding.targetRef)
+      : binding.targetRef
+    : null;
 
   // Trailing-30-day serving cost attributed to this grant (per currency).
   const grantCost = await grantCostFor(id);
@@ -208,13 +219,14 @@ export default async function ApiKeyDetailPage({
                   <ApiKeyProvisionPanel
                     apiKeyId={key.id}
                     revoked={key.revokedAt !== null}
-                    integrationName={integrationName}
+                    hasIntegration={hasIntegration}
                     binding={
                       binding
                         ? {
                             targetType: binding.targetType,
                             connectionId: binding.connectionId,
                             targetRef: binding.targetRef,
+                            label: bindingLabel ?? binding.targetRef,
                           }
                         : null
                     }
@@ -224,7 +236,7 @@ export default async function ApiKeyDetailPage({
                   <div className="grid gap-4">
                     {/* A live integration is the likely intent → prime placement above the
                         raw MCP-endpoint details. No integration → promo CTA in the trailing slot. */}
-                    {integrationName ? provisionPanel : null}
+                    {hasIntegration ? provisionPanel : null}
                     <ApiKeyConnectPanel
                       apiKeyId={key.id}
                       name={key.name}
@@ -233,7 +245,7 @@ export default async function ApiKeyDetailPage({
                     />
                     <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
                     {launchKit ? <ApiKeyLaunchKitPanel kit={launchKit} /> : null}
-                    {integrationName ? null : provisionPanel}
+                    {hasIntegration ? null : provisionPanel}
                   </div>
                 );
               })()

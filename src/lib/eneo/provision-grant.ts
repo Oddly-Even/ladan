@@ -203,6 +203,8 @@ export async function provisionGrantToSpace(
 
   // Enable our servers on the space (union with whatever it already has).
   const space = await client.getSpace(spaceId);
+  // Capture the human-readable name for the grant page (targetRef is the id).
+  const spaceName = typeof space.name === "string" ? space.name : undefined;
   const spaceServerIds = uniqueIds([
     ...(space.mcp_servers ?? []).map((s) => s.id),
     ...eneoServerIds,
@@ -211,6 +213,7 @@ export async function provisionGrantToSpace(
 
   // Enable our servers + tools on the assistant (the chat surface), if requested.
   let assistantId: string | null = null;
+  let assistantName: string | undefined;
   let assistantCreated = false;
   if (target.assistant) {
     if (target.assistant.mode === "existing") {
@@ -222,6 +225,7 @@ export async function provisionGrantToSpace(
       assistantCreated = true;
     }
     const assistant = await client.getAssistant(assistantId);
+    assistantName = typeof assistant.name === "string" ? assistant.name : undefined;
     const assistantServerIds = uniqueIds([
       ...(assistant.mcp_servers ?? []).map((s) => s.id),
       ...eneoServerIds,
@@ -238,7 +242,9 @@ export async function provisionGrantToSpace(
 
   const targetMeta: GrantTargetMeta = {
     spaceId,
+    ...(spaceName ? { spaceName } : {}),
     ...(assistantId ? { assistantId } : {}),
+    ...(assistantName ? { assistantName } : {}),
     eneoServerIds,
     toolIds,
     spaceCreated,

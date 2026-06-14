@@ -41,31 +41,32 @@ type Binding = {
   targetType: "openwebui" | "eneo";
   connectionId: string;
   targetRef: string;
+  /** Human-readable target (e.g. the Eneo space name); falls back to the id. */
+  label: string;
 } | null;
 
 /**
  * Grant-detail "Provision" surface: bind this grant to a chat-integration target
- * (an OpenWebUI model) so the model can use the grant's knowledge, or tear an
- * existing binding down. The same picker (`ProvisionTargetFields`) backs the
- * creation-wizard step, so both entry points behave identically.
+ * (an OpenWebUI model or an Eneo space) so it can use the grant's knowledge, or
+ * tear an existing binding down. The same picker (`ProvisionTargetFields`) backs
+ * the creation-wizard step, so both entry points behave identically.
  */
 export function ApiKeyProvisionPanel({
   apiKeyId,
   binding,
   revoked,
-  integrationName,
+  hasIntegration,
 }: {
   apiKeyId: string;
   binding: Binding;
   /** A revoked grant can't be provisioned until its token is regenerated (rotate clears the revoke). */
   revoked: boolean;
   /**
-   * Display name of the configured chat integration (e.g. "OpenWebUI"). Present ⇒
-   * a live integration exists, so the panel shows the provision controls and the
-   * page gives it prime placement. Absent ⇒ no integration configured, so the
-   * panel becomes a feature-promo CTA pointing to the integrations page.
+   * Whether any chat integration (OpenWebUI or Eneo) is configured. `true` ⇒ the
+   * panel shows the provision controls and the page gives it prime placement.
+   * `false` ⇒ the panel becomes a feature-promo CTA pointing to the integrations page.
    */
-  integrationName?: string;
+  hasIntegration: boolean;
 }) {
   const t = useTranslations("ApiKeys.provision");
   const router = useRouter();
@@ -140,7 +141,7 @@ export function ApiKeyProvisionPanel({
   }
 
   // No integration configured → promote the feature instead of an inert picker.
-  if (!integrationName) {
+  if (!hasIntegration) {
     return (
       <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
         <div className="flex items-center gap-2">
@@ -149,10 +150,7 @@ export function ApiKeyProvisionPanel({
         </div>
         <p className="text-muted-foreground text-[13px] leading-snug">{t("promoBody")}</p>
         <div>
-          <Link
-            href="/integrations/openwebui"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
+          <Link href="/integrations" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <Plug className="size-4" />
             {t("promoCta")}
           </Link>
@@ -161,11 +159,17 @@ export function ApiKeyProvisionPanel({
     );
   }
 
+  // When bound, name the actual integration (Eneo/OpenWebUI); otherwise stay
+  // neutral — the operator may have either configured.
+  const title = binding
+    ? t("titleNamed", { name: t(`integration.${binding.targetType}`) })
+    : t("title");
+
   return (
     <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
       <div className="flex items-center gap-2">
         <Plug className="text-muted-foreground size-4" />
-        <h3 className="text-sm font-medium">{t("titleNamed", { name: integrationName })}</h3>
+        <h3 className="text-sm font-medium">{title}</h3>
       </div>
       <p className="text-muted-foreground text-[13px] leading-snug">{t("description")}</p>
 
@@ -187,20 +191,34 @@ export function ApiKeyProvisionPanel({
         </div>
       ) : binding ? (
         <div className="border-border flex items-center justify-between gap-3 rounded-md border p-3">
-          <button
-            type="button"
-            onClick={openDetail}
-            className="focus-visible:ring-brand-ring -m-1 grid min-w-0 gap-0.5 rounded-md p-1 text-left transition-opacity hover:opacity-70 focus-visible:ring-[3px] focus-visible:outline-none"
-          >
-            <div className="flex items-center gap-2">
-              <Badge variant="soft" className="font-mono text-[10px]">
-                {t(`integration.${binding.targetType}`)}
-              </Badge>
-              <span className="truncate text-sm font-medium">{binding.targetRef}</span>
-              <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+          {/* OpenWebUI offers a live detail view (model read-back); Eneo has none,
+              so its row is static — never open the OWUI-only detail dialog for it. */}
+          {binding.targetType === "openwebui" ? (
+            <button
+              type="button"
+              onClick={openDetail}
+              className="focus-visible:ring-brand-ring -m-1 grid min-w-0 gap-0.5 rounded-md p-1 text-left transition-opacity hover:opacity-70 focus-visible:ring-[3px] focus-visible:outline-none"
+            >
+              <div className="flex items-center gap-2">
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {t(`integration.${binding.targetType}`)}
+                </Badge>
+                <span className="truncate text-sm font-medium">{binding.label}</span>
+                <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+              </div>
+              <span className="text-muted-foreground text-xs">{t("boundToClick")}</span>
+            </button>
+          ) : (
+            <div className="grid min-w-0 gap-0.5">
+              <div className="flex items-center gap-2">
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {t(`integration.${binding.targetType}`)}
+                </Badge>
+                <span className="truncate text-sm font-medium">{binding.label}</span>
+              </div>
+              <span className="text-muted-foreground text-xs">{t("boundToStatic")}</span>
             </div>
-            <span className="text-muted-foreground text-xs">{t("boundToClick")}</span>
-          </button>
+          )}
           <Button
             type="button"
             variant="ghost"

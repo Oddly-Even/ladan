@@ -1549,8 +1549,12 @@ export const grantTargetBinding = pgTable(
 export type GrantTargetMeta = {
   /** The Eneo space the grant's servers were enabled on. */
   spaceId: string;
+  /** The space's display name at provision time (for the grant page; `targetRef` is the id). */
+  spaceName?: string;
   /** The Eneo assistant the grant's tools were enabled on (omitted ⇒ space-level only). */
   assistantId?: string;
+  /** The assistant's display name at provision time. */
+  assistantName?: string;
   /** The Eneo MCP server ids Ladan registered for this grant (one per reachable endpoint). */
   eneoServerIds: string[];
   /** The Eneo tool ids enabled on the assistant — so teardown removes exactly ours. */
