@@ -178,6 +178,12 @@ the grant's own ceiling. Bindings are pure narrowing. They never widen a grant
 past its `api_key_collection` ceiling. Absent ⇒ ABAC inactive (every authorized
 end-user sees the full ceiling).
 
+A binding is the right tool only when audiences differ by collection subset
+within one shared grant. When they differ by capability, surface, endpoint, or
+need additive access, mint a separate grant instead. See
+[End-user authentication and access policy](end-user-auth.md) ("Bindings vs. a
+separate grant").
+
 ## Tags (`resource_tag`)
 
 A polymorphic tag table keyed by `(resourceType, resourceId)` with no FK, so one

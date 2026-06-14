@@ -2720,6 +2720,10 @@
     "access": {
       "title": "End-user identity & access",
       "subtitle": "Enforce per-user access for the people behind this grant. The user need not have a Ladan account — policy is evaluated against the identity the integration forwards or proves.",
+      "lead": "By default this grant is one shared scope — every caller sees the collections chosen under Scope. The settings below take effect only when the integration forwards an end-user identity; use them to restrict who may call and to vary what each person sees.",
+      "identityOffHint": "Turn on forwarded user identity above to restrict who may call and to give different people different knowledge spaces. Without it, every caller gets this grant's full scope.",
+      "networkLabel": "Network binding",
+      "sectionAdmissionLabel": "Who may call",
       "trustLabel": "Trust forwarded user identity",
       "trustHelp": "Read the end-user from headers the integration sends. Only as strong as the bearer's secrecy and the network path — keep it off unless the integration is trusted to strip inbound user headers.",
       "profileLabel": "Header profile",
@@ -2749,7 +2753,10 @@
       "tenantsLabel": "Allowed tenants",
       "tenantsHelp": "Eneo tenant id or name, one per line. If set, only these tenants are accepted.",
       "bindingsLabel": "Role & group access",
-      "bindingsHelp": "Map an end-user role or group to the knowledge spaces carrying a tag. The grant exposes the union of matched tags, intersected with its own scope.",
+      "bindingsHelp": "Give the people behind this shared grant different knowledge spaces based on their role or group. Tag your knowledge spaces, then map a role or group to a tag: matching users get every space with that tag (the union if several match).",
+      "narrowOnlyNote": "Mappings can only narrow the collections chosen under Scope above — never add to them.",
+      "separateGrantTitle": "Need more than a narrower slice?",
+      "separateGrantBody": "Mappings only narrow the collections above, per person. If different audiences need different capabilities, surfaces (MCP/REST/chat), or models — or access beyond this grant's scope — create a separate access instead.",
       "bindingArrow": "→",
       "claimType": {
         "role": "Role",
@@ -2758,7 +2765,7 @@
       "claimValuePlaceholder": "e.g. hr-admin",
       "addBinding": "Add mapping",
       "removeBinding": "Remove mapping",
-      "noTags": "No knowledge space tags yet. Tag knowledge spaces first to enable role- and group-based access.",
+      "noTags": "No knowledge space tags yet. Tag your knowledge spaces first, then map roles and groups to those tags here.",
       "unmappedLabel": "Users without a mapping",
       "unmapped": {
         "none": "Get no knowledge spaces",

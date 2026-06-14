@@ -2695,6 +2695,10 @@
     "access": {
       "title": "Slutanvändarens identitet och åtkomst",
       "subtitle": "Tillämpa åtkomst per användare för personerna bakom den här åtkomsten. Användaren behöver inte ha ett Ladan-konto — policyn utvärderas mot den identitet som integrationen skickar med eller styrker.",
+      "lead": "Som standard är den här åtkomsten en enda gemensam räckvidd — alla som anropar ser de kunskapsytor du valt under Räckvidd. Inställningarna nedan gäller bara när integrationen skickar med en slutanvändaridentitet; använd dem för att begränsa vilka som får anropa och för att variera vad varje person ser.",
+      "identityOffHint": "Slå på vidarebefordrad användaridentitet ovan för att begränsa vilka som får anropa och ge olika personer olika kunskapsytor. Utan den får alla som anropar åtkomstens hela räckvidd.",
+      "networkLabel": "Nätverksbindning",
+      "sectionAdmissionLabel": "Vilka som får anropa",
       "trustLabel": "Lita på vidarebefordrad användaridentitet",
       "trustHelp": "Läs slutanvändaren från headers som integrationen skickar. Säkerheten är bara så stark som nyckelns sekretess och nätverksvägen — håll detta avstängt om inte integrationen kan rensa inkommande användarheaders.",
       "profileLabel": "Headerprofil",
@@ -2723,8 +2727,11 @@
       "ipAllowHelp": "CIDR-intervall, ett per rad (t.ex. 10.0.0.0/8). Binder åtkomsten till proxyns nätverk.",
       "tenantsLabel": "Tillåtna tenants",
       "tenantsHelp": "Eneo tenant-id eller namn, ett per rad. Om angiven accepteras endast dessa tenants.",
-      "bindingsLabel": "Roll- och gruppåtkomst",
-      "bindingsHelp": "Koppla en slutanvändares roll eller grupp till de kunskapsytor som har en viss tagg. Åtkomsten exponerar unionen av matchade taggar, snittad med sin egen omfattning.",
+      "bindingsLabel": "Åtkomst per roll eller grupp",
+      "bindingsHelp": "Ge personerna bakom den här gemensamma åtkomsten olika kunskapsytor utifrån deras roll eller grupp. Tagga dina kunskapsytor och koppla sedan en roll eller grupp till en tagg: matchande användare får alla ytor med den taggen (unionen om flera matchar).",
+      "narrowOnlyNote": "Kopplingar kan bara begränsa de kunskapsytor du valt under Räckvidd ovan — aldrig utöka dem.",
+      "separateGrantTitle": "Behöver du mer än en smalare del?",
+      "separateGrantBody": "Kopplingar begränsar bara kunskapsytorna ovan, per person. Om olika målgrupper behöver olika funktioner, ytor (MCP/REST/chatt) eller modeller — eller åtkomst utöver den här åtkomstens räckvidd — skapa en separat åtkomst i stället.",
       "bindingArrow": "→",
       "claimType": {
         "role": "Roll",
@@ -2733,7 +2740,7 @@
       "claimValuePlaceholder": "t.ex. hr-admin",
       "addBinding": "Lägg till koppling",
       "removeBinding": "Ta bort koppling",
-      "noTags": "Inga taggar på kunskapsytor ännu. Tagga kunskapsytor först för att aktivera roll- och gruppbaserad åtkomst.",
+      "noTags": "Inga taggar på kunskapsytor ännu. Tagga dina kunskapsytor först, koppla sedan roller och grupper till taggarna här.",
       "unmappedLabel": "Användare utan koppling",
       "unmapped": {
         "none": "Får inga kunskapsytor",

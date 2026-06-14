@@ -95,6 +95,26 @@ A user whose role or group matches no binding gets either no collections
 (default) or the grant's full ceiling, per the grant's "users without a mapping"
 setting.
 
+### Bindings vs. a separate grant
+
+Bindings express one thing only: narrow this grant's collection ceiling, per
+person, within one shared integration credential. Use a binding when many people
+share one grant and differ only in which subset of the same collections they see.
+
+Mint a separate grant when audiences differ on any other axis, or need access
+this grant does not have:
+
+- different capabilities (one audience needs `file_workbench`, another only
+  `knowledge`),
+- different surfaces (MCP, REST, chat),
+- a different endpoint, model, or prompt, or
+- access that is additive rather than a subset. Bindings can only narrow, never
+  widen.
+
+The grant editor surfaces this rule: the role and group section appears only
+once a grant trusts a forwarded identity, and a callout there points to creating
+a separate grant when the difference is not just a narrower slice.
+
 Worked example. A grant trusts the `eneo` profile and has two bindings:
 `role hr-admin → tag hr` and `role employee → tag public`. The HR collection is
 tagged `hr`, the handbook is tagged `public`. An Eneo user with role `hr-admin`
