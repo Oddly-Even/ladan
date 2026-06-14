@@ -105,20 +105,40 @@ export type EneoSpace = {
   [key: string]: unknown;
 };
 
-/** An Eneo assistant (`AssistantPublic`). Loose — we read id, name, and the MCP wiring. */
+/**
+ * An Eneo assistant (`AssistantPublic`). Loose — we read id, name, the MCP wiring,
+ * and the current system prompt (`prompt.text`) so we can refresh only Ladan's
+ * fenced section without clobbering the operator's prompt.
+ */
 export type EneoAssistant = {
   id: string;
   name?: string;
   mcp_servers?: { id: string; name?: string }[];
   mcp_tools?: EneoMcpToolSetting[];
+  /** The assistant's current system prompt (`PromptPublic`); we read `.text`. */
+  prompt?: { text?: string; [key: string]: unknown } | null;
   [key: string]: unknown;
 };
 
-/** Body for `updateSpace` / `updateAssistant` — the MCP-wiring subset of Eneo's partial update. */
+/** Body for `updateSpace` — the MCP-wiring subset of Eneo's partial space update. */
 export type EneoMcpWiringUpdate = {
   mcp_servers?: { id: string }[];
   mcp_tools?: EneoMcpToolSetting[];
 };
+
+/**
+ * Eneo's `PromptCreate` — the assistant's system prompt. `text` is required and
+ * REPLACES the whole prompt (each update mints a new prompt version), so callers
+ * must read the current `prompt.text`, splice their section in, and send it back.
+ */
+export type EneoPromptCreate = { text: string; description?: string };
+
+/**
+ * Body for `updateAssistant` — the MCP wiring plus the optional system prompt
+ * (Eneo's partial `AssistantUpdate`). The `prompt` field is ignored on CREATE
+ * (Eneo deprecated it there) but honoured on this update endpoint.
+ */
+export type EneoAssistantUpdate = EneoMcpWiringUpdate & { prompt?: EneoPromptCreate };
 
 export class EneoApiError extends Error {
   readonly status: number;
@@ -169,8 +189,11 @@ export type EneoClient = {
   createAssistant(spaceId: string, name: string): Promise<EneoAssistant>;
   /** GET `/assistants/{id}/` — full assistant (carries `mcp_servers` + `mcp_tools`). */
   getAssistant(id: string): Promise<EneoAssistant>;
-  /** POST `/assistants/{id}/` — update (partial). We send the MCP-wiring subset (arrays replace). */
-  updateAssistant(id: string, body: EneoMcpWiringUpdate): Promise<EneoAssistant>;
+  /**
+   * POST `/assistants/{id}/` — update (partial). We send the MCP-wiring subset
+   * (arrays replace) and, when provisioning, the system `prompt` (replaces).
+   */
+  updateAssistant(id: string, body: EneoAssistantUpdate): Promise<EneoAssistant>;
 };
 
 export function createEneoClient(conn: { baseUrl: string; apiKey: string }): EneoClient {

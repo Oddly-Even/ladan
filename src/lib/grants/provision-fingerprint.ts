@@ -14,8 +14,8 @@
  * construction. The inputs are exactly what the provisioners push:
  *   - the resolved tool-server endpoints (slug + url + name), and
  *   - the grant's effective tool kinds,
- * plus, for OpenWebUI only, the steering system-prompt section and the grounded
- * starter chips (Eneo pushes neither — it only registers servers + enables tools).
+ * plus the steering system-prompt section (both integrations push it into the
+ * model / assistant), and — for OpenWebUI only — the grounded starter chips.
  */
 import { createHash } from "node:crypto";
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
@@ -25,6 +25,7 @@ import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { resolveOpenWebUiContent } from "@/lib/openwebui/content";
+import { resolveOrgContext } from "@/lib/openwebui/defaults";
 import type { GrantTargetType } from "./target-bindings";
 
 /**
@@ -56,9 +57,11 @@ export async function computeProvisionFingerprint(
     toolKinds,
   };
 
-  // OpenWebUI also pushes a steering system-prompt section (tailored to the exact
-  // tool kinds + org name) and grounded starter chips drawn from the collections'
-  // example questions. Eneo pushes neither, so they fingerprint only for OWUI.
+  // Both integrations push a steering system-prompt section (tailored to the exact
+  // tool kinds + org name) into the model / assistant, so it fingerprints for both
+  // — computed from the SAME org-name source each provisioner uses. OpenWebUI
+  // additionally pushes grounded starter chips drawn from the collections' example
+  // questions; Eneo does not, so chips fingerprint only for OWUI.
   if (targetType === "openwebui") {
     const content = await resolveOpenWebUiContent();
     canonical.steering = buildAssistantSteeringPrompt({
@@ -67,6 +70,12 @@ export async function computeProvisionFingerprint(
     });
     const spaces = await describeScope(grant.collectionIds);
     canonical.chips = [...new Set(spaces.flatMap((s) => s.example_questions))].sort();
+  } else if (targetType === "eneo") {
+    const org = await resolveOrgContext();
+    canonical.steering = buildAssistantSteeringPrompt({
+      toolKinds,
+      orgName: org.organizationName || undefined,
+    });
   }
 
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");

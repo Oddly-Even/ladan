@@ -40,14 +40,22 @@ function stubEneo() {
       id: string;
       mcp_servers: { id: string }[];
       mcp_tools: { tool_id: string; is_enabled: boolean }[];
+      prompt: { text: string } | null;
     }
   >();
   let seq = 0;
   const log: string[] = [];
 
   // Seed one space with one existing assistant (the attach-to-existing main path).
+  // The assistant carries an operator-authored prompt so we can assert Ladan's
+  // fenced section is spliced in without clobbering it.
   spaces.set("sp1", { id: "sp1", mcp_servers: [] });
-  assistants.set("as1", { id: "as1", mcp_servers: [], mcp_tools: [] });
+  assistants.set("as1", {
+    id: "as1",
+    mcp_servers: [],
+    mcp_tools: [],
+    prompt: { text: "Operator base prompt." },
+  });
 
   const fn = vi.fn(async (rawUrl: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -124,9 +132,11 @@ function stubEneo() {
         const b = body as {
           mcp_servers?: { id: string }[];
           mcp_tools?: { tool_id: string; is_enabled: boolean }[];
+          prompt?: { text: string };
         };
         if (b.mcp_servers) asst.mcp_servers = b.mcp_servers;
         if (b.mcp_tools) asst.mcp_tools = b.mcp_tools;
+        if (b.prompt) asst.prompt = { text: b.prompt.text };
         return json(asst);
       }
     }
@@ -208,6 +218,13 @@ describe("provisionGrantToSpace", () => {
     expect(stub.assistant("as1")!.mcp_tools).toEqual([
       { tool_id: `tool-${serverId}`, is_enabled: true },
     ]);
+
+    // The steering prompt was spliced into a fenced section without clobbering the
+    // operator's base prompt (the shared OWUI/Eneo marker-upsert flow).
+    const promptText = stub.assistant("as1")!.prompt!.text;
+    expect(promptText).toContain("Operator base prompt.");
+    expect(promptText).toContain("LADAN KNOWLEDGE TOOLS");
+    expect(promptText).toContain("USING THE AVAILABLE TOOLS");
 
     // Order: root register → space enable → assistant enable.
     const createIdx = stub.log.indexOf("POST /mcp-servers/");
@@ -312,6 +329,9 @@ describe("provisionGrantToSpace", () => {
     expect(stub.space("sp1")!.mcp_servers).toEqual([]);
     expect(stub.assistant("as1")!.mcp_servers).toEqual([]);
     expect(stub.assistant("as1")!.mcp_tools).toEqual([]);
+    // Our fenced section was stripped; the operator's base prompt remains.
+    expect(stub.assistant("as1")!.prompt!.text).toBe("Operator base prompt.");
+    expect(stub.assistant("as1")!.prompt!.text).not.toContain("LADAN KNOWLEDGE TOOLS");
     void serverId;
 
     // Binding gone; grant still active (rotated, not revoked) → re-provisionable.

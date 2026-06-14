@@ -10,7 +10,11 @@
  *
  * Eneo's wiring is three steps (today): register at tenant **root** (shared
  * `server-registration.ts`), enable on the **space** (`PATCH /spaces/{id}`), then
- * enable on the **assistant** (`POST /assistants/{id}`). Create-space and
+ * enable on the **assistant** (`POST /assistants/{id}`) — the assistant update
+ * also pushes the per-grant steering prompt into a Ladan-fenced section of the
+ * assistant's system prompt (the same shared `upsertLadanSection` flow OpenWebUI
+ * uses), so a chat in that assistant is told to use the tools, not answer from
+ * memory. Create-space and
  * create-assistant need a user-owned Eneo key (Eneo's `require_user_for_creation`
  * blocks service keys); the attach-to-existing path works with the admin key
  * pairing already uses.
@@ -29,6 +33,13 @@ import { completionEndpoint, type GrantTargetMeta } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
 import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
+import {
+  buildAssistantSteeringPrompt,
+  removeLadanSection,
+  upsertLadanSection,
+} from "@/lib/mcp/steering-prompt";
+import { resolveOrgContext } from "@/lib/openwebui/defaults";
 import {
   deleteBinding,
   findBindingForGrant,
@@ -235,9 +246,20 @@ export async function provisionGrantToSpace(
       assistant.mcp_tools ?? [],
       toolIds.map((tool_id) => ({ tool_id, is_enabled: true })),
     );
+    // Steer the assistant to USE the tools (the same per-grant prompt OWUI gets):
+    // add/refresh ONLY Ladan's fenced section in the assistant's system prompt so
+    // any operator-authored prompt around it is preserved. Eneo's `prompt.text`
+    // replaces the whole prompt, so we splice into the current text.
+    const org = await resolveOrgContext();
+    const steeringPrompt = buildAssistantSteeringPrompt({
+      toolKinds: [...(await effectiveToolKindsForApiKey(apiKeyId))],
+      orgName: org.organizationName || undefined,
+    });
+    const currentPrompt = typeof assistant.prompt?.text === "string" ? assistant.prompt.text : "";
     await client.updateAssistant(assistantId, {
       mcp_servers: assistantServerIds.map((id) => ({ id })),
       mcp_tools: mergedTools,
+      prompt: { text: upsertLadanSection(currentPrompt, steeringPrompt) },
     });
   }
 
@@ -347,11 +369,17 @@ async function detachFromAssistant(
 ): Promise<void> {
   try {
     const assistant = await client.getAssistant(assistantId);
+    // Strip Ladan's fenced steering section, leaving any operator prompt around it.
+    // Only re-send `prompt` when our section was actually present, so teardown never
+    // mints a redundant prompt version on an assistant we never steered.
+    const currentPrompt = typeof assistant.prompt?.text === "string" ? assistant.prompt.text : "";
+    const strippedPrompt = removeLadanSection(currentPrompt);
     await client.updateAssistant(assistantId, {
       mcp_servers: (assistant.mcp_servers ?? [])
         .filter((s) => !ourServers.has(s.id))
         .map((s) => ({ id: s.id })),
       mcp_tools: (assistant.mcp_tools ?? []).filter((t) => !ourTools.has(t.tool_id)),
+      ...(strippedPrompt !== currentPrompt ? { prompt: { text: strippedPrompt } } : {}),
     });
   } catch {
     // best-effort — a leftover wiring must not block teardown
