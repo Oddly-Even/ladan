@@ -35,6 +35,7 @@ import {
 import { resolveCollectionPairedEndpointId } from "./integrations";
 import type { ExposeCollectionToIntegration } from "@/lib/schemas/integrations";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
+import { isChatBaseModel } from "@/lib/openwebui/model-filter";
 import {
   loadOpenWebUiContentOverrides,
   resolveOpenWebUiContent,
@@ -49,8 +50,9 @@ export function listOpenWebUiConnectionsCommand(authz: AuthzContext) {
 
 /**
  * Read the base models available in the connected OpenWebUI instance — backs the
- * assistant base-model picker in the Pair dialog. A plain read (no audit), gated
- * on the same admin surface as the other connection commands.
+ * "create model" base-model picker in the grant-provisioning funnel. Filtered to
+ * chat-capable models (see `isChatBaseModel`). A plain read (no audit), gated on
+ * the same admin surface as the other connection commands.
  */
 export async function listOpenWebUiBaseModelsCommand(
   authz: AuthzContext,
@@ -60,7 +62,9 @@ export async function listOpenWebUiBaseModelsCommand(
   const secret = await loadConnectionSecret(id);
   if (!secret) throw new Error(`openwebui_connection ${id} not found`);
   const models = await createOpenWebUiClient(secret).listBaseModels();
-  return models.map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
+  return models
+    .filter(isChatBaseModel)
+    .map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
 }
 
 /**
@@ -77,9 +81,9 @@ export function testOpenWebUiConnectionCommand(
 }
 
 /**
- * Read base models from a candidate instance by cleartext credentials — the
- * wizard's assistant picker, where the connection isn't stored yet so there's no
- * id to load a secret from. Same admin gate + plain read as the by-id variant.
+ * Read base models from a candidate instance by cleartext credentials, where the
+ * connection isn't stored yet so there's no id to load a secret from. Filtered to
+ * chat-capable models. Same admin gate + plain read as the by-id variant.
  */
 export async function listOpenWebUiBaseModelsForCredentialsCommand(
   authz: AuthzContext,
@@ -90,7 +94,9 @@ export async function listOpenWebUiBaseModelsForCredentialsCommand(
     baseUrl: input.baseUrl,
     token: input.adminToken,
   }).listBaseModels();
-  return models.map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
+  return models
+    .filter(isChatBaseModel)
+    .map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
 }
 
 export function createOpenWebUiConnectionCommand(
@@ -160,7 +166,6 @@ export function pairOpenWebUiConnectionCommand(
       pairConnection(id, {
         exposedServerIds: input.exposedServerIds,
         provisionPrompts: input.provisionPrompts,
-        assistantBaseModelId: input.assistantBaseModelId,
         provisionBanner: input.provisionBanner,
       }),
   );
@@ -214,8 +219,6 @@ export function updateOpenWebUiProvisioningCommand(
     () =>
       updateProvisioning(id, {
         provisionPrompts: input.provisionPrompts,
-        assistantEnabled: input.assistantEnabled,
-        assistantBaseModelId: input.assistantBaseModelId,
         provisionBanner: input.provisionBanner,
       }),
   );

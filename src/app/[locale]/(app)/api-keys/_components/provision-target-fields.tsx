@@ -19,6 +19,7 @@ import {
 import {
   listOpenWebUiBaseModelsAction,
   listOpenWebUiConnectionsAction,
+  loadOpenWebUiContentAction,
 } from "@/app/actions/openwebui";
 import { listProvisionableModelsAction } from "@/app/actions/provisioning";
 import { useBaseModels } from "@/app/[locale]/(app)/integrations/openwebui/_components/extras-fields";
@@ -66,11 +67,30 @@ export function ProvisionTargetFields({
   const [baseModelId, setBaseModelId] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [bindBridge, setBindBridge] = useState(false);
+  const [defaultsLoaded, setDefaultsLoaded] = useState(false);
 
   const baseModelsState = useBaseModels(
     () => listOpenWebUiBaseModelsAction(connectionId),
     t("errors.loadModelsFailed"),
   );
+
+  // Entering create mode: load the chat base models AND seed the model NAME from
+  // the deployment's curated content (only into a still-empty field). The system
+  // prompt is intentionally left blank — a long prompt would balloon the dialog,
+  // and the server already folds in the curated tool-aware prompt when this field
+  // is empty (see `provisionGrantToModel`). The placeholder advertises that.
+  async function enterCreateMode() {
+    setMode("create");
+    void baseModelsState.ensure();
+    if (defaultsLoaded) return;
+    setDefaultsLoaded(true);
+    try {
+      const { effective } = await loadOpenWebUiContentAction();
+      setNewName((v) => v || effective.assistantName);
+    } catch {
+      // non-fatal: the operator fills the name manually
+    }
+  }
 
   // Load the configured OpenWebUI connections once.
   useEffect(() => {
@@ -189,13 +209,7 @@ export function ProvisionTargetFields({
               <ModeButton active={mode === "existing"} onClick={() => setMode("existing")}>
                 {t("modeExisting")}
               </ModeButton>
-              <ModeButton
-                active={mode === "create"}
-                onClick={() => {
-                  setMode("create");
-                  void baseModelsState.ensure();
-                }}
-              >
+              <ModeButton active={mode === "create"} onClick={() => void enterCreateMode()}>
                 {t("modeCreate")}
               </ModeButton>
             </div>
@@ -281,6 +295,9 @@ export function ProvisionTargetFields({
                   onChange={(e) => setSystemPrompt(e.target.value)}
                   placeholder={t("systemPromptPlaceholder")}
                   rows={3}
+                  // Cap growth: the Textarea uses `field-sizing-content`, so a long
+                  // prompt would otherwise balloon the dialog past the viewport.
+                  className="max-h-40 overflow-y-auto"
                 />
               </div>
             </div>

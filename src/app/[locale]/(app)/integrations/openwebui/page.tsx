@@ -103,7 +103,6 @@ export default async function OpenWebUiIntegrationPage() {
                       unreachableCount={c.owuiConfig?.unreachableToolServers?.length ?? 0}
                       pairedExtras={{
                         prompts: (c.owuiConfig?.providedPromptCommands?.length ?? 0) > 0,
-                        assistant: c.owuiConfig?.assistantModelId != null,
                         banner: c.owuiConfig?.bannerId != null,
                       }}
                     />

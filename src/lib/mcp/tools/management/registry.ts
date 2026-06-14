@@ -862,7 +862,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "List OpenWebUI base models",
       description:
-        "List the base models available in a stored OpenWebUI connection (id + name). Use one as assistantBaseModelId when pairing or updating provisioning.",
+        "List the chat-capable base models available in a stored OpenWebUI connection (id + name); embedding/audio/image models are filtered out. Use one as the base model when provisioning a grant to a newly-created model.",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
@@ -875,7 +875,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Pair OpenWebUI connection",
       description:
-        "Auto-configure the reverse direction in OpenWebUI: mint a restricted callback API key scoped to the chosen MCP servers, register each as an OpenAPI tool server, push the file-bridge tool, and set its valves. Also (by default) installs Ladan's curated knowledge slash-commands, and optionally a turnkey Knowledge Assistant model (pass assistantBaseModelId) and an announcement banner (provisionBanner). Idempotent — re-pairing reuses the key and adds no duplicate tool servers. Get exposedServerIds from list_mcp_servers (api_key-mode servers only; oauth servers are rejected).",
+        "Auto-configure the reverse direction in OpenWebUI: mint a restricted callback API key scoped to the chosen MCP servers, register each as an OpenAPI tool server, push the file-bridge tool, and set its valves. Also (by default) installs Ladan's curated knowledge slash-commands, and optionally an announcement banner (provisionBanner). Idempotent — re-pairing reuses the key and adds no duplicate tool servers. Get exposedServerIds from list_mcp_servers (api_key-mode servers only; oauth servers are rejected). To bind a knowledge space to a specific model, use provision_grant_to_target instead.",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
@@ -903,7 +903,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update OpenWebUI provisioning",
       description:
-        "Toggle the optional extras on an already-paired OpenWebUI connection without touching the callback key, tool servers, or bridge: the curated knowledge slash-commands (provisionPrompts), the turnkey Knowledge Assistant model (assistantEnabled + assistantBaseModelId), and the announcement banner (provisionBanner). Text/content comes from the deployment content config (see update_openwebui_content). Each flag is the desired on/off state; the connection must already be paired.",
+        "Toggle the optional extras on an already-paired OpenWebUI connection without touching the callback key, tool servers, or bridge: the curated knowledge slash-commands (provisionPrompts) and the announcement banner (provisionBanner). Text/content comes from the deployment content config (see update_openwebui_content). Each flag is the desired on/off state; the connection must already be paired.",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
@@ -918,7 +918,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Get OpenWebUI curated content",
       description:
-        "Read the deployment-wide OpenWebUI-specific curated content (the Knowledge Assistant name + system prompt, starter chips, banner). Returns the effective values plus which fields are operator-overridden. Curated prompt recipes are vendor-neutral — see get_recipes.",
+        "Read the deployment-wide OpenWebUI-specific curated content (the default model name + tool-aware system prompt, starter chips, banner). Returns the effective values plus which fields are operator-overridden. Curated prompt recipes are vendor-neutral — see get_recipes.",
     },
     (authz) => loadOpenWebUiContentCommand(authz),
   ),
@@ -928,7 +928,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update OpenWebUI curated content",
       description:
-        "Set the deployment-wide OpenWebUI-specific curated content: the Knowledge Assistant name + system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. Applies on the next pair / provisioning. Prompt recipes are managed separately via update_recipes (they apply to Eneo and OpenWebUI alike).",
+        "Set the deployment-wide OpenWebUI-specific curated content: the default model name + tool-aware system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. The model name + system prompt + chips seed a grant-provisioned model when its fields are left blank; the banner applies on the next pair. Prompt recipes are managed separately via update_recipes (they apply to Eneo and OpenWebUI alike).",
     },
     OpenWebUiContentSchema,
     OpenWebUiContentShape,

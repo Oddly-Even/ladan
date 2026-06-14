@@ -113,6 +113,19 @@ describe("OpenWebUI ops", () => {
       params: { system: "S" },
     });
   });
+
+  it("create_model always sends params, even on a bare create (OpenWebUI requires it)", async () => {
+    const client = stubClient();
+    const o = op("create_model");
+    // id + name + base only — no system prompt / temperature / num_ctx.
+    await o.run(client, o.parse({ id: "bare1", name: "Bare", base_model_id: "base" }));
+    expect(client.createModel).toHaveBeenCalledWith({
+      id: "bare1",
+      name: "Bare",
+      base_model_id: "base",
+      params: {},
+    });
+  });
 });
 
 describe("OpenWebUI prompt ops", () => {
@@ -211,24 +224,5 @@ describe("OpenWebUI prompt ops", () => {
     await o.run(client, o.parse({}));
     expect(client.deletePrompt).toHaveBeenCalledWith("uuid-overview");
     expect(client.deletePrompt).not.toHaveBeenCalledWith("uuid-foreign");
-  });
-});
-
-describe("OpenWebUI assistant ops", () => {
-  it("assistant ops require confirmation and are non-destructive", () => {
-    for (const name of ["set_suggestion_prompts", "provision_knowledge_assistant"]) {
-      expect(op(name).readOnly).toBe(false);
-      expect(op(name).requiresConfirm).toBe(true);
-      expect(op(name).destructiveHint ?? false).toBe(false);
-    }
-  });
-
-  it("set_suggestion_prompts maps the strings into OpenWebUI's chip shape", async () => {
-    const client = stubClient();
-    const o = op("set_suggestion_prompts");
-    await o.run(client, o.parse({ model_id: "m1", prompts: ["Ask about X", "Ask about Y"] }));
-    expect(client.updateModel).toHaveBeenCalledWith("m1", {
-      meta: { suggestion_prompts: [{ content: "Ask about X" }, { content: "Ask about Y" }] },
-    });
   });
 });

@@ -1,8 +1,8 @@
 /**
  * Curated, localized content Ladan provisions into a paired OpenWebUI instance
  * to surface its retrieval powers to end users who don't know the tool names:
- * slash-command prompt recipes, a turnkey assistant system prompt + starter
- * chips, and an announcement banner.
+ * slash-command prompt recipes, a tool-aware system prompt + starter chips (folded
+ * into a grant-provisioned model preset), and an announcement banner.
  *
  * This text is END-USER-FACING inside the org's OpenWebUI, so it is generated in
  * the organization's language — NOT through the next-intl operator catalogs.
@@ -20,10 +20,7 @@ export type OrgContext = { organizationName: string; language: OrgLanguage };
 /** A curated slash-command recipe pushed into OpenWebUI's Prompts. */
 export type PromptRecipe = { command: string; title: string; content: string };
 
-/** Default id of the turnkey "Knowledge Assistant" model preset Ladan provisions. */
-export const DEFAULT_ASSISTANT_MODEL_ID = "ladan-knowledge-assistant";
-
-/** Tag set on the assistant preset so it's filterable in OpenWebUI's model selector. */
+/** Tag set on Ladan-provisioned model presets so they're filterable in OpenWebUI's model selector. */
 export const LADAN_MODEL_TAG = "Ladan";
 
 /** Stable id of the announcement banner Ladan sets in OpenWebUI (reconciled by id). */

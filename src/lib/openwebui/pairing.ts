@@ -40,13 +40,12 @@ import {
 import { createOpenWebUiClient, type OpenWebUiClient } from "./client";
 import { reconcileToolServers, verifyExposedToolServers } from "./tool-servers";
 import { LADAN_FILE_BRIDGE_TOOL, LADAN_FILE_BRIDGE_TOOL_ID } from "./bridge-source.generated";
-import { DEFAULT_ASSISTANT_MODEL_ID, LADAN_BANNER_ID, type PromptRecipe } from "./defaults";
+import { LADAN_BANNER_ID, type PromptRecipe } from "./defaults";
 import { resolveOpenWebUiContent, type EffectiveOpenWebUiContent } from "./content";
 import { recipesForOpenWebUi } from "./recipe-projection";
 import { loadRecipeOverrides } from "@/lib/recipes/store";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { removePromptsByCommand, upsertPrompts } from "./prompts";
-import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
 import type { OwuiPairingConfig } from "./pairing-types";
 
@@ -57,8 +56,6 @@ export type PairConnectionInput = {
   exposedServerIds: string[];
   /** Install Ladan's curated knowledge slash-commands (default true). */
   provisionPrompts?: boolean;
-  /** Create a turnkey Knowledge Assistant preset bound to this base model. Omit to skip. */
-  assistantBaseModelId?: string;
   /** Show the announcement banner (text/type come from the deployment content config). */
   provisionBanner?: boolean;
 };
@@ -83,10 +80,6 @@ export type PairConnectionResult = {
    * `file_workbench` capability + API access when the bridge push failed.
    */
   fileUploadEnabled: boolean;
-  /** Id of the turnkey Knowledge Assistant preset created, if requested. */
-  assistantModelId?: string;
-  /** True if an assistant was requested (base model chosen) but couldn't be created. */
-  assistantFailed: boolean;
   /** Id of the announcement banner set, if requested. */
   bannerId?: string;
   /**
@@ -218,16 +211,6 @@ export async function pairConnection(
     conn.owuiConfig?.providedPromptCommands,
   );
 
-  // h. Best-effort: create the turnkey Knowledge Assistant preset, if a base
-  // model was chosen. Idempotent on the (reused) model id.
-  const assistant = await tryProvisionAssistant(
-    client,
-    input.assistantBaseModelId,
-    content,
-    conn.owuiConfig?.assistantModelId,
-  );
-  const assistantModelId = assistant.id;
-
   // i. Best-effort: set/clear the announcement banner (text/type from content).
   const bannerId = await tryProvisionBanner(
     client,
@@ -243,7 +226,6 @@ export async function pairConnection(
     bridgeToolId: LADAN_FILE_BRIDGE_TOOL_ID,
     forwardHeadersSet,
     providedPromptCommands,
-    assistantModelId,
     bannerId,
     unreachableToolServers,
   };
@@ -257,8 +239,6 @@ export async function pairConnection(
     bridgeToolId: LADAN_FILE_BRIDGE_TOOL_ID,
     forwardHeadersSet,
     providedPromptCommands,
-    assistantModelId,
-    assistantFailed: assistant.failed,
     bannerId,
     unreachableToolServers,
     fileUploadEnabled: bridgePresent,
@@ -287,8 +267,7 @@ export async function exposeCollectionEndpoint(
   return pairConnection(connectionId, {
     exposedServerIds,
     // Preserve the connection's current extras (default-on prompts for a
-    // never-paired connection; omit assistant base model so any existing
-    // assistant is kept untouched).
+    // never-paired connection).
     provisionPrompts: conn.owuiConfig
       ? (conn.owuiConfig.providedPromptCommands?.length ?? 0) > 0
       : true,
@@ -332,35 +311,6 @@ async function tryProvisionBanner(
     return LADAN_BANNER_ID;
   } catch {
     return priorId;
-  }
-}
-
-type AssistantState = { id?: string; failed: boolean };
-
-/**
- * Create/update the turnkey Knowledge Assistant preset when a base model is
- * chosen, reusing the previously-provisioned model id so a re-pair updates in
- * place. Best-effort but NOT silent: on failure it keeps the prior id and flags
- * `failed` so the caller can warn the operator (rather than report a false win).
- */
-async function tryProvisionAssistant(
-  client: OpenWebUiClient,
-  baseModelId: string | undefined,
-  content: EffectiveOpenWebUiContent,
-  prior: string | undefined,
-): Promise<AssistantState> {
-  if (!baseModelId) return { id: prior, failed: false };
-  try {
-    const id = await provisionAssistant(client, {
-      modelId: prior ?? DEFAULT_ASSISTANT_MODEL_ID,
-      baseModelId,
-      name: content.assistantName,
-      systemPrompt: content.assistantSystemPrompt,
-      suggestionPrompts: content.suggestionPrompts,
-    });
-    return { id, failed: false };
-  } catch {
-    return { id: prior, failed: true };
   }
 }
 
@@ -408,10 +358,6 @@ async function trySetForwardHeaders(
 export type UpdateProvisioningInput = {
   /** Desired state of the curated knowledge slash-commands. */
   provisionPrompts: boolean;
-  /** Desired state of the turnkey Knowledge Assistant preset. */
-  assistantEnabled: boolean;
-  /** Base model to (re)create the assistant on. Required to enable from scratch; ignored when disabling. */
-  assistantBaseModelId?: string;
   /** Desired state of the announcement banner (text/type from the content config). */
   provisionBanner: boolean;
 };
@@ -419,20 +365,15 @@ export type UpdateProvisioningInput = {
 export type UpdateProvisioningResult = {
   connectionId: string;
   providedPromptCommands: string[];
-  assistantModelId?: string;
-  /** True if the assistant was enabled with a base model but couldn't be created. */
-  assistantFailed: boolean;
   bannerId?: string;
 };
 
 /**
- * Reconcile the optional extras (prompts / assistant / banner) on an
- * already-paired connection, leaving the callback key, tool servers, and bridge
- * untouched. Backs the post-pairing "manage extras" surface. Each extra is
- * best-effort and reconciled to its desired state:
+ * Reconcile the optional extras (prompts / banner) on an already-paired
+ * connection, leaving the callback key, tool servers, and bridge untouched. Backs
+ * the post-pairing "manage extras" surface. Each extra is best-effort and
+ * reconciled to its desired state:
  *  - prompts: install the curated set when on, remove the recorded set when off.
- *  - assistant: (re)create on the given base model when on; delete the recorded
- *    preset when off; keep as-is when on without a new base model.
  *  - banner: set when on, clear when off.
  */
 export async function updateProvisioning(
@@ -462,29 +403,6 @@ export async function updateProvisioning(
     conn.owuiConfig.providedPromptCommands,
   );
 
-  let assistantModelId: string | undefined;
-  let assistantFailed = false;
-  if (!input.assistantEnabled) {
-    const prior = conn.owuiConfig.assistantModelId;
-    if (prior) {
-      try {
-        await client.deleteModel(prior);
-      } catch {
-        // best-effort — leave the recorded id cleared regardless
-      }
-    }
-    assistantModelId = undefined;
-  } else {
-    const assistant = await tryProvisionAssistant(
-      client,
-      input.assistantBaseModelId,
-      content,
-      conn.owuiConfig.assistantModelId,
-    );
-    assistantModelId = assistant.id;
-    assistantFailed = assistant.failed;
-  }
-
   const bannerId = await tryProvisionBanner(
     client,
     input.provisionBanner,
@@ -495,7 +413,6 @@ export async function updateProvisioning(
   const owuiConfig: OwuiPairingConfig = {
     ...conn.owuiConfig,
     providedPromptCommands,
-    assistantModelId,
     bannerId,
   };
   await persistPairingState(connectionId, {
@@ -506,8 +423,6 @@ export async function updateProvisioning(
   return {
     connectionId,
     providedPromptCommands,
-    assistantModelId,
-    assistantFailed,
     bannerId,
   };
 }
@@ -542,16 +457,6 @@ export async function unpairConnection(connectionId: string): Promise<UnpairConn
       await removePromptsByCommand(client, promptCommands);
     } catch {
       // best-effort — a leftover prompt must not block key revocation
-    }
-  }
-
-  // Delete only the assistant preset Ladan created (recorded on pair).
-  const assistantModelId = conn.owuiConfig?.assistantModelId;
-  if (assistantModelId) {
-    try {
-      await client.deleteModel(assistantModelId);
-    } catch {
-      // best-effort — a leftover preset must not block key revocation
     }
   }
 

@@ -283,7 +283,14 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
       return (await call(`/api/v1/models/model?id=${encodeURIComponent(id)}`)) as OpenWebUiModel;
     },
     async createModel(body) {
-      return (await call("/api/v1/models/create", { method: "POST", body })) as OpenWebUiModel;
+      // OpenWebUI's create handler requires `params` and `meta` to be present in
+      // the body (a bare create without them 422s with `params: Field required`).
+      // Default both to {} so every caller is safe regardless of which fields it set.
+      const full = { ...body, params: body.params ?? {}, meta: body.meta ?? {} };
+      return (await call("/api/v1/models/create", {
+        method: "POST",
+        body: full,
+      })) as OpenWebUiModel;
     },
     async updateModel(id, patch) {
       const current = (await call(

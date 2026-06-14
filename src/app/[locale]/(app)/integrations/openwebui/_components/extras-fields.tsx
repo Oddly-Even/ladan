@@ -4,14 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 export type BaseModel = { id: string; name: string };
 
@@ -46,33 +38,22 @@ export function useBaseModels(load: () => Promise<BaseModel[]>, fallbackError: s
 }
 
 /**
- * The three optional-extras controls (curated prompts, turnkey assistant + base
- * model, announcement banner). Shared by the pair dialog, the post-pairing
- * "manage extras" dialog, and the setup wizard so they never drift. `t` is bound
- * to the `OpenWebUI.pair` namespace by every caller.
+ * The optional-extras controls (curated prompts + announcement banner). Shared by
+ * the pair dialog, the post-pairing "manage extras" dialog, and the setup wizard
+ * so they never drift. `t` is bound to the `OpenWebUI.pair` namespace by every
+ * caller. (Binding a knowledge space to a specific model is the per-grant
+ * provisioning funnel's job, not a connection-wide extra.)
  */
 export function ExtrasFields({
   t,
   prompts,
   onPromptsChange,
-  assistant,
-  onAssistantToggle,
-  baseModelId,
-  onBaseModelChange,
-  baseModels,
-  loadingModels,
   banner,
   onBannerChange,
 }: {
   t: (key: string) => string;
   prompts: boolean;
   onPromptsChange: (on: boolean) => void;
-  assistant: boolean;
-  onAssistantToggle: (on: boolean) => void;
-  baseModelId: string;
-  onBaseModelChange: (id: string) => void;
-  baseModels: BaseModel[];
-  loadingModels: boolean;
   banner: boolean;
   onBannerChange: (on: boolean) => void;
 }) {
@@ -85,41 +66,6 @@ export function ExtrasFields({
           <span className="text-muted-foreground block text-xs">{t("promptsHelp")}</span>
         </span>
       </label>
-      <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
-        <Checkbox checked={assistant} onCheckedChange={(c) => onAssistantToggle(c === true)} />
-        <span>
-          <span className="font-medium">{t("assistantLabel")}</span>
-          <span className="text-muted-foreground block text-xs">{t("assistantHelp")}</span>
-        </span>
-      </label>
-      {assistant && (
-        <div className="grid gap-1.5 pl-7">
-          <Label htmlFor="base-model">{t("baseModelLabel")}</Label>
-          <Select
-            value={baseModelId}
-            onValueChange={(v) => onBaseModelChange(v ?? "")}
-            disabled={loadingModels}
-          >
-            <SelectTrigger id="base-model" className="w-full min-w-0 overflow-hidden">
-              <SelectValue
-                placeholder={loadingModels ? t("baseModelLoading") : t("baseModelPlaceholder")}
-              >
-                {(value: unknown) =>
-                  baseModels.find((m) => m.id === value)?.name ??
-                  (loadingModels ? t("baseModelLoading") : t("baseModelPlaceholder"))
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {baseModels.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
       <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
         <Checkbox checked={banner} onCheckedChange={(c) => onBannerChange(c === true)} />
         <span>

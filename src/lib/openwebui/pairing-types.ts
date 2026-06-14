@@ -21,8 +21,6 @@ export type OwuiPairingConfig = {
   forwardHeadersSet: boolean;
   /** Slash-commands Ladan installed into OpenWebUI's Prompts (teardown list). */
   providedPromptCommands?: string[];
-  /** Id of the turnkey "Knowledge Assistant" model preset Ladan provisioned, if any. */
-  assistantModelId?: string;
   /** Id of the announcement banner Ladan set in OpenWebUI's config, if any. */
   bannerId?: string;
 };

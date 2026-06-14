@@ -145,8 +145,9 @@ export const openwebuiConnection = pgTable(
 
 /**
  * Deployment-wide overrides for the curated content Ladan provisions into a
- * paired OpenWebUI instance (slash-command recipes, the Knowledge Assistant's
- * name + system prompt, starter chips, the banner). A single row (`id` pinned to
+ * paired OpenWebUI instance (slash-command recipes, the default model name +
+ * tool-aware system prompt + starter chips that seed a grant-provisioned model,
+ * and the banner). A single row (`id` pinned to
  * 'singleton' by a CHECK): the org has one identity, shared across connections.
  * Every column is nullable — a null means "fall back to the coded default in
  * `src/lib/openwebui/defaults.ts`" (resolved per the org's language/name). Edited

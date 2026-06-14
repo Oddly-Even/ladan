@@ -12,28 +12,26 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
-  listOpenWebUiBaseModelsAction,
   pairOpenWebUiConnectionAction,
   unpairOpenWebUiConnectionAction,
   updateOpenWebUiProvisioningAction,
 } from "@/app/actions/openwebui";
-import { ExtrasFields, useBaseModels } from "./extras-fields";
+import { ExtrasFields } from "./extras-fields";
 
 export type PairableServer = { id: string; name: string; slug: string };
 
 /** Which optional extras a paired connection currently has, for initial manage state. */
 export type PairedExtras = {
   prompts: boolean;
-  assistant: boolean;
   banner: boolean;
 };
 
 /**
  * One-click pairing of an OpenWebUI connection: pick which MCP servers to expose
  * and Ladan auto-configures OpenWebUI (callback key + tool servers + bridge),
- * plus optional extras (knowledge slash-commands, a turnkey assistant, a banner).
- * When already paired, shows a status badge, a Manage-extras action that toggles
- * those extras without re-pairing, and an Unpair action.
+ * plus optional extras (knowledge slash-commands, a banner). When already paired,
+ * shows a status badge, a Manage-extras action that toggles those extras without
+ * re-pairing, and an Unpair action.
  */
 export function PairConnectionButton({
   connectionId,
@@ -57,46 +55,26 @@ export function PairConnectionButton({
   const [manageOpen, setManageOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [provisionPrompts, setProvisionPrompts] = useState(true);
-  const [provisionAssistant, setProvisionAssistant] = useState(false);
-  const [baseModelId, setBaseModelId] = useState("");
   const [provisionBanner, setProvisionBanner] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const [unpairing, startTransition] = useTransition();
 
-  // Lazily fetch the OpenWebUI base models the first time the assistant option is
-  // enabled — a live call to this stored connection's admin API.
-  const {
-    baseModels,
-    loadingModels,
-    ensure: ensureBaseModels,
-  } = useBaseModels(() => listOpenWebUiBaseModelsAction(connectionId), t("baseModelLoadFailed"));
-
   function toggle(id: string, on: boolean) {
     setSelected((prev) => (on ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
-  }
-
-  function onToggleAssistant(on: boolean) {
-    setProvisionAssistant(on);
-    if (on) void ensureBaseModels();
   }
 
   function openPair() {
     setSelected([]);
     setProvisionPrompts(true);
-    setProvisionAssistant(false);
-    setBaseModelId("");
     setProvisionBanner(false);
     setOpen(true);
   }
 
   function openManage() {
     setProvisionPrompts(pairedExtras?.prompts ?? false);
-    setProvisionAssistant(pairedExtras?.assistant ?? false);
-    setBaseModelId("");
     setProvisionBanner(pairedExtras?.banner ?? false);
     setManageOpen(true);
-    if (pairedExtras?.assistant) void ensureBaseModels();
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -106,13 +84,11 @@ export function PairConnectionButton({
       const res = await pairOpenWebUiConnectionAction(connectionId, {
         exposedServerIds: selected,
         provisionPrompts,
-        ...(provisionAssistant && baseModelId ? { assistantBaseModelId: baseModelId } : {}),
         provisionBanner,
       });
       // Localized in the UI: the action's `notice` is English for MCP callers.
       const warnings: string[] = [];
       if (res.unreachableToolServers.length > 0) warnings.push(t("unreachableHelp"));
-      if (res.assistantFailed) warnings.push(t("assistantFailedHelp"));
       if (warnings.length > 0) {
         toast.warning(t("toastPairedWarn"), { description: warnings.join(" "), duration: 12_000 });
       } else {
@@ -131,20 +107,11 @@ export function PairConnectionButton({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await updateOpenWebUiProvisioningAction(connectionId, {
+      await updateOpenWebUiProvisioningAction(connectionId, {
         provisionPrompts,
-        assistantEnabled: provisionAssistant,
-        ...(provisionAssistant && baseModelId ? { assistantBaseModelId: baseModelId } : {}),
         provisionBanner,
       });
-      if (res.assistantFailed) {
-        toast.warning(t("toastExtrasSaved"), {
-          description: t("assistantFailedHelp"),
-          duration: 12_000,
-        });
-      } else {
-        toast.success(t("toastExtrasSaved"));
-      }
+      toast.success(t("toastExtrasSaved"));
       setManageOpen(false);
       router.refresh();
     } catch (err) {
@@ -167,22 +134,11 @@ export function PairConnectionButton({
     });
   }
 
-  // Enabling the assistant from scratch needs a base model; keeping an already-on
-  // one (manage) without picking a new model is allowed (the existing preset stays).
-  const assistantNeedsBaseModel =
-    provisionAssistant && !baseModelId && !(manageOpen && pairedExtras?.assistant);
-
   const extras = (
     <ExtrasFields
       t={t}
       prompts={provisionPrompts}
       onPromptsChange={setProvisionPrompts}
-      assistant={provisionAssistant}
-      onAssistantToggle={onToggleAssistant}
-      baseModelId={baseModelId}
-      onBaseModelChange={setBaseModelId}
-      baseModels={baseModels}
-      loadingModels={loadingModels}
       banner={provisionBanner}
       onBannerChange={setProvisionBanner}
     />
@@ -217,7 +173,6 @@ export function PairConnectionButton({
           onSubmit={onManageSubmit}
           submitLabel={submitting ? t("saving") : t("saveButton")}
           submitting={submitting}
-          submitDisabled={assistantNeedsBaseModel}
         >
           {extras}
         </FormDialog>
@@ -249,7 +204,7 @@ export function PairConnectionButton({
         onSubmit={onSubmit}
         submitLabel={submitting ? t("pairing") : t("pairButton")}
         submitting={submitting}
-        submitDisabled={selected.length === 0 || assistantNeedsBaseModel}
+        submitDisabled={selected.length === 0}
       >
         <div className="grid gap-2">
           <Label>{t("serversLabel")}</Label>

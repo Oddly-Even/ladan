@@ -1,5 +1,16 @@
 # Integrations and authentication model
 
+## Integration pattern: Ladan is the front of house
+
+Ladan is the main entrance for knowledge: you create and assemble it here (collections, sources, crawls, datasets), and from here you provision it outward to the chat clients your team already uses. Knowledge lives in Ladan and is exposed to integrations, not the other way around. An integration (OpenWebUI, Eneo) is a consumer of a Ladan grant, never a place where knowledge is authored.
+
+For OpenWebUI there are two ways to wire that exposure, and they do not overlap:
+
+- **Connection-wide pairing** (`/integrations/openwebui`): the connection bootstrap. It registers the chosen MCP endpoints as OpenAPI tool servers under one callback key, pushes the file bridge, and optionally installs the curated knowledge slash-commands, an announcement banner, and a model-administration endpoint (`openwebui-models`, on by default). It exposes knowledge to the whole connection. See [OpenWebUI](./openwebui.md).
+- **Per-grant provisioning** (the goal funnel and the grant detail page): the canonical front-of-house path. It mints a grant scoped to one knowledge space and binds it to a single OpenWebUI model preset, creating that model if needed and seeding it from the curated content (a tool-aware system prompt + starter chips) so it is turnkey. The grant is the model's bearer. See [Access model](./access-model.md).
+
+The old connection-wide "Knowledge Assistant" model was removed in favor of per-grant provisioning: binding a knowledge space to a specific model is the funnel's job, scoped to that space, not a connection-wide extra. Eneo provisioning binds a grant to a space the same way (the seam exists; see [Eneo](./eneo.md)).
+
 ## Authentication model
 
 Three independent auth surfaces. Don't confuse them:

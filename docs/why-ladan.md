@@ -130,8 +130,9 @@ retrieval is any good. And the knowledge is locked to that one OpenWebUI instanc
 **What pairing Ladan changes:** the four pillars above become available inside OpenWebUI chats. One-click
 pairing auto-configures the OpenWebUI side: it mints a scoped callback key, registers each selected Ladan
 MCP server as an OpenAPI tool server, installs the file-bridge tool (so dropped files reach the workbench),
-adds curated knowledge prompts, and optionally provisions a turnkey knowledge-assistant model preset and an
-announcement banner. Unpair removes all of it.
+adds curated knowledge prompts, and optionally an announcement banner. Unpair removes all of it. Binding a
+knowledge space to a specific model is the per-grant provisioning flow, which creates a turnkey, scoped model
+preset.
 
 **Still manual on the OpenWebUI side:** fine-tuning the model preset (native function calling on, built-in
 file context off) and choosing which tool servers attach to which models.

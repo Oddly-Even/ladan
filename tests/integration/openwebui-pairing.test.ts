@@ -224,7 +224,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     expect(conn?.owuiConfig).toBeNull();
   });
 
-  it("provisions curated prompts, the knowledge assistant, and the banner; unpair removes them", async () => {
+  it("provisions curated prompts and the banner; unpair removes them", async () => {
     const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     // Recipe provisioning is tool-gated; seed always-available recipes
     // (requiresTools []) so the count is deterministic regardless of the
@@ -234,7 +234,6 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
 
     const result = await pairConnection(connectionId, {
       exposedServerIds: [a.id],
-      assistantBaseModelId: "gpt-oss",
       provisionBanner: true,
     });
 
@@ -242,15 +241,9 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     expect(result.providedPromptCommands).toHaveLength(2);
     expect(stub.prompts()).toHaveLength(2);
 
-    // Assistant: one preset, bound to the base model, with the bridge (stable id)
-    // and the kb tool server (server:0) wired in, plus a system prompt + chips.
-    expect(result.assistantModelId).toBe("ladan-knowledge-assistant");
-    const assistant = stub.models().find((m) => m.id === "ladan-knowledge-assistant") as
-      | { base_model_id?: string; params?: { system?: string }; meta?: { toolIds?: string[] } }
-      | undefined;
-    expect(assistant?.base_model_id).toBe("gpt-oss");
-    expect(assistant?.params?.system).toBeTruthy();
-    expect(assistant?.meta?.toolIds).toEqual(["ladan_file_bridge", "server:0"]);
+    // Connection-wide pairing creates no model preset (binding a model to a space
+    // is the per-grant provisioning funnel's job, not pairing's).
+    expect(stub.models()).toHaveLength(0);
 
     // Banner: Ladan's single banner is set.
     expect(result.bannerId).toBe("ladan-knowledge-base");
@@ -262,7 +255,6 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     // Teardown removes everything Ladan provisioned.
     await unpairConnection(connectionId);
     expect(stub.prompts()).toHaveLength(0);
-    expect(stub.models()).toHaveLength(0);
     expect(stub.banners()).toHaveLength(0);
   });
 
@@ -271,21 +263,17 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     await seedAlwaysOnRecipes();
     const stub = stubOpenWebUi();
 
-    // Pair with prompts only (default), no assistant, no banner.
+    // Pair with prompts only (default), no banner.
     const paired = await pairConnection(connectionId, { exposedServerIds: [a.id] });
     expect(stub.prompts().length).toBe(2);
-    expect(stub.models()).toHaveLength(0);
     expect(stub.banners()).toHaveLength(0);
 
-    // Turn prompts off, assistant + banner on.
+    // Turn prompts off, banner on.
     await updateProvisioning(connectionId, {
       provisionPrompts: false,
-      assistantEnabled: true,
-      assistantBaseModelId: "gpt-oss",
       provisionBanner: true,
     });
     expect(stub.prompts()).toHaveLength(0);
-    expect(stub.models().map((m) => m.id)).toEqual(["ladan-knowledge-assistant"]);
     expect(stub.banners().map((b) => b.id)).toEqual(["ladan-knowledge-base"]);
 
     // The pairing itself is untouched: tool server + callback key intact.
@@ -294,17 +282,14 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     expect(mid?.owuiConfig?.toolServerUrls).toEqual([mcpEndpointFor("kb")]);
     expect(stub.current().some((e) => e.url === mcpEndpointFor("kb"))).toBe(true);
 
-    // Turn everything off again → assistant deleted, banner cleared.
+    // Turn the banner off again → banner cleared.
     await updateProvisioning(connectionId, {
       provisionPrompts: false,
-      assistantEnabled: false,
       provisionBanner: false,
     });
-    expect(stub.models()).toHaveLength(0);
     expect(stub.banners()).toHaveLength(0);
 
     const after = await getConnectionPublic(connectionId);
-    expect(after?.owuiConfig?.assistantModelId ?? null).toBeNull();
     expect(after?.owuiConfig?.bannerId ?? null).toBeNull();
     expect(after?.callbackApiKeyId).toBe(paired.callbackApiKeyId);
   });
@@ -322,11 +307,10 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     expect(conn?.owuiConfig?.unreachableToolServers).toEqual([mcpEndpointFor("kb")]);
   });
 
-  it("pairing applies the deployment content overrides (recipes, system prompt, banner)", async () => {
+  it("pairing applies the deployment content overrides (recipes, banner)", async () => {
     const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     await db.insert(openwebuiContent).values({
       id: "singleton",
-      assistantSystemPrompt: "Custom grounded prompt.",
       bannerContent: "Custom banner.",
       bannerType: "warning",
     });
@@ -349,18 +333,12 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
 
     const result = await pairConnection(connectionId, {
       exposedServerIds: [a.id],
-      assistantBaseModelId: "gpt-oss",
       provisionBanner: true,
     });
 
     // Only the single overridden recipe is installed.
     expect(result.providedPromptCommands).toEqual(["/anpassad"]);
     expect(stub.prompts().map((p) => p.command)).toEqual(["/anpassad"]);
-    // Assistant carries the override system prompt.
-    const assistant = stub.models().find((m) => m.id === "ladan-knowledge-assistant") as
-      | { params?: { system?: string } }
-      | undefined;
-    expect(assistant?.params?.system).toBe("Custom grounded prompt.");
     // Banner carries the override content + type.
     const banner = stub.banners()[0] as { content?: string; type?: string } | undefined;
     expect(banner?.content).toBe("Custom banner.");

@@ -117,6 +117,15 @@ chat / tool / transcription model columns (see
 [Completion endpoints](completion-endpoints.md)). A grant answers _who may
 reach what_; an endpoint answers _what runs there_.
 
+**Provisioning a grant to an integration target.** A grant can be bound outward
+to a downstream client as that client's bearer: an OpenWebUI model preset today
+(`grant_target_binding`, 1:1), an Eneo space as the seam. The grant stays the
+"who reaches what"; provisioning just installs its (rotated) bearer on the target
+and binds only the endpoints the grant reaches. This is how Ladan acts as the
+front of house — knowledge created here, provisioned out per space. See
+[Integrations](integrations.md#integration-pattern-ladan-is-the-front-of-house)
+and [OpenWebUI](openwebui.md#provisioning-a-single-grant-to-a-model).
+
 ### Explicit-only capabilities (the control planes)
 
 `management` and `openwebui_admin` gate the privileged control planes (the

@@ -17,7 +17,11 @@
 import { listConnections, loadConnectionSecret } from "@/lib/openwebui/connection";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { unpairConnection } from "@/lib/openwebui/pairing";
-import { DEFAULT_ASSISTANT_MODEL_ID } from "@/lib/openwebui/defaults";
+
+// Legacy id of the retired connection-wide "Knowledge Assistant" preset. Ladan no
+// longer creates it (per-grant provisioning replaced it), but we still sweep any
+// stale copy left in a dev OpenWebUI from before the change.
+const LEGACY_ASSISTANT_MODEL_ID = "ladan-knowledge-assistant";
 
 const apply = process.argv.includes("--yes");
 const tag = apply ? "" : "[dry-run] ";
@@ -51,7 +55,9 @@ for (const c of connections) {
   console.log(`  ${tag}tools: ${tools.map((t) => t.id).join(", ") || "none"} → deleted`);
   console.log(`  ${tag}banners: ${banners.length} → 0`);
   console.log(`  ${tag}prompts: ${prompts.map((p) => p.command).join(", ") || "none"} → deleted`);
-  console.log(`  ${tag}assistant preset: ${DEFAULT_ASSISTANT_MODEL_ID} → deleted (if present)`);
+  console.log(
+    `  ${tag}legacy assistant preset: ${LEGACY_ASSISTANT_MODEL_ID} → deleted (if present)`,
+  );
 
   if (!apply) {
     console.log("");
@@ -67,7 +73,7 @@ for (const c of connections) {
   await client.setBanners([]).catch(() => {});
   for (const p of prompts)
     if (typeof p.id === "string") await client.deletePrompt(p.id).catch(() => {});
-  await client.deleteModel(DEFAULT_ASSISTANT_MODEL_ID).catch(() => {});
+  await client.deleteModel(LEGACY_ASSISTANT_MODEL_ID).catch(() => {});
   console.log("  ✓ cleaned\n");
 }
 

@@ -63,7 +63,8 @@ multiselect. The same edits are also available over the management MCP (`get_rec
 both projectors. That is the unification.
 
 The OpenWebUI integration page (`/integrations/openwebui/content`) keeps only its genuinely
-OpenWebUI-specific chrome (Knowledge Assistant name + system prompt, starter chips, banner).
+OpenWebUI-specific chrome (the default model name + system prompt and starter chips that seed a
+grant-provisioned model, plus the banner).
 
 ## Adding a default recipe
 

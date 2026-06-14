@@ -23,12 +23,11 @@ import { SelectableList, type SelectableItem } from "@/components/ui/selectable-
 import { cn } from "@/lib/utils";
 import {
   createOpenWebUiConnectionAction,
-  listOpenWebUiBaseModelsForCredentialsAction,
   pairOpenWebUiConnectionAction,
   testOpenWebUiConnectionAction,
 } from "@/app/actions/openwebui";
 import { createServerFromTemplateAction } from "@/app/actions/mcp-templates";
-import { ExtrasFields, useBaseModels } from "./extras-fields";
+import { ExtrasFields } from "./extras-fields";
 import { slugify } from "./connect-server-button";
 
 type PairableServer = { id: string; name: string; slug: string };
@@ -64,29 +63,18 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
   const [adminToken, setAdminToken] = useState("");
   const [test, setTest] = useState<TestState>({ kind: "idle" });
 
-  // Step 2 — setup
+  // Step 2 — setup. Model administration defaults ON: now that Ladan is the front
+  // of house that provisions models outward, a model-admin endpoint is part of a
+  // standard connection. The operator can still uncheck it.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [provisionPrompts, setProvisionPrompts] = useState(true);
-  const [provisionAssistant, setProvisionAssistant] = useState(false);
-  const [baseModelId, setBaseModelId] = useState("");
   const [provisionBanner, setProvisionBanner] = useState(false);
-  const [modelAdmin, setModelAdmin] = useState(false);
+  const [modelAdmin, setModelAdmin] = useState(true);
   const [modelAdminOpen, setModelAdminOpen] = useState(false);
   const [endpointName, setEndpointName] = useState("");
   const [endpointSlug, setEndpointSlug] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
-
-  // Base models load from cleartext creds — the connection isn't stored yet.
-  const {
-    baseModels,
-    loadingModels,
-    ensure: ensureBaseModels,
-    reset: resetBaseModels,
-  } = useBaseModels(
-    () => listOpenWebUiBaseModelsForCredentialsAction({ baseUrl, adminToken }),
-    tp("baseModelLoadFailed"),
-  );
 
   function reset() {
     setStep(1);
@@ -96,15 +84,12 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
     setTest({ kind: "idle" });
     setSelected(new Set());
     setProvisionPrompts(true);
-    setProvisionAssistant(false);
-    setBaseModelId("");
     setProvisionBanner(false);
-    setModelAdmin(false);
+    setModelAdmin(true);
     setModelAdminOpen(false);
     setEndpointName("");
     setEndpointSlug("");
     setSubmitting(false);
-    resetBaseModels();
   }
 
   function close() {
@@ -112,16 +97,14 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
     setTimeout(reset, 200);
   }
 
-  // Editing creds invalidates a prior test result and any cached base models.
+  // Editing creds invalidates a prior test result.
   function onBaseUrlChange(v: string) {
     setBaseUrl(v);
     setTest({ kind: "idle" });
-    resetBaseModels();
   }
   function onAdminTokenChange(v: string) {
     setAdminToken(v);
     setTest({ kind: "idle" });
-    resetBaseModels();
   }
 
   function toggleServer(id: string) {
@@ -133,19 +116,20 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
     });
   }
 
-  function onToggleAssistant(on: boolean) {
-    setProvisionAssistant(on);
-    if (on) void ensureBaseModels();
+  // Seed the model-admin endpoint name/slug from the connection label (empty fields
+  // only). Runs when the toggle is enabled and when advancing into step 2 with it
+  // already on by default.
+  function seedModelAdminFields() {
+    if (!endpointName && label.trim()) {
+      setEndpointName(`OpenWebUI – ${label.trim()}`);
+      setEndpointSlug(slugify(label.trim()));
+    }
   }
 
   function onToggleModelAdmin(on: boolean) {
     setModelAdmin(on);
     setModelAdminOpen(on);
-    // Seed name/slug from the connection label the first time it's enabled.
-    if (on && !endpointName && label.trim()) {
-      setEndpointName(`OpenWebUI – ${label.trim()}`);
-      setEndpointSlug(slugify(label.trim()));
-    }
+    if (on) seedModelAdminFields();
   }
 
   async function onTest() {
@@ -161,13 +145,16 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
 
   const step1Valid =
     label.trim().length > 0 && baseUrl.trim().length > 0 && adminToken.trim().length > 0;
-  const assistantNeedsBaseModel = provisionAssistant && !baseModelId;
   const modelAdminInvalid = modelAdmin && (!endpointName.trim() || !endpointSlug.trim());
-  const finishDisabled = submitting || !step1Valid || assistantNeedsBaseModel || modelAdminInvalid;
+  const finishDisabled = submitting || !step1Valid || modelAdminInvalid;
 
   function goNext() {
-    if (step === 1 && step1Valid) setStep(2);
-    else if (step === 2) setStep(3);
+    if (step === 1 && step1Valid) {
+      // Model admin defaults on — seed its endpoint fields as we enter step 2.
+      if (modelAdmin) seedModelAdminFields();
+      setModelAdminOpen(modelAdmin);
+      setStep(2);
+    } else if (step === 2) setStep(3);
   }
 
   async function onFinish() {
@@ -208,11 +195,9 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
         const res = await pairOpenWebUiConnectionAction(connectionId, {
           exposedServerIds: [...selected],
           provisionPrompts,
-          ...(provisionAssistant && baseModelId ? { assistantBaseModelId: baseModelId } : {}),
           provisionBanner,
         });
         if (res.unreachableToolServers.length > 0) warnings.push(tp("unreachableHelp"));
-        if (res.assistantFailed) warnings.push(tp("assistantFailedHelp"));
       } catch (err) {
         warnings.push(err instanceof Error ? err.message : tp("toastFailed"));
       }
@@ -338,12 +323,6 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
                       t={tp}
                       prompts={provisionPrompts}
                       onPromptsChange={setProvisionPrompts}
-                      assistant={provisionAssistant}
-                      onAssistantToggle={onToggleAssistant}
-                      baseModelId={baseModelId}
-                      onBaseModelChange={setBaseModelId}
-                      baseModels={baseModels}
-                      loadingModels={loadingModels}
                       banner={provisionBanner}
                       onBannerChange={setProvisionBanner}
                     />
@@ -432,10 +411,6 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
                         value={provisionPrompts ? tw("valueYes") : tw("valueNo")}
                       />
                       <ReviewRow
-                        label={tp("assistantLabel")}
-                        value={provisionAssistant ? tw("valueYes") : tw("valueNo")}
-                      />
-                      <ReviewRow
                         label={tp("bannerLabel")}
                         value={provisionBanner ? tw("valueYes") : tw("valueNo")}
                       />
@@ -468,9 +443,7 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
                   <Button
                     type="button"
                     onClick={goNext}
-                    disabled={
-                      step === 1 ? !step1Valid : assistantNeedsBaseModel || modelAdminInvalid
-                    }
+                    disabled={step === 1 ? !step1Valid : modelAdminInvalid}
                   >
                     {tw("next")}
                   </Button>

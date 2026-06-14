@@ -33,6 +33,7 @@ import {
 } from "@/lib/grants/target-bindings";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { getConnectionPublic, loadConnectionSecret } from "./connection";
+import { resolveOpenWebUiContent } from "./content";
 import { createOpenWebUiClient, type OpenWebUiModel } from "./client";
 import {
   reconcileToolServers,
@@ -181,12 +182,23 @@ export async function provisionGrantToModel(
     const toolIds = [
       ...new Set([...boundIndexes, ...(target.bindBridge ? [LADAN_FILE_BRIDGE_TOOL_ID] : [])]),
     ];
+    // Make the funnel-created model turnkey: when the operator leaves the system
+    // prompt blank, fall back to the curated tool-aware prompt, and always seed
+    // the starter chips. This folds in the value the retired connection-wide
+    // "Knowledge Assistant" used to provide, now scoped to this one grant.
+    // `params` is sent unconditionally — OpenWebUI's create handler requires it.
+    const content = await resolveOpenWebUiContent();
+    const system = target.model.systemPrompt ?? content.assistantSystemPrompt;
     await client.createModel({
       id: target.model.id,
       name: target.model.name,
       base_model_id: target.model.baseModelId,
-      ...(target.model.systemPrompt ? { params: { system: target.model.systemPrompt } } : {}),
-      meta: { toolIds, tags: [{ name: LADAN_MODEL_TAG }] },
+      params: { system },
+      meta: {
+        toolIds,
+        suggestion_prompts: content.suggestionPrompts.map((c) => ({ content: c })),
+        tags: [{ name: LADAN_MODEL_TAG }],
+      },
     });
     modelCreated = true;
   } else {
