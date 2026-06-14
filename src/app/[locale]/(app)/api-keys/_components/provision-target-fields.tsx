@@ -22,6 +22,7 @@ import {
   loadOpenWebUiContentAction,
 } from "@/app/actions/openwebui";
 import { listProvisionableModelsAction } from "@/app/actions/provisioning";
+import { slugify } from "@/lib/text/slug";
 import { useBaseModels } from "@/app/[locale]/(app)/integrations/openwebui/_components/extras-fields";
 
 /** The OpenWebUI provision target the parent submits (the `target` arm of the action). */
@@ -64,10 +65,18 @@ export function ProvisionTargetFields({
 
   const [newId, setNewId] = useState("");
   const [newName, setNewName] = useState("");
+  const [idEdited, setIdEdited] = useState(false);
   const [baseModelId, setBaseModelId] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [bindBridge, setBindBridge] = useState(false);
   const [defaultsLoaded, setDefaultsLoaded] = useState(false);
+
+  // Set the name and auto-derive the model id from it (slug) until the operator
+  // edits the id field by hand — then it stops tracking the name.
+  function applyName(name: string) {
+    setNewName(name);
+    if (!idEdited) setNewId(slugify(name));
+  }
 
   const baseModelsState = useBaseModels(
     () => listOpenWebUiBaseModelsAction(connectionId),
@@ -86,7 +95,7 @@ export function ProvisionTargetFields({
     setDefaultsLoaded(true);
     try {
       const { effective } = await loadOpenWebUiContentAction();
-      setNewName((v) => v || effective.assistantName);
+      if (!newName) applyName(effective.assistantName);
     } catch {
       // non-fatal: the operator fills the name manually
     }
@@ -246,7 +255,7 @@ export function ProvisionTargetFields({
                 <Input
                   id="new-model-name"
                   value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  onChange={(e) => applyName(e.target.value)}
                   placeholder={t("newModelNamePlaceholder")}
                 />
               </div>
@@ -255,7 +264,10 @@ export function ProvisionTargetFields({
                 <Input
                   id="new-model-id"
                   value={newId}
-                  onChange={(e) => setNewId(e.target.value)}
+                  onChange={(e) => {
+                    setIdEdited(true);
+                    setNewId(e.target.value);
+                  }}
                   placeholder={t("newModelIdPlaceholder")}
                 />
               </div>

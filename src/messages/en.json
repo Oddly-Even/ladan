@@ -2771,7 +2771,11 @@
     },
     "provision": {
       "title": "Provision to a chat tool",
+      "titleNamed": "Provision to {name}",
       "description": "Attach this grant to a model in OpenWebUI so the model can search its knowledge. The grant becomes the model's credential.",
+      "promoTitle": "Connect a chat tool",
+      "promoBody": "Connect your chat tool to publish this grant as a ready-made assistant where your team already chats.",
+      "promoCta": "Connect a chat",
       "step": {
         "title": "Provision (optional)",
         "description": "Attach to a chat model."
@@ -2805,18 +2809,23 @@
       "boundTo": "Provisioned model",
       "unprovision": "Unprovision",
       "unprovisionConfirmTitle": "Unprovision this grant?",
-      "unprovisionConfirmBody": "The model loses these tools and the grant is revoked.",
+      "unprovisionConfirmBody": "The model loses these tools and the grant's token is regenerated. Its access is kept, so you can provision the same grant again.",
+      "revokedNotice": "This grant is revoked. Regenerate a token to provision it to a model again — its access is kept.",
+      "regenerateToken": "Regenerate token",
+      "regenerating": "Regenerating…",
       "integration": {
         "openwebui": "OpenWebUI",
         "eneo": "Eneo"
       },
       "toast": {
         "provisioned": "Grant provisioned.",
-        "unprovisioned": "Grant unprovisioned."
+        "unprovisioned": "Grant unprovisioned.",
+        "reactivated": "Token regenerated. The grant is active again."
       },
       "errors": {
         "provisionFailed": "Could not provision the grant.",
         "unprovisionFailed": "Could not unprovision the grant.",
+        "reactivateFailed": "Could not regenerate the token.",
         "loadModelsFailed": "Could not load models."
       }
     },
@@ -2908,7 +2917,9 @@
       "savingScope": "Saving…",
       "rotateSectionTitle": "Rotate token",
       "rotateSubtitle": "Mint a fresh cleartext token. The previous token stops working immediately.",
+      "rotateReactivateSubtitle": "Mint a fresh cleartext token. This reactivates the revoked grant and keeps its access.",
       "rotateButton": "Rotate",
+      "reactivateButton": "Regenerate token",
       "rotating": "Rotating…",
       "rotateConfirm": "Rotate this key? The previous token will stop working immediately.",
       "revokeSectionTitle": "Revoke",

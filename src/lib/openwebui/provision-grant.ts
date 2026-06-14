@@ -9,7 +9,8 @@
  * so to obtain a usable token we **rotate** the grant and install the fresh
  * cleartext (safe — a provisioned grant is dedicated to one target, so nothing
  * else holds the old token; the guardrails reject grants that back anything else).
- * Teardown revokes the grant.
+ * Teardown rotates the grant's token (invalidating the installed bearer) but keeps
+ * the grant active + scoped, so it can be re-provisioned without minting a new one.
  *
  * Keeps the command (`src/lib/commands/provisioning.ts`) thin — it owns authz +
  * audit; this module owns the OpenWebUI-side choreography, mirroring `pairing.ts`.
@@ -17,12 +18,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionEndpoint } from "@/lib/db/schema";
-import {
-  loadApiKeyWithScope,
-  revokeApiKey,
-  rotateApiKey,
-  setApiKeyGrouping,
-} from "@/lib/auth/api-keys";
+import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import {
@@ -235,19 +231,26 @@ export async function provisionGrantToModel(
 export type UnprovisionGrantResult = {
   apiKeyId: string;
   found: boolean;
-  revoked: boolean;
+  /** True when the grant's bearer was rotated (invalidating the installed token). */
+  rotated: boolean;
 };
 
 /**
  * Tear down a grant's provisioning: strip its `server:<index>` bindings off the
  * model, remove its tool-server entries (only those no other binding on the
- * connection still references), then revoke the grant and drop the binding. Each
- * OpenWebUI-side step is best-effort so a partially-removed remote state still
- * lets us revoke + clear our row, mirroring `unpairConnection`.
+ * connection still references), then drop the binding. Each OpenWebUI-side step
+ * is best-effort so a partially-removed remote state still lets us clear our row,
+ * mirroring `unpairConnection`.
+ *
+ * The grant is **rotated, not revoked** — its installed bearer is invalidated
+ * (so the now-removed OpenWebUI tool server can't reuse it), but the grant stays
+ * active and keeps its scope, so the operator can re-provision the SAME grant
+ * to a model again without minting a fresh one. The grant's value is its scope;
+ * the token is just a regenerable credential.
  */
 export async function unprovisionGrantFromModel(apiKeyId: string): Promise<UnprovisionGrantResult> {
   const binding = await findBindingForGrant(apiKeyId);
-  if (!binding) return { apiKeyId, found: false, revoked: false };
+  if (!binding) return { apiKeyId, found: false, rotated: false };
   if (binding.targetType !== "openwebui") {
     throw new Error(`grant ${apiKeyId} is provisioned to a ${binding.targetType} target`);
   }
@@ -286,7 +289,9 @@ export async function unprovisionGrantFromModel(apiKeyId: string): Promise<Unpro
     }
   }
 
-  const revoked = await revokeApiKey(apiKeyId);
+  // Rotate (not revoke): invalidate the bearer we installed in OpenWebUI while
+  // keeping the grant active + scoped, so it can be re-provisioned as-is.
+  const rotated = await rotateApiKey(apiKeyId);
   await deleteBinding(apiKeyId);
-  return { apiKeyId, found: true, revoked: Boolean(revoked) };
+  return { apiKeyId, found: true, rotated: Boolean(rotated) };
 }

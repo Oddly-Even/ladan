@@ -77,15 +77,14 @@ export function ApiKeyManageActions({ apiKeyId, revoked }: { apiKeyId: string; r
       <Card>
         <CardHeader>
           <CardTitle>{t("rotateSectionTitle")}</CardTitle>
-          <CardDescription>{t("rotateSubtitle")}</CardDescription>
+          <CardDescription>
+            {revoked ? t("rotateReactivateSubtitle") : t("rotateSubtitle")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button
-            variant="outline"
-            onClick={() => setConfirmRotate(true)}
-            disabled={rotating || revoked}
-          >
-            {rotating ? t("rotating") : t("rotateButton")}
+          {/* Rotate clears `revokedAt`, so it doubles as "reactivate" for a revoked grant. */}
+          <Button variant="outline" onClick={() => setConfirmRotate(true)} disabled={rotating}>
+            {rotating ? t("rotating") : revoked ? t("reactivateButton") : t("rotateButton")}
           </Button>
         </CardContent>
       </Card>

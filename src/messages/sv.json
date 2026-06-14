@@ -2746,7 +2746,11 @@
     },
     "provision": {
       "title": "Koppla till ett chattverktyg",
+      "titleNamed": "Koppla till {name}",
       "description": "Koppla den här åtkomsten till en modell i OpenWebUI så att modellen kan söka i dess kunskap. Åtkomsten blir modellens autentisering.",
+      "promoTitle": "Koppla ett chattverktyg",
+      "promoBody": "Koppla ditt chattverktyg så kan du publicera den här åtkomsten som en färdig assistent där ditt team redan chattar.",
+      "promoCta": "Koppla en chatt",
       "step": {
         "title": "Koppla (valfritt)",
         "description": "Koppla till en chattmodell."
@@ -2780,18 +2784,23 @@
       "boundTo": "Kopplad modell",
       "unprovision": "Koppla bort",
       "unprovisionConfirmTitle": "Koppla bort den här åtkomsten?",
-      "unprovisionConfirmBody": "Modellen förlorar de här verktygen och åtkomsten återkallas.",
+      "unprovisionConfirmBody": "Modellen förlorar de här verktygen och åtkomstens token förnyas. Behörigheterna behålls, så du kan koppla samma åtkomst igen.",
+      "revokedNotice": "Den här åtkomsten är spärrad. Regenerera en token för att koppla den till en modell igen — behörigheterna behålls.",
+      "regenerateToken": "Regenerera token",
+      "regenerating": "Regenererar…",
       "integration": {
         "openwebui": "OpenWebUI",
         "eneo": "Eneo"
       },
       "toast": {
         "provisioned": "Åtkomst kopplad.",
-        "unprovisioned": "Åtkomst bortkopplad."
+        "unprovisioned": "Åtkomst bortkopplad.",
+        "reactivated": "Token regenererad. Åtkomsten är aktiv igen."
       },
       "errors": {
         "provisionFailed": "Kunde inte koppla åtkomsten.",
         "unprovisionFailed": "Kunde inte koppla bort åtkomsten.",
+        "reactivateFailed": "Kunde inte regenerera token.",
         "loadModelsFailed": "Kunde inte ladda modeller."
       }
     },
@@ -2883,7 +2892,9 @@
       "savingScope": "Sparar…",
       "rotateSectionTitle": "Rotera token",
       "rotateSubtitle": "Skapa en ny klartext-token. Den tidigare slutar fungera direkt.",
+      "rotateReactivateSubtitle": "Skapa en ny klartext-token. Det återaktiverar den spärrade åtkomsten och behåller behörigheterna.",
       "rotateButton": "Rotera",
+      "reactivateButton": "Regenerera token",
       "rotating": "Roterar…",
       "rotateConfirm": "Rotera den här åtkomsten? Den tidigare token slutar fungera direkt.",
       "revokeSectionTitle": "Spärra",

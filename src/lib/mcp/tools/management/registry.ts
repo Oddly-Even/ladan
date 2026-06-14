@@ -1303,7 +1303,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Unprovision grant from its target",
       description:
-        "Tear down a grant's provisioning: unbind it from the model, remove its tool-server entries (kept only while another provisioned grant on the connection still uses them), then revoke the grant.",
+        "Tear down a grant's provisioning: unbind it from the model, remove its tool-server entries (kept only while another provisioned grant on the connection still uses them), then rotate the grant's token (invalidating the installed bearer). The grant stays active and keeps its scope, so it can be provisioned to a model again without minting a new one.",
     },
     UnprovisionGrantTargetSchema,
     UnprovisionGrantTargetShape,
