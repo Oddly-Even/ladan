@@ -74,19 +74,19 @@ export function ApiKeysTable({
           {t("list.preview", { token: row.original.tokenPreview })}
         </span>
       ),
-      meta: { width: "w-28", truncate: true },
+      meta: { width: "w-24", truncate: true },
     },
     {
       id: "scope",
       header: t("columns.scope"),
       cell: ({ row }) => <ScopeBadges row={row.original} />,
-      meta: { width: "w-56", truncate: true },
+      meta: { width: "w-44", truncate: true },
     },
     {
       id: "integrations",
       header: t("columns.integrations"),
       cell: ({ row }) => <IntegrationBadge binding={row.original.binding} />,
-      meta: { width: "w-48", truncate: true },
+      meta: { width: "w-40", truncate: true },
     },
     {
       id: "status",
@@ -97,7 +97,7 @@ export function ApiKeysTable({
         ) : (
           <Badge variant="outline">{t("list.statusActive")}</Badge>
         ),
-      meta: { width: "w-24" },
+      meta: { width: "w-20" },
     },
     {
       id: "lastUsed",
@@ -119,7 +119,7 @@ export function ApiKeysTable({
           <CostAmounts amounts={row.original.cost30d} formatter={fmt} align="end" />
         </span>
       ),
-      meta: { width: "w-28" },
+      meta: { width: "w-24" },
     },
   ];
 
