@@ -1738,10 +1738,27 @@
       "namePlaceholder": "My knowledge space",
       "modelLabel": "Embedding model",
       "modelPlaceholder": "Choose a model",
+      "domainLabel": "Domain",
+      "domainPlaceholder": "Choose a domain",
+      "domainOptionalLabel": "Department (optional)",
+      "domainOptionalPlaceholder": "e.g. HR — leave blank for shared",
       "create": "Create",
       "creating": "Creating…",
       "toastSuccess": "Knowledge space created.",
       "toastErrorFallback": "Failed to create knowledge space"
+    },
+    "domains": {
+      "title": "Domains",
+      "description": "Departments that own this knowledge space. Only editors scoped to one of these departments can see and manage it — it is hidden from other scoped editors. Administrators always have full access. With no departments it stays shared and visible across the whole organisation.",
+      "label": "Domains",
+      "placeholder": "Add a department…",
+      "createLabel": "Create \"{name}\"",
+      "empty": "No matching departments",
+      "hint": "Pick a department or type a new one. Leave empty to keep this space shared.",
+      "save": "Save domains",
+      "saving": "Saving…",
+      "toastSuccess": "Domains updated.",
+      "toastErrorFallback": "Failed to update domains"
     },
     "inlineCreate": {
       "createOption": "Create knowledge space…",
@@ -1768,7 +1785,8 @@
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
-        "mcp": "Endpoints"
+        "mcp": "Endpoints",
+        "domains": "Domains"
       },
       "overview": {
         "sources": "Sources",
@@ -2237,6 +2255,15 @@
       "savingRole": "Saving…",
       "roleIdpManaged": "managed by your identity provider",
       "roleSelfLocked": "you can't change your own role",
+      "domainsSectionTitle": "Domains",
+      "domainsSubtitle": "A scoped editor may only administer collections tagged with these domains (plus shared, untagged collections, read-only).",
+      "domainsLabel": "Domains",
+      "domainsPlaceholder": "Add a department…",
+      "domainsCreate": "Create \"{name}\"",
+      "domainsEmpty": "No matching departments",
+      "domainsHint": "This editor may only administer knowledge spaces in these departments (plus shared spaces, read-only).",
+      "saveDomains": "Save domains",
+      "savingDomains": "Saving…",
       "dangerZoneTitle": "Danger zone",
       "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
       "editNameAria": "Rename user",
@@ -2805,6 +2832,16 @@
       "useDefaultPrompt": "Ladan section only",
       "bindBridge": "Also enable file upload",
       "bindBridgeHelp": "Bind the Ladan file bridge so chat-attached files can be ingested.",
+      "accessLabel": "Who can use it",
+      "accessOption": {
+        "public": "Everyone",
+        "groups": "Specific groups"
+      },
+      "accessPublicNote": "All OpenWebUI users will see and can use this model.",
+      "groupsSearchPlaceholder": "Filter groups…",
+      "groupsLoading": "Loading groups…",
+      "noGroups": "No groups defined in this OpenWebUI.",
+      "groupsSelected": "{count} selected",
       "loading": "Loading connections…",
       "noConnections": "No OpenWebUI connection is configured yet.",
       "noConnectionsLink": "Connect OpenWebUI",
@@ -2850,7 +2887,8 @@
         "detailFailed": "Could not load provisioning details.",
         "loadModelsFailed": "Could not load models.",
         "loadSpacesFailed": "Could not load spaces.",
-        "loadAssistantsFailed": "Could not load assistants."
+        "loadAssistantsFailed": "Could not load assistants.",
+        "loadGroupsFailed": "Could not load groups."
       },
       "integrationLabel": "Integration",
       "integrationOpenWebUi": "OpenWebUI",
@@ -4312,7 +4350,8 @@
     "label": "Role",
     "admin": "Admin",
     "editor": "Editor",
-    "viewer": "Viewer"
+    "viewer": "Viewer",
+    "scoped_editor": "Scoped editor"
   },
   "Insights": {
     "index": {

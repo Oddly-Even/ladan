@@ -26,6 +26,17 @@ export type OpenWebUiModel = {
 };
 
 /**
+ * An OpenWebUI user group (`/api/v1/groups/`) — the de-facto sharing primitive.
+ * A model preset's `access_control.read.group_ids` references these. Loose for the
+ * same reason as the model shape; only the fields the provision picker needs are named.
+ */
+export type OpenWebUiGroup = {
+  id: string;
+  name?: string;
+  [key: string]: unknown;
+};
+
+/**
  * One entry in OpenWebUI's `TOOL_SERVER_CONNECTIONS` admin config — an OpenAPI
  * (or MCP) tool server. Matches OpenWebUI's `ToolServerConnection`, which is
  * `extra='allow'`, so we keep it loose and round-trip unknown fields on upsert.
@@ -165,6 +176,10 @@ export type OpenWebUiClient = {
   getBanners(): Promise<OpenWebUiBanner[]>;
   /** Replace the banner list (full replace); returns the persisted list. */
   setBanners(banners: OpenWebUiBanner[]): Promise<OpenWebUiBanner[]>;
+
+  // --- Groups: user groups (groups/*) — the model-sharing primitive ---
+  /** List the instance's user groups (id + name); backs the create-time access picker. */
+  listGroups(): Promise<OpenWebUiGroup[]>;
 };
 
 /** Body for `createTool` / `updateTool` — OpenWebUI's `ToolForm`. */
@@ -243,6 +258,14 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
     if (value && typeof value === "object" && Array.isArray((value as { data?: unknown }).data)) {
       return (value as { data: OpenWebUiPrompt[] }).data;
     }
+    return [];
+  }
+
+  function asGroupArray(value: unknown): OpenWebUiGroup[] {
+    if (Array.isArray(value)) return value as OpenWebUiGroup[];
+    const obj = value as { items?: unknown; data?: unknown } | null;
+    if (obj && Array.isArray(obj.items)) return obj.items as OpenWebUiGroup[];
+    if (obj && Array.isArray(obj.data)) return obj.data as OpenWebUiGroup[];
     return [];
   }
 
@@ -417,6 +440,10 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
       return asBannerArray(
         await call("/api/v1/configs/banners", { method: "POST", body: { banners } }),
       );
+    },
+
+    async listGroups() {
+      return asGroupArray(await call("/api/v1/groups/"));
     },
   };
 }

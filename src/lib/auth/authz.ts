@@ -20,17 +20,33 @@ import { requireSession, requireSessionApi } from "@/lib/auth/session";
 import { loadUserById, type UserPublic } from "@/lib/auth/users";
 import { abilityForRole, type Action, type AppAbility, type Subject } from "@/lib/auth/rbac";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
+import { type DomainScope, resolveDomainScope, UNSCOPED } from "@/lib/auth/domain-scope";
 
 /**
  * Resolve the current operator + their ability. Redirects to /login when the
  * session's user row is missing or disabled (defense-in-depth beyond the
  * cookie check the proxy already did).
  */
-export async function authorize(): Promise<{ user: UserPublic; ability: AppAbility }> {
+export async function authorize(): Promise<{
+  user: UserPublic;
+  ability: AppAbility;
+  scope: DomainScope;
+}> {
   const session = await requireSession();
   const user = await loadUserById(session.userId);
   if (!user || user.disabledAt) redirect("/login");
-  return { user, ability: abilityForRole(user.role) };
+  return { user, ability: abilityForRole(user.role), scope: await resolveDomainScope(user) };
+}
+
+/**
+ * The current operator's domain scope, for server-component pages that read
+ * collections/sources directly (they have no `requireCan` of their own — auth
+ * is gated once at the (app) layout). Redirects to /login on a missing/disabled
+ * session, like `authorize`. Pass the result to the scope-aware list/load
+ * helpers in `src/lib/providers/**`.
+ */
+export async function currentDomainScope(): Promise<DomainScope> {
+  return (await authorize()).scope;
 }
 
 /**
@@ -52,8 +68,38 @@ export async function requireCan(action: Action, subject: Subject): Promise<User
  * shape from its caller via `authzFromActor`.
  */
 export async function authzFromSession(): Promise<AuthzContext> {
-  const { user, ability } = await authorize();
-  return makeAuthzContext({ actorKind: "operator", actorRef: user.id, ability });
+  const { user, ability, scope } = await authorize();
+  return makeAuthzContext({ actorKind: "operator", actorRef: user.id, ability, scope });
+}
+
+/**
+ * REST adapter into the command layer. Like `authzFromSession` but returns the
+ * `{ value, denied }` shape (401 JSON on a missing/disabled session) instead of
+ * redirecting, so route handlers that route through a command (rather than
+ * calling a service directly) get a scoped `AuthzContext`.
+ */
+export async function authzFromSessionApi(): Promise<{
+  authz: AuthzContext | null;
+  denied: NextResponse | null;
+}> {
+  const { session, denied } = await requireSessionApi();
+  if (denied) return { authz: null, denied };
+  const user = await loadUserById(session!.userId);
+  if (!user || user.disabledAt) {
+    return {
+      authz: null,
+      denied: NextResponse.json({ error: "unauthenticated" }, { status: 401 }),
+    };
+  }
+  return {
+    authz: makeAuthzContext({
+      actorKind: "operator",
+      actorRef: user.id,
+      ability: abilityForRole(user.role),
+      scope: await resolveDomainScope(user),
+    }),
+    denied: null,
+  };
 }
 
 /**
@@ -64,16 +110,24 @@ export async function authzFromSession(): Promise<AuthzContext> {
 export async function requireCanApi(
   action: Action,
   subject: Subject,
-): Promise<{ user: UserPublic | null; denied: NextResponse | null }> {
+): Promise<{ user: UserPublic | null; scope: DomainScope; denied: NextResponse | null }> {
   const { session, denied } = await requireSessionApi();
-  if (denied) return { user: null, denied };
+  if (denied) return { user: null, scope: UNSCOPED, denied };
 
   const user = await loadUserById(session!.userId);
   if (!user || user.disabledAt) {
-    return { user: null, denied: NextResponse.json({ error: "unauthenticated" }, { status: 401 }) };
+    return {
+      user: null,
+      scope: UNSCOPED,
+      denied: NextResponse.json({ error: "unauthenticated" }, { status: 401 }),
+    };
   }
   if (!abilityForRole(user.role).can(action, subject)) {
-    return { user: null, denied: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+    return {
+      user: null,
+      scope: UNSCOPED,
+      denied: NextResponse.json({ error: "forbidden" }, { status: 403 }),
+    };
   }
-  return { user, denied: null };
+  return { user, scope: await resolveDomainScope(user), denied: null };
 }

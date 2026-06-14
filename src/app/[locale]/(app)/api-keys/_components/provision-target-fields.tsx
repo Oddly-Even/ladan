@@ -24,12 +24,19 @@ import {
 import { listEneoConnectionsAction } from "@/app/actions/eneo";
 import {
   listProvisionableAssistantsAction,
+  listProvisionableGroupsAction,
   listProvisionableModelsAction,
   listProvisionableSpacesAction,
 } from "@/app/actions/provisioning";
+import { SelectableList } from "@/components/ui/selectable-list";
 import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
 import { slugify } from "@/lib/text/slug";
 import { useBaseModels } from "@/app/[locale]/(app)/integrations/openwebui/_components/extras-fields";
+
+/** Who in OpenWebUI may use a newly created preset — maps to `access_control`. */
+export type OwuiModelAccess =
+  | { visibility: "public" }
+  | { visibility: "groups"; groupIds: string[] };
 
 /** The OpenWebUI provision target the parent submits (the `target` arm of the action). */
 export type OwuiProvisionTarget = {
@@ -37,7 +44,14 @@ export type OwuiProvisionTarget = {
   connectionId: string;
   model:
     | { mode: "existing"; modelId: string }
-    | { mode: "create"; id: string; name: string; baseModelId: string; systemPrompt?: string };
+    | {
+        mode: "create";
+        id: string;
+        name: string;
+        baseModelId: string;
+        systemPrompt?: string;
+        access?: OwuiModelAccess;
+      };
   bindBridge?: boolean;
 };
 
@@ -176,6 +190,16 @@ function OwuiProvisionFields({
   const [baseModelId, setBaseModelId] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [bindBridge, setBindBridge] = useState(false);
+
+  // Who may use the new preset in OpenWebUI. "public" leaves access_control open
+  // (today's behavior); "groups" restricts to the chosen OpenWebUI groups. Only
+  // applies to the create branch. Groups load lazily when the operator picks
+  // "groups" (admin service-account view — the full instance group set).
+  const [visibility, setVisibility] = useState<"public" | "groups">("public");
+  const [groups, setGroups] = useState<Item[]>([]);
+  const [loadingGroups, setLoadingGroups] = useState(false);
+  const [groupsLoaded, setGroupsLoaded] = useState(false);
+  const [groupIds, setGroupIds] = useState<Set<string>>(new Set());
   const [defaultsLoaded, setDefaultsLoaded] = useState(false);
   // The curated tool-aware default, shown read-only by default. Writing a custom
   // prompt is the secondary path (`customPrompt`); when off, the server folds the
@@ -228,6 +252,36 @@ function OwuiProvisionFields({
     setSystemPrompt("");
   }
 
+  // Load the connection's user groups once, lazily — only when the operator opts
+  // into group-scoped access. Mirrors the assistant loader: best-effort, toasts on
+  // failure, and the picker shows an empty-state when none are defined.
+  async function loadGroups(id: string) {
+    if (!id) return;
+    setLoadingGroups(true);
+    try {
+      setGroups(await listProvisionableGroupsAction(id));
+      setGroupsLoaded(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("errors.loadGroupsFailed"));
+    } finally {
+      setLoadingGroups(false);
+    }
+  }
+
+  function pickVisibility(next: "public" | "groups") {
+    setVisibility(next);
+    if (next === "groups" && !groupsLoaded && connectionId) void loadGroups(connectionId);
+  }
+
+  function toggleGroup(id: string) {
+    setGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   // Load the configured OpenWebUI connections once, and auto-select the first so
   // the operator drops straight into picking a model (common case: one connection).
   useEffect(() => {
@@ -257,6 +311,11 @@ function OwuiProvisionFields({
     setBaseModelId("");
     baseModelsState.reset();
     setModels([]);
+    // Groups belong to the connection — reset the picker so a stale group from
+    // another OpenWebUI can't be submitted.
+    setGroups([]);
+    setGroupsLoaded(false);
+    setGroupIds(new Set());
     if (!id) return;
     setLoadingModels(true);
     listProvisionableModelsAction(id)
@@ -278,7 +337,12 @@ function OwuiProvisionFields({
       );
       return;
     }
-    const ready = newId.trim() && newName.trim() && baseModelId;
+    // Group-scoped access needs at least one group picked; until then the create
+    // target is incomplete (mirrors the "pick a model" gate). Public always emits.
+    const access: OwuiModelAccess | undefined =
+      visibility === "groups" ? { visibility: "groups", groupIds: [...groupIds] } : undefined;
+    const accessReady = visibility !== "groups" || groupIds.size > 0;
+    const ready = newId.trim() && newName.trim() && baseModelId && accessReady;
     onChange(
       ready
         ? {
@@ -290,6 +354,7 @@ function OwuiProvisionFields({
               name: newName.trim(),
               baseModelId,
               ...(systemPrompt.trim() ? { systemPrompt: systemPrompt.trim() } : {}),
+              ...(access ? { access } : {}),
             },
             bindBridge,
           }
@@ -304,6 +369,8 @@ function OwuiProvisionFields({
     baseModelId,
     systemPrompt,
     bindBridge,
+    visibility,
+    groupIds,
     onChange,
   ]);
 
@@ -463,6 +530,35 @@ function OwuiProvisionFields({
                   </div>
                 )}
                 <p className="text-muted-foreground text-xs">{t("systemPromptSectionNote")}</p>
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="new-model-access">{t("accessLabel")}</Label>
+                <Select
+                  value={visibility}
+                  onValueChange={(v) => pickVisibility((v as "public" | "groups") ?? "public")}
+                >
+                  <SelectTrigger id="new-model-access" className="w-full min-w-0 overflow-hidden">
+                    <SelectValue>{(v: unknown) => t(`accessOption.${v as string}`)}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">{t("accessOption.public")}</SelectItem>
+                    <SelectItem value="groups">{t("accessOption.groups")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {visibility === "groups" ? (
+                  <SelectableList
+                    items={groups.map((g) => ({ id: g.id, label: g.name }))}
+                    selected={groupIds}
+                    onToggle={toggleGroup}
+                    searchPlaceholder={t("groupsSearchPlaceholder")}
+                    emptyText={loadingGroups ? t("groupsLoading") : t("noGroups")}
+                    countLabel={(n) => t("groupsSelected", { count: n })}
+                    monoSublabel={false}
+                  />
+                ) : (
+                  <p className="text-muted-foreground text-xs">{t("accessPublicNote")}</p>
+                )}
               </div>
             </div>
           )}

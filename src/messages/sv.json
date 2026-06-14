@@ -1713,10 +1713,27 @@
       "namePlaceholder": "Min kunskapsyta",
       "modelLabel": "Embedding-modell",
       "modelPlaceholder": "Välj en modell",
+      "domainLabel": "Domän",
+      "domainPlaceholder": "Välj en domän",
+      "domainOptionalLabel": "Avdelning (valfritt)",
+      "domainOptionalPlaceholder": "t.ex. HR — lämna tomt för delad",
       "create": "Skapa",
       "creating": "Skapar…",
       "toastSuccess": "Kunskapsyta skapad.",
       "toastErrorFallback": "Kunde inte skapa kunskapsyta"
+    },
+    "domains": {
+      "title": "Domäner",
+      "description": "Avdelningar som äger den här kunskapsytan. Bara redaktörer som är avgränsade till någon av dessa avdelningar kan se och hantera den — den är dold för andra avgränsade redaktörer. Administratörer har alltid full åtkomst. Utan avdelningar förblir den delad och synlig i hela organisationen.",
+      "label": "Domäner",
+      "placeholder": "Lägg till en avdelning…",
+      "createLabel": "Skapa \"{name}\"",
+      "empty": "Inga matchande avdelningar",
+      "hint": "Välj en avdelning eller skriv en ny. Lämna tomt för att hålla ytan delad.",
+      "save": "Spara domäner",
+      "saving": "Sparar…",
+      "toastSuccess": "Domäner uppdaterade.",
+      "toastErrorFallback": "Kunde inte uppdatera domäner"
     },
     "inlineCreate": {
       "createOption": "Skapa ny kunskapsyta…",
@@ -1743,7 +1760,8 @@
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
-        "mcp": "Endpoints"
+        "mcp": "Endpoints",
+        "domains": "Domäner"
       },
       "overview": {
         "sources": "Källor",
@@ -2212,6 +2230,15 @@
       "savingRole": "Sparar…",
       "roleIdpManaged": "hanteras av din identitetsleverantör",
       "roleSelfLocked": "du kan inte ändra din egen roll",
+      "domainsSectionTitle": "Domäner",
+      "domainsSubtitle": "En avgränsad redaktör får bara administrera kunskapsytor som är taggade med dessa domäner (samt delade, otaggade kunskapsytor, skrivskyddat).",
+      "domainsLabel": "Domäner",
+      "domainsPlaceholder": "Lägg till en avdelning…",
+      "domainsCreate": "Skapa \"{name}\"",
+      "domainsEmpty": "Inga matchande avdelningar",
+      "domainsHint": "Den här redaktören får bara administrera kunskapsytor i dessa avdelningar (samt delade ytor, skrivskyddat).",
+      "saveDomains": "Spara domäner",
+      "savingDomains": "Sparar…",
       "dangerZoneTitle": "Farozon",
       "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
       "editNameAria": "Byt namn på användare",
@@ -2780,6 +2807,16 @@
       "useDefaultPrompt": "Endast Ladans del",
       "bindBridge": "Aktivera även filuppladdning",
       "bindBridgeHelp": "Koppla Ladans filbrygga så att filer som bifogas i chatten kan läsas in.",
+      "accessLabel": "Vem kan använda den",
+      "accessOption": {
+        "public": "Alla",
+        "groups": "Vissa grupper"
+      },
+      "accessPublicNote": "Alla användare i OpenWebUI ser och kan använda den här modellen.",
+      "groupsSearchPlaceholder": "Filtrera grupper…",
+      "groupsLoading": "Laddar grupper…",
+      "noGroups": "Inga grupper finns i den här OpenWebUI.",
+      "groupsSelected": "{count} valda",
       "loading": "Laddar anslutningar…",
       "noConnections": "Ingen OpenWebUI-anslutning är konfigurerad ännu.",
       "noConnectionsLink": "Anslut OpenWebUI",
@@ -2825,7 +2862,8 @@
         "detailFailed": "Kunde inte hämta provisioneringsdetaljer.",
         "loadModelsFailed": "Kunde inte ladda modeller.",
         "loadSpacesFailed": "Kunde inte ladda spaces.",
-        "loadAssistantsFailed": "Kunde inte ladda assistenter."
+        "loadAssistantsFailed": "Kunde inte ladda assistenter.",
+        "loadGroupsFailed": "Kunde inte ladda grupper."
       },
       "integrationLabel": "Integration",
       "integrationOpenWebUi": "OpenWebUI",
@@ -4312,7 +4350,8 @@
     "label": "Roll",
     "admin": "Administratör",
     "editor": "Redaktör",
-    "viewer": "Läsare"
+    "viewer": "Läsare",
+    "scoped_editor": "Avgränsad redaktör"
   },
   "Insights": {
     "index": {

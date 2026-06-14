@@ -116,6 +116,24 @@ export async function listProvisionableModelsCommand(
 }
 
 /**
+ * The OpenWebUI user groups available to scope a new model to — backs the
+ * create-time access picker. Gated on `McpServer` (the surface that owns the
+ * connection), plain read. Returns id + display name. Lists the full instance
+ * group set (admin service-account view); narrowing to the acting user's groups
+ * is post-v1 (needs forwarded identity).
+ */
+export async function listProvisionableGroupsCommand(
+  authz: AuthzContext,
+  connectionId: string,
+): Promise<{ id: string; name: string }[]> {
+  authz.require("manage", "McpServer");
+  const secret = await loadConnectionSecret(connectionId);
+  if (!secret) throw new Error(`openwebui_connection ${connectionId} not found`);
+  const groups = await createOpenWebUiClient(secret).listGroups();
+  return groups.map((g) => ({ id: g.id, name: typeof g.name === "string" ? g.name : g.id }));
+}
+
+/**
  * The Eneo spaces available to provision into — backs the "existing space" picker.
  * Gated on `McpServer` (the surface that owns the connection), plain read.
  */

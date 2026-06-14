@@ -10,6 +10,7 @@ import {
   getGrantTargetBindingCommand,
   getProvisionBindingDetailCommand,
   listProvisionableAssistantsCommand,
+  listProvisionableGroupsCommand,
   listProvisionableModelsCommand,
   listProvisionableSpacesCommand,
   provisionGrantToTargetCommand,
@@ -42,6 +43,10 @@ export async function getProvisionBindingDetailAction(apiKeyId: string) {
 
 export async function listProvisionableModelsAction(connectionId: string) {
   return listProvisionableModelsCommand(await authzFromSession(), connectionId);
+}
+
+export async function listProvisionableGroupsAction(connectionId: string) {
+  return listProvisionableGroupsCommand(await authzFromSession(), connectionId);
 }
 
 export async function listProvisionableSpacesAction(connectionId: string) {

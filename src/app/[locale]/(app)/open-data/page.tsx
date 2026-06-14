@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { requireCan } from "@/lib/auth/authz";
+import { currentDomainScope, requireCan } from "@/lib/auth/authz";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { CATALOG_SECTORS, listCatalogEntries, type CatalogSector } from "@/lib/source-catalog";
@@ -30,10 +30,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenDataPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("read", "Source");
   const params = await searchParams;
+  const scope = await currentDomainScope();
   const [crawlSources, dataSources, collections, t, tCommon] = await Promise.all([
-    listAllCrawlSources(),
-    listAllDataSources(),
-    listCollectionsWithStats(),
+    listAllCrawlSources(scope),
+    listAllDataSources(scope),
+    listCollectionsWithStats(scope),
     getTranslations("OpenData"),
     getTranslations("Common"),
   ]);

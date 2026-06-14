@@ -11,6 +11,7 @@
  */
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { listCollections } from "@/lib/providers/collections";
+import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { crawlQueue } from "./queues";
 import { fileIngestQueue } from "./file-ingest-queue";
 import { reconcileQueue } from "./reconcile-queue";
@@ -143,7 +144,7 @@ export async function loadQueueHealth(): Promise<QueueHealthRow[]> {
   }
   const names = new Map<string, string>();
   if (ids.size > 0) {
-    for (const c of await listCollections()) if (ids.has(c.id)) names.set(c.id, c.name);
+    for (const c of await listCollections(UNSCOPED)) if (ids.has(c.id)) names.set(c.id, c.name);
   }
 
   return samples.map((s) => {

@@ -2,11 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
-import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
+import {
+  CollectionCreateSchema,
+  CollectionDomainsSchema,
+  CollectionUpdateSchema,
+} from "@/lib/schemas/collection";
 import {
   createCollectionCommand,
   deleteCollectionCommand,
   listCollectionsCommand,
+  setCollectionDomainsCommand,
   setCollectionTagsCommand,
   updateCollectionCommand,
 } from "@/lib/commands/collections";
@@ -69,4 +74,17 @@ export async function bulkTagCollectionsAction(
   const result = await runBulk(slugs, (slug) => setCollectionTagsCommand(authz, slug, [tag]));
   revalidatePath("/collections");
   return result;
+}
+
+/** Backfill / transfer / co-file a collection across operator domains (admin-only). */
+export async function setCollectionDomainsAction(slug: string, input: unknown) {
+  const res = await setCollectionDomainsCommand(
+    await authzFromSession(),
+    slug,
+    CollectionDomainsSchema.parse(input),
+  );
+  revalidatePath("/");
+  revalidatePath("/collections");
+  revalidatePath(`/collections/${slug}`);
+  return res;
 }

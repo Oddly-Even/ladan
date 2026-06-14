@@ -119,7 +119,11 @@ reach what_; an endpoint answers _what runs there_.
 to a downstream client as that client's bearer: an OpenWebUI model preset today
 (`grant_target_binding`, 1:1), an Eneo space as the seam. The grant stays the
 "who reaches what"; provisioning just installs its (rotated) bearer on the target
-and binds only the endpoints the grant reaches. This is how Ladan acts as the
+and binds only the endpoints the grant reaches. The grant scope and the
+downstream's own sharing are orthogonal: when Ladan **creates** an OpenWebUI
+model it can scope the preset's `access_control` to specific OpenWebUI groups, but
+that decides only **which users** may chat with the assistant — the grant alone
+decides **what knowledge** it can reach. This is how Ladan acts as the
 front of house — knowledge created here, provisioned out per space. See
 [Integrations](integrations.md#integration-pattern-ladan-is-the-front-of-house)
 and [OpenWebUI](openwebui.md#provisioning-a-single-grant-to-a-model).
@@ -185,8 +189,46 @@ access model:
   tags.
 - `resourceType='api_key'`: freeform **grant** tags, independent of the
   single-valued `groupLabel`.
+- `dept:*` collection tags double as **operator domains** (see below). The same
+  tag vocabulary drives both end-user ABAC and operator-plane scoping.
 
 `kind` is `system` (set by a minting path) or `user` (operator-applied).
+
+## Operator domains (`scoped_editor` + `user_domain`)
+
+The roles above (`admin` / `editor` / `viewer`) are deployment-global: an
+`editor` administers every collection. `scoped_editor` is a fourth role that
+confines an operator's **administrative** authority to a set of domains — a
+department blast-radius boundary for a fat-fingered or compromised operator
+account. This is least-privilege administration within one org, **not**
+multi-tenancy (no per-org data isolation); the single-tenant posture is intact.
+
+- A **domain** is a `dept:*` collection tag (e.g. `dept:hr`). Tag a collection
+  into a domain on its page; the same tag a grant's ABAC binding can target.
+- `user_domain (user_id, domain_key)` lists the domains an operator owns. A
+  `scoped_editor` with zero rows sees and touches nothing (fail closed).
+- The scope, resolved DB-fresh per request
+  (`src/lib/auth/domain-scope.ts`, `resolveDomainScope`), has two id sets:
+  - **readable** = own domains ∪ **shared** (collections with no `dept:*` tag).
+    Shared org-wide knowledge stays visible to everyone.
+  - **writable** = own domains only. A scoped editor _reads_ shared knowledge
+    but cannot _mutate_ it — only admins edit shared collections.
+- Enforcement is deny-by-default on two layers: the data layer filters every
+  collection/source list + load by the readable set (`collectionScopeFilter`,
+  required `scope` params on the `src/lib/providers/**` and
+  `src/lib/data-sources/**` list/load helpers), and the command layer guards
+  every mutation with `AuthzContext.requireOn(action, subject, collectionIds)`
+  (writable set). Because the web action and the MCP op call the same command,
+  one guard covers both.
+- Creating a collection as a scoped operator requires picking one of your own
+  domains (`CollectionCreate.domainKey`); the collection is auto-tagged so you
+  can see and edit it.
+
+**Limitation (by design).** Containment holds for the `scoped_editor` tier only.
+`admin` is unconditionally unscoped (`manage all`) and an unscoped admin always
+exists for break-glass. A management-capability MCP grant is admin-equivalent
+and unscoped (minting one is admin-only). Source: `src/lib/auth/domain-scope.ts`,
+`src/lib/auth/authz-context.ts`, `src/lib/auth/rbac.ts`.
 
 ## Collection (`collection`)
 

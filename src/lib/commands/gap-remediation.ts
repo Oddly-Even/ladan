@@ -120,7 +120,7 @@ export async function suggestGapRemediationCommand(
   if (!cluster.collectionId) return { ok: false, reason: "no_collection" };
 
   const [spaces, rerankModels] = await Promise.all([
-    listCollectionsWithStats(),
+    listCollectionsWithStats(authz.scope),
     listRerankModels(),
   ]);
   const gapCollection = spaces.find((s) => s.id === cluster.collectionId);

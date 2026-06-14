@@ -2,6 +2,7 @@ import { redirect } from "@/i18n/navigation";
 import type { AppLocale } from "@/i18n/routing";
 import { loadDataSource } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { currentDomainScope } from "@/lib/auth/authz";
 
 export default async function SourceRedirectPage({
   params,
@@ -20,7 +21,8 @@ export default async function SourceRedirectPage({
     }
   }
   const suffix = query.toString();
-  const source = await loadDataSource(sourceId);
+  const scope = await currentDomainScope();
+  const source = await loadDataSource(sourceId, scope);
   if (source?.kind === "web" && source.crawlSourceId) {
     redirect({
       href: suffix
@@ -30,7 +32,9 @@ export default async function SourceRedirectPage({
     });
   }
   const collection = source
-    ? (await listCollectionsWithStats()).find((candidate) => candidate.id === source.collectionId)
+    ? (await listCollectionsWithStats(scope)).find(
+        (candidate) => candidate.id === source.collectionId,
+      )
     : null;
   redirect({
     href: collection

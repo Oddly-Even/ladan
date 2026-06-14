@@ -73,10 +73,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardPage() {
-  const [collections, sources, mcpServers, health, audit, pages, cost, t, format, now, auth] =
+  const auth = await authorize();
+  const [collections, sources, mcpServers, health, audit, pages, cost, t, format, now] =
     await Promise.all([
-      listCollectionsWithStats(),
-      listAllDataSources(),
+      listCollectionsWithStats(auth.scope),
+      listAllDataSources(auth.scope),
       listMcpServers(),
       loadHealthAggregates("24h"),
       auditLogStats(),
@@ -85,7 +86,6 @@ export default async function DashboardPage() {
       getTranslations("Dashboard"),
       getFormatter(),
       getNow(),
-      authorize(),
     ]);
   const langfuse = langfuseExportStatus();
 

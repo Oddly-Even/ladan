@@ -11,6 +11,7 @@ import {
   listTranscriptionModelsAction,
 } from "@/app/actions/providers";
 import { listCollections } from "@/lib/providers/collections";
+import { UNSCOPED } from "@/lib/auth/domain-scope";
 import type { TemplateCollectionOption, TemplateModelOptions } from "./template-parameter-form";
 
 export async function loadTemplateFormOptions(): Promise<{
@@ -22,7 +23,7 @@ export async function loadTemplateFormOptions(): Promise<{
     listRerankModelsAction(),
     listEmbeddingModelsAction(),
     listTranscriptionModelsAction(),
-    listCollections(),
+    listCollections(UNSCOPED),
   ]);
   const opt = (rows: { id: string; name: string }[]) =>
     rows.map((m) => ({ id: m.id, label: m.name }));

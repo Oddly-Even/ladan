@@ -218,6 +218,16 @@ export async function provisionGrantToModel(
             ),
           ].slice(0, 6)
         : content.suggestionPrompts;
+    // Who in OpenWebUI may use the preset. `null` = public (all users), the
+    // long-standing marker. `groups` grants read/use to the chosen groups while
+    // leaving write empty so only the owner/admins can edit the preset.
+    const access_control =
+      target.model.access?.visibility === "groups"
+        ? {
+            read: { group_ids: target.model.access.groupIds, user_ids: [] },
+            write: { group_ids: [], user_ids: [] },
+          }
+        : null;
     await client.createModel({
       id: target.model.id,
       name: target.model.name,
@@ -228,6 +238,7 @@ export async function provisionGrantToModel(
         suggestion_prompts: chips.map((c) => ({ content: c })),
         tags: [{ name: LADAN_MODEL_TAG }],
       },
+      access_control,
     });
     modelCreated = true;
   } else {

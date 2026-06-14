@@ -274,12 +274,14 @@ describe("deleteCrawledPageCommand", () => {
       depth: 1,
     });
 
-    expect(() =>
+    // The command resolves the source's collections (async) before the authz
+    // guard, so a denial now rejects rather than throwing synchronously.
+    await expect(
       deleteCrawledPageCommand(ctx("viewer"), {
         sourceId: source.id,
         url: "https://example.com/sida",
         excludeFromFutureCrawls: true,
       }),
-    ).toThrow(AuthzError);
+    ).rejects.toBeInstanceOf(AuthzError);
   });
 });

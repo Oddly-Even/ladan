@@ -1,5 +1,6 @@
 import { and, desc, eq, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { type DomainScope, collectionScopeFilter } from "@/lib/auth/domain-scope";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { deleteUploadedFilesForDataSource } from "@/lib/files/uploaded-files";
@@ -205,7 +206,7 @@ export async function listDataSourcesForCollection(
   return rows.map(publicShape);
 }
 
-export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
+export async function listAllDataSources(scope: DomainScope): Promise<DataSourceOverviewItem[]> {
   const rows = await db
     .select({
       source: dataSource,
@@ -218,6 +219,7 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
     .from(dataSource)
     .innerJoin(collection, eq(collection.id, dataSource.collectionId))
     .leftJoin(sourceDocument, eq(sourceDocument.dataSourceId, dataSource.id))
+    .where(collectionScopeFilter(scope, collection.id))
     .groupBy(dataSource.id, collection.name, collection.slug)
     .orderBy(desc(dataSource.createdAt));
 
@@ -235,8 +237,15 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
   }));
 }
 
-export async function loadDataSource(id: string): Promise<DataSourcePublic | null> {
-  const [row] = await db.select().from(dataSource).where(eq(dataSource.id, id)).limit(1);
+export async function loadDataSource(
+  id: string,
+  scope: DomainScope,
+): Promise<DataSourcePublic | null> {
+  const [row] = await db
+    .select()
+    .from(dataSource)
+    .where(and(eq(dataSource.id, id), collectionScopeFilter(scope, dataSource.collectionId)))
+    .limit(1);
   return row ? publicShape(row) : null;
 }
 

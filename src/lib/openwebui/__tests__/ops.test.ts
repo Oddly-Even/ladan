@@ -42,6 +42,7 @@ function stubClient(): OpenWebUiClient {
     deletePrompt: vi.fn(async () => {}),
     getBanners: vi.fn(async () => []),
     setBanners: vi.fn(async (b) => b),
+    listGroups: vi.fn(async () => []),
   };
 }
 

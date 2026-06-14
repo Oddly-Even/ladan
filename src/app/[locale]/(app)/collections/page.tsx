@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { currentDomainScope } from "@/lib/auth/authz";
+import { listKnownDomainKeys } from "@/lib/auth/user-domains";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
@@ -72,8 +74,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CollectionsPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
+  const scope = await currentDomainScope();
   const [collections, modelOptions, t, tTags, tCommon] = await Promise.all([
-    listCollectionsWithStats(),
+    listCollectionsWithStats(scope),
     listEmbeddingModelOptions(),
     getTranslations("Collections"),
     getTranslations("ResourceTags"),
@@ -81,6 +84,11 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   ]);
   const tSort = await getTranslations("Sort");
 
+  // A scoped operator must file a new collection under one of their own domains;
+  // an admin gets an optional picker over the domains already in use (and can
+  // type a new one) so created spaces can be delegated to a department.
+  const ownedDomains = scope.unscoped ? [] : scope.ownedDomainKeys;
+  const knownDomains = scope.unscoped ? await listKnownDomainKeys() : [];
   const models = modelOptions.models;
   const defaultEmbeddingModelId = modelOptions.defaultId;
   const modelsWithProvider = models;
@@ -172,6 +180,8 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
           <NewCollectionDialog
             availableModels={modelsWithProvider}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
+            ownedDomains={ownedDomains}
+            knownDomains={knownDomains}
           />
         }
       />
@@ -185,6 +195,8 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
             <NewCollectionDialog
               availableModels={modelsWithProvider}
               defaultEmbeddingModelId={defaultEmbeddingModelId}
+              ownedDomains={ownedDomains}
+              knownDomains={knownDomains}
             />
           }
           secondaryAction={

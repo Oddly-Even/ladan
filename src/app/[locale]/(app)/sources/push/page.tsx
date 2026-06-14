@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { currentDomainScope } from "@/lib/auth/authz";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
@@ -64,9 +65,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PushSourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
+  const scope = await currentDomainScope();
   const [sources, collections, modelOptions, t, tSort, tCommon, format] = await Promise.all([
-    listAllDataSources(),
-    listCollectionsWithStats(),
+    listAllDataSources(scope),
+    listCollectionsWithStats(scope),
     listEmbeddingModelOptions(),
     getTranslations("Sources.push"),
     getTranslations("Sort"),

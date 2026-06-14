@@ -25,12 +25,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { TagCombobox } from "@/components/ui/creatable-combobox";
 import { USER_ROLES, type UserRole } from "@/lib/auth/rbac";
+
+const DEPT_PREFIX = "dept:";
+const toDomainName = (key: string) =>
+  key.startsWith(DEPT_PREFIX) ? key.slice(DEPT_PREFIX.length) : key;
 import {
   deleteUserAction,
   disableUserAction,
   enableUserAction,
   resetUserPasswordAction,
+  setUserDomainsAction,
   setUserRoleAction,
   updateUserProfileAction,
 } from "@/app/actions/users";
@@ -55,6 +61,8 @@ export function UserDetailEditor({
   source,
   disabled,
   isSelf,
+  domains,
+  knownDomains,
 }: {
   userId: string;
   username: string;
@@ -63,6 +71,8 @@ export function UserDetailEditor({
   source: "local" | "idp";
   disabled: boolean;
   isSelf: boolean;
+  domains: string[];
+  knownDomains: string[];
 }) {
   const t = useTranslations("Users");
   const tDetail = useTranslations("Users.detail");
@@ -78,6 +88,24 @@ export function UserDetailEditor({
 
   const [editRole, setEditRole] = useState<UserRole>(role);
   const [savingRole, setSavingRole] = useState(false);
+
+  const [editDomains, setEditDomains] = useState<string[]>(domains.map(toDomainName));
+  const [savingDomains, setSavingDomains] = useState(false);
+  const domainSuggestions = [...new Set(knownDomains.map(toDomainName))].sort();
+
+  async function onSaveDomains() {
+    setSavingDomains(true);
+    try {
+      const stored = await setUserDomainsAction(userId, { domainKeys: editDomains });
+      setEditDomains(stored.map(toDomainName));
+      toast.success(t("toast.saved"));
+      router.refresh();
+    } catch (err) {
+      toast.error(translateError(err instanceof Error ? err.message : "", t));
+    } finally {
+      setSavingDomains(false);
+    }
+  }
 
   const [disabling, setDisabling] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -244,6 +272,32 @@ export function UserDetailEditor({
           </CardContent>
         )}
       </Card>
+
+      {editRole === "scoped_editor" && source === "local" && !isSelf ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{tDetail("domainsSectionTitle")}</CardTitle>
+            <CardDescription>{tDetail("domainsSubtitle")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-1.5">
+            <Label htmlFor="u-domains">{tDetail("domainsLabel")}</Label>
+            <TagCombobox
+              value={editDomains}
+              onChange={setEditDomains}
+              suggestions={domainSuggestions}
+              placeholder={tDetail("domainsPlaceholder")}
+              createLabel={(q) => tDetail("domainsCreate", { name: q })}
+              emptyText={tDetail("domainsEmpty")}
+            />
+            <p className="text-muted-foreground text-[12px]">{tDetail("domainsHint")}</p>
+          </CardContent>
+          <CardFooter className="justify-end">
+            <Button onClick={onSaveDomains} disabled={savingDomains}>
+              {savingDomains ? tDetail("savingDomains") : tDetail("saveDomains")}
+            </Button>
+          </CardFooter>
+        </Card>
+      ) : null}
 
       {source === "local" ? (
         <Card>

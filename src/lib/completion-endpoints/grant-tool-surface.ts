@@ -25,6 +25,7 @@
 import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollections, listCollectionsByIds } from "@/lib/providers/collections";
+import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { fileToolDefs, type FileToolConsumer } from "@/mcp-templates/shared/file-tools";
 import type { CreateMcpServerOptions } from "@/lib/mcp/server";
 import {
@@ -81,7 +82,9 @@ async function grantToolDefs(
   models: EndpointToolModels,
 ): Promise<{ defs: TemplateToolDef[]; collectionScope: CollectionScopeInfo[] }> {
   const allCollections =
-    collectionIds === null ? await listCollections() : await listCollectionsByIds(collectionIds);
+    collectionIds === null
+      ? await listCollections(UNSCOPED)
+      : await listCollectionsByIds(collectionIds);
   const allIds = allCollections.map((c) => c.id);
   const [feedCollections, eserviceCollections, transcription, fileEmbedding] = await Promise.all([
     listCollectionsByIds(allIds, { tagKey: FEEDS_TAG_KEY }),

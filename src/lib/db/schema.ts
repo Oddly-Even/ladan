@@ -2499,6 +2499,28 @@ export const user = pgTable(
   ],
 );
 
+/**
+ * Operator → domain membership (the operator plane of department scoping). A
+ * `scoped_editor`'s administrative authority is confined to the collections
+ * tagged with the `dept:*` `domain_key`s they hold here. `admin`/`editor`/
+ * `viewer` ignore this table (they are globally unscoped); a `scoped_editor`
+ * with zero rows sees nothing (deny-by-default). `domain_key` mirrors a
+ * `resource_tag.key` (`resourceType='collection'`) with no FK — keys are not a
+ * first-class entity, same as `api_key_user_binding.tagKey`. Resolved DB-fresh
+ * per request by `src/lib/auth/domain-scope.ts`.
+ */
+export const userDomain = pgTable(
+  "user_domain",
+  {
+    userId: uuid("user_id")
+      .references(() => user.id, { onDelete: "cascade" })
+      .notNull(),
+    /** A collection `resource_tag.key`, by convention namespaced `dept:*`. */
+    domainKey: text("domain_key").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.domainKey] })],
+);
+
 // ---------------------------------------------------------------------------
 // Eval / feedback harness
 //

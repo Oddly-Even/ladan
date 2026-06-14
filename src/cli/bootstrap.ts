@@ -14,6 +14,7 @@ import { createProviderCredential, listProviderCredentials } from "@/lib/provide
 import { createEmbeddingModel, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { createCompletionModel, listCompletionModels } from "@/lib/providers/completion-models";
 import { createCollection, listCollections } from "@/lib/providers/collections";
+import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import {
   createCrawlSourceForCollection,
@@ -126,7 +127,7 @@ coll
   });
 
 coll.command("list").action(async () => {
-  const items = await listCollections();
+  const items = await listCollections(UNSCOPED);
   console.log(JSON.stringify(items, null, 2));
 });
 

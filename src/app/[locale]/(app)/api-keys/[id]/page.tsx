@@ -22,6 +22,7 @@ import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { grantCostFor } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import {
@@ -90,7 +91,7 @@ export default async function ApiKeyDetailPage({
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
-    listCollections(),
+    listCollections(UNSCOPED),
     listApiKeyTagOptions(),
     listApiKeyGroupLabels(),
     listCollectionTagOptions(),

@@ -11,6 +11,23 @@
  */
 import { z } from "@/lib/openapi/zod";
 
+/**
+ * Who in OpenWebUI may use a newly created model preset — maps to the preset's
+ * `access_control`. `public` (the default) leaves it open to every user;
+ * `groups` restricts read/use to the given OpenWebUI group ids. Only honoured on
+ * the `create` branch — existing presets keep their operator-configured access.
+ */
+const OpenWebUiModelAccess = z.discriminatedUnion("visibility", [
+  z.object({ visibility: z.literal("public") }),
+  z.object({
+    visibility: z.literal("groups"),
+    groupIds: z
+      .array(z.string().min(1))
+      .min(1)
+      .describe("OpenWebUI group ids allowed to use the model (from list_provisionable_groups)."),
+  }),
+]);
+
 /** Target an existing OpenWebUI model preset, or create a new one to bind to. */
 const OpenWebUiModelChoice = z.discriminatedUnion("mode", [
   z.object({
@@ -27,6 +44,9 @@ const OpenWebUiModelChoice = z.discriminatedUnion("mode", [
       .max(8000)
       .optional()
       .describe("Optional system prompt for the preset."),
+    access: OpenWebUiModelAccess.optional().describe(
+      "Who may use the new preset in OpenWebUI (default: public/all users).",
+    ),
   }),
 ]);
 
