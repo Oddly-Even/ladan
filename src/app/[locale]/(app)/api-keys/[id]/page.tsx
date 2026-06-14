@@ -16,7 +16,7 @@ import {
   listApiKeyTagOptions,
 } from "@/lib/auth/api-keys";
 import { listCollectionTagOptions } from "@/lib/resource-tags";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers, listOAuthServersBackedByGrant } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
@@ -88,6 +88,7 @@ export default async function ApiKeyDetailPage({
     binding,
     owuiConnections,
     eneoConnections,
+    backingOAuthEndpoints,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -106,6 +107,7 @@ export default async function ApiKeyDetailPage({
     findBindingForGrant(id),
     listOpenWebUiConnections(),
     listEneoConnections(),
+    listOAuthServersBackedByGrant(id),
   ]);
   if (!key) notFound();
 
@@ -277,6 +279,7 @@ export default async function ApiKeyDetailPage({
                 bindings={key.bindings}
                 collectionTagOptions={collectionTagOptions}
                 collections={collectionOptions}
+                backingOAuthEndpoints={backingOAuthEndpoints}
                 revoked={key.revokedAt !== null}
               />
             )

@@ -33,6 +33,7 @@ export function ApiKeyAccessEditor({
   bindings: initialBindings,
   collectionTagOptions,
   collections,
+  backingOAuthEndpoints,
   revoked,
 }: {
   apiKeyId: string;
@@ -43,6 +44,8 @@ export function ApiKeyAccessEditor({
   bindings: AccessBindingRow[];
   collectionTagOptions: { key: string; label: string }[];
   collections: CollectionOption[];
+  /** Oauth-mode endpoints that use this grant as their backing scope (drives the dormancy hint). */
+  backingOAuthEndpoints: { slug: string; name: string }[];
   revoked: boolean;
 }) {
   const t = useTranslations("ApiKeys.detail");
@@ -133,6 +136,7 @@ export function ApiKeyAccessEditor({
         value={access}
         onChange={setAccess}
         collectionTagOptions={collectionTagOptions}
+        backingOAuthEndpoints={backingOAuthEndpoints}
         disabled={revoked}
       />
 

@@ -9,7 +9,7 @@
  * `src/lib/auth/api-keys.ts`. oauth-mode servers are authorized by JWTs
  * validated against `OAUTH_ISSUER` — see `src/lib/auth/oauth/`.
  */
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import {
@@ -673,6 +673,22 @@ export async function listOAuthMcpServers(): Promise<
     effectiveScopes: resolveEffectiveScopes(r.requiredScopes, defaultScopes),
     audience: audienceOverride ?? audienceFor(r.slug),
   }));
+}
+
+/**
+ * The oauth-mode endpoints that use this grant as their backing scope
+ * (`mcp_server.grant_id`). Drives the grant page's hint that its ABAC bindings
+ * only take effect once the grant backs such an endpoint. Empty ⇒ the bindings
+ * are configured but dormant.
+ */
+export async function listOAuthServersBackedByGrant(
+  grantId: string,
+): Promise<{ slug: string; name: string }[]> {
+  return db
+    .select({ slug: mcpServer.slug, name: mcpServer.name })
+    .from(mcpServer)
+    .where(and(eq(mcpServer.authMode, "oauth"), eq(mcpServer.grantId, grantId)))
+    .orderBy(mcpServer.name);
 }
 
 /**

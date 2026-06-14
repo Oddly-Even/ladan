@@ -38,11 +38,14 @@ export function EndUserAccessCard({
   value,
   onChange,
   collectionTagOptions,
+  backingOAuthEndpoints = [],
   disabled,
 }: {
   value: AccessFormState;
   onChange: (next: AccessFormState) => void;
   collectionTagOptions: { key: string; label: string }[];
+  /** Oauth-mode endpoints backed by this grant. Empty ⇒ the mappings are dormant. */
+  backingOAuthEndpoints?: { slug: string; name: string }[];
   disabled?: boolean;
 }) {
   const t = useTranslations("ApiKeys.access");
@@ -73,6 +76,22 @@ export function EndUserAccessCard({
       </CardHeader>
       <CardContent className="grid gap-5">
         <p className="text-muted-foreground text-xs leading-relaxed">{t("lead")}</p>
+
+        {/* Dormancy hint: bindings only do anything once this grant backs an
+            oauth-mode endpoint. Tell the operator which (or that it's none yet). */}
+        {backingOAuthEndpoints.length === 0 ? (
+          <Alert>
+            <Info />
+            <AlertTitle>{t("notAttachedTitle")}</AlertTitle>
+            <AlertDescription>{t("notAttachedBody")}</AlertDescription>
+          </Alert>
+        ) : (
+          <p className="text-muted-foreground text-[11px]">
+            {t("attachedTo", {
+              endpoints: backingOAuthEndpoints.map((e) => e.name).join(", "),
+            })}
+          </p>
+        )}
 
         {/* --- Per-person access (ABAC bindings, driven by the verified JWT) --- */}
         <div className="border-border-subtle grid gap-2 rounded-lg border p-3">
