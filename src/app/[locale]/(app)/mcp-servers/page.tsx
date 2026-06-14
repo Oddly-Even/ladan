@@ -9,7 +9,6 @@ import {
 } from "@/lib/mcp/mcp-servers";
 import { requireCan } from "@/lib/auth/authz";
 import { listCollections } from "@/lib/providers/collections";
-import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { byDate, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
@@ -82,7 +81,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const [servers, templates, collectionRows, formOptions, t, tTags, tCommon] = await Promise.all([
     listMcpServers(),
     listTemplatesAction(),
-    listCollections(UNSCOPED),
+    listCollections(),
     loadTemplateFormOptions(),
     getTranslations("McpServers.list"),
     getTranslations("ResourceTags"),
@@ -228,6 +227,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             templates={templates}
             modelOptions={formOptions.modelOptions}
             collectionOptions={formOptions.collectionOptions}
+            grantOptions={formOptions.grantOptions}
           />
         }
       />

@@ -30,7 +30,6 @@ import {
   type Capability,
 } from "@/lib/mcp/tools/capabilities";
 import { OPERATOR_GRANT_SURFACES, type ApiKeySurface } from "@/lib/auth/surfaces";
-import { HEADER_PROFILES } from "@/lib/auth/identity/header-profiles";
 import { actorFields } from "./audit";
 
 const NameSchema = z.string().min(1).max(120);
@@ -95,50 +94,12 @@ const CapabilitiesField = z
     "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices, introspection). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). introspection (get_lineage, estimate_cost) requires at least one retrieval bundle (knowledge, deep_retrieve, overview, or deep_research). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
   );
 /**
- * End-user (subject) policy + ABAC bindings — the second auth axis on top of the
- * grant scope. Optional everywhere: a grant with no policy is all-permissive
- * (legacy behaviour). Field names mirror `UserPolicyInput` so the command passes
- * the parsed value straight through. See `src/lib/auth/identity/policy.ts`.
+ * End-user (subject) ABAC bindings — the second auth axis on top of the grant
+ * scope. Optional: a grant with no bindings exposes its full ceiling to every
+ * authorized end-user. Bindings narrow the ceiling per verified-identity claim
+ * on `oauth`-mode endpoints (the grant is set as `mcp_server.grant_id`). See
+ * `src/lib/auth/identity/bindings.ts`.
  */
-const emailList = z.array(z.string().min(3).max(254)).nullable().optional();
-const stringList = z.array(z.string().min(1).max(200)).nullable().optional();
-const UserPolicyField = z
-  .object({
-    trustForwardedUser: z.boolean().optional(),
-    forwardedHeaderProfile: z.enum(HEADER_PROFILES).nullable().optional(),
-    requireUser: z.boolean().optional(),
-    minAssurance: z.enum(["none", "asserted", "verified"]).optional(),
-    userAllowEmails: emailList,
-    userAllowDomains: stringList,
-    userDenyEmails: emailList,
-    allowedTenants: stringList,
-    ipAllowCidrs: stringList,
-    unmappedUserAccess: z.enum(["none", "ceiling"]).optional(),
-  })
-  .strict()
-  .superRefine((v, ctx) => {
-    // A header profile only makes sense with forwarded-user trust enabled.
-    if (v.forwardedHeaderProfile != null && v.trustForwardedUser !== true) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["forwardedHeaderProfile"],
-        message: "forwardedHeaderProfile requires trustForwardedUser: true",
-      });
-    }
-    // An api-key grant asserts identity via headers (max 'asserted'); it can
-    // never present a verified JWT, so 'verified' would lock everyone out.
-    if (v.minAssurance === "verified") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["minAssurance"],
-        message:
-          "minAssurance 'verified' is not reachable for an api-key grant (header identity is 'asserted'); use an OAuth-mode server instead",
-      });
-    }
-  })
-  .optional()
-  .describe("End-user access policy (forwarded-header trust, allow/deny, assurance, IP/tenant).");
-
 const BindingsField = z
   .array(
     z.object({
@@ -150,6 +111,13 @@ const BindingsField = z
   .max(200)
   .optional()
   .describe("ABAC bindings: map an end-user role/group claim to a collection tag key.");
+
+const UnmappedUserAccessField = z
+  .enum(["none", "ceiling"])
+  .optional()
+  .describe(
+    "What an end-user matching no ABAC binding gets when bindings exist: 'none' (no collections) or 'ceiling' (the grant's full ceiling). Omit for 'none'.",
+  );
 
 /**
  * Where the grant's bearer is valid. `chat` is internal-only (minted by the
@@ -172,8 +140,8 @@ const ApiKeyCreateObject = z.object({
   origin: OriginField,
   groupLabel: GroupLabelField,
   tags: TagsField,
-  userPolicy: UserPolicyField,
   bindings: BindingsField,
+  unmappedUserAccess: UnmappedUserAccessField,
 });
 export const ApiKeyCreateSchema = ApiKeyCreateObject;
 export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
@@ -215,8 +183,8 @@ const ApiKeyScopeObject = z.object({
   surfaces: SurfacesField,
   collections: CollectionsField,
   capabilities: CapabilitiesField,
-  userPolicy: UserPolicyField,
   bindings: BindingsField,
+  unmappedUserAccess: UnmappedUserAccessField,
 });
 export const ApiKeyScopeSchema = ApiKeyScopeObject;
 export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
@@ -309,8 +277,8 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         ...(input.origin ? { origin: input.origin } : {}),
         ...(input.groupLabel ? { groupLabel: input.groupLabel } : {}),
         ...(input.tags ? { tags: input.tags } : {}),
-        ...(input.userPolicy ? { userPolicy: input.userPolicy } : {}),
         ...(input.bindings ? { bindings: input.bindings } : {}),
+        ...(input.unmappedUserAccess ? { unmappedUserAccess: input.unmappedUserAccess } : {}),
       },
     },
     async () => {
@@ -328,8 +296,8 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         origin: input.origin,
         groupLabel: input.groupLabel ?? null,
         tags: input.tags ? toTagPairs(input.tags) : undefined,
-        userPolicy: input.userPolicy,
         bindings: input.bindings,
+        unmappedUserAccess: input.unmappedUserAccess,
       });
     },
   );
@@ -418,10 +386,10 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         // unrestricted collections; `null` capabilities ⇒ all capabilities).
         collectionIds: input.collections ?? [],
         capabilities: input.capabilities ?? null,
-        // End-user plane: full replace when present. Editor always sends both so
-        // clearing a policy/binding set works; omit leaves them untouched.
-        userPolicy: input.userPolicy,
+        // End-user plane: full replace when present. Editor always sends bindings
+        // so clearing them works; omit leaves them untouched.
         bindings: input.bindings,
+        unmappedUserAccess: input.unmappedUserAccess,
       });
       if (!updated) throw new Error(`api_key ${id} not found`);
       return updated;

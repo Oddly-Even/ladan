@@ -1,9 +1,8 @@
 /**
- * Shared normalization for end-user identity claims, used by BOTH the OAuth2
- * JWT verifier (`../oauth/verify.ts`) and the forwarded-header resolver
- * (`./resolve-subject.ts`). Keeping it here means roles/groups arrive in the
- * same shape (a deduped, trimmed `string[]`) regardless of source — so the
- * policy engine and ABAC bindings never branch on where identity came from.
+ * Shared normalization for end-user identity claims, used by the OAuth2 JWT
+ * verifier (`../oauth/verify.ts`). Roles/groups arrive in a consistent shape (a
+ * deduped, trimmed `string[]`) so the ABAC bindings never branch on the claim's
+ * raw encoding.
  */
 
 /**
@@ -47,11 +46,4 @@ export function getClaimByPath(payload: Record<string, unknown>, path: string): 
     current = (current as Record<string, unknown>)[segment];
   }
   return current;
-}
-
-/** Normalize an email for comparison: lowercased + trimmed. Null/empty → null. */
-export function normalizeEmail(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim().toLowerCase();
-  return trimmed.length > 0 ? trimmed : null;
 }

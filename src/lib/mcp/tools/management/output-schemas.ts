@@ -95,36 +95,17 @@ const CollectionWithMcp = z.object({
 }) satisfies z.ZodType<CollectionWithPairedMcp>;
 
 // ---- api keys -------------------------------------------------------------
-const stringArrayNullable = z.array(z.string()).nullable();
-// jsonb policy columns refined to their `$type` so the rendered shape is precise.
 const ApiKeyPublicSchema = createSelectSchema(apiKey, {
   surfaces: z.array(z.enum(API_KEY_SURFACES)),
-  userAllowEmails: stringArrayNullable,
-  userAllowDomains: stringArrayNullable,
-  userDenyEmails: stringArrayNullable,
-  allowedTenants: stringArrayNullable,
-  ipAllowCidrs: stringArrayNullable,
 }).omit({
   tokenHash: true,
   tokenLookupPrefix: true,
   capabilityScope: true,
 }) satisfies z.ZodType<ApiKeyPublic>;
-const UserPolicySchema = z.object({
-  trustForwardedUser: z.boolean(),
-  forwardedHeaderProfile: z.enum(["openwebui", "eneo", "forward-auth"]).nullable(),
-  requireUser: z.boolean(),
-  minAssurance: z.enum(["none", "asserted", "verified"]),
-  allowEmails: stringArrayNullable,
-  allowDomains: stringArrayNullable,
-  denyEmails: stringArrayNullable,
-  allowedTenants: stringArrayNullable,
-  ipAllowCidrs: stringArrayNullable,
-});
 const ApiKeyWithScope = ApiKeyPublicSchema.extend({
   collectionIds: z.array(z.string()),
   capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
   tags: z.array(z.object({ key: z.string(), label: z.string(), kind: z.enum(["system", "user"]) })),
-  userPolicy: UserPolicySchema,
   bindings: z.array(
     z.object({
       claimType: z.enum(["role", "group"]),

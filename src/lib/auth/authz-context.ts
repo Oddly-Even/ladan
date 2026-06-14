@@ -25,10 +25,6 @@ import {
 // Type-only import — capabilities.ts is a pure-constants module, so this adds
 // nothing to the runtime graph (the module stays MCP-import-free at runtime).
 import type { Capability } from "@/lib/mcp/tools/capabilities";
-// Type-only import — `domain-scope.ts` carries the runtime DB graph; importing
-// just the type keeps this module free of it (the scope is resolved by the auth
-// gates and threaded in; the check below is inlined to avoid a value import).
-import type { DomainScope } from "@/lib/auth/domain-scope";
 
 /**
  * The acting principal behind an MCP tool call. Populated by the `/mcp/{slug}`
@@ -63,22 +59,14 @@ export type AuthzContext = {
   actorRef: string | null;
   sessionRef: string | null;
   ability: AppAbility;
-  /**
-   * The operator's domain scope (operator-plane department blast-radius). The
-   * unscoped default covers admins, the MCP api-key path, and every legacy
-   * caller, so they behave exactly as before.
-   */
-  scope: DomainScope;
   /** Throw `AuthzError` unless the ability allows `action` on `subject`. */
   require(action: Action, subject: Subject): void;
   /**
-   * Like `require`, but additionally asserts the operator's domain scope may
-   * MUTATE every collection in `collectionIds` (unscoped contexts skip the
-   * second check). Use for every command that writes a collection or one of its
-   * sources — pass the owning collection id(s). Throws `AuthzError` on a
-   * foreign-domain id.
+   * Alias of {@link require} retained for the command call sites that pass the
+   * owning collection id(s). Operator RBAC is not row-scoped (single-tenant),
+   * so the ids are accepted but not consulted — the ability check is the gate.
    */
-  requireOn(action: Action, subject: Subject, collectionIds: string[]): void;
+  requireOn(action: Action, subject: Subject, collectionIds?: string[]): void;
 };
 
 export function makeAuthzContext(input: {
@@ -86,31 +74,17 @@ export function makeAuthzContext(input: {
   actorRef: string | null;
   sessionRef?: string | null;
   ability: AppAbility;
-  /** Defaults to unscoped (admins / MCP / legacy callers). */
-  scope?: DomainScope;
 }): AuthzContext {
   return {
     actorKind: input.actorKind,
     actorRef: input.actorRef,
     sessionRef: input.sessionRef ?? null,
     ability: input.ability,
-    scope: input.scope ?? { unscoped: true },
     require(action, subject) {
       if (!this.ability.can(action, subject)) throw new AuthzError(action, subject);
     },
-    requireOn(action, subject, collectionIds) {
+    requireOn(action, subject) {
       if (!this.ability.can(action, subject)) throw new AuthzError(action, subject);
-      if (this.scope.unscoped) return;
-      const writable = this.scope.writableIds;
-      for (const id of collectionIds) {
-        if (!writable.has(id)) {
-          throw new AuthzError(
-            action,
-            subject,
-            `forbidden: ${subject} ${id} is outside your domain scope`,
-          );
-        }
-      }
     },
   };
 }

@@ -8,7 +8,6 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listCollections } from "@/lib/providers/collections";
-import { currentDomainScope } from "@/lib/auth/authz";
 import { loadPushSourceAction } from "@/app/actions/sources";
 import { PushSourceDetail } from "./push-source-detail";
 
@@ -30,7 +29,7 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
   const [t, loaded, allCollections] = await Promise.all([
     getTranslations("Sources.push"),
     loadPushSourceAction(id),
-    listCollections(await currentDomainScope()),
+    listCollections(),
   ]);
 
   // Wizard inputs for "Create API key" from the push source page — mirrors the

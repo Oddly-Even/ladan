@@ -8,7 +8,6 @@ import { requireCan } from "@/lib/auth/authz";
 import { listEvalCollectionOptions, listEvalSets } from "@/lib/eval/store";
 import { listEvalSetGrantOptions } from "@/lib/eval/arm-options";
 import { listCollections } from "@/lib/providers/collections";
-import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -75,7 +74,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
     listEvalSets(),
     listEvalCollectionOptions(),
     listEvalSetGrantOptions(),
-    listCollections(UNSCOPED),
+    listCollections(),
     getTranslations("Evaluations.index"),
     getTranslations("Sort"),
     getTranslations("Common"),

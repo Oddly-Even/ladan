@@ -20,7 +20,6 @@ import {
   setUserPassword,
   setUserRole,
 } from "@/lib/auth/users";
-import { listUserDomainKeys, setUserDomains } from "@/lib/auth/user-domains";
 import { actorFields } from "./audit";
 
 const UsernameSchema = z.string().min(1).max(120);
@@ -50,15 +49,6 @@ export type UpdateUserProfileInput = z.infer<typeof UpdateUserProfileSchema>;
 export const ResetPasswordShape = { newPassword: PasswordSchema };
 export const ResetPasswordSchema = z.object(ResetPasswordShape);
 export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
-
-export const SetUserDomainsShape = {
-  domainKeys: z
-    .array(z.string().min(1).max(80))
-    .max(64)
-    .describe("Operator domains (`dept:*` collection tags) this user administers."),
-};
-export const SetUserDomainsSchema = z.object(SetUserDomainsShape);
-export type SetUserDomainsInput = z.infer<typeof SetUserDomainsSchema>;
 
 /** Map the last-admin guard to a stable, UI-translatable error code. */
 function rethrowKnown(err: unknown): never {
@@ -186,30 +176,6 @@ export function setUserRoleCommand(authz: AuthzContext, id: string, role: UserRo
         rethrowKnown(err);
       }
     },
-  );
-}
-
-/** Read an operator's domain memberships (`dept:*` keys). */
-export function listUserDomainsCommand(authz: AuthzContext, id: string) {
-  authz.require("manage", "User");
-  return listUserDomainKeys(id);
-}
-
-/**
- * Replace an operator's domains (the `scoped_editor` blast-radius set). Keys are
- * normalised to the `dept:*` namespace by the service.
- */
-export function setUserDomainsCommand(authz: AuthzContext, id: string, input: SetUserDomainsInput) {
-  authz.require("manage", "User");
-  return withAudit(
-    {
-      action: "admin.user.update",
-      ...actorFields(authz),
-      targetType: "user",
-      targetId: id,
-      params: { subtype: "set-domains", domainKeys: input.domainKeys },
-    },
-    () => setUserDomains(id, input.domainKeys),
   );
 }
 

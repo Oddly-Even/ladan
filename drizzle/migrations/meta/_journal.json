@@ -869,6 +869,13 @@
       "when": 1781453924793,
       "tag": "0123_smiling_exodus",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1781460876759,
+      "tag": "0124_exotic_scalphunter",
+      "breakpoints": true
     }
   ]
 }

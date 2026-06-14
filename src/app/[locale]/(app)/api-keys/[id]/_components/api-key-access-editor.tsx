@@ -10,28 +10,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { setApiKeyScopeAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
-import type { UserPolicy } from "@/lib/auth/identity/policy";
 import { ScopeFields, SurfacesField, type CollectionOption } from "../../_components/scope-fields";
 import {
   EndUserAccessCard,
-  joinList,
-  splitList,
   type AccessBindingRow,
   type AccessFormState,
 } from "../../_components/end-user-access-card";
 
 /**
- * The grant's access configuration — scope (surfaces/collections/capabilities) plus the end-user identity & access policy and ABAC bindings. One
- * atomic Save persists all of it via `setApiKeyScopeAction`, so scope and the
- * end-user plane stay one tab with one button. Rotate/revoke/delete live
- * separately in `ApiKeyManageActions` (the Settings tab).
+ * The grant's access configuration — scope (surfaces/collections/capabilities)
+ * plus the end-user ABAC bindings (collection narrowing per verified identity on
+ * oauth-mode endpoints). One atomic Save persists all of it via
+ * `setApiKeyScopeAction`, so scope and the end-user plane stay one tab with one
+ * button. Rotate/revoke/delete live separately in `ApiKeyManageActions`.
  */
 export function ApiKeyAccessEditor({
   apiKeyId,
   surfaces: initialSurfaces,
   collectionIds: initialCollectionIds,
   capabilities: initialCapabilities,
-  userPolicy: initialUserPolicy,
   unmappedUserAccess: initialUnmappedUserAccess,
   bindings: initialBindings,
   collectionTagOptions,
@@ -42,7 +39,6 @@ export function ApiKeyAccessEditor({
   surfaces: ApiKeySurface[];
   collectionIds: string[];
   capabilities: Capability[] | null;
-  userPolicy: UserPolicy;
   unmappedUserAccess: "none" | "ceiling";
   bindings: AccessBindingRow[];
   collectionTagOptions: { key: string; label: string }[];
@@ -62,17 +58,6 @@ export function ApiKeyAccessEditor({
     new Set(initialCapabilities ?? []),
   );
   const [access, setAccess] = useState<AccessFormState>({
-    trustForwardedUser: initialUserPolicy.trustForwardedUser,
-    forwardedHeaderProfile: initialUserPolicy.forwardedHeaderProfile,
-    requireUser: initialUserPolicy.requireUser,
-    // api-key grants can never reach 'verified'; clamp the seed to 'asserted'.
-    minAssurance:
-      initialUserPolicy.minAssurance === "verified" ? "asserted" : initialUserPolicy.minAssurance,
-    userAllowEmails: joinList(initialUserPolicy.allowEmails),
-    userAllowDomains: joinList(initialUserPolicy.allowDomains),
-    userDenyEmails: joinList(initialUserPolicy.denyEmails),
-    allowedTenants: joinList(initialUserPolicy.allowedTenants),
-    ipAllowCidrs: joinList(initialUserPolicy.ipAllowCidrs),
     unmappedUserAccess: initialUnmappedUserAccess,
     bindings: initialBindings,
   });
@@ -104,28 +89,16 @@ export function ApiKeyAccessEditor({
     setSavingScope(true);
     const collections = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const capabilities = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
-    // End-user plane: serialize the form to the command's userPolicy + bindings
-    // shape. Sent on every save (full replace) so clearing a field works.
-    const userPolicy = {
-      trustForwardedUser: access.trustForwardedUser,
-      forwardedHeaderProfile: access.trustForwardedUser ? access.forwardedHeaderProfile : null,
-      requireUser: access.requireUser,
-      minAssurance: access.minAssurance,
-      userAllowEmails: splitList(access.userAllowEmails),
-      userAllowDomains: splitList(access.userAllowDomains),
-      userDenyEmails: splitList(access.userDenyEmails),
-      allowedTenants: splitList(access.allowedTenants),
-      ipAllowCidrs: splitList(access.ipAllowCidrs),
-      unmappedUserAccess: access.unmappedUserAccess,
-    };
+    // End-user plane: ABAC bindings + unmapped fallback. Sent on every save
+    // (full replace) so clearing the bindings works.
     const bindings = access.bindings.filter((b) => b.claimValue.trim().length > 0 && b.tagKey);
     try {
       await setApiKeyScopeAction(apiKeyId, {
         surfaces: [...surfaces],
         collections,
         capabilities,
-        userPolicy,
         bindings,
+        unmappedUserAccess: access.unmappedUserAccess,
       });
       toast.success(tToast("scopeSaved"));
       router.refresh();

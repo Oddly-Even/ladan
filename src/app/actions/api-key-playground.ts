@@ -13,7 +13,6 @@ import { requireCan } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
 import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { listCollections } from "@/lib/providers/collections";
-import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { buildLaunchKit, type LaunchKit } from "@/lib/mcp/launch-kit";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
@@ -139,7 +138,7 @@ export async function apiKeyLaunchKitAction(apiKeyId: string): Promise<LaunchKit
 
   const ceiling = await resolveApiKeyCeiling(apiKeyId);
   const collectionIds =
-    ceiling.collectionIds ?? (await listCollections(UNSCOPED)).map((collection) => collection.id);
+    ceiling.collectionIds ?? (await listCollections()).map((collection) => collection.id);
   if (collectionIds.length === 0) return null;
 
   const [spaces, org] = await Promise.all([describeScope(collectionIds), resolveOrgContext()]);

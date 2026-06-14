@@ -10,12 +10,7 @@
  */
 import { z } from "zod";
 import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "./types";
-import {
-  CollectionCreateSchema,
-  CollectionDomainsSchema,
-  CollectionDomainsShape,
-  CollectionUpdateSchema,
-} from "@/lib/schemas/collection";
+import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import { McpServerFromTemplateCreateSchema, McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
 import {
   EneoConnectionCreateSchema,
@@ -106,7 +101,6 @@ import {
   createCollectionCommand,
   deleteCollectionCommand,
   listCollectionsCommand,
-  setCollectionDomainsCommand,
   setCollectionTagsCommand,
   updateCollectionCommand,
 } from "@/lib/commands/collections";
@@ -310,13 +304,10 @@ import {
   enableUserCommand,
   listUsersCommand,
   loadUserCommand,
-  listUserDomainsCommand,
   resetUserPasswordCommand,
   ResetPasswordSchema,
   ResetPasswordShape,
   RoleSchema,
-  setUserDomainsCommand,
-  SetUserDomainsShape,
   setUserRoleCommand,
   updateUserProfileCommand,
   UpdateUserProfileSchema,
@@ -631,21 +622,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     SetTagsShape,
     {},
     (authz, s, body) => setCollectionTagsCommand(authz, s, body.tags),
-  ),
-  pathBodyOp(
-    {
-      name: "set_collection_domains",
-      resource: "collections",
-      title: "Set collection domains",
-      description:
-        "Replace the operator domains (dept:* tags) a collection belongs to — backfill an untagged collection, transfer it between departments, or co-file it in several. Empty clears all domains (shared). Admin-only; keys are normalised to the dept:* namespace.",
-    },
-    "slug",
-    slug(COLLECTION_SLUG),
-    CollectionDomainsSchema,
-    CollectionDomainsShape,
-    {},
-    (authz, s, body) => setCollectionDomainsCommand(authz, s, { domainKeys: body.domainKeys }),
   ),
   bodyOp(
     {
@@ -2706,27 +2682,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     inputSchema: { id: uuid("User id (UUID)."), role: RoleSchema },
     parse: (raw) => z.object({ id: z.string().uuid(), role: RoleSchema }).parse(raw),
     run: (authz, a) => setUserRoleCommand(authz, a.id, a.role),
-  }),
-  defineOp<{ id: string }>({
-    name: "list_user_domains",
-    resource: "users",
-    title: "List user domains",
-    description: "The operator domains (dept:* collection tags) a scoped_editor user administers.",
-    readOnly: true,
-    inputSchema: { id: uuid("User id (UUID).") },
-    parse: (raw) => z.object({ id: z.string().uuid() }).parse(raw),
-    run: (authz, a) => listUserDomainsCommand(authz, a.id),
-  }),
-  defineOp<{ id: string; domainKeys: string[] }>({
-    name: "set_user_domains",
-    resource: "users",
-    title: "Set user domains",
-    description:
-      "Replace the operator domains (dept:* collection tags) a scoped_editor user administers. Keys are normalised to the dept:* namespace.",
-    readOnly: false,
-    inputSchema: { id: uuid("User id (UUID)."), ...SetUserDomainsShape },
-    parse: (raw) => z.object({ id: z.string().uuid(), ...SetUserDomainsShape }).parse(raw),
-    run: (authz, a) => setUserDomainsCommand(authz, a.id, { domainKeys: a.domainKeys }),
   }),
   argOp(
     {

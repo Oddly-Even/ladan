@@ -9,15 +9,11 @@
  * would go here.
  */
 
-import { ALL_FORWARDED_USER_HEADERS } from "@/lib/auth/identity/header-profiles";
-
 // `X-Session-Id` is sent by OpenWebUI on every browser-side OpenAPI tool call
 // (the per-chat session key we derive file-workbench sessions from). Browser
 // preflight rejects the call unless it's allow-listed here — applies to the
 // stateless search projection too, not just file-workbench. `X-OpenWebUI-Chat-Id`
-// is the server-side equivalent (forwarded for global tool servers). The
-// forwarded-user identity headers (X-OpenWebUI-User-*, X-Eneo-*, X-Forwarded-*)
-// are allow-listed so a header-trusting grant works when called browser-side too.
+// is the server-side equivalent (forwarded for global tool servers).
 const ALLOWED_REQUEST_HEADERS = [
   "Authorization",
   "Content-Type",
@@ -26,7 +22,6 @@ const ALLOWED_REQUEST_HEADERS = [
   "X-OpenWebUI-Chat-Id",
   "Last-Event-ID",
   "Mcp-Protocol-Version",
-  ...ALL_FORWARDED_USER_HEADERS,
 ];
 
 export const MCP_CORS_HEADERS: Record<string, string> = {

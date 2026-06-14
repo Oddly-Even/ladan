@@ -20,6 +20,12 @@ export const McpServerAuthSchema = z
     z.object({
       mode: z.literal("oauth"),
       requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
+      /**
+       * Backing grant whose collection ceiling + ABAC bindings narrow what a
+       * verified JWT identity reaches. `null` ⇒ unscoped (the whole corpus).
+       * Only meaningful in oauth mode; the grant's bearer is never presented.
+       */
+      grantId: z.uuid().nullable().optional(),
     }),
     z.object({ mode: z.literal("none") }),
   ])

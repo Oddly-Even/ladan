@@ -23,7 +23,6 @@ import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint"
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
-import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { grantCostFor } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import {
@@ -92,7 +91,7 @@ export default async function ApiKeyDetailPage({
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
-    listCollections(UNSCOPED),
+    listCollections(),
     listApiKeyTagOptions(),
     listApiKeyGroupLabels(),
     listCollectionTagOptions(),
@@ -274,7 +273,6 @@ export default async function ApiKeyDetailPage({
                 surfaces={key.surfaces}
                 collectionIds={key.collectionIds}
                 capabilities={key.capabilities}
-                userPolicy={key.userPolicy}
                 unmappedUserAccess={key.unmappedUserAccess}
                 bindings={key.bindings}
                 collectionTagOptions={collectionTagOptions}

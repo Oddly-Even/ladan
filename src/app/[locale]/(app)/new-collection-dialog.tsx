@@ -39,11 +39,6 @@ type EmbeddingModelOption = {
   providerLabel: string;
 };
 
-const DEPT_PREFIX = "dept:";
-// Show domains by their bare department name; the `dept:` key prefix is internal.
-const toDomainName = (key: string) =>
-  key.startsWith(DEPT_PREFIX) ? key.slice(DEPT_PREFIX.length) : key;
-
 function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingModelOption[]][] {
   const map = new Map<string, EmbeddingModelOption[]>();
   for (const m of models) {
@@ -57,15 +52,9 @@ function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingMode
 export function NewCollectionDialog({
   availableModels,
   defaultEmbeddingModelId,
-  ownedDomains = [],
-  knownDomains = [],
 }: {
   availableModels: EmbeddingModelOption[];
   defaultEmbeddingModelId?: string;
-  /** Non-empty only for a scoped operator — the domains they may file under. */
-  ownedDomains?: string[];
-  /** Existing `dept:*` domains, for an admin's optional delegation picker. */
-  knownDomains?: string[];
 }) {
   const t = useTranslations("Collections.newDialog");
   const [manualOpen, setManualOpen] = useState(false);
@@ -82,8 +71,6 @@ export function NewCollectionDialog({
         onOpenChange={setManualOpen}
         availableModels={availableModels}
         defaultEmbeddingModelId={defaultEmbeddingModelId}
-        ownedDomains={ownedDomains}
-        knownDomains={knownDomains}
       />
     </>
   );
@@ -95,15 +82,11 @@ function ManualCollectionDialog({
   onOpenChange,
   availableModels,
   defaultEmbeddingModelId,
-  ownedDomains,
-  knownDomains,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   availableModels: EmbeddingModelOption[];
   defaultEmbeddingModelId?: string;
-  ownedDomains: string[];
-  knownDomains: string[];
 }) {
   const router = useRouter();
   const t = useTranslations("Collections.newDialog");
@@ -111,9 +94,6 @@ function ManualCollectionDialog({
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [modelId, setModelId] = useState(defaultEmbeddingModelId ?? "");
-  // A scoped operator must pick one of their domains; an admin has no picker.
-  const requiresDomain = ownedDomains.length > 0;
-  const [domainKey, setDomainKey] = useState(ownedDomains.length === 1 ? ownedDomains[0]! : "");
   const [submitting, setSubmitting] = useState(false);
 
   function close() {
@@ -122,7 +102,6 @@ function ManualCollectionDialog({
       setSlug("");
       setName("");
       setModelId(defaultEmbeddingModelId ?? "");
-      setDomainKey(ownedDomains.length === 1 ? ownedDomains[0]! : "");
     }, 200);
   }
 
@@ -136,7 +115,6 @@ function ManualCollectionDialog({
         slug,
         name,
         embeddingModelId: modelId,
-        ...(domainKey.trim() ? { domainKey: domainKey.trim() } : {}),
       });
       toast.success(t("toastSuccess"));
       router.push(`/collections/${result.collection.slug}`);
@@ -204,63 +182,11 @@ function ManualCollectionDialog({
             </Select>
           </div>
 
-          {requiresDomain && ownedDomains.length === 1 ? (
-            // Single domain: nothing to choose — it is pre-filled, so just show
-            // where the space will land instead of a one-option dropdown.
-            <div className="grid gap-2">
-              <Label>{t("domainLabel")}</Label>
-              <p className="text-muted-foreground text-[13px]">
-                {t("domainSingle", { name: toDomainName(ownedDomains[0]!) })}
-              </p>
-            </div>
-          ) : requiresDomain ? (
-            <div className="grid gap-2">
-              <Label htmlFor="domain">{t("domainLabel")}</Label>
-              <Select value={domainKey} onValueChange={(v) => v && setDomainKey(v)} required>
-                <SelectTrigger id="domain" className="w-full">
-                  <SelectValue placeholder={t("domainPlaceholder")}>
-                    {(value: unknown) =>
-                      value ? toDomainName(String(value)) : t("domainPlaceholder")
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {ownedDomains.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {toDomainName(d)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : (
-            // Admin (unscoped): optional delegation. Pick an existing domain or
-            // type a new one; blank leaves the collection shared/global.
-            <div className="grid gap-2">
-              <Label htmlFor="domain">{t("domainOptionalLabel")}</Label>
-              <Input
-                id="domain"
-                list="known-domains"
-                placeholder={t("domainOptionalPlaceholder")}
-                value={domainKey}
-                onChange={(e) => setDomainKey(e.target.value)}
-              />
-              <datalist id="known-domains">
-                {knownDomains.map((d) => (
-                  <option key={d} value={toDomainName(d)} />
-                ))}
-              </datalist>
-            </div>
-          )}
-
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={close}>
               {tCommon("cancel")}
             </Button>
-            <Button
-              type="submit"
-              disabled={submitting || !slug || !name || !modelId || (requiresDomain && !domainKey)}
-            >
+            <Button type="submit" disabled={submitting || !slug || !name || !modelId}>
               {submitting ? t("creating") : t("create")}
             </Button>
           </DialogFooter>

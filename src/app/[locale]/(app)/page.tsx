@@ -76,8 +76,8 @@ export default async function DashboardPage() {
   const auth = await authorize();
   const [collections, sources, mcpServers, health, audit, pages, cost, t, format, now] =
     await Promise.all([
-      listCollectionsWithStats(auth.scope),
-      listAllDataSources(auth.scope),
+      listCollectionsWithStats(),
+      listAllDataSources(),
       listMcpServers(),
       loadHealthAggregates("24h"),
       auditLogStats(),

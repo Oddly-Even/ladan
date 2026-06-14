@@ -79,10 +79,12 @@ export function NewEndpointDialog({
   templates,
   modelOptions,
   collectionOptions,
+  grantOptions,
 }: {
   templates: TemplateForUi[];
   modelOptions: TemplateModelOptions;
   collectionOptions: TemplateCollectionOption[];
+  grantOptions: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const t = useTranslations("McpServers.config");
@@ -100,6 +102,7 @@ export function NewEndpointDialog({
   const [authMode, setAuthMode] = useState<AuthMode>("none");
   const [inherit, setInherit] = useState(true);
   const [scopes, setScopes] = useState<string[]>([]);
+  const [grantId, setGrantId] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -119,6 +122,7 @@ export function NewEndpointDialog({
       setAuthMode("none");
       setInherit(true);
       setScopes([]);
+      setGrantId(null);
       setSubmitting(false);
     }, 200);
   }
@@ -142,8 +146,8 @@ export function NewEndpointDialog({
     setSubmitting(true);
     try {
       const auth =
-        authMode === "oauth" && !inherit
-          ? { mode: "oauth" as const, requiredScopes: scopes }
+        authMode === "oauth"
+          ? { mode: "oauth" as const, ...(inherit ? {} : { requiredScopes: scopes }), grantId }
           : { mode: authMode };
       const created = await createServerFromTemplateAction({
         slug,
@@ -271,9 +275,12 @@ export function NewEndpointDialog({
                       mode={authMode}
                       inherit={inherit}
                       scopes={scopes}
+                      grantOptions={grantOptions}
+                      grantId={grantId}
                       onModeChange={setAuthMode}
                       onInheritChange={setInherit}
                       onScopesChange={setScopes}
+                      onGrantChange={setGrantId}
                     />
                     <TemplateParameterForm
                       template={template}

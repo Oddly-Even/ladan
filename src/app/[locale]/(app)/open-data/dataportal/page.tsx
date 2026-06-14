@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { currentDomainScope, requireCan } from "@/lib/auth/authz";
+import { requireCan } from "@/lib/auth/authz";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { PageHeader } from "@/components/ui/page-header";
@@ -20,10 +20,9 @@ const METADATA_URL_RE = /\/store\/(\d+)\/metadata\/(\d+)\?/;
 
 export default async function DataportalPage() {
   await requireCan("read", "Source");
-  const scope = await currentDomainScope();
   const [crawlSources, collections, t] = await Promise.all([
-    listAllCrawlSources(scope),
-    listCollectionsWithStats(scope),
+    listAllCrawlSources(),
+    listCollectionsWithStats(),
     getTranslations("OpenData.dataportal"),
   ]);
 

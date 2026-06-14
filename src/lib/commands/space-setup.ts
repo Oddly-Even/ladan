@@ -101,10 +101,7 @@ export async function suggestSpaceSetupCommand(
   const helper = await loadDefaultHelperCompletionModel();
   if (!helper) return { ok: false, reason: "no_helper_model" };
 
-  const [spaces, org] = await Promise.all([
-    listCollectionsWithStats(authz.scope),
-    resolveOrgContext(),
-  ]);
+  const [spaces, org] = await Promise.all([listCollectionsWithStats(), resolveOrgContext()]);
   const locale = input.locale ?? org.language;
   const catalog = listCatalogEntries();
 

@@ -1054,7 +1054,10 @@
       "inheritDefaultsHelp": "Inherits OAUTH_DEFAULT_SCOPES — change it once at the deployment level and every inheriting server picks it up.",
       "overrideLabel": "Required scopes (override)",
       "overrideHelp": "Replaces the deployment default. The JWT must carry every scope listed here, space-separated.",
-      "overrideEmptyHelp": "Empty override — any authenticated user can access this server (no scope check)."
+      "overrideEmptyHelp": "Empty override — any authenticated user can access this server (no scope check).",
+      "grantLabel": "Backing grant (end-user scope)",
+      "grantNone": "Unscoped (whole corpus)",
+      "grantHelp": "Optional. The chosen grant's collection ceiling and role/group bindings narrow what each verified JWT identity reaches. Leave unscoped to expose the whole corpus."
     },
     "templatePicker": {
       "step1Title": "New MCP server",
@@ -1733,11 +1736,6 @@
       "namePlaceholder": "My knowledge space",
       "modelLabel": "Embedding model",
       "modelPlaceholder": "Choose a model",
-      "domainLabel": "Domain",
-      "domainPlaceholder": "Choose a domain",
-      "domainSingle": "Created in {name}",
-      "domainOptionalLabel": "Department (optional)",
-      "domainOptionalPlaceholder": "e.g. HR — leave blank for shared",
       "create": "Create",
       "creating": "Creating…",
       "toastSuccess": "Knowledge space created.",
@@ -1781,8 +1779,7 @@
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
-        "mcp": "Endpoints",
-        "domains": "Domains"
+        "mcp": "Endpoints"
       },
       "overview": {
         "sources": "Sources",
@@ -2251,15 +2248,6 @@
       "savingRole": "Saving…",
       "roleIdpManaged": "managed by your identity provider",
       "roleSelfLocked": "you can't change your own role",
-      "domainsSectionTitle": "Domains",
-      "domainsSubtitle": "A scoped editor may only administer collections tagged with these domains (plus shared, untagged collections, read-only).",
-      "domainsLabel": "Domains",
-      "domainsPlaceholder": "Add a department…",
-      "domainsCreate": "Create \"{name}\"",
-      "domainsEmpty": "No matching departments",
-      "domainsHint": "This editor may only administer knowledge spaces in these departments (plus shared spaces, read-only).",
-      "saveDomains": "Save domains",
-      "savingDomains": "Saving…",
       "dangerZoneTitle": "Danger zone",
       "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
       "editNameAria": "Rename user",
@@ -2719,39 +2707,8 @@
     },
     "access": {
       "title": "End-user identity & access",
-      "subtitle": "Enforce per-user access for the people behind this grant. The user need not have a Ladan account — policy is evaluated against the identity the integration forwards or proves.",
-      "lead": "By default this grant is one shared scope — every caller sees the collections chosen under Scope. The settings below take effect only when the integration forwards an end-user identity; use them to restrict who may call and to vary what each person sees.",
-      "identityOffHint": "Turn on forwarded user identity above to restrict who may call and to give different people different knowledge spaces. Without it, every caller gets this grant's full scope.",
-      "networkLabel": "Network binding",
-      "sectionAdmissionLabel": "Who may call",
-      "trustLabel": "Trust forwarded user identity",
-      "trustHelp": "Read the end-user from headers the integration sends. Only as strong as the bearer's secrecy and the network path — keep it off unless the integration is trusted to strip inbound user headers.",
-      "profileLabel": "Header profile",
-      "profileHelp": "Which forwarded-header convention this integration uses.",
-      "trustWarningTitle": "No network binding — identity headers can be forged",
-      "trustWarningBody": "Anyone holding this grant's bearer can set the identity headers themselves and impersonate any end-user. Add the integration server's IP under Allowed source IPs below so forwarded identity is only accepted from there.",
-      "profile": {
-        "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
-        "eneo": "Eneo (X-Eneo-User-*, role, tenant) · Experimental",
-        "forward-auth": "Forward-auth proxy (X-Forwarded-*)"
-      },
-      "requireUserLabel": "Require an end-user",
-      "requireUserHelp": "Reject calls that carry no end-user identity.",
-      "assuranceLabel": "Minimum assurance",
-      "assuranceNone": "Any",
-      "assuranceNoneHelp": "No assurance requirement.",
-      "assuranceAsserted": "Asserted",
-      "assuranceAssertedHelp": "Require an identity asserted by the trusted integration (forwarded header).",
-      "allowDomainsLabel": "Allowed email domains",
-      "allowDomainsHelp": "One per line. If set, the user's email domain must match.",
-      "allowEmailsLabel": "Allowed emails",
-      "allowEmailsHelp": "One per line. If set, the user's email must match.",
-      "denyEmailsLabel": "Blocked emails",
-      "denyEmailsHelp": "One per line. Always denied, overrides allow rules.",
-      "ipAllowLabel": "Allowed source IPs",
-      "ipAllowHelp": "CIDR ranges, one per line (e.g. 10.0.0.0/8). Binds the grant to the proxy's network.",
-      "tenantsLabel": "Allowed tenants",
-      "tenantsHelp": "Eneo tenant id or name, one per line. If set, only these tenants are accepted.",
+      "subtitle": "Give the verified end-users behind this grant different knowledge spaces by their role or group. Applies on OAuth-mode endpoints that use this grant as their backing scope; the user need not have a Ladan account.",
+      "lead": "By default this grant is one shared scope — every caller sees the collections chosen under Scope. The mappings below take effect on an OAuth-mode endpoint backed by this grant: each verified user's role and group claims narrow which of those collections they see.",
       "bindingsLabel": "Role & group access",
       "bindingsHelp": "Give the people behind this shared grant different knowledge spaces based on their role or group. Tag your knowledge spaces, then map a role or group to a tag: matching users get every space with that tag (the union if several match).",
       "narrowOnlyNote": "Mappings can only narrow the collections chosen under Scope above — never add to them.",
@@ -2770,8 +2727,7 @@
       "unmapped": {
         "none": "Get no knowledge spaces",
         "ceiling": "Get the grant's knowledge spaces"
-      },
-      "profileEneoExperimentalHint": "Experimental: requires Eneo PR #464 (forward_identity), not yet in a released Eneo version."
+      }
     },
     "wizard": {
       "sidebarDescription": "Create access for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which knowledge spaces it can search.",
@@ -4359,8 +4315,7 @@
     "label": "Role",
     "admin": "Admin",
     "editor": "Editor",
-    "viewer": "Viewer",
-    "scoped_editor": "Scoped editor"
+    "viewer": "Viewer"
   },
   "Insights": {
     "index": {

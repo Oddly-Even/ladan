@@ -1,4 +1,4 @@
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, type DB } from "@/lib/db/client";
 import { resourceTag } from "@/lib/db/schema";
 
@@ -107,44 +107,6 @@ export async function listResourceIdsByTagKeys(
     .from(resourceTag)
     .where(and(eq(resourceTag.resourceType, resourceType), inArray(resourceTag.key, tagKeys)));
   return rows.map((r) => r.id);
-}
-
-/**
- * Replace a collection's **domain** tags (the `dept:*` keys) wholesale, leaving
- * its other tags untouched. This is the backfill / transfer / multi-domain
- * primitive: pass the full desired domain set (empty clears all domains, making
- * the collection shared). `dept:` mirrors `DOMAIN_KEY_PREFIX` in
- * `src/lib/auth/domain-scope.ts` (inlined to avoid an import cycle).
- */
-export async function setCollectionDomainTags(
-  collectionId: string,
-  domains: { key: string; label: string }[],
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(resourceTag)
-      .where(
-        and(
-          eq(resourceTag.resourceType, "collection"),
-          eq(resourceTag.resourceId, collectionId),
-          like(resourceTag.key, "dept:%"),
-        ),
-      );
-    if (domains.length > 0) {
-      await tx
-        .insert(resourceTag)
-        .values(
-          domains.map((d) => ({
-            resourceType: "collection" as const,
-            resourceId: collectionId,
-            key: d.key,
-            label: d.label,
-            kind: "user" as const,
-          })),
-        )
-        .onConflictDoNothing();
-    }
-  });
 }
 
 /** Distinct collection tag options (key + label) — for the ABAC binding editor. */

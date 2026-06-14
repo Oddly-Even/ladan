@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { requireCanApi } from "@/lib/auth/authz";
 import { CollectionCreateSchema } from "@/lib/schemas/collection";
 import { createCollectionWithPairedMcp, listCollections } from "@/lib/providers/collections";
-import { addResourceTags } from "@/lib/resource-tags";
-import { deriveDomainLabel, normalizeDomainKey } from "@/lib/auth/domain-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +11,7 @@ export const dynamic = "force-dynamic";
  * MCP endpoint, returning `{ collection, mcpServer }`.
  */
 export async function POST(request: Request) {
-  const { scope, denied } = await requireCanApi("update", "Collection");
+  const { denied } = await requireCanApi("update", "Collection");
   if (denied) return denied;
 
   const parsed = CollectionCreateSchema.safeParse(await request.json());
@@ -21,32 +19,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
-  // A scoped operator must file the collection under one of their own domains;
-  // an admin may optionally tag it into any domain (normalised to `dept:*`).
-  const { domainKey: rawDomainKey, ...createInput } = parsed.data;
-  const domainKey = normalizeDomainKey(rawDomainKey);
-  if (!scope.unscoped && (!domainKey || !scope.ownedDomainKeys.includes(domainKey))) {
-    return NextResponse.json(
-      { error: "a scoped operator must create the collection in one of their own domains" },
-      { status: 403 },
-    );
-  }
-
   try {
     const created = await createCollectionWithPairedMcp({
-      ...createInput,
+      ...parsed.data,
       externallyManaged: true,
     });
-    if (domainKey) {
-      await addResourceTags([
-        {
-          resourceType: "collection",
-          resourceId: created.collection.id,
-          key: domainKey,
-          label: deriveDomainLabel(domainKey),
-        },
-      ]);
-    }
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -70,9 +47,9 @@ export async function POST(request: Request) {
 }
 
 export async function GET(_request: Request) {
-  const { scope, denied } = await requireCanApi("read", "Collection");
+  const { denied } = await requireCanApi("read", "Collection");
   if (denied) return denied;
 
-  const items = await listCollections(scope);
+  const items = await listCollections();
   return NextResponse.json({ items });
 }

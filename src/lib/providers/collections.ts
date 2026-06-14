@@ -8,7 +8,6 @@
  */
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { type DomainScope, collectionScopeFilter } from "@/lib/auth/domain-scope";
 import {
   collection,
   collectionEmbeddingModel,
@@ -148,14 +147,9 @@ export async function createCollectionWithPairedMcp(
   });
 }
 
-/**
- * All collections the operator may READ. `scope` is **required** so a new
- * caller cannot silently leak foreign-domain collections — internal callers
- * with no operator (workers, CLI, grant-ceiling resolution) pass `UNSCOPED`
- * explicitly.
- */
-export async function listCollections(scope: DomainScope): Promise<CollectionPublic[]> {
-  return db.select().from(collection).where(collectionScopeFilter(scope, collection.id));
+/** All collections. */
+export async function listCollections(): Promise<CollectionPublic[]> {
+  return db.select().from(collection);
 }
 
 /**
@@ -234,7 +228,7 @@ export type CollectionWithStats = CollectionRow & {
  * — it's index-friendly on `crawl_source_id` and avoids aggregating raw
  * rows in the main query plan.
  */
-export async function listCollectionsWithStats(scope: DomainScope): Promise<CollectionWithStats[]> {
+export async function listCollectionsWithStats(): Promise<CollectionWithStats[]> {
   const rows = await db
     .select({
       id: collection.id,
@@ -260,7 +254,6 @@ export async function listCollectionsWithStats(scope: DomainScope): Promise<Coll
     .leftJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
     .leftJoin(crawlRun, eq(crawlRun.crawlSourceId, crawlSource.id))
     .leftJoin(uploadedFile, eq(uploadedFile.collectionId, collection.id))
-    .where(collectionScopeFilter(scope, collection.id))
     .groupBy(collection.id, embeddingModel.id)
     .orderBy(sql`${collection.createdAt} DESC`);
   const tagsByCollection = groupTagsByResourceId(
@@ -282,25 +275,6 @@ export async function loadCollectionBySlug(slug: string): Promise<CollectionRow 
 
 export async function loadCollectionById(id: string): Promise<CollectionRow | null> {
   const [row] = await db.select().from(collection).where(eq(collection.id, id)).limit(1);
-  return row ?? null;
-}
-
-/**
- * Load a collection by slug **only if the operator's domain scope may read it**
- * — returns `null` (→ `notFound()`) for a foreign-domain collection. The
- * scope-aware companion to `loadCollectionBySlug` for operator detail pages;
- * the plain variant stays unscoped for internal resolution (slug-uniqueness
- * checks, name lookups) where scoping would be wrong.
- */
-export async function loadCollectionScoped(
-  slug: string,
-  scope: DomainScope,
-): Promise<CollectionRow | null> {
-  const [row] = await db
-    .select()
-    .from(collection)
-    .where(and(eq(collection.slug, slug), collectionScopeFilter(scope, collection.id)))
-    .limit(1);
   return row ?? null;
 }
 

@@ -7,7 +7,6 @@ import { turnstileConfig } from "@/lib/completion-endpoints/turnstile";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { listCollections } from "@/lib/providers/collections";
-import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { CompletionEndpointsClient } from "./_components/completion-endpoints-client";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +22,7 @@ export default async function CompletionEndpointsPage() {
     listCompletionEndpoints(),
     listCompletionModels(),
     listTranscriptionModels(),
-    listCollections(UNSCOPED),
+    listCollections(),
   ]);
 
   return (

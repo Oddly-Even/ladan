@@ -27,18 +27,26 @@ export function AuthSection({
   mode,
   inherit,
   scopes,
+  grantOptions = [],
+  grantId = null,
   onModeChange,
   onInheritChange,
   onScopesChange,
+  onGrantChange,
 }: {
   mode: AuthMode;
   inherit: boolean;
   scopes: string[];
+  /** Grants selectable as the oauth endpoint's backing scope (collection ceiling + ABAC bindings). */
+  grantOptions?: { id: string; name: string }[];
+  grantId?: string | null;
   onModeChange: (m: AuthMode) => void;
   onInheritChange: (v: boolean) => void;
   onScopesChange: (s: string[]) => void;
+  onGrantChange?: (id: string | null) => void;
 }) {
   const t = useTranslations("McpServers.authMode");
+  const NO_GRANT = "__none__";
   return (
     <div className="border-border grid gap-3 rounded-lg border p-4">
       <div className="grid gap-2">
@@ -96,6 +104,35 @@ export function AuthSection({
               <p className="text-muted-foreground text-[11px]">
                 {scopes.length === 0 ? t("overrideEmptyHelp") : t("overrideHelp")}
               </p>
+            </div>
+          ) : null}
+
+          {onGrantChange ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="t-grant">{t("grantLabel")}</Label>
+              <Select
+                value={grantId ?? NO_GRANT}
+                onValueChange={(v) => onGrantChange(v === NO_GRANT ? null : v)}
+              >
+                <SelectTrigger id="t-grant" className="w-full min-w-0">
+                  <SelectValue>
+                    {(v: unknown) =>
+                      v && v !== NO_GRANT
+                        ? (grantOptions.find((g) => g.id === v)?.name ?? String(v))
+                        : t("grantNone")
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_GRANT}>{t("grantNone")}</SelectItem>
+                  {grantOptions.map((g) => (
+                    <SelectItem key={g.id} value={g.id}>
+                      {g.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-muted-foreground text-[11px]">{t("grantHelp")}</p>
             </div>
           ) : null}
         </div>

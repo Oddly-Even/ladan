@@ -23,7 +23,6 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   update_collection: "Uppdatera kunskapsyta",
   delete_collection: "Ta bort kunskapsyta",
   set_collection_tags: "Tagga kunskapsyta",
-  set_collection_domains: "Ställ in kunskapsytans domäner",
   suggest_space_setup: "Föreslå kunskapsyta",
   apply_space_setup: "Skapa kunskapsyta från förslag",
   // mcp-servers
@@ -178,8 +177,6 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   update_user: "Uppdatera användare",
   reset_user_password: "Återställ användarens lösenord",
   set_user_role: "Ställ in användarroll",
-  list_user_domains: "Lista användardomäner",
-  set_user_domains: "Ställ in användardomäner",
   disable_user: "Inaktivera användare",
   enable_user: "Aktivera användare",
   delete_user: "Ta bort användare",

@@ -9,28 +9,23 @@ export type AuthMode = "api_key" | "oauth";
 
 /**
  * How strongly the end-user identity behind a call is established:
- *   - `none`     — no end-user (machine api_key, or trust not enabled).
- *   - `asserted` — claimed by a trusted proxy/integration via forwarded
- *     headers. Only as strong as the bearer's secrecy + network boundary;
- *     spoofable by anyone holding the bearer. See docs/end-user-auth.md.
+ *   - `none`     — no end-user (machine api_key, or none-auth endpoint).
  *   - `verified` — extracted from a cryptographically verified OAuth2 JWT.
  *     The only spoof-proof tier.
  */
-export type IdentityAssurance = "none" | "asserted" | "verified";
+export type IdentityAssurance = "none" | "verified";
 
-/** Where a `CallerIdentity` came from. */
-export type IdentitySource = "oauth" | "forwarded_header";
+/** Where a `CallerIdentity` came from. Only the OAuth2 JWT path produces one. */
+export type IdentitySource = "oauth";
 
 /**
- * Normalized end-user identity, produced by BOTH auth paths:
- *   - the OAuth2 JWT verifier (`assurance:"verified"`, `source:"oauth"`), and
- *   - the forwarded-header resolver (`assurance:"asserted"`,
- *     `source:"forwarded_header"`).
+ * Normalized end-user identity, produced by the OAuth2 JWT verifier
+ * (`assurance:"verified"`, `source:"oauth"`).
  *
- * `email`, `name`, and `preferredUsername` are best-effort — the IdP / proxy
- * may not include them. `sub` and `issuer` are always present. `roles`,
- * `groups`, and `tenant` drive per-user policy and attribute-based scoping;
- * each defaults to `[]` / `null` when the source carries nothing.
+ * `email`, `name`, and `preferredUsername` are best-effort — the IdP may not
+ * include them. `sub` and `issuer` are always present. `roles`, `groups`, and
+ * `tenant` drive per-user attribute-based scoping (ABAC bindings); each
+ * defaults to `[]` / `null` when the token carries nothing.
  */
 export type CallerIdentity = {
   sub: string;
@@ -87,12 +82,7 @@ export type OAuthVerificationErrorCode =
   | "expired"
   | "insufficient_scope"
   | "discovery_failed"
-  | "missing_bearer"
-  // End-user policy outcomes (shared resolver failure vocabulary):
-  //   - subject_required → no end-user presented when the grant requires one (401)
-  //   - subject_forbidden → end-user presented but denied / assurance too low (403)
-  | "subject_required"
-  | "subject_forbidden";
+  | "missing_bearer";
 
 export class OAuthVerificationError extends Error {
   readonly code: OAuthVerificationErrorCode;
@@ -121,6 +111,6 @@ export class OAuthVerificationError extends Error {
  * client retries (and the server log captures the upstream error).
  */
 export function httpStatusForCode(code: OAuthVerificationErrorCode): 401 | 403 {
-  if (code === "insufficient_scope" || code === "subject_forbidden") return 403;
+  if (code === "insufficient_scope") return 403;
   return 401;
 }

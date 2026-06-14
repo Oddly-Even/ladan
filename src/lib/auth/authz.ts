@@ -20,7 +20,6 @@ import { requireSession, requireSessionApi } from "@/lib/auth/session";
 import { loadUserById, type UserPublic } from "@/lib/auth/users";
 import { abilityForRole, type Action, type AppAbility, type Subject } from "@/lib/auth/rbac";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
-import { type DomainScope, resolveDomainScope, UNSCOPED } from "@/lib/auth/domain-scope";
 
 /**
  * Resolve the current operator + their ability. Redirects to /login when the
@@ -30,23 +29,11 @@ import { type DomainScope, resolveDomainScope, UNSCOPED } from "@/lib/auth/domai
 export async function authorize(): Promise<{
   user: UserPublic;
   ability: AppAbility;
-  scope: DomainScope;
 }> {
   const session = await requireSession();
   const user = await loadUserById(session.userId);
   if (!user || user.disabledAt) redirect("/login");
-  return { user, ability: abilityForRole(user.role), scope: await resolveDomainScope(user) };
-}
-
-/**
- * The current operator's domain scope, for server-component pages that read
- * collections/sources directly (they have no `requireCan` of their own — auth
- * is gated once at the (app) layout). Redirects to /login on a missing/disabled
- * session, like `authorize`. Pass the result to the scope-aware list/load
- * helpers in `src/lib/providers/**`.
- */
-export async function currentDomainScope(): Promise<DomainScope> {
-  return (await authorize()).scope;
+  return { user, ability: abilityForRole(user.role) };
 }
 
 /**
@@ -68,8 +55,8 @@ export async function requireCan(action: Action, subject: Subject): Promise<User
  * shape from its caller via `authzFromActor`.
  */
 export async function authzFromSession(): Promise<AuthzContext> {
-  const { user, ability, scope } = await authorize();
-  return makeAuthzContext({ actorKind: "operator", actorRef: user.id, ability, scope });
+  const { user, ability } = await authorize();
+  return makeAuthzContext({ actorKind: "operator", actorRef: user.id, ability });
 }
 
 /**
@@ -96,7 +83,6 @@ export async function authzFromSessionApi(): Promise<{
       actorKind: "operator",
       actorRef: user.id,
       ability: abilityForRole(user.role),
-      scope: await resolveDomainScope(user),
     }),
     denied: null,
   };
@@ -110,24 +96,22 @@ export async function authzFromSessionApi(): Promise<{
 export async function requireCanApi(
   action: Action,
   subject: Subject,
-): Promise<{ user: UserPublic | null; scope: DomainScope; denied: NextResponse | null }> {
+): Promise<{ user: UserPublic | null; denied: NextResponse | null }> {
   const { session, denied } = await requireSessionApi();
-  if (denied) return { user: null, scope: UNSCOPED, denied };
+  if (denied) return { user: null, denied };
 
   const user = await loadUserById(session!.userId);
   if (!user || user.disabledAt) {
     return {
       user: null,
-      scope: UNSCOPED,
       denied: NextResponse.json({ error: "unauthenticated" }, { status: 401 }),
     };
   }
   if (!abilityForRole(user.role).can(action, subject)) {
     return {
       user: null,
-      scope: UNSCOPED,
       denied: NextResponse.json({ error: "forbidden" }, { status: 403 }),
     };
   }
-  return { user, scope: await resolveDomainScope(user), denied: null };
+  return { user, denied: null };
 }

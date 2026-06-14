@@ -7,21 +7,13 @@
  * (`src/lib/auth/authz.ts`) and drives client-side UI show/hide
  * (`@casl/react`).
  *
- * `scoped_editor` is a departmental least-privilege tier: at the CASL layer it
- * carries the same Collection/Source verbs as `editor`, but its authority is
- * **row-scoped to the operator's domains** (`dept:*` collection tags) by a
- * separate deny-by-default mechanism in `src/lib/auth/domain-scope.ts` — CASL
- * opens the door, the domain scope bounds which collections it reaches. This is
- * least-privilege *administration* within one org, not multi-tenancy; `admin`
- * stays unconditionally unscoped (break-glass).
- *
  * `USER_ROLES` is the single source of truth: the `user.role` column enum in
  * `src/lib/db/schema.ts` imports it, so the DB and the ability builder can
  * never drift.
  */
 import { AbilityBuilder, createMongoAbility, type MongoAbility } from "@casl/ability";
 
-export const USER_ROLES = ["admin", "editor", "viewer", "scoped_editor"] as const;
+export const USER_ROLES = ["admin", "editor", "viewer"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export function isUserRole(value: unknown): value is UserRole {
@@ -93,13 +85,6 @@ export function defineAbilityFor(role: UserRole): AppAbility {
     case "editor":
       can(["read", "create", "update", "delete"], ["Collection", "Source"]);
       can("read", ["Health", "AuditLog", "Insights"]);
-      break;
-    case "scoped_editor":
-      // Same knowledge verbs as `editor`, but row-scoped to the operator's
-      // `dept:*` domains by `src/lib/auth/domain-scope.ts`. Deliberately NO
-      // deployment-global observability (Health/AuditLog/Insights) — those
-      // aggregate across every domain and would leak foreign-domain activity.
-      can(["read", "create", "update", "delete"], ["Collection", "Source"]);
       break;
     case "viewer":
       can("read", ["Collection", "Source", "Health", "AuditLog", "Insights"]);

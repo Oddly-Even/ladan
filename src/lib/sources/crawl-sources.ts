@@ -13,7 +13,6 @@
 import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
-import { type DomainScope, collectionScopeFilter } from "@/lib/auth/domain-scope";
 import {
   collection,
   collectionSource,
@@ -518,25 +517,8 @@ export type CrawlSourceWithCollectionRefs = CrawlSourcePublic & {
 
 const COST_WINDOW_DAYS = 30;
 
-export async function listAllCrawlSources(
-  scope: DomainScope,
-): Promise<CrawlSourceWithCollectionRefs[]> {
-  // A scoped operator sees only crawl sources linked to a collection they may
-  // read (a source linked to several collections shows if ANY is readable).
-  const scopeFilter = scope.unscoped
-    ? undefined
-    : inArray(
-        crawlSource.id,
-        db
-          .select({ id: collectionSource.crawlSourceId })
-          .from(collectionSource)
-          .where(collectionScopeFilter(scope, collectionSource.collectionId)),
-      );
-  const rows = await db
-    .select()
-    .from(crawlSource)
-    .where(scopeFilter)
-    .orderBy(desc(crawlSource.createdAt));
+export async function listAllCrawlSources(): Promise<CrawlSourceWithCollectionRefs[]> {
+  const rows = await db.select().from(crawlSource).orderBy(desc(crawlSource.createdAt));
   if (rows.length === 0) return [];
 
   const links = await db

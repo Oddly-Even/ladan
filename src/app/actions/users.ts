@@ -13,8 +13,6 @@ import {
   resetUserPasswordCommand,
   ResetPasswordSchema,
   RoleSchema,
-  setUserDomainsCommand,
-  SetUserDomainsSchema,
   setUserRoleCommand,
   updateUserProfileCommand,
   UpdateUserProfileSchema,
@@ -64,17 +62,6 @@ export async function setUserRoleAction(id: string, input: unknown) {
   revalidatePath("/users");
   revalidatePath(`/users/${id}`);
   return updated;
-}
-
-export async function setUserDomainsAction(id: string, input: unknown) {
-  const keys = await setUserDomainsCommand(
-    await authzFromSession(),
-    id,
-    SetUserDomainsSchema.parse(input),
-  );
-  revalidatePath("/users");
-  revalidatePath(`/users/${id}`);
-  return keys;
 }
 
 export async function disableUserAction(id: string) {

@@ -12,9 +12,6 @@ import { computeSourceHealth } from "@/lib/health/source-health";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listApiKeysForCollection } from "@/lib/auth/api-keys";
 import { listCollections } from "@/lib/providers/collections";
-import { currentDomainScope } from "@/lib/auth/authz";
-import { collectionScopeFilter, isDomainKey } from "@/lib/auth/domain-scope";
-import { listKnownDomainKeys } from "@/lib/auth/user-domains";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import {
   countUploadedFilesForCollection,
@@ -36,7 +33,6 @@ import { DatasetSourceCard } from "./dataset-source-card";
 import { CollectionActions } from "./collection-actions";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { AudienceMetadataCard } from "./_components/audience-metadata-card";
-import { CollectionDomainsEditor } from "./_components/collection-domains-editor";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { FILES_PAGE_SIZE, UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
@@ -54,12 +50,11 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const { slug } = await params;
   const [t, format] = await Promise.all([getTranslations("Collections.detail"), getFormatter()]);
 
-  const scope = await currentDomainScope();
   const [row] = await db
     .select({ collection, model: embeddingModel })
     .from(collection)
     .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
-    .where(and(eq(collection.slug, slug), collectionScopeFilter(scope, collection.id)))
+    .where(eq(collection.slug, slug))
     .limit(1);
   if (!row) notFound();
   const { collection: c, model } = row;
@@ -83,13 +78,8 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
     listApiKeysForCollection(c.id),
-    listCollections(scope),
+    listCollections(),
   ]);
-
-  // Domain assignment (backfill / transfer / multi) is admin-only — only an
-  // unscoped operator sees the editor and the full domain catalog.
-  const currentDomains = tags.filter((tag) => isDomainKey(tag.key)).map((tag) => tag.key);
-  const knownDomains = scope.unscoped ? await listKnownDomainKeys() : [];
 
   // Wizard inputs for "Skapa API-nyckel" from the MCP tab — mirrors the
   // /api-keys page: the collection picker offers every collection (this one
@@ -213,7 +203,6 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           <TabsTrigger value="content">{t("tabs.content")}</TabsTrigger>
           <TabsTrigger value="crawls">{t("tabs.crawls")}</TabsTrigger>
           <TabsTrigger value="mcp">{t("tabs.mcp")}</TabsTrigger>
-          {scope.unscoped ? <TabsTrigger value="domains">{t("tabs.domains")}</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="overview">
@@ -458,16 +447,6 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             wizardCollections={wizardCollections}
           />
         </TabsContent>
-
-        {scope.unscoped ? (
-          <TabsContent value="domains">
-            <CollectionDomainsEditor
-              slug={c.slug}
-              domains={currentDomains}
-              knownDomains={knownDomains}
-            />
-          </TabsContent>
-        ) : null}
       </Tabs>
     </div>
   );

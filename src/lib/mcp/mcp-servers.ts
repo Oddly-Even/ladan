@@ -18,9 +18,6 @@ import {
   resolveApiKeyGrant,
   type ApiKeyCeiling,
 } from "@/lib/auth/api-keys";
-import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
-import { evaluateUserPolicy } from "@/lib/auth/identity/policy";
-import { clientIpFromRequest } from "@/lib/audit/source-ip";
 import { loadConfig } from "@/lib/config";
 import { getMcpTemplate } from "@/lib/mcp/templates/registry";
 import {
@@ -83,7 +80,7 @@ export function grantReachesSystemEndpoint(
 
 export type McpServerAuthInput =
   | { mode: "api_key" }
-  | { mode: "oauth"; requiredScopes?: string[] | null }
+  | { mode: "oauth"; requiredScopes?: string[] | null; grantId?: string | null }
   | { mode: "none" };
 
 export function mcpEndpointFor(slug: string): string {
@@ -103,19 +100,22 @@ function publicShape(row: McpServerRow): McpServerPublic {
 type AuthColumns = {
   authMode: "api_key" | "oauth" | "none";
   requiredScopes: string[] | null;
+  // Backing grant only applies in oauth mode; cleared otherwise.
+  grantId: string | null;
 };
 
 function buildAuthColumns(auth: McpServerAuthInput | undefined): AuthColumns {
   const mode = auth?.mode ?? "api_key";
   if (mode === "api_key") {
-    return { authMode: "api_key", requiredScopes: null };
+    return { authMode: "api_key", requiredScopes: null, grantId: null };
   }
   if (mode === "none") {
-    return { authMode: "none", requiredScopes: null };
+    return { authMode: "none", requiredScopes: null, grantId: null };
   }
   return {
     authMode: "oauth",
     requiredScopes: auth && auth.mode === "oauth" ? (auth.requiredScopes ?? null) : null,
+    grantId: auth && auth.mode === "oauth" ? (auth.grantId ?? null) : null,
   };
 }
 
@@ -324,10 +324,11 @@ export async function updateMcpServer(
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
   if (input.auth !== undefined) {
-    // An explicit auth block sets the mode (and oauth scopes) outright.
+    // An explicit auth block sets the mode (oauth scopes + backing grant) outright.
     const cols = buildAuthColumns(input.auth);
     patch.authMode = cols.authMode;
     patch.requiredScopes = cols.requiredScopes;
+    patch.grantId = cols.grantId;
   } else if (input.requiredScopes !== undefined) {
     // Only honour scope edits on oauth-mode rows. Skip silently otherwise —
     // scopes on an api_key-mode server would be misleading (api_keys
@@ -426,6 +427,7 @@ export async function resolveMcpServerForRequest(
       slug: mcpServer.slug,
       authMode: mcpServer.authMode,
       requiredScopes: mcpServer.requiredScopes,
+      grantId: mcpServer.grantId,
     })
     .from(mcpServer)
     .where(eq(mcpServer.slug, slug))
@@ -494,8 +496,8 @@ export async function resolveMcpServerForRequest(
       };
     }
     // One combined (and TTL-cached) load of everything the grant decides:
-    // collection/capability ceiling, end-user policy, ABAC bindings. See
-    // resolveApiKeyGrant + api-key-auth-cache.ts.
+    // collection/capability ceiling + ABAC bindings. See resolveApiKeyGrant +
+    // api-key-auth-cache.ts.
     const grant = await resolveApiKeyGrant(resolved.apiKeyId);
     if (!grant) {
       return {
@@ -506,37 +508,18 @@ export async function resolveMcpServerForRequest(
         slug: row.slug,
       };
     }
-    // End-user (subject) plane. The grant decides whether to trust a forwarded
-    // identity header; the policy then gates the call (allow/deny, assurance,
-    // tenant, source-IP). A grant with no end-user config evaluates as OPEN, so
-    // legacy keys are unaffected. The asserted identity (if any) flows into
-    // `ctx.caller` + audit exactly like the verified-JWT path.
-    const policy = grant.policy;
-    const identity =
-      policy.trustForwardedUser && policy.forwardedHeaderProfile
-        ? resolveForwardedSubject(request, policy.forwardedHeaderProfile)
-        : null;
-    const verdict = evaluateUserPolicy(identity, policy, clientIpFromRequest(request) ?? null);
-    if (!verdict.ok) {
-      return {
-        ok: false,
-        code: verdict.code,
-        message: verdict.message,
-        audience: null,
-        slug: row.slug,
-      };
-    }
-    // ABAC: narrow the collection ceiling per-user from the grant's role/group →
-    // collection-tag bindings (no-op when the grant has no bindings). Runs
-    // live per request — never cached — because it depends on the forwarded
-    // identity and on collection tags that mutate outside the key mutators.
-    const narrowedCeiling = await narrowCollectionCeilingForSubject(grant, grant.ceiling, identity);
+    // Machine-to-machine: an api_key call carries no end-user identity. ABAC
+    // bindings (if any) see no subject, so narrowing falls back to
+    // `unmappedUserAccess`; a plain grant (no bindings) returns its ceiling
+    // unchanged. End-user narrowing by verified identity happens on the
+    // oauth path below.
+    const narrowedCeiling = await narrowCollectionCeilingForSubject(grant, grant.ceiling, null);
     return {
       ok: true,
       id: row.id,
       slug: row.slug,
       authMode: "api_key",
-      identity,
+      identity: null,
       apiKeyId: resolved.apiKeyId,
       keyCeiling: narrowedCeiling,
       audience: null,
@@ -600,6 +583,18 @@ export async function resolveMcpServerForRequest(
       },
       "oauth: auth resolved",
     );
+    // End-user (subject) plane for OAuth: when the endpoint carries a backing
+    // grant, narrow its collection ceiling to what the verified JWT identity's
+    // role/group claims reach via the grant's ABAC bindings (no bindings ⇒ the
+    // grant's full ceiling). No grant ⇒ unscoped (the whole corpus). The grant's
+    // bearer is never presented here; it only supplies the ceiling + bindings.
+    let keyCeiling: ApiKeyCeiling | null = null;
+    if (row.grantId) {
+      const grant = await resolveApiKeyGrant(row.grantId);
+      if (grant) {
+        keyCeiling = await narrowCollectionCeilingForSubject(grant, grant.ceiling, identity);
+      }
+    }
     return {
       ok: true,
       id: row.id,
@@ -607,7 +602,7 @@ export async function resolveMcpServerForRequest(
       authMode: "oauth",
       identity,
       apiKeyId: null,
-      keyCeiling: null,
+      keyCeiling,
       audience,
       effectiveScopes: effectiveRequiredScopes,
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getClaimByPath, normalizeEmail, normalizeNameList } from "@/lib/auth/identity/normalize";
+import { getClaimByPath, normalizeNameList } from "@/lib/auth/identity/normalize";
 
 describe("normalizeNameList", () => {
   it("splits a comma-separated string (eneo X-Eneo-Role shape)", () => {
@@ -42,18 +42,5 @@ describe("getClaimByPath", () => {
     expect(getClaimByPath({ a: 1 }, "a.b")).toBeUndefined();
     expect(getClaimByPath({}, "x")).toBeUndefined();
     expect(getClaimByPath({ a: 1 }, "")).toBeUndefined();
-  });
-});
-
-describe("normalizeEmail", () => {
-  it("lowercases and trims", () => {
-    expect(normalizeEmail("  Alice@Example.COM ")).toBe("alice@example.com");
-  });
-
-  it("returns null for empty/non-string", () => {
-    expect(normalizeEmail("")).toBeNull();
-    expect(normalizeEmail("   ")).toBeNull();
-    expect(normalizeEmail(null)).toBeNull();
-    expect(normalizeEmail(undefined)).toBeNull();
   });
 });

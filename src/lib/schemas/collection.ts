@@ -39,13 +39,6 @@ export const CollectionCreateSchema = z
      */
     audienceDescription: AudienceDescriptionSchema.optional(),
     exampleQuestions: ExampleQuestionsSchema.optional(),
-    /**
-     * Domain (`dept:*` collection tag) to file this collection under. Optional
-     * for admins (omit ⇒ shared/global). **Required** for a `scoped_editor`,
-     * who must pick one of their own domains — enforced in
-     * `createCollectionCommand`, which also applies the tag.
-     */
-    domainKey: z.string().min(1).max(80).optional(),
   })
   .openapi("CollectionCreate");
 
@@ -81,17 +74,6 @@ export const CollectionUpdateSchema = z
     exampleQuestions: ExampleQuestionsSchema.nullable().optional(),
   })
   .openapi("CollectionUpdate");
-
-/**
- * The full set of operator domains (`dept:*` collection tags) a collection
- * belongs to. Replace-semantics — backfill an untagged collection, transfer it
- * between domains, or co-file it in several. Empty clears all domains (shared).
- */
-export const CollectionDomainsShape = {
-  domainKeys: z.array(z.string().min(1).max(80)).max(32),
-};
-export const CollectionDomainsSchema = z.object(CollectionDomainsShape);
-export type CollectionDomains = z.infer<typeof CollectionDomainsSchema>;
 
 export type CollectionCreate = z.infer<typeof CollectionCreateSchema>;
 export type CollectionUpdate = z.infer<typeof CollectionUpdateSchema>;

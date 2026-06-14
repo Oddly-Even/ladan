@@ -1054,7 +1054,10 @@
       "inheritDefaultsHelp": "Ärver OAUTH_DEFAULT_SCOPES — ändra centralt en gång och alla ärvande servrar plockar upp det.",
       "overrideLabel": "Krävda omfattningar (åsidosätt)",
       "overrideHelp": "Ersätter standardvärdet. JWT:n måste bära varje omfattning som anges här, separerade med blanksteg.",
-      "overrideEmptyHelp": "Tom åsidosättning — varje autentiserad användare får åtkomst (ingen kontroll av omfattning)."
+      "overrideEmptyHelp": "Tom åsidosättning — varje autentiserad användare får åtkomst (ingen kontroll av omfattning).",
+      "grantLabel": "Bakomliggande åtkomst (slutanvändarens omfattning)",
+      "grantNone": "Oavgränsad (hela korpusen)",
+      "grantHelp": "Valfritt. Den valda åtkomstens kunskapsyte-tak och roll/grupp-bindningar avgränsar vad varje verifierad JWT-identitet når. Lämna oavgränsad för att exponera hela korpusen."
     },
     "templatePicker": {
       "step1Title": "Ny MCP-server",
@@ -1708,11 +1711,6 @@
       "namePlaceholder": "Min kunskapsyta",
       "modelLabel": "Embedding-modell",
       "modelPlaceholder": "Välj en modell",
-      "domainLabel": "Domän",
-      "domainPlaceholder": "Välj en domän",
-      "domainSingle": "Skapas i {name}",
-      "domainOptionalLabel": "Avdelning (valfritt)",
-      "domainOptionalPlaceholder": "t.ex. HR — lämna tomt för delad",
       "create": "Skapa",
       "creating": "Skapar…",
       "toastSuccess": "Kunskapsyta skapad.",
@@ -1756,8 +1754,7 @@
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
-        "mcp": "Endpoints",
-        "domains": "Domäner"
+        "mcp": "Endpoints"
       },
       "overview": {
         "sources": "Källor",
@@ -2226,15 +2223,6 @@
       "savingRole": "Sparar…",
       "roleIdpManaged": "hanteras av din identitetsleverantör",
       "roleSelfLocked": "du kan inte ändra din egen roll",
-      "domainsSectionTitle": "Domäner",
-      "domainsSubtitle": "En avgränsad redaktör får bara administrera kunskapsytor som är taggade med dessa domäner (samt delade, otaggade kunskapsytor, skrivskyddat).",
-      "domainsLabel": "Domäner",
-      "domainsPlaceholder": "Lägg till en avdelning…",
-      "domainsCreate": "Skapa \"{name}\"",
-      "domainsEmpty": "Inga matchande avdelningar",
-      "domainsHint": "Den här redaktören får bara administrera kunskapsytor i dessa avdelningar (samt delade ytor, skrivskyddat).",
-      "saveDomains": "Spara domäner",
-      "savingDomains": "Sparar…",
       "dangerZoneTitle": "Farozon",
       "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
       "editNameAria": "Byt namn på användare",
@@ -2694,39 +2682,8 @@
     },
     "access": {
       "title": "Slutanvändarens identitet och åtkomst",
-      "subtitle": "Tillämpa åtkomst per användare för personerna bakom den här åtkomsten. Användaren behöver inte ha ett Ladan-konto — policyn utvärderas mot den identitet som integrationen skickar med eller styrker.",
-      "lead": "Som standard är den här åtkomsten en enda gemensam räckvidd — alla som anropar ser de kunskapsytor du valt under Räckvidd. Inställningarna nedan gäller bara när integrationen skickar med en slutanvändaridentitet; använd dem för att begränsa vilka som får anropa och för att variera vad varje person ser.",
-      "identityOffHint": "Slå på vidarebefordrad användaridentitet ovan för att begränsa vilka som får anropa och ge olika personer olika kunskapsytor. Utan den får alla som anropar åtkomstens hela räckvidd.",
-      "networkLabel": "Nätverksbindning",
-      "sectionAdmissionLabel": "Vilka som får anropa",
-      "trustLabel": "Lita på vidarebefordrad användaridentitet",
-      "trustHelp": "Läs slutanvändaren från headers som integrationen skickar. Säkerheten är bara så stark som nyckelns sekretess och nätverksvägen — håll detta avstängt om inte integrationen kan rensa inkommande användarheaders.",
-      "profileLabel": "Headerprofil",
-      "profileHelp": "Vilken konvention för vidarebefordrade headers integrationen använder.",
-      "trustWarningTitle": "Ingen nätverksbindning — identitetshuvuden kan förfalskas",
-      "trustWarningBody": "Den som har åtkomstens bearer kan själv sätta identitetshuvudena och utge sig för att vara vilken slutanvändare som helst. Lägg till integrationsserverns IP under Tillåtna käll-IP nedan så accepteras vidarebefordrad identitet bara därifrån.",
-      "profile": {
-        "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
-        "eneo": "Eneo (X-Eneo-User-*, roll, tenant) · Experimentell",
-        "forward-auth": "Forward-auth-proxy (X-Forwarded-*)"
-      },
-      "requireUserLabel": "Kräv en slutanvändare",
-      "requireUserHelp": "Avvisa anrop som saknar slutanvändaridentitet.",
-      "assuranceLabel": "Lägsta tillförlitlighet",
-      "assuranceNone": "Valfri",
-      "assuranceNoneHelp": "Inget krav på tillförlitlighet.",
-      "assuranceAsserted": "Försäkrad",
-      "assuranceAssertedHelp": "Kräv en identitet som den betrodda integrationen försäkrar (vidarebefordrad header).",
-      "allowDomainsLabel": "Tillåtna e-postdomäner",
-      "allowDomainsHelp": "En per rad. Om angiven måste användarens e-postdomän matcha.",
-      "allowEmailsLabel": "Tillåtna e-postadresser",
-      "allowEmailsHelp": "En per rad. Om angiven måste användarens e-post matcha.",
-      "denyEmailsLabel": "Blockerade e-postadresser",
-      "denyEmailsHelp": "En per rad. Nekas alltid, har företräde framför tillåt-regler.",
-      "ipAllowLabel": "Tillåtna käll-IP",
-      "ipAllowHelp": "CIDR-intervall, ett per rad (t.ex. 10.0.0.0/8). Binder åtkomsten till proxyns nätverk.",
-      "tenantsLabel": "Tillåtna tenants",
-      "tenantsHelp": "Eneo tenant-id eller namn, ett per rad. Om angiven accepteras endast dessa tenants.",
+      "subtitle": "Ge de verifierade slutanvändarna bakom den här åtkomsten olika kunskapsytor utifrån roll eller grupp. Gäller på OAuth-baserade endpoints som använder den här åtkomsten som sin bakomliggande räckvidd; användaren behöver inte ha ett Ladan-konto.",
+      "lead": "Som standard är den här åtkomsten en enda gemensam räckvidd — alla som anropar ser de kunskapsytor du valt under Räckvidd. Kopplingarna nedan gäller på en OAuth-baserad endpoint som backas av den här åtkomsten: varje verifierad användares roll- och grupp-anspråk avgränsar vilka av ytorna de ser.",
       "bindingsLabel": "Åtkomst per roll eller grupp",
       "bindingsHelp": "Ge personerna bakom den här gemensamma åtkomsten olika kunskapsytor utifrån deras roll eller grupp. Tagga dina kunskapsytor och koppla sedan en roll eller grupp till en tagg: matchande användare får alla ytor med den taggen (unionen om flera matchar).",
       "narrowOnlyNote": "Kopplingar kan bara begränsa de kunskapsytor du valt under Räckvidd ovan — aldrig utöka dem.",
@@ -2745,8 +2702,7 @@
       "unmapped": {
         "none": "Får inga kunskapsytor",
         "ceiling": "Får åtkomstens kunskapsytor"
-      },
-      "profileEneoExperimentalHint": "Experimentell: kräver Eneo PR #464 (forward_identity), som ännu inte finns i någon släppt Eneo-version."
+      }
     },
     "wizard": {
       "sidebarDescription": "Skapa åtkomst för en MCP-klient — Claude Code, en chattplattform eller en egen agent — och välj vilka kunskapsytor den får söka i.",
@@ -4359,8 +4315,7 @@
     "label": "Roll",
     "admin": "Administratör",
     "editor": "Redaktör",
-    "viewer": "Läsare",
-    "scoped_editor": "Avgränsad redaktör"
+    "viewer": "Läsare"
   },
   "Insights": {
     "index": {

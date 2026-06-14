@@ -20,7 +20,6 @@ import {
 } from "@/lib/sources/crawl-sources";
 import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { listCollections } from "@/lib/providers/collections";
-import { currentDomainScope } from "@/lib/auth/authz";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
@@ -54,13 +53,6 @@ export default async function SourceDetailPage({
 
   const source = await loadCrawlSource(sourceId);
   if (!source) notFound();
-
-  // Operator-domain gate: a scoped operator may only open a source linked to a
-  // collection they can read (an orphan source, linked to none, is admin-only).
-  const scope = await currentDomainScope();
-  if (!scope.unscoped && !source.collections.some((c) => scope.readableIds.has(c.id))) {
-    notFound();
-  }
 
   const showFilePagesOnly = files === "1";
   // `?pii=1`/`?pii=any` filters to any personal data; `?pii=<kind>` narrows
@@ -105,7 +97,7 @@ export default async function SourceDetailPage({
     listEmbeddingModelsForSource(sourceId),
     linkedFilesForSource(sourceId),
     lastRunStatusByUrl(sourceId),
-    listCollections(scope),
+    listCollections(),
     listEmbeddingModelOptions(),
     getTranslations("Sources.detail"),
     getTranslations("Sidebar.nav"),

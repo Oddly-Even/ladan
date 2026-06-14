@@ -34,12 +34,13 @@ api_key (a grant)
   ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / chat
   ├─ api_key_collection ─────▶ collection              the collection ceiling (absent ⇒ all)
   ├─ capabilityScope (jsonb)                           tool bundles, inline
-  ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: role/group claim → tagKey
-  ├─ end-user policy columns                           trustForwardedUser, minAssurance, ip/email rules
+  ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: verified role/group claim → tagKey
+  ├─ unmappedUserAccess                                what an unmapped verified user gets (none/ceiling)
   └─ resource_tag (resourceType='api_key')             freeform grant tags, separate from groupLabel
 
 mcp_server (Endpoint)
-  └─ parameterValues.collections ─▶ collection slugs (explicit, per template)
+  ├─ parameterValues.collections ─▶ collection slugs (explicit, per template)
+  └─ grantId ─▶ api_key                                oauth mode: backing grant whose ceiling + bindings narrow per verified JWT
 collection ─ pairedMcpServerId ─▶ mcp_server            the knowledge endpoint minted with the collection
 
 completion_endpoint ─ grantId ─▶ api_key               a published chat consumes the same scope object
@@ -80,11 +81,12 @@ Freeform endpoints (per-row tool tables) no longer exist. A check constraint
 
 Key columns:
 
-| Column              | Meaning                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------- |
-| `authMode`          | `api_key` (bearer), `oauth` (JWT against `OAUTH_ISSUER`), or `none` (open).                    |
-| `requiredScopes`    | OAuth scope gate. `NULL` inherits `OAUTH_DEFAULT_SCOPES`, `[]` means any authenticated caller. |
-| `externallyManaged` | Lifecycle hint (a paired/provisioned row). Not an authz gate.                                  |
+| Column              | Meaning                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `authMode`          | `api_key` (bearer), `oauth` (JWT against `OAUTH_ISSUER`), or `none` (open).                                                    |
+| `requiredScopes`    | OAuth scope gate. `NULL` inherits `OAUTH_DEFAULT_SCOPES`, `[]` means any authenticated caller.                                 |
+| `grantId`           | `oauth` mode only: backing grant whose collection ceiling + ABAC bindings narrow per verified JWT identity. `NULL` ⇒ unscoped. |
+| `externallyManaged` | Lifecycle hint (a paired/provisioned row). Not an authz gate.                                                                  |
 
 Only `api_key`-mode endpoints are governed by grants. `oauth` and `none`
 endpoints carry their own caller identity (or none) and ignore the `api_key`
@@ -101,12 +103,12 @@ atomically.
 A grant narrows access on **independent** axes, all intersected at
 request-build time:
 
-| Axis           | Columns / tables                               | Meaning                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Surfaces**   | `surfaces` (jsonb)                             | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                               |
-| **Collection** | `api_key_collection`                           | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                                                                                                                                                                           |
-| **Capability** | `capabilityScope` (jsonb)                      | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop. |
-| **End-user**   | inline policy columns + `api_key_user_binding` | Which human behind the integration calls, and what they see. See below.                                                                                                                                                                                                                                                                                                                                |
+| Axis           | Columns / tables                              | Meaning                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Surfaces**   | `surfaces` (jsonb)                            | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                               |
+| **Collection** | `api_key_collection`                          | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                                                                                                                                                                           |
+| **Capability** | `capabilityScope` (jsonb)                     | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop. |
+| **End-user**   | `api_key_user_binding` + `unmappedUserAccess` | Which collections the verified human behind the integration sees, via ABAC bindings on an `oauth`-mode endpoint's backing grant. See below.                                                                                                                                                                                                                                                            |
 
 A grant carries **no configuration** — every axis only narrows access. Model
 selection is a property of the surface that runs the tools: MCP servers pin
@@ -150,36 +152,31 @@ Two metadata columns drive the `/api-keys` list, never authz:
 
 ## End-user plane (subject)
 
-A grant is the integration credential. These columns enforce **which human**
-behind it uses it. Claim-based: the end-user need not exist as a Ladan row.
-All default to the all-permissive shape, so a grant with none of these set
-behaves as a plain machine credential. Full treatment in
+The only end-user identity Ladan honours is a **verified OAuth2 JWT** on an
+`oauth`-mode endpoint. There is no header-forwarded "asserted" tier and no
+per-grant email/IP/tenant admission policy. Claim-based: the end-user need not
+exist as a Ladan row. Full treatment in
 [End-user authentication and access policy](end-user-auth.md).
 
-| Column                                     | Meaning                                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `trustForwardedUser`                       | Read forwarded identity headers (the `asserted` tier). Off by default.                |
-| `forwardedHeaderProfile`                   | `openwebui` \| `eneo` \| `forward-auth`. Only meaningful when trust is on.            |
-| `requireUser`                              | Reject calls that present no end-user.                                                |
-| `minAssurance`                             | `none` \| `asserted` \| `verified`. Minimum identity assurance the subject must meet. |
-| `userAllow/DenyEmails`, `userAllowDomains` | Email allow/deny rules (deny always wins).                                            |
-| `allowedTenants`                           | Allowed Eneo tenant id/name. `NULL` ⇒ any tenant.                                     |
-| `ipAllowCidrs`                             | Source-IP CIDR allowlist. `NULL` ⇒ any IP.                                            |
-| `unmappedUserAccess`                       | `none` (default) or `ceiling`: what an end-user matching no binding gets.             |
+| Column / link          | Meaning                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `mcp_server.grantId`   | The backing grant on an `oauth`-mode endpoint. `NULL` ⇒ unscoped (every verified caller reaches the corpus). |
+| `api_key_user_binding` | Role/group claim → collection `tagKey` mappings on that grant (below).                                       |
+| `unmappedUserAccess`   | `none` (default) or `ceiling`: what a verified user matching no binding gets.                                |
 
 ### ABAC bindings (`api_key_user_binding`)
 
-One shared grant gives different users different collections. A binding maps
-an end-user `role` or `group` claim value to a collection **`tagKey`**. At
-request time the subject's roles ∪ groups select the matching bindings. The
-union of their `tagKey`s resolves through `resource_tag`
+One shared endpoint gives different verified users different collections. A
+binding maps an end-user `role` or `group` claim value to a collection
+**`tagKey`**. At request time the verified JWT's roles ∪ groups select the
+matching bindings. The union of their `tagKey`s resolves through `resource_tag`
 (`resourceType='collection'`) to a collection set that is **intersected** with
-the grant's own ceiling. Bindings are pure narrowing. They never widen a grant
-past its `api_key_collection` ceiling. Absent ⇒ ABAC inactive (every authorized
-end-user sees the full ceiling).
+the backing grant's own ceiling. Bindings are pure narrowing. They never widen a
+grant past its `api_key_collection` ceiling. Absent ⇒ ABAC inactive (every
+verified caller sees the full ceiling).
 
 A binding is the right tool only when audiences differ by collection subset
-within one shared grant. When they differ by capability, surface, endpoint, or
+within one shared endpoint. When they differ by capability, surface, endpoint, or
 need additive access, mint a separate grant instead. See
 [End-user authentication and access policy](end-user-auth.md) ("Bindings vs. a
 separate grant").
@@ -195,46 +192,17 @@ access model:
   tags.
 - `resourceType='api_key'`: freeform **grant** tags, independent of the
   single-valued `groupLabel`.
-- `dept:*` collection tags double as **operator domains** (see below). The same
-  tag vocabulary drives both end-user ABAC and operator-plane scoping.
 
 `kind` is `system` (set by a minting path) or `user` (operator-applied).
 
-## Operator domains (`scoped_editor` + `user_domain`)
+## Operator roles
 
-The roles above (`admin` / `editor` / `viewer`) are deployment-global: an
-`editor` administers every collection. `scoped_editor` is a fourth role that
-confines an operator's **administrative** authority to a set of domains — a
-department blast-radius boundary for a fat-fingered or compromised operator
-account. This is least-privilege administration within one org, **not**
-multi-tenancy (no per-org data isolation); the single-tenant posture is intact.
-
-- A **domain** is a `dept:*` collection tag (e.g. `dept:hr`). Tag a collection
-  into a domain on its page; the same tag a grant's ABAC binding can target.
-- `user_domain (user_id, domain_key)` lists the domains an operator owns. A
-  `scoped_editor` with zero rows sees and touches nothing (fail closed).
-- The scope, resolved DB-fresh per request
-  (`src/lib/auth/domain-scope.ts`, `resolveDomainScope`), has two id sets:
-  - **readable** = own domains ∪ **shared** (collections with no `dept:*` tag).
-    Shared org-wide knowledge stays visible to everyone.
-  - **writable** = own domains only. A scoped editor _reads_ shared knowledge
-    but cannot _mutate_ it — only admins edit shared collections.
-- Enforcement is deny-by-default on two layers: the data layer filters every
-  collection/source list + load by the readable set (`collectionScopeFilter`,
-  required `scope` params on the `src/lib/providers/**` and
-  `src/lib/data-sources/**` list/load helpers), and the command layer guards
-  every mutation with `AuthzContext.requireOn(action, subject, collectionIds)`
-  (writable set). Because the web action and the MCP op call the same command,
-  one guard covers both.
-- Creating a collection as a scoped operator requires picking one of your own
-  domains (`CollectionCreate.domainKey`); the collection is auto-tagged so you
-  can see and edit it.
-
-**Limitation (by design).** Containment holds for the `scoped_editor` tier only.
-`admin` is unconditionally unscoped (`manage all`) and an unscoped admin always
-exists for break-glass. A management-capability MCP grant is admin-equivalent
-and unscoped (minting one is admin-only). Source: `src/lib/auth/domain-scope.ts`,
-`src/lib/auth/authz-context.ts`, `src/lib/auth/rbac.ts`.
+The operator plane is a flat, deployment-global RBAC: `admin` / `editor` /
+`viewer` (`src/lib/auth/rbac.ts`). `admin` manages everything; `editor` has full
+CRUD on collections + sources plus read observability; `viewer` is read-only.
+There is no per-collection or per-department scoping of operators — the
+single-tenant posture treats the operator as the org admin. Source:
+`src/lib/auth/rbac.ts`, `src/lib/auth/authz-context.ts`.
 
 ## Collection (`collection`)
 
@@ -283,9 +251,11 @@ For an `api_key`-mode `/mcp/{slug}` call:
 4. **Narrow** by the grant's `capabilityScope` (bundles, with explicit-only
    capabilities requiring literal membership) and `api_key_collection`
    (collections). A tool clamped to zero collections is dropped.
-5. **End-user gate**: if the grant trusts/requires a subject, resolve identity,
-   enforce assurance/email/IP/tenant rules, then apply `api_key_user_binding`
-   ABAC to further intersect the collection set.
+5. **End-user gate** (`oauth`-mode endpoints only): if the endpoint has a backing
+   grant, apply the verified JWT's role/group claims through
+   `api_key_user_binding` ABAC to further intersect the collection set
+   (`unmappedUserAccess` decides the unmapped case). `api_key`-mode calls carry no
+   end-user, so this step is a no-op for them.
 6. **Exposure**: present the surviving tools per the endpoint URL's
    `?tools=` param (`flat`/`discovery`/`code`, the client's connect-time
    choice, see [MCP servers](./mcp-servers.md)).

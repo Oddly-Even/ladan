@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { loadUserById } from "@/lib/auth/users";
-import { listKnownDomainKeys, listUserDomainKeys } from "@/lib/auth/user-domains";
 import { requireSession } from "@/lib/auth/session";
 import { requireCan } from "@/lib/auth/authz";
 import { initialsOf } from "@/lib/utils";
@@ -42,10 +41,6 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
   ]);
   if (!user) notFound();
   const isSelf = session.userId === user.id;
-  const [userDomains, knownDomains] = await Promise.all([
-    listUserDomainKeys(user.id),
-    listKnownDomainKeys(),
-  ]);
 
   return (
     <div>
@@ -100,8 +95,6 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           source={user.source}
           disabled={user.disabledAt !== null}
           isSelf={isSelf}
-          domains={userDomains}
-          knownDomains={knownDomains}
         />
       </div>
     </div>

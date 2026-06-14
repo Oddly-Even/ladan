@@ -11,7 +11,6 @@ import {
   type ApiKeyListFilter,
 } from "@/lib/auth/api-keys";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
-import { UNSCOPED } from "@/lib/auth/domain-scope";
 import { listConnections as listOwuiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { findBindingsForGrants } from "@/lib/grants/target-bindings";
@@ -83,7 +82,7 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
     owuiConnections,
     eneoConnections,
   ] = await Promise.all([
-    listCollections(UNSCOPED),
+    listCollections(),
     listApiKeyOrigins(),
     listApiKeyTagOptions(),
     getTranslations("ApiKeys"),

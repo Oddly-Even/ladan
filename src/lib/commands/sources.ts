@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, collectionSource, dataSource } from "@/lib/db/schema";
+import { collection } from "@/lib/db/schema";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { addResourceTags } from "@/lib/resource-tags";
@@ -79,18 +79,11 @@ import { actorFields } from "./audit";
 import { PageShape } from "./pagination";
 
 // ---------------------------------------------------------------------------
-// Operator-domain write guards (single-tenant department blast-radius).
-//
-// A source has no scope of its own — its domain is the domain of the
-// collection(s) it belongs to. These resolve the owning collection id(s) for a
-// mutation and run `authz.requireOn("update", "Source", ids)`, so a scoped
-// operator can only mutate sources inside their own domains. Unscoped contexts
-// (admins, MCP api-key, workers) pass straight through. A collection-less
-// target (an orphan crawl source) is mutable by admins only — a scoped operator
-// gets the empty-id sentinel, which is never writable.
+// Source write guards. A source has no scope of its own; the operator RBAC
+// gate ("update" on "Source") is the authorization. The collection slug guard
+// additionally resolves the slug to its id (used by callers) and 404s an
+// unknown slug.
 // ---------------------------------------------------------------------------
-const NO_DOMAIN_SENTINEL = "__no-domain__";
-
 async function requireWritableCollectionSlug(authz: AuthzContext, slug: string): Promise<string> {
   const [row] = await db
     .select({ id: collection.id })
@@ -98,38 +91,16 @@ async function requireWritableCollectionSlug(authz: AuthzContext, slug: string):
     .where(eq(collection.slug, slug))
     .limit(1);
   if (!row) throw new Error(`collection ${slug} not found`);
-  authz.requireOn("update", "Source", [row.id]);
+  authz.require("update", "Source");
   return row.id;
 }
 
-/** Every collection a mutation of `crawlSourceId` would touch must be writable. */
-async function requireWritableCrawlSource(
-  authz: AuthzContext,
-  crawlSourceId: string,
-): Promise<void> {
-  if (authz.scope.unscoped) {
-    authz.require("update", "Source");
-    return;
-  }
-  const rows = await db
-    .select({ id: collectionSource.collectionId })
-    .from(collectionSource)
-    .where(eq(collectionSource.crawlSourceId, crawlSourceId));
-  const ids = rows.map((r) => r.id);
-  authz.requireOn("update", "Source", ids.length > 0 ? ids : [NO_DOMAIN_SENTINEL]);
+async function requireWritableCrawlSource(authz: AuthzContext): Promise<void> {
+  authz.require("update", "Source");
 }
 
-async function requireWritableDataSource(authz: AuthzContext, dataSourceId: string): Promise<void> {
-  if (authz.scope.unscoped) {
-    authz.require("update", "Source");
-    return;
-  }
-  const [row] = await db
-    .select({ id: dataSource.collectionId })
-    .from(dataSource)
-    .where(eq(dataSource.id, dataSourceId))
-    .limit(1);
-  authz.requireOn("update", "Source", row ? [row.id] : [NO_DOMAIN_SENTINEL]);
+async function requireWritableDataSource(authz: AuthzContext): Promise<void> {
+  authz.require("update", "Source");
 }
 
 export function listSourcesCommand(authz: AuthzContext, collectionSlug: string) {
@@ -139,7 +110,7 @@ export function listSourcesCommand(authz: AuthzContext, collectionSlug: string) 
 
 export function listLinkableSourcesCommand(authz: AuthzContext, collectionSlug: string) {
   authz.require("read", "Source");
-  return listAllCrawlSources(authz.scope).then((all) =>
+  return listAllCrawlSources().then((all) =>
     all.filter((s) => !s.collections.some((c) => c.slug === collectionSlug)),
   );
 }
@@ -282,7 +253,7 @@ export async function createDatasetSourceCommand(
 
 /** Manual "pull now" for one dataset source. Coalesces with an in-flight sweep tick. */
 export async function triggerDatasetPullCommand(authz: AuthzContext, id: string) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: "admin.data_source.trigger_pull",
@@ -292,7 +263,7 @@ export async function triggerDatasetPullCommand(authz: AuthzContext, id: string)
       params: { id },
     },
     async () => {
-      const source = await loadDataSource(id, authz.scope);
+      const source = await loadDataSource(id);
       if (!source || source.kind !== "dataset") {
         throw new Error("Dataset source not found");
       }
@@ -308,7 +279,7 @@ export async function setDatasetSourceCadenceCommand(
   id: string,
   input: DatasetCadenceUpdate,
 ) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: "admin.data_source.update",
@@ -330,7 +301,7 @@ export async function setDatasetSourcePausedCommand(
   id: string,
   paused: boolean,
 ) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: paused ? "admin.data_source.pause" : "admin.data_source.resume",
@@ -344,7 +315,7 @@ export async function setDatasetSourcePausedCommand(
 }
 
 export async function deleteDatasetSourceCommand(authz: AuthzContext, id: string) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: "admin.data_source.delete",
@@ -360,18 +331,18 @@ export async function deleteDatasetSourceCommand(authz: AuthzContext, id: string
 /** All dataset sources across collections. */
 export function listDatasetSourcesCommand(authz: AuthzContext): Promise<DataSourceOverviewItem[]> {
   authz.require("read", "Source");
-  return listAllDataSources(authz.scope).then((all) => all.filter((s) => s.kind === "dataset"));
+  return listAllDataSources().then((all) => all.filter((s) => s.kind === "dataset"));
 }
 
 /** All push sources across collections, for the `/sources/push` overview. */
 export function listPushSourcesCommand(authz: AuthzContext): Promise<DataSourceOverviewItem[]> {
   authz.require("read", "Source");
-  return listAllDataSources(authz.scope).then((all) => all.filter((s) => s.kind === "push"));
+  return listAllDataSources().then((all) => all.filter((s) => s.kind === "push"));
 }
 
 export async function loadPushSourceCommand(authz: AuthzContext, id: string) {
   authz.require("read", "Source");
-  const source = await loadDataSource(id, authz.scope);
+  const source = await loadDataSource(id);
   if (!source || source.kind !== "push") return null;
   const progress = await pushSourceProgress(id);
   return { source, counts: progress.counts };
@@ -417,7 +388,7 @@ export function listDocumentsWithPiiCommand(
 }
 
 export async function setPushSourcePausedCommand(authz: AuthzContext, id: string, paused: boolean) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: paused ? "admin.data_source.pause" : "admin.data_source.resume",
@@ -431,7 +402,7 @@ export async function setPushSourcePausedCommand(authz: AuthzContext, id: string
 }
 
 export async function retryFailedPushDocumentsCommand(authz: AuthzContext, id: string) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: "admin.data_source.retry_failed",
@@ -445,7 +416,7 @@ export async function retryFailedPushDocumentsCommand(authz: AuthzContext, id: s
 }
 
 export async function deletePushSourceCommand(authz: AuthzContext, id: string) {
-  await requireWritableDataSource(authz, id);
+  await requireWritableDataSource(authz);
   return withAudit(
     {
       action: "admin.data_source.delete",
@@ -478,9 +449,7 @@ export async function captureDocumentCommand(
 }
 
 export function createOrphanSourceCommand(authz: AuthzContext, input: CrawlSourceCreate) {
-  // An orphan source belongs to no collection, so it has no domain — only an
-  // unscoped operator (admin) may create one. A scoped operator is denied.
-  authz.requireOn("update", "Source", authz.scope.unscoped ? [] : [NO_DOMAIN_SENTINEL]);
+  authz.require("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.create",
@@ -496,7 +465,7 @@ export function createOrphanSourceCommand(authz: AuthzContext, input: CrawlSourc
 }
 
 export async function deleteSourceStandaloneCommand(authz: AuthzContext, sourceId: string) {
-  await requireWritableCrawlSource(authz, sourceId);
+  await requireWritableCrawlSource(authz);
   return withAudit(
     {
       action: "admin.crawl_source.delete",
@@ -514,7 +483,7 @@ export async function deleteSourceStandaloneCommand(authz: AuthzContext, sourceI
  * page's URL is excluded from future crawls unless the caller opts out.
  */
 export async function deleteCrawledPageCommand(authz: AuthzContext, input: CrawlPageDelete) {
-  await requireWritableCrawlSource(authz, input.sourceId);
+  await requireWritableCrawlSource(authz);
   return withAudit(
     {
       action: "admin.crawl_page.delete",
@@ -574,7 +543,7 @@ export async function updateSourceCommand(
 }
 
 export async function syncRobotsCommand(authz: AuthzContext, sourceId: string) {
-  await requireWritableCrawlSource(authz, sourceId);
+  await requireWritableCrawlSource(authz);
   return withAudit(
     {
       action: "admin.crawl_source.update",
@@ -654,7 +623,7 @@ export function cancelRunCommand(authz: AuthzContext, runId: string) {
 }
 
 export async function pauseSourceCommand(authz: AuthzContext, sourceId: string) {
-  await requireWritableCrawlSource(authz, sourceId);
+  await requireWritableCrawlSource(authz);
   return withAudit(
     {
       action: "admin.crawl_source.pause",
@@ -683,7 +652,7 @@ export async function setSourceTagsCommand(
   sourceId: string,
   tags: { key: string; label: string }[],
 ) {
-  await requireWritableCrawlSource(authz, sourceId);
+  await requireWritableCrawlSource(authz);
   return withAudit(
     {
       action: "admin.crawl_source.update",
@@ -707,7 +676,7 @@ export async function setSourceTagsCommand(
 }
 
 export async function resumeSourceCommand(authz: AuthzContext, sourceId: string) {
-  await requireWritableCrawlSource(authz, sourceId);
+  await requireWritableCrawlSource(authz);
   return withAudit(
     {
       action: "admin.crawl_source.resume",

@@ -779,6 +779,16 @@ export const mcpServer = pgTable("mcp_server", {
    * Only meaningful when authMode='oauth'.
    */
   requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
+  /**
+   * Backing grant for an `oauth`-mode server (NULL otherwise, and ignored on
+   * `api_key`/`none` modes). The grant supplies the collection ceiling
+   * (`api_key_collection`) and ABAC bindings (`api_key_user_binding`) that the
+   * verified JWT identity is narrowed against at request time — its bearer is
+   * never presented on the OAuth path. NULL ⇒ the endpoint is unscoped (every
+   * verified caller reaches the full corpus). See `src/lib/auth/api-keys.ts`
+   * `narrowCollectionCeilingForSubject`.
+   */
+  grantId: uuid("grant_id").references(() => apiKey.id, { onDelete: "set null" }),
   /** Template id (e.g. "knowledge"). */
   templateId: text("template_id").notNull(),
   /**
@@ -868,34 +878,14 @@ export const apiKey = pgTable(
      * tags live separately in `resource_tag` (`resourceType='api_key'`).
      */
     groupLabel: text("group_label"),
-    // ---- End-user (subject) plane: per-grant policy ----
-    // A grant is the integration credential; these columns enforce WHICH human
-    // behind that integration may use it. Claim-based — the end-user need not
-    // exist as a Ladan row. All default to the all-permissive shape so existing
-    // grants behave exactly as before. See src/lib/auth/identity/policy.ts.
+    // ---- End-user (subject) plane: ABAC bindings ----
+    // A grant is the integration credential; the ABAC bindings
+    // (`api_key_user_binding`) narrow WHICH collections a verified end-user
+    // behind that integration reaches. Claim-based — the end-user need not
+    // exist as a Ladan row. Driven by the OAuth-verified JWT identity on
+    // `oauth`-mode endpoints (see `mcp_server.grant_id`). See
+    // src/lib/auth/identity/bindings.ts.
     //
-    /** Read forwarded identity headers for `forwardedHeaderProfile` (the `asserted` tier). */
-    trustForwardedUser: boolean("trust_forwarded_user").notNull().default(false),
-    /** Which standardized header profile to read. NULL unless trust is on. */
-    forwardedHeaderProfile: text("forwarded_header_profile", {
-      enum: ["openwebui", "eneo", "forward-auth"],
-    }),
-    /** Reject calls that present no end-user. */
-    requireUser: boolean("require_user").notNull().default(false),
-    /** Minimum identity assurance the subject must meet. */
-    minAssurance: text("min_assurance", { enum: ["none", "asserted", "verified"] })
-      .notNull()
-      .default("none"),
-    /** Exact-email allowlist; NULL ⇒ no email-allow constraint. */
-    userAllowEmails: jsonb("user_allow_emails").$type<string[] | null>(),
-    /** Email-domain allowlist; NULL ⇒ none. */
-    userAllowDomains: jsonb("user_allow_domains").$type<string[] | null>(),
-    /** Exact-email denylist (always wins over allow rules). */
-    userDenyEmails: jsonb("user_deny_emails").$type<string[] | null>(),
-    /** Allowed Eneo tenant id/name; NULL ⇒ any tenant. */
-    allowedTenants: jsonb("allowed_tenants").$type<string[] | null>(),
-    /** Source-IP CIDR allowlist (IPv4/IPv6); NULL ⇒ any IP. */
-    ipAllowCidrs: jsonb("ip_allow_cidrs").$type<string[] | null>(),
     /**
      * What an end-user whose role/group matches NO `api_key_user_binding` row
      * gets, when this grant has bindings at all (ABAC active):
@@ -916,11 +906,6 @@ export const apiKey = pgTable(
     index("api_key_origin_idx").on(t.origin),
     // Backs both the group GROUP BY and the in-group ORDER BY created_at DESC.
     index("api_key_group_label_created_idx").on(t.groupLabel, t.createdAt.desc()),
-    // A header profile only makes sense when forwarded-user trust is enabled.
-    check(
-      "api_key_forwarded_profile_requires_trust",
-      sql`${t.trustForwardedUser} OR ${t.forwardedHeaderProfile} IS NULL`,
-    ),
     // A grant with no surfaces would be a credential valid nowhere — reject.
     check("api_key_surfaces_nonempty", sql`jsonb_array_length(${t.surfaces}) > 0`),
   ],
@@ -2507,28 +2492,6 @@ export const user = pgTable(
        OR (${t.source} = 'idp' AND ${t.idpSubject} IS NOT NULL AND ${t.idpIssuer} IS NOT NULL)`,
     ),
   ],
-);
-
-/**
- * Operator → domain membership (the operator plane of department scoping). A
- * `scoped_editor`'s administrative authority is confined to the collections
- * tagged with the `dept:*` `domain_key`s they hold here. `admin`/`editor`/
- * `viewer` ignore this table (they are globally unscoped); a `scoped_editor`
- * with zero rows sees nothing (deny-by-default). `domain_key` mirrors a
- * `resource_tag.key` (`resourceType='collection'`) with no FK — keys are not a
- * first-class entity, same as `api_key_user_binding.tagKey`. Resolved DB-fresh
- * per request by `src/lib/auth/domain-scope.ts`.
- */
-export const userDomain = pgTable(
-  "user_domain",
-  {
-    userId: uuid("user_id")
-      .references(() => user.id, { onDelete: "cascade" })
-      .notNull(),
-    /** A collection `resource_tag.key`, by convention namespaced `dept:*`. */
-    domainKey: text("domain_key").notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.domainKey] })],
 );
 
 // ---------------------------------------------------------------------------
