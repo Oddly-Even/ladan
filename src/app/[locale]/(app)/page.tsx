@@ -224,14 +224,11 @@ export default async function DashboardPage() {
         title={t("header.title")}
         subtitle={t("header.subtitle")}
         action={
-          <div className="flex items-center gap-2">
-            <GoalFunnelCta variant="compact" />
-            <NewCollectionDialog
-              availableModels={modelsWithProvider}
-              defaultEmbeddingModelId={defaultEmbeddingModelId}
-              helperModelConfigured={helperModelConfigured}
-            />
-          </div>
+          <NewCollectionDialog
+            availableModels={modelsWithProvider}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+            helperModelConfigured={helperModelConfigured}
+          />
         }
       />
 
