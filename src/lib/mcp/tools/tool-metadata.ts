@@ -1061,7 +1061,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   ask_user: {
     defaultTitle: "Ask the user a multiple-choice question",
     defaultDescription:
-      "Ask the user ONE multiple-choice question when you need their input to proceed — to disambiguate an unclear request, confirm before acting, or have them choose among options when the search results span unrelated topics. Provide the question and 2–8 options; the user's pick is returned to you. Prefer this over guessing. Elicitation-capable clients render a native form; MCP Apps hosts render an interactive card; other hosts show the question and options as text.",
+      "Ask the user ONE multiple-choice question when you need their input to proceed — to disambiguate an unclear request, confirm before acting, or have them choose among options when the search results span unrelated topics. Provide the question and 1–8 options (a single option, with allowOther false, confirms the only valid value); the user's pick is returned to you. Prefer this over guessing. Elicitation-capable clients render a native form; MCP Apps hosts render an interactive card; other hosts show the question and options as text.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -1079,14 +1079,15 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         name: "options",
         type: "object[]",
         required: true,
-        description: "The 2–8 choices to present to the user.",
+        description:
+          "The 1–8 choices to present to the user. Use a single option (with allowOther false) to confirm the only valid value — e.g. the one entity the data covers — rather than padding the list with a filler choice.",
       },
       {
         name: "allowOther",
         type: "boolean",
         required: false,
         description:
-          "Show a free-text field so the user can answer with something not in the list.",
+          "Show a free-text field so the user can answer with something not in the list. Set to FALSE when your options are already the COMPLETE set of valid answers — e.g. the only values present in the data — and do not add a catch-all 'other'/'different' option: there is nothing else you could resolve, so an escape field would only invite an unanswerable answer.",
       },
       {
         name: "selected",

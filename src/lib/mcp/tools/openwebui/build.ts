@@ -113,7 +113,10 @@ export function buildOpenWebUiOpTool(args: BuildOpenWebUiOpToolArgs): ToolDefini
             if (!canElicit) return needsConfirmResult(summary);
             try {
               const res = await extra.sendRequest(
-                { method: "elicitation/create", params: confirmElicitParams(summary) },
+                {
+                  method: "elicitation/create",
+                  params: confirmElicitParams(summary, { destructive: true, locale: ctx.locale }),
+                },
                 ElicitResultSchema,
                 { signal: extra.signal },
               );

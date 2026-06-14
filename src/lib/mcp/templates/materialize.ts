@@ -1443,6 +1443,7 @@ function toToolDefinition(
         title: mat.title,
         description: mat.description,
         enableElicitation: ctx.supportsElicitation,
+        locale: ctx.locale,
       });
     case MANAGEMENT_OP_KIND: {
       const op = MANAGEMENT_OPS_BY_NAME.get(mat.op);

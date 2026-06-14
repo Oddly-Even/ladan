@@ -143,7 +143,7 @@ export function buildManagementTool(args: BuildManagementToolArgs): ToolDefiniti
                 const res = await extra.sendRequest(
                   {
                     method: "elicitation/create",
-                    params: confirmElicitParams(summary, { destructive }),
+                    params: confirmElicitParams(summary, { destructive, locale: ctx.locale }),
                   },
                   ElicitResultSchema,
                   { signal: extra.signal },

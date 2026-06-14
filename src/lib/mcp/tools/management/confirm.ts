@@ -11,27 +11,28 @@ import type {
   ElicitRequestFormParams,
   ElicitResult,
 } from "@modelcontextprotocol/sdk/types.js";
+import type { AppLocale } from "@/i18n/routing";
+import { elicitationStrings } from "@/lib/mcp/i18n/elicitation-strings";
 
 const CHOICE_CONFIRM = "confirm";
 const CHOICE_CANCEL = "cancel";
 
 export function confirmElicitParams(
   summary: string,
-  opts: { destructive: boolean } = { destructive: true },
+  opts: { destructive: boolean; locale?: AppLocale } = { destructive: true },
 ): ElicitRequestFormParams {
+  const strings = elicitationStrings(opts.locale);
   const properties: ElicitRequestFormParams["requestedSchema"]["properties"] = {
     choice: {
       type: "string",
-      title: "Confirm",
+      title: strings.confirmTitle,
       oneOf: [
-        { const: CHOICE_CONFIRM, title: "Yes, proceed" },
-        { const: CHOICE_CANCEL, title: "Cancel" },
+        { const: CHOICE_CONFIRM, title: strings.confirmYes },
+        { const: CHOICE_CANCEL, title: strings.confirmCancel },
       ],
     },
   };
-  const note = opts.destructive
-    ? "This cannot be undone. Confirm to proceed."
-    : "Confirm to apply this change.";
+  const note = opts.destructive ? strings.destructiveNote : strings.nonDestructiveNote;
   return {
     mode: "form",
     message: `${summary}\n\n${note}`,

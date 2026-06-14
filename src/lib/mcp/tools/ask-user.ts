@@ -32,6 +32,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ElicitResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ElicitRequestFormParams, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import type { AppLocale } from "@/i18n/routing";
+import { elicitationStrings } from "@/lib/mcp/i18n/elicitation-strings";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import { ASK_USER_APP_CSS } from "@/lib/mcp/apps/host-css";
@@ -57,13 +59,17 @@ export const AskUserInputSchema = z.object({
   question: z.string().min(1).max(500).describe("The single question to ask the user."),
   options: z
     .array(AskUserOptionSchema)
-    .min(2)
+    .min(1)
     .max(8)
-    .describe("The 2–8 choices to present to the user."),
+    .describe(
+      "The 1–8 choices to present to the user. Use a single option (with allowOther false) to confirm the only valid value — e.g. the one entity the data covers — rather than padding the list with a filler choice.",
+    ),
   allowOther: z
     .boolean()
     .default(true)
-    .describe("Show a free-text field so the user can answer with something not in the list."),
+    .describe(
+      "Show a free-text field so the user can answer with something not in the list. Set to FALSE when your options are already the COMPLETE set of valid answers — e.g. the only values present in the data — and do not add a catch-all 'other'/'different' option: there is nothing else you could resolve, so an escape field would only invite an unanswerable answer.",
+    ),
   selected: z
     .string()
     .optional()
@@ -87,7 +93,7 @@ export const AskUserOutputSchema = z.object({
 
 const DEFAULT_TITLE = "Ask the user a multiple-choice question";
 const DEFAULT_DESCRIPTION =
-  "Ask the user ONE multiple-choice question when you need their input to proceed — to disambiguate an unclear request, confirm before acting, or have them choose among options when the search results span unrelated topics. Provide the question and 2–8 options; the user's pick is returned to you. Prefer this over guessing. Elicitation-capable clients render a native form; MCP Apps hosts render an interactive card; other hosts show the question and options as text.";
+  "Ask the user ONE multiple-choice question when you need their input to proceed — to disambiguate an unclear request, confirm before acting, or have them choose among options when the search results span unrelated topics. Provide the question and 1–8 options (a single option, with allowOther false, confirms the only valid value); the user's pick is returned to you. Prefer this over guessing. Elicitation-capable clients render a native form; MCP Apps hosts render an interactive card; other hosts show the question and options as text.";
 
 const ANNOTATIONS = {
   readOnlyHint: true,
@@ -174,34 +180,40 @@ const ASK_USER_OTHER_KEY = "other";
 /**
  * Build the MCP elicitation (form mode) request params for an ask_user question.
  * The option list maps to a titled single-select (`oneOf` of `{const,title}`),
- * preserving each option's value + label. Per-option descriptions have no home
- * on a `oneOf` entry, so they are folded into the message as a legend. When
- * `allowOther` is set, an optional free-text `other` field is added and nothing
- * is strictly required (the user may answer via either field).
+ * preserving each option's value + label. The wire `oneOf` entry has no slot for a
+ * per-option description, so an option's note is folded into its `title`
+ * (`"Label — note"`) — that keeps the note next to the choice without repeating the
+ * whole option list in the `message` (which the client already renders from the
+ * schema). The `message` is therefore just the question. When `allowOther` is set,
+ * an optional free-text `other` field is added and nothing is strictly required (the
+ * user may answer via either field). Field labels come from the deployment locale.
  */
-export function askUserElicitParams(input: AskUserInput): ElicitRequestFormParams {
+export function askUserElicitParams(
+  input: AskUserInput,
+  locale?: AppLocale,
+): ElicitRequestFormParams {
   const { question, options, allowOther } = input;
-  const legend = options.some((o) => o.description)
-    ? "\n\n" +
-      options.map((o) => `- ${o.label}${o.description ? `: ${o.description}` : ""}`).join("\n")
-    : "";
+  const strings = elicitationStrings(locale);
   const properties: ElicitRequestFormParams["requestedSchema"]["properties"] = {
     [ASK_USER_CHOICE_KEY]: {
       type: "string",
-      title: "Answer",
-      oneOf: options.map((o) => ({ const: o.value, title: o.label })),
+      title: strings.answerTitle,
+      oneOf: options.map((o) => ({
+        const: o.value,
+        title: o.description ? `${o.label} — ${o.description}` : o.label,
+      })),
     },
   };
   if (allowOther) {
     properties[ASK_USER_OTHER_KEY] = {
       type: "string",
-      title: "Other",
-      description: "Free-text answer if none of the choices fit.",
+      title: strings.otherTitle,
+      description: strings.otherDescription,
     };
   }
   return {
     mode: "form",
-    message: question + legend,
+    message: question,
     requestedSchema: {
       type: "object",
       properties,
@@ -257,6 +269,12 @@ export type BuildAskUserArgs = {
    * the MCP Apps card / text.
    */
   enableElicitation?: boolean;
+  /**
+   * Deployment locale for the elicitation form's static field labels ("Answer" /
+   * "Other"). Resolved from `ctx.locale` at the materialize call site; falls back to
+   * `MCP_DEFAULT_LOCALE` inside the builder when absent.
+   */
+  locale?: AppLocale;
 };
 
 export function buildAskUserTool(args: BuildAskUserArgs): ToolDefinition {
@@ -303,7 +321,7 @@ export function buildAskUserTool(args: BuildAskUserArgs): ToolDefinition {
           if (args.enableElicitation && server.server.getClientCapabilities()?.elicitation) {
             try {
               const res = await extra.sendRequest(
-                { method: "elicitation/create", params: askUserElicitParams(input) },
+                { method: "elicitation/create", params: askUserElicitParams(input, args.locale) },
                 ElicitResultSchema,
                 { signal: extra.signal },
               );

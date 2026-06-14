@@ -271,6 +271,9 @@ describe("management strict confirm mode (in-memory)", () => {
       exposure: ["flat"],
       operator: ADMIN,
       confirmMutations: true,
+      // Pin the locale so the confirm-note wording is deterministic (the elicitation
+      // chrome is localized via ctx.locale; the deployment default is sv).
+      locale: "en",
       onElicit: async (params) => {
         prompts.push(params.message ?? "");
         return { action: "accept", content: { choice: "confirm" } };

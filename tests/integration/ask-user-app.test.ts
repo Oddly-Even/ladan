@@ -141,7 +141,8 @@ describe("askUserElicitParams — elicitation form schema", () => {
       allowOther: true,
     });
     expect(params.mode).toBe("form");
-    expect(params.message).toContain("Which permit?");
+    // The message is just the question — options render from the schema, not a legend.
+    expect(params.message).toBe("Which permit?");
     const choice = params.requestedSchema.properties.choice as { oneOf?: unknown };
     expect(choice.oneOf).toEqual([
       { const: "parking", title: "Parking permit" },
@@ -158,7 +159,19 @@ describe("askUserElicitParams — elicitation form schema", () => {
     expect(params.requestedSchema.required).toEqual(["choice"]);
   });
 
-  it("folds per-option descriptions into the message legend", () => {
+  it("supports a single option with no escape field (confirm the only valid value)", () => {
+    const params = askUserElicitParams({
+      question: "Which municipality?",
+      options: [{ label: "Upplands Väsby (0114)", value: "0114" }],
+      allowOther: false,
+    });
+    const choice = params.requestedSchema.properties.choice as { oneOf?: unknown };
+    expect(choice.oneOf).toEqual([{ const: "0114", title: "Upplands Väsby (0114)" }]);
+    expect(params.requestedSchema.properties.other).toBeUndefined();
+    expect(params.requestedSchema.required).toEqual(["choice"]);
+  });
+
+  it("folds per-option descriptions into the oneOf title, not the message", () => {
     const params = askUserElicitParams({
       question: "Q",
       options: [
@@ -167,7 +180,23 @@ describe("askUserElicitParams — elicitation form schema", () => {
       ],
       allowOther: false,
     });
-    expect(params.message).toContain("- A: the first one");
+    // No duplicated option legend in the message.
+    expect(params.message).toBe("Q");
+    const choice = params.requestedSchema.properties.choice as { oneOf?: unknown };
+    expect(choice.oneOf).toEqual([
+      { const: "a", title: "A — the first one" },
+      { const: "b", title: "B" },
+    ]);
+  });
+
+  it("localizes the static field titles via the deployment locale", () => {
+    const input = { question: "Which permit?", options: OPTIONS, allowOther: true };
+    const sv = askUserElicitParams(input, "sv");
+    expect((sv.requestedSchema.properties.choice as { title?: string }).title).toBe("Svar");
+    expect((sv.requestedSchema.properties.other as { title?: string }).title).toBe("Annat svar");
+    const en = askUserElicitParams(input, "en");
+    expect((en.requestedSchema.properties.choice as { title?: string }).title).toBe("Answer");
+    expect((en.requestedSchema.properties.other as { title?: string }).title).toBe("Other");
   });
 });
 
