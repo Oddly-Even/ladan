@@ -137,6 +137,62 @@ describe("applySpaceSetupCommand", () => {
     expect(cols).toHaveLength(1);
   });
 
+  it("reuses an existing space: installs sources into it without creating a new collection", async () => {
+    await defaultModel();
+    // Create the space to reuse.
+    await applySpaceSetupCommand(operator(), {
+      newSpace: { slug: "existing-space", name: "Existing space" },
+      catalogEntryIds: [],
+      eservice: null,
+      datasets: [],
+      runNow: false,
+    });
+    const before = await db.select({ id: collection.id }).from(collection);
+    expect(before).toHaveLength(1);
+
+    // Reuse it — install a source, no new collection.
+    const result = await applySpaceSetupCommand(operator(), {
+      reuseSlug: "existing-space",
+      catalogEntryIds: ["boverket-pbl-kunskapsbanken"],
+      eservice: null,
+      datasets: [],
+      runNow: false,
+    });
+
+    expect(result.slug).toBe("existing-space");
+    // The result carries the existing space's paired endpoint, so the Reach/Test
+    // phase retrieves from exactly this collection.
+    expect(result.mcpServerSlug).toBe("kb-existing-space");
+    expect(result.installed).toHaveLength(1);
+    expect(result.installed[0]!.collectionSlug).toBe("existing-space");
+
+    const after = await db.select({ id: collection.id }).from(collection);
+    expect(after).toHaveLength(1);
+    expect(after[0]!.id).toBe(before[0]!.id);
+  });
+
+  it("rejects when neither or both of reuseSlug/newSpace is given", async () => {
+    await defaultModel();
+    await expect(
+      applySpaceSetupCommand(operator(), {
+        catalogEntryIds: [],
+        eservice: null,
+        datasets: [],
+        runNow: false,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      applySpaceSetupCommand(operator(), {
+        newSpace: { slug: "both", name: "Both" },
+        reuseSlug: "existing-space",
+        catalogEntryIds: [],
+        eservice: null,
+        datasets: [],
+        runNow: false,
+      }),
+    ).rejects.toThrow();
+  });
+
   it("denies a read-only actor", async () => {
     await defaultModel();
     const viewer = authzFromActor({

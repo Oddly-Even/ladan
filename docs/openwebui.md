@@ -254,6 +254,21 @@ Ticking _Show a knowledge-base banner_ sets a single admin banner (id `ladan-kno
 
 Source: [`src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts), [`src/lib/commands/openwebui.ts`](../src/lib/commands/openwebui.ts), [`integrations/openwebui/gen-tool-json.mjs`](../integrations/openwebui/gen-tool-json.mjs).
 
+## Provisioning a single grant to a model
+
+Pairing exposes servers to the whole connection under one callback key. The per-model alternative binds **one grant to one model**: you pick a grant (Access key), pick or create an OpenWebUI model, and Ladan installs that grant as the model's tool-server bearer and binds only the endpoints the grant reaches. Use it when a model needs a narrower scope than the connection-wide pairing, or to attach a freshly created grant to a model in one step.
+
+Two entry points, both backed by the same `provision_grant_to_target` command:
+
+- **Grant creation.** The last step of the `/api-keys` create wizard ("Provision to integration", optional) attaches the new grant as you create it.
+- **Grant page.** The Connect tab of an existing grant has a Provision panel to attach, view, or tear down a binding.
+
+The grant **is** the credential. Ladan never stores grant cleartext, so provisioning **rotates** the grant to obtain a fresh bearer and installs it. A grant binds at most one target, so provisioning rejects a grant that is revoked, is `chat`/`provisioning`-surface, already backs a completion endpoint, or is already bound elsewhere. It also rejects an endpoint already registered on the connection (by pairing or another provisioned grant), because an OpenWebUI tool server is keyed by URL and one URL carries one key. Reuse the existing exposure or scope the grant to other collections.
+
+**Unprovision** unbinds the grant from the model, removes its tool-server entries (keeping any URL another provisioned grant on the connection still uses), and revokes the grant. A chatting operator drives the same flow with `provision_grant_to_target` / `unprovision_grant_from_target` / `get_grant_target_binding`.
+
+Source: [`src/lib/openwebui/provision-grant.ts`](../src/lib/openwebui/provision-grant.ts), [`src/lib/openwebui/tool-servers.ts`](../src/lib/openwebui/tool-servers.ts), [`src/lib/grants/target-bindings.ts`](../src/lib/grants/target-bindings.ts).
+
 ## Security
 
 Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it. **Ladan's per-grant authorization is the access-control boundary.** Scope each grant to exactly the collections and capabilities it needs (the collection + capability ceilings), keep the explicit-only `openwebui_admin` capability off ordinary knowledge keys, and rotate keys you no longer trust. See [Access model](./access-model.md) and [Integrations and authentication model](./integrations.md).

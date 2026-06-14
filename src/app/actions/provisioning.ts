@@ -1,0 +1,38 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { authzFromSession } from "@/lib/auth/authz";
+import {
+  ProvisionGrantTargetSchema,
+  UnprovisionGrantTargetSchema,
+} from "@/lib/schemas/provisioning";
+import {
+  getGrantTargetBindingCommand,
+  listProvisionableModelsCommand,
+  provisionGrantToTargetCommand,
+  unprovisionGrantFromTargetCommand,
+} from "@/lib/commands/provisioning";
+
+export async function provisionGrantToTargetAction(input: unknown) {
+  const parsed = ProvisionGrantTargetSchema.parse(input);
+  const result = await provisionGrantToTargetCommand(await authzFromSession(), parsed);
+  revalidatePath("/api-keys");
+  revalidatePath(`/api-keys/${parsed.apiKeyId}`);
+  return result;
+}
+
+export async function unprovisionGrantFromTargetAction(input: unknown) {
+  const parsed = UnprovisionGrantTargetSchema.parse(input);
+  const result = await unprovisionGrantFromTargetCommand(await authzFromSession(), parsed);
+  revalidatePath("/api-keys");
+  revalidatePath(`/api-keys/${parsed.apiKeyId}`);
+  return result;
+}
+
+export async function getGrantTargetBindingAction(apiKeyId: string) {
+  return getGrantTargetBindingCommand(await authzFromSession(), apiKeyId);
+}
+
+export async function listProvisionableModelsAction(connectionId: string) {
+  return listProvisionableModelsCommand(await authzFromSession(), connectionId);
+}

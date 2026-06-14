@@ -12,66 +12,63 @@ import { Button } from "@/components/ui/button";
 import { enqueuePiiBackfillAction, enqueuePiiRemaskAction } from "@/app/actions/health";
 
 /**
- * Dashboard panels for the two retroactive PII passes: remasking documents
- * masked under an older PII_MASK_KINDS setting, and backfilling the scan for
- * documents that have never been scanned (`pii_matches IS NULL`). Each shows
- * its stale count with a button that enqueues the pass on the file-ingest
- * worker now, instead of waiting for a worker restart / a manual CLI run.
+ * Dashboard card for the two retroactive PII passes, consolidated into one
+ * "Personuppgifter" panel with a labelled row each: remasking documents masked
+ * under an older PII_MASK_KINDS setting, and backfilling the scan for documents
+ * that have never been scanned (`pii_matches IS NULL`). Each row shows its stale
+ * count with a button that enqueues that pass on the file-ingest worker now,
+ * instead of waiting for a worker restart / a manual CLI run. The two passes are
+ * independent jobs, so each row reports its own status and run button.
  */
 
-export function PiiMaskPanel({
-  staleCount,
+export function PiiPanel({
+  maskStaleCount,
+  scanStaleCount,
   canManage,
 }: {
-  staleCount: number;
+  maskStaleCount: number;
+  scanStaleCount: number;
   canManage: boolean;
 }) {
-  const t = useTranslations("Dashboard.piiMask");
+  const t = useTranslations("Dashboard.pii");
   return (
-    <PiiPassCard
-      staleCount={staleCount}
-      canManage={canManage}
-      run={enqueuePiiRemaskAction}
-      texts={{
-        title: t("title"),
-        current: t("current"),
-        stale: t("stale"),
-        staleBadge: t("staleBadge", { count: staleCount }),
-        run: t("run"),
-        enqueueFailed: t("enqueueFailed"),
-        enqueued: (count) => t("enqueued", { count }),
-      }}
-    />
+    <Card className="grid content-start gap-3 p-5">
+      <span className="text-foreground text-[13px] font-medium">{t("title")}</span>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <PiiPassRow
+          staleCount={maskStaleCount}
+          canManage={canManage}
+          run={enqueuePiiRemaskAction}
+          texts={{
+            label: t("mask.label"),
+            current: t("mask.current"),
+            stale: t("mask.stale"),
+            staleBadge: t("mask.staleBadge", { count: maskStaleCount }),
+            run: t("mask.run"),
+            enqueueFailed: t("mask.enqueueFailed"),
+            enqueued: (count) => t("mask.enqueued", { count }),
+          }}
+        />
+        <PiiPassRow
+          staleCount={scanStaleCount}
+          canManage={canManage}
+          run={enqueuePiiBackfillAction}
+          texts={{
+            label: t("scan.label"),
+            current: t("scan.current"),
+            stale: t("scan.stale"),
+            staleBadge: t("scan.staleBadge", { count: scanStaleCount }),
+            run: t("scan.run"),
+            enqueueFailed: t("scan.enqueueFailed"),
+            enqueued: (count) => t("scan.enqueued", { count }),
+          }}
+        />
+      </div>
+    </Card>
   );
 }
 
-export function PiiBackfillPanel({
-  staleCount,
-  canManage,
-}: {
-  staleCount: number;
-  canManage: boolean;
-}) {
-  const t = useTranslations("Dashboard.piiBackfill");
-  return (
-    <PiiPassCard
-      staleCount={staleCount}
-      canManage={canManage}
-      run={enqueuePiiBackfillAction}
-      texts={{
-        title: t("title"),
-        current: t("current"),
-        stale: t("stale"),
-        staleBadge: t("staleBadge", { count: staleCount }),
-        run: t("run"),
-        enqueueFailed: t("enqueueFailed"),
-        enqueued: (count) => t("enqueued", { count }),
-      }}
-    />
-  );
-}
-
-function PiiPassCard({
+function PiiPassRow({
   staleCount,
   canManage,
   run,
@@ -81,7 +78,7 @@ function PiiPassCard({
   canManage: boolean;
   run: () => Promise<{ enqueued: boolean; staleCount: number }>;
   texts: {
-    title: string;
+    label: string;
     current: string;
     stale: string;
     staleBadge: string;
@@ -108,23 +105,23 @@ function PiiPassCard({
   }
 
   return (
-    <Card className="grid content-start gap-3 p-5">
+    <div className="grid content-start gap-2">
       <div className="flex flex-wrap items-center gap-2">
         {current ? (
           <ShieldCheck className="text-success size-4" strokeWidth={1.75} />
         ) : (
           <ShieldAlert className="text-warning size-4" strokeWidth={1.75} />
         )}
-        <span className="text-foreground text-[13px] font-medium">{texts.title}</span>
+        <span className="text-foreground text-[13px] font-medium">{texts.label}</span>
         {!current ? (
           <Badge variant="warning" className="tabular-nums">
             {texts.staleBadge}
           </Badge>
         ) : null}
-        <span className="text-muted-foreground ml-auto text-[12px]">
-          {current ? texts.current : texts.stale}
-        </span>
       </div>
+      <span className="text-muted-foreground text-[12px]">
+        {current ? texts.current : texts.stale}
+      </span>
       {!current && canManage ? (
         <div>
           <Button type="button" size="sm" variant="outline" onClick={onRun} disabled={pending}>
@@ -137,6 +134,6 @@ function PiiPassCard({
           </Button>
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }

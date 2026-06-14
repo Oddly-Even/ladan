@@ -153,6 +153,17 @@ import {
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import {
+  getGrantTargetBindingCommand,
+  provisionGrantToTargetCommand,
+  unprovisionGrantFromTargetCommand,
+} from "@/lib/commands/provisioning";
+import {
+  ProvisionGrantTargetSchema,
+  ProvisionGrantTargetShape,
+  UnprovisionGrantTargetSchema,
+  UnprovisionGrantTargetShape,
+} from "@/lib/schemas/provisioning";
+import {
   checkStandbyModelCatalogCommand,
   cleanupModelMigrationCommand,
   createCompletionModelCommand,
@@ -629,16 +640,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "collections",
       title: "Apply space setup",
       description:
-        "Create a new knowledge space and install the chosen sources into it in one step (the apply half of suggest_space_setup). `newSpace` carries the slug/name/audience metadata; `catalogEntryIds`, `eservice`, and `datasets` are the sources to install. Each created resource is individually audited. Under strict-mode chats prefer create_collection + install_catalog_source so every mutation elicits its own confirm.",
+        "Install the chosen sources into a knowledge space in one step (the apply half of suggest_space_setup). Provide `newSpace` (slug/name/audience metadata) to create one, OR `reuseSlug` to install into an existing space — exactly one. `catalogEntryIds`, `eservice`, and `datasets` are the sources to install. Each created resource is individually audited. Under strict-mode chats prefer create_collection + install_catalog_source so every mutation elicits its own confirm.",
     },
     ApplySpaceSetupSchema,
     ApplySpaceSetupShape,
     {
       destructive: true,
-      confirmSummary: (i) =>
-        `Create knowledge space "${i.newSpace.name}" and install ${
-          i.catalogEntryIds.length + (i.eservice ? 1 : 0) + i.datasets.length
-        } source(s).`,
+      confirmSummary: (i) => {
+        const sources = i.catalogEntryIds.length + (i.eservice ? 1 : 0) + i.datasets.length;
+        const target = i.reuseSlug
+          ? `existing space "${i.reuseSlug}"`
+          : `new space "${i.newSpace?.name ?? ""}"`;
+        return `Set up ${target} and install ${sources} source(s).`;
+      },
     },
     (authz, input) => applySpaceSetupCommand(authz, input),
   ),
@@ -1269,6 +1283,48 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("API key id (UUID)."),
     { destructive: true, confirmSummary: () => "Permanently delete this API key." },
     (authz, id) => deleteApiKeyCommand(authz, id),
+  ),
+  bodyOp(
+    {
+      name: "provision_grant_to_target",
+      resource: "api_keys",
+      title: "Provision grant to a chat integration",
+      description:
+        "Provision a grant (Access key) to an integration target so a chat model can use its knowledge. For OpenWebUI: pick a connection + an existing model (or create one) and Ladan installs the grant as that model's tool-server bearer, binding only the endpoints the grant reaches. The grant becomes 1:1 with the target (its token is rotated to obtain the bearer), so it cannot already back a completion endpoint or another target. No token is returned.",
+    },
+    ProvisionGrantTargetSchema,
+    ProvisionGrantTargetShape,
+    {},
+    (authz, input) => provisionGrantToTargetCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "unprovision_grant_from_target",
+      resource: "api_keys",
+      title: "Unprovision grant from its target",
+      description:
+        "Tear down a grant's provisioning: unbind it from the model, remove its tool-server entries (kept only while another provisioned grant on the connection still uses them), then revoke the grant.",
+    },
+    UnprovisionGrantTargetSchema,
+    UnprovisionGrantTargetShape,
+    {
+      destructive: true,
+      confirmSummary: () => "Unprovision this grant and revoke it — the model loses the tools.",
+    },
+    (authz, input) => unprovisionGrantFromTargetCommand(authz, input),
+  ),
+  argOp(
+    {
+      name: "get_grant_target_binding",
+      resource: "api_keys",
+      title: "Get a grant's provisioning target",
+      description:
+        "Fetch the integration target a grant is provisioned to (connection + model id), or null when it is not provisioned anywhere.",
+    },
+    "apiKeyId",
+    uuid("API key id (UUID)."),
+    { readOnly: true },
+    (authz, apiKeyId) => getGrantTargetBindingCommand(authz, apiKeyId),
   ),
 
   // -------------------------------------------------------------------------

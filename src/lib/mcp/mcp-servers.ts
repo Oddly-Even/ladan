@@ -282,6 +282,11 @@ export async function loadMcpServerBySlug(slug: string): Promise<McpServerPublic
   return row ? publicShape(row) : null;
 }
 
+export async function loadMcpServerById(id: string): Promise<McpServerPublic | null> {
+  const [row] = await db.select().from(mcpServer).where(eq(mcpServer.id, id)).limit(1);
+  return row ? publicShape(row) : null;
+}
+
 /** Set or clear the endpoint's DCAT publishing config (`null` = surface off). */
 export async function setMcpServerDcat(
   slug: string,

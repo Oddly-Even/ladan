@@ -18,6 +18,7 @@ import type { AuthzContext } from "@/lib/auth/authz-context";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { runHelperObject } from "@/lib/ai-helpers/helper-completion";
 import { listCollectionsWithStats, loadCollectionBySlug } from "@/lib/providers/collections";
+import { loadMcpServerById } from "@/lib/mcp/mcp-servers";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
 import { listCatalogEntries, SOURCE_CATALOG } from "@/lib/source-catalog";
 import type { DatasetProviderId } from "@/lib/source-catalog";
@@ -250,15 +251,43 @@ export async function applySpaceSetupCommand(
   authz: AuthzContext,
   input: ApplySpaceSetup,
 ): Promise<ApplySpaceSetupResult> {
-  // Create the space first (audited admin.collection.create + paired endpoint).
-  const created = await createCollectionCommand(authz, {
-    slug: input.newSpace.slug,
-    name: input.newSpace.name,
-    embeddingModelId: input.embeddingModelId,
-    audienceDescription: input.newSpace.audienceDescription,
-    exampleQuestions: input.newSpace.exampleQuestions,
-  });
-  const slug = created.collection.slug;
+  // Exactly one target: reuse an existing space, or create a new one.
+  if (Boolean(input.reuseSlug) === Boolean(input.newSpace)) {
+    throw new Error("provide exactly one of reuseSlug or newSpace");
+  }
+
+  // Resolve the target space — either the existing one to reuse, or a freshly
+  // created one (audited admin.collection.create + paired endpoint).
+  let slug: string;
+  let collectionId: string;
+  let mcpServerId: string;
+  let mcpServerSlug: string;
+  if (input.reuseSlug) {
+    authz.require("read", "Collection");
+    const existing = await loadCollectionBySlug(input.reuseSlug);
+    if (!existing) throw new Error(`collection ${input.reuseSlug} not found`);
+    if (!existing.pairedMcpServerId) {
+      throw new Error(`collection ${input.reuseSlug} has no paired knowledge endpoint`);
+    }
+    const server = await loadMcpServerById(existing.pairedMcpServerId);
+    if (!server) throw new Error(`collection ${input.reuseSlug} has no paired knowledge endpoint`);
+    slug = existing.slug;
+    collectionId = existing.id;
+    mcpServerId = server.id;
+    mcpServerSlug = server.slug;
+  } else {
+    const created = await createCollectionCommand(authz, {
+      slug: input.newSpace!.slug,
+      name: input.newSpace!.name,
+      embeddingModelId: input.embeddingModelId,
+      audienceDescription: input.newSpace!.audienceDescription,
+      exampleQuestions: input.newSpace!.exampleQuestions,
+    });
+    slug = created.collection.slug;
+    collectionId = created.collection.id;
+    mcpServerId = created.mcpServer.id;
+    mcpServerSlug = created.mcpServer.slug;
+  }
 
   // Install each chosen source INTO the new space. Re-parse through the install
   // schema so per-kind requirements are enforced and defaults applied, exactly
@@ -315,13 +344,7 @@ export async function applySpaceSetupCommand(
     );
   }
 
-  return {
-    slug,
-    collectionId: created.collection.id,
-    mcpServerId: created.mcpServer.id,
-    mcpServerSlug: created.mcpServer.slug,
-    installed,
-  };
+  return { slug, collectionId, mcpServerId, mcpServerSlug, installed };
 }
 
 /**

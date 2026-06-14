@@ -10,11 +10,11 @@
  * Step 1's "Next" runs the (async) suggestion; reaching steps 2-4 implies a
  * proposal exists. The review step's primary button applies directly.
  */
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowRight, Check, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Loader2, Sparkles } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,9 +39,14 @@ import {
   type WizardStepItem,
 } from "../_components/wizard";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
-import { exposeCollectionToOpenWebUiAction } from "@/app/actions/openwebui";
 import { exposeCollectionToEneoAction } from "@/app/actions/eneo";
-import type { HydratedSpaceSetupProposal, ApplySpaceSetupResult } from "@/lib/commands/space-setup";
+import { createApiKeyAction } from "@/app/actions/api-keys";
+import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
+import {
+  ProvisionTargetFields,
+  type OwuiProvisionTarget,
+} from "../api-keys/_components/provision-target-fields";
+import type { HydratedSpaceSetupProposal } from "@/lib/commands/space-setup";
 import type { ReachTargets } from "@/lib/commands/integrations";
 import { PlaygroundSessionProvider } from "../_components/playground-session-context";
 import {
@@ -56,6 +61,16 @@ import type { DatasetParamsState } from "../open-data/_components/dataset-params
 type EmbeddingModelOption = { id: string; name: string; providerLabel: string };
 type WizardStep = 1 | 2 | 3 | 4;
 const TOTAL_STEPS = 4;
+
+/**
+ * The knowledge backing the package once assembled — one new space, or N reused
+ * existing spaces. Carries the collection ids (for the grant scope at the expose
+ * step) and per-space endpoint slug (for the embedded Test chat).
+ */
+type AppliedPackage = {
+  spaces: { slug: string; name: string; mcpServerSlug: string }[];
+  collectionIds: string[];
+};
 
 const DATASET_PARAMS = {
   kolada: KoladaParams,
@@ -100,10 +115,16 @@ export function SpaceSetupWizard({
   const [suggestedGoal, setSuggestedGoal] = useState("");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
-  /** Set once the space is created — flips the dialog into the Reach + Test phase. */
-  const [applied, setApplied] = useState<ApplySpaceSetupResult | null>(null);
+  /** Set once the knowledge is assembled — flips the dialog into the Expose + Test phase. */
+  const [applied, setApplied] = useState<AppliedPackage | null>(null);
 
   const [proposal, setProposal] = useState<HydratedSpaceSetupProposal | null>(null);
+  /**
+   * Existing spaces the operator chose to reuse (use-as-is, never modified).
+   * Non-empty ⇒ reuse mode: the new-space fields + Sources step are skipped and
+   * the package is backed by exactly these spaces.
+   */
+  const [reuseSpaces, setReuseSpaces] = useState<{ slug: string; name: string }[]>([]);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
@@ -121,6 +142,7 @@ export function SpaceSetupWizard({
       setGoal("");
       setSuggestedGoal("");
       setProposal(null);
+      setReuseSpaces([]);
       setName("");
       setSlug("");
       setDescription("");
@@ -138,6 +160,7 @@ export function SpaceSetupWizard({
 
   function applyProposal(p: HydratedSpaceSetupProposal) {
     setProposal(p);
+    setReuseSpaces([]);
     setName(p.newSpace.name);
     setSlug(p.newSpace.slug);
     setDescription(p.newSpace.audienceDescription);
@@ -179,8 +202,18 @@ export function SpaceSetupWizard({
     setter(next);
   }
 
-  const basicsValid = name.trim().length > 0 && slug.trim().length > 0;
+  const isReuse = reuseSpaces.length > 0;
+  const basicsValid = isReuse || (name.trim().length > 0 && slug.trim().length > 0);
   const incompleteDataset = [...selectedDatasets].some((id) => !datasetParams[id]?.complete);
+
+  /** Toggle an existing space in/out of the reuse set (use-as-is, multi-select). */
+  function toggleReuse(space: { slug: string; name: string }) {
+    setReuseSpaces((prev) =>
+      prev.some((s) => s.slug === space.slug)
+        ? prev.filter((s) => s.slug !== space.slug)
+        : [...prev, space],
+    );
+  }
 
   function goNext() {
     if (step === 1) return void suggestAndAdvance();
@@ -192,6 +225,33 @@ export function SpaceSetupWizard({
     if (!proposal) return;
     setApplying(true);
     try {
+      if (isReuse) {
+        // Reuse: use the selected existing spaces as-is. Resolve each to its id +
+        // paired endpoint (installs nothing — they are never modified).
+        const resolved = await Promise.all(
+          reuseSpaces.map(async (sp) => {
+            const r = await applySpaceSetupAction({
+              reuseSlug: sp.slug,
+              catalogEntryIds: [],
+              eservice: null,
+              datasets: [],
+              runNow: false,
+            });
+            return {
+              slug: r.slug,
+              name: sp.name,
+              mcpServerSlug: r.mcpServerSlug,
+              id: r.collectionId,
+            };
+          }),
+        );
+        setApplied({
+          spaces: resolved.map(({ slug, name, mcpServerSlug }) => ({ slug, name, mcpServerSlug })),
+          collectionIds: resolved.map((r) => r.id),
+        });
+        return;
+      }
+
       const exampleQuestions = questions
         .split("\n")
         .map((q) => q.trim())
@@ -217,10 +277,13 @@ export function SpaceSetupWizard({
         runNow: true,
       });
       toast.success(t("applySuccess", { count: result.installed.length }));
-      // Don't navigate away — transition into the Reach + Test phase so the
-      // operator can make the space reachable in their chat tool and try it.
+      // Don't navigate away — transition into the Expose + Test phase so the
+      // operator can expose the knowledge to a chat client and try it.
       router.refresh();
-      setApplied(result);
+      setApplied({
+        spaces: [{ slug: result.slug, name, mcpServerSlug: result.mcpServerSlug }],
+        collectionIds: [result.collectionId],
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("applyError"));
     } finally {
@@ -228,9 +291,9 @@ export function SpaceSetupWizard({
     }
   }
 
-  /** Leave the post-apply phase: land on the new space's page and close. */
+  /** Leave the post-apply phase: land on the primary space's page and close. */
   function finishToCollection() {
-    if (applied) router.push(`/collections/${applied.slug}`);
+    if (applied?.spaces[0]) router.push(`/collections/${applied.spaces[0].slug}`);
     reset();
   }
 
@@ -253,7 +316,7 @@ export function SpaceSetupWizard({
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : reset())}>
       <DialogContent className="flex h-[min(90vh,760px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
         {applied ? (
-          <ReachAndTestPhase
+          <ExposeAndTestPhase
             applied={applied}
             reachTargets={reachTargets}
             completionModels={completionModels}
@@ -319,87 +382,145 @@ export function SpaceSetupWizard({
                         <div className="text-sm font-medium">{t("existingHeading")}</div>
                         <p className="text-muted-foreground text-xs">{t("existingHint")}</p>
                         <ul className="grid gap-1.5">
-                          {proposal.existingMatches.map((m) => (
-                            <li key={m.slug} className="flex items-start gap-2 text-sm">
-                              <Badge variant="secondary" className="mt-0.5 shrink-0">
-                                {t(`relevance.${m.relevance}`)}
-                              </Badge>
-                              <span>
-                                <Link
-                                  href={`/collections/${m.slug}`}
-                                  className="font-medium underline-offset-4 hover:underline"
+                          {proposal.existingMatches.map((m) => {
+                            const selected = reuseSpaces.some((s) => s.slug === m.slug);
+                            return (
+                              <li
+                                key={m.slug}
+                                className="border-border flex items-start justify-between gap-3 rounded-md border p-2 text-sm"
+                              >
+                                <span className="grid min-w-0 gap-0.5">
+                                  <span className="flex items-center gap-2">
+                                    <Badge variant="secondary" className="shrink-0">
+                                      {t(`relevance.${m.relevance}`)}
+                                    </Badge>
+                                    <span className="font-medium">{m.name}</span>
+                                    <Link
+                                      href={`/collections/${m.slug}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={t("openExisting")}
+                                      className="text-muted-foreground hover:text-foreground"
+                                    >
+                                      <ExternalLink className="size-3.5" />
+                                    </Link>
+                                  </span>
+                                  <span className="text-muted-foreground">{m.reason}</span>
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={selected ? "secondary" : "outline"}
+                                  aria-pressed={selected}
+                                  className="shrink-0"
+                                  onClick={() => toggleReuse({ slug: m.slug, name: m.name })}
                                 >
-                                  {m.name}
-                                </Link>{" "}
-                                <span className="text-muted-foreground">— {m.reason}</span>
-                              </span>
-                            </li>
-                          ))}
+                                  {selected ? <Check className="size-4" /> : null}
+                                  {t("useThisSpace")}
+                                </Button>
+                              </li>
+                            );
+                          })}
                         </ul>
                       </div>
                     )}
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="ss-name">{t("nameLabel")}</Label>
-                      <Input id="ss-name" value={name} onChange={(e) => setName(e.target.value)} />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="ss-slug">{t("slugLabel")}</Label>
-                      <Input
-                        id="ss-slug"
-                        className="font-mono"
-                        pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-                        value={slug}
-                        onChange={(e) => setSlug(e.target.value)}
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="ss-desc">{t("descriptionLabel")}</Label>
-                      <Textarea
-                        id="ss-desc"
-                        rows={2}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="ss-questions">{t("questionsLabel")}</Label>
-                      <Textarea
-                        id="ss-questions"
-                        rows={3}
-                        value={questions}
-                        onChange={(e) => setQuestions(e.target.value)}
-                      />
-                      <p className="text-muted-foreground text-xs">{t("questionsHint")}</p>
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="ss-model">{t("modelLabel")}</Label>
-                      <Select value={modelId} onValueChange={(v) => v && setModelId(v)}>
-                        <SelectTrigger id="ss-model" className="w-full min-w-0 overflow-hidden">
-                          <SelectValue placeholder={t("modelPlaceholder")}>
-                            {(value: unknown) =>
-                              availableModels.find((m) => m.id === value)?.name ??
-                              t("modelPlaceholder")
-                            }
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {groupByProvider(availableModels).map(([provider, models]) => (
-                            <SelectGroup key={provider}>
-                              <SelectLabel>{provider}</SelectLabel>
-                              {models.map((m) => (
-                                <SelectItem key={m.id} value={m.id}>
-                                  {m.name}
-                                </SelectItem>
+
+                    {isReuse ? (
+                      <div className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3">
+                        <span className="text-sm">
+                          {t("reusingLabel", { count: reuseSpaces.length })}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="shrink-0"
+                          onClick={() => setReuseSpaces([])}
+                        >
+                          {t("createNewInstead")}
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="ss-name">{t("nameLabel")}</Label>
+                          <Input
+                            id="ss-name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="ss-slug">{t("slugLabel")}</Label>
+                          <Input
+                            id="ss-slug"
+                            className="font-mono"
+                            pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+                            value={slug}
+                            onChange={(e) => setSlug(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="ss-desc">{t("descriptionLabel")}</Label>
+                          <Textarea
+                            id="ss-desc"
+                            rows={2}
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="ss-questions">{t("questionsLabel")}</Label>
+                          <Textarea
+                            id="ss-questions"
+                            rows={3}
+                            value={questions}
+                            onChange={(e) => setQuestions(e.target.value)}
+                          />
+                          <p className="text-muted-foreground text-xs">{t("questionsHint")}</p>
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="ss-model">{t("modelLabel")}</Label>
+                          <Select value={modelId} onValueChange={(v) => v && setModelId(v)}>
+                            <SelectTrigger id="ss-model" className="w-full min-w-0 overflow-hidden">
+                              <SelectValue placeholder={t("modelPlaceholder")}>
+                                {(value: unknown) =>
+                                  availableModels.find((m) => m.id === value)?.name ??
+                                  t("modelPlaceholder")
+                                }
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {groupByProvider(availableModels).map(([provider, models]) => (
+                                <SelectGroup key={provider}>
+                                  <SelectLabel>{provider}</SelectLabel>
+                                  {models.map((m) => (
+                                    <SelectItem key={m.id} value={m.id}>
+                                      {m.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
                               ))}
-                            </SelectGroup>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : null}
 
-                {step === 3 && proposal ? (
+                {step === 3 && proposal && isReuse ? (
+                  <div className="grid gap-5">
+                    <WizardStepHeader
+                      title={t("sourcesStepTitle")}
+                      description={t("reuseSourcesNote")}
+                      indicator={t("stepIndicator", { current: 3, total: TOTAL_STEPS })}
+                    />
+                    <p className="text-muted-foreground text-sm">{t("reuseSourcesBody")}</p>
+                  </div>
+                ) : null}
+
+                {step === 3 && proposal && !isReuse ? (
                   <div className="grid gap-5">
                     <WizardStepHeader
                       title={t("sourcesStepTitle")}
@@ -500,28 +621,37 @@ export function SpaceSetupWizard({
                       indicator={t("stepIndicator", { current: 4, total: TOTAL_STEPS })}
                     />
                     <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
-                      <WizardReviewRow label={t("nameLabel")} value={name.trim() || "—"} />
-                      <WizardReviewRow label={t("slugLabel")} value={slug.trim() || "—"} />
-                      <WizardReviewRow
-                        label={t("descriptionLabel")}
-                        value={description.trim() || "—"}
-                      />
-                      <WizardReviewRow
-                        label={t("reviewSources")}
-                        value={String(selectedCatalog.size)}
-                      />
-                      <WizardReviewRow
-                        label={t("reviewEservice")}
-                        value={
-                          includeEservice && proposal.eservice
-                            ? proposal.eservice.municipalityName
-                            : t("reviewNone")
-                        }
-                      />
-                      <WizardReviewRow
-                        label={t("reviewDatasets")}
-                        value={String(selectedDatasets.size)}
-                      />
+                      {isReuse ? (
+                        <WizardReviewRow
+                          label={t("reviewTargetExisting")}
+                          value={reuseSpaces.map((s) => s.name).join(", ")}
+                        />
+                      ) : (
+                        <>
+                          <WizardReviewRow label={t("nameLabel")} value={name.trim() || "—"} />
+                          <WizardReviewRow label={t("slugLabel")} value={slug.trim() || "—"} />
+                          <WizardReviewRow
+                            label={t("descriptionLabel")}
+                            value={description.trim() || "—"}
+                          />
+                          <WizardReviewRow
+                            label={t("reviewSources")}
+                            value={String(selectedCatalog.size)}
+                          />
+                          <WizardReviewRow
+                            label={t("reviewEservice")}
+                            value={
+                              includeEservice && proposal.eservice
+                                ? proposal.eservice.municipalityName
+                                : t("reviewNone")
+                            }
+                          />
+                          <WizardReviewRow
+                            label={t("reviewDatasets")}
+                            value={String(selectedDatasets.size)}
+                          />
+                        </>
+                      )}
                     </div>
                   </div>
                 ) : null}
@@ -566,69 +696,72 @@ export function SpaceSetupWizard({
   );
 }
 
-type ExposeState = "pending" | "done" | "error";
+type ExposeState = "idle" | "pending" | "done" | "error";
 
 /**
- * Post-apply phase: the space exists. Make it reachable in the operator's
- * configured chat tool(s) — one card per CONFIGURED integration (none ⇒ a
- * plain-language handoff to /integrations) — and let them try a question against
- * the new corpus right here. The grant/endpoint/pairing are all handled
- * silently; the operator never sees a bearer token.
+ * Post-apply phase: the knowledge is assembled. Expose it to a chat **client** —
+ * for OpenWebUI, target a specific model (a grant scoped to the assembled spaces
+ * is minted silently and provisioned to that model); Eneo + the no-integration
+ * case keep the connection-wide reach handoff for now. Then try a question
+ * against the corpus right here. The operator never sees a bearer token.
  */
-function ReachAndTestPhase({
+function ExposeAndTestPhase({
   applied,
   reachTargets,
   completionModels,
   exampleQuestion,
   onDone,
 }: {
-  applied: ApplySpaceSetupResult;
+  applied: AppliedPackage;
   reachTargets: ReachTargets;
   completionModels: PlaygroundChatModelOption[];
   exampleQuestion?: string;
   onDone: () => void;
 }) {
   const t = useTranslations("SpaceSetup");
-  const [status, setStatus] = useState<Record<string, ExposeState>>({});
-  const hasIntegration = reachTargets.openwebui.length + reachTargets.eneo.length > 0;
+  const primary = applied.spaces[0];
+  const hasOwui = reachTargets.openwebui.length > 0;
+  const hasEneo = reachTargets.eneo.length > 0;
 
-  async function expose(kind: "openwebui" | "eneo", connectionId: string) {
-    setStatus((s) => ({ ...s, [connectionId]: "pending" }));
+  // OpenWebUI: pick a model, mint a grant scoped to the assembled spaces, provision.
+  const [target, setTarget] = useState<OwuiProvisionTarget | null>(null);
+  const [owuiState, setOwuiState] = useState<ExposeState>("idle");
+  const onTargetChange = useCallback((next: OwuiProvisionTarget | null) => setTarget(next), []);
+
+  async function exposeToOwui() {
+    if (!target) return;
+    setOwuiState("pending");
     try {
-      const input = { collectionSlug: applied.slug, connectionId };
-      if (kind === "openwebui") await exposeCollectionToOpenWebUiAction(input);
-      else await exposeCollectionToEneoAction(input);
-      setStatus((s) => ({ ...s, [connectionId]: "done" }));
-      toast.success(t("reach.pairedSuccess"));
+      const grant = await createApiKeyAction({
+        name: primary ? primary.name : "Assistant",
+        surfaces: ["mcp"],
+        collections: applied.collectionIds,
+      });
+      await provisionGrantToTargetAction({ apiKeyId: grant.id, target });
+      setOwuiState("done");
+      toast.success(t("expose.success"));
     } catch (err) {
-      setStatus((s) => ({ ...s, [connectionId]: "error" }));
-      toast.error(err instanceof Error ? err.message : t("reach.error"));
+      setOwuiState("error");
+      toast.error(err instanceof Error ? err.message : t("expose.error"));
     }
   }
 
-  const reachRow = (kind: "openwebui" | "eneo", id: string, label: string) => {
-    const state = status[id];
-    const done = state === "done";
-    return (
-      <div
-        key={id}
-        className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3"
-      >
-        <span className="text-sm font-medium">{label}</span>
-        <Button
-          type="button"
-          size="sm"
-          variant={done ? "ghost" : "default"}
-          disabled={state === "pending" || done}
-          onClick={() => expose(kind, id)}
-        >
-          {state === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
-          {done ? <Check className="size-4" /> : null}
-          {done ? t("reach.paired") : t("reach.pairButton")}
-        </Button>
-      </div>
-    );
-  };
+  // Eneo: connection-wide reach over every assembled space (per-space targeting
+  // is the documented follow-up).
+  const [eneoStatus, setEneoStatus] = useState<Record<string, ExposeState>>({});
+  async function exposeToEneo(connectionId: string) {
+    setEneoStatus((s) => ({ ...s, [connectionId]: "pending" }));
+    try {
+      for (const sp of applied.spaces) {
+        await exposeCollectionToEneoAction({ collectionSlug: sp.slug, connectionId });
+      }
+      setEneoStatus((s) => ({ ...s, [connectionId]: "done" }));
+      toast.success(t("reach.pairedSuccess"));
+    } catch (err) {
+      setEneoStatus((s) => ({ ...s, [connectionId]: "error" }));
+      toast.error(err instanceof Error ? err.message : t("reach.error"));
+    }
+  }
 
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[auto_1fr_auto]">
@@ -644,17 +777,63 @@ function ReachAndTestPhase({
 
       <div className="grid min-h-0 gap-5 overflow-y-auto px-6 py-5">
         <section className="grid gap-2">
-          <div className="text-sm font-medium">{t("reach.reachHeading")}</div>
-          {hasIntegration ? (
-            <div className="grid gap-2">
-              {reachTargets.openwebui.map((c) =>
-                reachRow("openwebui", c.id, t("reach.pairOpenWebUi", { label: c.label })),
-              )}
-              {reachTargets.eneo.map((c) =>
-                reachRow("eneo", c.id, t("reach.pairEneo", { label: c.label })),
+          <div className="text-sm font-medium">{t("expose.heading")}</div>
+          <p className="text-muted-foreground text-xs">{t("expose.body")}</p>
+
+          {hasOwui ? (
+            <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
+              {owuiState === "done" ? (
+                <div className="text-success flex items-center gap-2 text-sm">
+                  <Check className="size-4" />
+                  {t("expose.success")}
+                </div>
+              ) : (
+                <>
+                  <ProvisionTargetFields onChange={onTargetChange} />
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="justify-self-start"
+                    disabled={!target || owuiState === "pending"}
+                    onClick={exposeToOwui}
+                  >
+                    {owuiState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
+                    {t("expose.button")}
+                  </Button>
+                </>
               )}
             </div>
-          ) : (
+          ) : null}
+
+          {hasEneo
+            ? reachTargets.eneo.map((c) => {
+                const state = eneoStatus[c.id];
+                const done = state === "done";
+                return (
+                  <div
+                    key={c.id}
+                    className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3"
+                  >
+                    <span className="text-sm font-medium">
+                      {t("reach.pairEneo", { label: c.label })}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={done ? "ghost" : "default"}
+                      disabled={state === "pending" || done}
+                      onClick={() => exposeToEneo(c.id)}
+                    >
+                      {state === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
+                      {done ? <Check className="size-4" /> : null}
+                      {done ? t("reach.paired") : t("reach.pairButton")}
+                    </Button>
+                  </div>
+                );
+              })
+            : null}
+
+          {!hasOwui && !hasEneo ? (
             <div className="border-border bg-card grid gap-2 rounded-lg border p-3 text-sm">
               <p className="text-muted-foreground">{t("reach.noIntegration")}</p>
               <Link
@@ -664,10 +843,10 @@ function ReachAndTestPhase({
                 {t("reach.connectLink")}
               </Link>
             </div>
-          )}
+          ) : null}
         </section>
 
-        {completionModels.length > 0 ? (
+        {completionModels.length > 0 && primary ? (
           <section className="grid min-h-0 gap-2">
             <div className="text-sm font-medium">{t("reach.testHeading")}</div>
             <div className="border-border h-[320px] overflow-hidden rounded-lg border">
@@ -675,7 +854,7 @@ function ReachAndTestPhase({
                 <PlaygroundChatPanel
                   backend={{
                     kind: "mcp-playground",
-                    serverSlug: applied.mcpServerSlug,
+                    serverSlug: primary.mcpServerSlug,
                     completionModels,
                   }}
                   showExposure={false}

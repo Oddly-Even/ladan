@@ -54,6 +54,8 @@ export type AuditAction =
   | "admin.api_key.set_grouping"
   | "admin.api_key.set_tags"
   | "admin.api_key.set_data_sources"
+  | "admin.api_key.provision_target"
+  | "admin.api_key.unprovision_target"
   | "admin.user.create"
   | "admin.user.update"
   | "admin.user.set_role"

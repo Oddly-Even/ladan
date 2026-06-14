@@ -74,6 +74,9 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   rotate_api_key: "Rotera API-nyckel",
   revoke_api_key: "Återkalla API-nyckel",
   delete_api_key: "Ta bort API-nyckel",
+  provision_grant_to_target: "Koppla åtkomst till ett chattverktyg",
+  unprovision_grant_from_target: "Koppla bort åtkomst från målet",
+  get_grant_target_binding: "Hämta åtkomstens kopplingsmål",
   // providers
   list_provider_credentials: "Lista leverantörsuppgifter",
   create_provider_credential: "Skapa leverantörsuppgift",

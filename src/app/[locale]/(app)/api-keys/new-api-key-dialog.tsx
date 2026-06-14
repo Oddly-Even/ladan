@@ -12,10 +12,15 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { createApiKeyAction } from "@/app/actions/api-keys";
+import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
 import { stashBearer } from "./_components/bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { ScopeFields, SurfacesField, type CollectionOption } from "./_components/scope-fields";
+import {
+  ProvisionTargetFields,
+  type OwuiProvisionTarget,
+} from "./_components/provision-target-fields";
 import {
   WizardRail,
   WizardReviewRow,
@@ -23,8 +28,7 @@ import {
   type WizardStepItem,
 } from "../_components/wizard";
 
-type WizardStep = 1 | 2 | 3;
-const TOTAL_STEPS = 3;
+type WizardStep = 1 | 2 | 3 | 4;
 
 export function NewApiKeyDialog({
   collections,
@@ -83,7 +87,14 @@ export function NewApiKeyDialog({
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     () => new Set(initialCapabilities ?? []),
   );
+  const [provisionTarget, setProvisionTarget] = useState<OwuiProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // The optional "Provision to integration" step is only offered in the standalone
+  // flow (navigates to the grant page); embedded hosts (`onCreated`) keep 3 steps.
+  const provisionStepEnabled = !onCreated;
+  const lastStep: WizardStep = provisionStepEnabled ? 4 : 3;
+  const totalSteps = lastStep;
 
   function reset() {
     setStep(1);
@@ -91,6 +102,7 @@ export function NewApiKeyDialog({
     setSurfaces(new Set(["mcp", "rest"]));
     setSelectedCollections(new Set(initialCollectionIds ?? []));
     setSelectedCapabilities(new Set(initialCapabilities ?? []));
+    setProvisionTarget(null);
     setSubmitting(false);
   }
 
@@ -128,6 +140,21 @@ export function NewApiKeyDialog({
         collections: cols,
         capabilities: caps,
       });
+      // Optional provisioning: bind the new grant to the chosen model. The grant's
+      // token is rotated into the model, so the one-time bearer is NOT revealed
+      // (it's consumed). A provision failure keeps the created grant — the
+      // operator finishes on the grant page and can retry there.
+      if (provisionStepEnabled && provisionTarget) {
+        try {
+          await provisionGrantToTargetAction({ apiKeyId: created.id, target: provisionTarget });
+          toast.success(t("provision.toast.provisioned"));
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t("provision.errors.provisionFailed"));
+        }
+        close();
+        router.push(`/api-keys/${created.id}`);
+        return;
+      }
       stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
       close();
@@ -147,6 +174,8 @@ export function NewApiKeyDialog({
       setStep(2);
     } else if (step === 2) {
       setStep(3);
+    } else if (step === 3 && provisionStepEnabled) {
+      setStep(4);
     }
   }
 
@@ -154,6 +183,15 @@ export function NewApiKeyDialog({
     { value: 1, title: tw("steps.basics"), description: tw("steps.basicsDescription") },
     { value: 2, title: tw("steps.scope"), description: tw("steps.scopeDescription") },
     { value: 3, title: tw("steps.review"), description: tw("steps.reviewDescription") },
+    ...(provisionStepEnabled
+      ? [
+          {
+            value: 4,
+            title: t("provision.step.title"),
+            description: t("provision.step.description"),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -226,7 +264,7 @@ export function NewApiKeyDialog({
                     <WizardStepHeader
                       title={tw("step1Title")}
                       description={tw("step1Description")}
-                      indicator={tw("stepIndicator", { current: 1, total: TOTAL_STEPS })}
+                      indicator={tw("stepIndicator", { current: 1, total: totalSteps })}
                     />
                     <div className="grid gap-2">
                       <Label htmlFor="api-key-name">{t("newDialog.nameLabel")}</Label>
@@ -248,7 +286,7 @@ export function NewApiKeyDialog({
                     <WizardStepHeader
                       title={tw("step2Title")}
                       description={tw("step2Description")}
-                      indicator={tw("stepIndicator", { current: 2, total: TOTAL_STEPS })}
+                      indicator={tw("stepIndicator", { current: 2, total: totalSteps })}
                     />
                     <ScopeFields
                       collections={collections}
@@ -265,7 +303,7 @@ export function NewApiKeyDialog({
                     <WizardStepHeader
                       title={tw("step3Title")}
                       description={tw("step3Description")}
-                      indicator={tw("stepIndicator", { current: 3, total: TOTAL_STEPS })}
+                      indicator={tw("stepIndicator", { current: 3, total: totalSteps })}
                     />
                     <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
                       <WizardReviewRow
@@ -298,6 +336,20 @@ export function NewApiKeyDialog({
                     </p>
                   </div>
                 ) : null}
+
+                {step === 4 ? (
+                  <div className="grid gap-5">
+                    <WizardStepHeader
+                      title={t("provision.step.title")}
+                      description={t("provision.step.description")}
+                      indicator={tw("stepIndicator", { current: 4, total: totalSteps })}
+                    />
+                    <p className="text-muted-foreground text-[13px] leading-snug">
+                      {t("provision.stepOptionalHint")}
+                    </p>
+                    <ProvisionTargetFields onChange={setProvisionTarget} />
+                  </div>
+                ) : null}
               </div>
 
               <div className="bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-between">
@@ -309,9 +361,13 @@ export function NewApiKeyDialog({
                 >
                   {step === 1 ? tCommon("cancel") : tw("back")}
                 </Button>
-                {step === 3 ? (
+                {step === lastStep ? (
                   <Button type="button" onClick={onCreate} disabled={submitting || !step1Valid}>
-                    {submitting ? t("newDialog.creating") : t("newDialog.create")}
+                    {submitting
+                      ? t("newDialog.creating")
+                      : provisionStepEnabled && provisionTarget
+                        ? t("provision.createAndProvision")
+                        : t("newDialog.create")}
                   </Button>
                 ) : (
                   <Button type="button" onClick={goNext} disabled={step === 1 && !step1Valid}>

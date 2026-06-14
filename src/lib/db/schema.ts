@@ -1511,6 +1511,40 @@ export const apiKeyDataSource = pgTable(
 );
 
 /**
+ * Records that a grant (`api_key`) has been provisioned to an integration target
+ * — an OpenWebUI model today, an Eneo space later. The grant IS the bearer
+ * installed in the target's tool server (provisioning rotates it to obtain
+ * cleartext), so this table is the source of truth for:
+ *   - display ("this grant is provisioned to model X on connection Y"),
+ *   - the 1:1 guardrail (`unique(apiKeyId)` — a grant binds at most one target),
+ *   - teardown ref-counting (`toolServerUrls`: an OpenWebUI tool-server entry is
+ *     removed on unprovision only when no OTHER binding nor an `owui_config`
+ *     pairing still references its URL).
+ *
+ * `connectionId` is a bare UUID (no FK) so the table stays vendor-neutral across
+ * `openwebui_connection` / `eneo_connection`; the per-integration provisioner
+ * owns the relationship. `childApiKeyId` is deliberately absent — there are no
+ * child grants; the bound grant is the credential.
+ */
+export const grantTargetBinding = pgTable(
+  "grant_target_binding",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    apiKeyId: uuid("api_key_id")
+      .references(() => apiKey.id, { onDelete: "cascade" })
+      .notNull(),
+    targetType: text("target_type", { enum: ["openwebui", "eneo"] }).notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    /** The target's id within the integration (OpenWebUI model id / Eneo space id). */
+    targetRef: text("target_ref").notNull(),
+    /** The Ladan MCP endpoint URLs registered for this grant, for teardown ref-counting. */
+    toolServerUrls: jsonb("tool_server_urls").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("grant_target_binding_api_key_uq").on(t.apiKeyId)],
+);
+
+/**
  * Generic operator/system tags for first-class resources. `resourceId` is a
  * polymorphic UUID pointing at the row named by `resourceType`; we deliberately
  * avoid FKs so the same table can tag collections, sources, MCP servers, and

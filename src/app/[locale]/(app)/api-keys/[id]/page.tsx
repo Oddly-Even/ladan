@@ -18,6 +18,7 @@ import {
 import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import { grantCostFor } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
@@ -38,6 +39,7 @@ import { API_KEY_DETAIL_TABS, type ApiKeyDetailTab } from "./_components/api-key
 import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
 import { ApiKeyPushSourcesCard } from "./_components/api-key-push-sources-card";
 import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
+import { ApiKeyProvisionPanel } from "../_components/api-key-provision-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +82,7 @@ export default async function ApiKeyDetailPage({
     tScope,
     fmt,
     tabularCollectionIds,
+    binding,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -95,6 +98,7 @@ export default async function ApiKeyDetailPage({
     getTranslations("ApiKeys.scope"),
     getFormatter(),
     listCollectionIdsWithTabularFiles(),
+    findBindingForGrant(id),
   ]);
   if (!key) notFound();
 
@@ -200,6 +204,20 @@ export default async function ApiKeyDetailPage({
                 />
                 <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
                 {launchKit ? <ApiKeyLaunchKitPanel kit={launchKit} /> : null}
+                {key.revokedAt ? null : (
+                  <ApiKeyProvisionPanel
+                    apiKeyId={key.id}
+                    binding={
+                      binding
+                        ? {
+                            targetType: binding.targetType,
+                            connectionId: binding.connectionId,
+                            targetRef: binding.targetRef,
+                          }
+                        : null
+                    }
+                  />
+                )}
               </div>
             )
           }

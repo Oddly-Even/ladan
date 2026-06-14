@@ -26,9 +26,6 @@ import {
 
 import { Link } from "@/i18n/navigation";
 import { listCollectionsWithStats, type CollectionWithStats } from "@/lib/providers/collections";
-import { listProviderCredentials } from "@/lib/providers/credentials";
-import { listEmbeddingModels } from "@/lib/providers/embedding-models";
-import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/aggregates";
 import { loadEmbedCostSeries, loadPagesIndexedSeries } from "@/lib/health/timeseries";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
@@ -55,11 +52,10 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { NewCollectionDialog } from "./new-collection-dialog";
 import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
-import { PiiBackfillPanel, PiiMaskPanel } from "./_components/pii-panels";
+import { PiiPanel } from "./_components/pii-panels";
 import { ProviderFaultPanel } from "./_components/provider-fault-panel";
 import { listProviderFaultBanners } from "@/lib/providers/provider-faults";
 import { countStaleBackfillRows } from "@/lib/pii/backfill";
@@ -77,35 +73,20 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardPage() {
-  const [
-    collections,
-    sources,
-    mcpServers,
-    models,
-    credentials,
-    health,
-    audit,
-    pages,
-    cost,
-    t,
-    format,
-    now,
-    auth,
-  ] = await Promise.all([
-    listCollectionsWithStats(),
-    listAllDataSources(),
-    listMcpServers(),
-    listEmbeddingModels(),
-    listProviderCredentials(),
-    loadHealthAggregates("24h"),
-    auditLogStats(),
-    loadPagesIndexedSeries("24h"),
-    loadEmbedCostSeries("24h"),
-    getTranslations("Dashboard"),
-    getFormatter(),
-    getNow(),
-    authorize(),
-  ]);
+  const [collections, sources, mcpServers, health, audit, pages, cost, t, format, now, auth] =
+    await Promise.all([
+      listCollectionsWithStats(),
+      listAllDataSources(),
+      listMcpServers(),
+      loadHealthAggregates("24h"),
+      auditLogStats(),
+      loadPagesIndexedSeries("24h"),
+      loadEmbedCostSeries("24h"),
+      getTranslations("Dashboard"),
+      getFormatter(),
+      getNow(),
+      authorize(),
+    ]);
   const langfuse = langfuseExportStatus();
 
   // The full storage and cost breakdowns live on /usage (gated on `read`
@@ -130,15 +111,6 @@ export default async function DashboardPage() {
   const staleBackfillCount = canReadHealth ? await countStaleBackfillRows() : null;
   // Embedding providers with a consecutive-fault streak (detection banner).
   const providerFaults = canReadHealth ? await listProviderFaultBanners() : [];
-
-  const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
-  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
-  const helperModelConfigured = (await loadDefaultHelperCompletionModel()) !== null;
-  const modelsWithProvider = models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    providerLabel: credentialLabels.get(m.providerCredentialId) ?? "Unknown",
-  }));
 
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
   const attentionCollections = collections
@@ -223,13 +195,7 @@ export default async function DashboardPage() {
       <PageHeader
         title={t("header.title")}
         subtitle={t("header.subtitle")}
-        action={
-          <NewCollectionDialog
-            availableModels={modelsWithProvider}
-            defaultEmbeddingModelId={defaultEmbeddingModelId}
-            helperModelConfigured={helperModelConfigured}
-          />
-        }
+        action={<GoalFunnelCta variant="compact" />}
       />
 
       <Card className={cn("flex flex-row flex-wrap items-center gap-3 px-5 py-4", banner.ring)}>
@@ -394,10 +360,11 @@ export default async function DashboardPage() {
       {queueHealth ? <QueueHealthPanel rows={queueHealth} canManage={canManageHealth} /> : null}
 
       {staleMaskCount !== null && staleBackfillCount !== null ? (
-        <section className="grid items-stretch gap-4 lg:grid-cols-2">
-          <PiiMaskPanel staleCount={staleMaskCount} canManage={canManageHealth} />
-          <PiiBackfillPanel staleCount={staleBackfillCount} canManage={canManageHealth} />
-        </section>
+        <PiiPanel
+          maskStaleCount={staleMaskCount}
+          scanStaleCount={staleBackfillCount}
+          canManage={canManageHealth}
+        />
       ) : null}
 
       {costs ? (

@@ -91,7 +91,7 @@
   },
   "SpaceSetup": {
     "title": "Bygg från ändamål",
-    "createSubtitle": "Beskriv ditt ändamål, så föreslår vi en kunskapsyta med källor.",
+    "createSubtitle": "Beskriv ditt ändamål, så sätter vi upp hela kedjan — en kunskapsyta med källor, sökbar i ditt teams chatt.",
     "stepIndicator": "Steg {current} av {total}",
     "next": "Nästa",
     "back": "Bakåt",
@@ -112,6 +112,19 @@
       "strong": "Stark träff",
       "partial": "Delvis"
     },
+    "useThisSpace": "Använd",
+    "openExisting": "Öppna i ny flik",
+    "reusingLabel": "Använder {count, plural, one {# befintlig yta} other {# befintliga ytor}} — de görs sökbara, de ändras inte.",
+    "createNewInstead": "Skapa ny i stället",
+    "reuseSourcesNote": "Befintliga ytor används som de är",
+    "reuseSourcesBody": "Ytorna du valt används som de är — inga källor läggs till i dem. Gå vidare till granskning.",
+    "expose": {
+      "heading": "Exponera till en chattklient",
+      "body": "Gör kunskapen användbar i ditt teams chatt genom att koppla den till en klient.",
+      "button": "Exponera",
+      "success": "Exponerad — klienten kan nu använda kunskapen.",
+      "error": "Kunde inte exponera till klienten. Försök igen."
+    },
     "newSpaceHeading": "Föreslagen ny kunskapsyta",
     "nameLabel": "Namn",
     "slugLabel": "Identifierare (slug)",
@@ -131,6 +144,7 @@
     "reviewStepTitle": "Granska",
     "reviewStepShort": "Bekräfta & skapa",
     "reviewDescription": "Granska förslaget innan du skapar kunskapsytan.",
+    "reviewTargetExisting": "Lägg till i befintlig yta",
     "reviewSources": "Källor",
     "reviewDatasets": "Dataset",
     "reviewEservice": "E-tjänst",
@@ -140,8 +154,8 @@
     "applySuccess": "Kunskapsytan skapades med {count, plural, =0 {inga källor} one {# källa} other {# källor}}.",
     "applyError": "Kunde inte skapa kunskapsytan.",
     "reach": {
-      "title": "Din kunskapsyta är klar",
-      "body": "Gör den sökbar där ditt team redan chattar och testa sedan en fråga för att se att det fungerar.",
+      "title": "Klar att använda i ditt teams chatt",
+      "body": "Sista steget i kedjan: gör den sökbar där ditt team redan chattar och testa sedan en fråga för att se att det fungerar.",
       "reachHeading": "Nå ditt team",
       "pairOpenWebUi": "Gör sökbar i {label} (OpenWebUI)",
       "pairEneo": "Gör sökbar i {label} (Eneo)",
@@ -508,7 +522,7 @@
     "outcome": {
       "title": "Vad vill du att ditt team ska kunna hitta?",
       "body": "Beskriv ett ändamål så sätter vi upp en kunskapsyta, dess källor och gör den sökbar i din chatt.",
-      "cta": "Börja från ett ändamål"
+      "cta": "Bygg från ändamål"
     },
     "header": {
       "title": "Översikt",
@@ -604,23 +618,26 @@
       "retried": "{count, plural, =0 {Inga jobb att köra om} one {# jobb köades om} other {# jobb köades om}}",
       "retryFailed": "Kunde inte köra om jobb"
     },
-    "piiMask": {
-      "title": "Personuppgiftsmaskning",
-      "current": "Aktuell för alla dokument",
-      "stale": "Äldre maskning kvarstår",
-      "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
-      "run": "Kör ommaskning",
-      "enqueued": "{count, plural, one {Ommaskning köad: # dokument} other {Ommaskning köad: # dokument}}",
-      "enqueueFailed": "Kunde inte köa ommaskningen"
-    },
-    "piiBackfill": {
-      "title": "Personuppgiftsskanning",
-      "current": "Alla dokument skannade",
-      "stale": "Oskannade dokument kvarstår",
-      "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
-      "run": "Kör skanning",
-      "enqueued": "{count, plural, one {Skanning köad: # dokument} other {Skanning köad: # dokument}}",
-      "enqueueFailed": "Kunde inte köa skanningen"
+    "pii": {
+      "title": "Personuppgifter",
+      "mask": {
+        "label": "Maskning",
+        "current": "Aktuell för alla dokument",
+        "stale": "Äldre maskning kvarstår",
+        "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
+        "run": "Kör ommaskning",
+        "enqueued": "{count, plural, one {Ommaskning köad: # dokument} other {Ommaskning köad: # dokument}}",
+        "enqueueFailed": "Kunde inte köa ommaskningen"
+      },
+      "scan": {
+        "label": "Skanning",
+        "current": "Alla dokument skannade",
+        "stale": "Oskannade dokument kvarstår",
+        "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
+        "run": "Kör skanning",
+        "enqueued": "{count, plural, one {Skanning köad: # dokument} other {Skanning köad: # dokument}}",
+        "enqueueFailed": "Kunde inte köa skanningen"
+      }
     },
     "providerFaults": {
       "title": "Embedding-leverantören sviktar",
@@ -1681,6 +1698,8 @@
     },
     "newDialog": {
       "openButton": "Ny kunskapsyta",
+      "openGoal": "Bygg från ändamål",
+      "moreOptions": "Fler alternativ",
       "menuGoal": "Från ett ändamål",
       "menuGoalDescription": "AI föreslår yta och källor",
       "menuGoalUnavailable": "Kräver en hjälpmodell",
@@ -2730,6 +2749,57 @@
       "step3Title": "Granska",
       "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med en färdig klientkonfiguration att klistra in, på nästa skärm.",
       "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm en färdig MCP-klientkonfiguration att klistra in och engångstoken att lämna till klienten."
+    },
+    "provision": {
+      "title": "Koppla till ett chattverktyg",
+      "description": "Koppla den här åtkomsten till en modell i OpenWebUI så att modellen kan söka i dess kunskap. Åtkomsten blir modellens autentisering.",
+      "step": {
+        "title": "Koppla (valfritt)",
+        "description": "Koppla till en chattmodell."
+      },
+      "stepOptionalHint": "Koppla valfritt den här åtkomsten till en OpenWebUI-modell nu, eller hoppa över och skapa åtkomsten för sig.",
+      "createAndProvision": "Skapa och koppla",
+      "dialogTitle": "Koppla till ett chattverktyg",
+      "connectionLabel": "OpenWebUI-anslutning",
+      "connectionPlaceholder": "Välj en anslutning",
+      "modelLabel": "Modell",
+      "modeExisting": "Befintlig modell",
+      "modeCreate": "Ny modell",
+      "pickModel": "Välj en modell",
+      "modelsLoading": "Laddar…",
+      "newModelName": "Namn",
+      "newModelNamePlaceholder": "Kunskapsassistent",
+      "newModelId": "Modell-id",
+      "newModelIdPlaceholder": "kunskapsassistent",
+      "baseModel": "Basmodell",
+      "pickBaseModel": "Välj en basmodell",
+      "systemPrompt": "Systemprompt (valfritt)",
+      "systemPromptPlaceholder": "Svara med kunskapsverktygen; svara inte ur minnet.",
+      "bindBridge": "Aktivera även filuppladdning",
+      "bindBridgeHelp": "Koppla Ladans filbrygga så att filer som bifogas i chatten kan läsas in.",
+      "loading": "Laddar anslutningar…",
+      "noConnections": "Ingen OpenWebUI-anslutning är konfigurerad ännu.",
+      "noConnectionsLink": "Anslut OpenWebUI",
+      "provisionButton": "Koppla",
+      "provisioning": "Kopplar…",
+      "cancel": "Avbryt",
+      "boundTo": "Kopplad modell",
+      "unprovision": "Koppla bort",
+      "unprovisionConfirmTitle": "Koppla bort den här åtkomsten?",
+      "unprovisionConfirmBody": "Modellen förlorar de här verktygen och åtkomsten återkallas.",
+      "integration": {
+        "openwebui": "OpenWebUI",
+        "eneo": "Eneo"
+      },
+      "toast": {
+        "provisioned": "Åtkomst kopplad.",
+        "unprovisioned": "Åtkomst bortkopplad."
+      },
+      "errors": {
+        "provisionFailed": "Kunde inte koppla åtkomsten.",
+        "unprovisionFailed": "Kunde inte koppla bort åtkomsten.",
+        "loadModelsFailed": "Kunde inte ladda modeller."
+      }
     },
     "newDialog": {
       "title": "Ny åtkomst",

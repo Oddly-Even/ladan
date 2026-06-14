@@ -1,17 +1,16 @@
 "use client";
 
 /**
- * Create-collection entry point. A single "Ny kunskapsyta ▾" dropdown offers
- * two ways to start: "Från ett ändamål" (the goal-first space-setup wizard) and
- * "Tom kunskapsyta" (the manual 3-field form). One click goes straight into the
- * chosen flow — both dialogs are controlled by this menu, neither has its own
- * trigger.
+ * The plain knowledge-space creator — surfaced as "Ny kunskapsyta" on the
+ * Kunskapsytor page. A focused artifact action: name + slug + embedding model,
+ * sources are added afterward on the collection page. The outcome-led "build a
+ * full package from a goal" flow is a separate concept (the goal funnel /
+ * package builder), reached from the dashboard, not from here.
  */
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ChevronDown, Plus, Sparkles } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -20,12 +19,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,7 +32,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createCollectionAction } from "@/app/actions/collections";
-import { useGoalFunnel } from "./_components/goal-funnel/goal-funnel-context";
 
 type EmbeddingModelOption = {
   id: string;
@@ -60,52 +52,19 @@ function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingMode
 export function NewCollectionDialog({
   availableModels,
   defaultEmbeddingModelId,
-  helperModelConfigured = true,
 }: {
   availableModels: EmbeddingModelOption[];
   defaultEmbeddingModelId?: string;
-  /** Gates the "from a goal" item — the goal flow needs a helper model. */
-  helperModelConfigured?: boolean;
 }) {
   const t = useTranslations("Collections.newDialog");
-  const funnel = useGoalFunnel();
   const [manualOpen, setManualOpen] = useState(false);
   const noModels = availableModels.length === 0;
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button type="button" disabled={noModels}>
-              {t("openButton")}
-              <ChevronDown className="size-4" />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuItem
-            className="items-start gap-2"
-            disabled={!helperModelConfigured}
-            onClick={() => funnel.open()}
-          >
-            <Sparkles className="mt-0.5" />
-            <span className="grid gap-0.5">
-              <span className="font-medium">{t("menuGoal")}</span>
-              <span className="text-muted-foreground text-xs">
-                {helperModelConfigured ? t("menuGoalDescription") : t("menuGoalUnavailable")}
-              </span>
-            </span>
-          </DropdownMenuItem>
-          <DropdownMenuItem className="items-start gap-2" onClick={() => setManualOpen(true)}>
-            <Plus className="mt-0.5" />
-            <span className="grid gap-0.5">
-              <span className="font-medium">{t("menuManual")}</span>
-              <span className="text-muted-foreground text-xs">{t("menuManualDescription")}</span>
-            </span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Button type="button" disabled={noModels} onClick={() => setManualOpen(true)}>
+        {t("openButton")}
+      </Button>
 
       <ManualCollectionDialog
         open={manualOpen}

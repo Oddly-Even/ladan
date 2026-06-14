@@ -37,7 +37,8 @@ import {
   persistPairingState,
   type OpenWebUiConnectionPublic,
 } from "./connection";
-import { createOpenWebUiClient, type OpenWebUiClient, type OpenWebUiToolServer } from "./client";
+import { createOpenWebUiClient, type OpenWebUiClient } from "./client";
+import { reconcileToolServers, verifyExposedToolServers } from "./tool-servers";
 import { LADAN_FILE_BRIDGE_TOOL, LADAN_FILE_BRIDGE_TOOL_ID } from "./bridge-source.generated";
 import { DEFAULT_ASSISTANT_MODEL_ID, LADAN_BANNER_ID, type PromptRecipe } from "./defaults";
 import { resolveOpenWebUiContent, type EffectiveOpenWebUiContent } from "./content";
@@ -48,9 +49,6 @@ import { removePromptsByCommand, upsertPrompts } from "./prompts";
 import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
 import type { OwuiPairingConfig } from "./pairing-types";
-
-/** OpenWebUI fetches `${url}/${path}` for the spec — Ladan serves it here. */
-const TOOL_SERVER_PATH = "openapi.json";
 
 /** OpenWebUI config flag that forwards the caller identity headers to tool servers. */
 const FORWARD_HEADERS_KEY = "ENABLE_FORWARD_USER_INFO_HEADERS";
@@ -308,29 +306,6 @@ async function currentlyExposedServerIds(conn: OpenWebUiConnectionPublic): Promi
   if (urls.size === 0) return [];
   const rows = await db.select({ id: mcpServer.id, slug: mcpServer.slug }).from(mcpServer);
   return rows.filter((r) => urls.has(mcpEndpointFor(r.slug))).map((r) => r.id);
-}
-
-/**
- * Ask OpenWebUI to verify each registered Ladan tool server. Returns the URLs
- * OpenWebUI could NOT reach (a localhost/unreachable PUBLIC_BASE_URL is the usual
- * cause). Indeterminate results (older OpenWebUI without the verify endpoint, or
- * a transient error) are treated as reachable so we don't cry wolf. Best-effort.
- */
-async function verifyExposedToolServers(
-  client: OpenWebUiClient,
-  merged: OpenWebUiToolServer[],
-  exposed: ExposedServer[],
-): Promise<string[]> {
-  const desiredUrls = new Set(exposed.map((s) => mcpEndpointFor(s.slug)));
-  const entries = merged.filter((e) => desiredUrls.has(e.url));
-  try {
-    const results = await Promise.all(
-      entries.map(async (e) => ({ url: e.url, ok: await client.verifyToolServer(e) })),
-    );
-    return results.filter((r) => r.ok === false).map((r) => r.url);
-  } catch {
-    return [];
-  }
 }
 
 /**
@@ -656,70 +631,4 @@ async function resolveCallbackKey(
     groupLabel: conn.label,
   });
   return { apiKeyId: minted.id, cleartext: minted.cleartext, reused: false };
-}
-
-/**
- * Merge the desired Ladan tool-server entries into OpenWebUI's existing list,
- * matched by URL: replace ours in place (preserving unknown fields OpenWebUI
- * added), leave foreign entries untouched, append any new ones. No duplicates.
- *
- * `cleartext` is the freshly-minted key, or undefined on reuse. When undefined
- * the secret is taken from the matched entry, falling back to any other
- * Ladan-owned entry (they all carry the same callback key) — so a reuse-pair
- * reconciles structure without touching the installed secret.
- */
-function reconcileToolServers(
-  existing: OpenWebUiToolServer[],
-  exposed: ExposedServer[],
-  cleartext: string | undefined,
-): OpenWebUiToolServer[] {
-  const desired = new Map<string, ExposedServer>();
-  for (const s of exposed) desired.set(mcpEndpointFor(s.slug), s);
-
-  const inheritedKey = existing.find(
-    (e) => desired.has(e.url) && typeof e.key === "string" && e.key.length > 0,
-  )?.key as string | undefined;
-  const keyFor = (existingKey: string | null) => cleartext ?? existingKey ?? inheritedKey ?? null;
-
-  const merged: OpenWebUiToolServer[] = [];
-  const seen = new Set<string>();
-  for (const e of existing) {
-    const server = desired.get(e.url);
-    if (!server) {
-      merged.push(e);
-      continue;
-    }
-    merged.push({
-      ...e,
-      ...structuralEntry(server, e.url),
-      key: keyFor(typeof e.key === "string" ? e.key : null),
-    });
-    seen.add(e.url);
-  }
-  for (const [url, server] of desired) {
-    if (seen.has(url)) continue;
-    merged.push({ ...structuralEntry(server, url), key: keyFor(null) });
-  }
-  return merged;
-}
-
-type StructuralEntry = {
-  url: string;
-  path: string;
-  type: string;
-  auth_type: string;
-  config: Record<string, unknown>;
-  info: Record<string, unknown>;
-};
-
-/** The non-secret fields of a Ladan tool-server entry. */
-function structuralEntry(server: ExposedServer, url: string): StructuralEntry {
-  return {
-    url,
-    path: TOOL_SERVER_PATH,
-    type: "openapi",
-    auth_type: "bearer",
-    config: { enable: true, access_control: null },
-    info: { name: server.name, description: server.description },
-  };
 }

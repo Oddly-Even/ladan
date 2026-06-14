@@ -102,11 +102,18 @@ export const EserviceInstallSchema = z.object({
 });
 
 export const ApplySpaceSetupShape = {
-  newSpace: NewSpaceInputSchema,
+  newSpace: NewSpaceInputSchema.optional().describe(
+    "The new knowledge space to create. Provide this OR reuseSlug (exactly one).",
+  ),
+  reuseSlug: CollectionSlugSchema.optional().describe(
+    "Reuse an existing knowledge space (its slug) instead of creating one — install the chosen sources into it. Mutually exclusive with newSpace.",
+  ),
   embeddingModelId: z
     .uuid()
     .optional()
-    .describe("Embedding model for the new space. Omit to use the deployment default."),
+    .describe(
+      "Embedding model for the new space. Ignored when reuseSlug is set. Omit to use the deployment default.",
+    ),
   catalogEntryIds: z
     .array(z.string().min(1))
     .default([])
