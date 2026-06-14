@@ -44,8 +44,6 @@ export type McpToolServerSpecInput = {
   tools: ListedMcpTool[];
 };
 
-const RESULT_SCHEMA_REF = "#/components/schemas/McpToolResult";
-
 /**
  * Strip the `$schema` keyword from an embedded JSON Schema. OpenAPI 3.1 declares
  * its dialect at the document level (`jsonSchemaDialect`), so a per-schema
@@ -81,9 +79,9 @@ export function buildMcpToolServerSpec(input: McpToolServerSpecInput): Record<st
         },
         responses: {
           "200": {
-            description: "Tool result.",
+            description: "Tool result as Markdown.",
             content: {
-              "application/json": { schema: { $ref: RESULT_SCHEMA_REF } },
+              "text/markdown": { schema: { type: "string" } },
             },
           },
           "400": { description: "Invalid arguments (failed the tool's input schema)." },
@@ -102,63 +100,50 @@ export function buildMcpToolServerSpec(input: McpToolServerSpecInput): Record<st
     },
     servers: [{ url: base }],
     paths,
-    components: {
-      ...(useBearer
-        ? {
-            securitySchemes: {
-              bearerAuth: {
-                type: "http",
-                scheme: "bearer",
-                bearerFormat: "LADAN_API_KEY",
-                description: "Operator-minted Ladan API key scoped to this MCP server.",
-              },
-            },
-          }
-        : {}),
-      schemas: {
-        McpToolResult: {
-          type: "object",
-          description:
-            "An MCP `CallToolResult` rendered as JSON. The host feeds this back to the model.",
-          properties: {
-            content: {
-              type: "array",
-              description:
-                "MCP content blocks (e.g. `type: text` summaries and `type: resource` hits whose text + `_meta.ladan.*` carry citation metadata).",
-              items: { type: "object", additionalProperties: true },
-            },
-            structuredContent: {
-              type: "object",
-              description: "Structured payload when the tool emits one.",
-              additionalProperties: true,
-            },
-            isError: {
-              type: "boolean",
-              description: "True when the tool reported a handled error.",
+    components: useBearer
+      ? {
+          securitySchemes: {
+            bearerAuth: {
+              type: "http",
+              scheme: "bearer",
+              bearerFormat: "LADAN_API_KEY",
+              description: "Operator-minted Ladan API key scoped to this MCP server.",
             },
           },
-          required: ["content"],
-        },
-      },
-    },
+        }
+      : {},
     ...(useBearer ? { security: [{ bearerAuth: [] }] } : {}),
   };
 }
 
 /**
- * Render an MCP `CallToolResult` as the JSON body the OpenAPI surface returns.
- * Mirrors the bytes an MCP client would receive (same `content` blocks, same
- * `structuredContent`) so the two transports stay at parity; `_meta` rides along
- * for Ladan-aware hosts. Citation metadata lives inside the `resource` blocks
- * (`_meta.ladan.*`), so it is preserved by passing `content` through verbatim.
+ * Flatten an MCP `CallToolResult` into the Markdown body the OpenAPI surface
+ * returns. This surface is consumed by OpenWebUI (and other OpenAPI tool-server
+ * hosts), which stringify the whole HTTP body straight back into the model's
+ * context and show it in a raw inspector panel. Returning the bare Markdown —
+ * not the full `CallToolResult` object — keeps that context free of the
+ * duplicated `structuredContent` blob (the same data our tool text already
+ * renders as Markdown) and gives the host clean text to display.
+ *
+ * Each tool's `text` block, and each `resource` block's embedded `text` (the
+ * citation snippet, whose attribution header is already inline), is concatenated
+ * verbatim. `resource_link` / `image` / `audio` blocks carry no model-readable
+ * text worth inlining (image refs already live in the resource Markdown), so
+ * they are dropped. `structuredContent` and `_meta` are dropped too: OpenWebUI
+ * does not render citations from OpenAPI tool servers, so the metadata is inert
+ * here. The native MCP wire (`/mcp/{slug}`) is unaffected — it still returns the
+ * full `CallToolResult` with both channels intact.
  */
-export function toRestToolResponse(result: CallToolResult): Record<string, unknown> {
-  return {
-    content: result.content ?? [],
-    ...(result.structuredContent !== undefined
-      ? { structuredContent: result.structuredContent }
-      : {}),
-    isError: result.isError ?? false,
-    ...(result._meta !== undefined ? { _meta: result._meta } : {}),
-  };
+export function toRestToolText(result: CallToolResult): string {
+  const parts: string[] = [];
+  for (const block of result.content ?? []) {
+    if (block.type === "text" && typeof block.text === "string") {
+      parts.push(block.text);
+    } else if (block.type === "resource") {
+      const text = (block.resource as { text?: unknown } | undefined)?.text;
+      if (typeof text === "string") parts.push(text);
+    }
+  }
+  const text = parts.join("\n\n").trim();
+  return text.length > 0 ? text : "Done.";
 }

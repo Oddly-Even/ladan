@@ -21,7 +21,7 @@ This is the same server you manage under `/mcp-servers`, exposed over a second p
 
 ## What carries over and what doesn't
 
-- **Projected:** stateless request/response tools: `search_knowledge`, `grounding`, `browse_documents`, `get_document`, recent-changes, e-services, feeds. Each tool's arguments and the JSON it returns match the MCP wire byte-for-byte (`content` / `structuredContent` / `isError`). Citation metadata rides along inside the `resource` blocks.
+- **Projected:** stateless request/response tools: `search_knowledge`, `grounding`, `browse_documents`, `get_document`, recent-changes, e-services, feeds. Each tool's arguments match the MCP wire; the response is the tool's text flattened to `text/markdown` (the readable `text` and `resource` snippets), without the wire's `structuredContent` / `_meta` channels. OpenWebUI feeds the whole body back to the model and shows it raw, so the bare Markdown keeps that context clean. Source attribution stays inline in each `resource` snippet's text (OpenWebUI does not render citations from OpenAPI tool servers).
 - **Projected with a session (api_key servers only):** file-workbench: `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`, table tools. They share a per-chat store keyed on `X-Session-Id` (see "Working with files").
 - **Not projected (MCP-only):** `ask_user` (OpenWebUI supports interactive prompts only for native Python tools), `deep_retrieve` / `overview` (emit progress and run long), and the management control plane. Use the native MCP endpoint (`/mcp/{slug}`) for those.
 - **Progress:** OpenWebUI supports one-way tool events via `X-Open-WebUI-*` headers, but the projected tools don't emit progress, so this stays unused today.

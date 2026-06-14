@@ -137,7 +137,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
         { authorization: `Bearer ${token}`, "x-session-id": chatId },
       );
       expect(res.status).toBe(200);
-      return JSON.stringify(await res.json()).includes("phase2-doc.txt");
+      return (await res.text()).includes("phase2-doc.txt");
     };
 
     // Same chat + same key → visible.
@@ -169,7 +169,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
       { authorization: `Bearer ${key.cleartext}`, "x-openwebui-chat-id": "chat-xyz" },
     );
     expect(res.status).toBe(200);
-    expect(JSON.stringify(await res.json())).toContain("serverside-doc.txt");
+    expect(await res.text()).toContain("serverside-doc.txt");
   });
 
   it("400s a session tool called without X-Session-Id", async () => {

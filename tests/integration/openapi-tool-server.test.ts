@@ -9,8 +9,9 @@
  *     REST-safe tool, and curated-out tools (ask_user) are absent;
  *   - api_key servers gate the bearer + carry the bearer security scheme;
  *   - oauth servers are not projected (404 on both routes);
- *   - a tool call returns the CallToolResult-as-JSON envelope and writes an
- *     `mcp.tool.call` audit row tagged with the openapi transport.
+ *   - a tool call returns the flattened Markdown body (text/markdown, no
+ *     structuredContent/_meta envelope) and writes an `mcp.tool.call` audit row
+ *     tagged with the openapi transport.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
@@ -154,10 +155,11 @@ describe("OpenAPI tool-server projection", () => {
 
     const res = await callTool(server.slug, "get_chat_grounding", {});
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { content: unknown[]; isError: boolean };
-    expect(body.isError).toBe(false);
-    expect(Array.isArray(body.content)).toBe(true);
-    expect(body.content.length).toBeGreaterThan(0);
+    expect(res.headers.get("content-type")).toContain("text/markdown");
+    // Flattened Markdown body — readable text, not a JSON envelope.
+    const body = await res.text();
+    expect(body.length).toBeGreaterThan(0);
+    expect(body.trimStart().startsWith("{")).toBe(false);
 
     const rows = await db
       .select()

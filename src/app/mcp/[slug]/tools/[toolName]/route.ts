@@ -1,7 +1,10 @@
 /**
  * REST tool invocation for an MCP server's OpenAPI projection. `POST` with a
  * JSON body matching the tool's input schema runs the tool through the same
- * in-process MCP path as the wire and returns the `CallToolResult` as JSON.
+ * in-process MCP path as the wire and returns the result as Markdown text
+ * (`toRestToolText`) — the flattened tool/resource text without the
+ * `structuredContent`/`_meta` channels, since OpenWebUI (the consumer of this
+ * surface) feeds the whole body back to the model and renders it raw.
  *
  * Auth + projection gating mirror `/mcp/{slug}` (see
  * `src/lib/mcp/rest-projection.ts`). Every call lands in `audit_log` as
@@ -17,7 +20,7 @@ import {
   resolveRestProjection,
   restProjectionAuditActor,
 } from "@/lib/mcp/rest-projection";
-import { toRestToolResponse } from "@/lib/openapi/mcp-tool-spec";
+import { toRestToolText } from "@/lib/openapi/mcp-tool-spec";
 import { recordAudit } from "@/lib/audit/recorder";
 import { auditSourceIp } from "@/lib/audit/source-ip";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -84,9 +87,9 @@ export async function POST(
         })) as CallToolResult;
         auditResult = result.isError ? "error" : "ok";
         response = withMcpCors(
-          new Response(JSON.stringify(toRestToolResponse(result)), {
+          new Response(toRestToolText(result), {
             status: 200,
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "text/markdown; charset=utf-8" },
           }),
         );
       } catch (err) {
