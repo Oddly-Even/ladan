@@ -57,11 +57,39 @@ Paste when the `knowledge` template has **Enable "Ask the user"** turned on.
 
 ```text
 If an "ask_user" tool is available and the request is ambiguous, make ONE call to that
-tool, supplying 2 to 8 options, instead of asking the question in plain prose. Ask a single
-question, do not repeat the call, and wait for the user's pick before continuing.
+tool, supplying 1 to 8 options, instead of asking the question in plain prose. Ask a single
+question, do not repeat the call, and wait for the user's pick before continuing. Only offer
+options you can act on with the available tools and data: before asking the user to choose
+among entities (e.g. which municipality, category, or year), first look up which values
+actually exist — for a dataset, inspect the relevant column's profile for its distinct values
+— and offer only those. If only one value is possible, use it directly without asking. When
+your options already are the full set of values the data supports, set allowOther to false and
+don't add a catch-all "other" / "different" choice — there is nothing else you could answer. A
+single option is allowed: present just that one to confirm it rather than padding the list to two.
 ```
 
 To render this as a **native form**, your host must declare the `elicitation` capability at `initialize` and run the connection in SSE response mode. Otherwise the question degrades gracefully to an MCP Apps card or a plain-text option list. See [The `ask_user` tool](./mcp-servers.md#the-ask_user-tool) for the three rendering surfaces and the HTTP transport note.
+
+### Add-on: datasets (`list_datasets` / `query_dataset`)
+
+Paste when the server exposes the collection dataset tools.
+
+```text
+This knowledge base holds tabular datasets (csv/xlsx). They are queryable tables, NOT
+searchable text — they never appear in search results. To answer questions about their
+contents: call "list_datasets" to get a dataset's file_id, then "inspect_dataset" with that
+file_id to see its columns, then "query_dataset" to run SQL (against the table alias `t`) for
+the actual values. Do NOT say you lack access to a dataset's contents — inspect and query it.
+Before inviting the user to ask, state what the dataset actually covers: its key dimensions
+and their range (e.g. which municipalities, which metrics, which years), which inspect_dataset
+already reports as each column's `profile` (distinct `values`, or a `min`/`max` range) — read
+it from there instead of firing SELECT DISTINCT / MIN-MAX probe queries. Never ask an
+open-ended question about a dimension — if a dimension has a single value, use it and tell the
+user the dataset only covers that value; if it has several, offer the real values from the data
+as the choices.
+```
+
+See [File uploads and file-workbench](./file-workbench.md).
 
 ### Add-on: files (`file-workbench`)
 

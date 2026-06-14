@@ -22,6 +22,8 @@ import { dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { describeScope, type KnowledgeSpaceRecord } from "@/lib/mcp/tools/describe-scope";
+import { performUpload } from "@/lib/files/upload";
+import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the `knowledge` template.
 import "@/mcp-templates";
@@ -34,7 +36,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, data_source, source_document, uploaded_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, data_source, source_document, uploaded_file, staged_file, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -209,6 +211,34 @@ describe("describe_scope", () => {
     expect(space?.datasets).toEqual([
       { name: "Medellivslängd", rows: 290, columns: ["år", "kommun", "medellivslängd för män"] },
     ]);
+  });
+
+  it("surfaces each dataset's per-column value coverage from the ingest profile", async () => {
+    // A real CSV so the ingest path computes and caches the column profiles
+    // describe_scope then reads back (no query of its own).
+    const slug = "scope-profile";
+    const c = await seedCollection(slug, { audienceDescription: "Kolada." });
+    const csv = [
+      "municipality,kpi,year,value",
+      "Ale,N00945,2024,42.1",
+      "Ale,N00945,2023,40.8",
+      "Alingsås,N00945,2024,38.5",
+      "Borås,N00945,2023,37.9",
+    ].join("\n");
+    const upload = await performUpload(slug, new File([csv], "kpi.csv", { type: "text/csv" }));
+    await processFileIngest(upload.id);
+
+    const [space] = await describeScope([c.collectionId]);
+    const dataset = space?.datasets[0];
+    expect(dataset?.name).toBe("kpi.csv");
+    const byColumn = new Map((dataset?.dimensions ?? []).map((d) => [d.column, d]));
+    // Low-cardinality columns enumerate the values the data actually covers.
+    expect(byColumn.get("municipality")).toMatchObject({
+      values: expect.arrayContaining(["Ale", "Alingsås", "Borås"]),
+    });
+    expect(byColumn.get("kpi")).toMatchObject({ values: ["N00945"] });
+    // A numeric column under the enumerate threshold lists its values (sorted).
+    expect(byColumn.get("year")).toMatchObject({ values: ["2023", "2024"] });
   });
 
   it("only describes the given collections", async () => {

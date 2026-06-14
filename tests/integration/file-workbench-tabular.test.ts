@@ -241,7 +241,11 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
       kind: string;
       sheet: {
         name: string;
-        columns: Array<{ name: string; type: string }>;
+        columns: Array<{
+          name: string;
+          type: string;
+          profile?: { distinctCount: number; values?: string[]; min?: string; max?: string };
+        }>;
         row_count: number;
         sample_rows: Array<Record<string, unknown>>;
       };
@@ -256,6 +260,19 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect(parsed.sheet.sample_rows).toHaveLength(5);
     expect(parsed.available_sheets).toEqual(["Sheet1"]);
     expect(parsed.query_alias).toBe("t");
+
+    // Per-column value profile: low-cardinality columns enumerate exact
+    // distinct values (sorted), so the model never has to fire SELECT DISTINCT.
+    const byName = Object.fromEntries(parsed.sheet.columns.map((c) => [c.name, c]));
+    expect(byName.department!.profile).toEqual({
+      distinctCount: 3,
+      values: ["Engineering", "Marketing", "Sales"],
+    });
+    expect(byName.name!.profile?.distinctCount).toBe(5);
+    expect(byName.name!.profile?.values).toEqual(["Alice", "Bob", "Carol", "Dave", "Eve"]);
+    // Numeric column under the enumerate threshold: values, numerically sorted.
+    expect(byName.salary!.profile?.distinctCount).toBe(5);
+    expect(byName.salary!.profile?.values).toEqual(["68000", "70000", "72000", "85000", "90000"]);
   });
 
   it("query_table: COUNT(*) returns the row count", async () => {

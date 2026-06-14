@@ -53,6 +53,12 @@ describe("buildAssistantSteeringPrompt", () => {
   it("adds the ask_user add-on when ask_user is present", () => {
     const out = buildAssistantSteeringPrompt({ toolKinds: ["search_knowledge", "ask_user"] });
     expect(out).toContain('If an "ask_user" tool is available');
+    // Grounds the options against real data so it never offers entities (e.g. a
+    // municipality) absent from the scoped datasets.
+    expect(out).toContain("Only offer options you can act on");
+    expect(out).toContain("If only one value is possible, use it directly without asking.");
+    // No escape hatch when the options already are the complete set.
+    expect(out).toContain("set allowOther to false");
   });
 
   it("adds the grounding add-on when grounding is present", () => {
@@ -73,6 +79,9 @@ describe("buildAssistantSteeringPrompt", () => {
     });
     expect(withDatasets).toContain('"query_dataset"');
     expect(withDatasets).toContain("Do NOT say you lack access to a dataset");
+    // Leads with the dataset's real scope and never asks an open dimension question.
+    expect(withDatasets).toContain("state what the dataset actually covers");
+    expect(withDatasets).toContain("Never ask an open-ended question about a dimension");
     const without = buildAssistantSteeringPrompt({ toolKinds: ["search_knowledge"] });
     expect(without).not.toContain('"query_dataset"');
   });

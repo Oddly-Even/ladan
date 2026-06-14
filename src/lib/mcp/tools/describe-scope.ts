@@ -30,7 +30,11 @@ import { pageTypeForKind, type SourceDocumentKind } from "@/lib/mcp/page-type-ki
 import { humanizeTimestamp } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
-import { summarizeCollectionDatasets, type DatasetSummary } from "./collection-tables/summary";
+import {
+  summarizeCollectionDatasets,
+  type DatasetDimension,
+  type DatasetSummary,
+} from "./collection-tables/summary";
 
 export const DESCRIBE_SCOPE_KIND = "describe_scope";
 
@@ -43,7 +47,7 @@ export const DescribeScopeConfigSchema = z.object({
 export type DescribeScopeConfig = z.infer<typeof DescribeScopeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Describe what this assistant can help with: lists every knowledge space it can search, with a plain-language description of what each covers, example questions to try, document count, content types, how recently the content was updated, and any structured datasets it can query (each dataset's name and columns). Call this when the user asks what you can do, what you know about, whether you can answer questions on some broad area, or how up to date your knowledge is. Present the result in the user's language — one short sentence per knowledge space plus a few example questions; when a space has datasets, name them and the columns they hold. Describe only what is listed: do not claim to cover an entire external source, database, or topic when only specific datasets or documents are present. Do not dump the raw JSON. Takes no input.";
+  "Describe what this assistant can help with: lists every knowledge space it can search, with a plain-language description of what each covers, example questions to try, document count, content types, how recently the content was updated, and any structured datasets it can query (each dataset's name, columns, and what its key columns actually cover — the distinct values or the min–max range). Call this when the user asks what you can do, what you know about, whether you can answer questions on some broad area, or how up to date your knowledge is. Present the result in the user's language — one short sentence per knowledge space plus a few example questions; when a space has datasets, name them, the columns they hold, and the values they cover (e.g. which municipalities, which metrics, which years). Describe only what is listed: do not claim to cover an entire external source, database, or topic when only specific datasets or documents are present — if a dataset's column has a single value, say it covers only that. Do not dump the raw JSON. Takes no input.";
 
 const InputSchema = z.object({});
 
@@ -186,6 +190,12 @@ function capSpaces(spaces: KnowledgeSpaceRecord[], cap: number): KnowledgeSpaceR
     if (size <= cap || working.length === 0) return working;
     if (working.some((s) => s.example_questions.length > 0)) {
       working = working.map((s) => ({ ...s, example_questions: [] }));
+    } else if (working.some((s) => s.datasets.some((d) => d.dimensions !== undefined))) {
+      // Drop the (queried) value profiles before the cheaper name/columns.
+      working = working.map((s) => ({
+        ...s,
+        datasets: s.datasets.map(({ dimensions: _drop, ...d }) => d),
+      }));
     } else if (working.some((s) => s.datasets.some((d) => d.columns.length > 0))) {
       working = working.map((s) => ({
         ...s,
@@ -223,6 +233,17 @@ function datasetSummaryLine(d: DatasetSummary): string {
   return `${d.name} — ${rows}${cols}`;
 }
 
+/** Values shown inline in the text block before eliding (full set stays in JSON). */
+const MAX_SHOWN_VALUES = 12;
+
+/** `column: a, b, c` for a value list, or `column: min–max` for a range. */
+function dimensionLine(dim: DatasetDimension): string {
+  if ("range" in dim) return `${dim.column}: ${dim.range.min}–${dim.range.max}`;
+  const shown = dim.values.slice(0, MAX_SHOWN_VALUES);
+  const more = dim.values.length > shown.length ? `, … (${dim.distinct_count} values)` : "";
+  return `${dim.column}: ${shown.join(", ")}${more}`;
+}
+
 /**
  * Render the knowledge spaces as compact markdown for the text block. The model
  * reads this first and reformats into the user's language; chat hosts show it
@@ -249,7 +270,12 @@ function presentSpaces(spaces: KnowledgeSpaceRecord[]): string {
     lines.push("", stats.join(" · "));
     if (space.datasets.length > 0) {
       lines.push("", "Datasets:");
-      lines.push(...space.datasets.map((d) => `- ${datasetSummaryLine(d)}`));
+      for (const d of space.datasets) {
+        lines.push(`- ${datasetSummaryLine(d)}`);
+        // The value profile (what each key column actually covers) — the signal
+        // that stops the assistant offering values the dataset can't resolve.
+        for (const dim of d.dimensions ?? []) lines.push(`  - ${dimensionLine(dim)}`);
+      }
     }
     if (space.example_questions.length > 0) {
       lines.push("", "Example questions:");

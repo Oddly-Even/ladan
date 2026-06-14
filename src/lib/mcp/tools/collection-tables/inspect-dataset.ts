@@ -25,7 +25,7 @@ export const InspectDatasetConfigSchema = z.object({
 export type InspectDatasetConfig = z.infer<typeof InspectDatasetConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Inspect a tabular dataset (csv/xlsx) in this knowledge base. Returns column names + types, row count, and up to 5 sample rows. Call this before query_dataset so you know the schema and can write valid SQL against the alias `t`. Get the file_id from list_datasets.";
+  "Inspect a tabular dataset (csv/xlsx) in this knowledge base. Returns column names + types, row count, up to 5 sample rows, and a per-column value `profile`: low-cardinality columns list their exact distinct `values` (e.g. the municipalities, categories, or years present), wider numeric/date columns give a `min`/`max` range, and every column reports its `distinctCount`. Use the profile to learn the real filter values and a dataset's coverage directly — you do NOT need separate SELECT DISTINCT / MIN-MAX probe queries. Call this before query_dataset so you know the schema and exact values, then write valid SQL against the alias `t`. Get the file_id from list_datasets.";
 
 export const InspectDatasetInputSchema = z.object({
   file_id: z

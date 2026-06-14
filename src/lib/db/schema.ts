@@ -1763,7 +1763,25 @@ export const uploadedFile = pgTable(
       kind: "csv" | "xlsx";
       sheets: Array<{
         name: string;
-        columns: Array<{ name: string; type: string }>;
+        columns: Array<{
+          name: string;
+          type: string;
+          /**
+           * Per-column value profile computed once at ingest so `inspect_*`
+           * can hand the model exact filter values without it firing probe
+           * queries (SELECT DISTINCT / MIN-MAX). Absent on rows ingested
+           * before this existed. `values` carries the enumerated distinct
+           * values for low-cardinality columns; `min`/`max` the range for
+           * numeric/temporal columns too wide to enumerate; high-cardinality
+           * text carries only `distinctCount`.
+           */
+          profile?: {
+            distinctCount: number;
+            values?: string[];
+            min?: string;
+            max?: string;
+          };
+        }>;
         rowCount: number;
         /** CSV lines skipped at ingest as unparseable (coverage signal). Absent on old rows. */
         rejectedRows?: number;

@@ -26,7 +26,7 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_INSPECT_TABLE_KIND = "file_workbench_inspect_table" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows. Call this before query_table so you know the schema and can write valid SQL against the alias `t`.";
+  "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, up to 5 sample rows, and a per-column value `profile`: low-cardinality columns list their exact distinct `values`, wider numeric/date columns give a `min`/`max` range, and every column reports its `distinctCount`. Use the profile to learn the real filter values directly — you do NOT need separate SELECT DISTINCT / MIN-MAX probe queries. Call this before query_table so you know the schema and exact values, then write valid SQL against the alias `t`.";
 
 export const InspectTableInputSchema = z.object({
   file_id: FileRefSchema.describe(

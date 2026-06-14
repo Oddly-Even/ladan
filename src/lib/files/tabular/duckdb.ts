@@ -56,6 +56,7 @@ import {
 import { s3GetBuffer } from "@/lib/files/storage";
 import { tabularQueryLimits } from "@/lib/sandbox/limits";
 import { loadConfig } from "@/lib/config";
+import type { TabularColumn } from "./types";
 
 const TMP_DIR = join(tmpdir(), "ladan-duckdb");
 
@@ -171,12 +172,21 @@ function quoteSqlString(value: string): string {
 }
 
 export type DescribeCsvResult = {
-  columns: Array<{ name: string; type: string }>;
+  columns: TabularColumn[];
   rowCount: number;
   /** CSV lines that failed to parse/cast and were skipped (coverage signal). */
   rejectedRows: number;
   sampleRows: Array<Record<string, unknown>>;
 };
+
+/**
+ * Enumerate distinct values for a column up to this cardinality. Above it the
+ * list is too long to hand the model usefully — we fall back to a numeric/date
+ * range (`min`/`max`) or, for high-cardinality text, just the count. 50 keeps
+ * the inspect payload small while covering the columns the model actually needs
+ * to know the exact values of (municipalities, categories, years, codes).
+ */
+const MAX_ENUMERATED_DISTINCT = 50;
 
 /**
  * Run `DESCRIBE` + `COUNT(*)` + a 5-row sample query against a local CSV path
@@ -220,10 +230,140 @@ export async function describeCsv(csvPath: string): Promise<DescribeCsvResult> {
     );
     const sampleRows = sampleReader.getRowObjectsJson() as Array<Record<string, unknown>>;
 
-    return { columns, rowCount, rejectedRows, sampleRows };
+    const profiles = await profileColumns(conn, csvLit, columns);
+    const columnsWithProfile: TabularColumn[] = columns.map((c, i) => ({
+      ...c,
+      profile: profiles[i],
+    }));
+
+    return { columns: columnsWithProfile, rowCount, rejectedRows, sampleRows };
   } finally {
     conn.closeSync();
   }
+}
+
+/**
+ * Build the per-column value profile in two server-trusted scans:
+ *   1. distinct-count for every column + min/max for the numeric/temporal ones.
+ *   2. the enumerated distinct values for the columns whose distinct-count came
+ *      in at or below `MAX_ENUMERATED_DISTINCT` (so the model gets the exact
+ *      filter values, not a sample).
+ * Each column resolves to one of three shapes: enumerated `values` (low-card),
+ * `min`/`max` range (wide numeric/temporal), or just `distinctCount`
+ * (high-card text — an id or free-text column not worth enumerating).
+ */
+async function profileColumns(
+  conn: DuckDBConnection,
+  csvLit: string,
+  columns: Array<{ name: string; type: string }>,
+): Promise<Array<NonNullable<TabularColumn["profile"]>>> {
+  if (columns.length === 0) return [];
+
+  // Scan 1: distinct counts (all columns) + min/max (range types only).
+  const aggSelects: string[] = [];
+  columns.forEach((c, i) => {
+    const col = quoteIdent(c.name);
+    aggSelects.push(`count(DISTINCT ${col}) AS d${i}`);
+    if (isRangeType(c.type)) {
+      aggSelects.push(`min(${col})::VARCHAR AS lo${i}`);
+      aggSelects.push(`max(${col})::VARCHAR AS hi${i}`);
+    }
+  });
+  const aggReader = await conn.runAndReadAll(
+    `SELECT ${aggSelects.join(", ")} FROM read_csv_auto(${csvLit}, ignore_errors = true)`,
+  );
+  const agg = (aggReader.getRowObjectsJS()[0] ?? {}) as Record<string, unknown>;
+
+  // The columns we'll enumerate exact values for.
+  const lowCard = columns
+    .map((c, i) => ({ i, d: toFiniteNumber(agg[`d${i}`]) }))
+    .filter(({ d }) => d > 0 && d <= MAX_ENUMERATED_DISTINCT);
+
+  // Scan 2 (only if there's anything to enumerate): the distinct value lists.
+  const valuesByIndex = new Map<number, string[]>();
+  if (lowCard.length > 0) {
+    const valSelects = lowCard.map(
+      ({ i }) => `list(DISTINCT ${quoteIdent(columns[i]!.name)}) AS v${i}`,
+    );
+    const valReader = await conn.runAndReadAll(
+      `SELECT ${valSelects.join(", ")} FROM read_csv_auto(${csvLit}, ignore_errors = true)`,
+    );
+    const valRow = (valReader.getRowObjectsJson()[0] ?? {}) as Record<string, unknown>;
+    for (const { i } of lowCard) {
+      const raw = valRow[`v${i}`];
+      if (!Array.isArray(raw)) continue;
+      const values = raw
+        .filter((v) => v !== null && v !== undefined)
+        .map((v) => String(v))
+        .sort(compareValues);
+      valuesByIndex.set(i, values);
+    }
+  }
+
+  return columns.map((c, i) => {
+    const distinctCount = toFiniteNumber(agg[`d${i}`]);
+    const values = valuesByIndex.get(i);
+    if (values) return { distinctCount, values };
+    if (isRangeType(c.type)) {
+      const min = agg[`lo${i}`];
+      const max = agg[`hi${i}`];
+      return {
+        distinctCount,
+        ...(min !== null && min !== undefined ? { min: String(min) } : {}),
+        ...(max !== null && max !== undefined ? { max: String(max) } : {}),
+      };
+    }
+    return { distinctCount };
+  });
+}
+
+/** Quote an identifier for safe inclusion in DuckDB SQL (server-trusted lane). */
+function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/**
+ * True for the DuckDB types where a `min`/`max` range is the useful summary
+ * when a column has too many distinct values to enumerate. Text/boolean fall
+ * through to count-only.
+ */
+function isRangeType(type: string): boolean {
+  const t = type.toUpperCase();
+  if (t.startsWith("DECIMAL") || t.startsWith("NUMERIC")) return true;
+  return RANGE_TYPES.has(t);
+}
+
+const RANGE_TYPES = new Set<string>([
+  "TINYINT",
+  "SMALLINT",
+  "INTEGER",
+  "BIGINT",
+  "HUGEINT",
+  "UTINYINT",
+  "USMALLINT",
+  "UINTEGER",
+  "UBIGINT",
+  "UHUGEINT",
+  "FLOAT",
+  "REAL",
+  "DOUBLE",
+  "DATE",
+  "TIME",
+  "TIMETZ",
+  "TIMESTAMP",
+  "TIMESTAMPTZ",
+  "TIMESTAMP_S",
+  "TIMESTAMP_MS",
+  "TIMESTAMP_NS",
+  "TIMESTAMP WITH TIME ZONE",
+]);
+
+/** Sort enumerated values numerically when both parse as numbers, else by locale. */
+function compareValues(a: string, b: string): number {
+  const na = Number(a);
+  const nb = Number(b);
+  if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+  return a.localeCompare(b);
 }
 
 export type RunQueryInput = {
