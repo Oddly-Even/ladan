@@ -8,14 +8,13 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
-import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   resolveSheet,
   runChecksResult,
   SheetInputSchema,
   tabularTextResult,
 } from "../tabular-shared";
-import { CollectionTableAuthError, loadAuthorizedCollectionTable } from "./authorize";
+import { CollectionTableAuthError, resolveAuthorizedCollectionTable } from "./authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const ASSERT_DATASET_KIND = "assert_dataset";
@@ -44,9 +43,12 @@ const CheckSchema = z.object({
 });
 
 export const AssertDatasetInputSchema = z.object({
-  file_id: FileRefSchema.describe(
-    "file_id from list_datasets. Composite '{name}#{uuid}' — pass it verbatim.",
-  ),
+  file_id: z
+    .string()
+    .min(1)
+    .describe(
+      "The dataset's file_id from list_datasets (the composite '{name}#{uuid}'), or simply its filename — either works.",
+    ),
   checks: z
     .array(CheckSchema)
     .min(1)
@@ -82,8 +84,10 @@ export function buildAssertDatasetTool(args: BuildAssertDatasetArgs): ToolDefini
         { title, description, inputSchema, annotations },
         async (input) => {
           try {
-            const ref = parseFileRef(input.file_id);
-            const file = await loadAuthorizedCollectionTable(ref, args.config.collectionIds);
+            const file = await resolveAuthorizedCollectionTable(
+              input.file_id,
+              args.config.collectionIds,
+            );
             const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
             return await runChecksResult(resolved.sheet.sheetStorageKey, input.checks);

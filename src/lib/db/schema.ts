@@ -1540,6 +1540,14 @@ export const grantTargetBinding = pgTable(
     targetRef: text("target_ref").notNull(),
     /** The Ladan MCP endpoint URLs registered for this grant, for teardown ref-counting. */
     toolServerUrls: jsonb("tool_server_urls").$type<string[]>().notNull().default([]),
+    /**
+     * True when Ladan CREATED the target model during provisioning (vs binding to a
+     * pre-existing one). On unprovision we DISABLE a Ladan-created model (hide it
+     * from the picker so users don't hit a tool-less, broken model) — never delete
+     * it, so any customizations the operator added in the integration survive. An
+     * operator's pre-existing model is only unbound, never disabled.
+     */
+    modelCreated: boolean("model_created").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("grant_target_binding_api_key_uq").on(t.apiKeyId)],

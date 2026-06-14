@@ -1,0 +1,1 @@
+ALTER TABLE "grant_target_binding" ADD COLUMN "model_created" boolean DEFAULT false NOT NULL;

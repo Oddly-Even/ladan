@@ -13,7 +13,7 @@ import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import type { TabularMetadata } from "@/lib/files/tabular/types";
-import { normalizeName, type FileRef } from "../session-files/file-ref";
+import { normalizeName, tryParseFileRef, type FileRef } from "../session-files/file-ref";
 
 /** LLM-facing authorization/validation failure — the message is safe to return verbatim. */
 export class CollectionTableAuthError extends Error {
@@ -132,6 +132,45 @@ export async function loadAuthorizedCollectionTable(
     storageKey: row.storageKey,
     tabularMetadata: row.tabularMetadata,
   };
+}
+
+/**
+ * Resolve a dataset reference that may be EITHER the composite `{slug}#{uuid}`
+ * (from list_datasets) OR a bare filename. Models routinely echo the human
+ * filename they saw (e.g. in `what_i_can_help_with`) instead of calling
+ * list_datasets, so accepting it removes a whole class of dead-end errors: a
+ * bare name is matched (by normalized form) against the datasets in scope, and
+ * a unique hit is loaded by its real id. Ambiguous / unknown names get an
+ * actionable error pointing at list_datasets.
+ */
+export async function resolveAuthorizedCollectionTable(
+  fileIdOrName: string,
+  collectionIds: string[],
+): Promise<AuthorizedCollectionTable> {
+  const trimmed = fileIdOrName.trim();
+  const composite = tryParseFileRef(trimmed);
+  if (composite) return loadAuthorizedCollectionTable(composite, collectionIds);
+
+  const norm = normalizeName(trimmed);
+  const matches = (await listCollectionTables(collectionIds)).filter(
+    (t) => normalizeName(t.name) === norm,
+  );
+  if (matches.length === 1) {
+    // Re-load via the canonical path so the integrity check + storageKey come
+    // from the same query the composite path uses.
+    return loadAuthorizedCollectionTable(
+      { uuid: matches[0]!.id, name: matches[0]!.name },
+      collectionIds,
+    );
+  }
+  if (matches.length === 0) {
+    throw new CollectionTableAuthError(
+      `no dataset named "${trimmed}" in this knowledge base — call list_datasets to see the available datasets and their file_ids`,
+    );
+  }
+  throw new CollectionTableAuthError(
+    `more than one dataset named "${trimmed}" — call list_datasets and pass the exact file_id`,
+  );
 }
 
 export type CollectionTableListing = {

@@ -22,6 +22,7 @@ import {
   loadOpenWebUiContentAction,
 } from "@/app/actions/openwebui";
 import { listProvisionableModelsAction } from "@/app/actions/provisioning";
+import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
 import { slugify } from "@/lib/text/slug";
 import { useBaseModels } from "@/app/[locale]/(app)/integrations/openwebui/_components/extras-fields";
 
@@ -50,8 +51,16 @@ type Model = { id: string; name: string };
  */
 export function ProvisionTargetFields({
   onChange,
+  apiKeyId,
 }: {
   onChange: (target: OwuiProvisionTarget | null) => void;
+  /**
+   * The grant being provisioned, when it already exists (grant-detail panel). Used
+   * to preview the grant-tailored steering prompt that a newly-created model gets
+   * by default. Absent in the create wizard (the grant isn't minted yet) — the
+   * server still installs the steering prompt at provision time.
+   */
+  apiKeyId?: string;
 }) {
   const t = useTranslations("ApiKeys.provision");
 
@@ -70,6 +79,11 @@ export function ProvisionTargetFields({
   const [systemPrompt, setSystemPrompt] = useState("");
   const [bindBridge, setBindBridge] = useState(false);
   const [defaultsLoaded, setDefaultsLoaded] = useState(false);
+  // The curated tool-aware default, shown read-only by default. Writing a custom
+  // prompt is the secondary path (`customPrompt`); when off, the server folds the
+  // default in (we send no systemPrompt over the wire).
+  const [defaultPrompt, setDefaultPrompt] = useState("");
+  const [customPrompt, setCustomPrompt] = useState(false);
 
   // Set the name and auto-derive the model id from it (slug) until the operator
   // edits the id field by hand — then it stops tracking the name.
@@ -96,17 +110,36 @@ export function ProvisionTargetFields({
     try {
       const { effective } = await loadOpenWebUiContentAction();
       if (!newName) applyName(effective.assistantName);
+      // Preview the grant-tailored steering prompt (what the server installs) when
+      // the grant exists; otherwise leave it to the fallback note.
+      if (apiKeyId) setDefaultPrompt(await apiKeySteeringPromptAction(apiKeyId));
     } catch {
       // non-fatal: the operator fills the name manually
     }
   }
 
-  // Load the configured OpenWebUI connections once.
+  // Switch into "write your own": seed the editor from the default so the operator
+  // edits rather than starts blank.
+  function customizePrompt() {
+    setCustomPrompt(true);
+    setSystemPrompt((v) => v || defaultPrompt);
+  }
+
+  function useDefaultPrompt() {
+    setCustomPrompt(false);
+    setSystemPrompt("");
+  }
+
+  // Load the configured OpenWebUI connections once, and auto-select the first so
+  // the operator drops straight into picking a model (common case: one connection).
   useEffect(() => {
     let active = true;
     listOpenWebUiConnectionsAction()
       .then((rows) => {
-        if (active) setConns(rows.map((r) => ({ id: r.id, label: r.label })));
+        if (!active) return;
+        const list = rows.map((r) => ({ id: r.id, label: r.label }));
+        setConns(list);
+        if (list[0]) selectConnection(list[0].id);
       })
       .catch(() => {
         if (active) setConns([]);
@@ -114,6 +147,8 @@ export function ProvisionTargetFields({
     return () => {
       active = false;
     };
+    // selectConnection is a stable handler over setState setters; intentionally run-once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Switch connection: reset dependent picks and load the connection's existing
@@ -300,17 +335,36 @@ export function ProvisionTargetFields({
                 </Select>
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="new-model-system">{t("systemPrompt")}</Label>
-                <Textarea
-                  id="new-model-system"
-                  value={systemPrompt}
-                  onChange={(e) => setSystemPrompt(e.target.value)}
-                  placeholder={t("systemPromptPlaceholder")}
-                  rows={3}
-                  // Cap growth: the Textarea uses `field-sizing-content`, so a long
-                  // prompt would otherwise balloon the dialog past the viewport.
-                  className="max-h-40 overflow-y-auto"
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="new-model-system">{t("systemPrompt")}</Label>
+                  <button
+                    type="button"
+                    onClick={customPrompt ? useDefaultPrompt : customizePrompt}
+                    className="text-brand text-xs hover:underline"
+                  >
+                    {customPrompt ? t("useDefaultPrompt") : t("writeOwnPrompt")}
+                  </button>
+                </div>
+                {customPrompt ? (
+                  <Textarea
+                    id="new-model-system"
+                    value={systemPrompt}
+                    onChange={(e) => setSystemPrompt(e.target.value)}
+                    placeholder={t("systemPromptPlaceholder")}
+                    rows={3}
+                    // Cap growth: the Textarea uses `field-sizing-content`, so a long
+                    // prompt would otherwise balloon the dialog past the viewport.
+                    className="max-h-40 overflow-y-auto"
+                  />
+                ) : (
+                  // Default-first: show the grant-tailored Ladan section read-only;
+                  // adding your own instructions (a prefix) is the secondary path. The
+                  // Ladan section is always added under a marked, regenerable fence.
+                  <div className="border-border bg-muted/30 text-muted-foreground max-h-40 overflow-y-auto rounded-lg border p-2.5 text-[13px] whitespace-pre-wrap">
+                    {defaultPrompt || t("systemPromptDefaultFallback")}
+                  </div>
+                )}
+                <p className="text-muted-foreground text-xs">{t("systemPromptSectionNote")}</p>
               </div>
             </div>
           )}

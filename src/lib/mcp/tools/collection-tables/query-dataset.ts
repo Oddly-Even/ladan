@@ -10,14 +10,13 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
-import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import {
   executeQueryResult,
   resolveSheet,
   SheetInputSchema,
   tabularTextResult,
 } from "../tabular-shared";
-import { CollectionTableAuthError, loadAuthorizedCollectionTable } from "./authorize";
+import { CollectionTableAuthError, resolveAuthorizedCollectionTable } from "./authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const QUERY_DATASET_KIND = "query_dataset";
@@ -31,9 +30,12 @@ const DEFAULT_DESCRIPTION =
   "Run a SQL query against a tabular dataset (csv/xlsx) in this knowledge base. The dataset is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT municipality, SUM(value) FROM t GROUP BY 1`. DuckDB SQL dialect. Call list_datasets to find datasets and inspect_dataset to learn the columns first. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`. The result reports coverage: `parsed_rows` is the table size the query ran over and `rejected_rows` counts CSV lines skipped as unparseable — when `rejected_rows` > 0, qualify your answer as covering the parsed subset.";
 
 export const QueryDatasetInputSchema = z.object({
-  file_id: FileRefSchema.describe(
-    "file_id from list_datasets. Composite '{name}#{uuid}' — pass it verbatim.",
-  ),
+  file_id: z
+    .string()
+    .min(1)
+    .describe(
+      "The dataset's file_id from list_datasets (the composite '{name}#{uuid}'), or simply its filename — either works.",
+    ),
   sql: z.string().min(1).max(10_000).describe("DuckDB SQL. Reference the data via the alias `t`."),
   explain: z
     .boolean()
@@ -69,8 +71,10 @@ export function buildQueryDatasetTool(args: BuildQueryDatasetArgs): ToolDefiniti
         { title, description, inputSchema, annotations },
         async (input) => {
           try {
-            const ref = parseFileRef(input.file_id);
-            const file = await loadAuthorizedCollectionTable(ref, args.config.collectionIds);
+            const file = await resolveAuthorizedCollectionTable(
+              input.file_id,
+              args.config.collectionIds,
+            );
             const resolved = resolveSheet(file.tabularMetadata, file.name, input.sheet);
             if ("error" in resolved) return tabularTextResult(resolved.error, true);
             return await executeQueryResult({

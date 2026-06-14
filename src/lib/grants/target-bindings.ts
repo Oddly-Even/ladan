@@ -23,6 +23,8 @@ export type RecordBindingInput = {
   connectionId: string;
   targetRef: string;
   toolServerUrls: string[];
+  /** True when Ladan created the target model (so teardown may delete it). */
+  modelCreated: boolean;
 };
 
 /** Upsert the binding for a grant (1:1) — re-provisioning the same grant replaces it. */
@@ -37,6 +39,7 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
         connectionId: input.connectionId,
         targetRef: input.targetRef,
         toolServerUrls: input.toolServerUrls,
+        modelCreated: input.modelCreated,
       },
     })
     .returning();

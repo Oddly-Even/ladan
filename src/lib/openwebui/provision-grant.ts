@@ -19,8 +19,15 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionEndpoint } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
+import {
+  buildAssistantSteeringPrompt,
+  removeLadanSection,
+  upsertLadanSection,
+} from "@/lib/mcp/steering-prompt";
+import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import {
   deleteBinding,
   findBindingForGrant,
@@ -62,6 +69,12 @@ const PROVISION_NOTICE =
 function readToolIds(model: OpenWebUiModel | null): string[] {
   const ids = (model?.meta as { toolIds?: unknown } | undefined)?.toolIds;
   return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** Read the current `params.system` (system prompt) off a preset, "" if absent. */
+function readSystemPrompt(model: OpenWebUiModel | null): string {
+  const sys = (model?.params as { system?: unknown } | undefined)?.system;
+  return typeof sys === "string" ? sys : "";
 }
 
 /** The model id this target resolves to (the new id for create, the chosen id for existing). */
@@ -174,17 +187,37 @@ export async function provisionGrantToModel(
   const boundIndexes = merged.flatMap((e, i) => (targetUrlSet.has(e.url) ? [`server:${i}`] : []));
 
   let modelCreated = false;
+  // The Ladan steering block — tailored to the EXACT tools this grant exposes (the
+  // same text shown on the grant page + sent as the MCP `instructions`). It's wrapped
+  // in begin/end markers so we add/refresh ONLY our section, never clobbering a model
+  // the operator already configured.
+  const content = await resolveOpenWebUiContent();
+  const steeringPrompt = buildAssistantSteeringPrompt({
+    toolKinds: [...(await effectiveToolKindsForApiKey(apiKeyId))],
+    orgName: content.organizationName,
+  });
+
   if (target.model.mode === "create") {
     const toolIds = [
       ...new Set([...boundIndexes, ...(target.bindBridge ? [LADAN_FILE_BRIDGE_TOOL_ID] : [])]),
     ];
-    // Make the funnel-created model turnkey: when the operator leaves the system
-    // prompt blank, fall back to the curated tool-aware prompt, and always seed
-    // the starter chips. This folds in the value the retired connection-wide
-    // "Knowledge Assistant" used to provide, now scoped to this one grant.
+    // Operator's optional base prompt + the always-present, regenerable Ladan section.
     // `params` is sent unconditionally — OpenWebUI's create handler requires it.
-    const content = await resolveOpenWebUiContent();
-    const system = target.model.systemPrompt ?? content.assistantSystemPrompt;
+    const system = upsertLadanSection(target.model.systemPrompt ?? "", steeringPrompt);
+    // Ground the starter chips in THIS grant's knowledge spaces — the operator-
+    // authored example questions (same source as `what_i_can_help_with`) — so the
+    // suggestions match what the model can actually answer. Keep the generic opener
+    // as the first chip; fall back to the curated chips when a space has no examples.
+    const spaces = await describeScope(grant.collectionIds);
+    const grounded = spaces.flatMap((s) => s.example_questions);
+    const chips =
+      grounded.length > 0
+        ? [
+            ...new Set(
+              [content.suggestionPrompts[0], ...grounded].filter((q): q is string => Boolean(q)),
+            ),
+          ].slice(0, 6)
+        : content.suggestionPrompts;
     await client.createModel({
       id: target.model.id,
       name: target.model.name,
@@ -192,12 +225,15 @@ export async function provisionGrantToModel(
       params: { system },
       meta: {
         toolIds,
-        suggestion_prompts: content.suggestionPrompts.map((c) => ({ content: c })),
+        suggestion_prompts: chips.map((c) => ({ content: c })),
         tags: [{ name: LADAN_MODEL_TAG }],
       },
     });
     modelCreated = true;
   } else {
+    // Binding to an operator's EXISTING model: add/refresh only the marked Ladan
+    // section in its system prompt — the rest of their prompt (and their chips) is
+    // left untouched. Re-provisioning replaces just our section.
     const current = await client.getModel(modelId).catch(() => null);
     const toolIds = [
       ...new Set([
@@ -206,7 +242,11 @@ export async function provisionGrantToModel(
         ...(target.bindBridge ? [LADAN_FILE_BRIDGE_TOOL_ID] : []),
       ]),
     ];
-    await client.updateModel(modelId, { meta: { toolIds, tags: [{ name: LADAN_MODEL_TAG }] } });
+    const system = upsertLadanSection(readSystemPrompt(current), steeringPrompt);
+    await client.updateModel(modelId, {
+      params: { system },
+      meta: { toolIds, tags: [{ name: LADAN_MODEL_TAG }] },
+    });
   }
 
   await recordBinding({
@@ -215,6 +255,7 @@ export async function provisionGrantToModel(
     connectionId: target.connectionId,
     targetRef: modelId,
     toolServerUrls: targetUrls,
+    modelCreated,
   });
 
   return {
@@ -260,7 +301,11 @@ export async function unprovisionGrantFromModel(apiKeyId: string): Promise<Unpro
     const client = createOpenWebUiClient(secret);
     const bindingUrls = new Set(binding.toolServerUrls);
 
-    // Strip this grant's `server:<index>` bindings off the model.
+    // Strip this grant's `server:<index>` bindings off the model. For a model Ladan
+    // CREATED, also DISABLE it (not delete) so it's hidden from the picker without
+    // destroying any customizations the operator added in OpenWebUI. For an operator's
+    // pre-existing model, additionally remove the marked Ladan section from its system
+    // prompt — leaving the rest of their prompt intact — and never disable it.
     try {
       const servers = await client.getToolServers();
       const stripIndexes = new Set(
@@ -269,10 +314,21 @@ export async function unprovisionGrantFromModel(apiKeyId: string): Promise<Unpro
       const model = await client.getModel(binding.targetRef).catch(() => null);
       if (model) {
         const kept = readToolIds(model).filter((id) => !stripIndexes.has(id));
-        await client.updateModel(binding.targetRef, { meta: { toolIds: kept } });
+        if (binding.modelCreated) {
+          await client.updateModel(binding.targetRef, { meta: { toolIds: kept } });
+          if (model.is_active !== false) {
+            // Toggle active → inactive (we just confirmed it's active). Best-effort.
+            await client.toggleModel(binding.targetRef).catch(() => {});
+          }
+        } else {
+          await client.updateModel(binding.targetRef, {
+            params: { system: removeLadanSection(readSystemPrompt(model)) },
+            meta: { toolIds: kept },
+          });
+        }
       }
     } catch {
-      // best-effort — a leftover binding must not block revocation
+      // best-effort — a leftover binding must not block teardown
     }
 
     // Remove the tool-server entries this grant owns, keeping any URL another
@@ -294,4 +350,79 @@ export async function unprovisionGrantFromModel(apiKeyId: string): Promise<Unpro
   const rotated = await rotateApiKey(apiKeyId);
   await deleteBinding(apiKeyId);
   return { apiKeyId, found: true, rotated: Boolean(rotated) };
+}
+
+export type ProvisionBindingDetail = {
+  targetType: "openwebui" | "eneo";
+  connectionId: string;
+  connectionLabel: string;
+  /** OpenWebUI instance base URL (for the "open in OpenWebUI" deep link). */
+  baseUrl: string;
+  modelId: string;
+  /** Live model preset name from OpenWebUI; null if the preset is missing/unreachable. */
+  modelName: string | null;
+  /** The model's base model binding, if readable. */
+  baseModelId: string | null;
+  /** Whether the file-upload bridge tool is bound to the model preset. */
+  fileUploadBound: boolean;
+  /** True if the preset could not be read from OpenWebUI (deleted there, or unreachable). */
+  modelMissing: boolean;
+  /** The knowledge endpoints this grant exposes on the model, with live reachability. */
+  endpoints: { slug: string; name: string; url: string; present: boolean }[];
+};
+
+/**
+ * Load a live, verifiable view of a grant's provisioning: the bound model (read
+ * back from OpenWebUI), whether file upload is wired, and which knowledge
+ * endpoints are exposed + still present in the connection's tool-server list.
+ * Returns null when the grant has no binding. Best-effort on the OpenWebUI reads
+ * — a missing/unreachable preset surfaces as `modelMissing` rather than throwing,
+ * so the operator can still see what Ladan recorded and act on it.
+ */
+export async function loadGrantBindingDetail(
+  apiKeyId: string,
+): Promise<ProvisionBindingDetail | null> {
+  const binding = await findBindingForGrant(apiKeyId);
+  if (!binding) return null;
+
+  const conn = await getConnectionPublic(binding.connectionId);
+  const secret = await loadConnectionSecret(binding.connectionId);
+
+  const servers = await listMcpServers();
+  const boundUrls = new Set(binding.toolServerUrls);
+  const endpointBase = servers
+    .filter((s) => boundUrls.has(mcpEndpointFor(s.slug)))
+    .map((s) => ({ slug: s.slug, name: s.name, url: mcpEndpointFor(s.slug) }));
+
+  let modelName: string | null = null;
+  let baseModelId: string | null = null;
+  let fileUploadBound = false;
+  let modelMissing = true;
+  const presentUrls = new Set<string>();
+
+  if (secret) {
+    const client = createOpenWebUiClient(secret);
+    const model = await client.getModel(binding.targetRef).catch(() => null);
+    if (model) {
+      modelMissing = false;
+      modelName = typeof model.name === "string" ? model.name : null;
+      baseModelId = typeof model.base_model_id === "string" ? model.base_model_id : null;
+      fileUploadBound = readToolIds(model).includes(LADAN_FILE_BRIDGE_TOOL_ID);
+    }
+    const toolServers = await client.getToolServers().catch(() => []);
+    for (const e of toolServers) if (typeof e.url === "string") presentUrls.add(e.url);
+  }
+
+  return {
+    targetType: binding.targetType,
+    connectionId: binding.connectionId,
+    connectionLabel: conn?.label ?? binding.connectionId,
+    baseUrl: conn?.baseUrl ?? "",
+    modelId: binding.targetRef,
+    modelName,
+    baseModelId,
+    fileUploadBound,
+    modelMissing,
+    endpoints: endpointBase.map((e) => ({ ...e, present: presentUrls.has(e.url) })),
+  };
 }

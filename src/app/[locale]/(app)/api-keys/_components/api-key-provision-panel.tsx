@@ -3,7 +3,17 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Plug, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Loader2,
+  Plug,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,12 +27,15 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
+  getProvisionBindingDetailAction,
   provisionGrantToTargetAction,
   unprovisionGrantFromTargetAction,
 } from "@/app/actions/provisioning";
 import { rotateApiKeyAction } from "@/app/actions/api-keys";
 import { ProvisionTargetFields, type OwuiProvisionTarget } from "./provision-target-fields";
 import { stashBearer } from "./bearer-handoff";
+
+type BindingDetail = NonNullable<Awaited<ReturnType<typeof getProvisionBindingDetailAction>>>;
 
 type Binding = {
   targetType: "openwebui" | "eneo";
@@ -62,8 +75,27 @@ export function ApiKeyProvisionPanel({
   const [target, setTarget] = useState<OwuiProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reactivating, setReactivating] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detail, setDetail] = useState<BindingDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   const onTargetChange = useCallback((next: OwuiProvisionTarget | null) => setTarget(next), []);
+
+  // Lazily load the live binding detail (reads the model back from OpenWebUI) so
+  // the operator can verify exactly what's provisioned and reach its settings.
+  async function openDetail() {
+    setDetailOpen(true);
+    if (detail || loadingDetail) return;
+    setLoadingDetail(true);
+    try {
+      setDetail(await getProvisionBindingDetailAction(apiKeyId));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("errors.detailFailed"));
+      setDetailOpen(false);
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
 
   async function reactivate() {
     setReactivating(true);
@@ -155,15 +187,20 @@ export function ApiKeyProvisionPanel({
         </div>
       ) : binding ? (
         <div className="border-border flex items-center justify-between gap-3 rounded-md border p-3">
-          <div className="grid min-w-0 gap-0.5">
+          <button
+            type="button"
+            onClick={openDetail}
+            className="focus-visible:ring-brand-ring -m-1 grid min-w-0 gap-0.5 rounded-md p-1 text-left transition-opacity hover:opacity-70 focus-visible:ring-[3px] focus-visible:outline-none"
+          >
             <div className="flex items-center gap-2">
               <Badge variant="soft" className="font-mono text-[10px]">
                 {t(`integration.${binding.targetType}`)}
               </Badge>
               <span className="truncate text-sm font-medium">{binding.targetRef}</span>
+              <ChevronRight className="text-muted-foreground size-4 shrink-0" />
             </div>
-            <span className="text-muted-foreground text-xs">{t("boundTo")}</span>
-          </div>
+            <span className="text-muted-foreground text-xs">{t("boundToClick")}</span>
+          </button>
           <Button
             type="button"
             variant="ghost"
@@ -188,7 +225,7 @@ export function ApiKeyProvisionPanel({
           <DialogHeader>
             <DialogTitle>{t("dialogTitle")}</DialogTitle>
           </DialogHeader>
-          <ProvisionTargetFields onChange={onTargetChange} />
+          <ProvisionTargetFields onChange={onTargetChange} apiKeyId={apiKeyId} />
           <DialogFooter>
             <Button
               type="button"
@@ -214,6 +251,92 @@ export function ApiKeyProvisionPanel({
         cancelLabel={t("cancel")}
         onConfirm={unprovision}
       />
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("detailTitle")}</DialogTitle>
+          </DialogHeader>
+          {loadingDetail || !detail ? (
+            <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm">
+              <Loader2 className="size-4 animate-spin" /> {t("detailLoading")}
+            </div>
+          ) : (
+            <div className="grid gap-3 text-sm">
+              {detail.modelMissing ? (
+                <div className="border-warning/40 bg-warning/10 text-warning-foreground flex items-start gap-2 rounded-md border p-3 text-[13px]">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <span>{t("detailModelMissing")}</span>
+                </div>
+              ) : null}
+              <DetailRow label={t("detailConnection")}>{detail.connectionLabel}</DetailRow>
+              <DetailRow label={t("detailModel")}>
+                <span className="font-medium">{detail.modelName ?? detail.modelId}</span>
+                <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">
+                  {detail.modelId}
+                </span>
+              </DetailRow>
+              {detail.baseModelId ? (
+                <DetailRow label={t("detailBaseModel")}>{detail.baseModelId}</DetailRow>
+              ) : null}
+              <DetailRow label={t("detailFileUpload")}>
+                {detail.fileUploadBound ? t("detailOn") : t("detailOff")}
+              </DetailRow>
+              <div className="grid gap-1.5">
+                <span className="text-muted-foreground text-[11px]">{t("detailEndpoints")}</span>
+                <div className="grid gap-1">
+                  {detail.endpoints.map((e) => (
+                    <div
+                      key={e.slug}
+                      className="border-border flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5"
+                    >
+                      <span className="truncate font-medium">{e.name}</span>
+                      <Badge
+                        variant={e.present ? "soft" : "warning"}
+                        className="shrink-0 gap-1 text-[10px]"
+                      >
+                        {e.present ? (
+                          <Check className="size-3" />
+                        ) : (
+                          <AlertTriangle className="size-3" />
+                        )}
+                        {e.present ? t("detailEndpointPresent") : t("detailEndpointAbsent")}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="sm:justify-between">
+            {detail?.baseUrl ? (
+              <a
+                href={`${detail.baseUrl.replace(/\/+$/, "")}/workspace/models`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <ExternalLink className="size-4" />
+                {t("openInOpenWebUi")}
+              </a>
+            ) : (
+              <span />
+            )}
+            <Button type="button" variant="ghost" onClick={() => setDetailOpen(false)}>
+              {t("close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-0.5">
+      <span className="text-muted-foreground text-[11px]">{label}</span>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

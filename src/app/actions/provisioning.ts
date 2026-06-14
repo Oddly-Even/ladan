@@ -8,6 +8,7 @@ import {
 } from "@/lib/schemas/provisioning";
 import {
   getGrantTargetBindingCommand,
+  getProvisionBindingDetailCommand,
   listProvisionableModelsCommand,
   provisionGrantToTargetCommand,
   unprovisionGrantFromTargetCommand,
@@ -31,6 +32,10 @@ export async function unprovisionGrantFromTargetAction(input: unknown) {
 
 export async function getGrantTargetBindingAction(apiKeyId: string) {
   return getGrantTargetBindingCommand(await authzFromSession(), apiKeyId);
+}
+
+export async function getProvisionBindingDetailAction(apiKeyId: string) {
+  return getProvisionBindingDetailCommand(await authzFromSession(), apiKeyId);
 }
 
 export async function listProvisionableModelsAction(connectionId: string) {

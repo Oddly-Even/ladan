@@ -834,6 +834,13 @@
       "when": 1781387417326,
       "tag": "0118_numerous_prowler",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1781427268932,
+      "tag": "0119_many_thunderbolts",
+      "breakpoints": true
     }
   ]
 }

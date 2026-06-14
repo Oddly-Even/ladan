@@ -15,7 +15,12 @@ import type {
   ProvisionGrantTargetInput,
   UnprovisionGrantTargetInput,
 } from "@/lib/schemas/provisioning";
-import { provisionGrantToModel, unprovisionGrantFromModel } from "@/lib/openwebui/provision-grant";
+import {
+  loadGrantBindingDetail,
+  provisionGrantToModel,
+  unprovisionGrantFromModel,
+  type ProvisionBindingDetail,
+} from "@/lib/openwebui/provision-grant";
 import { findBindingForGrant, type GrantTargetBinding } from "@/lib/grants/target-bindings";
 import { loadConnectionSecret } from "@/lib/openwebui/connection";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
@@ -68,6 +73,19 @@ export function getGrantTargetBindingCommand(
 ): Promise<GrantTargetBinding | null> {
   authz.require("read", "ApiKey");
   return findBindingForGrant(apiKeyId);
+}
+
+/**
+ * A live, verifiable view of a grant's provisioning (the bound model read back
+ * from OpenWebUI, file-upload status, exposed endpoints + reachability). Gated on
+ * `McpServer` because it reads the connection secret to query OpenWebUI. Plain read.
+ */
+export function getProvisionBindingDetailCommand(
+  authz: AuthzContext,
+  apiKeyId: string,
+): Promise<ProvisionBindingDetail | null> {
+  authz.require("manage", "McpServer");
+  return loadGrantBindingDetail(apiKeyId);
 }
 
 /**

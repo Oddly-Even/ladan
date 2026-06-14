@@ -219,6 +219,40 @@ describe("knowledge template — enable_tabular", () => {
     await client.close();
   });
 
+  it("accepts a bare filename (not just the composite file_id) — resolves it to the dataset", async () => {
+    const model = await makeModel("col-tab-bare");
+    await createCollection({ slug: "tab-bare", name: "Tab Bare", embeddingModelId: model.id });
+    await uploadCollectionCsv("tab-bare");
+    const server = await tabularKnowledgeServer("tab-bare", ["tab-bare"]);
+    const client = await connectedClient(server);
+
+    // Pass the human filename a model would echo from what_i_can_help_with, NOT
+    // the composite {slug}#{uuid}. It must still resolve and query.
+    const inspected = JSON.parse(
+      textPayload(
+        await client.callTool({ name: "inspect_dataset", arguments: { file_id: "kpi.csv" } }),
+      ),
+    );
+    expect(inspected.sheet.columns.map((c: { name: string }) => c.name)).toContain("municipality");
+
+    const queried = JSON.parse(
+      textPayload(
+        await client.callTool({
+          name: "query_dataset",
+          arguments: { file_id: "kpi.csv", sql: "SELECT COUNT(*) AS n FROM t" },
+        }),
+      ),
+    );
+    expect(Number(queried.rows[0][0])).toBe(5);
+
+    // An unknown bare name points the model at list_datasets rather than dead-ending.
+    const miss = textPayload(
+      await client.callTool({ name: "inspect_dataset", arguments: { file_id: "nope.csv" } }),
+    );
+    expect(miss).toContain("list_datasets");
+    await client.close();
+  });
+
   it("assert_dataset reports pass/fail per check", async () => {
     const model = await makeModel("col-tab-assert");
     await createCollection({ slug: "tab-d", name: "Tab D", embeddingModelId: model.id });

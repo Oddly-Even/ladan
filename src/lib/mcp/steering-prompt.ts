@@ -84,6 +84,13 @@ const AUDIO_ADDON =
   "over the transcript. Never promise to deliver the transcript later on your own; either wait " +
   "via get_transcript or tell the user to ask again.";
 
+const DATASETS_ADDON =
+  "This knowledge base holds tabular datasets (csv/xlsx). They are queryable tables, NOT searchable " +
+  'text — they never appear in search results. To answer questions about their contents: call "list_datasets" ' +
+  'to get a dataset\'s file_id, then "inspect_dataset" with that file_id to see its columns, then "query_dataset" ' +
+  "to run SQL (against the table alias `t`) for the actual values. Do NOT say you lack access to a dataset's " +
+  "contents — inspect and query it.";
+
 const RESOURCE_LINK_ADDON =
   "When a tool returns a linked resource (a reusable URI), you can pass that same URI to other " +
   "tools that accept URLs (e.g. to make an already-uploaded file available to a different tool) " +
@@ -111,6 +118,7 @@ export function buildAssistantSteeringPrompt(input: SteeringPromptInput): string
   if (kinds.has("grounding")) blocks.push(GROUNDING_ADDON);
   if (kinds.has("describe_scope")) blocks.push(DESCRIBE_SCOPE_ADDON);
   if (kinds.has("ask_user")) blocks.push(ASK_USER_ADDON);
+  if (kinds.has("list_datasets")) blocks.push(DATASETS_ADDON);
   if (hasFileTools) blocks.push(FILES_ADDON);
   if (kinds.has("audio_transcribe")) blocks.push(AUDIO_ADDON);
   // resource_link reuse applies to any server whose tools return reusable URIs.
@@ -119,4 +127,47 @@ export function buildAssistantSteeringPrompt(input: SteeringPromptInput): string
   if (input.exposureMode === "discovery") blocks.push(DISCOVERY_ADDON);
 
   return blocks.join("\n\n");
+}
+
+/**
+ * Markers that fence the Ladan-generated steering block inside a host model's
+ * system prompt. They let us add/regenerate ONLY our section when a grant is
+ * provisioned to a model the operator already configured — the rest of their
+ * prompt is never touched. Stable strings: changing them orphans old sections.
+ */
+export const LADAN_PROMPT_BEGIN = "===== LADAN KNOWLEDGE TOOLS — auto-generated, do not edit =====";
+export const LADAN_PROMPT_END = "===== END LADAN KNOWLEDGE TOOLS =====";
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const LADAN_SECTION_RE = new RegExp(
+  `${escapeRegExp(LADAN_PROMPT_BEGIN)}[\\s\\S]*?${escapeRegExp(LADAN_PROMPT_END)}`,
+);
+
+/** Wrap a generated steering prompt in the begin/end markers. */
+export function wrapLadanSection(generated: string): string {
+  return `${LADAN_PROMPT_BEGIN}\n${generated}\n${LADAN_PROMPT_END}`;
+}
+
+/**
+ * Insert or refresh the Ladan section in an existing system prompt. If the
+ * markers are already present, only the fenced region is replaced (operator text
+ * around it is preserved); otherwise the section is appended after the existing
+ * prompt. An empty existing prompt yields just the section.
+ */
+export function upsertLadanSection(existing: string, generated: string): string {
+  const section = wrapLadanSection(generated);
+  if (LADAN_SECTION_RE.test(existing)) return existing.replace(LADAN_SECTION_RE, section);
+  const base = existing.trim();
+  return base ? `${base}\n\n${section}` : section;
+}
+
+/** Strip the Ladan section (and its markers) out of a system prompt, leaving the rest. */
+export function removeLadanSection(existing: string): string {
+  return existing
+    .replace(LADAN_SECTION_RE, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

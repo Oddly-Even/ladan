@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
+import {
+  buildAssistantSteeringPrompt,
+  LADAN_PROMPT_BEGIN,
+  LADAN_PROMPT_END,
+  removeLadanSection,
+  upsertLadanSection,
+} from "@/lib/mcp/steering-prompt";
 
 describe("buildAssistantSteeringPrompt", () => {
   it("always emits the base 'use the tools' block", () => {
@@ -61,6 +67,16 @@ describe("buildAssistantSteeringPrompt", () => {
     expect(without).not.toContain('"what_i_can_help_with"');
   });
 
+  it("adds the datasets add-on when list_datasets is present, not otherwise", () => {
+    const withDatasets = buildAssistantSteeringPrompt({
+      toolKinds: ["list_datasets", "query_dataset"],
+    });
+    expect(withDatasets).toContain('"query_dataset"');
+    expect(withDatasets).toContain("Do NOT say you lack access to a dataset");
+    const without = buildAssistantSteeringPrompt({ toolKinds: ["search_knowledge"] });
+    expect(without).not.toContain('"query_dataset"');
+  });
+
   it("adds the discovery add-on only in discovery exposure mode", () => {
     const discovery = buildAssistantSteeringPrompt({
       toolKinds: ["search_knowledge"],
@@ -85,5 +101,29 @@ describe("buildAssistantSteeringPrompt", () => {
     expect(out).not.toContain('"search_tools"');
     // Just the base block, no blank-line-joined add-ons.
     expect(out.split("\n\n")).toHaveLength(1);
+  });
+});
+
+describe("Ladan prompt section markers", () => {
+  it("upsert appends a marked section to an empty or operator prompt", () => {
+    expect(upsertLadanSection("", "GEN")).toBe(`${LADAN_PROMPT_BEGIN}\nGEN\n${LADAN_PROMPT_END}`);
+    const withOperator = upsertLadanSection("My persona.", "GEN");
+    expect(withOperator).toBe(`My persona.\n\n${LADAN_PROMPT_BEGIN}\nGEN\n${LADAN_PROMPT_END}`);
+  });
+
+  it("upsert replaces ONLY the fenced section, preserving operator text around it", () => {
+    const existing = `Above text.\n\n${LADAN_PROMPT_BEGIN}\nOLD\n${LADAN_PROMPT_END}\n\nBelow text.`;
+    const out = upsertLadanSection(existing, "NEW");
+    expect(out).toContain("Above text.");
+    expect(out).toContain("Below text.");
+    expect(out).toContain("NEW");
+    expect(out).not.toContain("OLD");
+  });
+
+  it("remove strips the section and its markers, leaving the rest", () => {
+    const existing = `Keep me.\n\n${LADAN_PROMPT_BEGIN}\nGEN\n${LADAN_PROMPT_END}`;
+    const out = removeLadanSection(existing);
+    expect(out).toBe("Keep me.");
+    expect(out).not.toContain(LADAN_PROMPT_BEGIN);
   });
 });

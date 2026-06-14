@@ -94,6 +94,12 @@ export function parseFileRef(raw: string): FileRef {
   return { name: match[1]!, uuid: match[2]!.toLowerCase() };
 }
 
+/** Non-throwing variant: returns the parsed ref, or null when `raw` isn't a composite. */
+export function tryParseFileRef(raw: string): FileRef | null {
+  const match = COMPOSITE_RE.exec(raw);
+  return match ? { name: match[1]!, uuid: match[2]!.toLowerCase() } : null;
+}
+
 export function buildFileRef(uuid: string, name: string): string {
   return `${slugifyName(name)}#${uuid}`;
 }
@@ -109,6 +115,18 @@ export function normalizeName(s: string): string {
   return slugifyName(s);
 }
 
-export const FileRefSchema = z.string().refine((s) => COMPOSITE_RE.test(s), {
-  message: "file_id must be the composite '{slug}#{uuid}' returned by ingest_urls / list_files",
-});
+/**
+ * Build a file_id schema whose validation message names the right discovery tool
+ * for the surface. Session-file tools point at `ingest_urls / list_files`;
+ * collection-dataset tools point at `list_datasets` — so a model that guessed a
+ * bare filename is steered to the tool that actually returns a valid composite,
+ * not the wrong family.
+ */
+export function fileRefSchema(source: string) {
+  return z.string().refine((s) => COMPOSITE_RE.test(s), {
+    message: `file_id must be the composite '{slug}#{uuid}' returned by ${source}`,
+  });
+}
+
+/** Session-file file_id (workbench, audio): discovered via ingest_urls / list_files. */
+export const FileRefSchema = fileRefSchema("ingest_urls / list_files");
