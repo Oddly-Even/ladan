@@ -145,7 +145,7 @@ export function SourcesTable({
           </DropdownMenuContent>
         </DropdownMenu>
       ),
-      meta: { width: "w-10", align: "right" },
+      meta: { width: "w-12", align: "right" },
     },
   ];
 

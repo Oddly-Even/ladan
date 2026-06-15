@@ -85,7 +85,9 @@ export function McpServersTable({
       id: "auth",
       header: tCol("auth"),
       cell: ({ row }) => <AuthModeBadge mode={row.original.authMode} />,
-      meta: { width: "w-28" },
+      // Widths sized so the (long, Swedish) uppercase headers fit on one line —
+      // the name column has ample slack to give back, so this never crowds it.
+      meta: { width: "w-36" },
     },
     {
       id: "collections",
@@ -95,7 +97,7 @@ export function McpServersTable({
           {row.original.collectionCount > 0 ? format.number(row.original.collectionCount) : "—"}
         </span>
       ),
-      meta: { width: "w-24", align: "right" },
+      meta: { width: "w-32", align: "right" },
     },
     {
       id: "tools",
@@ -103,7 +105,7 @@ export function McpServersTable({
       cell: ({ row }) => (
         <span className="font-mono text-[12px]">{format.number(row.original.toolCount)}</span>
       ),
-      meta: { width: "w-20", align: "right" },
+      meta: { width: "w-24", align: "right" },
     },
     {
       id: "actions",
@@ -116,7 +118,9 @@ export function McpServersTable({
           requiredScopes={row.original.requiredScopes}
         />
       ),
-      meta: { width: "w-10", align: "right" },
+      // w-12 (not w-10) so the right-aligned icon-button trigger clears the cell
+      // padding instead of painting past the table edge (the horizontal scroll).
+      meta: { width: "w-12", align: "right" },
     },
   ];
 

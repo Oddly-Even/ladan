@@ -195,7 +195,7 @@ export function CrawlsTable({
           linkedCollections={row.original.linkedCollections}
         />
       ),
-      meta: { width: "w-10", align: "right" },
+      meta: { width: "w-12", align: "right" },
     },
   ];
 

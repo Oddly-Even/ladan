@@ -120,7 +120,7 @@ export function PushSourcesTable({
       id: "actions",
       header: "",
       cell: ({ row }) => <PushSourceRowActions id={row.original.id} />,
-      meta: { width: "w-10", align: "right" },
+      meta: { width: "w-12", align: "right" },
     },
   ];
 
