@@ -57,10 +57,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   role: user.role,
                 }}
               />
-              {/* Content region sits on --canvas (DESIGN_SPEC §1): a touch darker
-                  than --background/--card so cards, tables and panels read as raised.
-                  The sticky Topbar keeps its own translucent --background chrome tint. */}
-              <SidebarInset className="bg-canvas">
+              {/* Per the design source of truth (ladan-review.css) the main panel
+                  shares `--background` with the sidebar — one continuous warm surface
+                  (`.side` and `.main` are both `var(--bg)`); cards/tables read as raised
+                  via `--card` (0.985) against it, not via a darker content canvas. */}
+              <SidebarInset className="bg-background">
                 <Topbar assistant={isAdmin && managementSlug !== null} />
                 <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-[34px] pt-[30px] pb-10 duration-300 ease-[var(--ease-out-quart)]">
                   {children}

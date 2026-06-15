@@ -194,19 +194,20 @@
    * spec targets: buttons (rounded-lg) 9px, cards (rounded-xl) ~13px,
    * checkboxes/nav (rounded-sm) ~6px, dialogs (rounded-2xl) ~16px. */
   --radius: 0.5625rem;
-  /* Map shadcn sidebar tokens onto the project palette: the aside reuses
-   * `--surface-sunken` for the panel and `--brand-muted` for hover/active so
-   * the primitive inherits the existing aesthetic (oxide-red highlight, no
-   * generic-blue active state). `--sidebar-primary` is left at the neutral
-   * shadcn default — the menu-button "outline" variant is the only place that
-   * surfaces it and we don't use that variant. */
-  --sidebar: var(--surface-sunken);
+  /* Map shadcn sidebar tokens onto the project palette: per DESIGN_SPEC §3 the
+   * aside shares `--background` with the main panel (one flat warm surface,
+   * separated only by a `--border-soft` hairline) and uses `--brand-muted` for
+   * hover/active so the primitive inherits the existing aesthetic (oxide-red
+   * highlight, no generic-blue active state). `--sidebar-primary` is left at the
+   * neutral shadcn default — the menu-button "outline" variant is the only place
+   * that surfaces it and we don't use that variant. */
+  --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: var(--brand-muted);
   --sidebar-accent-foreground: var(--brand-strong);
-  --sidebar-border: var(--border-strong);
+  --sidebar-border: var(--border-soft);
   --sidebar-ring: var(--brand-ring);
 }
 
@@ -273,13 +274,13 @@
   --chart-3: oklch(0.8 0.13 75);
   --chart-4: oklch(0.715 0.13 26);
   --chart-5: oklch(0.7 0.006 80);
-  --sidebar: var(--surface-sunken);
+  --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: oklch(0.922 0 0);
   --sidebar-primary-foreground: oklch(0.205 0 0);
   --sidebar-accent: var(--brand-muted);
   --sidebar-accent-foreground: var(--brand-strong);
-  --sidebar-border: var(--border-strong);
+  --sidebar-border: var(--border-soft);
   --sidebar-ring: var(--brand-ring);
 }
 
