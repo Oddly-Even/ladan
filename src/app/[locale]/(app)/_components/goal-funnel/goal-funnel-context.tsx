@@ -14,7 +14,15 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { SpaceSetupWizard } from "../../collections/space-setup-wizard";
 import type { GoalFunnelInputs } from "./inputs";
 
-type GoalFunnelContextValue = { canUse: boolean; open: () => void };
+/**
+ * Optional context the funnel is opened with. When set, the funnel's final step
+ * preselects + locks this grant as the destination — used when launching from a
+ * grant's detail page to build a space *for* that already-wired grant (the new
+ * knowledge is attached to it instead of minting a new grant).
+ */
+export type GoalFunnelTarget = { grantId: string; grantName: string };
+
+type GoalFunnelContextValue = { canUse: boolean; open: (target?: GoalFunnelTarget) => void };
 
 const GoalFunnelContext = createContext<GoalFunnelContextValue | null>(null);
 
@@ -26,9 +34,21 @@ export function GoalFunnelProvider({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const openFunnel = useCallback(() => {
-    if (inputs.canUse) setOpen(true);
-  }, [inputs.canUse]);
+  const [target, setTarget] = useState<GoalFunnelTarget | null>(null);
+  const openFunnel = useCallback(
+    (next?: GoalFunnelTarget) => {
+      if (!inputs.canUse) return;
+      setTarget(next ?? null);
+      setOpen(true);
+    },
+    [inputs.canUse],
+  );
+  // Clear the target whenever the dialog closes so a later plain open() doesn't
+  // inherit a stale grant.
+  const onOpenChange = useCallback((next: boolean) => {
+    setOpen(next);
+    if (!next) setTarget(null);
+  }, []);
   const value = useMemo(
     () => ({ canUse: inputs.canUse, open: openFunnel }),
     [inputs.canUse, openFunnel],
@@ -40,10 +60,11 @@ export function GoalFunnelProvider({
       {inputs.canUse ? (
         <SpaceSetupWizard
           open={open}
-          onOpenChange={setOpen}
+          onOpenChange={onOpenChange}
           availableModels={inputs.availableModels}
           defaultEmbeddingModelId={inputs.defaultEmbeddingModelId}
           reachTargets={inputs.reachTargets}
+          target={target}
         />
       ) : null}
     </GoalFunnelContext.Provider>

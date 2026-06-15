@@ -71,11 +71,9 @@ export default async function EneoIntegrationPage() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader
-        title={t("title")}
-        subtitle={t("subtitle")}
-        action={connections.length > 0 ? <ConnectionDialog /> : undefined}
-      />
+      {/* Single-tenant: one Eneo instance. The add affordance lives in the empty
+          state only; once a connection exists, it's capped (no header action). */}
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
 
       {connections.length === 0 ? (
         <EmptyState

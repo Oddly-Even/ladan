@@ -10,7 +10,6 @@
  * in `commands/openwebui.ts` + `commands/eneo.ts`.
  */
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { loadCollectionBySlug } from "@/lib/providers/collections";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 
@@ -32,18 +31,4 @@ export async function resolveReachTargets(authz: AuthzContext): Promise<ReachTar
     openwebui: owui.map((c) => ({ id: c.id, label: c.label })),
     eneo: eneo.map((c) => ({ id: c.id, label: c.label })),
   };
-}
-
-/**
- * The id of a collection's auto-paired knowledge endpoint — the unit both expose
- * commands hand to their integration's pairing. Throws if the collection (or, for
- * a legacy row, its endpoint) is missing.
- */
-export async function resolveCollectionPairedEndpointId(collectionSlug: string): Promise<string> {
-  const collection = await loadCollectionBySlug(collectionSlug);
-  if (!collection) throw new Error(`collection ${collectionSlug} not found`);
-  if (!collection.pairedMcpServerId) {
-    throw new Error(`collection ${collectionSlug} has no paired knowledge endpoint`);
-  }
-  return collection.pairedMcpServerId;
 }

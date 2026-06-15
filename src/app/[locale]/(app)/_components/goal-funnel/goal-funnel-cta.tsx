@@ -25,7 +25,7 @@ export function GoalFunnelCta({ variant = "compact" }: { variant?: "hero" | "com
         title={t("title")}
         description={t("body")}
         primaryAction={
-          <Button type="button" onClick={funnel.open}>
+          <Button type="button" onClick={() => funnel.open()}>
             <Sparkles className="size-4" />
             {t("cta")}
           </Button>
@@ -35,7 +35,7 @@ export function GoalFunnelCta({ variant = "compact" }: { variant?: "hero" | "com
   }
 
   return (
-    <Button type="button" variant="outline" onClick={funnel.open}>
+    <Button type="button" variant="outline" onClick={() => funnel.open()}>
       <Sparkles className="size-4" />
       {t("cta")}
     </Button>

@@ -19,18 +19,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 import { cn } from "@/lib/utils";
 import {
   createOpenWebUiConnectionAction,
-  pairOpenWebUiConnectionAction,
+  setupOpenWebUiConnectionAction,
   testOpenWebUiConnectionAction,
 } from "@/app/actions/openwebui";
 import { createServerFromTemplateAction } from "@/app/actions/mcp-templates";
-import { ExtrasFields } from "./extras-fields";
 import { slugify } from "./connect-server-button";
 
-type PairableServer = { id: string; name: string; slug: string };
 type WizardStep = 1 | 2 | 3;
 const TOTAL_STEPS = 3;
 
@@ -42,15 +39,17 @@ type TestState =
 
 /**
  * Guided onboarding for a new OpenWebUI connection: collect + live-test the
- * connection, choose what Ladan sets up in OpenWebUI (expose endpoints + extras,
- * optional model-admin endpoint), then run the existing create → endpoint → pair
- * actions in sequence on Finish. Ongoing reconfiguration stays on the per-card
- * controls; this is the new-connection path only. Mirrors the api-key wizard.
+ * connection, pick whether Ladan also manages this instance's models, then run
+ * create → auto-setup → (optional) model-admin endpoint in sequence on Finish.
+ * Setup (callback key + file bridge + forward-headers + default knowledge
+ * slash-commands) is unconditional — a connection is provision-ready the moment
+ * it exists. Getting a knowledge tool onto a specific model is the per-grant
+ * provisioning flow's job, done from the Access pages after the connection
+ * exists. Mirrors the api-key wizard.
  */
-export function SetupWizard({ pairableServers }: { pairableServers: PairableServer[] }) {
+export function SetupWizard() {
   const tw = useTranslations("OpenWebUI.wizard");
   const tc = useTranslations("OpenWebUI.connection");
-  const tp = useTranslations("OpenWebUI.pair");
   const tCommon = useTranslations("Common");
   const router = useRouter();
 
@@ -66,11 +65,8 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
   // Step 2 — setup. Model administration defaults ON: now that Ladan is the front
   // of house that provisions models outward, a model-admin endpoint is part of a
   // standard connection. The operator can still uncheck it.
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [provisionPrompts, setProvisionPrompts] = useState(true);
-  const [provisionBanner, setProvisionBanner] = useState(false);
   const [modelAdmin, setModelAdmin] = useState(true);
-  const [modelAdminOpen, setModelAdminOpen] = useState(false);
+  const [modelAdminOpen, setModelAdminOpen] = useState(true);
   const [endpointName, setEndpointName] = useState("");
   const [endpointSlug, setEndpointSlug] = useState("");
 
@@ -82,11 +78,8 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
     setBaseUrl("");
     setAdminToken("");
     setTest({ kind: "idle" });
-    setSelected(new Set());
-    setProvisionPrompts(true);
-    setProvisionBanner(false);
     setModelAdmin(true);
-    setModelAdminOpen(false);
+    setModelAdminOpen(true);
     setEndpointName("");
     setEndpointSlug("");
     setSubmitting(false);
@@ -105,15 +98,6 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
   function onAdminTokenChange(v: string) {
     setAdminToken(v);
     setTest({ kind: "idle" });
-  }
-
-  function toggleServer(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   }
 
   // Seed the model-admin endpoint name/slug from the connection label (empty fields
@@ -172,9 +156,17 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
       return;
     }
 
-    // 2 + 3. Best-effort endpoint + pairing — the connection already exists, so a
-    // failure here surfaces as a warning and the new card lets the user retry.
+    // 2 + 3. Best-effort setup + model-admin endpoint — the connection already
+    // exists, so a failure here surfaces as a warning and the new card lets the
+    // user retry. Setup wires the callback key + file bridge + forward-headers +
+    // default knowledge slash-commands so the connection is provision-ready.
     const warnings: string[] = [];
+
+    try {
+      await setupOpenWebUiConnectionAction(connectionId);
+    } catch (err) {
+      warnings.push(err instanceof Error ? err.message : tw("setupFailed"));
+    }
 
     if (modelAdmin) {
       try {
@@ -190,19 +182,6 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
       }
     }
 
-    if (selected.size > 0) {
-      try {
-        const res = await pairOpenWebUiConnectionAction(connectionId, {
-          exposedServerIds: [...selected],
-          provisionPrompts,
-          provisionBanner,
-        });
-        if (res.unreachableToolServers.length > 0) warnings.push(tp("unreachableHelp"));
-      } catch (err) {
-        warnings.push(err instanceof Error ? err.message : tp("toastFailed"));
-      }
-    }
-
     if (warnings.length > 0) {
       toast.warning(tw("toastDoneWarn"), { description: warnings.join(" "), duration: 12_000 });
     } else {
@@ -211,12 +190,6 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
     close();
     router.refresh();
   }
-
-  const serverItems: SelectableItem[] = pairableServers.map((s) => ({
-    id: s.id,
-    label: s.name,
-    sublabel: `/mcp/${s.slug}`,
-  }));
 
   return (
     <>
@@ -307,25 +280,9 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
                       description={tw("step2Description")}
                       current={2}
                     />
-                    <div className="grid gap-2">
-                      <Label>{tp("serversLabel")}</Label>
-                      <SelectableList
-                        items={serverItems}
-                        selected={selected}
-                        onToggle={toggleServer}
-                        searchPlaceholder={tw("serverSearchPlaceholder")}
-                        emptyText={tw("noPairableHint")}
-                        countLabel={(n) => tw("serversSelected", { count: n })}
-                      />
-                      <p className="text-muted-foreground text-xs">{tp("serversHelp")}</p>
+                    <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-xs leading-relaxed">
+                      {tw("autoSetupNote")}
                     </div>
-                    <ExtrasFields
-                      t={tp}
-                      prompts={provisionPrompts}
-                      onPromptsChange={setProvisionPrompts}
-                      banner={provisionBanner}
-                      onBannerChange={setProvisionBanner}
-                    />
                     <Collapsible
                       open={modelAdminOpen}
                       onOpenChange={setModelAdminOpen}
@@ -402,18 +359,6 @@ export function SetupWizard({ pairableServers }: { pairableServers: PairableServ
                     <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
                       <ReviewRow label={tc("labelLabel")} value={label.trim() || "—"} />
                       <ReviewRow label={tc("baseUrlLabel")} value={baseUrl.trim() || "—"} />
-                      <ReviewRow
-                        label={tw("reviewExposed")}
-                        value={tw("serversSelected", { count: selected.size })}
-                      />
-                      <ReviewRow
-                        label={tp("promptsLabel")}
-                        value={provisionPrompts ? tw("valueYes") : tw("valueNo")}
-                      />
-                      <ReviewRow
-                        label={tp("bannerLabel")}
-                        value={provisionBanner ? tw("valueYes") : tw("valueNo")}
-                      />
                       <ReviewRow
                         label={tw("reviewModelAdmin")}
                         value={modelAdmin ? `/mcp/${endpointSlug.trim()}` : tw("valueNo")}

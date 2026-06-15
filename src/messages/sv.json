@@ -119,8 +119,6 @@
     "reuseSourcesNote": "Befintliga ytor används som de är",
     "reuseSourcesBody": "Ytorna du valt används som de är — inga källor läggs till i dem. Gå vidare till granskning.",
     "expose": {
-      "heading": "Exponera till en chattklient",
-      "body": "Gör kunskapen användbar i ditt teams chatt genom att koppla den till en klient.",
       "button": "Exponera",
       "success": "Exponerad — klienten kan nu använda kunskapen.",
       "error": "Kunde inte exponera till klienten. Försök igen."
@@ -179,6 +177,20 @@
         "done": "Klar",
         "failed": "Misslyckades"
       }
+    },
+    "destination": {
+      "heading": "Var ska kunskapen användas?",
+      "attachTitle": "Lägg till i befintlig åtkomst",
+      "attachDesc": "Utöka en åtkomst som redan används i din chatt",
+      "newTitle": "Skapa ny åtkomst och exponera",
+      "newDesc": "Mynta en åtkomst och gör den sökbar i en chattklient"
+    },
+    "attach": {
+      "grantLabel": "Åtkomst",
+      "grantPlaceholder": "Välj en åtkomst",
+      "button": "Lägg till kunskap",
+      "success": "Tillagd — åtkomsten når nu den här kunskapen.",
+      "viewGrant": "Visa åtkomst"
     }
   },
   "Sort": {
@@ -525,7 +537,10 @@
     }
   },
   "GoalFunnel": {
-    "paletteCommand": "Beskriv ett ändamål — sätt upp kunskap för ett mål"
+    "paletteCommand": "Beskriv ett ändamål — sätt upp kunskap för ett mål",
+    "splitMenuAria": "Fler sätt att skapa",
+    "menuItem": "Bygg från ändamål",
+    "menuItemDescription": "AI föreslår yta och källor"
   },
   "Dashboard": {
     "metaTitle": "Översikt",
@@ -2355,7 +2370,7 @@
     "page": {
       "metaTitle": "OpenWebUI",
       "title": "OpenWebUI",
-      "subtitle": "Anslut en OpenWebUI-instans så att Ladan kan konfigurera den: modellförval, kunskapskommandon, en färdig assistent och banners — via parning eller MCP-verktyg.",
+      "subtitle": "Anslut en OpenWebUI-instans så att Ladan kan konfigurera den: modellförval, kunskapskommandon och banners. Provisionera sedan kunskapsytor till modeller.",
       "emptyTitle": "Inga OpenWebUI-anslutningar",
       "emptyDescription": "Lägg till en anslutning med din OpenWebUI-bas-URL och en admin-API-token för att exponera verktyg för modelladministration.",
       "tokenPreview": "token ····{preview}",
@@ -2371,8 +2386,12 @@
     "content": {
       "metaTitle": "OpenWebUI-innehåll",
       "title": "Anpassat innehåll",
-      "subtitle": "Anpassa vad Ladan installerar i OpenWebUI. Varje avsnitt använder Ladans standard tills du slår på Anpassa. Ändringar börjar gälla nästa gång du parar ihop eller sparar provisioneringen.",
+      "subtitle": "Anpassa vad Ladan installerar i OpenWebUI. Varje avsnitt använder Ladans standard tills du slår på Anpassa. Ändringar börjar gälla nästa gång de installeras per anslutning.",
       "backLabel": "OpenWebUI",
+      "extrasSection": "Installation per anslutning",
+      "extrasHelp": "Välj vilka anslutningar som ska få de färdiga kunskapskommandona och bannern ovan. Texten är gemensam; om de installeras styrs per anslutning.",
+      "extrasNoConnections": "Det finns inga konfigurerade anslutningar ännu. Lägg till en anslutning först.",
+      "extrasToastSaved": "Sparat.",
       "assistantSection": "Kunskapsassistent",
       "assistantNameLabel": "Assistentens namn",
       "assistantSystemPromptLabel": "Systemprompt",
@@ -2447,35 +2466,11 @@
       "toastCreated": "Endpoint skapad.",
       "toastFailed": "Det gick inte att skapa endpointen."
     },
-    "pair": {
-      "button": "Para ihop",
-      "pairedBadge": "Ihopparad · {count, plural, one {# verktygsserver} other {# verktygsservrar}}",
-      "unpairButton": "Koppla isär",
-      "title": "Para ihop med OpenWebUI",
-      "description": "Ladan konfigurerar OpenWebUI-sidan åt dig: en återanrops-API-nyckel skapas, de valda endpoints registreras som verktygsservrar och filbryggan installeras — du slipper ställa in det manuellt.",
-      "serversLabel": "Exponera dessa endpoints",
-      "serversHelp": "OpenWebUI kan då anropa verktygen på de valda endpoints. oauth-skyddade endpoints kan inte exponeras på det här sättet.",
+    "extras": {
       "promptsLabel": "Installera kunskapskommandon",
       "promptsHelp": "Lägger till färdiga prompts (lägesbild, djupanalys, källkoll, e-tjänster, omvärld) så att användarna kan styra kunskapsverktygen med ett snedstreckskommando.",
       "bannerLabel": "Visa en banner för kunskapsbasen",
-      "bannerHelp": "Visar en admin-banner i OpenWebUI som meddelar att kunskapsbasen är ansluten. Redigera texten under Redigera innehåll.",
-      "pairing": "Parar ihop…",
-      "pairButton": "Para ihop",
-      "notice": "OpenWebUI kan behöva startas om för att vidarebefordrade användarinfo-headers ska börja gälla, och PUBLIC_BASE_URL måste vara nåbar från OpenWebUI:s backend för serverbaserade verktygsservrar. Verifiera i OpenWebUI.",
-      "toastPaired": "Ihopparad med OpenWebUI.",
-      "toastUnpaired": "Frånkopplad från OpenWebUI.",
-      "toastFailed": "Det gick inte att slutföra parningen.",
-      "toastExtrasSaved": "Sparat.",
-      "toastPairedWarn": "Ihopparad, men med varningar.",
-      "unreachableHelp": "OpenWebUI:s backend kunde inte hämta de registrerade verktygsservrarna. Se till att PUBLIC_BASE_URL pekar på en adress som är nåbar från OpenWebUI (inte localhost), och para ihop igen.",
-      "unreachableBadge": "{count, plural, one {# onåbar} other {# onåbara}}",
-      "manageButton": "Tillägg",
-      "manageTitle": "Hantera OpenWebUI-tillägg",
-      "manageDescription": "Slå på eller av kunskapskommandona och bannern. Själva parningen (återanropsnyckel, verktygsservrar, brygga) lämnas oförändrad.",
-      "saving": "Sparar…",
-      "saveButton": "Spara",
-      "unpairTitle": "Koppla isär från OpenWebUI?",
-      "unpairConfirm": "Detta återkallar återanropsnyckeln och tar bort verktygsservrarna, bryggan och allt Ladan installerat (prompts, assistent, banner)."
+      "bannerHelp": "Visar en admin-banner i OpenWebUI som meddelar att kunskapsbasen är ansluten. Redigera texten under Banner ovan."
     },
     "wizard": {
       "title": "Anslut OpenWebUI",
@@ -2485,14 +2480,14 @@
         "connection": "Anslutning",
         "connectionDescription": "URL och admin-token",
         "setup": "Konfigurera",
-        "setupDescription": "Exponera endpoints och tillägg",
+        "setupDescription": "Modelladministration och uppstart",
         "review": "Granska",
         "reviewDescription": "Bekräfta och slutför"
       },
       "step1Title": "Anslut din OpenWebUI",
       "step1Description": "Spara instansens bas-URL och en admin-API-token, och testa den innan du går vidare.",
       "step2Title": "Konfigurera OpenWebUI",
-      "step2Description": "Välj vilka kunskaps-endpoints som ska exponeras och vilka tillägg Ladan installerar.",
+      "step2Description": "Ladan gör anslutningen redo att provisionera in i. Välj om Ladan även ska hantera instansens modeller.",
       "step3Title": "Granska",
       "step3Description": "Bekräfta vad Ladan skapar och konfigurerar.",
       "testButton": "Testa anslutning",
@@ -2500,19 +2495,15 @@
       "testUnauthorized": "Token avvisades. Använd en giltig admin-API-nyckel.",
       "testUnreachable": "Det gick inte att nå OpenWebUI på den URL:en.",
       "testError": "OpenWebUI returnerade ett fel. Kontrollera URL och token.",
-      "serverSearchPlaceholder": "Sök endpoints…",
-      "noPairableHint": "Det finns inga kunskaps-endpoints att exponera ännu. Du kan para ihop senare från anslutningen.",
-      "serversSelected": "{count, plural, one {# endpoint vald} other {# endpoints valda}}",
+      "autoSetupNote": "Ladan sätter automatiskt upp anslutningen: en återanropsnyckel, filbryggan och färdiga kunskapskommandon. Sedan provisionerar du kunskapsytor till specifika modeller från Åtkomst.",
       "modelAdminAdvanced": "Modelladministration",
       "modelAdminOn": "På",
       "modelAdminLabel": "Låt även Ladan hantera den här instansens modeller",
       "modelAdminHelp": "Skapar en endpoint för modelladministration vars verktyg konfigurerar OpenWebUI:s modellförval. På som standard — avmarkera om du inte vill att Ladan hanterar den här instansens modeller.",
       "endpointNameLabel": "Endpointnamn",
       "endpointSlugLabel": "Endpoint-slug",
-      "reviewExposed": "Exponerade endpoints",
       "reviewModelAdmin": "Endpoint för modelladministration",
-      "reviewHint": "Anslutningen skapas först. Exponering av endpoints och tillägg tillämpas live i OpenWebUI och kan rapportera varningar som du kan försöka igen från anslutningen.",
-      "valueYes": "Ja",
+      "reviewHint": "Anslutningen skapas först. Uppstart och modelladministration tillämpas live i OpenWebUI och kan rapportera varningar som du kan försöka igen från anslutningen.",
       "valueNo": "Nej",
       "next": "Nästa",
       "back": "Tillbaka",
@@ -2520,6 +2511,7 @@
       "finishing": "Konfigurerar…",
       "toastDone": "OpenWebUI ansluten.",
       "toastDoneWarn": "Ansluten, men med varningar.",
+      "setupFailed": "Det gick inte att slutföra uppstarten av anslutningen.",
       "endpointFailed": "Det gick inte att skapa endpointen för modelladministration."
     }
   },
@@ -2987,7 +2979,9 @@
       "saveGroupingButton": "Spara gruppering",
       "groupEmpty": "Inga matchande grupper. Skriv för att skapa en.",
       "tagsCreate": "Skapa \"{query}\"",
-      "tagsEmpty": "Inga matchande taggar. Skriv för att skapa en."
+      "tagsEmpty": "Inga matchande taggar. Skriv för att skapa en.",
+      "buildSpaceHint": "Bygg en ny kunskapsyta från ett ändamål och lägg till den här åtkomsten.",
+      "buildSpaceButton": "Bygg ny kunskapsyta"
     },
     "errors": {
       "nameRequired": "Namn krävs.",

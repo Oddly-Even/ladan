@@ -4,12 +4,12 @@
 
 Ladan is the main entrance for knowledge: you create and assemble it here (collections, sources, crawls, datasets), and from here you provision it outward to the chat clients your team already uses. Knowledge lives in Ladan and is exposed to integrations, not the other way around. An integration (OpenWebUI, Eneo) is a consumer of a Ladan grant, never a place where knowledge is authored.
 
-For OpenWebUI there are two ways to wire that exposure, and they do not overlap:
+For OpenWebUI this splits into a one-time connection setup and the actual exposure:
 
-- **Connection-wide pairing** (`/integrations/openwebui`): the connection bootstrap. It registers the chosen MCP endpoints as OpenAPI tool servers under one callback key, pushes the file bridge, and optionally installs the curated knowledge slash-commands, an announcement banner, and a model-administration endpoint (`openwebui-models`, on by default). It exposes knowledge to the whole connection. See [OpenWebUI](./openwebui.md).
-- **Per-grant provisioning** (the goal funnel and the grant detail page): the canonical front-of-house path. It mints a grant scoped to one knowledge space and binds it to a single OpenWebUI model preset, creating that model if needed and seeding it from the curated content (a tool-aware system prompt + starter chips) so it is turnkey. The grant is the model's bearer. See [Access model](./access-model.md).
+- **Connection setup** (`/integrations/openwebui`): the connection bootstrap, run automatically when the connection is created. It mints one callback key, pushes the file bridge + its valves, enables forwarded user-info headers, and installs the curated knowledge slash-commands (toggled per connection under Edit content). It also optionally provisions a model-administration endpoint (`openwebui-models`, on by default). Setup does **not** expose any MCP endpoint connection-wide. See [OpenWebUI](./openwebui.md).
+- **Per-grant provisioning** (the goal funnel and the grant detail page): the only way Ladan tools reach a model. It mints a grant scoped to one knowledge space and binds it to a single OpenWebUI model preset, creating that model if needed and seeding it from the curated content (a tool-aware system prompt + starter chips) so it is turnkey. The grant is the model's bearer. See [Access model](./access-model.md).
 
-The old connection-wide "Knowledge Assistant" model was removed in favor of per-grant provisioning: binding a knowledge space to a specific model is the funnel's job, scoped to that space, not a connection-wide extra. Eneo provisioning binds a grant to a space the same way (the seam exists; see [Eneo](./eneo.md)).
+The old connection-wide exposure (and the "Knowledge Assistant" preset it created) was removed in favor of per-grant provisioning: binding a knowledge space to a specific model is the funnel's job, scoped to that space. Eneo provisioning binds a grant to a space the same way (the seam exists; see [Eneo](./eneo.md)).
 
 ### Keeping a provisioned target in sync
 
@@ -45,7 +45,7 @@ The grant detail page resolves this for the operator. Given the grant's collecti
 - the MCP endpoint URL(s) and OpenAPI tool-server URL(s),
 - a paste-ready, client-agnostic config snippet in the standard `mcpServers` shape (`{ "<name>": { "type": "http", "url": "...", "headers": { "Authorization": "Bearer ..." } } }`) that any MCP client reads.
 
-To put the same knowledge base into a chat platform instead, provision a grant to an [Eneo](./eneo.md) space/assistant, or expose its endpoint through the [OpenWebUI](./openwebui.md) pairing. A grant for Claude Code and a grant provisioned to the chat platform reach the same collections through the same endpoint.
+To put the same knowledge base into a chat platform instead, provision a grant to an [Eneo](./eneo.md) space/assistant, or to an [OpenWebUI](./openwebui.md) model. A grant for Claude Code and a grant provisioned to the chat platform reach the same collections through the same endpoint.
 
 `Source:` [`src/lib/mcp/grant-connections.ts`](../src/lib/mcp/grant-connections.ts), [`src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx`](<../src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx>).
 

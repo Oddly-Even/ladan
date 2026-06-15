@@ -200,6 +200,18 @@ export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
 
 export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
 
+/** Add collections to a grant's ceiling (union with its existing scope). */
+export const AddApiKeyCollectionsSchema = z.object({
+  collections: z
+    .array(z.uuid())
+    .min(1)
+    .describe(
+      "Collection ids to add to the grant's ceiling. Unioned with the grant's existing collections; if the grant is currently unrestricted it stays unrestricted (it already reaches them).",
+    ),
+});
+export const AddApiKeyCollectionsShape = AddApiKeyCollectionsSchema.shape;
+export type AddApiKeyCollectionsInput = z.infer<typeof AddApiKeyCollectionsSchema>;
+
 /**
  * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
  * credential is itself an api-key, a newly minted/edited child scope must be
@@ -434,6 +446,49 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         bindings: input.bindings,
         unmappedUserAccess: input.unmappedUserAccess,
       });
+      if (!updated) throw new Error(`api_key ${id} not found`);
+      return updated;
+    },
+  );
+}
+
+/**
+ * Add collections to a grant's ceiling without disturbing the rest of its scope —
+ * a UNION, unlike the full-replace `setApiKeyScopeCommand`. Used by the goal
+ * funnel when an operator builds a new space *for* an existing grant: that grant
+ * is already wired to its client, so we widen its reach rather than mint a new
+ * one. A currently unrestricted grant (no collection rows) already reaches the
+ * new space, so this is a no-op that leaves it unrestricted.
+ */
+export function addApiKeyCollectionsCommand(
+  authz: AuthzContext,
+  id: string,
+  input: AddApiKeyCollectionsInput,
+) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.add_collections",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: id,
+      params: input,
+    },
+    async () => {
+      const existing = await loadApiKeyWithScope(id);
+      if (!existing) throw new Error(`api_key ${id} not found`);
+      // Unrestricted ⇒ already reaches every collection; widening is a no-op.
+      if (existing.collectionIds.length === 0) return existing;
+      const merged = Array.from(new Set([...existing.collectionIds, ...input.collections]));
+      await assertCollectionsExist(input.collections);
+      // Only the collection axis changes; pass the unchanged surfaces/capabilities
+      // so the caller-ceiling check reflects the real (unaltered) scope.
+      await assertWithinCallerCeiling(authz, {
+        collections: merged,
+        capabilities: existing.capabilities ?? undefined,
+        surfaces: existing.surfaces,
+      });
+      const updated = await setApiKeyScope(id, { collectionIds: merged });
       if (!updated) throw new Error(`api_key ${id} not found`);
       return updated;
     },

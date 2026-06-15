@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { Sparkles } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { setApiKeyScopeAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
+import { useGoalFunnel } from "../../../_components/goal-funnel/goal-funnel-context";
 import { ScopeFields, SurfacesField, type CollectionOption } from "../../_components/scope-fields";
 import {
   EndUserAccessCard,
@@ -26,6 +28,7 @@ import {
  */
 export function ApiKeyAccessEditor({
   apiKeyId,
+  grantName,
   surfaces: initialSurfaces,
   collectionIds: initialCollectionIds,
   capabilities: initialCapabilities,
@@ -37,6 +40,7 @@ export function ApiKeyAccessEditor({
   revoked,
 }: {
   apiKeyId: string;
+  grantName: string;
   surfaces: ApiKeySurface[];
   collectionIds: string[];
   capabilities: Capability[] | null;
@@ -52,6 +56,7 @@ export function ApiKeyAccessEditor({
   const tToast = useTranslations("ApiKeys.toast");
   const tErr = useTranslations("ApiKeys.errors");
   const router = useRouter();
+  const funnel = useGoalFunnel();
 
   const [surfaces, setSurfaces] = useState<Set<ApiKeySurface>>(new Set(initialSurfaces));
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
@@ -129,6 +134,21 @@ export function ApiKeyAccessEditor({
             selectedCapabilities={selectedCapabilities}
             onToggleCapability={toggleCapability}
           />
+
+          {funnel.canUse && !revoked ? (
+            <div className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3">
+              <p className="text-muted-foreground text-xs">{t("buildSpaceHint")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => funnel.open({ grantId: apiKeyId, grantName })}
+              >
+                <Sparkles className="size-4" />
+                {t("buildSpaceButton")}
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -152,14 +152,10 @@ export async function provisionGrantToModel(
   const targetUrls = endpoints.map((e) => e.mcpUrl);
 
   // Collision guard: an OpenWebUI tool server is keyed by URL, so the grant's
-  // bearer would clobber whatever key already sits at that URL — the
-  // connection-wide pairing's callback key (`owui_config.toolServerUrls`) or
-  // another provisioned grant's key (`sharedToolServerUrls`). Reject rather than
+  // bearer would clobber whatever key already sits at that URL — another
+  // provisioned grant's key (`sharedToolServerUrls`). Reject rather than
   // silently hijack; the shared teardown contract is the mirror of this.
-  const occupied = new Set([
-    ...(conn.owuiConfig?.toolServerUrls ?? []),
-    ...(await sharedToolServerUrls(target.connectionId, apiKeyId)),
-  ]);
+  const occupied = new Set([...(await sharedToolServerUrls(target.connectionId, apiKeyId))]);
   const conflicts = targetUrls.filter((u) => occupied.has(u));
   if (conflicts.length > 0) {
     const slugs = endpoints.filter((e) => conflicts.includes(e.mcpUrl)).map((e) => e.slug);

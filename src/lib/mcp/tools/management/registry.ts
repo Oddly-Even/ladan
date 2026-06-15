@@ -18,10 +18,6 @@ import {
   EneoConnectionUpdateSchema,
   EneoConnectionUpdateShape,
 } from "@/lib/schemas/eneo";
-import {
-  ExposeCollectionToIntegrationSchema,
-  ExposeCollectionToIntegrationShape,
-} from "@/lib/schemas/integrations";
 import { ImportCrawlSourcesShape } from "@/lib/schemas/import-source";
 import { SetMcpServerDcatSchema } from "@/lib/schemas/dcat";
 import {
@@ -87,8 +83,6 @@ import {
   OpenWebUiConnectionUpdateShape,
   OpenWebUiContentSchema,
   OpenWebUiContentShape,
-  OpenWebUiPairSchema,
-  OpenWebUiPairShape,
   OpenWebUiProvisioningSchema,
   OpenWebUiProvisioningShape,
 } from "@/lib/schemas/openwebui";
@@ -132,6 +126,9 @@ import {
   ApiKeyTagsShape,
   ApiKeyUpdateSchema,
   ApiKeyUpdateShape,
+  AddApiKeyCollectionsSchema,
+  AddApiKeyCollectionsShape,
+  addApiKeyCollectionsCommand,
   createApiKeyCommand,
   deleteApiKeyCommand,
   duplicateApiKeyCommand,
@@ -281,11 +278,10 @@ import {
 import {
   createOpenWebUiConnectionCommand,
   deleteOpenWebUiConnectionCommand,
-  exposeCollectionToOpenWebUiCommand,
   listOpenWebUiBaseModelsCommand,
   listOpenWebUiConnectionsCommand,
   loadOpenWebUiContentCommand,
-  pairOpenWebUiConnectionCommand,
+  setupOpenWebUiConnectionCommand,
   testOpenWebUiConnectionCommand,
   unpairOpenWebUiConnectionCommand,
   updateOpenWebUiConnectionCommand,
@@ -869,33 +865,18 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { readOnly: true },
     (authz, id) => listOpenWebUiBaseModelsCommand(authz, id),
   ),
-  pathBodyOp(
+  argOp(
     {
-      name: "pair_openwebui_connection",
+      name: "setup_openwebui_connection",
       resource: "mcp_servers",
-      title: "Pair OpenWebUI connection",
+      title: "Set up OpenWebUI connection",
       description:
-        "Auto-configure the reverse direction in OpenWebUI: mint a restricted callback API key scoped to the chosen MCP servers, register each as an OpenAPI tool server, push the file-bridge tool, and set its valves. Also (by default) installs Ladan's curated knowledge slash-commands, and optionally an announcement banner (provisionBanner). Idempotent — re-pairing reuses the key and adds no duplicate tool servers. Get exposedServerIds from list_mcp_servers (api_key-mode servers only; oauth servers are rejected). To bind a knowledge space to a specific model, use provision_grant_to_target instead.",
+        "Configure the reverse direction in a stored OpenWebUI connection so it's ready to be provisioned into: mint a restricted callback API key, push the file-bridge tool and set its valves, enable forwarded user-info headers, and install Ladan's curated knowledge slash-commands. Idempotent — safe to re-run; reuses the existing callback key. This does NOT expose any MCP endpoint connection-wide — to get a knowledge tool onto a model, use provision_grant_to_target.",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
-    OpenWebUiPairSchema,
-    OpenWebUiPairShape,
     {},
-    (authz, id, body) => pairOpenWebUiConnectionCommand(authz, id, body),
-  ),
-  bodyOp(
-    {
-      name: "expose_collection_to_openwebui",
-      resource: "mcp_servers",
-      title: "Expose knowledge space to OpenWebUI",
-      description:
-        "Make one knowledge space reachable in a configured OpenWebUI connection in a single step: add the collection's paired knowledge endpoint to the connection and (re)reconcile the restricted callback key. Additive — preserves every other collection already exposed on that connection and its existing extras. Pass collectionSlug (from list_collections) and connectionId (from list_openwebui_connections). The connection must already be stored; the callback key is managed silently.",
-    },
-    ExposeCollectionToIntegrationSchema,
-    ExposeCollectionToIntegrationShape,
-    {},
-    (authz, input) => exposeCollectionToOpenWebUiCommand(authz, input),
+    (authz, id) => setupOpenWebUiConnectionCommand(authz, id),
   ),
   pathBodyOp(
     {
@@ -903,7 +884,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update OpenWebUI provisioning",
       description:
-        "Toggle the optional extras on an already-paired OpenWebUI connection without touching the callback key, tool servers, or bridge: the curated knowledge slash-commands (provisionPrompts) and the announcement banner (provisionBanner). Text/content comes from the deployment content config (see update_openwebui_content). Each flag is the desired on/off state; the connection must already be paired.",
+        "Toggle the optional extras on an already-set-up OpenWebUI connection without touching the callback key or bridge: the curated knowledge slash-commands (provisionPrompts) and the announcement banner (provisionBanner). Text/content comes from the deployment content config (see update_openwebui_content). Each flag is the desired on/off state; the connection must already be set up (see setup_openwebui_connection).",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
@@ -928,7 +909,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update OpenWebUI curated content",
       description:
-        "Set the deployment-wide OpenWebUI-specific curated content: the default model name + tool-aware system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. The model name + system prompt + chips seed a grant-provisioned model when its fields are left blank; the banner applies on the next pair. Prompt recipes are managed separately via update_recipes (they apply to Eneo and OpenWebUI alike).",
+        "Set the deployment-wide OpenWebUI-specific curated content: the default model name + tool-aware system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. The model name + system prompt + chips seed a grant-provisioned model when its fields are left blank; the banner applies on the next setup or extras toggle. Prompt recipes are managed separately via update_recipes (they apply to Eneo and OpenWebUI alike).",
     },
     OpenWebUiContentSchema,
     OpenWebUiContentShape,
@@ -962,16 +943,16 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {
       name: "unpair_openwebui_connection",
       resource: "mcp_servers",
-      title: "Unpair OpenWebUI connection",
+      title: "Tear down OpenWebUI connection setup",
       description:
-        "Tear down a pairing: revoke the callback API key, remove the registered tool servers, and delete the bridge tool from OpenWebUI.",
+        "Tear down a connection's setup: revoke the callback API key, delete the bridge tool, and remove the installed slash-commands + banner from OpenWebUI.",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID)."),
     {
       destructive: true,
       confirmSummary: () =>
-        "Unpair OpenWebUI — revokes the callback key and removes the tool servers + bridge.",
+        "Tear down OpenWebUI setup — revokes the callback key and removes the bridge + installed extras.",
     },
     (authz, id) => unpairOpenWebUiConnectionCommand(authz, id),
   ),
@@ -1113,6 +1094,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ApiKeyScopeWireShape,
     {},
     (authz, id, body) => setApiKeyScopeCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "add_api_key_collections",
+      resource: "api_keys",
+      title: "Add collections to grant",
+      description:
+        "Widen a grant's collection ceiling by ADDING the given collection ids (a union, unlike set_api_key_scope which replaces). Use this to give an existing grant — already wired to its client — reach into a newly built space without re-provisioning it. A grant that is currently unrestricted (no collection ceiling) already reaches every collection, so this is a no-op for it.",
+    },
+    "id",
+    uuid("API key id (UUID)."),
+    AddApiKeyCollectionsSchema,
+    AddApiKeyCollectionsShape,
+    {},
+    (authz, id, body) => addApiKeyCollectionsCommand(authz, id, body),
   ),
   pathBodyOp(
     {

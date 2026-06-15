@@ -5,7 +5,8 @@
  * Kunskapsytor page. A focused artifact action: name + slug + embedding model,
  * sources are added afterward on the collection page. The outcome-led "build a
  * full package from a goal" flow is a separate concept (the goal funnel /
- * package builder), reached from the dashboard, not from here.
+ * package builder), reached from the dashboard and from the caret attached to
+ * this button by `GoalFunnelSplitButton` — not from inside this dialog.
  */
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";

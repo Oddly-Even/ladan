@@ -700,18 +700,22 @@ export async function setApiKeyScope(
 ): Promise<ApiKeyWithScope | null> {
   if (scope.surfaces !== undefined) assertValidSurfaces(scope.surfaces);
   const result = await db.transaction(async (tx) => {
-    const [updated] = await tx
-      .update(apiKey)
-      .set({
-        // Only rewrite the surfaces when the caller passed them.
-        ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
-        // Only rewrite the capability column when the caller passed it.
-        ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
-        // Only rewrite the unmapped-user fallback when the caller passed it.
-        ...unmappedUserAccessPatch(scope.unmappedUserAccess),
-      })
-      .where(eq(apiKey.id, id))
-      .returning();
+    // Scalar columns only — the collection/binding axes are child tables handled
+    // below. Built conditionally so omitted axes stay untouched.
+    const scalarPatch = {
+      // Only rewrite the surfaces when the caller passed them.
+      ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
+      // Only rewrite the capability column when the caller passed it.
+      ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
+      // Only rewrite the unmapped-user fallback when the caller passed it.
+      ...unmappedUserAccessPatch(scope.unmappedUserAccess),
+    };
+    // A collections-only change (e.g. add_collections) touches no scalar column —
+    // skip the UPDATE entirely (an empty `.set({})` throws) and just load the row.
+    const [updated] =
+      Object.keys(scalarPatch).length > 0
+        ? await tx.update(apiKey).set(scalarPatch).where(eq(apiKey.id, id)).returning()
+        : await tx.select().from(apiKey).where(eq(apiKey.id, id));
     if (!updated) return null;
     // Only touch the collection axis when the caller passed it (full replace).
     if (scope.collectionIds !== undefined) {

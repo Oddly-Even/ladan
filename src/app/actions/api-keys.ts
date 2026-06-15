@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
+  AddApiKeyCollectionsSchema,
   ApiKeyCreateSchema,
   ApiKeyDuplicateSchema,
   ApiKeyGroupingSchema,
   ApiKeyScopeSchema,
   ApiKeyTagsSchema,
   ApiKeyUpdateSchema,
+  addApiKeyCollectionsCommand,
   createApiKeyCommand,
   deleteApiKeyCommand,
   duplicateApiKeyCommand,
@@ -88,6 +90,29 @@ export async function setApiKeyScopeAction(id: string, input: unknown) {
   revalidatePath("/api-keys");
   revalidatePath(`/api-keys/${id}`);
   return updated;
+}
+
+export async function addApiKeyCollectionsAction(id: string, input: unknown) {
+  const updated = await addApiKeyCollectionsCommand(
+    await authzFromSession(),
+    id,
+    AddApiKeyCollectionsSchema.parse(input),
+  );
+  revalidatePath("/api-keys");
+  revalidatePath(`/api-keys/${id}`);
+  return updated;
+}
+
+/**
+ * Grants the goal funnel can attach a freshly-built space to — active grants that
+ * expose over MCP (the funnel's reach surface). Lazy-fetched at the funnel's
+ * expose step so a grant created moments earlier shows up.
+ */
+export async function listAttachableGrantsAction(): Promise<{ id: string; name: string }[]> {
+  const grants = await listApiKeysCommand(await authzFromSession());
+  return grants
+    .filter((g) => g.revokedAt === null && g.surfaces.includes("mcp"))
+    .map((g) => ({ id: g.id, name: g.name }));
 }
 
 export async function setApiKeyGroupingAction(id: string, input: unknown) {

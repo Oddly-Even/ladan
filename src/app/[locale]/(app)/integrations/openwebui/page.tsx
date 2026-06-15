@@ -17,7 +17,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { ConnectServerButton } from "./_components/connect-server-button";
-import { PairConnectionButton } from "./_components/pair-connection-button";
 import { SetupWizard } from "./_components/setup-wizard";
 import { ProvisionedGrants, type ProvisionedRow } from "../_components/provisioned-grants";
 
@@ -45,14 +44,6 @@ export default async function OpenWebUiIntegrationPage() {
     list.push({ slug: s.slug, name: s.name });
     serversByConnection.set(connId, list);
   }
-
-  // Servers the operator can expose to OpenWebUI as tool servers. oauth-mode
-  // slugs can't use the static-bearer tool-server surface; the openwebui-models
-  // admin servers are this connection's *control plane for OpenWebUI itself*, so
-  // exposing them back into OpenWebUI is recursive — both are excluded.
-  const pairableServers = servers
-    .filter((s) => s.authMode !== "oauth" && s.templateId !== TEMPLATE_ID)
-    .map((s) => ({ id: s.id, name: s.name, slug: s.slug }));
 
   // Provisioned models per connection (DB-recorded): each grant bound to an
   // OpenWebUI model, with its drift status. Resolve the grant name + endpoint
@@ -105,7 +96,9 @@ export default async function OpenWebUiIntegrationPage() {
             >
               {t("editContent")}
             </Link>
-            <SetupWizard pairableServers={pairableServers} />
+            {/* Single-tenant: one OpenWebUI instance. The add affordance lives in
+                the empty state; once a connection exists, it's capped. */}
+            {connections.length === 0 ? <SetupWizard /> : null}
           </div>
         }
       />
@@ -115,7 +108,7 @@ export default async function OpenWebUiIntegrationPage() {
           icon={<PlugZap className="size-5" strokeWidth={1.5} />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
-          primaryAction={<SetupWizard pairableServers={pairableServers} />}
+          primaryAction={<SetupWizard />}
         />
       ) : (
         <div className="grid gap-5">
@@ -137,17 +130,6 @@ export default async function OpenWebUiIntegrationPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <PairConnectionButton
-                      connectionId={c.id}
-                      paired={c.owuiConfig != null}
-                      pairedCount={c.owuiConfig?.toolServerUrls.length ?? 0}
-                      servers={pairableServers}
-                      unreachableCount={c.owuiConfig?.unreachableToolServers?.length ?? 0}
-                      pairedExtras={{
-                        prompts: (c.owuiConfig?.providedPromptCommands?.length ?? 0) > 0,
-                        banner: c.owuiConfig?.bannerId != null,
-                      }}
-                    />
                     <ConnectionDialog
                       connection={{
                         id: c.id,

@@ -10,7 +10,7 @@
  * Step 1's "Next" runs the (async) suggestion; reaching steps 2-4 implies a
  * proposal exists. The review step's primary button applies directly.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -39,8 +40,13 @@ import {
   type WizardStepItem,
 } from "../_components/wizard";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
-import { createApiKeyAction } from "@/app/actions/api-keys";
+import {
+  createApiKeyAction,
+  addApiKeyCollectionsAction,
+  listAttachableGrantsAction,
+} from "@/app/actions/api-keys";
 import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
+import type { GoalFunnelTarget } from "../_components/goal-funnel/goal-funnel-context";
 import {
   ProvisionTargetFields,
   type ProvisionTarget,
@@ -91,6 +97,7 @@ export function SpaceSetupWizard({
   availableModels,
   defaultEmbeddingModelId,
   reachTargets = { openwebui: [], eneo: [] },
+  target = null,
 }: {
   /** Controlled by the parent create menu — this dialog has no trigger of its own. */
   open: boolean;
@@ -99,6 +106,12 @@ export function SpaceSetupWizard({
   defaultEmbeddingModelId?: string;
   /** Configured downstream chat integrations the new space can be exposed to (Reach step). */
   reachTargets?: ReachTargets;
+  /**
+   * When launched from a grant's detail page, the grant to attach the assembled
+   * knowledge to — the expose step preselects + locks it instead of minting a new
+   * grant. Null for a generic launch (dashboard, ⌘K, create surfaces).
+   */
+  target?: GoalFunnelTarget | null;
 }) {
   const router = useRouter();
   const t = useTranslations("SpaceSetup");
@@ -314,6 +327,7 @@ export function SpaceSetupWizard({
           <ExposeAndIndexPhase
             applied={applied}
             reachTargets={reachTargets}
+            presetGrant={target}
             onDone={finishToCollection}
           />
         ) : (
@@ -690,37 +704,91 @@ export function SpaceSetupWizard({
 }
 
 type ExposeState = "idle" | "pending" | "done" | "error";
+type GrantOption = { id: string; name: string };
 
 /**
- * Post-apply phase: the knowledge is assembled. Expose it to a chat **client** via
- * the integration-aware target picker — for OpenWebUI a specific model, for Eneo a
- * space (+ optional assistant). A grant scoped to the assembled spaces is minted
- * silently and provisioned to that target; the operator never sees a bearer token.
+ * Post-apply phase: the knowledge is assembled, now route it to a chat **client**.
+ * Two destinations:
+ *  - **Add to an existing grant** — widen a grant that's already wired to its
+ *    client so it also reaches the new space. No new grant, no re-provisioning.
+ *    Preselected + locked when the funnel was launched from a grant's page.
+ *  - **Create + provision a new grant** — the integration-aware path: pick an
+ *    OpenWebUI model or Eneo space (+ assistant), mint a grant scoped to the
+ *    assembled spaces, and provision it silently (no bearer shown).
  *
- * Testing the corpus is deliberately left to the client's own platform (we don't
- * embed a chat here, to avoid cannibalizing the end-user chat). Instead we surface
- * the live indexing status of the freshly-installed sources, since they fetch in
- * the background and the space fills in over the next few minutes.
+ * Testing the corpus is left to the client's own platform (we don't embed a chat
+ * here). Instead we surface the live indexing status of the freshly-installed
+ * sources, since they fetch in the background and fill in over the next minutes.
  */
 function ExposeAndIndexPhase({
   applied,
   reachTargets,
+  presetGrant,
   onDone,
 }: {
   applied: AppliedPackage;
   reachTargets: ReachTargets;
+  presetGrant: GoalFunnelTarget | null;
   onDone: () => void;
 }) {
   const t = useTranslations("SpaceSetup");
   const primary = applied.spaces[0];
   const hasOwui = reachTargets.openwebui.length > 0;
   const hasEneo = reachTargets.eneo.length > 0;
+  const canProvision = hasOwui || hasEneo;
 
-  // Integration-aware: pick a target (OpenWebUI model or Eneo space + assistant),
-  // mint a grant scoped to the assembled spaces, and provision it to that target.
+  // Grant destinations. When launched from a grant page the picker is locked to
+  // that one grant; otherwise we lazy-fetch the attachable grants on mount so a
+  // grant created moments earlier shows up.
+  const [grants, setGrants] = useState<GrantOption[]>(
+    presetGrant ? [{ id: presetGrant.grantId, name: presetGrant.grantName }] : [],
+  );
+  const [destination, setDestination] = useState<"existing" | "new">(
+    presetGrant ? "existing" : "new",
+  );
+  const [selectedGrantId, setSelectedGrantId] = useState<string>(presetGrant?.grantId ?? "");
   const [target, setTarget] = useState<ProvisionTarget | null>(null);
   const [exposeState, setExposeState] = useState<ExposeState>("idle");
   const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
+
+  useEffect(() => {
+    if (presetGrant) return; // locked to the launching grant — no list needed
+    let alive = true;
+    listAttachableGrantsAction()
+      .then((list) => {
+        if (!alive) return;
+        setGrants(list);
+        // Prefer attaching to an existing grant when there is one — it's the
+        // lower-friction outcome (no new credential to wire up).
+        const first = list[0];
+        if (first) {
+          setSelectedGrantId(first.id);
+          setDestination("existing");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [presetGrant]);
+
+  const canAttach = grants.length > 0;
+  const showChoice = canAttach && canProvision;
+  // The single active path when only one destination is possible.
+  const effective = showChoice ? destination : canAttach ? "existing" : "new";
+
+  async function attachToGrant() {
+    if (!selectedGrantId) return;
+    setExposeState("pending");
+    try {
+      await addApiKeyCollectionsAction(selectedGrantId, { collections: applied.collectionIds });
+      setExposeState("done");
+      toast.success(t("attach.success"));
+    } catch (err) {
+      setExposeState("error");
+      toast.error(err instanceof Error ? err.message : t("expose.error"));
+    }
+  }
 
   async function exposeToTarget() {
     if (!target) return;
@@ -753,19 +821,85 @@ function ExposeAndIndexPhase({
       </div>
 
       <div className="grid min-h-0 gap-5 overflow-y-auto px-6 py-5">
-        <section className="grid gap-2">
-          <div className="text-sm font-medium">{t("expose.heading")}</div>
-          <p className="text-muted-foreground text-xs">{t("expose.body")}</p>
+        <section className="grid gap-3">
+          <div className="text-sm font-medium">{t("destination.heading")}</div>
 
-          {hasOwui || hasEneo ? (
-            <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
-              {exposeState === "done" ? (
-                <div className="text-success flex items-center gap-2 text-sm">
-                  <Check className="size-4" />
-                  {t("expose.success")}
+          {exposeState === "done" ? (
+            <div className="border-border bg-card grid gap-2 rounded-lg border p-3 text-sm">
+              <div className="text-success flex items-center gap-2">
+                <Check className="size-4" />
+                {effective === "existing" ? t("attach.success") : t("expose.success")}
+              </div>
+              {effective === "existing" && selectedGrantId ? (
+                <Link
+                  href={`/api-keys/${selectedGrantId}`}
+                  className="text-brand font-medium underline-offset-4 hover:underline"
+                >
+                  {t("attach.viewGrant")}
+                </Link>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              {showChoice ? (
+                <RadioGroup
+                  value={destination}
+                  onValueChange={(v) => setDestination(v as "existing" | "new")}
+                  className="sm:grid-cols-2"
+                >
+                  <RadioGroupCard
+                    value="existing"
+                    title={t("destination.attachTitle")}
+                    description={t("destination.attachDesc")}
+                  />
+                  <RadioGroupCard
+                    value="new"
+                    title={t("destination.newTitle")}
+                    description={t("destination.newDesc")}
+                  />
+                </RadioGroup>
+              ) : null}
+
+              {effective === "existing" ? (
+                <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
+                  <div className="grid gap-2">
+                    <Label htmlFor="attach-grant">{t("attach.grantLabel")}</Label>
+                    <Select
+                      value={selectedGrantId}
+                      onValueChange={(v) => v && setSelectedGrantId(v)}
+                      disabled={presetGrant !== null}
+                    >
+                      <SelectTrigger id="attach-grant" className="w-full min-w-0">
+                        <SelectValue placeholder={t("attach.grantPlaceholder")}>
+                          {(value: unknown) =>
+                            grants.find((g) => g.id === value)?.name ?? t("attach.grantPlaceholder")
+                          }
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {grants.map((g) => (
+                          <SelectItem key={g.id} value={g.id}>
+                            {g.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="justify-self-start"
+                    disabled={!selectedGrantId || exposeState === "pending"}
+                    onClick={attachToGrant}
+                  >
+                    {exposeState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
+                    {t("attach.button")}
+                  </Button>
                 </div>
-              ) : (
-                <>
+              ) : null}
+
+              {effective === "new" && canProvision ? (
+                <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
                   <ProvisionTargetFields onChange={onTargetChange} />
                   <Button
                     type="button"
@@ -777,22 +911,22 @@ function ExposeAndIndexPhase({
                     {exposeState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
                     {t("expose.button")}
                   </Button>
-                </>
-              )}
-            </div>
-          ) : null}
+                </div>
+              ) : null}
 
-          {!hasOwui && !hasEneo ? (
-            <div className="border-border bg-card grid gap-2 rounded-lg border p-3 text-sm">
-              <p className="text-muted-foreground">{t("reach.noIntegration")}</p>
-              <Link
-                href="/integrations"
-                className="text-brand font-medium underline-offset-4 hover:underline"
-              >
-                {t("reach.connectLink")}
-              </Link>
-            </div>
-          ) : null}
+              {!canAttach && !canProvision ? (
+                <div className="border-border bg-card grid gap-2 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">{t("reach.noIntegration")}</p>
+                  <Link
+                    href="/integrations"
+                    className="text-brand font-medium underline-offset-4 hover:underline"
+                  >
+                    {t("reach.connectLink")}
+                  </Link>
+                </div>
+              ) : null}
+            </>
+          )}
         </section>
 
         {applied.sources.length > 0 && primary ? (

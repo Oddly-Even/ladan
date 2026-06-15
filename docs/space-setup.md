@@ -60,10 +60,13 @@ UI and an MCP agent can never drift.
   the app layout behind a small context, so it opens from anywhere: the command
   palette (the "Describe a goal" action), the topbar launcher, an always-present
   dashboard call to action (a hero prompt on an empty deployment, a compact
-  button on an active one), and the "From a goal" item in the Collections page
-  "New knowledge space" dropdown. All of these are available at any deployment
-  age, not only on first run. They render only when a helper model is configured
-  and the operator can create collections.
+  button on an active one), and a caret attached to the primary create button on
+  the Collections and Access (api-keys) pages. This split button keeps the plain
+  create action one click away and opens the funnel from the caret. It can also
+  be launched from a grant's detail page (Access tab), which preselects that
+  grant as the destination so the operator builds a space _for_ it. All of these
+  are available at any deployment age, not only on first run. They render only
+  when a helper model is configured and the operator can create collections.
 - **Management MCP.** Two control-plane ops on the
   [management server](./management-mcp.md): `suggest_space_setup` (read-only,
   returns the proposal) and `apply_space_setup` (creates the space and installs
@@ -75,49 +78,49 @@ In a strict-mode admin chat, prefer applying through the granular
 its own confirmation. `apply_space_setup` is the one-shot path used by the web
 button and non-strict chats.
 
-## Reach and test (the last mile)
+## Reach (the last mile)
 
-Creating the space is only half the journey. After apply, the wizard stays open
-and transitions into a success phase with two parts:
+Creating the space is only half the journey. After apply, the wizard transitions
+into a success phase that routes the assembled knowledge to a chat client and
+shows it indexing. The operator picks a destination:
 
-- **Reach.** One card per integration the deployment has actually configured. An
-  OpenWebUI-only org sees only OpenWebUI, an Eneo-only org sees only Eneo, an org
-  with both sees both, and an org with neither gets a plain-language handoff to
-  Integrations to connect a chat tool first. One click adds the new space's
-  paired knowledge endpoint to that connection. The operator never handles a
-  bearer token. The restricted callback key is minted and scoped silently by the
-  underlying pairing.
-- **Test.** An embedded playground chat scoped to the new space's paired
-  endpoint, so the operator asks a question and watches a grounded answer come
-  back from the new corpus before leaving the wizard.
+- **Add to an existing grant.** Widen a grant that is already wired to its client
+  so it also reaches the new space. This unions the new collection ids into the
+  grant's ceiling (a no-op when the grant is unrestricted, since it already
+  reaches every collection) with no new credential and no re-provisioning. It is
+  preselected and locked when the funnel was launched from that grant's detail
+  page. The picker lists the deployment's active MCP-surface grants.
+- **Create and provision a new grant.** Mint a grant scoped to the assembled
+  spaces and provision it to an OpenWebUI model or an Eneo space (+ optional
+  assistant) through the integration-aware target picker. The operator never
+  handles a bearer token.
 
-The expose action is additive, never a replace. Each `pairConnection` treats its
-exposed set as the full desired state and re-derives the callback key's
-collection ceiling from it, so the command unions the new endpoint with whatever
-the connection already exposes. Exposing a second space therefore never
-un-exposes the first.
+When the deployment has neither an attachable grant nor a configured integration,
+the phase hands off to Integrations to connect a chat tool first. Below the
+destination, a live indexing-status panel shows the freshly-installed sources
+filling in as they fetch in the background.
 
-For OpenWebUI, a control-plane op mirrors the web action:
-`expose_collection_to_openwebui`, taking `{ collectionSlug, connectionId }`.
-(Eneo reach is per-grant provisioning — see [Eneo](./eneo.md) — not a
-connection-wide collection expose.)
+Adding to a grant is additive: `add_api_key_collections` unions the new
+collections into the grant's ceiling, so attaching a second space never removes
+the reach of the first.
 
 ## Audit
 
 The assistant adds no audit action of its own. Applying a proposal runs the
 existing commands, so each created resource carries its own row:
 `admin.collection.create` for the new space and `admin.crawl_source.create` or
-`admin.data_source.create` for each installed source. Exposing the space to
-OpenWebUI audits under `admin.openwebui_connection.pair` with an
-`expose-collection` subtype.
+`admin.data_source.create` for each installed source. The reach step audits under
+its destination's own command: `admin.api_key.add_collections` when attaching to
+an existing grant, or `admin.api_key.create` + `admin.api_key.provision_target`
+when creating and provisioning a new one.
 
 Source: `src/lib/commands/space-setup.ts`,
-`src/lib/commands/integrations.ts` (`resolveReachTargets`,
-`resolveCollectionPairedEndpointId`),
-`src/lib/commands/openwebui.ts` + `src/lib/commands/eneo.ts`
-(`exposeCollectionTo*Command`), `src/lib/schemas/space-setup.ts`,
-`src/lib/schemas/integrations.ts`,
+`src/lib/commands/integrations.ts` (`resolveReachTargets`),
+`src/lib/commands/api-keys.ts` (`addApiKeyCollectionsCommand`),
+`src/app/actions/api-keys.ts` (`addApiKeyCollectionsAction`,
+`listAttachableGrantsAction`), `src/lib/schemas/space-setup.ts`,
 `src/app/[locale]/(app)/collections/space-setup-wizard.tsx`,
-`src/app/[locale]/(app)/_components/goal-funnel/**`,
+`src/app/[locale]/(app)/_components/goal-funnel/**` (incl.
+`goal-funnel-split-button.tsx`),
 `src/lib/mcp/tools/management/registry.ts` (`suggest_space_setup`,
-`apply_space_setup`, `expose_collection_to_openwebui`).
+`apply_space_setup`, `add_api_key_collections`).

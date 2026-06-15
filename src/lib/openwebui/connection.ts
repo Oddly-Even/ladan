@@ -34,6 +34,16 @@ export type CreateConnectionInput = {
 export async function createConnection(
   input: CreateConnectionInput,
 ): Promise<OpenWebUiConnectionPublic> {
+  // Single-tenant per deployment: one OpenWebUI instance, so cap at one
+  // connection. The UI hides the add affordance once one exists; this is the
+  // service-layer backstop for the MCP create path.
+  const [existing] = await db
+    .select({ id: openwebuiConnection.id })
+    .from(openwebuiConnection)
+    .limit(1);
+  if (existing) {
+    throw new Error("an OpenWebUI connection already exists (one per deployment)");
+  }
   const [row] = await db
     .insert(openwebuiConnection)
     .values({

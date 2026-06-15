@@ -15,7 +15,6 @@ import type {
   OpenWebUiConnectionTest,
   OpenWebUiConnectionUpdate,
   OpenWebUiContentInput,
-  OpenWebUiPair,
   OpenWebUiProvisioning,
 } from "@/lib/schemas/openwebui";
 import {
@@ -26,14 +25,7 @@ import {
   testConnection,
   updateConnection,
 } from "@/lib/openwebui/connection";
-import {
-  exposeCollectionEndpoint,
-  pairConnection,
-  unpairConnection,
-  updateProvisioning,
-} from "@/lib/openwebui/pairing";
-import { resolveCollectionPairedEndpointId } from "./integrations";
-import type { ExposeCollectionToIntegration } from "@/lib/schemas/integrations";
+import { setupConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { isChatBaseModel } from "@/lib/openwebui/model-filter";
 import {
@@ -148,57 +140,23 @@ export function updateOpenWebUiConnectionCommand(
   );
 }
 
-export function pairOpenWebUiConnectionCommand(
-  authz: AuthzContext,
-  id: string,
-  input: OpenWebUiPair,
-) {
+/**
+ * Set up a connection's reverse-direction infrastructure (callback key + file
+ * bridge + valves + forward-headers + default knowledge slash-commands). Run
+ * once after creating a connection so it's immediately provision-ready.
+ * Idempotent — safe to re-run.
+ */
+export function setupOpenWebUiConnectionCommand(authz: AuthzContext, id: string) {
   authz.require("manage", "McpServer");
   return withAudit(
     {
-      action: "admin.openwebui_connection.pair",
+      action: "admin.openwebui_connection.setup",
       ...actorFields(authz),
       targetType: "openwebui_connection",
       targetId: id,
-      params: { connectionId: id, ...input },
+      params: { connectionId: id },
     },
-    () =>
-      pairConnection(id, {
-        exposedServerIds: input.exposedServerIds,
-        provisionPrompts: input.provisionPrompts,
-        provisionBanner: input.provisionBanner,
-      }),
-  );
-}
-
-/**
- * Goal-funnel "Reach": make one knowledge space reachable in OpenWebUI with a
- * single click. Adds the collection's paired endpoint to the connection (union,
- * never replace — see `exposeCollectionEndpoint`); the callback key is minted/
- * reconciled silently, so the operator never handles a bearer token. Audited as a
- * pairing (it IS a pair over a superset).
- */
-export function exposeCollectionToOpenWebUiCommand(
-  authz: AuthzContext,
-  input: ExposeCollectionToIntegration,
-) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.openwebui_connection.pair",
-      ...actorFields(authz),
-      targetType: "openwebui_connection",
-      targetId: input.connectionId,
-      params: {
-        connectionId: input.connectionId,
-        collectionSlug: input.collectionSlug,
-        subtype: "expose-collection",
-      },
-    },
-    async () => {
-      const endpointId = await resolveCollectionPairedEndpointId(input.collectionSlug);
-      return exposeCollectionEndpoint(input.connectionId, endpointId);
-    },
+    () => setupConnection(id),
   );
 }
 

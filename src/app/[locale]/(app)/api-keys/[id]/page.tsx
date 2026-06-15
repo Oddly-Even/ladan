@@ -275,7 +275,12 @@ export default async function ApiKeyDetailPage({
               <ChatGrantNotice />
             ) : (
               <ApiKeyAccessEditor
+                // Re-key on the saved collection set so a funnel attach (which
+                // revalidates this page) remounts the editor with fresh scope
+                // rather than keeping its initial-state snapshot.
+                key={key.collectionIds.join(",")}
                 apiKeyId={key.id}
+                grantName={key.name}
                 surfaces={key.surfaces}
                 collectionIds={key.collectionIds}
                 capabilities={key.capabilities}

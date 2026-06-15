@@ -38,10 +38,10 @@ export function useBaseModels(load: () => Promise<BaseModel[]>, fallbackError: s
 }
 
 /**
- * The optional-extras controls (curated prompts + announcement banner). Shared by
- * the pair dialog, the post-pairing "manage extras" dialog, and the setup wizard
- * so they never drift. `t` is bound to the `OpenWebUI.pair` namespace by every
- * caller. (Binding a knowledge space to a specific model is the per-grant
+ * The optional-extras controls (curated prompts + announcement banner). Used by
+ * the Edit-content page's per-connection install toggles. `t` is bound to the
+ * `OpenWebUI.extras` namespace (keys: promptsLabel/promptsHelp/bannerLabel/
+ * bannerHelp). (Binding a knowledge space to a specific model is the per-grant
  * provisioning funnel's job, not a connection-wide extra.)
  */
 export function ExtrasFields({

@@ -119,8 +119,6 @@
     "reuseSourcesNote": "Existing spaces are used as-is",
     "reuseSourcesBody": "The spaces you selected are used as they are — no sources are added to them. Continue to review.",
     "expose": {
-      "heading": "Expose to a chat client",
-      "body": "Make this knowledge usable in your team's chat by attaching it to a client.",
       "button": "Expose",
       "success": "Exposed — the client can now use this knowledge.",
       "error": "Could not expose to the client. Try again."
@@ -179,6 +177,20 @@
         "done": "Done",
         "failed": "Failed"
       }
+    },
+    "destination": {
+      "heading": "Where should this knowledge be used?",
+      "attachTitle": "Add to an existing grant",
+      "attachDesc": "Widen a grant that's already used in your chat",
+      "newTitle": "Create and provision a new grant",
+      "newDesc": "Mint a grant and make it reachable in a chat client"
+    },
+    "attach": {
+      "grantLabel": "Grant",
+      "grantPlaceholder": "Choose a grant",
+      "button": "Add knowledge",
+      "success": "Added — the grant now reaches this knowledge.",
+      "viewGrant": "View grant"
     }
   },
   "Sort": {
@@ -525,7 +537,10 @@
     }
   },
   "GoalFunnel": {
-    "paletteCommand": "Describe a goal — set up knowledge for an outcome"
+    "paletteCommand": "Describe a goal — set up knowledge for an outcome",
+    "splitMenuAria": "More ways to create",
+    "menuItem": "Build from goal",
+    "menuItemDescription": "AI suggests a space and sources"
   },
   "Dashboard": {
     "metaTitle": "Dashboard",
@@ -2380,7 +2395,7 @@
     "page": {
       "metaTitle": "OpenWebUI",
       "title": "OpenWebUI",
-      "subtitle": "Connect an OpenWebUI instance so Ladan can configure it: model presets, knowledge slash-commands, a turnkey assistant, and banners — via pairing or MCP tools.",
+      "subtitle": "Connect an OpenWebUI instance so Ladan can configure it: model presets, knowledge slash-commands, and banners. Then provision knowledge spaces to models.",
       "emptyTitle": "No OpenWebUI connections",
       "emptyDescription": "Add a connection with your OpenWebUI base URL and an admin API token to expose model-admin tools.",
       "tokenPreview": "token ····{preview}",
@@ -2396,8 +2411,12 @@
     "content": {
       "metaTitle": "OpenWebUI content",
       "title": "Curated content",
-      "subtitle": "Customize what Ladan provisions into OpenWebUI. Each section uses Ladan's default until you turn on Customize. Changes apply the next time you pair or save provisioning.",
+      "subtitle": "Customize what Ladan provisions into OpenWebUI. Each section uses Ladan's default until you turn on Customize. Changes apply the next time they are installed per connection.",
       "backLabel": "OpenWebUI",
+      "extrasSection": "Install per connection",
+      "extrasHelp": "Choose which connections receive the ready-made knowledge slash-commands and the banner above. The text is shared; whether they are installed is per connection.",
+      "extrasNoConnections": "No connections configured yet. Add a connection first.",
+      "extrasToastSaved": "Saved.",
       "assistantSection": "Knowledge Assistant",
       "assistantNameLabel": "Assistant name",
       "assistantSystemPromptLabel": "System prompt",
@@ -2472,35 +2491,11 @@
       "toastCreated": "Endpoint created.",
       "toastFailed": "Could not create the endpoint."
     },
-    "pair": {
-      "button": "Pair",
-      "pairedBadge": "Paired · {count, plural, one {# tool server} other {# tool servers}}",
-      "unpairButton": "Unpair",
-      "title": "Pair with OpenWebUI",
-      "description": "Ladan configures the OpenWebUI side for you: it mints a callback API key, registers the selected endpoints as tool servers, and installs the file bridge — no manual valve setup.",
-      "serversLabel": "Expose these endpoints",
-      "serversHelp": "OpenWebUI will be able to call the tools on the selected endpoints. oauth-protected endpoints can't be exposed this way.",
+    "extras": {
       "promptsLabel": "Install knowledge slash-commands",
       "promptsHelp": "Adds ready-made prompts (overview, deep research, fact-check, e-services, news) so users can drive the knowledge tools by typing a slash command.",
       "bannerLabel": "Show a knowledge-base banner",
-      "bannerHelp": "Displays an admin banner in OpenWebUI announcing that the knowledge base is connected. Edit the text under Edit content.",
-      "pairing": "Pairing…",
-      "pairButton": "Pair",
-      "notice": "OpenWebUI may need a restart for forwarded user-info headers to take effect, and PUBLIC_BASE_URL must be reachable from OpenWebUI's backend for server-side tool servers. Verify in OpenWebUI.",
-      "toastPaired": "Paired with OpenWebUI.",
-      "toastUnpaired": "Unpaired from OpenWebUI.",
-      "toastFailed": "Could not complete the pairing.",
-      "toastExtrasSaved": "Saved.",
-      "toastPairedWarn": "Paired, but with warnings.",
-      "unreachableHelp": "OpenWebUI's backend couldn't fetch the registered tool server(s). Make sure PUBLIC_BASE_URL points to an address reachable from OpenWebUI (not localhost), then pair again.",
-      "unreachableBadge": "{count, plural, one {# unreachable} other {# unreachable}}",
-      "manageButton": "Extras",
-      "manageTitle": "Manage OpenWebUI extras",
-      "manageDescription": "Turn the knowledge slash-commands and the announcement banner on or off. The pairing itself (callback key, tool servers, bridge) is left unchanged.",
-      "saving": "Saving…",
-      "saveButton": "Save",
-      "unpairTitle": "Unpair from OpenWebUI?",
-      "unpairConfirm": "This revokes the callback key and removes the tool servers, bridge, and anything Ladan installed (prompts, assistant, banner)."
+      "bannerHelp": "Displays an admin banner in OpenWebUI announcing that the knowledge base is connected. Edit the text under Banner above."
     },
     "wizard": {
       "title": "Connect OpenWebUI",
@@ -2510,14 +2505,14 @@
         "connection": "Connection",
         "connectionDescription": "URL and admin token",
         "setup": "Set up",
-        "setupDescription": "Expose endpoints and extras",
+        "setupDescription": "Model administration and setup",
         "review": "Review",
         "reviewDescription": "Confirm and finish"
       },
       "step1Title": "Connect your OpenWebUI",
       "step1Description": "Store the instance's base URL and an admin API token, then test it before continuing.",
       "step2Title": "Set up OpenWebUI",
-      "step2Description": "Choose which knowledge endpoints to expose and what extras Ladan installs.",
+      "step2Description": "Ladan makes the connection ready to provision into. Choose whether Ladan also manages this instance's models.",
       "step3Title": "Review",
       "step3Description": "Confirm what Ladan will create and configure.",
       "testButton": "Test connection",
@@ -2525,19 +2520,15 @@
       "testUnauthorized": "The token was rejected. Use a valid admin API key.",
       "testUnreachable": "Could not reach OpenWebUI at that URL.",
       "testError": "OpenWebUI returned an error. Check the URL and token.",
-      "serverSearchPlaceholder": "Search endpoints…",
-      "noPairableHint": "No knowledge endpoints to expose yet. You can pair later from the connection.",
-      "serversSelected": "{count, plural, one {# endpoint} other {# endpoints}} selected",
+      "autoSetupNote": "Ladan sets the connection up automatically: a callback key, the file bridge, and ready-made knowledge slash-commands. You then provision knowledge spaces to specific models from Access.",
       "modelAdminAdvanced": "Model administration",
       "modelAdminOn": "On",
       "modelAdminLabel": "Also let Ladan manage this instance's models",
       "modelAdminHelp": "Creates a model-admin endpoint whose tools configure OpenWebUI's model presets. On by default — uncheck it if you don't want Ladan to manage this instance's models.",
       "endpointNameLabel": "Endpoint name",
       "endpointSlugLabel": "Endpoint slug",
-      "reviewExposed": "Exposed endpoints",
       "reviewModelAdmin": "Model-admin endpoint",
-      "reviewHint": "Creating the connection runs first. Exposing endpoints and extras are applied live in OpenWebUI and may report warnings you can retry from the connection.",
-      "valueYes": "Yes",
+      "reviewHint": "Creating the connection runs first. Setup and model administration are applied live in OpenWebUI and may report warnings you can retry from the connection.",
       "valueNo": "No",
       "next": "Next",
       "back": "Back",
@@ -2545,6 +2536,7 @@
       "finishing": "Setting up…",
       "toastDone": "OpenWebUI connected.",
       "toastDoneWarn": "Connected, but with warnings.",
+      "setupFailed": "Could not finish setting up the connection.",
       "endpointFailed": "Could not create the model-admin endpoint."
     }
   },
@@ -3012,7 +3004,9 @@
       "saveGroupingButton": "Save grouping",
       "groupEmpty": "No matching groups. Type to create one.",
       "tagsCreate": "Create \"{query}\"",
-      "tagsEmpty": "No matching tags. Type to create one."
+      "tagsEmpty": "No matching tags. Type to create one.",
+      "buildSpaceHint": "Build a new knowledge space from a goal and add it to this grant.",
+      "buildSpaceButton": "Build new space"
     },
     "errors": {
       "nameRequired": "Name is required.",

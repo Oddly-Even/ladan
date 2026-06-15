@@ -18,6 +18,7 @@ import { grantCostMap } from "@/lib/usage/summary";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewApiKeyDialog } from "./new-api-key-dialog";
+import { GoalFunnelSplitButton } from "../_components/goal-funnel/goal-funnel-split-button";
 import { toApiKeyListRow } from "./_components/api-key-row";
 import { ApiKeysList } from "./_components/api-keys-list";
 import type { ApiKeyTableRow } from "./_components/api-keys-table";
@@ -209,7 +210,11 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
       <PageHeader
         title={t("page.title")}
         subtitle={t("page.subtitle")}
-        action={<NewApiKeyDialog collections={collectionOptions} initialOpen={openWizard} />}
+        action={
+          <GoalFunnelSplitButton>
+            <NewApiKeyDialog collections={collectionOptions} initialOpen={openWizard} />
+          </GoalFunnelSplitButton>
+        }
       />
 
       <ListFilterControls
@@ -271,7 +276,11 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
           title={hasFacets ? t("list.noMatches") : t("empty.title")}
           description={hasFacets ? undefined : t("empty.subtitle")}
           primaryAction={
-            hasFacets ? undefined : <NewApiKeyDialog collections={collectionOptions} />
+            hasFacets ? undefined : (
+              <GoalFunnelSplitButton>
+                <NewApiKeyDialog collections={collectionOptions} />
+              </GoalFunnelSplitButton>
+            )
           }
         />
       ) : (
