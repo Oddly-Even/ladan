@@ -61,8 +61,8 @@ export function WizardRail({
               <span
                 aria-hidden
                 className={cn(
-                  "absolute top-9 left-[1.25rem] h-[calc(100%-1rem)] w-px -translate-x-1/2",
-                  isComplete ? "bg-brand" : "bg-border-strong",
+                  "absolute top-9 left-[1.25rem] h-[calc(100%-1rem)] w-[1.5px] -translate-x-1/2",
+                  isComplete ? "bg-brand-ring" : "bg-border",
                 )}
               />
             ) : null}

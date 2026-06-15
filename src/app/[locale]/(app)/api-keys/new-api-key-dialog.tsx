@@ -233,6 +233,10 @@ export function NewApiKeyDialog({
                   <div className="truncate text-sm font-medium">
                     {name.trim() || tw("summaryUnnamed")}
                   </div>
+                  {/* Token-format hint (a literal format token, not translatable). */}
+                  <div className="text-muted-foreground font-mono text-[11px]">
+                    lad_sk_••••••••••••
+                  </div>
                   <div className="flex flex-wrap gap-1">
                     {[...surfaces].map((s) => (
                       <Badge key={s} variant="soft" className="font-mono text-[10px]">
@@ -352,7 +356,14 @@ export function NewApiKeyDialog({
               <div className="bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-between">
                 <Button
                   type="button"
-                  variant="ghost"
+                  // Step 1 has nowhere to go back to: "Avbryt" reads as a quiet
+                  // text link, not a ghost button (design `.linkbtn`).
+                  variant={step === 1 ? "link" : "ghost"}
+                  className={
+                    step === 1
+                      ? "text-muted-foreground hover:text-foreground no-underline hover:no-underline"
+                      : undefined
+                  }
                   onClick={() => (step === 1 ? close() : setStep((step - 1) as WizardStep))}
                   disabled={submitting}
                 >

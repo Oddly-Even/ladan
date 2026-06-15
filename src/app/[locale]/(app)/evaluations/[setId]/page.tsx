@@ -159,6 +159,7 @@ export default async function EvalSetPage({
           <RunsPanel
             setId={setId}
             canRun={questionViews.length > 0}
+            incompleteFacitCount={missingExpected}
             runs={runViews}
             judgeModels={judgeModels}
             armOptions={armOptions}

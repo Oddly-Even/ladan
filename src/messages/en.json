@@ -567,6 +567,7 @@
       "crawlSourcesDetail": "{web} web · {push} push · {manualUpload, plural, one {# upload} other {# uploads}}",
       "successRate": "Run success",
       "successRateDetail": "{count, plural, one {# terminal run} other {# terminal runs}} in 24 h",
+      "successRateEmpty": "none in 24 h",
       "mcpEndpoints": "MCP endpoints",
       "mcpEndpointsDetail": "Exposure layer over knowledge spaces"
     },
@@ -587,7 +588,8 @@
     },
     "activity": {
       "title": "Last 24 h",
-      "empty": "No indexing in the last 24 h",
+      "empty": "No indexing in the last 24 hours",
+      "emptySub": "pages/hour · embedding cost waiting for next run",
       "pagesPerHour": "Pages indexed per hour",
       "cacheHitRatio": "Cache hit ratio",
       "cost": "Embedding cost",
@@ -603,7 +605,12 @@
       "never": "no events yet",
       "auditDetail": "{count, number} events · {last}",
       "tracingOn": "Exporting to Langfuse · {env}",
-      "tracingOff": "Off — set OTEL_ENABLED + Langfuse keys"
+      "tracingOff": "set OTEL_ENABLED + Langfuse keys",
+      "crawlLabel": "Crawl",
+      "crawlDetail": "{active} active · {waiting} waiting · {delayed} delayed",
+      "crawlFailed": "{count} failed",
+      "crawlActive": "Active",
+      "crawlIdle": "Idle"
     },
     "costs": {
       "title": "Costs this month",
@@ -2378,7 +2385,7 @@
     "commandPlaceholder": "/command",
     "titlePlaceholder": "Title",
     "bodyPlaceholder": "Instruction with '{{variable}}' placeholders…",
-    "requiresToolsLabel": "Show when any of these tools is available",
+    "requiresToolsLabel": "Shown when tools are available:",
     "addTool": "Tool",
     "removeTool": "Remove {tool}",
     "noToolsGate": "Always offered",
@@ -2707,8 +2714,6 @@
       "bindingsLabel": "Role & group access",
       "bindingsHelp": "Give the people behind this shared grant different knowledge spaces based on their role or group. Tag your knowledge spaces, then map a role or group to a tag: matching users get every space with that tag (the union if several match).",
       "narrowOnlyNote": "Mappings can only narrow the collections chosen under Scope above — never add to them.",
-      "separateGrantTitle": "Need more than a narrower slice?",
-      "separateGrantBody": "Mappings only narrow the collections above, per person. If different audiences need different capabilities, surfaces (MCP/REST/chat), or models — or access beyond this grant's scope — create a separate access instead.",
       "bindingArrow": "→",
       "claimType": {
         "role": "Role",
@@ -4607,6 +4612,7 @@
         "emptyDescription": "Start a run to score this set through a grant or endpoint.",
         "emptyNoQuestions": "Add at least one question before running.",
         "emptyNoSources": "No grant or endpoint exposes a retrieval tool yet — create one under Access first.",
+        "emptyIncompleteFacit": "Complete the answer key (expected sources) first.",
         "emptyMetricsAria": "Metrics a run computes",
         "mrr": "MRR",
         "ndcg": "nDCG",
@@ -4814,6 +4820,7 @@
         "allSectors": "All sectors"
       },
       "add": "Add",
+      "manage": "Manage",
       "activeCount": "{count, plural, one {# active source} other {# active sources}}",
       "columns": {
         "name": "Name",

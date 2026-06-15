@@ -49,7 +49,7 @@ tags, teal), `--kind-*` (crawl-kind tints), `--chart-*`.
 
 **Surface layering.** Sidebar and main content are ONE continuous surface — both `bg-background`
 (reference: `.side` and `.main` are both `var(--bg)`). Depth comes from cards/tables/panels being
-*lighter* on top (`bg-card`, 0.985), not from a darker content area. `bg-canvas` (`--canvas`, 0.945)
+_lighter_ on top (`bg-card`, 0.985), not from a darker content area. `bg-canvas` (`--canvas`, 0.945)
 is the spec's "page behind the frame" tone and has no panel in the full-bleed app — do NOT use it as
 the content/main background (it makes the sidebar and content read as two different temperatures).
 

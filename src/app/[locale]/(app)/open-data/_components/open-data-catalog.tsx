@@ -103,7 +103,10 @@ export function OpenDataCatalog({
         const Icon = KIND_ICON[entry.kind];
         return (
           <div className="flex min-w-0 items-center gap-3">
-            <Icon className="text-muted-foreground size-4 shrink-0" strokeWidth={1.75} />
+            {/* 34px type-icon badge for fast source-kind scanning (design `.cat__ico`). */}
+            <span className="bg-surface-2 border-border-soft text-muted-foreground flex size-[34px] shrink-0 items-center justify-center rounded-md border">
+              <Icon className="size-[17px]" strokeWidth={1.75} />
+            </span>
             <div className="min-w-0">
               <div className="truncate text-sm font-medium">{entry.label}</div>
               <div className="text-muted-foreground truncate text-xs" title={entry.description}>
@@ -121,8 +124,8 @@ export function OpenDataCatalog({
       cell: ({ row }) => {
         const items = installed[row.original.id] ?? [];
         if (items.length === 0) {
-          // Quiet muted dash — "nothing installed yet" reads as calm, not broken.
-          return <span className="text-muted-foreground/60">—</span>;
+          // Quiet faint dash — "nothing installed yet" reads as calm, not broken.
+          return <span className="text-faint">—</span>;
         }
         // "N aktiv" via the shared StatusBadge — the same positive token as
         // "Aktiv" on the access list. The chip opens the manage dialog.
@@ -156,6 +159,17 @@ export function OpenDataCatalog({
             render={<Link href="/open-data/dataportal" />}
           >
             {t("browse")}
+          </Button>
+        ) : (installed[row.original.id]?.length ?? 0) > 0 ? (
+          // Already installed — the action flips to "Hantera" (opens the manage
+          // dialog) so the row's state is self-evident.
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setActiveEntry(row.original)}
+          >
+            {t("manage")}
           </Button>
         ) : (
           <Button

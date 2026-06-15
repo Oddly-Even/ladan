@@ -16,6 +16,7 @@ import {
   Globe,
   HardDrive,
   Library,
+  LineChart,
   Minus,
   Plug,
   RefreshCw,
@@ -53,7 +54,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { EmptyState } from "@/components/ui/empty-state";
 import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
@@ -106,6 +106,9 @@ export default async function DashboardPage() {
   // Processing health (per job-type queue counts + failed-job affected work).
   const canReadHealth = auth.ability.can("read", "Health");
   const queueHealth = canReadHealth ? await loadQueueHealth() : null;
+  // Crawl-queue snapshot for the Systemstatus card's third row (null when the
+  // operator can't read health — the row degrades away).
+  const crawlQueue = queueHealth?.find((r) => r.name === "crawl") ?? null;
   const canManageHealth = auth.ability.can("manage", "Health");
   // Documents masked under an older PII_MASK_KINDS setting (0 = current).
   const staleMaskCount = canReadHealth ? await countStaleMaskRows() : null;
@@ -266,9 +269,10 @@ export default async function DashboardPage() {
                   style: "percent",
                   maximumFractionDigits: 0,
                 })
-              : "—"
+              : "0"
           }
           valueMuted={terminalRuns === 0}
+          caption={terminalRuns === 0 ? t("metrics.successRateEmpty") : undefined}
           detail={t("metrics.successRateDetail", { count: terminalRuns })}
           href="/health"
         />
@@ -287,12 +291,14 @@ export default async function DashboardPage() {
           {pagesPoints.length === 0 && costPoints.length === 0 ? (
             // No indexing happened in the window — one centered empty-state reads
             // as "quiet", not "broken" (vs. two stacked em-dashes). The real
-            // values below (cache, last indexed) still render.
-            <EmptyState
-              size="sm"
-              icon={<Database className="size-4" />}
-              title={t("activity.empty")}
-            />
+            // values below (cache, last indexed) still render. Bare chart glyph
+            // (no ring badge) per the design's `.metric-empty`, so EmptyState
+            // (which always draws the circle) isn't a fit here.
+            <div className="flex flex-col items-center gap-2 py-[26px] text-center">
+              <LineChart className="text-faint size-[22px]" strokeWidth={1.8} aria-hidden />
+              <p className="text-muted-foreground text-[13px]">{t("activity.empty")}</p>
+              <span className="text-faint font-mono text-[11px]">{t("activity.emptySub")}</span>
+            </div>
           ) : (
             <div className="grid gap-4">
               <FeaturedMetric
@@ -317,29 +323,37 @@ export default async function DashboardPage() {
               />
             </div>
           )}
-          <Separator />
-          <div className="grid gap-2 text-[12px]">
-            <ActivityLine
-              label={t("activity.cacheHitRatio")}
-              value={format.number(health.cacheHitRatio, {
-                style: "percent",
-                maximumFractionDigits: 0,
-              })}
-            />
-            <ActivityLine
-              label={t("activity.lastIndexed")}
-              value={
-                mostRecentCollection?.lastCrawlStartedAt
+          {/* Hairline above + between the two rows, none below the last —
+              the design's `.metricrow` pattern (folds the old Separator into
+              the first row's top border). */}
+          <div>
+            <div className="border-border-soft flex items-end justify-between gap-3 border-y py-[14px]">
+              <span className="text-muted-foreground text-[13px]">
+                {t("activity.cacheHitRatio")}
+              </span>
+              <span className="text-foreground font-mono text-[14px] tabular-nums">
+                {format.number(health.cacheHitRatio, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                })}
+              </span>
+            </div>
+            <div className="flex items-end justify-between gap-3 py-[14px]">
+              <span className="text-muted-foreground text-[13px]">{t("activity.lastIndexed")}</span>
+              <span className="text-muted-foreground font-mono text-[13px]">
+                {mostRecentCollection?.lastCrawlStartedAt
                   ? format.relativeTime(new Date(mostRecentCollection.lastCrawlStartedAt), now)
-                  : "—"
-              }
-            />
+                  : "—"}
+              </span>
+            </div>
           </div>
         </Card>
 
         <Card className="grid h-full content-start gap-3 p-5">
           <PanelHeading icon={Activity} title={t("status.title")} />
-          <div className="grid gap-1">
+          {/* Hairline between rows, none below the last (the design's
+              `.statusrow` pattern). Rows stay clickable. */}
+          <div className="divide-border-soft divide-y">
             <StatusRow
               label={t("status.auditLabel")}
               badge={<StatusBadge tone="positive">{t("status.active")}</StatusBadge>}
@@ -354,7 +368,11 @@ export default async function DashboardPage() {
             <StatusRow
               label={t("status.tracingLabel")}
               badge={
-                <StatusBadge tone={langfuse.enabled ? "positive" : "neutral"}>
+                <StatusBadge
+                  tone={langfuse.enabled ? "positive" : "neutral"}
+                  // The design's "off" tag is a bare neutral pill — no dot.
+                  indicator={langfuse.enabled ? "dot" : "none"}
+                >
                   {langfuse.enabled ? t("status.connected") : t("status.off")}
                 </StatusBadge>
               }
@@ -365,6 +383,30 @@ export default async function DashboardPage() {
               }
               externalHref={langfuse.enabled ? (langfuse.host ?? undefined) : undefined}
             />
+            {crawlQueue ? (
+              <StatusRow
+                label={t("status.crawlLabel")}
+                badge={
+                  crawlQueue.failed > 0 ? (
+                    <StatusBadge tone="negative">
+                      {t("status.crawlFailed", { count: crawlQueue.failed })}
+                    </StatusBadge>
+                  ) : crawlQueue.active + crawlQueue.waiting + crawlQueue.delayed > 0 ? (
+                    <StatusBadge tone="positive">{t("status.crawlActive")}</StatusBadge>
+                  ) : (
+                    <StatusBadge tone="neutral" indicator="none">
+                      {t("status.crawlIdle")}
+                    </StatusBadge>
+                  )
+                }
+                detail={t("status.crawlDetail", {
+                  active: crawlQueue.active,
+                  waiting: crawlQueue.waiting,
+                  delayed: crawlQueue.delayed,
+                })}
+                href="/crawls"
+              />
+            ) : null}
           </div>
         </Card>
       </section>
@@ -649,6 +691,7 @@ function MetricCard({
   label,
   value,
   valueMuted = false,
+  caption,
   detail,
   href,
 }: {
@@ -657,6 +700,8 @@ function MetricCard({
   value: string;
   /** Dim the value so an empty/zero reading ("—") looks intentional, not broken. */
   valueMuted?: boolean;
+  /** Small flat chip next to the value for a zero-state (e.g. "inga 24 h"). */
+  caption?: ReactNode;
   detail: string;
   href: string;
 }) {
@@ -673,13 +718,16 @@ function MetricCard({
             strokeWidth={1.75}
           />
         </div>
-        <div
-          className={cn(
-            "font-heading mt-[14px] text-[38px] leading-[1] font-bold tracking-[-0.02em] tabular-nums",
-            valueMuted ? "text-faint" : "text-foreground",
-          )}
-        >
-          {value}
+        <div className="mt-[14px] flex items-baseline gap-2">
+          <span
+            className={cn(
+              "font-heading text-[38px] leading-[1] font-bold tracking-[-0.02em] tabular-nums",
+              valueMuted ? "text-faint" : "text-foreground",
+            )}
+          >
+            {value}
+          </span>
+          {caption ? <span className="text-muted-foreground text-[11px]">{caption}</span> : null}
         </div>
         <div className="text-muted-foreground mt-auto pt-2.5 text-[12.5px]">{detail}</div>
       </Card>
@@ -753,15 +801,6 @@ function ShortcutLink({
   );
 }
 
-function ActivityLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-foreground font-mono">{value}</span>
-    </div>
-  );
-}
-
 function StatusRow({
   label,
   badge,
@@ -790,7 +829,7 @@ function StatusRow({
       </div>
     </div>
   );
-  const cls = "hover:bg-surface-2 -mx-2 block rounded-md px-2 py-1.5 transition-colors";
+  const cls = "hover:bg-surface-2 -mx-2 block rounded-md px-2 py-[11px] transition-colors";
   if (href)
     return (
       <Link href={href} className={cls}>

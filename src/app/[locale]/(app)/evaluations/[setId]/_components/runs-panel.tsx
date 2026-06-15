@@ -125,6 +125,7 @@ function initialArmA(grants: EvalArmOptions["grants"], defaultGrantId: string | 
 export function RunsPanel({
   setId,
   canRun,
+  incompleteFacitCount = 0,
   runs,
   judgeModels,
   armOptions,
@@ -132,6 +133,9 @@ export function RunsPanel({
 }: {
   setId: string;
   canRun: boolean;
+  /** Questions still missing expected sources — surfaced as an inline hint by
+   *  the run CTA (doesn't gate the run; the readiness banner is the warning). */
+  incompleteFacitCount?: number;
   runs: RunView[];
   judgeModels: { id: string; name: string }[];
   armOptions: EvalArmOptions;
@@ -246,6 +250,8 @@ export function RunsPanel({
               <p className="text-muted-foreground text-[12px]">
                 {!canRun ? t("emptyNoQuestions") : t("emptyNoSources")}
               </p>
+            ) : incompleteFacitCount > 0 ? (
+              <p className="text-warning text-[12px]">{t("emptyIncompleteFacit")}</p>
             ) : null}
           </div>
         </div>

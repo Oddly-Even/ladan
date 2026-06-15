@@ -193,12 +193,6 @@ export function EndUserAccessCard({
             </>
           )}
         </div>
-
-        {/* The line: bindings only narrow collections per person. Anything that
-            differs on another axis — or needs to widen — is a separate grant. */}
-        <Callout variant="info" icon={<Info />} title={t("separateGrantTitle")}>
-          {t("separateGrantBody")}
-        </Callout>
       </CardContent>
     </Card>
   );

@@ -189,12 +189,12 @@ export default async function ApiKeyDetailPage({
               </Badge>
             ))}
             {key.capabilities !== null ? (
-              <Badge variant="soft" className="font-mono text-[11px]">
+              <Badge variant="neutral" className="font-mono text-[11px]">
                 {tScope("capabilitiesCount", { count: key.capabilities.length })}
               </Badge>
             ) : null}
             {key.collectionIds.length > 0 ? (
-              <Badge variant="soft" className="font-mono text-[11px]">
+              <Badge variant="neutral" className="font-mono text-[11px]">
                 {tScope("collectionsCount", { count: key.collectionIds.length })}
               </Badge>
             ) : null}

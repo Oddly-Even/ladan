@@ -21,6 +21,14 @@ import {
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
+// Literal route prefix shown on each surface card (a path token, English-only
+// like other endpoint paths — never goes through next-intl).
+const SURFACE_PATH: Record<ApiKeySurface, string> = {
+  mcp: "/mcp/…",
+  rest: "/api/…",
+  chat: "",
+};
+
 export type CollectionOption = {
   id: string;
   slug: string;
@@ -83,7 +91,11 @@ export function SurfacesField({
                 <span className="grid min-w-0 gap-1">
                   <span className="text-foreground flex items-center gap-1.5 text-sm font-medium">
                     {t(`surface.${surface}`)}
-                    {on ? <Check className="text-brand size-3.5" aria-hidden /> : null}
+                    {/* Literal route hint (a path token, not translatable chrome). */}
+                    <span className="bg-brand-muted text-brand-strong rounded px-1.5 py-0.5 font-mono text-[11px]">
+                      {SURFACE_PATH[surface]}
+                    </span>
+                    {on ? <Check className="text-brand ml-auto size-3.5" aria-hidden /> : null}
                   </span>
                   <span className="text-muted-foreground text-[12px] leading-5">
                     {t(`surfaceHelp.${surface}`)}
