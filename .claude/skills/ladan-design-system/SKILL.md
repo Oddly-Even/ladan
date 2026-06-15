@@ -5,10 +5,12 @@ description: Use when building or restyling any operator-UI surface under src/ap
 
 # Ladan design system
 
-The operator UI follows a fixed visual system. The source of truth is the design handoff:
-`design_handoff_ladan_operator_ui 2/DESIGN_SPEC.md` (distilled) + `ladan-review.css` (the literal
-reference stylesheet). Implemented in `src/app/globals.css` (tokens) and the shared primitives.
-Match these values exactly — do not approximate, and do not invent new tokens/colors per surface.
+The operator UI follows a fixed visual system. The design handoff —
+`design_handoff_ladan_operator_ui/DESIGN_SPEC.md` (distilled) + `ladan-review.css` (the literal
+reference stylesheet) — is the visual source of truth, but it is **kept locally only and gitignored**
+(not committed), so it may be absent in a fresh checkout. The committed source of truth that ships
+with the repo is `src/app/globals.css` (tokens) plus the shared primitives. Match these values
+exactly — do not approximate, and do not invent new tokens/colors per surface.
 
 ## The one hard rule: tokens only
 
@@ -44,6 +46,12 @@ labels. When reading the spec, translate:
 
 Project-only families NOT in the spec but in active use — keep them: `--tag*` (categorical resource
 tags, teal), `--kind-*` (crawl-kind tints), `--chart-*`.
+
+**Surface layering.** Sidebar and main content are ONE continuous surface — both `bg-background`
+(reference: `.side` and `.main` are both `var(--bg)`). Depth comes from cards/tables/panels being
+*lighter* on top (`bg-card`, 0.985), not from a darker content area. `bg-canvas` (`--canvas`, 0.945)
+is the spec's "page behind the frame" tone and has no panel in the full-bleed app — do NOT use it as
+the content/main background (it makes the sidebar and content read as two different temperatures).
 
 **Brand is wayfinding only**, never a button fill: active nav, links, focus rings, soft badges,
 chips, the active tab underline. Primary buttons/CTAs are near-black `--primary` (inverts to
