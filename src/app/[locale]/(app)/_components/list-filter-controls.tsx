@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
-import { CirclePlus, Loader2, Search, X } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { ChevronDown, Loader2, Plus, Search, X } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +19,6 @@ import {
 } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
 import { SortSelect } from "@/components/ui/sort-select";
 
 export type ListFilterOption = {
@@ -83,6 +84,7 @@ export function ListFilterControls({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const tFilters = useTranslations("Filters");
   // `isPending` stays true while a `router.replace` navigation re-renders the
   // server, surfaced as a spinner so the (sometimes slow) round-trip reads as
   // working rather than broken.
@@ -171,6 +173,13 @@ export function ListFilterControls({
     apply(draftQuery, nextValues);
   }
 
+  // Clear a single facet from its chip's trailing ✕ (leaves the rest intact).
+  function onClearFacet(name: string) {
+    const nextValues = { ...values, [name]: [] };
+    setValues(nextValues);
+    apply(draftQuery, nextValues);
+  }
+
   function applySort(value: string) {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("page"); // re-sorting returns to page 1
@@ -197,26 +206,56 @@ export function ListFilterControls({
     startTransition(() => router.replace(queryString ? `${pathname}?${queryString}` : pathname));
   }
 
-  const hasActiveFilters =
-    draftQuery.trim() !== "" || filters.some((filter) => (values[filter.name] ?? []).length > 0);
+  const isFacetActive = (filter: ListSelectFilter) => (values[filter.name] ?? []).length > 0;
+  const activeFilterCount = filters.filter(isFacetActive).length;
+  const hasActiveFilters = draftQuery.trim() !== "" || activeFilterCount > 0;
+
+  // Park rarely-used facets behind a "More" chip once the bar gets crowded, so
+  // the filterbar reads as a tidy row instead of a wall of chips. Active facets
+  // are always promoted into view; inactive overflow ones go into the menu.
+  const MAX_INLINE_FILTERS = 5;
+  let visibleFilters = filters;
+  let parkedFilters: ListSelectFilter[] = [];
+  if (filters.length > MAX_INLINE_FILTERS) {
+    const budget = MAX_INLINE_FILTERS - 1; // reserve one slot for the "More" chip
+    const active = filters.filter(isFacetActive);
+    const inactive = filters.filter((f) => !isFacetActive(f));
+    const visibleInactive = inactive.slice(0, Math.max(0, budget - active.length));
+    const keep = new Set([...active, ...visibleInactive].map((f) => f.name));
+    visibleFilters = filters.filter((f) => keep.has(f.name));
+    parkedFilters = filters.filter((f) => !keep.has(f.name));
+  }
+
+  // Reflect active-facet state in the count line, e.g. "7 åtkomster · 1 filter aktivt".
+  const summaryWithFilters =
+    activeFilterCount > 0
+      ? `${resultSummary} · ${tFilters("activeCount", { count: activeFilterCount })}`
+      : resultSummary;
+
+  const showFilterbar = filters.length > 0 || hasActiveFilters;
 
   return (
     <form
-      className="border-border-subtle bg-card ring-foreground/5 mb-4 rounded-lg border p-2.5 ring-1"
+      className="mb-[14px]"
       onSubmit={(event) => {
         event.preventDefault();
         apply(draftQuery, values);
       }}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-64 md:w-72">
+      {/* Bare flex toolbar per DESIGN_SPEC .toolbar — search + controls sit on the
+          --canvas as their own bordered controls, not inside an enclosing card.
+          Row 1 is the search + view controls (sort, group); the facet filters get
+          their own wrapping row below so a large filter set never squeezes the
+          search box or overflows the line. */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="border-border bg-card focus-within:border-brand focus-within:ring-brand-ring flex min-w-[220px] flex-[1_1_260px] items-center gap-[9px] rounded-lg border px-[13px] py-[9px] transition-colors focus-within:ring-[3px]">
           {isPending ? (
             <Loader2
               aria-hidden
-              className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 animate-spin"
+              className="text-muted-foreground pointer-events-none size-[15px] shrink-0 animate-spin"
             />
           ) : (
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+            <Search className="text-muted-foreground pointer-events-none size-[15px] shrink-0" />
           )}
           <Input
             name="q"
@@ -226,20 +265,9 @@ export function ListFilterControls({
             onChange={(event) => setDraftQuery(event.currentTarget.value)}
             onBlur={() => apply(draftQuery, values)}
             placeholder={searchPlaceholder}
-            className="pl-8"
+            className="text-foreground placeholder:text-faint h-auto border-0 bg-transparent p-0 text-[13.5px] focus-visible:border-0 focus-visible:ring-0 md:text-[13.5px]"
           />
         </div>
-
-        {filters.map((filter) => (
-          <FacetFilter
-            key={filter.name}
-            filter={filter}
-            selected={values[filter.name] ?? []}
-            onSelect={onSelect}
-            searchPlaceholder={facetSearchPlaceholder}
-            emptyLabel={emptyLabel}
-          />
-        ))}
 
         {groupBy ? (
           <SortSelect
@@ -258,22 +286,53 @@ export function ListFilterControls({
             label={sort.label}
           />
         ) : null}
-
-        {hasActiveFilters ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onReset}
-            className="shrink-0 border-dashed"
-          >
-            <X aria-hidden />
-            {resetLabel}
-          </Button>
-        ) : null}
       </div>
 
-      <p className="text-muted-foreground mt-2 text-[12px]">{resultSummary}</p>
+      {showFilterbar ? (
+        <div className="mt-[12px] flex flex-wrap items-center gap-2">
+          {filters.length > 0 ? (
+            <>
+              <span className="text-muted-foreground mr-0.5 shrink-0 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                {tFilters("label")}
+              </span>
+              {visibleFilters.map((filter) => (
+                <FacetFilter
+                  key={filter.name}
+                  filter={filter}
+                  selected={values[filter.name] ?? []}
+                  onSelect={onSelect}
+                  onClear={onClearFacet}
+                  clearLabel={tFilters("clearOne", { label: filter.label })}
+                  searchPlaceholder={facetSearchPlaceholder}
+                  emptyLabel={emptyLabel}
+                />
+              ))}
+              {parkedFilters.length > 0 ? (
+                <MoreFilters
+                  filters={parkedFilters}
+                  values={values}
+                  onSelect={onSelect}
+                  label={tFilters("more")}
+                  searchPlaceholder={facetSearchPlaceholder}
+                  emptyLabel={emptyLabel}
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={onReset}
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring ml-0.5 shrink-0 rounded-sm text-[13px] underline-offset-2 transition-colors hover:underline focus-visible:ring-[3px] focus-visible:outline-none"
+            >
+              {resetLabel || tFilters("clearAll")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <p className="text-muted-foreground mt-[14px] font-mono text-[12px]">{summaryWithFilters}</p>
     </form>
   );
 }
@@ -282,12 +341,17 @@ function FacetFilter({
   filter,
   selected,
   onSelect,
+  onClear,
+  clearLabel,
   searchPlaceholder,
   emptyLabel,
 }: {
   filter: ListSelectFilter;
   selected: string[];
   onSelect: (name: string, value: string) => void;
+  onClear: (name: string) => void;
+  /** aria-label for the trailing ✕ (already interpolated with the facet label). */
+  clearLabel: string;
   searchPlaceholder: string;
   emptyLabel: string;
 }) {
@@ -296,32 +360,63 @@ function FacetFilter({
   const selectedOptions = filter.options.filter((option) => selectedSet.has(option.value));
   // Single-select still checks the "all" sentinel row when nothing concrete is picked.
   const singleValue = selected[0] ?? "all";
+  const isActive = selectedOptions.length > 0;
+  // One value reads in full; several collapse to a count so the chip stays compact.
+  const displayValue =
+    selectedOptions.length === 1
+      ? (selectedOptions[0]?.label ?? "")
+      : String(selectedOptions.length);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button type="button" variant="outline" size="sm" className="border-dashed">
-            <CirclePlus className="size-3.5 shrink-0" aria-hidden />
-            <span className="shrink-0">{filter.label}</span>
-            {selectedOptions.length > 0 ? (
-              <>
-                <Separator orientation="vertical" className="mx-0.5 h-3.5" />
-                {/* One chip when single; a count once the multi-select grows past two. */}
-                {selectedOptions.length > 2 ? (
-                  <Badge variant="soft">{selectedOptions.length}</Badge>
-                ) : (
-                  selectedOptions.map((option) => (
-                    <Badge key={option.value} variant="soft" className="max-w-40">
-                      <span className="min-w-0 truncate">{option.label}</span>
-                    </Badge>
-                  ))
+      {/* The chip is the bordered wrapper; the trigger and the clear-✕ are
+          siblings inside it so clicking ✕ never re-opens the popover. Rings are
+          inset because the wrapper is overflow-hidden (a normal ring would clip). */}
+      <div
+        className={cn(
+          "inline-flex h-auto items-center overflow-hidden rounded-lg border text-[13px] transition-colors",
+          isActive
+            ? "border-brand-ring bg-brand-muted text-brand-strong"
+            : "border-border bg-card text-fg-2",
+        )}
+      >
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={cn(
+                "focus-visible:ring-brand-ring flex items-center gap-[7px] py-[9px] font-normal transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
+                isActive ? "hover:bg-brand-muted pr-2 pl-[13px]" : "hover:bg-surface-2 px-[13px]",
+              )}
+            >
+              {isActive ? (
+                <span className="max-w-[14rem] min-w-0 truncate">
+                  {filter.label}: <b className="font-semibold">{displayValue}</b>
+                </span>
+              ) : (
+                <span className="shrink-0">{filter.label}</span>
+              )}
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-3.5 shrink-0",
+                  isActive ? "opacity-70" : "text-muted-foreground",
                 )}
-              </>
-            ) : null}
-          </Button>
-        }
-      />
+              />
+            </button>
+          }
+        />
+        {isActive ? (
+          <button
+            type="button"
+            aria-label={clearLabel}
+            onClick={() => onClear(filter.name)}
+            className="border-brand-ring/50 hover:bg-brand-muted focus-visible:ring-brand-ring flex shrink-0 items-center self-stretch border-l px-2.5 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
+          >
+            <X className="size-3" aria-hidden />
+          </button>
+        ) : null}
+      </div>
       <PopoverContent align="start" className="w-56 p-0">
         <Command>
           <CommandInput placeholder={searchPlaceholder} />
@@ -345,6 +440,80 @@ function FacetFilter({
                 </CommandItem>
               ))}
             </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Overflow menu that parks the rarely-used facets behind a dashed "+ More" chip.
+ * One popover holds every parked facet as its own labelled group, so the bar
+ * stays a single tidy row no matter how many filters a list defines.
+ */
+function MoreFilters({
+  filters,
+  values,
+  onSelect,
+  label,
+  searchPlaceholder,
+  emptyLabel,
+}: {
+  filters: ListSelectFilter[];
+  values: Record<string, string[]>;
+  onSelect: (name: string, value: string) => void;
+  label: string;
+  searchPlaceholder: string;
+  emptyLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const activeCount = filters.filter((f) => (values[f.name] ?? []).length > 0).length;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            className="border-border-strong text-fg-2 h-auto gap-[7px] rounded-lg border-dashed px-[13px] py-[9px] text-[13px] font-normal"
+          >
+            <Plus className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+            <span className="shrink-0">{label}</span>
+            {activeCount > 0 ? <Badge variant="soft">{activeCount}</Badge> : null}
+          </Button>
+        }
+      />
+      <PopoverContent align="start" className="w-60 p-0">
+        <Command>
+          <CommandInput placeholder={searchPlaceholder} />
+          <CommandList>
+            <CommandEmpty>{emptyLabel}</CommandEmpty>
+            {filters.map((filter) => {
+              const selectedSet = new Set(values[filter.name] ?? []);
+              const singleValue = (values[filter.name] ?? [])[0] ?? "all";
+              return (
+                <CommandGroup key={filter.name} heading={filter.label}>
+                  {filter.options.map((option) => (
+                    <CommandItem
+                      // Prefix the search value with the facet so options stay
+                      // distinct (and filterable) across groups.
+                      key={option.value}
+                      value={`${filter.label} ${option.label}`}
+                      data-checked={
+                        filter.multiple
+                          ? selectedSet.has(option.value)
+                          : option.value === singleValue
+                      }
+                      onSelect={() => onSelect(filter.name, option.value)}
+                    >
+                      {option.label}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              );
+            })}
           </CommandList>
         </Command>
       </PopoverContent>

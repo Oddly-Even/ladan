@@ -16,10 +16,10 @@ export type SortSelectOption = { value: string; label: string };
 /**
  * The shared sort-by control. Controlled and transport-agnostic — it knows
  * nothing about whether the selection lives in the URL or component state, so
- * the same control reads identically on every list. Styled to sit beside the
- * dashed facet buttons in `ListFilterControls`; the leading arrows + the
- * "<label>: <option>" value render make it read as a sort affordance rather
- * than a filter.
+ * the same control reads identically on every list. Styled as a `.chipbtn` to
+ * sit beside the facet filter chips in `ListFilterControls`; the leading arrows
+ * + the muted "<label>:" with a bold value make it read as a sort affordance
+ * rather than a filter.
  */
 export function SortSelect({
   value,
@@ -39,13 +39,23 @@ export function SortSelect({
 
   return (
     <Select value={value} onValueChange={(v) => v && onValueChange(v)}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("border-dashed", className)}>
-        <ArrowUpDown className="size-3.5 shrink-0" aria-hidden />
+      <SelectTrigger
+        aria-label={label}
+        className={cn(
+          // `data-[size=default]:h-auto` beats the SelectTrigger's default
+          // `data-[size=default]:h-8` (a bare `h-auto` can't, different variant
+          // key), so our own `py-[9px]` sets the height — matching the search
+          // box and facet chips on the toolbar row.
+          "text-fg-2 bg-card border-border h-auto gap-[7px] rounded-lg px-[13px] py-[9px] text-[13px] data-[size=default]:h-auto",
+          className,
+        )}
+      >
+        <ArrowUpDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
         <SelectValue>
           {(v: unknown) => (
             <span className="truncate">
               <span className="text-muted-foreground">{label}: </span>
-              {labelFor((v as string) ?? value)}
+              <b className="text-foreground font-semibold">{labelFor((v as string) ?? value)}</b>
             </span>
           )}
         </SelectValue>

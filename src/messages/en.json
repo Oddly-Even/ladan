@@ -213,6 +213,13 @@
       "lastLogin": "Last login"
     }
   },
+  "Filters": {
+    "label": "Filters",
+    "more": "More",
+    "clearAll": "Clear",
+    "clearOne": "Clear {label} filter",
+    "activeCount": "{count, plural, one {# filter active} other {# filters active}}"
+  },
   "ResourceTags": {
     "mcpGenerated": "MCP generated",
     "openEplatform": "Open ePlatform",

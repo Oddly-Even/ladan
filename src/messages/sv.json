@@ -213,6 +213,13 @@
       "lastLogin": "Senaste inloggning"
     }
   },
+  "Filters": {
+    "label": "Filter",
+    "more": "Fler",
+    "clearAll": "Rensa",
+    "clearOne": "Rensa filtret {label}",
+    "activeCount": "{count, plural, one {# filter aktivt} other {# filter aktiva}}"
+  },
   "ResourceTags": {
     "mcpGenerated": "MCP-genererad",
     "openEplatform": "Open ePlatform",
