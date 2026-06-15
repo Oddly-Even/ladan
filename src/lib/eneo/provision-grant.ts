@@ -31,7 +31,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionEndpoint, type GrantTargetMeta } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
-import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import {
@@ -46,7 +46,7 @@ import {
   recordBinding,
   sharedToolServerUrls,
 } from "@/lib/grants/target-bindings";
-import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
+import { buildProvisionCanonical, fingerprintCanonical } from "@/lib/grants/provision-fingerprint";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { getConnectionPublic, loadConnectionSecret } from "./connection";
 import { createEneoClient, type EneoClient, type EneoMcpToolSetting } from "./client";
@@ -162,13 +162,9 @@ export async function provisionGrantToSpace(
   const targetUrls = endpoints.map((e) => e.mcpUrl);
 
   // Collision guard: an Eneo MCP server is keyed by URL, so the grant's bearer
-  // would clobber whatever key already sits at that URL — the connection-wide
-  // pairing's servers or another provisioned grant's. Reject rather than hijack.
-  const pairingUrls = (conn.eneoConfig?.exposed ?? []).map((e) => mcpEndpointFor(e.slug));
-  const occupied = new Set([
-    ...pairingUrls,
-    ...(await sharedToolServerUrls(target.connectionId, apiKeyId)),
-  ]);
+  // would clobber whatever key already sits at that URL — another provisioned
+  // grant's. Reject rather than hijack.
+  const occupied = await sharedToolServerUrls(target.connectionId, apiKeyId);
   const conflicts = targetUrls.filter((u) => occupied.has(u));
   if (conflicts.length > 0) {
     const slugs = endpoints.filter((e) => conflicts.includes(e.mcpUrl)).map((e) => e.slug);
@@ -277,6 +273,8 @@ export async function provisionGrantToSpace(
     spaceCreated: spaceCreated || (prevMeta?.spaceCreated ?? false),
     assistantCreated: assistantCreated || (prevMeta?.assistantCreated ?? false),
   };
+  // One canonical build feeds both the structured snapshot (drift diff) and its hash.
+  const snapshot = await buildProvisionCanonical(apiKeyId, "eneo");
   await recordBinding({
     apiKeyId,
     targetType: "eneo",
@@ -285,7 +283,8 @@ export async function provisionGrantToSpace(
     toolServerUrls: targetUrls,
     modelCreated: false,
     targetMeta,
-    provisionedFingerprint: await computeProvisionFingerprint(apiKeyId, "eneo"),
+    provisionedFingerprint: snapshot ? fingerprintCanonical(snapshot) : null,
+    provisionedSnapshot: snapshot,
   });
 
   return {

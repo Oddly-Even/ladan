@@ -2,21 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
-import {
-  EneoConnectionCreateSchema,
-  EneoConnectionUpdateSchema,
-  EneoPairSchema,
-} from "@/lib/schemas/eneo";
+import { EneoConnectionCreateSchema, EneoConnectionUpdateSchema } from "@/lib/schemas/eneo";
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
-  exposeCollectionToEneoCommand,
   listEneoConnectionsCommand,
-  pairEneoConnectionCommand,
-  unpairEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
-import { ExposeCollectionToIntegrationSchema } from "@/lib/schemas/integrations";
 
 const REVALIDATE_PATH = "/integrations/eneo";
 
@@ -45,34 +37,6 @@ export async function updateEneoConnectionAction(id: string, input: unknown) {
 
 export async function deleteEneoConnectionAction(id: string) {
   const res = await deleteEneoConnectionCommand(await authzFromSession(), id);
-  revalidatePath(REVALIDATE_PATH);
-  return res;
-}
-
-export async function pairEneoConnectionAction(id: string, input: unknown) {
-  const res = await pairEneoConnectionCommand(
-    await authzFromSession(),
-    id,
-    EneoPairSchema.parse(input),
-  );
-  revalidatePath(REVALIDATE_PATH);
-  return res;
-}
-
-/**
- * Goal-funnel "Reach": expose one collection to a configured Eneo connection in
- * one click. Revalidates both the integration page and the collection page.
- */
-export async function exposeCollectionToEneoAction(input: unknown) {
-  const parsed = ExposeCollectionToIntegrationSchema.parse(input);
-  const res = await exposeCollectionToEneoCommand(await authzFromSession(), parsed);
-  revalidatePath(REVALIDATE_PATH);
-  revalidatePath(`/collections/${parsed.collectionSlug}`);
-  return res;
-}
-
-export async function unpairEneoConnectionAction(id: string) {
-  const res = await unpairEneoConnectionCommand(await authzFromSession(), id);
   revalidatePath(REVALIDATE_PATH);
   return res;
 }

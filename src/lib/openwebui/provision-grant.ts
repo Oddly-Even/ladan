@@ -34,7 +34,7 @@ import {
   recordBinding,
   sharedToolServerUrls,
 } from "@/lib/grants/target-bindings";
-import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
+import { buildProvisionCanonical, fingerprintCanonical } from "@/lib/grants/provision-fingerprint";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { getConnectionPublic, loadConnectionSecret } from "./connection";
 import { resolveOpenWebUiContent } from "./content";
@@ -264,6 +264,9 @@ export async function provisionGrantToModel(
     });
   }
 
+  // Capture the canonical once: store the structured snapshot (for the drift
+  // "what changed" diff) and its hash (the cheap drift key) from one build.
+  const snapshot = await buildProvisionCanonical(apiKeyId, "openwebui");
   await recordBinding({
     apiKeyId,
     targetType: "openwebui",
@@ -271,7 +274,8 @@ export async function provisionGrantToModel(
     targetRef: modelId,
     toolServerUrls: targetUrls,
     modelCreated,
-    provisionedFingerprint: await computeProvisionFingerprint(apiKeyId, "openwebui"),
+    provisionedFingerprint: snapshot ? fingerprintCanonical(snapshot) : null,
+    provisionedSnapshot: snapshot,
   });
 
   return {

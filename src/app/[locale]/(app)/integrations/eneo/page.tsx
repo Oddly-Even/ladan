@@ -1,27 +1,22 @@
 import type { Metadata } from "next";
-import { Boxes, ArrowUpRight } from "lucide-react";
+import { Boxes } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
-import { requireCan } from "@/lib/auth/authz";
+import { requireCan, authzFromSession } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/eneo/connection";
-import { defaultEneoServerName } from "@/lib/eneo/naming";
-import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
-import { listMcpServers, listToolKindsForMcpServer } from "@/lib/mcp/mcp-servers";
-import { isSessionScopedToolKind } from "@/lib/mcp/tools/capabilities";
-import { Link } from "@/i18n/navigation";
+import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { listApiKeys } from "@/lib/auth/api-keys";
+import { listBindingsForConnection } from "@/lib/grants/target-bindings";
+import { getProvisionDriftCommand } from "@/lib/commands/provisioning";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ApiKeySteeringPromptPanel } from "../../api-keys/[id]/_components/api-key-steering-prompt-panel";
 import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
-import { PairConnectionButton, type PairableServer } from "./_components/pair-connection-button";
 import { CompatibilityCard } from "./_components/compatibility-card";
+import { ProvisionedGrants, type ProvisionedRow } from "../_components/provisioned-grants";
 
 export const dynamic = "force-dynamic";
-
-const MANAGEMENT_SLUG = "management";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Eneo.page");
@@ -33,47 +28,46 @@ export default async function EneoIntegrationPage() {
   const t = await getTranslations("Eneo.page");
   const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
 
-  // Per paired connection, the assistant steering prompt for its callback key —
-  // the restricted-scope grant that defines exactly what that pairing exposes.
-  // Operator pastes it into the Eneo assistant (Eneo's API can't be configured
-  // for it). Computed up front because the card maps synchronously below.
-  const steeringByConnection = new Map<string, string>();
+  // Provisioned grants per connection (DB-recorded): each grant bound to an Eneo
+  // space + optional assistant, with its drift status. Resolve grant names +
+  // endpoint labels from already-loaded maps; the drift check is a local
+  // fingerprint recompute (no downstream call), run in parallel per binding.
+  const authz = await authzFromSession();
+  const grantById = new Map(
+    (await listApiKeys()).map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
+  );
+  const endpointByUrl = new Map(
+    servers.map((s) => [mcpEndpointFor(s.slug), { slug: s.slug, name: s.name }]),
+  );
+  const provisionedByConnection = new Map<string, ProvisionedRow[]>();
   await Promise.all(
     connections.map(async (c) => {
-      if (c.eneoConfig == null || c.callbackApiKeyId == null) return;
-      steeringByConnection.set(c.id, await apiKeySteeringPromptAction(c.callbackApiKeyId));
+      const bindings = (await listBindingsForConnection(c.id)).filter(
+        (b) => b.targetType === "eneo",
+      );
+      const rows = await Promise.all(
+        bindings.map(async (b): Promise<ProvisionedRow> => {
+          const drift = await getProvisionDriftCommand(authz, b.apiKeyId);
+          const grant = grantById.get(b.apiKeyId);
+          const meta = b.targetMeta;
+          return {
+            apiKeyId: b.apiKeyId,
+            grantName: grant?.name ?? b.apiKeyId,
+            grantRevoked: grant?.revoked ?? false,
+            stale: drift.stale,
+            primaryLabel: meta?.spaceName ?? b.targetRef,
+            primaryBadge: meta?.spaceCreated ? t("createdBadge") : undefined,
+            secondaryLabel: meta?.assistantName ?? undefined,
+            secondaryBadge: meta?.assistantCreated ? t("assistantCreatedBadge") : undefined,
+            endpoints: b.toolServerUrls
+              .map((u) => endpointByUrl.get(u))
+              .filter((e): e is { slug: string; name: string } => e != null),
+          };
+        }),
+      );
+      provisionedByConnection.set(c.id, rows);
     }),
   );
-
-  // Servers the operator can register into Eneo. Eneo authenticates with a
-  // static bearer (the callback api_key), so oauth-mode servers are excluded;
-  // grounding is deployment metadata; openwebui-models is Ladan's control plane
-  // for OpenWebUI's own admin API — neither is a useful tool surface in Eneo.
-  const pairableServers: PairableServer[] = await Promise.all(
-    servers
-      .filter(
-        (s) =>
-          s.authMode !== "oauth" &&
-          s.templateId !== "grounding" &&
-          s.templateId !== "openwebui-models",
-      )
-      .map(async (s) => ({
-        id: s.id,
-        name: s.name,
-        slug: s.slug,
-        defaultName: defaultEneoServerName(s.name),
-        isManagement: s.slug === MANAGEMENT_SLUG,
-        // Session-scoped file tools need the client to stage or hand over
-        // files, which a released Eneo can't do yet — the dialog warns.
-        hasFileWorkbenchTools: (await listToolKindsForMcpServer(s)).some(isSessionScopedToolKind),
-      })),
-  );
-  const defaultNameByServerId = new Map(pairableServers.map((s) => [s.id, s.defaultName]));
-
-  // The display name a registered server has in Eneo: the persisted name, else
-  // the default (pre-name rows / a server no longer in the pairable list).
-  const eneoNameOf = (e: { ladanServerId: string; slug: string; name?: string }): string =>
-    e.name ?? defaultNameByServerId.get(e.ladanServerId) ?? defaultEneoServerName(e.slug);
 
   return (
     <div className="grid gap-5">
@@ -92,81 +86,45 @@ export default async function EneoIntegrationPage() {
         />
       ) : (
         <div className="grid gap-5">
-          {connections.map((c) => {
-            const exposed = c.eneoConfig?.exposed ?? [];
-            return (
-              <Card key={c.id} className="gap-0 py-0">
-                <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
-                  <span
-                    aria-hidden
-                    className="bg-brand absolute top-3 bottom-3 left-0 w-[2px] rounded-full"
+          {connections.map((c) => (
+            <Card key={c.id} className="gap-0 py-0">
+              <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
+                <span
+                  aria-hidden
+                  className="bg-brand absolute top-3 bottom-3 left-0 w-[2px] rounded-full"
+                />
+                <div className="grid min-w-0 gap-1 pl-2">
+                  <span className="text-[14px] font-medium tracking-[-0.005em]">{c.label}</span>
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
+                    <span className="truncate">{c.baseUrl}</span>
+                    <span aria-hidden>·</span>
+                    <span>{t("keyPreview", { preview: c.serviceKeyPreview })}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <ConnectionDialog
+                    connection={{
+                      id: c.id,
+                      label: c.label,
+                      baseUrl: c.baseUrl,
+                      serviceKeyPreview: c.serviceKeyPreview,
+                    }}
                   />
-                  <div className="grid min-w-0 gap-1 pl-2">
-                    <span className="text-[14px] font-medium tracking-[-0.005em]">{c.label}</span>
-                    <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
-                      <span className="truncate">{c.baseUrl}</span>
-                      <span aria-hidden>·</span>
-                      <span>{t("keyPreview", { preview: c.serviceKeyPreview })}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <PairConnectionButton
-                      connectionId={c.id}
-                      paired={c.eneoConfig != null}
-                      pairedCount={exposed.length}
-                      servers={pairableServers}
-                      exposed={exposed.map((e) => ({
-                        serverId: e.ladanServerId,
-                        name: eneoNameOf(e),
-                      }))}
-                    />
-                    <ConnectionDialog
-                      connection={{
-                        id: c.id,
-                        label: c.label,
-                        baseUrl: c.baseUrl,
-                        serviceKeyPreview: c.serviceKeyPreview,
-                      }}
-                    />
-                    <DeleteConnectionButton
-                      id={c.id}
-                      label={c.label}
-                      paired={c.eneoConfig != null}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 py-4">
-                  <div className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-                    {t("serversSectionTitle")}
-                  </div>
-                  {exposed.length === 0 ? (
-                    <p className="text-muted-foreground text-[12px]">{t("noServers")}</p>
-                  ) : (
-                    <div className="flex flex-col gap-2">
-                      {exposed.map((s) => (
-                        <Link
-                          key={s.eneoMcpServerId}
-                          href={`/mcp-servers/${s.slug}`}
-                          className="border-border hover:bg-surface-sunken flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[13px]"
-                        >
-                          <span className="flex items-center gap-2">
-                            <span className="font-medium">{eneoNameOf(s)}</span>
-                            <Badge variant="soft" className="font-mono text-[10px]">
-                              /mcp/{s.slug}
-                            </Badge>
-                          </span>
-                          <ArrowUpRight className="text-muted-foreground size-4" />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                  {steeringByConnection.has(c.id) ? (
-                    <ApiKeySteeringPromptPanel prompt={steeringByConnection.get(c.id)!} />
-                  ) : null}
-                </CardContent>
-              </Card>
-            );
-          })}
+                  <DeleteConnectionButton id={c.id} label={c.label} />
+                </div>
+              </CardHeader>
+              <CardContent className="py-4">
+                <ProvisionedGrants
+                  title={t("provisionedSectionTitle")}
+                  emptyText={t("noProvisioned")}
+                  primaryHeader={t("spaceHeader")}
+                  secondaryHeader={t("assistantHeader")}
+                  grantHeader={t("grantLabel")}
+                  rows={provisionedByConnection.get(c.id) ?? []}
+                />
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
 

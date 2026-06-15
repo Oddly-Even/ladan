@@ -147,17 +147,14 @@ dense-vector pass with no keyword fusion, reranking, multi-hop, or cited synthes
 and no retrieval evaluation. Ladan is the upgrade path when that corpus or retrieval quality outgrows the
 built-in.
 
-**Where Ladan fits:** two complementary paths, both one-click.
+**Where Ladan fits:** provision a grant to an Eneo space, one click.
 
-- **Native MCP pairing**: Ladan registers itself as a remote MCP server in Eneo, syncs its tool list, and
-  approves the tools. The full retrieval + file-workbench surface shows up for your Eneo assistants. The
-  MCP `initialize` instructions inject a steering prompt automatically (generated from the exposed tools,
-  telling the model to use them and answer in the user's language).
 - **Provision a grant to a space**: take one Ladan grant (an Access key scoped to some knowledge) and wire
-  exactly that knowledge into one Eneo space and assistant in one click, so a team can chat against it
-  immediately. Fully reversible (unprovision removes the servers and tools and rotates the grant).
-
-**Still manual on the Eneo side (pairing path):** attaching the registered servers to your assistant(s).
+  exactly that knowledge into one Eneo space and assistant in one click. Ladan registers the grant's MCP
+  endpoints as remote servers in Eneo, syncs and approves their tools, enables them on the space and
+  assistant, and writes a steering prompt into the assistant (telling the model to use the tools and answer
+  in the user's language). A team can chat against it immediately. Fully reversible (unprovision removes the
+  servers and tools and rotates the grant).
 
 _Source:_ [Eneo integration](eneo.md).
 

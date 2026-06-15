@@ -7,33 +7,22 @@ import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteEneoConnectionAction } from "@/app/actions/eneo";
 
 /**
- * Delete an Eneo connection. Disabled with an explanatory tooltip while the
- * connection is still paired — deleting would orphan the registered Eneo MCP
- * servers and the callback key, so the operator unpairs first.
+ * Delete an Eneo connection and its stored service key. Deleting does not tear
+ * down servers Ladan registered in Eneo for provisioned grants — the operator
+ * unprovisions those from the grant pages first.
  */
-export function DeleteConnectionButton({
-  id,
-  label,
-  paired,
-}: {
-  id: string;
-  label: string;
-  paired: boolean;
-}) {
+export function DeleteConnectionButton({ id, label }: { id: string; label: string }) {
   const t = useTranslations("Eneo.connection");
+  const tc = useTranslations("Common");
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const [, startTransition] = useTransition();
 
-  const title = paired ? t("deletePaired") : t("deleteTooltip");
-
-  function onClick() {
-    if (busy || paired) return;
-    if (!confirm(t("deleteConfirm", { label }))) return;
-    setBusy(true);
+  function onConfirm() {
     startTransition(async () => {
       try {
         await deleteEneoConnectionAction(id);
@@ -41,23 +30,31 @@ export function DeleteConnectionButton({
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("toastDeleteFailed"));
-      } finally {
-        setBusy(false);
       }
     });
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={title}
-      title={title}
-      onClick={onClick}
-      disabled={busy || paired}
-    >
-      <Trash2 className="size-4" />
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("deleteTooltip")}
+        title={t("deleteTooltip")}
+        onClick={() => setOpen(true)}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("deleteTitle")}
+        description={t("deleteConfirm", { label })}
+        confirmLabel={t("deleteConfirmButton")}
+        cancelLabel={tc("cancel")}
+        onConfirm={onConfirm}
+      />
+    </>
   );
 }

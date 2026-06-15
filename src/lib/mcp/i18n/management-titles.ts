@@ -55,9 +55,6 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   create_eneo_connection: "Skapa Eneo-anslutning",
   update_eneo_connection: "Uppdatera Eneo-anslutning",
   delete_eneo_connection: "Ta bort Eneo-anslutning",
-  pair_eneo_connection: "Parkoppla Eneo-anslutning",
-  expose_collection_to_eneo: "Gör kunskapsyta sökbar i Eneo",
-  unpair_eneo_connection: "Avparkoppla Eneo-anslutning",
   // api-keys
   list_api_keys: "Lista API-nycklar",
   get_api_key: "Hämta API-nyckel",

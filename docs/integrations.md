@@ -45,7 +45,7 @@ The grant detail page resolves this for the operator. Given the grant's collecti
 - the MCP endpoint URL(s) and OpenAPI tool-server URL(s),
 - a paste-ready, client-agnostic config snippet in the standard `mcpServers` shape (`{ "<name>": { "type": "http", "url": "...", "headers": { "Authorization": "Bearer ..." } } }`) that any MCP client reads.
 
-To put the same knowledge base into a paired chat platform instead, expose its endpoint through the Eneo or OpenWebUI pairing (see [Eneo](./eneo.md)). A grant for Claude Code and a pairing for the chat platform reach the same collections through the same endpoint.
+To put the same knowledge base into a chat platform instead, provision a grant to an [Eneo](./eneo.md) space/assistant, or expose its endpoint through the [OpenWebUI](./openwebui.md) pairing. A grant for Claude Code and a grant provisioned to the chat platform reach the same collections through the same endpoint.
 
 `Source:` [`src/lib/mcp/grant-connections.ts`](../src/lib/mcp/grant-connections.ts), [`src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx`](<../src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx>).
 

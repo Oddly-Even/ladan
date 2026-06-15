@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import { PlugZap, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
-import { requireCan } from "@/lib/auth/authz";
+import { requireCan, authzFromSession } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/openwebui/connection";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { listApiKeys } from "@/lib/auth/api-keys";
+import { listBindingsForConnection } from "@/lib/grants/target-bindings";
+import { getProvisionDriftCommand } from "@/lib/commands/provisioning";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +19,7 @@ import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { ConnectServerButton } from "./_components/connect-server-button";
 import { PairConnectionButton } from "./_components/pair-connection-button";
 import { SetupWizard } from "./_components/setup-wizard";
+import { ProvisionedGrants, type ProvisionedRow } from "../_components/provisioned-grants";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +53,44 @@ export default async function OpenWebUiIntegrationPage() {
   const pairableServers = servers
     .filter((s) => s.authMode !== "oauth" && s.templateId !== TEMPLATE_ID)
     .map((s) => ({ id: s.id, name: s.name, slug: s.slug }));
+
+  // Provisioned models per connection (DB-recorded): each grant bound to an
+  // OpenWebUI model, with its drift status. Resolve the grant name + endpoint
+  // labels from already-loaded maps; the drift check is a local fingerprint
+  // recompute (no downstream call), run in parallel per binding.
+  const authz = await authzFromSession();
+  const grantById = new Map(
+    (await listApiKeys()).map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
+  );
+  const endpointByUrl = new Map(
+    servers.map((s) => [mcpEndpointFor(s.slug), { slug: s.slug, name: s.name }]),
+  );
+  const provisionedByConnection = new Map<string, ProvisionedRow[]>();
+  await Promise.all(
+    connections.map(async (c) => {
+      const bindings = (await listBindingsForConnection(c.id)).filter(
+        (b) => b.targetType === "openwebui",
+      );
+      const rows = await Promise.all(
+        bindings.map(async (b): Promise<ProvisionedRow> => {
+          const drift = await getProvisionDriftCommand(authz, b.apiKeyId);
+          const grant = grantById.get(b.apiKeyId);
+          return {
+            apiKeyId: b.apiKeyId,
+            grantName: grant?.name ?? b.apiKeyId,
+            grantRevoked: grant?.revoked ?? false,
+            stale: drift.stale,
+            primaryLabel: b.targetRef,
+            primaryBadge: b.modelCreated ? t("createdBadge") : undefined,
+            endpoints: b.toolServerUrls
+              .map((u) => endpointByUrl.get(u))
+              .filter((e): e is { slug: string; name: string } => e != null),
+          };
+        }),
+      );
+      provisionedByConnection.set(c.id, rows);
+    }),
+  );
 
   return (
     <div>
@@ -122,7 +164,14 @@ export default async function OpenWebUiIntegrationPage() {
                     />
                   </div>
                 </CardHeader>
-                <CardContent className="flex flex-col gap-3 py-4">
+                <CardContent className="flex flex-col gap-5 py-4">
+                  <ProvisionedGrants
+                    title={t("provisionedSectionTitle")}
+                    emptyText={t("noProvisioned")}
+                    primaryHeader={t("modelHeader")}
+                    grantHeader={t("grantLabel")}
+                    rows={provisionedByConnection.get(c.id) ?? []}
+                  />
                   <div className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
                     {t("serversSectionTitle")}
                   </div>

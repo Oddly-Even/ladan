@@ -2255,12 +2255,17 @@
     "page": {
       "metaTitle": "Eneo",
       "title": "Eneo",
-      "subtitle": "Anslut en Eneo-instans och registrera Ladans MCP-servrar som inbyggda verktyg i den.",
+      "subtitle": "Anslut en Eneo-instans så att du kan provisionera åtkomster till dess spaces och assistenter.",
       "emptyTitle": "Inga Eneo-anslutningar",
-      "emptyDescription": "Lägg till en Eneo-instans för att registrera Ladans kunskaps- och kontrollplansservrar som verktyg som dess assistenter kan anropa.",
+      "emptyDescription": "Lägg till en Eneo-instans för att provisionera åtkomster till dess spaces och assistenter, så att de kan söka i Ladans kunskap.",
       "keyPreview": "nyckel …{preview}",
-      "serversSectionTitle": "Registrerade MCP-servrar",
-      "noServers": "Inte parkopplad ännu. Parkoppla anslutningen för att registrera MCP-servrar i Eneo."
+      "provisionedSectionTitle": "Provisionerade åtkomster",
+      "noProvisioned": "Inga åtkomster provisionerade ännu. Provisionera en åtkomst till en space från dess sida.",
+      "createdBadge": "Skapad av Ladan",
+      "assistantCreatedBadge": "Assistent skapad av Ladan",
+      "spaceHeader": "Space",
+      "assistantHeader": "Assistent",
+      "grantLabel": "Åtkomst"
     },
     "connection": {
       "newButton": "Ny anslutning",
@@ -2278,77 +2283,28 @@
       "baseUrlHelp": "Eneo-instansens bas-URL. Ladan anropar dess /api/v1-admin-API.",
       "keyLabel": "Admin-API-nyckel",
       "keyKeepPlaceholder": "Behåll sparad nyckel (…{preview})",
-      "keyHelp": "En användarägd Eneo-admin-nyckel (X-API-Key, tenant-scope, admin-behörighet) — skapad i Eneo av en verklig användare, inte en servicenyckel. Eneo avvisar servicenycklar när MCP-servrar registreras, så en servicenyckel misslyckas vid första parkopplingen. Eneo tillåter inte att API-nycklar skapas via API:t, så klistra in den här.",
+      "keyHelp": "En användarägd Eneo-admin-nyckel (X-API-Key, tenant-scope, admin-behörighet) — skapad i Eneo av en verklig användare, inte en servicenyckel. Eneo avvisar servicenycklar när MCP-servrar registreras, så en servicenyckel misslyckas vid provisionering. Eneo tillåter inte att API-nycklar skapas via API:t, så klistra in den här.",
       "toastAdded": "Anslutning tillagd",
       "toastUpdated": "Anslutning uppdaterad",
       "toastFailed": "Kunde inte spara anslutningen",
       "deleteTooltip": "Ta bort anslutning",
-      "deletePaired": "Avparkoppla innan du tar bort — registrerade Eneo-servrar och callback-nyckeln skulle bli övergivna.",
-      "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”?",
+      "deleteTitle": "Ta bort Eneo-anslutning",
+      "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”? Avprovisionera åtkomster som är kopplade till dess spaces först.",
+      "deleteConfirmButton": "Ta bort",
       "toastDeleted": "Anslutning borttagen",
       "toastDeleteFailed": "Kunde inte ta bort anslutningen"
     },
-    "pair": {
-      "button": "Parkoppla",
-      "title": "Parkoppla med Eneo",
-      "description": "Registrera de valda Ladan-MCP-servrarna i Eneo. Ladan skapar en avgränsad callback-nyckel, registrerar varje server och synkar och godkänner dess verktyg.",
-      "pairing": "Parkopplar…",
-      "pairButton": "Parkoppla",
-      "manageButton": "Hantera",
-      "manageTitle": "Hantera registrerade servrar",
-      "manageDescription": "Ändra vilka Ladan-MCP-servrar som är registrerade i Eneo och skicka om deras inställningar (namn, URL:er, nyckel). Avmarkera en server för att ta bort den från Eneo.",
-      "updating": "Uppdaterar…",
-      "updateButton": "Uppdatera",
-      "toastUpdated": "Registrerade servrar uppdaterade",
-      "serversLabel": "MCP-servrar att registrera",
-      "serversHelp": "Välj de kunskapsservrar som Eneos assistenter ska söka i, och ange hur var och en visas i Eneo. Inkludera kontrollplansservern för att hantera Ladan-data (kunskapsytor, källor, sparade dokument) från Eneo.",
-      "serverNameLabel": "Namn i Eneo",
-      "serverNamePlaceholder": "{default}",
-      "controlPlaneBadge": "Kontrollplan",
-      "pairedBadge": "Parkopplad · {count} servrar",
-      "unpairButton": "Avparkoppla",
-      "unpairTitle": "Avparkoppla från Eneo",
-      "unpairConfirm": "Ta bort de registrerade MCP-servrarna från Eneo och återkalla callback-nyckeln?",
-      "toastPaired": "Parkopplad med Eneo",
-      "notice": "Koppla de registrerade servrarna till dina Eneo-assistenter i Eneo.",
-      "toastUnpaired": "Avparkopplad",
-      "toastFailed": "Parkoppling misslyckades",
-      "fileToolsBadge": "Experimentella filverktyg",
-      "fileToolsWarning": "Serverns filverktyg visas i Eneo men misslyckas vid anrop — Eneo kan ännu inte mellanlagra eller lämna över filer. Övriga verktyg fungerar som vanligt."
-    },
     "compat": {
-      "title": "Eneo-kompatibilitet",
-      "subtitle": "Vad som fungerar mot ett släppt Eneo i dag, och vad som kräver Eneo-stöd som ännu inte släppts.",
-      "statusWorks": "Fungerar i dag",
-      "statusExperimental": "Experimentell",
+      "title": "Kända förbehåll",
+      "subtitle": "Delar av integrationen kräver Eneo-stöd som ännu inte släppts. Allt annat fungerar mot ett släppt Eneo.",
       "rows": {
-        "pairing": {
-          "name": "Parning",
-          "note": "Registrerar Ladans MCP-servrar i Eneo via /api/v1/mcp-servers och skickar en avgränsad callback-nyckel."
-        },
-        "knowledgeTools": {
-          "name": "Kunskapsverktyg",
-          "note": "search_knowledge och övriga läsverktyg fungerar över parade servrar med vanliga verktygsanrop."
-        },
-        "steeringPrompt": {
-          "name": "Styrprompt",
-          "note": "Kopiera och klistra in per parning, levereras också via MCP-fältet instructions."
-        },
-        "spaceProvisioning": {
-          "name": "Provisionera en åtkomst till en space",
-          "note": "Registrera åtkomstens verktyg i Eneos rot och aktivera dem på en space och assistent."
-        },
-        "identityForwarding": {
-          "name": "Identitetsvidarebefordran (åtkomst per användare)",
-          "note": "Kräver flaggan forward_identity, som inte finns i någon släppt Eneo-version."
-        },
         "fileWorkbench": {
           "name": "Filer i chatten från Eneo",
           "note": "Eneo kan ännu inte mellanlagra filer eller skicka fil-URL:er till verktyg."
         },
         "ingestFromChat": {
           "name": "Filinmatning från Eneo-chatt",
-          "note": "Kräver att Eneo skickar signerade fil-URL:er till modellen."
+          "note": "kräver att Eneo skickar signerade fil-URL:er till modellen."
         }
       }
     }
@@ -2371,6 +2327,19 @@
     "toastSaved": "Prompts sparade.",
     "toastFailed": "Kunde inte spara prompts."
   },
+  "Provisioned": {
+    "statusSynced": "Synkad",
+    "statusStale": "Behöver synkas",
+    "statusHeader": "Status",
+    "endpointsHeader": "Endpoints",
+    "actionsHeader": "Åtgärder",
+    "syncSelected": "Synka valda",
+    "syncRow": "Synka den här åtkomsten",
+    "toastRowSynced": "Åtkomst synkad",
+    "toastRowFailed": "Kunde inte synka åtkomsten",
+    "selectAllAria": "Markera alla åtkomster",
+    "selectRowAria": "Markera {name}"
+  },
   "OpenWebUI": {
     "page": {
       "metaTitle": "OpenWebUI",
@@ -2379,6 +2348,11 @@
       "emptyTitle": "Inga OpenWebUI-anslutningar",
       "emptyDescription": "Lägg till en anslutning med din OpenWebUI-bas-URL och en admin-API-token för att exponera verktyg för modelladministration.",
       "tokenPreview": "token ····{preview}",
+      "provisionedSectionTitle": "Provisionerade modeller",
+      "noProvisioned": "Inga modeller provisionerade ännu. Provisionera en åtkomst från dess sida för att skapa en modell här.",
+      "createdBadge": "Skapad av Ladan",
+      "modelHeader": "Modell",
+      "grantLabel": "Åtkomst",
       "serversSectionTitle": "Endpoint",
       "noServers": "Ingen endpoint är ännu skapad för den här anslutningen.",
       "editContent": "Redigera innehåll"
@@ -2737,7 +2711,7 @@
     "provision": {
       "title": "Koppla till ett chattverktyg",
       "titleNamed": "Koppla till {name}",
-      "description": "Koppla den här åtkomsten till ett chattverktyg — en modell i OpenWebUI eller en space i Eneo — så att det kan söka i den här kunskapen. Åtkomsten blir verktygets autentisering.",
+      "description": "Koppla den här åtkomsten till ett chattverktyg så att det kan söka i den här kunskapen. Åtkomsten blir verktygets autentisering.",
       "promoTitle": "Koppla ett chattverktyg",
       "promoBody": "Koppla ditt chattverktyg så kan du publicera den här åtkomsten som en färdig assistent där ditt team redan chattar.",
       "promoCta": "Koppla en chatt",
@@ -2812,6 +2786,21 @@
       "staleBody": "Åtkomsten har ändrats sedan den senast kopplades. Synka för att skicka den aktuella kunskapen och verktygen till målet.",
       "sync": "Synka ändringar",
       "syncing": "Synkar…",
+      "showChanges": "Visa ändringar",
+      "syncedBadge": "Uppdaterad",
+      "syncedHint": "I synk med det kopplade målet.",
+      "changes": {
+        "title": "Ändringar att synka",
+        "loading": "Tar fram vad som ändrats…",
+        "none": "Inga ändringar.",
+        "snapshotMissing": "Den här åtkomsten kopplades innan ändringsdetaljer sparades. Synka en gång så börjar Ladan spåra exakt vad som ändras.",
+        "sectionEndpoints": "Endpoints",
+        "sectionTools": "Verktyg",
+        "sectionChips": "Startfrågor",
+        "sectionSteering": "Styrprompt",
+        "added": "Tillagda",
+        "removed": "Borttagna"
+      },
       "integration": {
         "openwebui": "OpenWebUI",
         "eneo": "Eneo"
@@ -2826,6 +2815,7 @@
         "provisionFailed": "Kunde inte koppla åtkomsten.",
         "unprovisionFailed": "Kunde inte koppla bort åtkomsten.",
         "syncFailed": "Kunde inte synka åtkomsten till målet.",
+        "changesFailed": "Kunde inte hämta ändringarna.",
         "reactivateFailed": "Kunde inte regenerera token.",
         "detailFailed": "Kunde inte hämta provisioneringsdetaljer.",
         "loadModelsFailed": "Kunde inte ladda modeller.",

@@ -1,47 +1,38 @@
 import { getTranslations } from "next-intl/server";
 
-import { ENEO_COMPATIBILITY } from "@/lib/eneo/compatibility";
+import { ENEO_CAVEATS } from "@/lib/eneo/compatibility";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 
 /**
- * Static "works today vs experimental" matrix for the Eneo integration
- * surfaces, so an operator exploring this page sees up front which parts run
- * against a released Eneo and which depend on unreleased Eneo support. Data
- * lives in src/lib/eneo/compatibility.ts.
+ * Known caveats of the Eneo integration: the few surfaces that depend on
+ * unreleased Eneo support, so an operator sees up front what won't work yet.
+ * The everyday paths work against a released Eneo and aren't listed. Data lives
+ * in src/lib/eneo/compatibility.ts.
  */
 export async function CompatibilityCard() {
   const t = await getTranslations("Eneo.compat");
 
   return (
     <Card className="gap-0 py-0">
-      <CardHeader className="border-border bg-surface-sunken flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
+      <CardHeader className="border-border bg-surface-sunken rounded-t-xl border-b py-4">
         <div className="grid min-w-0 gap-1 pl-2">
           <span className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</span>
           <span className="text-muted-foreground text-[12px]">{t("subtitle")}</span>
         </div>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2 py-4">
-        {ENEO_COMPATIBILITY.map((row) => (
-          <div
-            key={row.id}
-            className="border-border flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
-          >
-            <div className="grid min-w-0 gap-0.5">
-              <span className="text-[13px] font-medium">{t(`rows.${row.id}.name`)}</span>
-              <span className="text-muted-foreground text-[11px] leading-snug">
-                {t(`rows.${row.id}.note`)}
-                {row.reference ? ` (${row.reference})` : null}
+      <CardContent className="py-4">
+        <ul className="grid gap-2.5 pl-2">
+          {ENEO_CAVEATS.map((c) => (
+            <li key={c.id} className="flex gap-2.5 text-[13px] leading-snug">
+              <span aria-hidden className="bg-warning mt-[6px] size-1.5 shrink-0 rounded-full" />
+              <span className="text-muted-foreground">
+                <span className="text-foreground font-medium">{t(`rows.${c.id}.name`)}</span> —{" "}
+                {t(`rows.${c.id}.note`)}
+                {c.reference ? ` (${c.reference})` : null}
               </span>
-            </div>
-            <Badge
-              variant={row.status === "works" ? "success" : "warning"}
-              className="shrink-0 text-[10px]"
-            >
-              {row.status === "works" ? t("statusWorks") : t("statusExperimental")}
-            </Badge>
-          </div>
-        ))}
+            </li>
+          ))}
+        </ul>
       </CardContent>
     </Card>
   );

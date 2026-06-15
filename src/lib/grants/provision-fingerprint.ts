@@ -26,17 +26,25 @@ import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { resolveOpenWebUiContent } from "@/lib/openwebui/content";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
+import type { GrantProvisionSnapshot } from "@/lib/db/schema";
 import type { GrantTargetType } from "./target-bindings";
 
 /**
- * Hash the grant-derived inputs that shape the downstream push for `targetType`.
+ * The canonical, pre-hash inputs of a downstream push. Persisted on the binding
+ * (as `provisioned_snapshot`) so a later drift check can DIFF it, not just detect
+ * inequality. Structurally identical to `GrantProvisionSnapshot` (the schema type).
+ */
+export type ProvisionCanonical = GrantProvisionSnapshot;
+
+/**
+ * Build the grant-derived inputs that shape the downstream push for `targetType`.
  * Returns null when the grant no longer exists. Deterministic: lists are sorted
  * so a pure reordering never reads as drift.
  */
-export async function computeProvisionFingerprint(
+export async function buildProvisionCanonical(
   apiKeyId: string,
   targetType: GrantTargetType,
-): Promise<string | null> {
+): Promise<ProvisionCanonical | null> {
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) return null;
 
@@ -50,7 +58,7 @@ export async function computeProvisionFingerprint(
     .sort((a, b) => a.slug.localeCompare(b.slug));
   const toolKinds = [...(await effectiveToolKindsForApiKey(apiKeyId))].sort();
 
-  const canonical: Record<string, unknown> = {
+  const canonical: ProvisionCanonical = {
     v: 1,
     type: targetType,
     endpoints: endpointCanon,
@@ -78,5 +86,78 @@ export async function computeProvisionFingerprint(
     });
   }
 
+  return canonical;
+}
+
+/** The fingerprint (sha256 hex) of a canonical — the stored/compared drift key. */
+export function fingerprintCanonical(canonical: ProvisionCanonical): string {
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
+/**
+ * Hash the grant-derived inputs that shape the downstream push for `targetType`.
+ * Returns null when the grant no longer exists. The drift key the binding stores.
+ */
+export async function computeProvisionFingerprint(
+  apiKeyId: string,
+  targetType: GrantTargetType,
+): Promise<string | null> {
+  const canonical = await buildProvisionCanonical(apiKeyId, targetType);
+  return canonical ? fingerprintCanonical(canonical) : null;
+}
+
+/** A field-level diff of two canonicals — what a re-sync would change downstream. */
+export type ProvisionChanges = {
+  /** Tool-server endpoints by display name. */
+  endpointsAdded: string[];
+  endpointsRemoved: string[];
+  /** Effective tool kinds (raw kind ids). */
+  toolsAdded: string[];
+  toolsRemoved: string[];
+  /** OpenWebUI starter chips (example questions). */
+  chipsAdded: string[];
+  chipsRemoved: string[];
+  /** Steering system-prompt section, for a word-level before/after diff. */
+  steeringChanged: boolean;
+  steeringBefore: string;
+  steeringAfter: string;
+};
+
+function listDiff(before: string[], after: string[]): { added: string[]; removed: string[] } {
+  const b = new Set(before);
+  const a = new Set(after);
+  return {
+    added: after.filter((x) => !b.has(x)),
+    removed: before.filter((x) => !a.has(x)),
+  };
+}
+
+/**
+ * Diff the provisioned snapshot against the grant's current canonical — the
+ * "what changed" the grant page shows next to the sync nudge. Endpoints are keyed
+ * by name (what the operator recognizes); tool kinds and chips by value.
+ */
+export function diffProvisionCanonical(
+  before: ProvisionCanonical,
+  after: ProvisionCanonical,
+): ProvisionChanges {
+  const endpoints = listDiff(
+    before.endpoints.map((e) => e.name),
+    after.endpoints.map((e) => e.name),
+  );
+  const tools = listDiff(before.toolKinds, after.toolKinds);
+  const chips = listDiff(before.chips ?? [], after.chips ?? []);
+  const steeringBefore = before.steering ?? "";
+  const steeringAfter = after.steering ?? "";
+  return {
+    endpointsAdded: endpoints.added,
+    endpointsRemoved: endpoints.removed,
+    toolsAdded: tools.added,
+    toolsRemoved: tools.removed,
+    chipsAdded: chips.added,
+    chipsRemoved: chips.removed,
+    steeringChanged: steeringBefore !== steeringAfter,
+    steeringBefore,
+    steeringAfter,
+  };
 }

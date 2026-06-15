@@ -11,7 +11,11 @@
  */
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { grantTargetBinding, type GrantTargetMeta } from "@/lib/db/schema";
+import {
+  grantTargetBinding,
+  type GrantProvisionSnapshot,
+  type GrantTargetMeta,
+} from "@/lib/db/schema";
 
 export type GrantTargetType = "openwebui" | "eneo";
 
@@ -29,6 +33,8 @@ export type RecordBindingInput = {
   targetMeta?: GrantTargetMeta | null;
   /** Fingerprint of the grant-derived inputs pushed (for drift detection). */
   provisionedFingerprint?: string | null;
+  /** The structured canonical the fingerprint hashes (for the drift "what changed" diff). */
+  provisionedSnapshot?: GrantProvisionSnapshot | null;
 };
 
 /** Upsert the binding for a grant (1:1) — re-provisioning the same grant replaces it. */
@@ -39,6 +45,7 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
       ...input,
       targetMeta: input.targetMeta ?? null,
       provisionedFingerprint: input.provisionedFingerprint ?? null,
+      provisionedSnapshot: input.provisionedSnapshot ?? null,
     })
     .onConflictDoUpdate({
       target: grantTargetBinding.apiKeyId,
@@ -50,6 +57,7 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
         modelCreated: input.modelCreated,
         targetMeta: input.targetMeta ?? null,
         provisionedFingerprint: input.provisionedFingerprint ?? null,
+        provisionedSnapshot: input.provisionedSnapshot ?? null,
       },
     })
     .returning();

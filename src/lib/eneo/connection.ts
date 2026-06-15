@@ -19,7 +19,6 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { eneoConnection } from "@/lib/db/schema";
 import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
-import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 
 export type EneoConnectionRow = typeof eneoConnection.$inferSelect;
 
@@ -103,7 +102,7 @@ export async function deleteConnection(id: string): Promise<{ found: boolean }> 
 
 /**
  * Internal: load + decrypt the connection's base URL and service key. Used by
- * the pairing service to build an Eneo client. Never exposed via REST.
+ * the provisioning service to build an Eneo client. Never exposed via REST.
  */
 export async function loadConnectionSecret(
   id: string,
@@ -111,29 +110,6 @@ export async function loadConnectionSecret(
   const [row] = await db.select().from(eneoConnection).where(eq(eneoConnection.id, id)).limit(1);
   if (!row) return null;
   return { baseUrl: row.baseUrl, apiKey: decryptString(row.serviceKeyEncrypted) };
-}
-
-/**
- * Internal: record the Eneo-side state created by a successful pairing (the
- * callback key id + `eneo_config`). Called by the pairing service after it has
- * registered + enabled + approved the MCP servers in Eneo.
- */
-export async function persistPairingState(
-  id: string,
-  state: { callbackApiKeyId: string; eneoConfig: EneoPairingConfig },
-): Promise<void> {
-  await db
-    .update(eneoConnection)
-    .set({ callbackApiKeyId: state.callbackApiKeyId, eneoConfig: state.eneoConfig })
-    .where(eq(eneoConnection.id, id));
-}
-
-/** Internal: clear pairing state on unpair (key revoked + Eneo-side torn down). */
-export async function clearPairingState(id: string): Promise<void> {
-  await db
-    .update(eneoConnection)
-    .set({ callbackApiKeyId: null, eneoConfig: null })
-    .where(eq(eneoConnection.id, id));
 }
 
 /** Trim a trailing slash so route concatenation (`${base}/api/v1/...`) is clean. */

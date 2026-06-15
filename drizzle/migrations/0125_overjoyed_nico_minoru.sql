@@ -1,0 +1,1 @@
+ALTER TABLE "grant_target_binding" ADD COLUMN "provisioned_snapshot" jsonb;

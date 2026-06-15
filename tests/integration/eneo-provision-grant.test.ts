@@ -20,7 +20,11 @@ import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { createApiKey, loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
-import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
+import {
+  buildProvisionCanonical,
+  computeProvisionFingerprint,
+  diffProvisionCanonical,
+} from "@/lib/grants/provision-fingerprint";
 import { provisionGrantToSpace, unprovisionGrantFromSpace } from "@/lib/eneo/provision-grant";
 // Side-effect: register the `knowledge` template (paired endpoints are knowledge-template servers).
 import "@/mcp-templates";
@@ -269,11 +273,22 @@ describe("provisionGrantToSpace", () => {
       await computeProvisionFingerprint(grant.id, "eneo"),
     );
 
+    // The structured snapshot is stored alongside the hash, so the grant page can
+    // DIFF the change, not just detect inequality.
+    expect(provisioned?.provisionedSnapshot?.type).toBe("eneo");
+
     // Narrow the grant's capabilities — the tools it exposes change, so the
     // freshly computed fingerprint no longer matches what was pushed (drift).
     await setApiKeyScope(grant.id, { capabilities: ["knowledge"] });
     const drifted = await computeProvisionFingerprint(grant.id, "eneo");
     expect(drifted).not.toBe(provisioned?.provisionedFingerprint);
+
+    // Diffing the stored snapshot against the current canonical reports exactly
+    // what changed: narrowing capabilities drops tool kinds.
+    const current = await buildProvisionCanonical(grant.id, "eneo");
+    const changes = diffProvisionCanonical(provisioned!.provisionedSnapshot!, current!);
+    expect(changes.toolsRemoved.length).toBeGreaterThan(0);
+    expect(changes.toolsAdded).toEqual([]);
 
     // Re-syncing (re-provision to the same existing target — what the sync
     // command does) re-records the fingerprint so drift clears, and preserves

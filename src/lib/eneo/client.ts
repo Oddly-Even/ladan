@@ -43,12 +43,6 @@ export type EneoMcpServerCreate = {
    * the persisted tenant credential is set separately via `setMcpServerSettings`.
    */
   http_auth_config_schema?: Record<string, unknown> | null;
-  /**
-   * Forward end-user identity headers (`X-Eneo-User-*` / `-Role` / `-Tenant-*`)
-   * to this remote server (Eneo PR #464). Older Eneo builds without the column
-   * ignore the field (pydantic drops unknown keys), so it is safe to always send.
-   */
-  forward_identity?: boolean;
 };
 
 /** Eneo's `MCPServerCreateResponse` — `{ server, connection }`. */
@@ -59,10 +53,10 @@ export type EneoMcpServerCreateResult = {
 };
 
 /**
- * Body for `updateMcpServer` — Eneo's `MCPServerUpdate` (partial). Pairing
- * pushes the full desired state on every re-pair so the Eneo registration
+ * Body for `updateMcpServer` — Eneo's `MCPServerUpdate` (partial). Provisioning
+ * pushes the full desired state on every re-provision so the Eneo registration
  * converges (renamed servers, moved URL, refreshed credential). The token must
- * be re-sent because Ladan re-mints the callback key each pair — Eneo's update
+ * be re-sent because Ladan rotates the grant each provision — Eneo's update
  * re-probes with the supplied credential, falling back to its stale stored one.
  */
 export type EneoMcpServerUpdate = {
@@ -71,8 +65,6 @@ export type EneoMcpServerUpdate = {
   http_auth_type?: "none" | "bearer";
   description?: string;
   http_auth_config_schema?: Record<string, unknown> | null;
-  /** Forward end-user identity headers to this server (Eneo PR #464). See create body. */
-  forward_identity?: boolean;
 };
 
 /** Eneo's `MCPServerToolSyncResponse` — the pending changeset after a sync. */

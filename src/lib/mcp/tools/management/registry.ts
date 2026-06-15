@@ -17,8 +17,6 @@ import {
   EneoConnectionCreateShape,
   EneoConnectionUpdateSchema,
   EneoConnectionUpdateShape,
-  EneoPairSchema,
-  EneoPairShape,
 } from "@/lib/schemas/eneo";
 import {
   ExposeCollectionToIntegrationSchema,
@@ -117,10 +115,7 @@ import {
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
-  exposeCollectionToEneoCommand,
   listEneoConnectionsCommand,
-  pairEneoConnectionCommand,
-  unpairEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
 import { importCrawlSourcesCommand } from "@/lib/commands/imports";
@@ -979,7 +974,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
   ),
 
   // -------------------------------------------------------------------------
-  // Eneo pairing
+  // Eneo connections
   // -------------------------------------------------------------------------
   listOp(
     {
@@ -987,7 +982,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "List Eneo connections",
       description:
-        "List stored Eneo connections (label, base URL, service-key preview, paired server registrations). Use a connection id with pair_eneo_connection.",
+        "List stored Eneo connections (label, base URL, service-key preview). Use a connection id to provision a grant to a space/assistant.",
     },
     (authz) => listEneoConnectionsCommand(authz),
   ),
@@ -997,7 +992,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Create Eneo connection",
       description:
-        "Store an external Eneo instance (label, base URL, service key) so Ladan MCP servers can be paired into it. The service key is write-only — it is never returned. Use pair_eneo_connection afterwards.",
+        "Store an external Eneo instance (label, base URL, service key) so Ladan can provision grants into its spaces and assistants. The service key is write-only — it is never returned.",
     },
     EneoConnectionCreateSchema,
     EneoConnectionCreateShape,
@@ -1025,7 +1020,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Delete Eneo connection",
       description:
-        "Delete a stored Eneo connection and its stored service key. Unpair first if it is paired — deleting does not tear down servers already registered in Eneo.",
+        "Delete a stored Eneo connection and its stored service key. Unprovision any grants bound to its spaces first — deleting does not tear down servers already registered in Eneo.",
     },
     "id",
     uuid("Eneo connection id (UUID)."),
@@ -1034,51 +1029,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       confirmSummary: (id) => `Delete Eneo connection ${id} (the stored service key is removed).`,
     },
     (authz, id) => deleteEneoConnectionCommand(authz, id),
-  ),
-  pathBodyOp(
-    {
-      name: "pair_eneo_connection",
-      resource: "mcp_servers",
-      title: "Pair Eneo connection",
-      description:
-        "Auto-configure the reverse direction in Eneo: mint a restricted callback API key scoped to the chosen MCP servers and register each as a native MCP tool server in Eneo (optionally with a custom display name per server). Idempotent — re-pairing reuses the key and updates the registrations. Get serverId values from list_mcp_servers (api_key-mode servers only).",
-    },
-    "connectionId",
-    uuid("Eneo connection id (UUID, from list_eneo_connections)."),
-    EneoPairSchema,
-    EneoPairShape,
-    {},
-    (authz, id, body) => pairEneoConnectionCommand(authz, id, body),
-  ),
-  bodyOp(
-    {
-      name: "expose_collection_to_eneo",
-      resource: "mcp_servers",
-      title: "Expose knowledge space to Eneo",
-      description:
-        "Make one knowledge space reachable in a configured Eneo connection in a single step: register the collection's paired knowledge endpoint as a native MCP server in Eneo and re-mint the restricted callback key. Additive — preserves every other collection already exposed on that connection. Pass collectionSlug (from list_collections) and connectionId (from list_eneo_connections). The connection must already be stored; the callback key is managed silently.",
-    },
-    ExposeCollectionToIntegrationSchema,
-    ExposeCollectionToIntegrationShape,
-    {},
-    (authz, input) => exposeCollectionToEneoCommand(authz, input),
-  ),
-  argOp(
-    {
-      name: "unpair_eneo_connection",
-      resource: "mcp_servers",
-      title: "Unpair Eneo connection",
-      description:
-        "Tear down a pairing: delete the MCP servers registered in Eneo and revoke the callback API key.",
-    },
-    "connectionId",
-    uuid("Eneo connection id (UUID)."),
-    {
-      destructive: true,
-      confirmSummary: () =>
-        "Unpair Eneo — deletes the registered Eneo servers and revokes the callback key.",
-    },
-    (authz, id) => unpairEneoConnectionCommand(authz, id),
   ),
 
   // -------------------------------------------------------------------------

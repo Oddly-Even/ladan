@@ -1,7 +1,8 @@
 /**
  * Eneo-connection commands — the shared controller for the web actions
  * (`src/app/actions/eneo.ts`). Stores the base URL + service key of an external
- * Eneo instance and drives pairing (registering Ladan's MCP servers in Eneo).
+ * Eneo instance; Ladan reaches into it per-grant via provisioning
+ * (`@/lib/eneo/provision-grant`), which the provisioning commands own.
  *
  * Connections manage a secret + grant admin reach into an external system, so
  * they are admin-only — gated on the `McpServer` subject, the same surface that
@@ -10,16 +11,13 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import type { EneoConnectionCreate, EneoConnectionUpdate, EneoPair } from "@/lib/schemas/eneo";
+import type { EneoConnectionCreate, EneoConnectionUpdate } from "@/lib/schemas/eneo";
 import {
   createConnection,
   deleteConnection,
   listConnections,
   updateConnection,
 } from "@/lib/eneo/connection";
-import { exposeCollectionEndpoint, pairConnection, unpairConnection } from "@/lib/eneo/pairing";
-import { resolveCollectionPairedEndpointId } from "./integrations";
-import type { ExposeCollectionToIntegration } from "@/lib/schemas/integrations";
 import { actorFields } from "./audit";
 
 export function listEneoConnectionsCommand(authz: AuthzContext) {
@@ -70,65 +68,6 @@ export function updateEneoConnectionCommand(
       if (!updated) throw new Error(`eneo_connection ${id} not found`);
       return updated;
     },
-  );
-}
-
-export function pairEneoConnectionCommand(authz: AuthzContext, id: string, input: EneoPair) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.eneo_connection.pair",
-      ...actorFields(authz),
-      targetType: "eneo_connection",
-      targetId: id,
-      params: { connectionId: id, ...input },
-    },
-    () => pairConnection(id, { servers: input.servers }),
-  );
-}
-
-/**
- * Goal-funnel "Reach": make one knowledge space reachable in Eneo with a single
- * click. Adds the collection's paired endpoint to the connection (union, never
- * replace — see `exposeCollectionEndpoint`); the callback key is re-minted
- * silently, so the operator never handles a bearer token. Audited as a pairing
- * (it IS a pair over a superset).
- */
-export function exposeCollectionToEneoCommand(
-  authz: AuthzContext,
-  input: ExposeCollectionToIntegration,
-) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.eneo_connection.pair",
-      ...actorFields(authz),
-      targetType: "eneo_connection",
-      targetId: input.connectionId,
-      params: {
-        connectionId: input.connectionId,
-        collectionSlug: input.collectionSlug,
-        subtype: "expose-collection",
-      },
-    },
-    async () => {
-      const endpointId = await resolveCollectionPairedEndpointId(input.collectionSlug);
-      return exposeCollectionEndpoint(input.connectionId, endpointId);
-    },
-  );
-}
-
-export function unpairEneoConnectionCommand(authz: AuthzContext, id: string) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.eneo_connection.unpair",
-      ...actorFields(authz),
-      targetType: "eneo_connection",
-      targetId: id,
-      params: { connectionId: id },
-    },
-    () => unpairConnection(id),
   );
 }
 

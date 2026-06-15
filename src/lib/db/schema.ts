@@ -10,7 +10,6 @@ import type {
   SearchHit,
 } from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
-import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
@@ -210,16 +209,6 @@ export const eneoConnection = pgTable(
     host: text("host").notNull(),
     serviceKeyEncrypted: bytea("service_key_encrypted").notNull(),
     serviceKeyPreview: text("service_key_preview").notNull(),
-    /**
-     * The restricted-scope Ladan `api_key` Eneo presents as its bearer once
-     * paired. `set null` on delete so revoking the key doesn't orphan the row;
-     * a re-pair re-mints (Eneo never hands the stored credential back).
-     */
-    callbackApiKeyId: uuid("callback_api_key_id").references(() => apiKey.id, {
-      onDelete: "set null",
-    }),
-    /** Eneo-side state created at pairing time; null until paired. */
-    eneoConfig: jsonb("eneo_config").$type<EneoPairingConfig>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1535,10 +1524,36 @@ export const grantTargetBinding = pgTable(
      * See `@/lib/grants/provision-fingerprint`.
      */
     provisionedFingerprint: text("provisioned_fingerprint"),
+    /**
+     * The STRUCTURED canonical the fingerprint hashes — the same grant-derived
+     * inputs (endpoints, tool kinds, steering, OWUI chips) captured at the last
+     * push. Stored alongside the hash so the grant page can diff it against the
+     * grant's current state and show the operator EXACTLY what a re-sync would
+     * change. Null for bindings recorded before snapshots existed (the page then
+     * shows "details available after the next sync"). See
+     * `@/lib/grants/provision-fingerprint`.
+     */
+    provisionedSnapshot: jsonb("provisioned_snapshot").$type<GrantProvisionSnapshot | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("grant_target_binding_api_key_uq").on(t.apiKeyId)],
 );
+
+/**
+ * The structured snapshot stored in `grant_target_binding.provisioned_snapshot`:
+ * the canonical, pre-hash inputs of the last downstream push. Mirrors the
+ * `ProvisionCanonical` shape in `@/lib/grants/provision-fingerprint` (defined here
+ * to keep schema.ts at the bottom of the import graph). `steering` is present for
+ * both integrations; `chips` only for OpenWebUI.
+ */
+export type GrantProvisionSnapshot = {
+  v: number;
+  type: "openwebui" | "eneo";
+  endpoints: Array<{ slug: string; url: string; name: string }>;
+  toolKinds: string[];
+  steering?: string;
+  chips?: string[];
+};
 
 /** Eneo-specific provisioning state stored in `grant_target_binding.target_meta`. */
 export type GrantTargetMeta = {

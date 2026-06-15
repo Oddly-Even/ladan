@@ -3,7 +3,9 @@
  * downstream chat integration. The single highest-risk behavior is that exposing
  * a NEW collection must UNION its paired endpoint with whatever the connection
  * already exposes — never replace — so prior collections stay reachable. Asserted
- * for BOTH bespoke integrations (OpenWebUI and Eneo), plus audit coverage.
+ * for OpenWebUI (the one integration with a connection-wide expose path), plus
+ * audit coverage. Eneo reach is per-grant provisioning, covered by
+ * `eneo-provision-grant.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
@@ -22,12 +24,7 @@ import {
   createConnection as createOpenWebUiConnection,
   getConnectionPublic as getOpenWebUiConnection,
 } from "@/lib/openwebui/connection";
-import {
-  createConnection as createEneoConnection,
-  getConnectionPublic as getEneoConnection,
-} from "@/lib/eneo/connection";
 import { exposeCollectionToOpenWebUiCommand } from "@/lib/commands/openwebui";
-import { exposeCollectionToEneoCommand } from "@/lib/commands/eneo";
 import { stubOpenWebUi } from "../helpers/openwebui-stub";
 // Side-effect: register the `knowledge` template (paired endpoints are knowledge-template servers).
 import "@/mcp-templates";
@@ -37,51 +34,6 @@ const ADMIN = makeAuthzContext({
   actorRef: "00000000-0000-0000-0000-000000000001",
   ability: abilityForRole("admin"),
 });
-
-/** Stateful in-memory Eneo covering the MCP-server registration surface pairing drives. */
-function stubEneo() {
-  const servers = new Map<string, Record<string, unknown>>();
-  let seq = 0;
-  const fn = vi.fn(async (rawUrl: string, init?: RequestInit) => {
-    const method = init?.method ?? "GET";
-    const body = init?.body ? JSON.parse(init.body as string) : undefined;
-    const json = (b: unknown, status = 200) =>
-      ({ ok: status < 300, status, text: async () => JSON.stringify(b ?? null) }) as Response;
-    const rel = new URL(rawUrl).pathname.replace("/api/v1", "");
-
-    if (rel === "/mcp-servers/") {
-      if (method === "POST") {
-        const id = `e${++seq}`;
-        const server = { id, ...(body as Record<string, unknown>) };
-        servers.set(id, server);
-        return json({ server, connection: { success: true, tools_discovered: 1 } });
-      }
-      return json([...servers.values()]); // GET list
-    }
-    if (/^\/mcp-servers\/settings\/[^/]+\/$/.test(rel) && method === "POST") return json(null);
-    if (/^\/mcp-servers\/[^/]+\/tools\/sync\/$/.test(rel) && method === "POST") {
-      return json({ new_tools: [{}], unchanged_count: 0 });
-    }
-    if (/^\/mcp-servers\/[^/]+\/tools\/review\/approve-all\/$/.test(rel) && method === "POST") {
-      return json(null);
-    }
-    const idOp = rel.match(/^\/mcp-servers\/([^/]+)\/$/);
-    if (idOp) {
-      const id = decodeURIComponent(idOp[1]!);
-      if (method === "POST") {
-        servers.set(id, { ...servers.get(id), ...(body as Record<string, unknown>), id });
-        return json(servers.get(id));
-      }
-      if (method === "DELETE") {
-        servers.delete(id);
-        return json(null);
-      }
-    }
-    return json({}, 404);
-  });
-  vi.stubGlobal("fetch", fn);
-  return { servers: () => [...servers.values()] };
-}
 
 let collA: { slug: string; serverSlug: string };
 let collB: { slug: string; serverSlug: string };
@@ -165,36 +117,5 @@ describe("expose collection — OpenWebUI", () => {
 
     // Each expose is audited as a pairing over the connection.
     expect(await auditCount("admin.openwebui_connection.pair", conn.id)).toBe(2);
-  });
-});
-
-describe("expose collection — Eneo", () => {
-  it("unions the new collection's endpoint with the already-exposed set (never replaces) and audits", async () => {
-    stubEneo();
-    const conn = await createEneoConnection({
-      label: "Prod Eneo",
-      baseUrl: "https://eneo.example.org",
-      serviceKey: "svc-key-xyz",
-    });
-
-    await exposeCollectionToEneoCommand(ADMIN, {
-      collectionSlug: collA.slug,
-      connectionId: conn.id,
-    });
-    await exposeCollectionToEneoCommand(ADMIN, {
-      collectionSlug: collB.slug,
-      connectionId: conn.id,
-    });
-
-    // Both collections' endpoints stay registered in Eneo — B did not drop A.
-    const persisted = await getEneoConnection(conn.id);
-    const slugs = (persisted?.eneoConfig?.exposed ?? []).map((e) => e.slug).sort();
-    expect(slugs).toEqual([collA.serverSlug, collB.serverSlug].sort());
-
-    // The (re-minted) callback key's ceiling covers both spaces.
-    const scope = await loadApiKeyWithScope(persisted!.callbackApiKeyId!);
-    expect(scope?.collectionIds).toHaveLength(2);
-
-    expect(await auditCount("admin.eneo_connection.pair", conn.id)).toBe(2);
   });
 });

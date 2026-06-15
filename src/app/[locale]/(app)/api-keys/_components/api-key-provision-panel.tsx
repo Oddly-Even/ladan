@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
+  CircleCheck,
   ExternalLink,
   Loader2,
   Plug,
@@ -28,15 +29,18 @@ import {
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   getProvisionBindingDetailAction,
+  getProvisionChangesAction,
   provisionGrantToTargetAction,
   syncGrantProvisioningAction,
   unprovisionGrantFromTargetAction,
 } from "@/app/actions/provisioning";
 import { rotateApiKeyAction } from "@/app/actions/api-keys";
+import { DescriptionDiff } from "@/app/[locale]/(app)/mcp-servers/_components/description-diff";
 import { ProvisionTargetFields, type ProvisionTarget } from "./provision-target-fields";
 import { stashBearer } from "./bearer-handoff";
 
 type BindingDetail = NonNullable<Awaited<ReturnType<typeof getProvisionBindingDetailAction>>>;
+type ProvisionChanges = Awaited<ReturnType<typeof getProvisionChangesAction>>;
 
 type Binding = {
   targetType: "openwebui" | "eneo";
@@ -87,8 +91,26 @@ export function ApiKeyProvisionPanel({
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<BindingDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [changes, setChanges] = useState<ProvisionChanges | null>(null);
+  const [loadingChanges, setLoadingChanges] = useState(false);
 
   const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
+
+  // Lazily diff the grant's current state against the snapshot recorded at the
+  // last push, so the operator sees exactly what a re-sync would change.
+  async function openChanges() {
+    setChangesOpen(true);
+    setLoadingChanges(true);
+    try {
+      setChanges(await getProvisionChangesAction(apiKeyId));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("errors.changesFailed"));
+      setChangesOpen(false);
+    } finally {
+      setLoadingChanges(false);
+    }
+  }
 
   // Lazily load the live binding detail (reads the model back from OpenWebUI) so
   // the operator can verify exactly what's provisioned and reach its settings.
@@ -141,6 +163,8 @@ export function ApiKeyProvisionPanel({
       await syncGrantProvisioningAction(apiKeyId);
       toast.success(t("toast.synced"));
       setDetail(null);
+      setChanges(null);
+      setChangesOpen(false);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.syncFailed"));
@@ -226,16 +250,29 @@ export function ApiKeyProvisionPanel({
                   </span>
                 </div>
               </div>
-              <Button type="button" size="sm" disabled={syncing} onClick={sync}>
-                {syncing ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-4" />
-                )}
-                {syncing ? t("syncing") : t("sync")}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={openChanges}>
+                  {t("showChanges")}
+                </Button>
+                <Button type="button" size="sm" disabled={syncing} onClick={sync}>
+                  {syncing ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-4" />
+                  )}
+                  {syncing ? t("syncing") : t("sync")}
+                </Button>
+              </div>
             </div>
-          ) : null}
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <Badge variant="success" className="gap-1 text-[10px]">
+                <CircleCheck className="size-3" />
+                {t("syncedBadge")}
+              </Badge>
+              <span className="text-muted-foreground text-xs">{t("syncedHint")}</span>
+            </div>
+          )}
           <div className="border-border flex items-center justify-between gap-3 rounded-md border p-3">
             {/* OpenWebUI offers a live detail view (model read-back); Eneo has none,
               so its row is static — never open the OWUI-only detail dialog for it. */}
@@ -393,6 +430,96 @@ export function ApiKeyProvisionPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={changesOpen} onOpenChange={setChangesOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("changes.title")}</DialogTitle>
+          </DialogHeader>
+          {loadingChanges || !changes ? (
+            <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm">
+              <Loader2 className="size-4 animate-spin" /> {t("changes.loading")}
+            </div>
+          ) : changes.snapshotMissing ? (
+            <div className="border-warning/40 bg-warning/10 text-warning-foreground flex items-start gap-2 rounded-md border p-3 text-[13px]">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <span>{t("changes.snapshotMissing")}</span>
+            </div>
+          ) : !changes.changes ? (
+            <p className="text-muted-foreground py-4 text-sm">{t("changes.none")}</p>
+          ) : (
+            <div className="grid gap-3">
+              <ChangeSection
+                title={t("changes.sectionEndpoints")}
+                added={changes.changes.endpointsAdded}
+                removed={changes.changes.endpointsRemoved}
+              />
+              <ChangeSection
+                title={t("changes.sectionTools")}
+                added={changes.changes.toolsAdded}
+                removed={changes.changes.toolsRemoved}
+              />
+              <ChangeSection
+                title={t("changes.sectionChips")}
+                added={changes.changes.chipsAdded}
+                removed={changes.changes.chipsRemoved}
+              />
+              {changes.changes.steeringChanged ? (
+                <DescriptionDiff
+                  from={changes.changes.steeringBefore}
+                  to={changes.changes.steeringAfter}
+                  title={t("changes.sectionSteering")}
+                  addedLabel={t("changes.added")}
+                  removedLabel={t("changes.removed")}
+                />
+              ) : null}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setChangesOpen(false)}>
+              {t("close")}
+            </Button>
+            <Button type="button" disabled={syncing} onClick={sync}>
+              {syncing ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              {syncing ? t("syncing") : t("sync")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/** One change group (endpoints / tools / chips): green added chips, red removed. */
+function ChangeSection({
+  title,
+  added,
+  removed,
+}: {
+  title: string;
+  added: string[];
+  removed: string[];
+}) {
+  if (added.length === 0 && removed.length === 0) return null;
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-muted-foreground text-[11px]">{title}</span>
+      <div className="flex flex-wrap gap-1">
+        {added.map((x) => (
+          <Badge key={`a-${x}`} variant="success" className="text-[11px]">
+            + {x}
+          </Badge>
+        ))}
+        {removed.map((x) => (
+          <Badge key={`r-${x}`} variant="destructive" className="text-[11px]">
+            − {x}
+          </Badge>
+        ))}
+      </div>
     </div>
   );
 }

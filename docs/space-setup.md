@@ -97,19 +97,18 @@ collection ceiling from it, so the command unions the new endpoint with whatever
 the connection already exposes. Exposing a second space therefore never
 un-exposes the first.
 
-Two control-plane ops mirror the web actions, one per integration (the two
-integrations are bespoke parallel modules, so the commands are parallel too):
-`expose_collection_to_openwebui` and `expose_collection_to_eneo`, each taking
-`{ collectionSlug, connectionId }`.
+For OpenWebUI, a control-plane op mirrors the web action:
+`expose_collection_to_openwebui`, taking `{ collectionSlug, connectionId }`.
+(Eneo reach is per-grant provisioning — see [Eneo](./eneo.md) — not a
+connection-wide collection expose.)
 
 ## Audit
 
 The assistant adds no audit action of its own. Applying a proposal runs the
 existing commands, so each created resource carries its own row:
 `admin.collection.create` for the new space and `admin.crawl_source.create` or
-`admin.data_source.create` for each installed source. Exposing the space audits
-under the integration's existing pairing action
-(`admin.openwebui_connection.pair` or `admin.eneo_connection.pair`) with an
+`admin.data_source.create` for each installed source. Exposing the space to
+OpenWebUI audits under `admin.openwebui_connection.pair` with an
 `expose-collection` subtype.
 
 Source: `src/lib/commands/space-setup.ts`,
@@ -121,5 +120,4 @@ Source: `src/lib/commands/space-setup.ts`,
 `src/app/[locale]/(app)/collections/space-setup-wizard.tsx`,
 `src/app/[locale]/(app)/_components/goal-funnel/**`,
 `src/lib/mcp/tools/management/registry.ts` (`suggest_space_setup`,
-`apply_space_setup`, `expose_collection_to_openwebui`,
-`expose_collection_to_eneo`).
+`apply_space_setup`, `expose_collection_to_openwebui`).

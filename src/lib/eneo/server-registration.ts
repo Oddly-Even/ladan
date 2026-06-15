@@ -85,9 +85,6 @@ export async function registerLadanServer(
       ? `${args.description} (registered by ${LADAN_BRAND})`
       : `Registered by ${LADAN_BRAND}.`,
     http_auth_config_schema: { token: args.token },
-    // Ask Eneo to forward end-user identity (X-Eneo-*) so a single Ladan bearer
-    // can enforce per-user access (Eneo PR #464). Older Eneo ignores this field.
-    forward_identity: true,
   };
 
   const existingId =

@@ -2280,12 +2280,17 @@
     "page": {
       "metaTitle": "Eneo",
       "title": "Eneo",
-      "subtitle": "Connect an Eneo instance and register Ladan's MCP servers as native tools inside it.",
+      "subtitle": "Connect an Eneo instance so you can provision grants to its spaces and assistants.",
       "emptyTitle": "No Eneo connections",
-      "emptyDescription": "Add an Eneo instance to register Ladan's knowledge and control-plane MCP servers as tools its assistants can call.",
+      "emptyDescription": "Add an Eneo instance to provision grants to its spaces and assistants, so they can search Ladan's knowledge.",
       "keyPreview": "key …{preview}",
-      "serversSectionTitle": "Registered MCP servers",
-      "noServers": "Not paired yet. Pair this connection to register MCP servers in Eneo."
+      "provisionedSectionTitle": "Provisioned grants",
+      "noProvisioned": "No grants provisioned yet. Provision a grant to a space from its page.",
+      "createdBadge": "Created by Ladan",
+      "assistantCreatedBadge": "Assistant created by Ladan",
+      "spaceHeader": "Space",
+      "assistantHeader": "Assistant",
+      "grantLabel": "Grant"
     },
     "connection": {
       "newButton": "New connection",
@@ -2303,77 +2308,28 @@
       "baseUrlHelp": "The Eneo instance's base URL. Ladan calls its /api/v1 admin API.",
       "keyLabel": "Admin API key",
       "keyKeepPlaceholder": "Keep stored key (…{preview})",
-      "keyHelp": "A user-owned Eneo admin key (X-API-Key, tenant scope, admin permission) — created in Eneo by a real user, not a service key. Eneo refuses service keys when registering MCP servers, so a service key fails on the first pairing. Eneo blocks API-key creation over its API, so paste it here.",
+      "keyHelp": "A user-owned Eneo admin key (X-API-Key, tenant scope, admin permission) — created in Eneo by a real user, not a service key. Eneo refuses service keys when registering MCP servers, so a service key fails on provisioning. Eneo blocks API-key creation over its API, so paste it here.",
       "toastAdded": "Connection added",
       "toastUpdated": "Connection updated",
       "toastFailed": "Could not save the connection",
       "deleteTooltip": "Delete connection",
-      "deletePaired": "Unpair before deleting — registered Eneo servers and the callback key would be orphaned.",
-      "deleteConfirm": "Delete the Eneo connection “{label}”?",
+      "deleteTitle": "Delete Eneo connection",
+      "deleteConfirm": "Delete the Eneo connection “{label}”? Unprovision grants bound to its spaces first.",
+      "deleteConfirmButton": "Delete",
       "toastDeleted": "Connection deleted",
       "toastDeleteFailed": "Could not delete the connection"
     },
-    "pair": {
-      "button": "Pair",
-      "title": "Pair with Eneo",
-      "description": "Register the selected Ladan MCP servers in Eneo. Ladan mints a scoped callback key, registers each server, and syncs and approves its tools.",
-      "pairing": "Pairing…",
-      "pairButton": "Pair",
-      "manageButton": "Manage",
-      "manageTitle": "Manage registered servers",
-      "manageDescription": "Change which Ladan MCP servers are registered in Eneo, and re-push their settings (names, URLs, credential). Unchecking a server removes it from Eneo.",
-      "updating": "Updating…",
-      "updateButton": "Update",
-      "toastUpdated": "Registered servers updated",
-      "serversLabel": "MCP servers to register",
-      "serversHelp": "Select the knowledge servers Eneo assistants should search, and set how each appears in Eneo. Include the control-plane server to manage Ladan data (knowledge spaces, sources, captured documents) from Eneo.",
-      "serverNameLabel": "Name in Eneo",
-      "serverNamePlaceholder": "{default}",
-      "controlPlaneBadge": "Control plane",
-      "pairedBadge": "Paired · {count} servers",
-      "unpairButton": "Unpair",
-      "unpairTitle": "Unpair from Eneo",
-      "unpairConfirm": "Remove the registered MCP servers from Eneo and revoke the callback key?",
-      "toastPaired": "Paired with Eneo",
-      "notice": "Attach the registered servers to your Eneo assistants in Eneo.",
-      "toastUnpaired": "Unpaired",
-      "toastFailed": "Pairing failed",
-      "fileToolsBadge": "Experimental file tools",
-      "fileToolsWarning": "This server's file tools will appear in Eneo but fail when called — Eneo cannot stage or hand over files yet. Its other tools work normally."
-    },
     "compat": {
-      "title": "Eneo compatibility",
-      "subtitle": "What works against a released Eneo today, and what needs unreleased Eneo support.",
-      "statusWorks": "Works today",
-      "statusExperimental": "Experimental",
+      "title": "Known caveats",
+      "subtitle": "A few surfaces need unreleased Eneo support. Everything else works against a released Eneo.",
       "rows": {
-        "pairing": {
-          "name": "Pairing",
-          "note": "Registers Ladan MCP servers in Eneo via /api/v1/mcp-servers and pushes a scoped callback key."
-        },
-        "knowledgeTools": {
-          "name": "Knowledge tools",
-          "note": "search_knowledge and the other read tools work over paired servers with plain tool calls."
-        },
-        "steeringPrompt": {
-          "name": "Steering prompt",
-          "note": "Copy-paste prompt per pairing, also served via the MCP instructions field."
-        },
-        "spaceProvisioning": {
-          "name": "Provision a grant to a space",
-          "note": "Register the grant’s tools at Eneo’s root, enable them on a space and assistant."
-        },
-        "identityForwarding": {
-          "name": "Identity forwarding (per-user access)",
-          "note": "Requires the forward_identity flag, which is not in a released Eneo version."
-        },
         "fileWorkbench": {
           "name": "Files in chat from Eneo",
           "note": "Eneo cannot stage files or hand file URLs to tools yet."
         },
         "ingestFromChat": {
           "name": "File ingest from Eneo chat",
-          "note": "Needs Eneo to hand signed file URLs to the model."
+          "note": "needs Eneo to hand signed file URLs to the model."
         }
       }
     }
@@ -2396,6 +2352,19 @@
     "toastSaved": "Prompts saved.",
     "toastFailed": "Could not save prompts."
   },
+  "Provisioned": {
+    "statusSynced": "Synced",
+    "statusStale": "Needs sync",
+    "statusHeader": "Status",
+    "endpointsHeader": "Endpoints",
+    "actionsHeader": "Actions",
+    "syncSelected": "Sync selected",
+    "syncRow": "Sync this grant",
+    "toastRowSynced": "Grant synced",
+    "toastRowFailed": "Could not sync the grant",
+    "selectAllAria": "Select all grants",
+    "selectRowAria": "Select {name}"
+  },
   "OpenWebUI": {
     "page": {
       "metaTitle": "OpenWebUI",
@@ -2404,6 +2373,11 @@
       "emptyTitle": "No OpenWebUI connections",
       "emptyDescription": "Add a connection with your OpenWebUI base URL and an admin API token to expose model-admin tools.",
       "tokenPreview": "token ····{preview}",
+      "provisionedSectionTitle": "Provisioned models",
+      "noProvisioned": "No models provisioned yet. Provision a grant from its page to create a model here.",
+      "createdBadge": "Created by Ladan",
+      "modelHeader": "Model",
+      "grantLabel": "Grant",
       "serversSectionTitle": "Endpoint",
       "noServers": "No endpoint provisioned for this connection yet.",
       "editContent": "Edit content"
@@ -2762,7 +2736,7 @@
     "provision": {
       "title": "Provision to a chat tool",
       "titleNamed": "Provision to {name}",
-      "description": "Attach this grant to a chat tool — an OpenWebUI model or an Eneo space — so it can search this knowledge. The grant becomes the tool's credential.",
+      "description": "Attach this grant to a chat tool so it can search this knowledge. The grant becomes the tool's credential.",
       "promoTitle": "Connect a chat tool",
       "promoBody": "Connect your chat tool to publish this grant as a ready-made assistant where your team already chats.",
       "promoCta": "Connect a chat",
@@ -2837,6 +2811,21 @@
       "staleBody": "This grant changed since it was last provisioned. Sync to push the current knowledge and tools to the target.",
       "sync": "Sync changes",
       "syncing": "Syncing…",
+      "showChanges": "Show changes",
+      "syncedBadge": "Up to date",
+      "syncedHint": "In sync with the provisioned target.",
+      "changes": {
+        "title": "Changes to sync",
+        "loading": "Working out what changed…",
+        "none": "No changes.",
+        "snapshotMissing": "This grant was provisioned before change details were recorded. Sync once and Ladan will start tracking exactly what changes.",
+        "sectionEndpoints": "Endpoints",
+        "sectionTools": "Tools",
+        "sectionChips": "Starter questions",
+        "sectionSteering": "Steering prompt",
+        "added": "Added",
+        "removed": "Removed"
+      },
       "integration": {
         "openwebui": "OpenWebUI",
         "eneo": "Eneo"
@@ -2851,6 +2840,7 @@
         "provisionFailed": "Could not provision the grant.",
         "unprovisionFailed": "Could not unprovision the grant.",
         "syncFailed": "Could not sync the grant to its target.",
+        "changesFailed": "Could not load the changes.",
         "reactivateFailed": "Could not regenerate the token.",
         "detailFailed": "Could not load provisioning details.",
         "loadModelsFailed": "Could not load models.",

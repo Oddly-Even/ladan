@@ -24,7 +24,13 @@ import {
 } from "@/lib/openwebui/provision-grant";
 import { provisionGrantToSpace, unprovisionGrantFromSpace } from "@/lib/eneo/provision-grant";
 import { findBindingForGrant, type GrantTargetBinding } from "@/lib/grants/target-bindings";
-import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
+import {
+  buildProvisionCanonical,
+  computeProvisionFingerprint,
+  diffProvisionCanonical,
+  fingerprintCanonical,
+  type ProvisionChanges,
+} from "@/lib/grants/provision-fingerprint";
 import { loadConnectionSecret } from "@/lib/openwebui/connection";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { loadConnectionSecret as loadEneoConnectionSecret } from "@/lib/eneo/connection";
@@ -115,6 +121,48 @@ export async function getProvisionDriftCommand(
   // current === null ⇒ grant vanished; treat as not-stale (nothing to push).
   const stale = current !== null && current !== binding.provisionedFingerprint;
   return { provisioned: true, stale };
+}
+
+export type GrantProvisionChanges = {
+  provisioned: boolean;
+  stale: boolean;
+  /** The field-level diff (null when not stale, not provisioned, or no snapshot). */
+  changes: ProvisionChanges | null;
+  /**
+   * True when the grant is stale but was provisioned before snapshots existed, so
+   * there is nothing to diff against — the operator gets a generic "sync to see
+   * details" message and the next sync records a snapshot for future diffs.
+   */
+  snapshotMissing: boolean;
+};
+
+/**
+ * What a re-sync would change downstream — the detail behind the drift nudge.
+ * Diffs the binding's stored snapshot against the grant's current canonical.
+ * Lazy by design (the grant page only fetches it when the operator opens the
+ * "what changed" view), so it recomputes the canonical rather than caching it.
+ * Plain read, gated on `ApiKey`.
+ */
+export async function getProvisionChangesCommand(
+  authz: AuthzContext,
+  apiKeyId: string,
+): Promise<GrantProvisionChanges> {
+  authz.require("read", "ApiKey");
+  const none = { provisioned: false, stale: false, changes: null, snapshotMissing: false };
+  const binding = await findBindingForGrant(apiKeyId);
+  if (!binding) return none;
+  const current = await buildProvisionCanonical(apiKeyId, binding.targetType);
+  if (!current) return { ...none, provisioned: true }; // grant vanished
+  const stale = fingerprintCanonical(current) !== binding.provisionedFingerprint;
+  if (!stale) return { provisioned: true, stale: false, changes: null, snapshotMissing: false };
+  const snapshot = binding.provisionedSnapshot;
+  if (!snapshot) return { provisioned: true, stale: true, changes: null, snapshotMissing: true };
+  return {
+    provisioned: true,
+    stale: true,
+    changes: diffProvisionCanonical(snapshot, current),
+    snapshotMissing: false,
+  };
 }
 
 /**
