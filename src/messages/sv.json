@@ -4395,39 +4395,38 @@
         "suggestedAction": "Föreslagen åtgärd",
         "suggestedActionHint": "Genererad av AI utifrån frågorna nedan.",
         "signals": "Signaler",
-        "signalsHint": "Varför frågorna flaggades som en lucka.",
         "exampleQueries": "Urval av frågor",
-        "exampleQueriesHint": "Riktiga frågor som användare ställt, hämtade från den här gruppen.",
+        "questionScale": "{shown, plural, one {# representativ av {total}} other {# representativa av {total}}}",
+        "viewAllQueries": "Öppna frågeloggen",
         "noQueries": "Inga exempelfrågor sparade.",
-        "lastSeen": "Senast sedd",
-        "lastSeenHint": "Senaste gången en fråga i gruppen ställdes.",
-        "triage": "Hantera",
+        "history": "Historik",
+        "lastSeenLabel": "Senast sedd",
+        "keyboardHint": "J / K nästa insikt",
         "questionCount": "{count, plural, one {# fråga} other {# frågor}}"
       },
       "remediation": {
-        "title": "Föreslagna åtgärder",
-        "hint": "AI-förslag för att täppa till luckan, var och en kontrollerad mot dina riktiga källor, modeller och ytor innan du tillämpar.",
-        "suggest": "Föreslå åtgärder",
-        "suggestMore": "Föreslå fler åtgärder",
+        "recommended": "Rekommenderas",
+        "or": "eller",
+        "rateHint": "max 1 / min",
+        "actionLabel": {
+          "install_catalog_source": "Lägg till källa i {target}",
+          "tune_crawl": "Justera crawl",
+          "tune_retrieval": "Aktivera rerank",
+          "create_space": "Ny kunskapsyta"
+        },
+        "suggest": "Föreslå åtgärd",
+        "suggestMore": "Föreslå ny åtgärd",
         "suggesting": "Tänker...",
-        "regenerate": "Föreslå igen",
+        "regenerate": "Generera om",
         "none": "Ingen konkret åtgärd passar den här luckan.",
         "appliedTitle": "Tillämpade åtgärder",
-        "appliedHint": "Åtgärder som redan tillämpats på den här luckan, nyast sist.",
         "appliedCount": "{count, plural, one {# åtgärd tillämpad} other {# åtgärder tillämpade}}",
-        "apply": "{count, plural, =0 {Tillämpa} one {Tillämpa # åtgärd} other {Tillämpa # åtgärder}}",
-        "applying": "Tillämpar...",
         "applied": "{count, plural, one {# åtgärd tillämpad} other {# åtgärder tillämpade}}",
         "kind": {
           "install_catalog_source": "Installera källa",
           "tune_crawl": "Justera crawl",
           "tune_retrieval": "Aktivera rerank",
           "create_space": "Skapa kunskapsyta"
-        },
-        "confidence": {
-          "high": "hög",
-          "medium": "medel",
-          "low": "låg"
         },
         "reason": {
           "no_helper_model": "Ingen hjälpmodell är konfigurerad. Ange en under Modeller innan du föreslår åtgärder.",
@@ -4454,6 +4453,10 @@
       "metaTitle": "Frågelogg",
       "title": "Frågelogg",
       "subtitle": "Frågor som ställts mot kunskapsbasen och vilka källor varje svar byggde på. Frågetexten maskeras automatiskt och loggen gallras enligt lagringstiden.",
+      "filter": {
+        "activeLabel": "Filtrerat på",
+        "clear": "Rensa filter"
+      },
       "emptyTitle": "Inga frågor loggade ännu",
       "emptyDescription": "När assistenter söker i kunskapsbasen visas varje fråga här tillsammans med de källor som returnerades.",
       "colTime": "Tid",

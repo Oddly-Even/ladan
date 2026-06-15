@@ -26,18 +26,20 @@ After mining, the job prunes `query_signal` rows past `QUERY_SIGNAL_RETENTION_DA
 
 Each cluster carries a status: **open**, **addressed** (you added or fixed content), or **dismissed** (not actionable). The `/insights` page lists clusters by question volume with their theme, suggested action, example questions, and the signal kinds that triggered them. Every operator role reads the page. Only admins change a cluster's status. Each status change lands an `admin.gap_cluster.update` audit row.
 
-The **query log** at `/insights/queries` (linked from the Insights header) lists the raw per-query rows newest first: redacted query text, tool, hit count, top score, groundedness, and outcome. Expanding a row shows the sources that were returned for that query. Rows age out with the same retention window as the rest of the table.
+Opening a cluster's row reveals a detail drawer over the dimmed list. It is built for queue burndown: `J` / `K` step to the next/previous cluster in the current page without leaving the drawer, `E` marks the current cluster addressed and advances, `X` dismisses and advances, and `Esc` closes (the keys are printed on the footer buttons so they are discoverable). The drawer's example questions each deep-link into the query log filtered to that question.
+
+The **query log** at `/insights/queries` (linked from the Insights header) lists the raw per-query rows newest first: redacted query text, tool, hit count, top score, groundedness, and outcome. Expanding a row shows the sources that were returned for that query. A `?q=` substring filter (used by the drawer's question links) narrows the log to matching query text, with a banner to clear it. Rows age out with the same retention window as the rest of the table.
 
 ### 4. Remediation
 
-The suggested action on a cluster is prose. The remediation assistant turns it into concrete, applyable actions. From a cluster's detail drawer an admin clicks **Suggest actions**, and the helper-default completion model proposes a short set of fixes tailored to the gap, its space, and what is already installed:
+The suggested action on a cluster is prose. The remediation assistant turns it into concrete, applyable actions. From a cluster's detail drawer an admin clicks **Suggest a fix** (a billed helper-model call, rate-limited to roughly once a minute via the **Regenerate** control), and the helper-default completion model proposes a short set of fixes tailored to the gap, its space, and what is already installed:
 
 - **Install source.** A curated [catalog](./source-catalog.md) feed/crawl preset whose topic fits the theme, into the gap's space (or another existing space). Best for zero-hit gaps where the content is simply missing.
 - **Tune crawl.** Raise depth, widen scope, or shorten the refresh cadence on a crawl source already in the space, when content is too shallow or stale.
 - **Enable rerank.** Turn on a registered reranker for the space's `search_knowledge`. Best for low-score gaps where the content exists but ranks weakly.
 - **Create space.** Propose a new knowledge space when the theme is a domain no space serves.
 
-The model only proposes. Every id it returns is re-resolved against source-of-truth before the operator sees it: catalog ids not in the catalog, crawl source ids not in the space, rerank ids not registered, and target slugs that do not exist are dropped, and crawl-tune values are clamped to their ranges. The operator ticks which actions to apply.
+The model only proposes. Every id it returns is re-resolved against source-of-truth before the operator sees it: catalog ids not in the catalog, crawl source ids not in the space, rerank ids not registered, and target slugs that do not exist are dropped, and crawl-tune values are clamped to their ranges. The drawer presents the highest-confidence fix as a **recommended** primary button (usually one that targets the gap's existing space, e.g. "Add source to …") with the remaining fixes as `or` alternatives. Clicking any one applies that single action; this is the panel's only primary control, so the footer's status buttons stay secondary and a fix is never confused with bare "mark addressed". (Over MCP, `apply_gap_remediation` still applies a whole chosen set at once.)
 
 Applying composes the existing audited commands, so each change carries its own row (`admin.crawl_source.create`, `admin.crawl_source.update`, `admin.mcp_server.update`, `admin.collection.create`) under one `admin.gap_cluster.remediate` row that records the chosen action set. On apply the cluster is marked addressed.
 

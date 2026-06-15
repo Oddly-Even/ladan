@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAbility } from "@casl/react";
-import { Check, ChevronRight, Info, Lightbulb, MoreHorizontal, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Lightbulb, MoreHorizontal, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -12,7 +12,6 @@ import { Link, useRouter } from "@/i18n/navigation";
 import type { AppAbility } from "@/lib/auth/rbac";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/data-table";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
@@ -36,9 +35,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { updateGapStatusAction } from "@/app/actions/insights";
 import type { AppliedRemediation, GapStatus } from "@/lib/analytics/gap-clusters";
 
@@ -77,6 +74,18 @@ const SIGNAL_BADGE: Record<string, BadgeVariant> = {
 
 const ALL_STATUSES: GapStatus[] = ["open", "addressed", "dismissed"];
 
+// "Recommended" picks the highest-confidence action; the rest become the
+// `eller` alternatives.
+const CONFIDENCE_RANK: Record<HydratedRemediationAction["confidence"], number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};
+
+// "Generera om" is a billed helper-model call — gate it behind a cooldown so a
+// double-click can't fan out spend.
+const REGEN_COOLDOWN_MS = 60_000;
+
 function SignalBadges({ kinds }: { kinds: string[] }) {
   const t = useTranslations("Insights.index");
   return (
@@ -102,61 +111,19 @@ function GapStatusBadge({ status }: { status: GapStatus }) {
   );
 }
 
-/** A labelled section inside the detail drawer, with optional provenance hint. */
-function DetailSection({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
+/** A labelled section inside the detail drawer. Each is led by a mono eyelabel. */
+function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid gap-2">
-      <div className="flex items-center gap-1.5">
-        <h3 className="text-muted-foreground text-[11px] tracking-wide uppercase">{title}</h3>
-        {hint ? (
-          <Tooltip>
-            <TooltipTrigger
-              aria-label={hint}
-              className="text-muted-foreground/50 hover:text-muted-foreground focus-visible:ring-ring inline-flex rounded-full outline-none focus-visible:ring-2"
-            >
-              <Info className="size-3" aria-hidden />
-            </TooltipTrigger>
-            <TooltipContent>{hint}</TooltipContent>
-          </Tooltip>
-        ) : null}
-      </div>
+      <h3 className="text-muted-foreground text-[11px] tracking-wide uppercase">{title}</h3>
       {children}
     </section>
   );
 }
 
-const CONFIDENCE_BADGE: Record<HydratedRemediationAction["confidence"], BadgeVariant> = {
-  high: "success",
-  medium: "warning",
-  low: "secondary",
-};
-
-/**
- * The space a remediation action targets: an install can redirect to another
- * space (`targetSlug`); every other kind acts on the gap's own space; a
- * create_space action's space does not exist yet, so it is not linkable.
- */
-function actionTargetSlug(
-  action: HydratedRemediationAction["action"],
-  gapSlug: string | null,
-): string | null {
-  if (action.kind === "create_space") return null;
-  if (action.kind === "install_catalog_source") return action.targetSlug ?? gapSlug;
-  return gapSlug;
-}
-
 /**
  * Read-only resolution trail: what fixes were applied to this gap and when.
- * Shown to every role so a returning operator sees the gap was acted on,
- * rather than a blank "suggest" button.
+ * Shown to every role so a returning operator sees the gap was acted on.
  */
 function AppliedFixes({
   applied,
@@ -208,170 +175,224 @@ function SpacePill({ name, slug }: { name: string; slug: string | null }) {
 }
 
 /**
- * The remediation assistant: asks the helper model to turn this gap into
- * concrete, hydrated actions (install a source, tune a crawl, enable rerank,
- * create a space), lets the operator pick which to apply, and applies them
- * through the shared command, marking the gap addressed. Mirrors the
- * suggest/review/apply shape of the space-setup wizard.
+ * The merged "Åtgärd" block: the mined prose suggestion plus a remediation
+ * action set — ONE recommended primary (the highest-confidence fix, usually
+ * into the gap's existing space) and the rest as `eller` alternatives. Each
+ * button applies its single action through the shared command and marks the gap
+ * addressed. "Generera om" re-asks the helper model (rate-limited); the previous
+ * suggestion stays visible until a new one succeeds.
  */
-function RemediationPanel({
+function RemediationActions({
   clusterId,
-  gapSlug,
+  prose,
   hasApplied,
   onApplied,
 }: {
   clusterId: string;
-  gapSlug: string | null;
+  prose: string;
   hasApplied: boolean;
   onApplied: () => void;
 }) {
   const t = useTranslations("Insights.index");
+
+  // Kind-phrased button label; the install variant folds in the target space.
+  const actionLabel = useCallback(
+    (a: HydratedRemediationAction): string =>
+      a.action.kind === "install_catalog_source"
+        ? t("remediation.actionLabel.install_catalog_source", { target: a.targetSpace })
+        : t(`remediation.actionLabel.${a.action.kind}`),
+    [t],
+  );
+
   const [result, setResult] = useState<SuggestGapRemediationResult | null>(null);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [isSuggesting, startSuggest] = useTransition();
   const [isApplying, startApply] = useTransition();
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
-  function suggest() {
+  // Tick once a second only while cooling down, so the rate hint clears itself.
+  useEffect(() => {
+    if (now >= cooldownUntil) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [now, cooldownUntil]);
+
+  const cooling = now < cooldownUntil;
+
+  const suggest = useCallback(() => {
+    if (Date.now() < cooldownUntil) return;
     startSuggest(async () => {
       try {
         const res = (await suggestGapRemediationAction({
           clusterId,
         })) as SuggestGapRemediationResult;
+        // Keep the previous suggestion on a soft failure; only swap on success.
         setResult(res);
-        // Pre-select every suggested action; the operator unticks what they skip.
-        setSelected(res.ok ? new Set(res.actions.map((_, i) => i)) : new Set());
+        setCooldownUntil(Date.now() + REGEN_COOLDOWN_MS);
+        setNow(Date.now());
       } catch (err) {
         toast.error(err instanceof Error ? err.message : String(err));
       }
     });
-  }
+  }, [clusterId, cooldownUntil]);
 
-  function toggle(i: number) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
-    });
-  }
+  const applyOne = useCallback(
+    (action: HydratedRemediationAction["action"]) => {
+      startApply(async () => {
+        try {
+          await applyGapRemediationAction({ clusterId, actions: [action], markAddressed: true });
+          toast.success(t("remediation.applied", { count: 1 }));
+          onApplied();
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : String(err));
+        }
+      });
+    },
+    [clusterId, onApplied, t],
+  );
 
-  function apply() {
-    if (!result?.ok) return;
-    const actions = result.actions.filter((_, i) => selected.has(i)).map((a) => a.action);
-    if (actions.length === 0) return;
-    startApply(async () => {
-      try {
-        await applyGapRemediationAction({ clusterId, actions, markAddressed: true });
-        toast.success(t("remediation.applied", { count: actions.length }));
-        onApplied();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    });
-  }
-
-  if (!result) {
-    return (
-      <Button variant="outline" size="sm" onClick={suggest} disabled={isSuggesting}>
-        <Sparkles className="size-3.5" aria-hidden />
-        {isSuggesting
-          ? t("remediation.suggesting")
-          : hasApplied
-            ? t("remediation.suggestMore")
-            : t("remediation.suggest")}
-      </Button>
+  // Rank actions so the most-confident becomes the recommended primary; the
+  // rest fall to the `eller` alternatives.
+  const [recommended, ...alternatives] = useMemo(() => {
+    if (!result?.ok) return [];
+    return [...result.actions].sort(
+      (a, b) => CONFIDENCE_RANK[a.confidence] - CONFIDENCE_RANK[b.confidence],
     );
-  }
+  }, [result]);
 
-  if (!result.ok) {
-    return (
-      <p className="text-muted-foreground text-[12px]">
-        {t(`remediation.reason.${result.reason}`)}
-      </p>
-    );
-  }
-
-  if (result.actions.length === 0) {
-    return <p className="text-muted-foreground text-[12px]">{t("remediation.none")}</p>;
-  }
-
-  const selectedCount = selected.size;
+  const busy = isSuggesting || isApplying;
 
   return (
-    <div className="grid gap-3">
-      <ul className="grid gap-2">
-        {result.actions.map((a, i) => (
-          <li key={i} className="bg-muted/40 flex items-start gap-2 rounded-md px-2.5 py-2">
-            <Checkbox
-              checked={selected.has(i)}
-              onCheckedChange={() => toggle(i)}
-              className="mt-0.5"
-              aria-label={a.label}
-            />
-            <div className="grid min-w-0 gap-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-foreground text-[12px] font-medium">
-                  {t(`remediation.kind.${a.action.kind}`)}: {a.label}
-                </span>
-                <Badge variant={CONFIDENCE_BADGE[a.confidence]} className="text-[10px]">
-                  {t(`remediation.confidence.${a.confidence}`)}
-                </Badge>
-              </div>
-              <SpacePill name={a.targetSpace} slug={actionTargetSlug(a.action, gapSlug)} />
-              <span className="text-muted-foreground text-[12px] leading-snug">{a.reason}</span>
+    <div className="border-brand-ring bg-brand-muted/40 grid gap-3 rounded-xl border p-3">
+      <p className="text-foreground text-[13px] leading-relaxed italic">{prose}</p>
+      <p className="text-muted-foreground text-[12px]">{t("detail.suggestedActionHint")}</p>
+
+      {recommended ? (
+        <div className="grid gap-2.5">
+          <div className="grid gap-1.5">
+            <span className="text-brand-strong text-[10px] font-medium tracking-wide uppercase">
+              {t("remediation.recommended")}
+            </span>
+            <div>
+              <Button
+                size="sm"
+                disabled={busy}
+                title={recommended.reason}
+                onClick={() => applyOne(recommended.action)}
+              >
+                <Sparkles className="size-3.5" aria-hidden />
+                <span className="truncate">{actionLabel(recommended)}</span>
+              </Button>
             </div>
-          </li>
-        ))}
-      </ul>
-      <div className="flex items-center gap-2">
-        <Button size="sm" onClick={apply} disabled={isApplying || selectedCount === 0}>
-          {isApplying
-            ? t("remediation.applying")
-            : t("remediation.apply", { count: selectedCount })}
+          </div>
+
+          {alternatives.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground text-[12px]">{t("remediation.or")}</span>
+              {alternatives.map((a, i) => (
+                <Button
+                  key={i}
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={busy}
+                  title={a.reason}
+                  onClick={() => applyOne(a.action)}
+                >
+                  <span className="truncate">{actionLabel(a)}</span>
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : result?.ok ? (
+        <p className="text-muted-foreground text-[12px]">{t("remediation.none")}</p>
+      ) : result && !result.ok ? (
+        <p className="text-muted-foreground text-[12px]">
+          {t(`remediation.reason.${result.reason}`)}
+        </p>
+      ) : null}
+
+      <div className="border-brand-ring/60 flex items-center gap-2 border-t pt-2.5">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground h-auto px-1.5 py-1"
+          disabled={busy || cooling}
+          onClick={suggest}
+        >
+          <RefreshCw className={cn("size-3.5", isSuggesting && "animate-spin")} aria-hidden />
+          {isSuggesting
+            ? t("remediation.suggesting")
+            : result
+              ? t("remediation.regenerate")
+              : hasApplied
+                ? t("remediation.suggestMore")
+                : t("remediation.suggest")}
         </Button>
-        <Button variant="ghost" size="sm" onClick={suggest} disabled={isSuggesting || isApplying}>
-          {t("remediation.regenerate")}
-        </Button>
+        <span className="text-muted-foreground/70 ml-auto font-mono text-[11px]">
+          {t("remediation.rateHint")}
+        </span>
       </div>
     </div>
   );
 }
 
 /**
- * The full-detail drawer. Spells out the provenance of each block — the theme +
- * suggested fix are AI-generated, the example questions are real user input —
- * and lets the operator triage (mark addressed / dismissed / reopen) in place.
+ * The full-detail drawer, controlled by the table so J/K can walk the queue.
+ * Spells out provenance — the theme + suggested fix are AI-generated, the
+ * example questions are real user input — and lets the operator triage in place.
  */
 function GapDetailSheet({
   row,
   canUpdate,
   isPending,
+  onOpenChange,
+  onPrev,
+  onNext,
   onSetStatus,
   onRefresh,
 }: {
   row: GapClusterRowView;
   canUpdate: boolean;
   isPending: boolean;
-  onSetStatus: (id: string, status: GapStatus) => void;
+  onOpenChange: (open: boolean) => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onSetStatus: (id: string, status: GapStatus, advance: boolean) => void;
   onRefresh: () => void;
 }) {
   const t = useTranslations("Insights.index");
   const format = useFormatter();
-  const [open, setOpen] = useState(false);
+
+  // Keyboard triage: J/K walk the list, E/X resolve + advance. Arrows are left
+  // alone so they keep scrolling the drawer body.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const key = e.key.toLowerCase();
+      if (key === "j") {
+        e.preventDefault();
+        onNext();
+      } else if (key === "k") {
+        e.preventDefault();
+        onPrev();
+      } else if (canUpdate && key === "e" && row.status !== "addressed") {
+        e.preventDefault();
+        onSetStatus(row.id, "addressed", true);
+      } else if (canUpdate && key === "x" && row.status !== "dismissed") {
+        e.preventDefault();
+        onSetStatus(row.id, "dismissed", true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [row.id, row.status, canUpdate, onNext, onPrev, onSetStatus]);
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        aria-label={t("detail.viewDetail")}
-        className="text-foreground hover:text-brand focus-visible:ring-brand-ring group flex w-full min-w-0 items-start gap-1 rounded text-left font-medium transition-colors outline-none focus-visible:ring-2"
-      >
-        <ChevronRight
-          className="text-muted-foreground group-hover:text-brand mt-1 size-3.5 shrink-0"
-          aria-hidden
-        />
-        <span className="min-w-0">{row.themeLabel}</span>
-      </SheetTrigger>
-
+    <Sheet open onOpenChange={onOpenChange}>
       <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
         <SheetHeader className="min-w-0">
           <SheetTitle className="text-[15px] leading-snug font-normal break-words">
@@ -392,58 +413,76 @@ function GapDetailSheet({
         <div className="grid min-w-0 gap-5 px-4 pb-6">
           <p className="text-muted-foreground text-[12px] leading-relaxed">{t("detail.intro")}</p>
 
-          <DetailSection title={t("detail.suggestedAction")} hint={t("detail.suggestedActionHint")}>
-            <p className="text-foreground text-[13px] leading-relaxed italic">
-              {row.suggestedAction}
-            </p>
+          <DetailSection title={t("detail.suggestedAction")}>
+            {canUpdate ? (
+              <RemediationActions
+                clusterId={row.id}
+                prose={row.suggestedAction}
+                hasApplied={row.appliedRemediations.length > 0}
+                onApplied={onRefresh}
+              />
+            ) : (
+              <div className="border-brand-ring bg-brand-muted/40 rounded-xl border p-3">
+                <p className="text-foreground text-[13px] leading-relaxed italic">
+                  {row.suggestedAction}
+                </p>
+              </div>
+            )}
           </DetailSection>
 
           {row.appliedRemediations.length > 0 ? (
-            <DetailSection
-              title={t("remediation.appliedTitle")}
-              hint={t("remediation.appliedHint")}
-            >
+            <DetailSection title={t("remediation.appliedTitle")}>
               <AppliedFixes applied={row.appliedRemediations} gapSlug={row.collectionSlug} />
             </DetailSection>
           ) : null}
 
-          {canUpdate ? (
-            <DetailSection title={t("remediation.title")} hint={t("remediation.hint")}>
-              <RemediationPanel
-                clusterId={row.id}
-                gapSlug={row.collectionSlug}
-                hasApplied={row.appliedRemediations.length > 0}
-                onApplied={() => {
-                  onRefresh();
-                  setOpen(false);
-                }}
-              />
-            </DetailSection>
-          ) : null}
-
-          <DetailSection title={t("detail.signals")} hint={t("detail.signalsHint")}>
-            <SignalBadges kinds={row.signalKinds} />
-          </DetailSection>
-
-          <DetailSection title={t("detail.exampleQueries")} hint={t("detail.exampleQueriesHint")}>
+          <DetailSection title={t("detail.exampleQueries")}>
             {row.exampleQueries.length > 0 ? (
-              <ul className="grid gap-1.5">
-                {row.exampleQueries.map((q, i) => (
-                  <li
-                    key={`${i}-${q}`}
-                    className="text-foreground bg-muted/40 rounded-md px-2.5 py-1.5 text-[12px]"
-                  >
-                    {q}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <Badge variant="outline" className="w-fit text-[10px]">
+                  {t("detail.questionScale", {
+                    shown: row.exampleQueries.length,
+                    total: row.queryCount,
+                  })}
+                </Badge>
+                <ul className="grid gap-1.5">
+                  {row.exampleQueries.map((q, i) => (
+                    <li key={`${i}-${q}`}>
+                      <Link
+                        href={`/insights/queries?q=${encodeURIComponent(q)}`}
+                        className="border-border/70 bg-muted/40 hover:border-border hover:bg-muted focus-visible:ring-ring flex items-center gap-2 rounded-md border px-2.5 py-1.5 transition-colors outline-none focus-visible:ring-2"
+                      >
+                        <span className="text-foreground min-w-0 flex-1 truncate text-[12px]">
+                          {q}
+                        </span>
+                        <ChevronRight
+                          className="text-muted-foreground size-3.5 shrink-0"
+                          aria-hidden
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href="/insights/queries"
+                  className="text-brand hover:text-brand-strong focus-visible:ring-brand-ring inline-flex w-fit items-center gap-1 rounded-sm text-[12px] font-medium outline-none focus-visible:ring-2"
+                >
+                  {t("detail.viewAllQueries")}
+                  <ChevronRight className="size-3.5" aria-hidden />
+                </Link>
+              </>
             ) : (
               <p className="text-muted-foreground text-[12px]">{t("detail.noQueries")}</p>
             )}
           </DetailSection>
 
-          <DetailSection title={t("detail.lastSeen")} hint={t("detail.lastSeenHint")}>
+          <DetailSection title={t("detail.signals")}>
+            <SignalBadges kinds={row.signalKinds} />
+          </DetailSection>
+
+          <DetailSection title={t("detail.history")}>
             <p className="text-muted-foreground text-[12px]">
+              {t("detail.lastSeenLabel")}{" "}
               {format.dateTime(new Date(row.lastSeen), { dateStyle: "medium", timeStyle: "short" })}
             </p>
           </DetailSection>
@@ -451,27 +490,34 @@ function GapDetailSheet({
 
         {canUpdate ? (
           <SheetFooter className="bg-popover sticky bottom-0 flex-row flex-wrap items-center gap-2 border-t">
-            <span className="text-muted-foreground mr-auto text-[11px] tracking-wide uppercase">
-              {t("detail.triage")}
+            <span className="text-muted-foreground mr-auto font-mono text-[11px]">
+              {t("detail.keyboardHint")}
             </span>
             {ALL_STATUSES.filter((s) => s !== row.status).map((s) => (
               <Button
                 key={s}
-                variant={s === "addressed" ? "default" : "outline"}
+                variant={s === "dismissed" ? "ghost" : "outline"}
                 size="sm"
                 disabled={isPending}
-                onClick={() => {
-                  onSetStatus(row.id, s);
-                  setOpen(false);
-                }}
+                onClick={() => onSetStatus(row.id, s, true)}
               >
                 {t(`actions.setTo.${s}`)}
+                {s === "addressed" ? <ActionKbd>E</ActionKbd> : null}
+                {s === "dismissed" ? <ActionKbd>X</ActionKbd> : null}
               </Button>
             ))}
           </SheetFooter>
         ) : null}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function ActionKbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="border-border text-muted-foreground ml-1 rounded border px-1 font-mono text-[10px] leading-none">
+      {children}
+    </kbd>
   );
 }
 
@@ -482,16 +528,37 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
   const ability = useAbility<AppAbility>();
   const canUpdate = ability.can("update", "Insights");
   const [isPending, startTransition] = useTransition();
+  const [openId, setOpenId] = useState<string | null>(null);
 
   // Scale the inline volume bars to the busiest gap on the page.
   const maxCount = Math.max(1, ...rows.map((r) => r.queryCount));
 
-  function setStatus(id: string, status: GapStatus) {
-    startTransition(async () => {
-      await updateGapStatusAction(id, { status });
-      router.refresh();
-    });
-  }
+  const openIndex = openId ? rows.findIndex((r) => r.id === openId) : -1;
+  const openRow = openIndex >= 0 ? (rows[openIndex] ?? null) : null;
+
+  const setStatus = useCallback(
+    (id: string, status: GapStatus, advance = false) => {
+      if (advance) {
+        const idx = rows.findIndex((r) => r.id === id);
+        const nextRow = idx >= 0 ? rows[idx + 1] : undefined;
+        setOpenId(nextRow?.id ?? null);
+      }
+      startTransition(async () => {
+        await updateGapStatusAction(id, { status });
+        router.refresh();
+      });
+    },
+    [rows, router],
+  );
+
+  const goTo = useCallback(
+    (delta: number) => {
+      if (openIndex < 0) return;
+      const nextRow = rows[openIndex + delta];
+      if (nextRow) setOpenId(nextRow.id);
+    },
+    [openIndex, rows],
+  );
 
   const columns: ColumnDef<GapClusterRowView>[] = [
     {
@@ -499,13 +566,18 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
       header: t("columns.theme"),
       cell: ({ row }) => (
         <div className="min-w-0">
-          <GapDetailSheet
-            row={row.original}
-            canUpdate={canUpdate}
-            isPending={isPending}
-            onSetStatus={setStatus}
-            onRefresh={() => router.refresh()}
-          />
+          <button
+            type="button"
+            aria-label={t("detail.viewDetail")}
+            onClick={() => setOpenId(row.original.id)}
+            className="text-foreground hover:text-brand focus-visible:ring-brand-ring group flex w-full min-w-0 items-start gap-1 rounded text-left font-medium transition-colors outline-none focus-visible:ring-2"
+          >
+            <ChevronRight
+              className="text-muted-foreground group-hover:text-brand mt-1 size-3.5 shrink-0"
+              aria-hidden
+            />
+            <span className="min-w-0">{row.original.themeLabel}</span>
+          </button>
           <div className="mt-0.5 ml-[1.125rem] flex items-start gap-1.5">
             <Lightbulb className="text-brand mt-[3px] size-3 shrink-0" aria-hidden />
             <p className="text-muted-foreground line-clamp-2 text-[12px]">
@@ -586,17 +658,34 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
   ];
 
   return (
-    <DataTable
-      columns={columns}
-      data={rows}
-      getRowId={(r) => r.id}
-      // Resolved / dismissed gaps fade back so the open queue reads first;
-      // hover restores them for a closer look.
-      rowClassName={(r) =>
-        cn("align-top", r.status !== "open" && "opacity-55 transition-opacity hover:opacity-100")
-      }
-      aria-label={t("title")}
-    />
+    <>
+      <DataTable
+        columns={columns}
+        data={rows}
+        getRowId={(r) => r.id}
+        // Resolved / dismissed gaps fade back so the open queue reads first;
+        // hover restores them for a closer look.
+        rowClassName={(r) =>
+          cn("align-top", r.status !== "open" && "opacity-55 transition-opacity hover:opacity-100")
+        }
+        aria-label={t("title")}
+      />
+
+      {openRow ? (
+        <GapDetailSheet
+          row={openRow}
+          canUpdate={canUpdate}
+          isPending={isPending}
+          onOpenChange={(open) => {
+            if (!open) setOpenId(null);
+          }}
+          onPrev={() => goTo(-1)}
+          onNext={() => goTo(1)}
+          onSetStatus={setStatus}
+          onRefresh={() => router.refresh()}
+        />
+      ) : null}
+    </>
   );
 }
 

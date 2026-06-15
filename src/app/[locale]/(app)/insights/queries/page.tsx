@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MessageSquareText } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
+import { Link } from "@/i18n/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
@@ -43,11 +44,13 @@ export default async function InsightsQueriesPage({
   const toolKind = TOOL_KINDS.has(toolParam as QuerySignalToolKind)
     ? (toolParam as QuerySignalToolKind)
     : undefined;
+  const queryFilter = firstParam(params.q).trim();
   const requestedPage = Math.max(Number.parseInt(firstParam(params.page), 10) || 1, 1);
 
   const [{ items, total }, t, tIndex, format] = await Promise.all([
     listQuerySignals({
       toolKind,
+      q: queryFilter || undefined,
       limit: PAGE_SIZE,
       offset: (requestedPage - 1) * PAGE_SIZE,
     }),
@@ -81,6 +84,9 @@ export default async function InsightsQueriesPage({
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const paginationParams = new URLSearchParams();
   if (toolKind) paginationParams.set("tool", toolKind);
+  if (queryFilter) paginationParams.set("q", queryFilter);
+
+  const clearFilterHref = toolKind ? `/insights/queries?tool=${toolKind}` : "/insights/queries";
 
   return (
     <div>
@@ -90,6 +96,22 @@ export default async function InsightsQueriesPage({
         title={t("title")}
         subtitle={t("subtitle")}
       />
+
+      {queryFilter ? (
+        <div className="border-border bg-muted/40 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-3 py-2 text-[13px]">
+          <span className="text-muted-foreground">{t("filter.activeLabel")}</span>
+          <span className="text-foreground font-medium">“{queryFilter}”</span>
+          <span aria-hidden className="text-muted-foreground">
+            ·
+          </span>
+          <Link
+            href={clearFilterHref}
+            className="text-brand hover:text-brand-strong focus-visible:ring-brand-ring rounded-sm font-medium outline-none focus-visible:ring-2"
+          >
+            {t("filter.clear")}
+          </Link>
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState

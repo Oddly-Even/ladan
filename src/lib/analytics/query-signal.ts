@@ -16,7 +16,7 @@
  * a bookkeeping failure must never turn a good answer into an error. Failures
  * land in `logger.error` so they surface in monitoring.
  */
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { querySignal } from "@/lib/db/schema";
 import { redactAuditParams } from "@/lib/audit/redact";
@@ -106,6 +106,8 @@ export type QuerySignalRow = {
 
 export type ListQuerySignalsOptions = {
   toolKind?: QuerySignalToolKind;
+  /** Substring match on the (redacted) query text — backs deep-links from an Insikter gap into its questions. */
+  q?: string;
   limit?: number;
   offset?: number;
 };
@@ -118,6 +120,8 @@ export async function listQuerySignals(
   const offset = Math.max(opts.offset ?? 0, 0);
   const filters: SQL[] = [];
   if (opts.toolKind) filters.push(eq(querySignal.toolKind, opts.toolKind) as SQL);
+  const q = opts.q?.trim();
+  if (q) filters.push(ilike(querySignal.queryText, `%${q}%`) as SQL);
   const where = filters.length > 0 ? and(...filters) : undefined;
 
   const items = await db
