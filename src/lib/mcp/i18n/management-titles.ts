@@ -59,6 +59,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   list_api_keys: "Lista API-nycklar",
   get_api_key: "Hämta API-nyckel",
   create_api_key: "Skapa API-nyckel",
+  duplicate_grant: "Duplicera åtkomst",
   update_api_key: "Uppdatera API-nyckel",
   set_api_key_scope: "Ställ in API-nyckelns omfång",
   set_api_key_grouping: "Ställ in API-nyckelns gruppering",

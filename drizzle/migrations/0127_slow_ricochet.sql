@@ -1,0 +1,2 @@
+ALTER TABLE "api_key" ADD COLUMN "derived_from_api_key_id" uuid;--> statement-breakpoint
+ALTER TABLE "api_key" ADD CONSTRAINT "api_key_derived_from_api_key_id_api_key_id_fk" FOREIGN KEY ("derived_from_api_key_id") REFERENCES "public"."api_key"("id") ON DELETE set null ON UPDATE no action;

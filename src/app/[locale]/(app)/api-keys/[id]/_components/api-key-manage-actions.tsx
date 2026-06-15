@@ -7,17 +7,32 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ConfirmDialog, FormDialog } from "@/components/ui/form-dialog";
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
-import { deleteApiKeyAction, revokeApiKeyAction, rotateApiKeyAction } from "@/app/actions/api-keys";
+import {
+  deleteApiKeyAction,
+  duplicateApiKeyAction,
+  revokeApiKeyAction,
+  rotateApiKeyAction,
+} from "@/app/actions/api-keys";
 import { stashBearer } from "../../_components/bearer-handoff";
 
 /**
- * Lifecycle actions for a grant — rotate the secret, revoke, delete. Lives in
- * the Settings tab, separate from the access editor so the destructive surface
- * is off the main editing path.
+ * Lifecycle actions for a grant — duplicate, rotate the secret, revoke, delete.
+ * Lives in the Settings tab, separate from the access editor so the destructive
+ * surface is off the main editing path.
  */
-export function ApiKeyManageActions({ apiKeyId, revoked }: { apiKeyId: string; revoked: boolean }) {
+export function ApiKeyManageActions({
+  apiKeyId,
+  name,
+  revoked,
+}: {
+  apiKeyId: string;
+  name: string;
+  revoked: boolean;
+}) {
   const t = useTranslations("ApiKeys.detail");
   const tToast = useTranslations("ApiKeys.toast");
   const tErr = useTranslations("ApiKeys.errors");
@@ -29,6 +44,29 @@ export function ApiKeyManageActions({ apiKeyId, revoked }: { apiKeyId: string; r
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const [copyName, setCopyName] = useState("");
+
+  function openDuplicate() {
+    setCopyName(t("duplicateNameDefault", { name }));
+    setDuplicateOpen(true);
+  }
+
+  async function onDuplicate(e: React.FormEvent) {
+    e.preventDefault();
+    setDuplicating(true);
+    try {
+      const created = await duplicateApiKeyAction(apiKeyId, copyName.trim() || undefined);
+      // Hand the new grant's one-time bearer to its own page (same flow as create/rotate).
+      stashBearer(created.id, created.cleartext);
+      toast.success(tToast("duplicated"));
+      router.push(`/api-keys/${created.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : tErr("duplicateFailed"));
+      setDuplicating(false);
+    }
+  }
 
   async function onRotate() {
     setRotating(true);
@@ -76,6 +114,18 @@ export function ApiKeyManageActions({ apiKeyId, revoked }: { apiKeyId: string; r
     <div className="grid gap-4">
       <Card>
         <CardHeader>
+          <CardTitle>{t("duplicateSectionTitle")}</CardTitle>
+          <CardDescription>{t("duplicateSubtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" onClick={openDuplicate} disabled={duplicating}>
+            {t("duplicateButton")}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>{t("rotateSectionTitle")}</CardTitle>
           <CardDescription>
             {revoked ? t("rotateReactivateSubtitle") : t("rotateSubtitle")}
@@ -117,6 +167,27 @@ export function ApiKeyManageActions({ apiKeyId, revoked }: { apiKeyId: string; r
           }
         />
       </DangerZone>
+
+      <FormDialog
+        open={duplicateOpen}
+        onOpenChange={(o) => (duplicating ? null : setDuplicateOpen(o))}
+        title={t("duplicateDialogTitle")}
+        description={t("duplicateDialogBody")}
+        onSubmit={onDuplicate}
+        submitLabel={duplicating ? t("duplicating") : t("duplicateButton")}
+        submitting={duplicating}
+        submitDisabled={copyName.trim().length === 0}
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="duplicate-name">{t("duplicateNameLabel")}</Label>
+          <Input
+            id="duplicate-name"
+            value={copyName}
+            onChange={(e) => setCopyName(e.target.value)}
+            autoFocus
+          />
+        </div>
+      </FormDialog>
 
       <ConfirmDialog
         open={confirmRotate}

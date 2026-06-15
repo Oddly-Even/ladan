@@ -130,6 +130,16 @@ front of house — knowledge created here, provisioned out per space. See
 [Integrations](integrations.md#integration-pattern-ladan-is-the-front-of-house)
 and [OpenWebUI](openwebui.md#provisioning-a-single-grant-to-a-model).
 
+**Duplicating a grant.** A grant is 1:1 with its provisioning and holds a single
+token, so onboarding a second destination or teammate by **rotating** the token
+would break every existing holder. Instead, **duplicate** the grant (Settings tab,
+or the `duplicate_grant` management op): it clones the config — surfaces,
+collections, capabilities, end-user bindings, push-source ceiling, group and tags —
+into a new grant with its **own fresh token**, born unprovisioned and linked to the
+source (`api_key.derived_from_api_key_id`) for "copied from / N copies"
+transparency. Rotation invalidates a token; duplication mints a parallel one and
+leaves the source untouched. Source: [`src/lib/commands/api-keys.ts`](../src/lib/commands/api-keys.ts).
+
 ### Explicit-only capabilities (the control planes)
 
 `management` and `openwebui_admin` gate the privileged control planes (the

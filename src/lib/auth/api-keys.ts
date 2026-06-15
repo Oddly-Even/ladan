@@ -162,6 +162,8 @@ export type CreateApiKeyInput = {
   bindings?: ApiKeyUserBinding[];
   /** What an unmapped end-user gets when bindings exist. Omit ⇒ `none`. */
   unmappedUserAccess?: UnmappedUserAccess;
+  /** Lineage: the grant this was duplicated from (set by `duplicateApiKey`). */
+  derivedFromApiKeyId?: string | null;
 };
 
 /**
@@ -189,6 +191,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         capabilityScope: capabilities,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
+        derivedFromApiKeyId: input.derivedFromApiKeyId ?? null,
         ...unmappedUserAccessPatch(input.unmappedUserAccess),
       })
       .returning();
@@ -435,6 +438,64 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
     capabilities: row.capabilityScope ?? null,
     tags: tagRows.map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
     bindings,
+  };
+}
+
+/**
+ * Clone a grant's CONFIG into a new grant with its own fresh token — the
+ * "duplicate" primitive. Copies the source's scope (collections, capabilities,
+ * surfaces, ABAC bindings, push-source ceiling), grouping (origin + group +
+ * user tags), and unmapped-access policy; mints a NEW bearer so the source's
+ * existing consumers are never disturbed. The clone is born unprovisioned and
+ * carries `derivedFromApiKeyId` back to the source. Returns the new grant +
+ * one-time cleartext, or null when the source id is unknown.
+ */
+export async function duplicateApiKey(
+  sourceId: string,
+  opts: { name?: string } = {},
+): Promise<ApiKeyWithCleartext | null> {
+  const src = await loadApiKeyWithScope(sourceId);
+  if (!src) return null;
+  const dataSourceIds = await getApiKeyDataSources(sourceId);
+  const created = await createApiKey({
+    name: opts.name?.trim() || `${src.name} (copy)`,
+    surfaces: src.surfaces,
+    collectionIds: src.collectionIds,
+    capabilities: src.capabilities ?? undefined,
+    origin: src.origin,
+    groupLabel: src.groupLabel,
+    // Only user-authored tags follow the config; system tags are re-derived.
+    tags: src.tags.filter((t) => t.kind === "user").map((t) => ({ key: t.key, label: t.label })),
+    bindings: src.bindings,
+    unmappedUserAccess: src.unmappedUserAccess,
+    derivedFromApiKeyId: sourceId,
+  });
+  // The push-source ceiling lives in its own table (not a createApiKey field).
+  if (dataSourceIds.length > 0) await setApiKeyDataSources(created.id, dataSourceIds);
+  return created;
+}
+
+/**
+ * The grants related to this one by duplication lineage: its source (when it is
+ * itself a copy) and every copy made FROM it. Backs the grant page's "copied
+ * from X" / "N copies" transparency.
+ */
+export async function listRelatedGrants(
+  apiKeyId: string,
+): Promise<{ parent: ApiKeyPublic | null; copies: ApiKeyPublic[] }> {
+  const [self] = await db.select().from(apiKey).where(eq(apiKey.id, apiKeyId)).limit(1);
+  if (!self) return { parent: null, copies: [] };
+  const [parentRow] = self.derivedFromApiKeyId
+    ? await db.select().from(apiKey).where(eq(apiKey.id, self.derivedFromApiKeyId)).limit(1)
+    : [];
+  const copyRows = await db
+    .select()
+    .from(apiKey)
+    .where(eq(apiKey.derivedFromApiKeyId, apiKeyId))
+    .orderBy(desc(apiKey.createdAt));
+  return {
+    parent: parentRow ? publicShape(parentRow) : null,
+    copies: copyRows.map(publicShape),
   };
 }
 

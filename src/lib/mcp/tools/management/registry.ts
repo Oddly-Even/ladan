@@ -122,6 +122,8 @@ import { importCrawlSourcesCommand } from "@/lib/commands/imports";
 import {
   ApiKeyCreateSchema,
   ApiKeyCreateWireShape,
+  ApiKeyDuplicateSchema,
+  ApiKeyDuplicateShape,
   ApiKeyGroupingSchema,
   ApiKeyGroupingShape,
   ApiKeyScopeSchema,
@@ -132,6 +134,7 @@ import {
   ApiKeyUpdateShape,
   createApiKeyCommand,
   deleteApiKeyCommand,
+  duplicateApiKeyCommand,
   getApiKeyDataSourcesCommand,
   listApiKeysCommand,
   loadApiKeyCommand,
@@ -1068,6 +1071,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ApiKeyCreateWireShape,
     {},
     (authz, input) => createApiKeyCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "duplicate_grant",
+      resource: "api_keys",
+      title: "Duplicate grant",
+      description:
+        "Clone a grant's configuration (collections, capabilities, surfaces, ABAC bindings, push-source ceiling, group + tags) into a NEW grant with its own fresh token, linked back to the source. Use this to give another destination or teammate the same access WITHOUT rotating the source's token (which would force its existing holders to update). The copy is created unprovisioned. Returns the cleartext token once — store it securely.",
+    },
+    ApiKeyDuplicateSchema,
+    ApiKeyDuplicateShape,
+    {},
+    (authz, input) => duplicateApiKeyCommand(authz, input),
   ),
   pathBodyOp(
     {

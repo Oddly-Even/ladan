@@ -5,12 +5,14 @@ import { z } from "zod";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
   ApiKeyCreateSchema,
+  ApiKeyDuplicateSchema,
   ApiKeyGroupingSchema,
   ApiKeyScopeSchema,
   ApiKeyTagsSchema,
   ApiKeyUpdateSchema,
   createApiKeyCommand,
   deleteApiKeyCommand,
+  duplicateApiKeyCommand,
   getApiKeyDataSourcesCommand,
   listApiKeysCommand,
   loadApiKeyCommand,
@@ -52,6 +54,15 @@ export async function createApiKeyAction(input: unknown) {
   const created = await createApiKeyCommand(
     await authzFromSession(),
     ApiKeyCreateSchema.parse(input),
+  );
+  revalidatePath("/api-keys");
+  return created;
+}
+
+export async function duplicateApiKeyAction(apiKeyId: string, name?: string) {
+  const created = await duplicateApiKeyCommand(
+    await authzFromSession(),
+    ApiKeyDuplicateSchema.parse({ apiKeyId, ...(name ? { name } : {}) }),
   );
   revalidatePath("/api-keys");
   return created;

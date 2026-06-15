@@ -14,6 +14,7 @@ import {
   loadApiKeyWithScope,
   listApiKeyGroupLabels,
   listApiKeyTagOptions,
+  listRelatedGrants,
 } from "@/lib/auth/api-keys";
 import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { listMcpServers, listOAuthServersBackedByGrant } from "@/lib/mcp/mcp-servers";
@@ -37,6 +38,7 @@ import { ApiKeyEffectiveToolsPanel } from "./_components/api-key-effective-tools
 import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyAccessEditor } from "./_components/api-key-access-editor";
 import { ApiKeyManageActions } from "./_components/api-key-manage-actions";
+import { ApiKeyRelationCard } from "./_components/api-key-relation-card";
 import { ApiKeyDetailTabs } from "./_components/api-key-detail-tabs";
 import { API_KEY_DETAIL_TABS, type ApiKeyDetailTab } from "./_components/api-key-detail-tabs-meta";
 import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
@@ -89,6 +91,7 @@ export default async function ApiKeyDetailPage({
     owuiConnections,
     eneoConnections,
     backingOAuthEndpoints,
+    relatedGrants,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -108,6 +111,7 @@ export default async function ApiKeyDetailPage({
     listOpenWebUiConnections(),
     listEneoConnections(),
     listOAuthServersBackedByGrant(id),
+    listRelatedGrants(id),
   ]);
   if (!key) notFound();
 
@@ -312,7 +316,12 @@ export default async function ApiKeyDetailPage({
                 groupSuggestions={groupLabels}
               />
               {key.surfaces.includes("rest") ? <ApiKeyPushSourcesCard apiKeyId={key.id} /> : null}
-              <ApiKeyManageActions apiKeyId={key.id} revoked={key.revokedAt !== null} />
+              <ApiKeyManageActions
+                apiKeyId={key.id}
+                name={key.name}
+                revoked={key.revokedAt !== null}
+              />
+              <ApiKeyRelationCard related={relatedGrants} />
             </div>
           }
         />

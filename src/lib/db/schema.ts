@@ -886,6 +886,17 @@ export const apiKey = pgTable(
     unmappedUserAccess: text("unmapped_user_access", { enum: ["none", "ceiling"] })
       .notNull()
       .default("none"),
+    /**
+     * Lineage: the grant this one was DUPLICATED from (null for originals). A
+     * clone copies the source's config but gets its own fresh token, so existing
+     * consumers of the source are never disturbed. The pointer relates the family
+     * for transparency ("copied from X" / "N copies") and a future batch update.
+     * `set null` on delete — removing a source orphans its copies, never deletes
+     * them. See `@/lib/commands/api-keys` `duplicateApiKeyCommand`.
+     */
+    derivedFromApiKeyId: uuid("derived_from_api_key_id").references((): AnyPgColumn => apiKey.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),

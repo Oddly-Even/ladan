@@ -46,6 +46,7 @@ export type AuditAction =
   | "admin.completion_endpoint.update"
   | "admin.completion_endpoint.delete"
   | "admin.api_key.create"
+  | "admin.api_key.duplicate"
   | "admin.api_key.update"
   | "admin.api_key.delete"
   | "admin.api_key.rotate"

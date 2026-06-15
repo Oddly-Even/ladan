@@ -11,6 +11,7 @@ import {
   assertCollectionsExist,
   createApiKey,
   deleteApiKey,
+  duplicateApiKey,
   getApiKeyDataSources,
   listApiKeys,
   loadApiKeyWithScope,
@@ -179,6 +180,14 @@ export const ApiKeyUpdateSchema = z.object({ name: NameSchema.optional() });
 export const ApiKeyUpdateShape = ApiKeyUpdateSchema.shape;
 export type ApiKeyUpdateInput = z.infer<typeof ApiKeyUpdateSchema>;
 
+/** Duplicate a grant: clone its config into a new grant with its own token. */
+export const ApiKeyDuplicateSchema = z.object({
+  apiKeyId: z.uuid().describe("The grant to duplicate."),
+  name: NameSchema.optional().describe("Name for the copy. Omit for '<source name> (copy)'."),
+});
+export const ApiKeyDuplicateShape = ApiKeyDuplicateSchema.shape;
+export type ApiKeyDuplicateInput = z.infer<typeof ApiKeyDuplicateSchema>;
+
 const ApiKeyScopeObject = z.object({
   surfaces: SurfacesField,
   collections: CollectionsField,
@@ -299,6 +308,40 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         bindings: input.bindings,
         unmappedUserAccess: input.unmappedUserAccess,
       });
+    },
+  );
+}
+
+/**
+ * Duplicate a grant: clone its config into a NEW grant with its own fresh token,
+ * so a new consumer/destination gets the same access without rotating (and
+ * breaking) the source's existing holders. The clone is unprovisioned and linked
+ * back to the source (`derivedFromApiKeyId`). The copied scope is ceiling-checked
+ * against the caller, exactly like create.
+ */
+export function duplicateApiKeyCommand(authz: AuthzContext, input: ApiKeyDuplicateInput) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.duplicate",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: input.apiKeyId,
+      params: { duplicatedFrom: input.apiKeyId, ...(input.name ? { name: input.name } : {}) },
+    },
+    async () => {
+      const src = await loadApiKeyWithScope(input.apiKeyId);
+      if (!src) throw new Error(`api_key ${input.apiKeyId} not found`);
+      // The clone carries the source's scope, so it must clear the caller ceiling
+      // too (no-op for operators; enforced for api-key callers).
+      await assertWithinCallerCeiling(authz, {
+        collections: src.collectionIds,
+        capabilities: src.capabilities ?? undefined,
+        surfaces: src.surfaces,
+      });
+      const created = await duplicateApiKey(input.apiKeyId, { name: input.name });
+      if (!created) throw new Error(`api_key ${input.apiKeyId} not found`);
+      return created;
     },
   );
 }
