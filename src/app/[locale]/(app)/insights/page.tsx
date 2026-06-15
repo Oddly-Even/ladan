@@ -30,10 +30,16 @@ function positiveInt(value: string, fallback = 1): number {
 
 const DEFAULT_SORT = "count";
 const SORT_VALUES = new Set(["count", "recent", "theme"]);
+
+// Triage order: open gaps need attention, so they always sort ahead of
+// addressed/dismissed regardless of the secondary key.
+const STATUS_RANK: Record<GapStatus, number> = { open: 0, addressed: 1, dismissed: 2 };
+
 const SORT_OPTIONS: SortOption<GapClusterRowView>[] = [
   {
     value: "count",
     compare: thenBy(
+      byNumber((r) => STATUS_RANK[r.status], "asc"),
       byNumber((r) => r.queryCount, "desc"),
       byString((r) => r.id),
     ),
@@ -118,11 +124,17 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     if (value) paginationParams.set(key, value);
   }
 
+  const openCount = allRows.filter((r) => r.status === "open").length;
+
   return (
     <div>
       <PageHeader
         title={t("title")}
-        subtitle={t("subtitle")}
+        subtitle={
+          openCount > 0
+            ? `${t("subtitle")} · ${t("openCount", { count: openCount })}`
+            : t("subtitle")
+        }
         action={
           <Button
             variant="outline"

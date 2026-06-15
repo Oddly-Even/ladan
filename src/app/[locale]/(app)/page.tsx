@@ -52,6 +52,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
@@ -266,6 +268,7 @@ export default async function DashboardPage() {
                 })
               : "—"
           }
+          valueMuted={terminalRuns === 0}
           detail={t("metrics.successRateDetail", { count: terminalRuns })}
           href="/health"
         />
@@ -281,28 +284,39 @@ export default async function DashboardPage() {
       <section className="grid items-stretch gap-4 lg:grid-cols-2">
         <Card className="grid h-full content-start gap-4 p-5">
           <PanelHeading icon={Database} title={t("activity.title")} />
-          <div className="grid gap-4">
-            <FeaturedMetric
-              label={t("activity.pagesPerHour")}
-              value={
-                pagesPoints.length
-                  ? format.number(health.pagesIndexedPerHour, { maximumFractionDigits: 1 })
-                  : "—"
-              }
-              points={pagesPoints}
-              trend={trendOf(pagesPoints)}
+          {pagesPoints.length === 0 && costPoints.length === 0 ? (
+            // No indexing happened in the window — one centered empty-state reads
+            // as "quiet", not "broken" (vs. two stacked em-dashes). The real
+            // values below (cache, last indexed) still render.
+            <EmptyState
+              size="sm"
+              icon={<Database className="size-4" />}
+              title={t("activity.empty")}
             />
-            <FeaturedMetric
-              label={t("activity.cost")}
-              value={
-                health.embedCostCurrency
-                  ? formatCost(health.embedCostTotal, health.embedCostCurrency, format)
-                  : "—"
-              }
-              points={costPoints}
-              trend={trendOf(costPoints)}
-            />
-          </div>
+          ) : (
+            <div className="grid gap-4">
+              <FeaturedMetric
+                label={t("activity.pagesPerHour")}
+                value={
+                  pagesPoints.length
+                    ? format.number(health.pagesIndexedPerHour, { maximumFractionDigits: 1 })
+                    : "—"
+                }
+                points={pagesPoints}
+                trend={trendOf(pagesPoints)}
+              />
+              <FeaturedMetric
+                label={t("activity.cost")}
+                value={
+                  health.embedCostCurrency
+                    ? formatCost(health.embedCostTotal, health.embedCostCurrency, format)
+                    : "—"
+                }
+                points={costPoints}
+                trend={trendOf(costPoints)}
+              />
+            </div>
+          )}
           <Separator />
           <div className="grid gap-2 text-[12px]">
             <ActivityLine
@@ -328,7 +342,7 @@ export default async function DashboardPage() {
           <div className="grid gap-1">
             <StatusRow
               label={t("status.auditLabel")}
-              badge={<Badge variant="success">{t("status.active")}</Badge>}
+              badge={<StatusBadge tone="positive">{t("status.active")}</StatusBadge>}
               detail={t("status.auditDetail", {
                 count: audit.total,
                 last: audit.lastTs
@@ -340,9 +354,9 @@ export default async function DashboardPage() {
             <StatusRow
               label={t("status.tracingLabel")}
               badge={
-                <Badge variant={langfuse.enabled ? "success" : "outline"}>
+                <StatusBadge tone={langfuse.enabled ? "positive" : "neutral"}>
                   {langfuse.enabled ? t("status.connected") : t("status.off")}
-                </Badge>
+                </StatusBadge>
               }
               detail={
                 langfuse.enabled
@@ -634,20 +648,23 @@ function MetricCard({
   icon: Icon,
   label,
   value,
+  valueMuted = false,
   detail,
   href,
 }: {
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   label: string;
   value: string;
+  /** Dim the value so an empty/zero reading ("—") looks intentional, not broken. */
+  valueMuted?: boolean;
   detail: string;
   href: string;
 }) {
   return (
     <Link href={href} className="group block h-full">
-      <Card interactive className="grid h-full gap-3 px-4 py-3">
+      <Card interactive className="flex h-full min-h-[132px] flex-col px-[17px] pt-4 pb-[15px]">
         <div className="flex items-center justify-between">
-          <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
+          <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.07em] uppercase">
             <Icon className="size-4" strokeWidth={1.5} />
             <span>{label}</span>
           </div>
@@ -656,12 +673,15 @@ function MetricCard({
             strokeWidth={1.75}
           />
         </div>
-        <div>
-          <div className="text-foreground text-[24px] leading-7 font-semibold tracking-[-0.015em]">
-            {value}
-          </div>
-          <div className="text-muted-foreground mt-1 text-[12px]">{detail}</div>
+        <div
+          className={cn(
+            "font-heading mt-[14px] text-[38px] leading-[1] font-bold tracking-[-0.02em] tabular-nums",
+            valueMuted ? "text-faint" : "text-foreground",
+          )}
+        >
+          {value}
         </div>
+        <div className="text-muted-foreground mt-auto pt-2.5 text-[12.5px]">{detail}</div>
       </Card>
     </Link>
   );

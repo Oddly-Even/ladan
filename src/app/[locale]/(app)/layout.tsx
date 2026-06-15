@@ -57,9 +57,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   role: user.role,
                 }}
               />
-              <SidebarInset>
+              {/* Content region sits on --canvas (DESIGN_SPEC §1): a touch darker
+                  than --background/--card so cards, tables and panels read as raised.
+                  The sticky Topbar keeps its own translucent --background chrome tint. */}
+              <SidebarInset className="bg-canvas">
                 <Topbar assistant={isAdmin && managementSlug !== null} />
-                <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
+                <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-[34px] pt-[30px] pb-10 duration-300 ease-[var(--ease-out-quart)]">
                   {children}
                 </main>
               </SidebarInset>

@@ -115,9 +115,9 @@ export function BulkActionBar({
 
   return (
     <>
-      <div className={cn("sticky bottom-4 z-20 flex justify-center", className)}>
-        <div className="bg-popover text-popover-foreground border-border pointer-events-auto flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-lg">
-          <span className="text-muted-foreground px-1 text-xs tabular-nums">
+      <div className={cn("sticky bottom-5 z-20 flex justify-center", className)}>
+        <div className="bg-popover text-popover-foreground border-border-strong shadow-pop pointer-events-auto flex items-center gap-0.5 rounded-full border py-1.5 pr-2 pl-4">
+          <span className="text-foreground px-1 text-[13px] font-semibold tabular-nums">
             {t("selectedCount", { count })}
           </span>
           {onSelectAll && totalCount !== undefined && count < totalCount ? (
@@ -128,13 +128,14 @@ export function BulkActionBar({
           <Button
             variant="ghost"
             size="icon-sm"
+            className="rounded-full"
             onClick={onClear}
             disabled={pending}
             aria-label={t("clearSelection")}
           >
             <X />
           </Button>
-          <div className="bg-border h-5 w-px" />
+          <div className="bg-border mx-1 h-5 w-px" />
           {actions.map((action) => (
             <Button
               key={action.id}

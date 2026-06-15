@@ -175,7 +175,7 @@ export function DataTable<TData, TValue>({
                   <TableHead
                     key={header.id}
                     className={cn(
-                      "text-muted-foreground text-[11px] font-normal tracking-wide uppercase",
+                      "text-muted-foreground font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase",
                       meta?.width,
                       meta?.align && alignClass[meta.align],
                       meta?.headerClassName,
@@ -211,8 +211,10 @@ export function DataTable<TData, TValue>({
               return (
                 <React.Fragment key={row.id}>
                   {header != null ? (
-                    <TableRow className="bg-surface-sunken hover:bg-surface-sunken">
-                      <TableCell colSpan={allColumns.length}>{header}</TableCell>
+                    <TableRow className="bg-surface-2 hover:bg-surface-2">
+                      <TableCell colSpan={allColumns.length} className="py-[9px]">
+                        {header}
+                      </TableCell>
                     </TableRow>
                   ) : null}
                   <TableRow className={rowClassName?.(row.original)}>
@@ -297,7 +299,7 @@ export function DataTableColumnHeader<TData, TValue>({
       type="button"
       onClick={() => column.toggleSorting(sorted === "asc")}
       className={cn(
-        "text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-1 rounded text-[11px] font-normal tracking-wide uppercase transition-colors outline-none focus-visible:ring-2",
+        "text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-1 rounded font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase transition-colors outline-none focus-visible:ring-2",
         align === "right" && "flex-row-reverse",
         align === "center" && "justify-center",
       )}

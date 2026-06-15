@@ -50,19 +50,16 @@ export function CodeBlock({ code, language, className }: CodeBlockProps) {
 
   return (
     <div
-      className={cn(
-        "bg-background text-foreground w-full overflow-hidden rounded-md border",
-        className,
-      )}
+      className={cn("bg-background text-fg-2 w-full overflow-hidden rounded-lg border", className)}
       data-language={language}
     >
       {html ? (
         <div
-          className="cb-shiki max-h-60 overflow-auto font-mono text-[11px] leading-snug"
+          className="cb-shiki max-h-60 overflow-auto font-mono text-[12.5px] leading-[1.7]"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <pre className="m-0 max-h-60 overflow-auto p-2.5 font-mono text-[11px] leading-snug break-all whitespace-pre-wrap">
+        <pre className="m-0 max-h-60 overflow-auto p-2.5 font-mono text-[12.5px] leading-[1.7] break-all whitespace-pre-wrap">
           {code}
         </pre>
       )}

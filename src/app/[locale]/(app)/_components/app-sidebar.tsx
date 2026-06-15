@@ -181,7 +181,7 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
       <SidebarHeader>
         <div className="flex h-10 items-center gap-2 px-2">
           <LadanLogo size={18} className="text-foreground shrink-0" />
-          <span className="text-foreground font-mono text-[13px] tracking-tight group-data-[collapsible=icon]:hidden">
+          <span className="text-foreground font-heading text-[15px] font-bold tracking-[-0.01em] group-data-[collapsible=icon]:hidden">
             Ladan
           </span>
         </div>
@@ -304,8 +304,8 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
           />
         }
       >
-        <Avatar size="sm" className="rounded-md">
-          <AvatarFallback className="bg-brand-muted text-foreground rounded-md text-[11px] font-medium tracking-tight">
+        <Avatar size="sm" className="rounded-full">
+          <AvatarFallback className="bg-primary text-primary-foreground font-heading rounded-full text-[12px] font-bold tracking-tight">
             {initials}
           </AvatarFallback>
         </Avatar>

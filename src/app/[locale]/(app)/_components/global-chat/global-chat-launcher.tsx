@@ -29,7 +29,7 @@ export function GlobalChatLauncher({ mac }: { mac: boolean }) {
       // Filled like the old floating pill (solid `--primary`, the house CTA
       // color) so the assistant reads as a feature, not another chrome utility
       // — the outline treatment next to the search button made it invisible.
-      className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-brand-ring inline-flex items-center gap-2 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ease-[var(--ease-out-quart)] outline-none focus-visible:ring-2"
+      className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-brand-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[12.5px] transition-colors duration-150 ease-[var(--ease-out-quart)] outline-none focus-visible:ring-2"
     >
       <MessageCircle className="size-3.5" strokeWidth={1.75} />
       <span className="hidden sm:inline">{t("launcherLabel")}</span>

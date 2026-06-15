@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { AlertTriangle, ArrowRight } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
+import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "@/i18n/navigation";
@@ -65,6 +68,10 @@ export default async function EvalSetPage({
     referenceAnswer: q.referenceAnswer,
   }));
 
+  // Retrieval metrics (P@k / MRR / nDCG) are only meaningful for questions with
+  // an expected-source facit — surface incompleteness before a run is attempted.
+  const missingExpected = questionViews.filter((q) => q.expectedSourceIds.length === 0).length;
+
   const costs = await evalRunCosts(runs.map((r) => r.id));
   const runViews: RunView[] = runs.map((r) => ({
     id: r.id,
@@ -122,6 +129,23 @@ export default async function EvalSetPage({
             </Badge>
           </ConfigItem>
         </Card>
+      ) : null}
+
+      {missingExpected > 0 ? (
+        <Callout
+          variant="warning"
+          icon={<AlertTriangle />}
+          title={t("readiness.incomplete", { count: missingExpected })}
+          className="mb-5"
+        >
+          <Link
+            href={`/evaluations/${setId}?tab=questions`}
+            className="text-warning inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline"
+          >
+            {t("readiness.fix")}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </Callout>
       ) : null}
 
       <EvalSetTabs

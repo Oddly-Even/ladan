@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -224,17 +223,32 @@ export function RunsPanel({
       <LiveEvalRun setId={setId} signal={runSignal} />
 
       {runs.length === 0 ? (
-        <EmptyState
-          size="sm"
-          title={t("emptyTitle")}
-          description={
-            !canRun
-              ? t("emptyNoQuestions")
-              : !hasSources
-                ? t("emptyNoSources")
-                : t("emptyDescription")
-          }
-        />
+        // Guided empty-state: preview the metrics a run computes (faded bars) and
+        // offer the run as a primary action, gated on a complete set-up with the
+        // blocking reason shown inline.
+        <div className="flex flex-col items-center gap-6 py-10 text-center">
+          <div className="grid gap-1.5">
+            <h3 className="text-foreground text-base font-medium">{t("emptyTitle")}</h3>
+            <p className="text-muted-foreground mx-auto max-w-md text-[13px] leading-5">
+              {t("emptyDescription")}
+            </p>
+          </div>
+          <MetricPreview
+            labels={[t("pAt1"), t("mrr"), t("ndcg"), t("judge")]}
+            ariaLabel={t("emptyMetricsAria")}
+          />
+          <div className="grid justify-items-center gap-2">
+            <Button onClick={() => setOpen(true)} disabled={!canRun || !hasSources}>
+              <Play className="size-3.5" />
+              {t("newRun")}
+            </Button>
+            {!canRun || !hasSources ? (
+              <p className="text-muted-foreground text-[12px]">
+                {!canRun ? t("emptyNoQuestions") : t("emptyNoSources")}
+              </p>
+            ) : null}
+          </div>
+        </div>
       ) : (
         <div className="grid gap-2">
           {runs.map((run) => (
@@ -480,6 +494,33 @@ function ArmBuilder({
           }
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * A faded preview of the metrics a run computes (P@1, MRR, nDCG, AI judge),
+ * shown in the runs empty-state so the operator knows what a run yields before
+ * starting one. The bar widths are illustrative, not real data.
+ */
+function MetricPreview({ labels, ariaLabel }: { labels: string[]; ariaLabel: string }) {
+  // Illustrative widths — enough variation to read as "scores", clearly faded.
+  const widths = ["62%", "48%", "55%", "40%"];
+  return (
+    <div className="mx-auto grid w-full max-w-sm gap-2" role="img" aria-label={ariaLabel}>
+      {labels.map((label, i) => (
+        <div key={label} className="flex items-center gap-3">
+          <span className="text-muted-foreground w-24 text-left font-mono text-[11px]">
+            {label}
+          </span>
+          <span className="bg-surface-2 h-1.5 flex-1 overflow-hidden rounded-full">
+            <span
+              className="bg-brand-muted block h-full rounded-full"
+              style={{ width: widths[i % widths.length] }}
+            />
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

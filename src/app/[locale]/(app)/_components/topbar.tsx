@@ -172,11 +172,13 @@ export function Topbar({
           type="button"
           onClick={openPaletteFromButton}
           aria-label={tTopbar("openPalette")}
-          className="border-border-subtle bg-surface-1 text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-2 rounded-md border px-2 py-1 text-[11px] transition-colors duration-150 ease-[var(--ease-out-quart)] outline-none focus-visible:ring-2"
+          className="border-border bg-card text-fg-2 hover:bg-surface-2 hover:border-border-strong hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[12.5px] transition-colors duration-150 ease-[var(--ease-out-quart)] outline-none focus-visible:ring-2"
         >
           <Search className="size-3.5" strokeWidth={1.75} />
           <span className="hidden sm:inline">{tTopbar("searchPlaceholder")}</span>
-          <kbd className="font-mono text-[10px] tracking-tight">{mac ? "⌘K" : "Ctrl K"}</kbd>
+          <kbd className="text-faint border-border rounded-[4px] border px-1 font-mono text-[10.5px] tracking-tight">
+            {mac ? "⌘K" : "Ctrl K"}
+          </kbd>
         </button>
       </div>
     </header>

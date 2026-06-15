@@ -2,10 +2,15 @@
 
 import { useTranslations } from "next-intl";
 
+import { Check, ShieldAlert } from "lucide-react";
+
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { ToggleList, ToggleItem } from "@/components/ui/toggle-list";
 import {
   CAPABILITIES,
   CAPABILITY_REQUIRES,
@@ -31,9 +36,16 @@ export type CollectionOption = {
 export function SurfacesField({
   surfaces,
   onChange,
+  variant = "list",
 }: {
   surfaces: Set<ApiKeySurface>;
   onChange: (next: Set<ApiKeySurface>) => void;
+  /**
+   * "list" (default) renders a dense ToggleList for the detail editor; "cards"
+   * renders two selectable cards for the create wizard, where step 1 needs more
+   * visual weight than a couple of checkbox rows.
+   */
+  variant?: "list" | "cards";
 }) {
   const t = useTranslations("ApiKeys.scope");
 
@@ -48,19 +60,52 @@ export function SurfacesField({
     <div className="grid gap-2">
       <Label>{t("surfacesLabel")}</Label>
       <p className="text-muted-foreground text-[11px]">{t("surfacesHint")}</p>
-      {(["mcp", "rest"] as const).map((surface) => (
-        <label key={surface} className="flex items-start gap-2 text-sm">
-          <Checkbox
-            checked={surfaces.has(surface)}
-            onCheckedChange={() => toggle(surface)}
-            className="mt-0.5"
-          />
-          <div className="grid gap-0.5">
-            <span className="font-medium">{t(`surface.${surface}`)}</span>
-            <span className="text-muted-foreground text-[11px]">{t(`surfaceHelp.${surface}`)}</span>
-          </div>
-        </label>
-      ))}
+      {variant === "cards" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["mcp", "rest"] as const).map((surface) => {
+            const on = surfaces.has(surface);
+            return (
+              <label
+                key={surface}
+                className={cn(
+                  "flex cursor-pointer gap-3 rounded-lg border p-3.5 transition-colors",
+                  on
+                    ? "border-brand-ring bg-brand-muted/40"
+                    : "border-border hover:border-border-strong hover:bg-surface-2",
+                )}
+              >
+                <Checkbox
+                  checked={on}
+                  onCheckedChange={() => toggle(surface)}
+                  className="mt-0.5"
+                  aria-label={t(`surface.${surface}`)}
+                />
+                <span className="grid min-w-0 gap-1">
+                  <span className="text-foreground flex items-center gap-1.5 text-sm font-medium">
+                    {t(`surface.${surface}`)}
+                    {on ? <Check className="text-brand size-3.5" aria-hidden /> : null}
+                  </span>
+                  <span className="text-muted-foreground text-[12px] leading-5">
+                    {t(`surfaceHelp.${surface}`)}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      ) : (
+        <ToggleList>
+          {(["mcp", "rest"] as const).map((surface) => (
+            <ToggleItem
+              key={surface}
+              checked={surfaces.has(surface)}
+              onCheckedChange={() => toggle(surface)}
+              title={t(`surface.${surface}`)}
+              description={t(`surfaceHelp.${surface}`)}
+            />
+          ))}
+        </ToggleList>
+      )}
     </div>
   );
 }
@@ -233,9 +278,11 @@ export function ScopeFields({
         />
       </div>
 
-      <div className="grid gap-2">
-        <Label>{t("privilegedLabel")}</Label>
-        <p className="text-warning text-[11px]">{t("privilegedHint")}</p>
+      {/* Privileged (control-plane) bundles are fenced in a danger Callout so
+          admin-granting toggles read as a deliberate, weighty choice — not just
+          another row in the capability list. */}
+      <Callout variant="danger" icon={<ShieldAlert />} title={t("privilegedLabel")}>
+        <p className="mb-2 text-[11px]">{t("privilegedHint")}</p>
         <SelectableList
           items={privilegedItems}
           selected={selectedCapabilities as Set<string>}
@@ -245,7 +292,7 @@ export function ScopeFields({
           monoSublabel={false}
           searchThreshold={Number.POSITIVE_INFINITY}
         />
-      </div>
+      </Callout>
     </>
   );
 }

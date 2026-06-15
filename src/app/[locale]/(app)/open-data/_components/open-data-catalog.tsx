@@ -8,6 +8,7 @@ import { ArrowUpRight, Database, Globe, Landmark, Rss, Table2 } from "lucide-rea
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Dialog,
   DialogContent,
@@ -120,18 +121,22 @@ export function OpenDataCatalog({
       cell: ({ row }) => {
         const items = installed[row.original.id] ?? [];
         if (items.length === 0) {
-          return <span className="text-muted-foreground">–</span>;
+          // Quiet muted dash — "nothing installed yet" reads as calm, not broken.
+          return <span className="text-muted-foreground/60">—</span>;
         }
+        // "N aktiv" via the shared StatusBadge — the same positive token as
+        // "Aktiv" on the access list. The chip opens the manage dialog.
         return (
           <button
             type="button"
             onClick={() => setActiveEntry(row.original)}
             aria-haspopup="dialog"
             aria-label={t("activeCount", { count: items.length })}
-            className="hover:bg-muted -my-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm tabular-nums underline-offset-4 hover:underline"
+            className="focus-visible:ring-brand-ring -my-1 inline-flex rounded-md outline-none focus-visible:ring-2"
           >
-            <span aria-hidden className="bg-success size-1.5 rounded-full" />
-            {items.length}
+            <StatusBadge tone="positive" appearance="dot">
+              {t("activeCount", { count: items.length })}
+            </StatusBadge>
           </button>
         );
       },

@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import { Info, Plus, Trash2 } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,11 +80,9 @@ export function EndUserAccessCard({
         {/* Dormancy hint: bindings only do anything once this grant backs an
             oauth-mode endpoint. Tell the operator which (or that it's none yet). */}
         {backingOAuthEndpoints.length === 0 ? (
-          <Alert>
-            <Info />
-            <AlertTitle>{t("notAttachedTitle")}</AlertTitle>
-            <AlertDescription>{t("notAttachedBody")}</AlertDescription>
-          </Alert>
+          <Callout variant="info" icon={<Info />} title={t("notAttachedTitle")}>
+            {t("notAttachedBody")}
+          </Callout>
         ) : (
           <p className="text-muted-foreground text-[11px]">
             {t("attachedTo", {
@@ -198,11 +196,9 @@ export function EndUserAccessCard({
 
         {/* The line: bindings only narrow collections per person. Anything that
             differs on another axis — or needs to widen — is a separate grant. */}
-        <Alert>
-          <Info />
-          <AlertTitle>{t("separateGrantTitle")}</AlertTitle>
-          <AlertDescription>{t("separateGrantBody")}</AlertDescription>
-        </Alert>
+        <Callout variant="info" icon={<Info />} title={t("separateGrantTitle")}>
+          {t("separateGrantBody")}
+        </Callout>
       </CardContent>
     </Card>
   );

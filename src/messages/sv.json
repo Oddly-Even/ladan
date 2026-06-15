@@ -580,6 +580,7 @@
     },
     "activity": {
       "title": "Senaste 24 h",
+      "empty": "Ingen indexering senaste 24 h",
       "pagesPerHour": "Sidor indexerade per timme",
       "cacheHitRatio": "Cacheträffar",
       "cost": "Embedding-kostnad",
@@ -2346,6 +2347,11 @@
     "titlePlaceholder": "Titel",
     "bodyPlaceholder": "Instruktion med '{{variabel}}'-platshållare…",
     "requiresToolsLabel": "Visa när något av dessa verktyg är tillgängligt",
+    "addTool": "Verktyg",
+    "removeTool": "Ta bort {tool}",
+    "noToolsGate": "Erbjuds alltid",
+    "badgeStandard": "Standard",
+    "badgeCustom": "Anpassad",
     "removeRecipe": "Ta bort mall",
     "addRecipe": "Lägg till mall",
     "saving": "Sparar…",
@@ -2553,6 +2559,8 @@
       "scopeMoreAria": "Visa {count} till",
       "surfaceOnly": "Endast {surface}",
       "preview": "…{token}",
+      "copyTokenRefAria": "Kopiera tokenreferens",
+      "tokenRefCopied": "Tokenreferens kopierad",
       "lastUsed": "Senast använd {date}",
       "lastUsedNever": "Aldrig använd",
       "revoked": "Spärrad",
@@ -4334,6 +4342,7 @@
       "metaTitle": "Insikter",
       "title": "Insikter",
       "subtitle": "Återkommande frågor som kunskapsbasen besvarar dåligt, grupperade i teman med förslag på åtgärd.",
+      "openCount": "{count, plural, one {# öppen} other {# öppna}}",
       "emptyTitle": "Inga luckor hittade ännu",
       "emptyDescription": "När assistenter börjar söka i kunskapsbasen lyfter den dagliga luckanalysen fram de ämnen som besvaras dåligt här.",
       "filters": {
@@ -4525,6 +4534,10 @@
         "questions": "Frågor ({count})",
         "runs": "Körningar ({count})"
       },
+      "readiness": {
+        "incomplete": "Facit ofullständigt — {count, plural, one {# fråga saknar} other {# frågor saknar}} förväntade källor.",
+        "fix": "Komplettera facit"
+      },
       "config": {
         "collections": "Kunskapsytor",
         "model": "Embedding-modell",
@@ -4587,6 +4600,10 @@
         "emptyDescription": "Starta en körning för att mäta uppsättningen genom en åtkomst eller endpoint.",
         "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",
         "emptyNoSources": "Ingen åtkomst eller endpoint exponerar ett sökverktyg ännu — skapa en under Åtkomst först.",
+        "emptyMetricsAria": "Mått en körning beräknar",
+        "mrr": "MRR",
+        "ndcg": "nDCG",
+        "judge": "AI-domare",
         "status": {
           "queued": "I kö",
           "running": "Körs",

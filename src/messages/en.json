@@ -580,6 +580,7 @@
     },
     "activity": {
       "title": "Last 24 h",
+      "empty": "No indexing in the last 24 h",
       "pagesPerHour": "Pages indexed per hour",
       "cacheHitRatio": "Cache hit ratio",
       "cost": "Embedding cost",
@@ -2371,6 +2372,11 @@
     "titlePlaceholder": "Title",
     "bodyPlaceholder": "Instruction with '{{variable}}' placeholders…",
     "requiresToolsLabel": "Show when any of these tools is available",
+    "addTool": "Tool",
+    "removeTool": "Remove {tool}",
+    "noToolsGate": "Always offered",
+    "badgeStandard": "Standard",
+    "badgeCustom": "Customized",
     "removeRecipe": "Remove recipe",
     "addRecipe": "Add recipe",
     "saving": "Saving…",
@@ -2578,6 +2584,8 @@
       "scopeMoreAria": "Show {count} more",
       "surfaceOnly": "Only {surface}",
       "preview": "…{token}",
+      "copyTokenRefAria": "Copy token reference",
+      "tokenRefCopied": "Token reference copied",
       "lastUsed": "Last used {date}",
       "lastUsedNever": "Never used",
       "revoked": "Revoked",
@@ -4334,6 +4342,7 @@
       "metaTitle": "Insights",
       "title": "Insights",
       "subtitle": "Recurring questions the knowledge base answers poorly, clustered into themes with a suggested fix.",
+      "openCount": "{count, plural, one {# open} other {# open}}",
       "emptyTitle": "No gaps found yet",
       "emptyDescription": "Once assistants query your knowledge base, the daily gap-mining job surfaces the topics it answers poorly here.",
       "filters": {
@@ -4525,6 +4534,10 @@
         "questions": "Questions ({count})",
         "runs": "Runs ({count})"
       },
+      "readiness": {
+        "incomplete": "Reference set incomplete — {count, plural, one {# question lacks} other {# questions lack}} expected sources.",
+        "fix": "Complete the reference set"
+      },
       "config": {
         "collections": "Knowledge spaces",
         "model": "Embedding model",
@@ -4587,6 +4600,10 @@
         "emptyDescription": "Start a run to score this set through a grant or endpoint.",
         "emptyNoQuestions": "Add at least one question before running.",
         "emptyNoSources": "No grant or endpoint exposes a retrieval tool yet — create one under Access first.",
+        "emptyMetricsAria": "Metrics a run computes",
+        "mrr": "MRR",
+        "ndcg": "nDCG",
+        "judge": "AI judge",
         "status": {
           "queued": "Queued",
           "running": "Running",

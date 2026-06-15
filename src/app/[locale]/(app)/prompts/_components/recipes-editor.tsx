@@ -2,13 +2,20 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,7 +106,7 @@ export function RecipesEditor({
                 onChange={(e) => update(i, { command: e.target.value })}
                 placeholder={t("commandPlaceholder")}
                 disabled={!on}
-                className="font-mono"
+                className="text-brand max-w-[12rem] font-mono"
               />
               <Input
                 value={r.title}
@@ -107,6 +114,11 @@ export function RecipesEditor({
                 placeholder={t("titlePlaceholder")}
                 disabled={!on}
               />
+              {/* Per-template state: which model is in effect (coded default vs
+                  operator-customized). Reflects the global Customize toggle. */}
+              <Badge variant={on ? "soft" : "outline"} className="shrink-0">
+                {on ? t("badgeCustom") : t("badgeStandard")}
+              </Badge>
               <Button
                 type="button"
                 variant="ghost"
@@ -124,25 +136,19 @@ export function RecipesEditor({
               placeholder={t("bodyPlaceholder")}
               disabled={!on}
               rows={3}
+              className="font-mono text-[13px]"
             />
-            <div className="grid gap-1.5">
-              <Label className="text-xs">{t("requiresToolsLabel")}</Label>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                {gateToolKinds.map((kind) => (
-                  <label
-                    key={kind}
-                    className="text-muted-foreground flex cursor-pointer items-center gap-1.5 text-xs"
-                  >
-                    <Checkbox
-                      checked={r.requiresTools.includes(kind)}
-                      disabled={!on}
-                      onCheckedChange={(c) => toggleTool(i, kind, c === true)}
-                    />
-                    <span className="font-mono">{kind}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
+            <ToolGate
+              kinds={gateToolKinds}
+              selected={r.requiresTools}
+              disabled={!on}
+              label={t("requiresToolsLabel")}
+              addLabel={t("addTool")}
+              noneLabel={t("noToolsGate")}
+              removeAria={(kind) => t("removeTool", { tool: kind })}
+              onAdd={(kind) => toggleTool(i, kind, true)}
+              onRemove={(kind) => toggleTool(i, kind, false)}
+            />
           </CardContent>
         </Card>
       ))}
@@ -163,6 +169,86 @@ export function RecipesEditor({
         <Button onClick={onSave} disabled={saving}>
           {saving ? t("saving") : t("saveButton")}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Tool-gating control: the selected tools as removable chips + a "+ tool" picker
+ * for the rest, replacing a long static checkbox grid. The recipe is offered to
+ * a client only when it exposes one of these tools.
+ */
+function ToolGate({
+  kinds,
+  selected,
+  disabled,
+  label,
+  addLabel,
+  noneLabel,
+  removeAria,
+  onAdd,
+  onRemove,
+}: {
+  kinds: string[];
+  selected: string[];
+  disabled: boolean;
+  label: string;
+  addLabel: string;
+  noneLabel: string;
+  removeAria: (kind: string) => string;
+  onAdd: (kind: string) => void;
+  onRemove: (kind: string) => void;
+}) {
+  const available = kinds.filter((k) => !selected.includes(k));
+  return (
+    <div className="grid gap-1.5">
+      <Label className="text-xs">{label}</Label>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {selected.map((kind) => (
+          <Badge key={kind} variant="soft" className="gap-1 font-mono text-[11px]">
+            {kind}
+            {!disabled ? (
+              <button
+                type="button"
+                onClick={() => onRemove(kind)}
+                aria-label={removeAria(kind)}
+                className="hover:text-brand text-muted-foreground -mr-0.5 inline-flex"
+              >
+                <X className="size-3" aria-hidden />
+              </button>
+            ) : null}
+          </Badge>
+        ))}
+        {selected.length === 0 && disabled ? (
+          <span className="text-muted-foreground text-xs">{noneLabel}</span>
+        ) : null}
+        {!disabled && available.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="border-border-strong text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:ring-brand-ring inline-flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 font-mono text-[11px] outline-none focus-visible:ring-2"
+                />
+              }
+            >
+              <Plus className="size-3" aria-hidden />
+              {addLabel}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {available.map((kind) => (
+                <DropdownMenuItem
+                  key={kind}
+                  className="font-mono text-xs"
+                  onClick={() => onAdd(kind)}
+                >
+                  {kind}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
     </div>
   );

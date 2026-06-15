@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div data-slot="table-container" className="relative w-full min-w-0 overflow-x-auto">
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}
@@ -53,7 +53,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors",
+        "hover:bg-surface-2 has-aria-expanded:bg-surface-2 data-[state=selected]:bg-surface-2 border-b transition-colors duration-150 ease-[var(--ease-out-quart)]",
         className,
       )}
       {...props}
@@ -70,7 +70,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "bg-surface-2 text-foreground min-w-0 px-[14px] py-[11px] text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         truncate && "max-w-0 truncate",
         className,
       )}
@@ -91,7 +91,7 @@ function TableCell({
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "min-w-0 px-[14px] py-[13px] align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         truncate && "max-w-0 truncate",
         className,
       )}

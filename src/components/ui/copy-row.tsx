@@ -60,16 +60,16 @@ export function CopyRow({
 
   return (
     <div className={cn("grid gap-0.5", className)}>
-      <span className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
+      <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
         {Icon ? <Icon aria-hidden className="size-4" strokeWidth={1.75} /> : null}
         {label}
       </span>
-      <InputGroup className="bg-muted/50">
+      <InputGroup className="bg-background">
         <InputGroupInput
           readOnly
           value={value ?? mask}
           title={value ?? undefined}
-          className="font-mono text-[12px]"
+          className="font-mono text-[13px]"
         />
         {value !== null ? (
           <InputGroupAddon align="inline-end">

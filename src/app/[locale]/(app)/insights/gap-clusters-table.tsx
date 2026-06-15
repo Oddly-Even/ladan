@@ -3,16 +3,18 @@
 import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAbility } from "@casl/react";
-import { Check, ChevronRight, Info, MoreHorizontal, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Info, Lightbulb, MoreHorizontal, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
+import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { AppAbility } from "@/lib/auth/rbac";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/data-table";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
   suggestGapRemediationAction,
   applyGapRemediationAction,
@@ -56,12 +58,12 @@ export type GapClusterRowView = {
 
 type BadgeVariant = React.ComponentProps<typeof Badge>["variant"];
 
-// Open gaps want attention (amber); addressed are resolved (green); dismissed
-// are intentionally parked (muted).
-const STATUS_BADGE: Record<GapStatus, BadgeVariant> = {
+// Open gaps want attention (amber); addressed are resolved (green + check);
+// dismissed are intentionally parked (neutral).
+const STATUS_TONE: Record<GapStatus, StatusTone> = {
   open: "warning",
-  addressed: "success",
-  dismissed: "secondary",
+  addressed: "positive",
+  dismissed: "neutral",
 };
 
 // Signal severity: a question that found nothing or errored is worse (red) than
@@ -88,12 +90,15 @@ function SignalBadges({ kinds }: { kinds: string[] }) {
   );
 }
 
-function StatusBadge({ status }: { status: GapStatus }) {
+function GapStatusBadge({ status }: { status: GapStatus }) {
   const t = useTranslations("Insights.index");
   return (
-    <Badge variant={STATUS_BADGE[status]} className="text-[10px]">
+    <StatusBadge
+      tone={STATUS_TONE[status]}
+      indicator={status === "addressed" ? "check" : status === "open" ? "dot" : "none"}
+    >
       {t(`status.${status}`)}
-    </Badge>
+    </StatusBadge>
   );
 }
 
@@ -373,7 +378,7 @@ function GapDetailSheet({
             {row.themeLabel}
           </SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <StatusBadge status={row.status} />
+            <GapStatusBadge status={row.status} />
             <span className="text-muted-foreground text-[12px]">{row.collectionName ?? "—"}</span>
             <span aria-hidden className="text-muted-foreground">
               ·
@@ -473,11 +478,13 @@ function GapDetailSheet({
 export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
   const t = useTranslations("Insights.index");
   const tCommon = useTranslations("Common");
-  const format = useFormatter();
   const router = useRouter();
   const ability = useAbility<AppAbility>();
   const canUpdate = ability.can("update", "Insights");
   const [isPending, startTransition] = useTransition();
+
+  // Scale the inline volume bars to the busiest gap on the page.
+  const maxCount = Math.max(1, ...rows.map((r) => r.queryCount));
 
   function setStatus(id: string, status: GapStatus) {
     startTransition(async () => {
@@ -499,11 +506,18 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
             onSetStatus={setStatus}
             onRefresh={() => router.refresh()}
           />
-          <p className="text-muted-foreground mt-0.5 ml-[1.125rem] line-clamp-2 text-[12px]">
-            {row.original.suggestedAction}
-          </p>
+          <div className="mt-0.5 ml-[1.125rem] flex items-start gap-1.5">
+            <Lightbulb className="text-brand mt-[3px] size-3 shrink-0" aria-hidden />
+            <p className="text-muted-foreground line-clamp-2 text-[12px]">
+              {row.original.suggestedAction}
+            </p>
+          </div>
           <div className="mt-1.5 ml-[1.125rem] flex flex-wrap items-center gap-1">
-            <SignalBadges kinds={row.original.signalKinds} />
+            {/* Severity is only meaningful while the gap is open; a resolved or
+                dismissed row drops the stale tags. */}
+            {row.original.status === "open" ? (
+              <SignalBadges kinds={row.original.signalKinds} />
+            ) : null}
             {row.original.appliedRemediations.length > 0 ? (
               <Badge variant="success" className="gap-1 text-[10px]">
                 <Check className="size-3" aria-hidden />
@@ -527,17 +541,13 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
     {
       id: "count",
       header: t("columns.count"),
-      cell: ({ row }) => (
-        <span className="text-muted-foreground font-mono text-[12px]">
-          {format.number(row.original.queryCount)}
-        </span>
-      ),
-      meta: { width: "w-20", align: "right" },
+      cell: ({ row }) => <VolumeCell count={row.original.queryCount} max={maxCount} />,
+      meta: { width: "w-24", align: "right" },
     },
     {
       id: "status",
       header: t("columns.status"),
-      cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      cell: ({ row }) => <GapStatusBadge status={row.original.status} />,
       meta: { width: "w-28" },
     },
     ...(canUpdate
@@ -580,8 +590,28 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
       columns={columns}
       data={rows}
       getRowId={(r) => r.id}
-      rowClassName={() => "align-top"}
+      // Resolved / dismissed gaps fade back so the open queue reads first;
+      // hover restores them for a closer look.
+      rowClassName={(r) =>
+        cn("align-top", r.status !== "open" && "opacity-55 transition-opacity hover:opacity-100")
+      }
       aria-label={t("title")}
     />
+  );
+}
+
+/** Query volume as a number + a bar scaled to the busiest gap on the page. */
+function VolumeCell({ count, max }: { count: number; max: number }) {
+  const format = useFormatter();
+  const pct = Math.round((count / max) * 100);
+  return (
+    <span className="flex items-center justify-end gap-2">
+      <span className="text-foreground font-heading text-[14px] font-semibold tabular-nums">
+        {format.number(count)}
+      </span>
+      <span className="bg-border h-1 w-9 shrink-0 overflow-hidden rounded-full">
+        <span className="bg-brand/50 block h-full rounded-full" style={{ width: `${pct}%` }} />
+      </span>
+    </span>
   );
 }

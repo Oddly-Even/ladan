@@ -51,9 +51,11 @@
   --color-border-strong: var(--border-strong);
   --color-border-subtle: var(--border-subtle);
   --color-destructive: var(--destructive);
+  --color-destructive-muted: var(--destructive-muted);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-muted: var(--brand-muted);
   --color-brand-ring: var(--brand-ring);
@@ -75,10 +77,17 @@
   --color-kind-eplatform-muted: var(--kind-eplatform-muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  /* Spec depth/text layers (DESIGN_SPEC §1): page-canvas behind panels, a
+   * secondary text tone between foreground and muted, and a faint tone for
+   * placeholders / empty "—". Additive — existing surfaces/text tokens stay. */
+  --color-canvas: var(--canvas);
+  --color-fg-2: var(--fg-2);
+  --color-faint: var(--faint);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -99,40 +108,49 @@
   --dur-instant: 75ms;
   --dur-fast: 150ms;
   --dur-medium: 300ms;
+  /* Elevation (DESIGN_SPEC §1): `shadow-card` for resting cards/tables,
+   * `shadow-pop` for popovers/dialogs/floating bars. Values are theme-aware
+   * via the `--elevation-*` vars in :root / .dark. */
+  --shadow-card: var(--elevation-card);
+  --shadow-pop: var(--elevation-pop);
 }
 
 :root {
-  /* Warm paper surfaces (#faf7f1 / #f3efe6 / #ece7da) + near-black ink (#1b1714). */
-  --background: oklch(0.972 0.007 85);
-  --foreground: oklch(0.225 0.008 50);
-  --card: oklch(0.982 0.006 85);
-  --card-foreground: oklch(0.225 0.008 50);
-  --surface-1: oklch(0.982 0.006 85);
-  --surface-2: oklch(0.95 0.009 85);
-  --surface-sunken: oklch(0.928 0.013 85);
-  --popover: oklch(0.985 0.006 85);
-  --popover-foreground: oklch(0.225 0.008 50);
-  --primary: oklch(0.225 0.006 50);
-  --primary-foreground: oklch(0.972 0.007 85);
-  --secondary: oklch(0.95 0.008 85);
-  --secondary-foreground: oklch(0.225 0.006 50);
-  --muted: oklch(0.95 0.008 85);
-  --muted-foreground: oklch(0.555 0.007 75);
-  --accent: oklch(0.95 0.008 85);
-  --accent-foreground: oklch(0.225 0.006 50);
-  /* Falu oxide red (#7B2D26) — identity accent, used sparingly. */
-  --brand: oklch(0.4 0.11 32);
+  /* Warm paper surfaces + near-black ink. Values verbatim from DESIGN_SPEC §1 /
+   * ladan-review.css — warm neutral hue ~78 (not 85). */
+  --background: oklch(0.962 0.008 78);
+  --foreground: oklch(0.235 0.012 60);
+  --card: oklch(0.985 0.005 78);
+  --card-foreground: oklch(0.235 0.012 60);
+  --surface-1: oklch(0.985 0.005 78);
+  --surface-2: oklch(0.972 0.006 78);
+  --surface-sunken: oklch(0.935 0.01 78);
+  --popover: oklch(0.985 0.005 78);
+  --popover-foreground: oklch(0.235 0.012 60);
+  --primary: oklch(0.255 0.012 60);
+  --primary-hover: oklch(0.32 0.012 60);
+  --primary-foreground: oklch(0.98 0.004 78);
+  --secondary: oklch(0.972 0.006 78);
+  --secondary-foreground: oklch(0.235 0.012 60);
+  --muted: oklch(0.972 0.006 78);
+  --muted-foreground: oklch(0.55 0.012 65);
+  --accent: oklch(0.972 0.006 78);
+  --accent-foreground: oklch(0.235 0.012 60);
+  /* Falu oxide red (#7B2D26) — identity accent only, never a button fill.
+   * --brand-strong (#5E211D) is the text tone on brand-muted surfaces. */
+  --brand: oklch(0.404 0.108 31);
+  --brand-strong: oklch(0.33 0.087 31);
   --brand-foreground: oklch(0.985 0 0);
-  --brand-muted: oklch(0.4 0.11 32 / 0.1);
-  --brand-ring: oklch(0.4 0.11 32 / 0.35);
+  --brand-muted: oklch(0.404 0.108 31 / 0.11);
+  --brand-ring: oklch(0.404 0.108 31 / 0.34);
   --tag: oklch(0.47 0.13 195);
   --tag-foreground: oklch(0.985 0 0);
   --tag-muted: oklch(0.47 0.13 195 / 0.16);
   --tag-ring: oklch(0.47 0.13 195 / 0.35);
-  --success: oklch(0.62 0.14 150);
-  --success-muted: oklch(0.62 0.14 150 / 0.12);
-  --warning: oklch(0.74 0.15 75);
-  --warning-muted: oklch(0.74 0.15 75 / 0.12);
+  --success: oklch(0.55 0.12 150);
+  --success-muted: oklch(0.55 0.12 150 / 0.16);
+  --warning: oklch(0.62 0.13 70);
+  --warning-muted: oklch(0.72 0.14 70 / 0.22);
   /* Categorical crawl-kind tints (web/sitemap/feed/Open ePlatform). Deliberately
    * outside the status palette above — blue/teal/violet/slate never collide with
    * the green/amber/red status pill that sits beside the kind badge. */
@@ -144,19 +162,35 @@
   --kind-feed-muted: oklch(0.52 0.16 300 / 0.12);
   --kind-eplatform: oklch(0.5 0.03 255);
   --kind-eplatform-muted: oklch(0.5 0.03 255 / 0.12);
-  /* Bright alert red (#dc2626) — error/destructive only, kept distinct from oxide brand. */
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0.011 85);
-  --border-strong: oklch(0.79 0.018 85);
-  --border-subtle: oklch(0.93 0.009 85);
-  --input: oklch(0.9 0.011 85);
-  --ring: oklch(0.7 0.006 75);
-  --chart-1: oklch(0.4 0.11 32);
+  /* Alert red (#c23b34) — error/destructive only. Calmer than the old bright
+   * red, still distinct from the oxide brand (DESIGN_SPEC §1). */
+  --destructive: oklch(0.565 0.176 26);
+  --destructive-muted: oklch(0.565 0.176 26 / 0.12);
+  --border: oklch(0.885 0.01 78);
+  --border-strong: oklch(0.83 0.012 70);
+  --border-subtle: oklch(0.915 0.008 78);
+  --input: oklch(0.885 0.01 78);
+  /* Focus ring is brand-tinted (DESIGN_SPEC §1: color-mix(#7b2d26 34%)). */
+  --ring: oklch(0.404 0.108 31 / 0.34);
+  /* DESIGN_SPEC §1 depth/text layers + elevation. `--canvas` (page behind
+   * content) is darker than `--background`; `--fg-2` / `--faint` sit between
+   * `--foreground` and `--muted-foreground`. */
+  --canvas: oklch(0.945 0.009 78);
+  --fg-2: oklch(0.38 0.012 60);
+  --faint: oklch(0.68 0.01 70);
+  --elevation-card: 0 1px 2px oklch(0.2 0.02 60 / 0.04), 0 4px 16px oklch(0.2 0.02 60 / 0.05);
+  --elevation-pop: 0 12px 40px oklch(0.2 0.02 60 / 0.14), 0 2px 8px oklch(0.2 0.02 60 / 0.08);
+  --chart-1: oklch(0.404 0.108 31);
   --chart-2: oklch(0.62 0.17 145);
-  --chart-3: oklch(0.74 0.15 75);
-  --chart-4: oklch(0.577 0.245 27);
-  --chart-5: oklch(0.555 0.007 75);
-  --radius: 0.3125rem;
+  --chart-3: oklch(0.62 0.13 70);
+  --chart-4: oklch(0.565 0.176 26);
+  --chart-5: oklch(0.55 0.012 65);
+  /* DESIGN_SPEC §1 radius scale. The proportional multipliers in @theme inline
+   * (sm 0.6 / md 0.8 / lg 1 / xl 1.4 / 2xl 1.8 / 3xl 2.2) already match the
+   * spec's ratios — they were just anchored too small. 9px base lands the
+   * spec targets: buttons (rounded-lg) 9px, cards (rounded-xl) ~13px,
+   * checkboxes/nav (rounded-sm) ~6px, dialogs (rounded-2xl) ~16px. */
+  --radius: 0.5625rem;
   /* Map shadcn sidebar tokens onto the project palette: the aside reuses
    * `--surface-sunken` for the panel and `--brand-muted` for hover/active so
    * the primitive inherits the existing aesthetic (oxide-red highlight, no
@@ -168,43 +202,46 @@
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: var(--brand-muted);
-  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--brand-strong);
   --sidebar-border: var(--border-strong);
   --sidebar-ring: var(--brand-ring);
 }
 
 .dark {
-  /* Warm near-black (derived — the Falu prototype is light-only). */
-  --background: oklch(0.18 0.006 60);
-  --foreground: oklch(0.95 0.006 85);
-  --card: oklch(0.215 0.006 60);
-  --card-foreground: oklch(0.95 0.006 85);
-  --surface-1: oklch(0.215 0.006 60);
-  --surface-2: oklch(0.25 0.006 60);
-  --surface-sunken: oklch(0.16 0.006 60);
-  --popover: oklch(0.215 0.006 60);
-  --popover-foreground: oklch(0.95 0.006 85);
-  --primary: oklch(0.92 0.006 85);
-  --primary-foreground: oklch(0.205 0.006 60);
-  --secondary: oklch(0.26 0.006 60);
-  --secondary-foreground: oklch(0.95 0.006 85);
-  --muted: oklch(0.26 0.006 60);
-  --muted-foreground: oklch(0.7 0.006 80);
-  --accent: oklch(0.26 0.006 60);
-  --accent-foreground: oklch(0.95 0.006 85);
-  /* Dusty oxide (#c4796b) — lifted for contrast on warm near-black. */
-  --brand: oklch(0.63 0.085 35);
-  --brand-foreground: oklch(0.18 0.006 60);
-  --brand-muted: oklch(0.63 0.085 35 / 0.16);
-  --brand-ring: oklch(0.63 0.085 35 / 0.45);
+  /* Warm near-black. Values verbatim from DESIGN_SPEC §1 .dark (hue ~65). */
+  --background: oklch(0.185 0.006 65);
+  --foreground: oklch(0.95 0.004 78);
+  --card: oklch(0.222 0.006 65);
+  --card-foreground: oklch(0.95 0.004 78);
+  --surface-1: oklch(0.222 0.006 65);
+  --surface-2: oklch(0.205 0.006 65);
+  --surface-sunken: oklch(0.165 0.006 65);
+  --popover: oklch(0.222 0.006 65);
+  --popover-foreground: oklch(0.95 0.004 78);
+  --primary: oklch(0.95 0.004 78);
+  --primary-hover: oklch(0.86 0.004 78);
+  --primary-foreground: oklch(0.2 0.006 65);
+  --secondary: oklch(0.205 0.006 65);
+  --secondary-foreground: oklch(0.95 0.004 78);
+  --muted: oklch(0.205 0.006 65);
+  --muted-foreground: oklch(0.66 0.01 70);
+  --accent: oklch(0.205 0.006 65);
+  --accent-foreground: oklch(0.95 0.004 78);
+  /* Dusty oxide (#d08a7d) — lifted for contrast on warm near-black;
+   * --brand-strong (#e0a094) is the text tone on brand-muted. */
+  --brand: oklch(0.685 0.072 34);
+  --brand-strong: oklch(0.755 0.066 32);
+  --brand-foreground: oklch(0.185 0.006 65);
+  --brand-muted: oklch(0.685 0.072 34 / 0.18);
+  --brand-ring: oklch(0.685 0.072 34 / 0.42);
   --tag: oklch(0.7 0.11 195);
   --tag-foreground: oklch(0.18 0.006 60);
   --tag-muted: oklch(0.7 0.11 195 / 0.2);
   --tag-ring: oklch(0.7 0.11 195 / 0.45);
-  --success: oklch(0.68 0.13 150);
-  --success-muted: oklch(0.68 0.13 150 / 0.18);
-  --warning: oklch(0.78 0.14 75);
-  --warning-muted: oklch(0.78 0.14 75 / 0.18);
+  --success: oklch(0.74 0.13 150);
+  --success-muted: oklch(0.74 0.13 150 / 0.2);
+  --warning: oklch(0.8 0.13 75);
+  --warning-muted: oklch(0.8 0.13 75 / 0.22);
   /* Categorical crawl-kind tints — lifted for contrast on warm near-black. */
   --kind-web: oklch(0.72 0.12 255);
   --kind-web-muted: oklch(0.72 0.12 255 / 0.18);
@@ -214,24 +251,31 @@
   --kind-feed-muted: oklch(0.72 0.15 300 / 0.18);
   --kind-eplatform: oklch(0.72 0.03 255);
   --kind-eplatform-muted: oklch(0.72 0.03 255 / 0.18);
-  /* Bright alert red (#f87171) — error/destructive only. */
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.95 0.01 85 / 10%);
-  --border-strong: oklch(0.95 0.01 85 / 16%);
-  --border-subtle: oklch(0.95 0.01 85 / 6%);
-  --input: oklch(0.95 0.01 85 / 15%);
-  --ring: oklch(0.56 0.006 75);
-  --chart-1: oklch(0.63 0.085 35);
+  /* Alert red (#f0837b) — error/destructive only (DESIGN_SPEC §1 .dark). */
+  --destructive: oklch(0.715 0.13 26);
+  --destructive-muted: oklch(0.715 0.13 26 / 0.16);
+  --border: oklch(1 0 0 / 0.1);
+  --border-strong: oklch(1 0 0 / 0.17);
+  --border-subtle: oklch(1 0 0 / 0.06);
+  --input: oklch(1 0 0 / 0.1);
+  --ring: oklch(0.685 0.072 34 / 0.42);
+  /* DESIGN_SPEC §1 depth/text layers + elevation (dark). */
+  --canvas: oklch(0.155 0.006 65);
+  --fg-2: oklch(0.82 0.006 78);
+  --faint: oklch(0.52 0.01 70);
+  --elevation-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 4px 18px oklch(0 0 0 / 0.34);
+  --elevation-pop: 0 18px 50px oklch(0 0 0 / 0.5), 0 2px 10px oklch(0 0 0 / 0.4);
+  --chart-1: oklch(0.685 0.072 34);
   --chart-2: oklch(0.68 0.16 145);
-  --chart-3: oklch(0.78 0.14 75);
-  --chart-4: oklch(0.704 0.191 22);
+  --chart-3: oklch(0.8 0.13 75);
+  --chart-4: oklch(0.715 0.13 26);
   --chart-5: oklch(0.7 0.006 80);
   --sidebar: var(--surface-sunken);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: oklch(0.922 0 0);
   --sidebar-primary-foreground: oklch(0.205 0 0);
   --sidebar-accent: var(--brand-muted);
-  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--brand-strong);
   --sidebar-border: var(--border-strong);
   --sidebar-ring: var(--brand-ring);
 }
@@ -242,6 +286,10 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* DESIGN_SPEC §2 base body: 15px / 1.55. Components that need other sizes
+     * set them explicitly (text-sm, text-xs, the mono eyebrow scale, etc.). */
+    font-size: 15px;
+    line-height: 1.55;
   }
   html {
     @apply font-sans;

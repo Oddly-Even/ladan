@@ -25,18 +25,19 @@ export function WizardRail({
 }) {
   return (
     <ol className="grid gap-2">
-      {steps.map((item) => {
+      {steps.map((item, index) => {
         const isActive = item.value === current;
         const isComplete = item.value < current;
+        const isLast = index === steps.length - 1;
         const content = (
           <>
             <span
               className={cn(
-                "mt-0.5 flex size-6 items-center justify-center rounded-full border text-[11px] font-medium",
+                "mt-0.5 flex size-[26px] items-center justify-center rounded-full border-[1.5px] font-mono text-[12px] font-medium",
                 isComplete
                   ? "border-brand bg-brand text-brand-foreground"
                   : isActive
-                    ? "border-brand text-brand"
+                    ? "border-brand bg-brand-muted text-brand-strong ring-brand-ring ring-[3px]"
                     : "border-border-strong text-muted-foreground",
               )}
             >
@@ -53,8 +54,18 @@ export function WizardRail({
         return (
           <li
             key={item.value}
-            className={cn("rounded-lg", isActive && "bg-background ring-border ring-1")}
+            className={cn("relative rounded-lg", isActive && "bg-background ring-border ring-1")}
           >
+            {/* Connector from this dot down to the next — brand once traversed. */}
+            {!isLast ? (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute top-9 left-[1.25rem] h-[calc(100%-1rem)] w-px -translate-x-1/2",
+                  isComplete ? "bg-brand" : "bg-border-strong",
+                )}
+              />
+            ) : null}
             {isComplete ? (
               <button
                 type="button"

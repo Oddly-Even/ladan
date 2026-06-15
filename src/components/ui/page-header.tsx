@@ -34,7 +34,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn("border-border-subtle mb-6 border-b pb-5", className)}>
+    <header className={cn("mb-[26px]", className)}>
       {backHref ? (
         <Link
           href={backHref}
@@ -48,11 +48,11 @@ export function PageHeader({
         <div className="flex min-w-0 items-center gap-4">
           {media ? <div className="shrink-0">{media}</div> : null}
           <div className="min-w-0">
-            <h1 className="text-foreground font-heading text-[22px] leading-7 font-semibold tracking-[-0.015em]">
+            <h1 className="text-foreground font-heading text-[30px] leading-[1.15] font-extrabold tracking-[-0.02em]">
               {title}
             </h1>
             {subtitle ? (
-              <p className="text-muted-foreground mt-1 max-w-2xl text-[13px] leading-5">
+              <p className="text-muted-foreground mt-[9px] max-w-2xl text-[14px] leading-[1.55]">
                 {subtitle}
               </p>
             ) : null}

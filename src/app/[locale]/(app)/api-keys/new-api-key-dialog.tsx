@@ -274,7 +274,7 @@ export function NewApiKeyDialog({
                       />
                     </div>
 
-                    <SurfacesField surfaces={surfaces} onChange={setSurfaces} />
+                    <SurfacesField surfaces={surfaces} onChange={setSurfaces} variant="cards" />
                   </div>
                 ) : null}
 

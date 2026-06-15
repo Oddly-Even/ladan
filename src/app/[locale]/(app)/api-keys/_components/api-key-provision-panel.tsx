@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
-  CircleCheck,
   ExternalLink,
   Loader2,
   Plug,
@@ -19,6 +18,7 @@ import {
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Dialog,
   DialogContent,
@@ -266,10 +266,9 @@ export function ApiKeyProvisionPanel({
             </div>
           ) : (
             <div className="flex items-center gap-1.5">
-              <Badge variant="success" className="gap-1 text-[10px]">
-                <CircleCheck className="size-3" />
+              <StatusBadge tone="positive" indicator="check">
                 {t("syncedBadge")}
-              </Badge>
+              </StatusBadge>
               <span className="text-muted-foreground text-xs">{t("syncedHint")}</span>
             </div>
           )}
