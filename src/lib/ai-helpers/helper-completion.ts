@@ -18,7 +18,17 @@ import type { FeatureKey } from "@/lib/usage/features";
 import { assertFeatureEnabled } from "@/lib/usage/feature-settings";
 import { assertFeatureCapAllows } from "@/lib/usage/cost-caps";
 
-const HELPER_GENERATE_TIMEOUT_MS = 45_000;
+/** Free-text drafts (tool/server/audience descriptions) are short and fast. */
+const HELPER_TEXT_TIMEOUT_MS = 45_000;
+/**
+ * Structured (generateObject) helpers share the same small input but do far
+ * heavier work: schema-constrained JSON decoding of up to a few thousand
+ * tokens. On a small/slow operator-configured helper model that constrained
+ * decode legitimately runs past 45s, so the object path gets a longer hard
+ * deadline than the text drafts. (The input is tiny — ~1.5K tokens — so this is
+ * a decode-latency ceiling, not a payload problem.)
+ */
+const HELPER_OBJECT_TIMEOUT_MS = 120_000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 220;
 /** Structured (generateObject) helpers emit JSON, so they need more headroom. */
 const DEFAULT_OBJECT_MAX_OUTPUT_TOKENS = 2000;
@@ -55,6 +65,8 @@ export type HelperCompletionInput = {
   featureKey: FeatureKey;
   maxOutputTokens?: number;
   temperature?: number;
+  /** Override the hard abort deadline (ms). Defaults to {@link HELPER_TEXT_TIMEOUT_MS}. */
+  timeoutMs?: number;
 };
 
 /**
@@ -77,7 +89,7 @@ export async function runHelperCompletion(
   return withLlmSpan(input.attribution.phase, async () => {
     const startedAt = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), input.timeoutMs ?? HELPER_TEXT_TIMEOUT_MS);
     const result = await generateText({
       model: chatModel,
       system: input.system,
@@ -132,6 +144,8 @@ export type HelperObjectInput<S extends z.ZodTypeAny> = {
   featureKey: FeatureKey;
   maxOutputTokens?: number;
   temperature?: number;
+  /** Override the hard abort deadline (ms). Defaults to {@link HELPER_OBJECT_TIMEOUT_MS}. */
+  timeoutMs?: number;
 };
 
 /**
@@ -155,7 +169,10 @@ export async function runHelperObject<S extends z.ZodTypeAny>(
   return withLlmSpan(input.attribution.phase, async () => {
     const startedAt = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
+    const timeout = setTimeout(
+      () => controller.abort(),
+      input.timeoutMs ?? HELPER_OBJECT_TIMEOUT_MS,
+    );
     const result = await generateObject({
       model: chatModel,
       schema: input.schema,
