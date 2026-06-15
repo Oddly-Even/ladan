@@ -144,7 +144,7 @@ export function Topbar({
       />
       <div className="flex min-w-0 flex-1 items-center gap-3 px-4">
         <Breadcrumb className="min-w-0 flex-1">
-          <BreadcrumbList className="flex-nowrap text-[13px]">
+          <BreadcrumbList className="flex-nowrap font-mono text-[12.5px]">
             {crumbs.map((crumb, i) => {
               const isLast = i === crumbs.length - 1;
               const label = crumb.navKey ? tSections(crumb.navKey) : (crumb.raw ?? "");
@@ -152,7 +152,7 @@ export function Topbar({
                 <Fragment key={`${i}-${label}`}>
                   <BreadcrumbItem className="min-w-0">
                     {isLast || !crumb.href ? (
-                      <BreadcrumbPage className="text-foreground truncate font-medium">
+                      <BreadcrumbPage className="text-muted-foreground truncate font-normal">
                         {label}
                       </BreadcrumbPage>
                     ) : (

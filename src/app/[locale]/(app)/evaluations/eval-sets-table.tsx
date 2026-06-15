@@ -78,7 +78,7 @@ export function EvalSetsTable({ rows }: { rows: EvalSetRowView[] }) {
           {format.number(row.original.runCount)}
         </span>
       ),
-      meta: { width: "w-20", align: "right" },
+      meta: { width: "w-24", align: "right" },
     },
   ];
 

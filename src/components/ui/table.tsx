@@ -70,7 +70,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "bg-surface-2 text-foreground min-w-0 px-[14px] py-[11px] text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "bg-surface-2 text-muted-foreground min-w-0 px-[14px] py-[11px] text-left align-bottom font-mono text-[10.5px] font-medium tracking-[0.07em] break-words uppercase [&:has([role=checkbox])]:pr-0",
         truncate && "max-w-0 truncate",
         className,
       )}

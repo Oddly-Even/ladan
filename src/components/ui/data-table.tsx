@@ -299,18 +299,20 @@ export function DataTableColumnHeader<TData, TValue>({
       type="button"
       onClick={() => column.toggleSorting(sorted === "asc")}
       className={cn(
-        "text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-1 rounded font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase transition-colors outline-none focus-visible:ring-2",
+        "text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring flex w-full items-center gap-1 rounded font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase transition-colors outline-none focus-visible:ring-2",
         align === "right" && "flex-row-reverse",
         align === "center" && "justify-center",
       )}
     >
-      {children}
+      <span className={cn("min-w-0 break-words", align === "right" && "text-right")}>
+        {children}
+      </span>
       {sorted === "asc" ? (
-        <ArrowUp className="size-3" />
+        <ArrowUp className="size-3 shrink-0" />
       ) : sorted === "desc" ? (
-        <ArrowDown className="size-3" />
+        <ArrowDown className="size-3 shrink-0" />
       ) : (
-        <ChevronsUpDown className="size-3 opacity-50" />
+        <ChevronsUpDown className="size-3 shrink-0 opacity-50" />
       )}
     </button>
   );
