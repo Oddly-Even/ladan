@@ -47,11 +47,7 @@ import {
 } from "../api-keys/_components/provision-target-fields";
 import type { HydratedSpaceSetupProposal } from "@/lib/commands/space-setup";
 import type { ReachTargets } from "@/lib/commands/integrations";
-import { PlaygroundSessionProvider } from "../_components/playground-session-context";
-import {
-  PlaygroundChatPanel,
-  type PlaygroundChatModelOption,
-} from "../_components/playground-chat-panel";
+import { SetupIndexingStatus, type SetupSource } from "./_components/setup-indexing-status";
 import { KoladaParams } from "../open-data/_components/dataset-params/kolada";
 import { ScbParams } from "../open-data/_components/dataset-params/scb";
 import { SocialstyrelsenParams } from "../open-data/_components/dataset-params/socialstyrelsen";
@@ -64,11 +60,13 @@ const TOTAL_STEPS = 4;
 /**
  * The knowledge backing the package once assembled — one new space, or N reused
  * existing spaces. Carries the collection ids (for the grant scope at the expose
- * step) and per-space endpoint slug (for the embedded Test chat).
+ * step), per-space endpoint slug, and the freshly-installed sources (for the
+ * live indexing-status panel; empty when reusing existing spaces).
  */
 type AppliedPackage = {
   spaces: { slug: string; name: string; mcpServerSlug: string }[];
   collectionIds: string[];
+  sources: SetupSource[];
 };
 
 const DATASET_PARAMS = {
@@ -93,7 +91,6 @@ export function SpaceSetupWizard({
   availableModels,
   defaultEmbeddingModelId,
   reachTargets = { openwebui: [], eneo: [] },
-  completionModels = [],
 }: {
   /** Controlled by the parent create menu — this dialog has no trigger of its own. */
   open: boolean;
@@ -102,8 +99,6 @@ export function SpaceSetupWizard({
   defaultEmbeddingModelId?: string;
   /** Configured downstream chat integrations the new space can be exposed to (Reach step). */
   reachTargets?: ReachTargets;
-  /** Chat models for the embedded "test it" playground (empty ⇒ Test hidden). */
-  completionModels?: PlaygroundChatModelOption[];
 }) {
   const router = useRouter();
   const t = useTranslations("SpaceSetup");
@@ -247,6 +242,8 @@ export function SpaceSetupWizard({
         setApplied({
           spaces: resolved.map(({ slug, name, mcpServerSlug }) => ({ slug, name, mcpServerSlug })),
           collectionIds: resolved.map((r) => r.id),
+          // Reuse installs nothing — existing spaces are used as-is.
+          sources: [],
         });
         return;
       }
@@ -276,12 +273,17 @@ export function SpaceSetupWizard({
         runNow: true,
       });
       toast.success(t("applySuccess", { count: result.installed.length }));
-      // Don't navigate away — transition into the Expose + Test phase so the
-      // operator can expose the knowledge to a chat client and try it.
+      // Don't navigate away — transition into the Expose + indexing phase so the
+      // operator can expose the knowledge to a chat client and watch it index.
       router.refresh();
       setApplied({
         spaces: [{ slug: result.slug, name, mcpServerSlug: result.mcpServerSlug }],
         collectionIds: [result.collectionId],
+        sources: result.installed.map((s) => ({
+          sourceId: s.sourceId,
+          kind: s.kind,
+          title: s.title,
+        })),
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("applyError"));
@@ -296,12 +298,6 @@ export function SpaceSetupWizard({
     reset();
   }
 
-  /** First non-empty example question, for the Test chat hint. */
-  const firstExampleQuestion = questions
-    .split("\n")
-    .map((q) => q.trim())
-    .find(Boolean);
-
   const railSteps: WizardStepItem[] = [
     { value: 1, title: t("goalStepTitle"), description: t("goalStepShort") },
     { value: 2, title: t("basicsStepTitle"), description: t("basicsStepShort") },
@@ -315,11 +311,9 @@ export function SpaceSetupWizard({
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : reset())}>
       <DialogContent className="flex h-[min(90vh,760px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
         {applied ? (
-          <ExposeAndTestPhase
+          <ExposeAndIndexPhase
             applied={applied}
             reachTargets={reachTargets}
-            completionModels={completionModels}
-            exampleQuestion={firstExampleQuestion}
             onDone={finishToCollection}
           />
         ) : (
@@ -702,19 +696,19 @@ type ExposeState = "idle" | "pending" | "done" | "error";
  * the integration-aware target picker — for OpenWebUI a specific model, for Eneo a
  * space (+ optional assistant). A grant scoped to the assembled spaces is minted
  * silently and provisioned to that target; the operator never sees a bearer token.
- * Then try a question against the corpus right here.
+ *
+ * Testing the corpus is deliberately left to the client's own platform (we don't
+ * embed a chat here, to avoid cannibalizing the end-user chat). Instead we surface
+ * the live indexing status of the freshly-installed sources, since they fetch in
+ * the background and the space fills in over the next few minutes.
  */
-function ExposeAndTestPhase({
+function ExposeAndIndexPhase({
   applied,
   reachTargets,
-  completionModels,
-  exampleQuestion,
   onDone,
 }: {
   applied: AppliedPackage;
   reachTargets: ReachTargets;
-  completionModels: PlaygroundChatModelOption[];
-  exampleQuestion?: string;
   onDone: () => void;
 }) {
   const t = useTranslations("SpaceSetup");
@@ -801,27 +795,8 @@ function ExposeAndTestPhase({
           ) : null}
         </section>
 
-        {completionModels.length > 0 && primary ? (
-          <section className="grid min-h-0 gap-2">
-            <div className="text-sm font-medium">{t("reach.testHeading")}</div>
-            <div className="border-border h-[320px] overflow-hidden rounded-lg border">
-              <PlaygroundSessionProvider>
-                <PlaygroundChatPanel
-                  backend={{
-                    kind: "mcp-playground",
-                    serverSlug: primary.mcpServerSlug,
-                    completionModels,
-                  }}
-                  showExposure={false}
-                  emptyText={
-                    exampleQuestion
-                      ? t("reach.testEmpty", { question: exampleQuestion })
-                      : undefined
-                  }
-                />
-              </PlaygroundSessionProvider>
-            </div>
-          </section>
+        {applied.sources.length > 0 && primary ? (
+          <SetupIndexingStatus sources={applied.sources} slug={primary.slug} />
         ) : null}
       </div>
 

@@ -2,10 +2,7 @@ import "server-only";
 
 import { authzFromSession } from "@/lib/auth/authz";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
-import {
-  listCompletionModels,
-  loadDefaultHelperCompletionModel,
-} from "@/lib/providers/completion-models";
+import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { resolveReachTargets, type ReachTargets } from "@/lib/commands/integrations";
 
 export type GoalFunnelInputs = {
@@ -13,8 +10,6 @@ export type GoalFunnelInputs = {
   canUse: boolean;
   availableModels: { id: string; name: string; providerLabel: string }[];
   defaultEmbeddingModelId?: string;
-  /** Chat models for the embedded "test it" playground (empty ⇒ Test section hidden). */
-  completionModels: { id: string; name: string }[];
   /** Configured downstream chat integrations the new space can be exposed to. */
   reachTargets: ReachTargets;
 };
@@ -36,14 +31,12 @@ export async function loadGoalFunnelInputs(): Promise<GoalFunnelInputs> {
     return {
       canUse: false,
       availableModels: [],
-      completionModels: [],
       reachTargets: { openwebui: [], eneo: [] },
     };
   }
 
-  const [modelOptions, completionRows, reachTargets] = await Promise.all([
+  const [modelOptions, reachTargets] = await Promise.all([
     listEmbeddingModelOptions(),
-    listCompletionModels(),
     resolveReachTargets(authz),
   ]);
 
@@ -51,7 +44,6 @@ export async function loadGoalFunnelInputs(): Promise<GoalFunnelInputs> {
     canUse: true,
     availableModels: modelOptions.models,
     defaultEmbeddingModelId: modelOptions.defaultId,
-    completionModels: completionRows.map((m) => ({ id: m.id, name: m.name })),
     reachTargets,
   };
 }

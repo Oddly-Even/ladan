@@ -155,7 +155,7 @@
     "applyError": "Could not create the knowledge space.",
     "reach": {
       "title": "Ready to use in your team's chat",
-      "body": "Last step of the chain: make it reachable where your team already chats, then try a question to see it work.",
+      "body": "Last step of the chain: make it reachable where your team already chats. The sources fetch and index in the background while you do.",
       "reachHeading": "Reach your team",
       "pairOpenWebUi": "Make it reachable in {label} (OpenWebUI)",
       "pairEneo": "Make it reachable in {label} (Eneo)",
@@ -165,9 +165,20 @@
       "error": "Could not make the space reachable. Try again.",
       "noIntegration": "Connect your chat tool first, then come back to make this space reachable there.",
       "connectLink": "Connect a chat tool",
-      "testHeading": "Try it",
-      "testEmpty": "Ask a question to test the new space, for example: {question}",
       "done": "Done"
+    },
+    "indexing": {
+      "heading": "Indexing in the background",
+      "headingDone": "Indexing complete",
+      "subline": "This can take a few minutes — the space fills in as the sources finish.",
+      "indexed": "Indexed",
+      "follow": "Follow progress",
+      "state": {
+        "queued": "Queued",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      }
     }
   },
   "Sort": {
@@ -2957,6 +2968,18 @@
       "savingName": "Saving…",
       "saveScopeButton": "Save scope",
       "savingScope": "Saving…",
+      "duplicateSectionTitle": "Duplicate grant",
+      "duplicateSubtitle": "Create a copy of this grant's configuration with its own new token — to give another destination or teammate the same access without rotating (and breaking) this grant's existing token.",
+      "duplicateButton": "Duplicate",
+      "duplicating": "Duplicating…",
+      "duplicateDialogTitle": "Duplicate grant",
+      "duplicateDialogBody": "The copy gets the same collections, capabilities and surfaces, plus its own fresh token. It starts unprovisioned.",
+      "duplicateNameLabel": "Name",
+      "duplicateNameDefault": "{name} (copy)",
+      "relationTitle": "Related grants",
+      "relationSubtitle": "Grants linked to this one by duplication.",
+      "relationCopiedFrom": "Copied from",
+      "relationCopies": "{count, plural, one {# copy made from this grant} other {# copies made from this grant}}",
       "rotateSectionTitle": "Rotate token",
       "rotateSubtitle": "Mint a fresh cleartext token. The previous token stops working immediately.",
       "rotateReactivateSubtitle": "Mint a fresh cleartext token. This reactivates the revoked grant and keeps its access.",
@@ -2997,12 +3020,14 @@
       "alreadyRevoked": "This grant has already been revoked.",
       "createFailed": "Failed to create access grant.",
       "rotateFailed": "Failed to rotate token.",
+      "duplicateFailed": "Failed to duplicate the grant.",
       "revokeFailed": "Failed to revoke access grant.",
       "updateFailed": "Failed to update access grant.",
       "surfacesRequired": "Pick at least one surface."
     },
     "toast": {
       "created": "Access grant created",
+      "duplicated": "Grant duplicated — here is the copy's new token",
       "rotated": "Token rotated",
       "revoked": "Access grant revoked",
       "deleted": "Access grant deleted",

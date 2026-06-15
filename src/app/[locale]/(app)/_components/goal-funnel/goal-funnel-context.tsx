@@ -44,7 +44,6 @@ export function GoalFunnelProvider({
           availableModels={inputs.availableModels}
           defaultEmbeddingModelId={inputs.defaultEmbeddingModelId}
           reachTargets={inputs.reachTargets}
-          completionModels={inputs.completionModels}
         />
       ) : null}
     </GoalFunnelContext.Provider>

@@ -155,7 +155,7 @@
     "applyError": "Kunde inte skapa kunskapsytan.",
     "reach": {
       "title": "Klar att använda i ditt teams chatt",
-      "body": "Sista steget i kedjan: gör den sökbar där ditt team redan chattar och testa sedan en fråga för att se att det fungerar.",
+      "body": "Sista steget i kedjan: gör den sökbar där ditt team redan chattar. Källorna hämtas och indexeras i bakgrunden under tiden.",
       "reachHeading": "Nå ditt team",
       "pairOpenWebUi": "Gör sökbar i {label} (OpenWebUI)",
       "pairEneo": "Gör sökbar i {label} (Eneo)",
@@ -165,9 +165,20 @@
       "error": "Kunde inte göra ytan sökbar. Försök igen.",
       "noIntegration": "Koppla din chatt först och kom sedan tillbaka för att göra ytan sökbar där.",
       "connectLink": "Koppla en chatt",
-      "testHeading": "Testa",
-      "testEmpty": "Ställ en fråga för att testa den nya ytan, till exempel: {question}",
       "done": "Klar"
+    },
+    "indexing": {
+      "heading": "Indexering pågår i bakgrunden",
+      "headingDone": "Indexering klar",
+      "subline": "Det kan ta några minuter — ytan fylls på efterhand som källorna blir klara.",
+      "indexed": "Indexerat",
+      "follow": "Följ förloppet",
+      "state": {
+        "queued": "I kö",
+        "running": "Körs",
+        "done": "Klar",
+        "failed": "Misslyckades"
+      }
     }
   },
   "Sort": {
@@ -2932,6 +2943,18 @@
       "savingName": "Sparar…",
       "saveScopeButton": "Spara behörighet",
       "savingScope": "Sparar…",
+      "duplicateSectionTitle": "Duplicera åtkomst",
+      "duplicateSubtitle": "Skapa en kopia av den här åtkomstens konfiguration med en egen ny token — för att ge en annan destination eller kollega samma åtkomst utan att rotera (och slå sönder) den här åtkomstens befintliga token.",
+      "duplicateButton": "Duplicera",
+      "duplicating": "Duplicerar…",
+      "duplicateDialogTitle": "Duplicera åtkomst",
+      "duplicateDialogBody": "Kopian får samma kunskapsytor, behörigheter och endpoints, plus en egen ny token. Den startar utan koppling.",
+      "duplicateNameLabel": "Namn",
+      "duplicateNameDefault": "{name} (kopia)",
+      "relationTitle": "Relaterade åtkomster",
+      "relationSubtitle": "Åtkomster som hör ihop med den här genom duplicering.",
+      "relationCopiedFrom": "Kopierad från",
+      "relationCopies": "{count, plural, one {# kopia gjord från den här åtkomsten} other {# kopior gjorda från den här åtkomsten}}",
       "rotateSectionTitle": "Rotera token",
       "rotateSubtitle": "Skapa en ny klartext-token. Den tidigare slutar fungera direkt.",
       "rotateReactivateSubtitle": "Skapa en ny klartext-token. Det återaktiverar den spärrade åtkomsten och behåller behörigheterna.",
@@ -2972,12 +2995,14 @@
       "alreadyRevoked": "Åtkomsten är redan spärrad.",
       "createFailed": "Kunde inte skapa åtkomsten.",
       "rotateFailed": "Kunde inte rotera token.",
+      "duplicateFailed": "Kunde inte duplicera åtkomsten.",
       "revokeFailed": "Kunde inte spärra åtkomsten.",
       "updateFailed": "Kunde inte uppdatera åtkomsten.",
       "surfacesRequired": "Välj minst en yta."
     },
     "toast": {
       "created": "Åtkomst skapad",
+      "duplicated": "Åtkomst duplicerad — här är kopians nya token",
       "rotated": "Token roterad",
       "revoked": "Åtkomst spärrad",
       "deleted": "Åtkomst borttagen",

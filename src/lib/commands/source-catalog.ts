@@ -35,6 +35,8 @@ export type InstallCatalogSourceResult = {
   kind: InstallCatalogSource["kind"];
   sourceId: string;
   collectionSlug: string;
+  /** Operator-facing label for the installed source (for status/progress rows). */
+  title: string;
   /** True when the target knowledge space was auto-created by this install. */
   minted: boolean;
 };
@@ -151,7 +153,13 @@ export async function installCatalogSourceCommand(
         return source.id;
       },
     );
-    return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+    return {
+      kind: input.kind,
+      sourceId,
+      collectionSlug: target.slug,
+      title: entry.label,
+      minted: target.minted,
+    };
   }
 
   if (input.kind === "dataset") {
@@ -217,7 +225,13 @@ export async function installCatalogSourceCommand(
         return source.id;
       },
     );
-    return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+    return {
+      kind: input.kind,
+      sourceId,
+      collectionSlug: target.slug,
+      title: input.name!,
+      minted: target.minted,
+    };
   }
 
   if (input.kind === "dataportal") {
@@ -269,7 +283,13 @@ export async function installCatalogSourceCommand(
         return source.id;
       },
     );
-    return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+    return {
+      kind: input.kind,
+      sourceId,
+      collectionSlug: target.slug,
+      title: input.name!,
+      minted: target.minted,
+    };
   }
 
   // eservice — an Open ePlatform portal from the municipality registry.
@@ -310,5 +330,11 @@ export async function installCatalogSourceCommand(
       return source.id;
     },
   );
-  return { kind: input.kind, sourceId, collectionSlug: target.slug, minted: target.minted };
+  return {
+    kind: input.kind,
+    sourceId,
+    collectionSlug: target.slug,
+    title: `E-tjänster ${name}`,
+    minted: target.minted,
+  };
 }

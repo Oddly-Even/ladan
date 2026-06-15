@@ -33,6 +33,10 @@ import type {
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import { createCollectionCommand } from "./collections";
 import { installCatalogSourceCommand, type InstallCatalogSourceResult } from "./source-catalog";
+import { listRunsForSource, runPageCountsForRuns } from "@/lib/sources/crawl-runs";
+import { db } from "@/lib/db/client";
+import { sourceDocument } from "@/lib/db/schema";
+import { count, eq } from "drizzle-orm";
 
 // ---------------------------------------------------------------------------
 // Suggest
@@ -241,8 +245,7 @@ export type ApplySpaceSetupResult = {
   slug: string;
   collectionId: string;
   mcpServerId: string;
-  /** Slug of the collection's auto-paired knowledge endpoint — the playground
-   * "test it" chat retrieves from exactly this collection via this slug. */
+  /** Slug of the collection's auto-paired knowledge endpoint. */
   mcpServerSlug: string;
   installed: InstallCatalogSourceResult[];
 };
@@ -345,6 +348,72 @@ export async function applySpaceSetupCommand(
   }
 
   return { slug, collectionId, mcpServerId, mcpServerSlug, installed };
+}
+
+// ---------------------------------------------------------------------------
+// Indexing status (post-apply progress for the wizard's live status panel)
+// ---------------------------------------------------------------------------
+
+/** A source whose first ingest the wizard wants to track. */
+export type SetupSourceRef = {
+  sourceId: string;
+  kind: InstallCatalogSourceResult["kind"];
+  title: string;
+};
+
+export type SetupSourceStatus = SetupSourceRef & {
+  /** queued ⇒ enqueued, not started; running ⇒ fetching/indexing; done ⇒ first
+   * pass landed content; failed ⇒ the run errored. */
+  state: "queued" | "running" | "done" | "failed";
+  /** Documents/pages indexed so far (best-effort, for an "X pages" chip). */
+  indexedCount: number;
+};
+
+/**
+ * Live indexing status for the sources a `apply_space_setup` just installed.
+ * Read-only — the wizard polls this on the post-apply screen so the operator
+ * sees freshly-added sources move queued → running → done in the background
+ * (testing the corpus itself happens in the operator's own chat client).
+ *
+ * Crawl-backed sources (entry/eservice/dataportal) track their `crawl_run`;
+ * dataset sources have no run row (they land files off the file-ingest queue),
+ * so progress is derived from how many `source_document` rows exist yet.
+ */
+export async function setupSourcesStatusCommand(
+  authz: AuthzContext,
+  sources: SetupSourceRef[],
+): Promise<SetupSourceStatus[]> {
+  authz.require("read", "Collection");
+
+  return Promise.all(
+    sources.map(async (source): Promise<SetupSourceStatus> => {
+      if (source.kind === "dataset") {
+        const [row] = await db
+          .select({ n: count() })
+          .from(sourceDocument)
+          .where(eq(sourceDocument.dataSourceId, source.sourceId));
+        const indexedCount = row?.n ?? 0;
+        return { ...source, state: indexedCount > 0 ? "done" : "running", indexedCount };
+      }
+
+      // Crawl-backed: the most recent run (ordered desc) is this install's run.
+      const runs = await listRunsForSource(source.sourceId);
+      const latest = runs[0];
+      if (!latest) return { ...source, state: "queued", indexedCount: 0 };
+
+      const counts = (await runPageCountsForRuns([latest.id])).get(latest.id);
+      const indexedCount = counts?.indexed ?? 0;
+      const state: SetupSourceStatus["state"] =
+        latest.status === "completed"
+          ? "done"
+          : latest.status === "failed" || latest.status === "cancelled"
+            ? "failed"
+            : latest.status === "running"
+              ? "running"
+              : "queued";
+      return { ...source, state, indexedCount };
+    }),
+  );
 }
 
 /**
