@@ -97,7 +97,7 @@ export function McpServersTable({
           {row.original.collectionCount > 0 ? format.number(row.original.collectionCount) : "—"}
         </span>
       ),
-      meta: { width: "w-32", align: "right" },
+      meta: { width: "w-40", align: "right" },
     },
     {
       id: "tools",

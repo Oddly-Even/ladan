@@ -112,7 +112,7 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
           <span className="text-foreground font-mono text-[12px]">{formatDuration(elapsed)}</span>
         );
       },
-      meta: { width: "w-28", align: "right" },
+      meta: { width: "w-36", align: "right" },
     },
     {
       id: "actions",

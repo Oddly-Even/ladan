@@ -122,7 +122,7 @@ export function CollectionsTable({
       cell: ({ row }) => (
         <span className="font-mono text-[12px]">{format.number(row.original.sourceCount)}</span>
       ),
-      meta: { width: "w-20", align: "right" },
+      meta: { width: "w-24", align: "right" },
     },
     {
       id: "files",
@@ -142,7 +142,7 @@ export function CollectionsTable({
           {row.original.mcpServerCount > 0 ? format.number(row.original.mcpServerCount) : "—"}
         </span>
       ),
-      meta: { width: "w-24", align: "right" },
+      meta: { width: "w-28", align: "right" },
     },
     {
       id: "lastCrawl",
@@ -154,7 +154,7 @@ export function CollectionsTable({
             : tCard("neverCrawled")}
         </span>
       ),
-      meta: { width: "w-36" },
+      meta: { width: "w-40" },
     },
     {
       id: "created",

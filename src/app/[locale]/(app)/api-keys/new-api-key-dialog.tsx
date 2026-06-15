@@ -37,6 +37,9 @@ export function NewApiKeyDialog({
   triggerLabel,
   triggerSize,
   triggerVariant,
+  open: controlledOpen,
+  onOpenChange,
+  renderTrigger = true,
 }: {
   collections: CollectionOption[];
   /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
@@ -68,13 +71,28 @@ export function NewApiKeyDialog({
   triggerLabel?: string;
   triggerSize?: "sm" | "default";
   triggerVariant?: React.ComponentProps<typeof Button>["variant"];
+  /**
+   * Controlled open state. When provided, the parent owns the dialog (used by
+   * the split-button launcher so both the main button and the "Tom åtkomst"
+   * menu item open the same wizard). Leave unset for the self-managed default.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Render the built-in trigger button. Set false when the parent owns it. */
+  renderTrigger?: boolean;
 }) {
   const t = useTranslations("ApiKeys");
   const tw = useTranslations("ApiKeys.wizard");
   const tCommon = useTranslations("Common");
   const router = useRouter();
 
-  const [open, setOpen] = useState(initialOpen);
+  const [internalOpen, setInternalOpen] = useState(initialOpen);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (!isControlled) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [step, setStep] = useState<WizardStep>(1);
   const [name, setName] = useState(initialName ?? "");
   const [surfaces, setSurfaces] = useState<Set<ApiKeySurface>>(() => new Set(["mcp", "rest"]));
@@ -193,14 +211,16 @@ export function NewApiKeyDialog({
 
   return (
     <>
-      <Button
-        type="button"
-        onClick={() => setOpen(true)}
-        size={triggerSize}
-        variant={triggerVariant}
-      >
-        {triggerLabel ?? t("page.newButton")}
-      </Button>
+      {renderTrigger ? (
+        <Button
+          type="button"
+          onClick={() => setOpen(true)}
+          size={triggerSize}
+          variant={triggerVariant}
+        >
+          {triggerLabel ?? t("page.newButton")}
+        </Button>
+      ) : null}
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
         <DialogContent className="flex h-[min(90vh,760px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
           <div className="grid min-h-0 flex-1 md:grid-cols-[240px_minmax(0,1fr)]">

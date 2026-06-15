@@ -34,14 +34,16 @@ export function ApiKeySteeringPromptPanel({ prompt }: { prompt: string }) {
 
   return (
     <Collapsible className="mt-5">
-      <Card className="grid gap-3 px-4 py-4">
+      <Card className="grid gap-3 px-[22px] py-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="grid gap-0.5">
-            <span className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
-              <Sparkles aria-hidden className="size-4" strokeWidth={1.75} />
+          <div className="grid min-w-0 gap-1.5">
+            <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
+              <Sparkles aria-hidden className="size-3.5 shrink-0" strokeWidth={1.75} />
               {t("title")}
             </span>
-            <p className="text-muted-foreground text-[12px]">{t("subtitle")}</p>
+            <p className="text-muted-foreground max-w-[72ch] text-[13px] leading-[1.5]">
+              {t("subtitle")}
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button type="button" variant="outline" size="sm" onClick={copy}>

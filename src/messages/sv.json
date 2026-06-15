@@ -2550,6 +2550,11 @@
       "subtitle": "Ge en integration — en assistent, OpenWebUI eller en agent — avgränsad åtkomst till dina endpoints. Varje åtkomst bär en bearer-token som visas exakt en gång vid skapandet; förvara den lika noga som vilken produktionshemlighet som helst.",
       "newButton": "+ Ny åtkomst"
     },
+    "createMenu": {
+      "label": "Skapa åtkomst",
+      "blankTitle": "Tom åtkomst",
+      "blankDescription": "Börja från ett blankt formulär"
+    },
     "empty": {
       "title": "Inga åtkomster ännu",
       "subtitle": "Skapa en för att låta en integration nå dina endpoints."
@@ -2657,7 +2662,8 @@
         "openwebui_admin": "OpenWebUI-admin"
       },
       "privilegedLabel": "Privilegierad åtkomst",
-      "privilegedHint": "Kontrollplanets funktioner ingår aldrig i ”Alla” — ett åtkomstbevis når dem bara när de uttryckligen bockas i här. De ger innehavaren administrativ makt över hela installationen.",
+      "privilegedDanger": "Ger administrativ makt över hela installationen",
+      "privilegedHint": "Kontrollplanets funktioner ingår aldrig i ”Alla” — ett åtkomstbevis når dem bara när de uttryckligen bockas i här.",
       "privilegedSublabel": {
         "management": "Full operatörsstyrning via MCP (samlingar, källor, åtkomstbevis, endpoints).",
         "openwebui_admin": "Administrera den kopplade OpenWebUI-instansen (modeller, promptar, assistenter)."

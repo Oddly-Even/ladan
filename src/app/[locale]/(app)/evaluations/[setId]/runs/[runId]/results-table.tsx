@@ -101,16 +101,26 @@ export function ResultsTable({
 }) {
   const t = useTranslations("Evaluations.run");
 
-  const num = (id: string, header: string, get: (r: ResultRowView) => number | null) => ({
+  const num = (
+    id: string,
+    header: string,
+    get: (r: ResultRowView) => number | null,
+    width = "w-16",
+  ) => ({
     id,
     header,
     cell: ({ row }: { row: { original: ResultRowView } }) => (
       <span className="text-muted-foreground font-mono text-[12px]">{fmt(get(row.original))}</span>
     ),
-    meta: { width: "w-16", align: "right" as const },
+    meta: { width, align: "right" as const },
   });
 
-  const score = (id: string, header: string, get: (r: ResultRowView) => number | null) => ({
+  const score = (
+    id: string,
+    header: string,
+    get: (r: ResultRowView) => number | null,
+    width = "w-16",
+  ) => ({
     id,
     header,
     cell: ({ row }: { row: { original: ResultRowView } }) => {
@@ -123,7 +133,7 @@ export function ResultsTable({
         <span className="text-muted-foreground font-mono text-[12px]">—</span>
       );
     },
-    meta: { width: "w-16", align: "right" as const },
+    meta: { width, align: "right" as const },
   });
 
   const columns: ColumnDef<ResultRowView>[] = [
@@ -142,7 +152,7 @@ export function ResultsTable({
                 {row.original.variant}
               </Badge>
             ),
-            meta: { width: "w-16" },
+            meta: { width: "w-24" },
           } satisfies ColumnDef<ResultRowView>,
         ]
       : []),
@@ -152,20 +162,20 @@ export function ResultsTable({
           num("pAt3", t("columns.pAt3"), (r) => r.pAt3),
           num("pAt5", t("columns.pAt5"), (r) => r.pAt5),
           num("mrr", t("columns.mrr"), (r) => r.mrr),
-          num("ndcg", t("columns.ndcg"), (r) => r.ndcg),
+          num("ndcg", t("columns.ndcg"), (r) => r.ndcg, "w-20"),
         ]
       : []),
     ...(showAnswer
       ? [
-          num("citePrec", t("columns.citePrec"), (r) => r.citationPrecision),
-          num("citeRec", t("columns.citeRec"), (r) => r.citationRecall),
+          num("citePrec", t("columns.citePrec"), (r) => r.citationPrecision, "w-24"),
+          num("citeRec", t("columns.citeRec"), (r) => r.citationRecall, "w-24"),
         ]
       : []),
     ...(showJudge && showRetrieval
-      ? [score("judge", t("columns.judge"), (r) => r.judgeScore)]
+      ? [score("judge", t("columns.judge"), (r) => r.judgeScore, "w-24")]
       : []),
     ...(showJudge && showAnswer
-      ? [score("answer", t("columns.answer"), (r) => r.answerScore)]
+      ? [score("answer", t("columns.answer"), (r) => r.answerScore, "w-24")]
       : []),
     {
       id: "latency",
@@ -175,7 +185,7 @@ export function ResultsTable({
           {row.original.latencyMs} ms
         </span>
       ),
-      meta: { width: "w-20", align: "right" },
+      meta: { width: "w-28", align: "right" },
     },
   ];
 

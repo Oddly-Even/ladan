@@ -112,7 +112,7 @@ export function UsersTable({
             : t("list.lastLoginNever")}
         </span>
       ),
-      meta: { width: "w-36" },
+      meta: { width: "w-44" },
     },
   ];
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ChevronDown, Loader2, Plus, Search, X } from "lucide-react";
+import { ChevronDown, ListFilter, Loader2, Plus, Search, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -275,6 +275,7 @@ export function ListFilterControls({
             onValueChange={applyGroupBy}
             options={groupBy.options}
             label={groupBy.label}
+            heading={groupBy.label}
           />
         ) : null}
 
@@ -292,7 +293,8 @@ export function ListFilterControls({
         <div className="mt-[12px] flex flex-wrap items-center gap-2">
           {filters.length > 0 ? (
             <>
-              <span className="text-muted-foreground mr-0.5 shrink-0 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+              <span className="text-muted-foreground mr-0.5 inline-flex shrink-0 items-center gap-[7px] font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                <ListFilter aria-hidden className="size-3.5" />
                 {tFilters("label")}
               </span>
               {visibleFilters.map((filter) => (

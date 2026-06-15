@@ -45,9 +45,9 @@ export function PageHeader({
         </Link>
       ) : null}
       <div className="flex items-start justify-between gap-6">
-        <div className="flex min-w-0 items-center gap-4">
+        <div className="flex min-w-0 items-start gap-4">
           {media ? <div className="shrink-0">{media}</div> : null}
-          <div className="min-w-0">
+          <div className="min-w-0 pt-0.5">
             <h1 className="text-foreground font-heading text-[30px] leading-[1.15] font-extrabold tracking-[-0.02em]">
               {title}
             </h1>

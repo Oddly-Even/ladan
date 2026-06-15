@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import { Check, ShieldAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -219,13 +219,7 @@ export function ScopeFields({
       group: clusterOf.get(cap),
     };
   });
-  const privilegedItems: SelectableItem[] = CAPABILITIES.filter(isExplicitOnlyCapability).map(
-    (cap) => ({
-      id: cap,
-      label: t(`capability.${cap}`),
-      sublabel: t(`privilegedSublabel.${cap}`),
-    }),
-  );
+  const privilegedCaps = CAPABILITIES.filter(isExplicitOnlyCapability);
 
   // Toggle, then prune: unchecking the last prerequisite of a checked
   // dependent unchecks the dependent too, so the selection can never persist
@@ -290,21 +284,27 @@ export function ScopeFields({
         />
       </div>
 
-      {/* Privileged (control-plane) bundles are fenced in a danger Callout so
-          admin-granting toggles read as a deliberate, weighty choice — not just
-          another row in the capability list. */}
-      <Callout variant="danger" icon={<ShieldAlert />} title={t("privilegedLabel")}>
-        <p className="mb-2 text-[11px]">{t("privilegedHint")}</p>
-        <SelectableList
-          items={privilegedItems}
-          selected={selectedCapabilities as Set<string>}
-          onToggle={(id) => onToggleCapability(id as Capability)}
-          searchPlaceholder=""
-          emptyText=""
-          monoSublabel={false}
-          searchThreshold={Number.POSITIVE_INFINITY}
-        />
-      </Callout>
+      {/* Privileged (control-plane) bundles: a plain section label, a danger
+          Callout that warns these grant admin power, then the toggles in a
+          plain ToggleList below — so admin-granting reads as a deliberate,
+          weighty choice without dressing the rows up as another card list. */}
+      <div className="grid gap-2">
+        <Label>{t("privilegedLabel")}</Label>
+        <Callout variant="danger" icon={<TriangleAlert />} title={t("privilegedDanger")}>
+          {t("privilegedHint")}
+        </Callout>
+        <ToggleList>
+          {privilegedCaps.map((cap) => (
+            <ToggleItem
+              key={cap}
+              checked={selectedCapabilities.has(cap)}
+              onCheckedChange={() => onToggleCapability(cap)}
+              title={t(`capability.${cap}`)}
+              description={t(`privilegedSublabel.${cap}`)}
+            />
+          ))}
+        </ToggleList>
+      </div>
     </>
   );
 }

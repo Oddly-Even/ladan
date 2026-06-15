@@ -312,18 +312,15 @@
 
 /*
  * shiki syntax highlighting (see src/lib/shiki.ts + components/ai-elements/code-block).
- * shiki emits `.shiki` with light token colors inline plus a `--shiki-dark` CSS
- * variable per token. We scope styling to `.cb-shiki` (our wrapper) so only
- * CodeBlock output is affected: drop shiki's own background (the surrounding card
- * supplies it) and, under `.dark`, swap each token to its dark color.
+ * shiki emits `.shiki` with our token-based theme: each token color is already a
+ * `var(--…)` reference that resolves per light/dark, so no per-token dark swap is
+ * needed. We scope styling to `.cb-shiki` (our wrapper) so only CodeBlock output
+ * is affected: drop shiki's own background (the surrounding card supplies it) and
+ * set the DESIGN_SPEC codeblock padding (14px 16px).
  */
 .cb-shiki .shiki {
   margin: 0;
-  padding: 0.625rem;
+  padding: 14px 16px;
   background: transparent !important;
   overflow-x: auto;
-}
-.dark .cb-shiki .shiki,
-.dark .cb-shiki .shiki span {
-  color: var(--shiki-dark) !important;
 }

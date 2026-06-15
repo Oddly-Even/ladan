@@ -58,7 +58,7 @@ export function EvalSetsTable({ rows }: { rows: EvalSetRowView[] }) {
           {t(`grain.${row.original.matchGrain}`)}
         </Badge>
       ),
-      meta: { width: "w-28" },
+      meta: { width: "w-36" },
     },
     {
       id: "questions",
@@ -68,7 +68,7 @@ export function EvalSetsTable({ rows }: { rows: EvalSetRowView[] }) {
           {format.number(row.original.questionCount)}
         </span>
       ),
-      meta: { width: "w-24", align: "right" },
+      meta: { width: "w-28", align: "right" },
     },
     {
       id: "runs",
@@ -78,7 +78,7 @@ export function EvalSetsTable({ rows }: { rows: EvalSetRowView[] }) {
           {format.number(row.original.runCount)}
         </span>
       ),
-      meta: { width: "w-24", align: "right" },
+      meta: { width: "w-28", align: "right" },
     },
   ];
 

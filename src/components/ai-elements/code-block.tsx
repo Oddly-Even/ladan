@@ -59,7 +59,7 @@ export function CodeBlock({ code, language, className }: CodeBlockProps) {
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <pre className="m-0 max-h-60 overflow-auto p-2.5 font-mono text-[12.5px] leading-[1.7] break-all whitespace-pre-wrap">
+        <pre className="m-0 max-h-60 overflow-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.7] break-all whitespace-pre-wrap">
           {code}
         </pre>
       )}

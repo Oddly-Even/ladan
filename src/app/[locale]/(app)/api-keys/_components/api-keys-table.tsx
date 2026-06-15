@@ -120,7 +120,7 @@ export function ApiKeysTable({
             : t("list.lastUsedNever")}
         </span>
       ),
-      meta: { width: "w-32", align: "right" },
+      meta: { width: "w-36", align: "right" },
     },
     {
       id: "cost30d",
@@ -130,7 +130,7 @@ export function ApiKeysTable({
           <CostAmounts amounts={row.original.cost30d} formatter={fmt} align="end" />
         </span>
       ),
-      meta: { width: "w-24", align: "right" },
+      meta: { width: "w-36", align: "right" },
     },
   ];
 

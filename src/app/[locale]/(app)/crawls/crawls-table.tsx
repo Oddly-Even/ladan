@@ -110,7 +110,7 @@ export function CrawlsTable({
             : t("manualCadence")}
         </span>
       ),
-      meta: { width: "w-20" },
+      meta: { width: "w-28" },
     },
     {
       id: "health",
@@ -142,7 +142,7 @@ export function CrawlsTable({
         ) : (
           <span className="text-muted-foreground text-[12px]">—</span>
         ),
-      meta: { width: "w-24" },
+      meta: { width: "w-36" },
     },
     {
       id: "lastRun",
@@ -156,7 +156,7 @@ export function CrawlsTable({
               : "—"}
         </span>
       ),
-      meta: { width: "w-32" },
+      meta: { width: "w-40" },
     },
     {
       id: "cost30d",
@@ -168,7 +168,7 @@ export function CrawlsTable({
             : "—"}
         </span>
       ),
-      meta: { width: "w-24" },
+      meta: { width: "w-36" },
     },
     {
       id: "collections",
@@ -181,7 +181,7 @@ export function CrawlsTable({
             {format.number(row.original.collectionCount)}
           </span>
         ),
-      meta: { width: "w-24" },
+      meta: { width: "w-40" },
     },
     {
       id: "actions",

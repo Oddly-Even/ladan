@@ -136,7 +136,7 @@ export function TraceSpansTable({ rows }: { rows: TraceSpanRow[] }) {
           {format.number(row.original.durationMs, { maximumFractionDigits: 1 })} ms
         </span>
       ),
-      meta: { width: "w-28", align: "right" },
+      meta: { width: "w-32", align: "right" },
     },
     {
       id: "status",

@@ -44,14 +44,14 @@ export function UsageSummarySection({ summary }: { summary: UsageSummary }) {
       id: "inputTokens",
       header: t("columns.inputTokens"),
       cell: ({ row }) => format.number(row.original.inputTokens),
-      meta: { width: "w-32", align: "right", cellClassName: numeric },
+      meta: { width: "w-36", align: "right", cellClassName: numeric },
     },
     {
       id: "outputTokens",
       header: t("columns.outputTokens"),
       cell: ({ row }) =>
         row.original.outputTokens == null ? "—" : format.number(row.original.outputTokens),
-      meta: { width: "w-32", align: "right", cellClassName: `${numeric} text-muted-foreground` },
+      meta: { width: "w-36", align: "right", cellClassName: `${numeric} text-muted-foreground` },
     },
     {
       id: "cost",

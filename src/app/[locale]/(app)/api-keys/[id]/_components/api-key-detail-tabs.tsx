@@ -45,16 +45,25 @@ export function ApiKeyDetailTabs({
         variant="line"
         className="border-border h-auto w-full justify-start gap-1 border-b p-0"
       >
-        <TabsTrigger value="connect" className="px-[15px] py-2.5 text-[14px] font-semibold">
+        <TabsTrigger
+          value="connect"
+          className="flex-none px-[15px] py-2.5 text-[14px] font-semibold"
+        >
           {t("connect")}
         </TabsTrigger>
-        <TabsTrigger value="access" className="px-[15px] py-2.5 text-[14px] font-semibold">
+        <TabsTrigger
+          value="access"
+          className="flex-none px-[15px] py-2.5 text-[14px] font-semibold"
+        >
           {t("access")}
         </TabsTrigger>
-        <TabsTrigger value="tools" className="px-[15px] py-2.5 text-[14px] font-semibold">
+        <TabsTrigger value="tools" className="flex-none px-[15px] py-2.5 text-[14px] font-semibold">
           {t("tools")}
         </TabsTrigger>
-        <TabsTrigger value="settings" className="px-[15px] py-2.5 text-[14px] font-semibold">
+        <TabsTrigger
+          value="settings"
+          className="flex-none px-[15px] py-2.5 text-[14px] font-semibold"
+        >
           {t("settings")}
         </TabsTrigger>
       </TabsList>

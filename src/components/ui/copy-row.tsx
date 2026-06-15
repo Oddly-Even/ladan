@@ -5,12 +5,6 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 
 type IconComponent = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
@@ -59,26 +53,29 @@ export function CopyRow({
   }
 
   return (
-    <div className={cn("grid gap-0.5", className)}>
-      <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
-        {Icon ? <Icon aria-hidden className="size-4" strokeWidth={1.75} /> : null}
+    <div className={cn("grid gap-2", className)}>
+      <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
+        {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.75} /> : null}
         {label}
       </span>
-      <InputGroup className="bg-background">
-        <InputGroupInput
-          readOnly
-          value={value ?? mask}
+      <div className="bg-background flex items-center gap-2.5 rounded-lg border py-2.5 pr-2.5 pl-3.5">
+        <span
+          className="text-foreground flex-1 truncate font-mono text-[13px]"
           title={value ?? undefined}
-          className="font-mono text-[13px]"
-        />
+        >
+          {value ?? mask}
+        </span>
         {value !== null ? (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton size="icon-xs" onClick={handleCopy} aria-label={copyAria}>
-              {copied ? <Check /> : <Copy />}
-            </InputGroupButton>
-          </InputGroupAddon>
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label={copyAria}
+            className="border-border bg-card text-muted-foreground hover:border-border-strong hover:bg-surface-2 hover:text-foreground grid size-[30px] shrink-0 place-items-center rounded-md border transition-colors"
+          >
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          </button>
         ) : null}
-      </InputGroup>
+      </div>
       {hint ? <p className="text-muted-foreground text-[12px]">{hint}</p> : null}
     </div>
   );

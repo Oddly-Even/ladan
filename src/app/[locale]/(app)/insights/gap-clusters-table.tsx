@@ -614,7 +614,7 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
       id: "count",
       header: t("columns.count"),
       cell: ({ row }) => <VolumeCell count={row.original.queryCount} max={maxCount} />,
-      meta: { width: "w-24", align: "right" },
+      meta: { width: "w-28", align: "right" },
     },
     {
       id: "status",

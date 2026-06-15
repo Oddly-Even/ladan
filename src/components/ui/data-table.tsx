@@ -304,9 +304,7 @@ export function DataTableColumnHeader<TData, TValue>({
         align === "center" && "justify-center",
       )}
     >
-      <span className={cn("min-w-0 break-words", align === "right" && "text-right")}>
-        {children}
-      </span>
+      <span className={cn("min-w-0 truncate", align === "right" && "text-right")}>{children}</span>
       {sorted === "asc" ? (
         <ArrowUp className="size-3 shrink-0" />
       ) : sorted === "desc" ? (

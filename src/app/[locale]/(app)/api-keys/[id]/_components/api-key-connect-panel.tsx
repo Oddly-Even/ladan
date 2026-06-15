@@ -123,12 +123,14 @@ export function ApiKeyConnectPanel({
   const multiple = endpoints.length > 1;
 
   return (
-    <Card className="mt-5 grid gap-4 px-4 py-4">
-      <div className="grid gap-0.5">
-        <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+    <Card className="mt-5 grid gap-4 px-[22px] py-5">
+      <div className="grid gap-1.5">
+        <span className="text-muted-foreground font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
           {t("title")}
         </span>
-        <p className="text-muted-foreground text-[12px]">{t("subtitle")}</p>
+        <p className="text-muted-foreground max-w-[78ch] text-[13.5px] leading-[1.55]">
+          {t("subtitle")}
+        </p>
       </div>
 
       {bearer !== null ? (
@@ -142,27 +144,35 @@ export function ApiKeyConnectPanel({
         />
       ) : null}
 
-      <div className="grid gap-2">
-        <span className="text-muted-foreground text-[12px] font-medium">
+      <div className="grid gap-3.5">
+        <span className="text-foreground text-[13px] font-semibold">
           {isAll ? t("reachesAll") : t("reachesCount", { count: endpoints.length })}
         </span>
 
         {endpoints.length === 0 ? (
-          <p className="text-muted-foreground text-[12px] italic">{t("noEndpoints")}</p>
+          <p className="text-muted-foreground text-[13px] italic">{t("noEndpoints")}</p>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid gap-3.5">
             {showEndpointBlocks ? (
-              <Accordion className="border-t" defaultValue={[endpoints[0]!.slug]}>
+              <Accordion className="grid gap-3.5" defaultValue={[endpoints[0]!.slug]}>
                 {endpoints.map((ep) => (
-                  <AccordionItem key={ep.slug} value={ep.slug}>
-                    <AccordionTrigger className="text-[12px]">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <McpIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                  <AccordionItem
+                    key={ep.slug}
+                    value={ep.slug}
+                    className="overflow-hidden rounded-lg border"
+                  >
+                    <AccordionTrigger className="bg-surface-2 rounded-none px-4 py-[13px] text-[14px] font-semibold hover:no-underline">
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <McpIcon
+                          className="text-muted-foreground size-4 shrink-0"
+                          strokeWidth={1.75}
+                          aria-hidden
+                        />
                         <span className="truncate">{ep.name}</span>
                       </span>
                     </AccordionTrigger>
-                    <AccordionContent>
-                      <div className="grid gap-3">
+                    <AccordionContent className="px-4 pt-0.5 pb-[18px]">
+                      <div className="grid gap-3.5">
                         <CopyRow
                           icon={McpIcon}
                           label={t("mcpUrlLabel")}
@@ -180,12 +190,13 @@ export function ApiKeyConnectPanel({
                         {(() => {
                           const configJson = buildEndpointConfig(name, ep, bearer, multiple);
                           return (
-                            <div className="grid gap-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
-                                  <Braces aria-hidden className="size-4" strokeWidth={1.75} />
+                            <div className="bg-background overflow-hidden rounded-lg border">
+                              <div className="bg-surface-2 border-border-subtle flex items-center gap-2 border-b px-3 py-2">
+                                <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
+                                  <Braces aria-hidden className="size-3.5" strokeWidth={1.75} />
                                   {t("configLabel")}
                                 </span>
+                                <span className="flex-1" />
                                 <InputGroupButton
                                   size="icon-xs"
                                   onClick={() => copy(configJson, t("configLabel"))}
@@ -194,19 +205,23 @@ export function ApiKeyConnectPanel({
                                   <Copy />
                                 </InputGroupButton>
                               </div>
-                              <CodeBlock code={configJson} language="json" />
-                              <p className="text-muted-foreground text-[12px]">
-                                {bearer ? t("configHintReveal") : t("configHintGone")}
-                              </p>
+                              <CodeBlock
+                                code={configJson}
+                                language="json"
+                                className="rounded-none border-0"
+                              />
                             </div>
                           );
                         })()}
+                        <p className="text-muted-foreground text-[13px]">
+                          {bearer ? t("configHintReveal") : t("configHintGone")}
+                        </p>
                         <Link
                           href={`/mcp-servers/${ep.slug}`}
-                          className="text-foreground hover:text-brand inline-flex w-fit items-center gap-1.5 text-[12px] font-medium transition-colors"
+                          className="text-brand-strong hover:text-brand inline-flex w-fit items-center gap-1.5 text-[13px] font-semibold transition-colors"
                         >
                           {ep.name}
-                          <ExternalLink className="size-3" aria-hidden />
+                          <ExternalLink className="size-3.5" aria-hidden />
                           <span className="sr-only">{t("viewEndpoint")}</span>
                         </Link>
                       </div>
@@ -219,7 +234,7 @@ export function ApiKeyConnectPanel({
               <button
                 type="button"
                 onClick={() => setExpanded((v) => !v)}
-                className="text-muted-foreground hover:text-foreground w-fit text-[12px] font-medium transition-colors"
+                className="text-muted-foreground hover:text-foreground w-fit text-[13px] font-medium transition-colors"
               >
                 {expanded ? t("hideEndpoints") : t("showEndpoints", { count: endpoints.length })}
               </button>

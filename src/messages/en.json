@@ -2575,6 +2575,11 @@
       "subtitle": "Grant an integration — an assistant, OpenWebUI, or an agent — scoped access to your endpoints. Each grant carries a bearer token, shown exactly once at creation; store it with the same hygiene you'd give a production secret.",
       "newButton": "+ New grant"
     },
+    "createMenu": {
+      "label": "Create grant",
+      "blankTitle": "Blank grant",
+      "blankDescription": "Start from a blank form"
+    },
     "empty": {
       "title": "No access grants yet",
       "subtitle": "Create one to let an integration reach your endpoints."
@@ -2682,7 +2687,8 @@
         "openwebui_admin": "OpenWebUI admin"
       },
       "privilegedLabel": "Privileged access",
-      "privilegedHint": "Control-plane capabilities are never included in “All” — a grant reaches them only when explicitly checked here. They give the bearer administrative power over this deployment.",
+      "privilegedDanger": "Grants administrative power over the whole deployment",
+      "privilegedHint": "Control-plane capabilities are never included in “All” — a grant reaches them only when explicitly checked here.",
       "privilegedSublabel": {
         "management": "Full operator control plane over MCP (collections, sources, grants, endpoints).",
         "openwebui_admin": "Administer the paired OpenWebUI instance (models, prompts, assistants)."

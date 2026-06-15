@@ -340,7 +340,7 @@ export function IndexedPagesTableClient({
           <span className="text-muted-foreground text-[11px]">0</span>
         );
       },
-      meta: { width: "w-16", align: "right" },
+      meta: { width: "w-24", align: "right" },
     },
     {
       id: "actions",
