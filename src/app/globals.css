@@ -116,25 +116,28 @@
 }
 
 :root {
-  /* Warm paper surfaces + near-black ink. Values verbatim from DESIGN_SPEC §1 /
-   * ladan-review.css — warm neutral hue ~78 (not 85). */
+  /* Warm paper surfaces + near-black ink. Based on DESIGN_SPEC §1 /
+   * ladan-review.css — warm neutral hue ~78 (not 85). The lightest surfaces
+   * carry chroma 0.009/0.010 (raised from 0.005/0.006) so cards and tables read
+   * as warm white rather than cool "white paper on a warm table" — the brightest
+   * layer must still hold the family hue or the eye reads two temperatures. */
   --background: oklch(0.962 0.008 78);
   --foreground: oklch(0.235 0.012 60);
-  --card: oklch(0.985 0.005 78);
+  --card: oklch(0.985 0.009 78);
   --card-foreground: oklch(0.235 0.012 60);
-  --surface-1: oklch(0.985 0.005 78);
-  --surface-2: oklch(0.972 0.006 78);
+  --surface-1: oklch(0.985 0.009 78);
+  --surface-2: oklch(0.972 0.01 78);
   --surface-sunken: oklch(0.935 0.01 78);
-  --popover: oklch(0.985 0.005 78);
+  --popover: oklch(0.985 0.009 78);
   --popover-foreground: oklch(0.235 0.012 60);
   --primary: oklch(0.255 0.012 60);
   --primary-hover: oklch(0.32 0.012 60);
   --primary-foreground: oklch(0.98 0.004 78);
-  --secondary: oklch(0.972 0.006 78);
+  --secondary: oklch(0.972 0.01 78);
   --secondary-foreground: oklch(0.235 0.012 60);
-  --muted: oklch(0.972 0.006 78);
+  --muted: oklch(0.972 0.01 78);
   --muted-foreground: oklch(0.55 0.012 65);
-  --accent: oklch(0.972 0.006 78);
+  --accent: oklch(0.972 0.01 78);
   --accent-foreground: oklch(0.235 0.012 60);
   /* Falu oxide red (#7B2D26) — identity accent only, never a button fill.
    * --brand-strong (#5E211D) is the text tone on brand-muted surfaces. */
