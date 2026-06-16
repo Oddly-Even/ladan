@@ -158,7 +158,12 @@ export async function enqueuePushDrain(dataSourceId: string): Promise<void> {
   await fileIngestQueue().add(
     PUSH_DRAIN_JOB,
     { dataSourceId },
-    { jobId: `push-drain-${dataSourceId}` },
+    // `removeOnComplete: true` is load-bearing, not cleanup: the coalescing
+    // jobId only frees a later enqueue once the finished job is gone. Inheriting
+    // the queue default (`count: 200`) leaves the completed job in Redis, so the
+    // recurring sweep's re-enqueue is silently swallowed and pending docs strand
+    // for up to the retention window. Mirrors `enqueueDatasetPull`.
+    { jobId: `push-drain-${dataSourceId}`, removeOnComplete: true },
   );
 }
 
