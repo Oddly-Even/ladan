@@ -38,6 +38,7 @@ import { FormDialog } from "@/components/ui/form-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Autocomplete, TagCombobox } from "@/components/ui/creatable-combobox";
 import { MarkdownEditor, type ConceptOption } from "./markdown-editor";
+import { MarkdownMark } from "./markdown-mark";
 
 export type CuratedDocSummary = {
   conceptId: string;
@@ -421,7 +422,7 @@ export function CuratedWorkspace({
           </Link>
           <div className="flex items-start gap-2.5">
             <span className="bg-brand-muted text-brand-strong grid size-9 shrink-0 place-items-center rounded-lg">
-              <FileText className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              <MarkdownMark className="w-[22px]" />
             </span>
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold" title={sourceName}>

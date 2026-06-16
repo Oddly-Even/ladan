@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { FileText } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
+import { MarkdownMark } from "@/app/[locale]/(app)/sources/curated/_components/markdown-mark";
 import { createCuratedSourceAction } from "@/app/actions/sources";
 import { CollectionSelect } from "@/components/collection-select";
 import type {
@@ -79,7 +79,7 @@ export function CuratedSourceDialog({
       title={
         <span className="flex items-center gap-3">
           <span className="bg-brand-muted text-brand-strong grid size-9 shrink-0 place-items-center rounded-lg">
-            <FileText className="size-[18px]" strokeWidth={1.75} aria-hidden />
+            <MarkdownMark className="w-[22px]" />
           </span>
           {t("curatedTitle")}
         </span>
@@ -128,11 +128,7 @@ export function CuratedSourceDialog({
           Hand-built rather than the Callout primitive, whose title/body split
           puts the lead on its own line — here the lead runs inline with the body. */}
       <div className="border-brand-ring bg-brand-muted/60 flex gap-2.5 rounded-xl border px-[18px] py-[15px]">
-        <FileText
-          className="text-brand-strong mt-0.5 size-4 shrink-0"
-          strokeWidth={1.75}
-          aria-hidden
-        />
+        <MarkdownMark className="text-brand-strong mt-0.5 w-4 shrink-0" />
         <p className="text-fg-2 text-[13px] leading-[1.5]">
           <span className="text-foreground font-semibold">{t("curatedOkfNoteTitle")}</span>{" "}
           {t("curatedOkfNoteBody")}

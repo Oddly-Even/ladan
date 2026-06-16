@@ -1,10 +1,11 @@
 "use client";
 
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Clock, FileText, Layers } from "lucide-react";
+import { Clock, Library } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { MarkdownMark } from "./markdown-mark";
 
 export type CuratedSourceCard = {
   id: string;
@@ -43,14 +44,14 @@ export function CuratedSourcesList({ sources }: { sources: CuratedSourceCard[] }
         <Card key={s.id} interactive className="p-0">
           <Link href={`/sources/curated/${s.id}`} className="flex items-start gap-3.5 px-4 py-3.5">
             <span className="bg-brand-muted text-brand-strong mt-0.5 grid size-[34px] shrink-0 place-items-center rounded-lg">
-              <FileText className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              <MarkdownMark className="w-[22px]" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-foreground truncate text-sm font-semibold">{s.name}</span>
                   <span className="text-muted-foreground inline-flex min-w-0 items-center gap-1 text-[13px]">
-                    <Layers className="size-3 shrink-0" strokeWidth={1.75} aria-hidden />
+                    <Library className="size-3 shrink-0" strokeWidth={1.75} aria-hidden />
                     <span className="truncate">{s.collectionName}</span>
                   </span>
                 </div>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FileText, NotebookPen } from "lucide-react";
+import { NotebookPen } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +11,7 @@ import { curatedTypeCountsBySource } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { CuratedSourcesList, type CuratedSourceCard } from "./_components/curated-sources-list";
+import { MarkdownMark } from "./_components/markdown-mark";
 import { NewCuratedSourceButton } from "./_components/new-curated-source-button";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,7 @@ export default async function CuratedSourcesPage({ searchParams }: { searchParam
       <PageHeader
         eyebrow={
           <>
-            <FileText className="size-3.5" strokeWidth={2} aria-hidden />
+            <MarkdownMark className="w-3.5" />
             {t("eyebrow")}
           </>
         }
