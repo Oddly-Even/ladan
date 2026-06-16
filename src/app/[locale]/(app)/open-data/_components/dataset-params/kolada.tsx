@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { koladaDatasetOptionsAction } from "@/app/actions/sources";
@@ -15,12 +15,25 @@ type KoladaOptions = {
 };
 
 /** Kolada parameters: municipalities + KPI groups, option lists live from the API. */
-export function KoladaParams({ open, onChange }: DatasetParamsProps) {
+export function KoladaParams({ open, onChange, initial }: DatasetParamsProps) {
   const t = useTranslations("OpenData.install.dataset");
   const [options, setOptions] = useState<KoladaOptions | null>(null);
   const [error, setError] = useState(false);
   const [municipalities, setMunicipalities] = useState<Set<string>>(new Set());
   const [kpiGroups, setKpiGroups] = useState<Set<string>>(new Set());
+  const seeded = useRef(false);
+
+  // Seed the edit selection once options have loaded (labels resolve from them).
+  useEffect(() => {
+    if (!options || seeded.current || !initial) return;
+    seeded.current = true;
+    const munis = new Set(initial.municipalityCodes ?? []);
+    const groups = new Set(initial.kpiGroupIds ?? []);
+    setMunicipalities(munis);
+    setKpiGroups(groups);
+    emit(munis, groups);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, initial]);
 
   useEffect(() => {
     if (!open || options) return;

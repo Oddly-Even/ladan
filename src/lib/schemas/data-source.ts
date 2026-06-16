@@ -116,6 +116,28 @@ export const DatasetSourceCreateSchema = z
   .openapi("DatasetSourceCreate");
 export type DatasetSourceCreate = z.infer<typeof DatasetSourceCreateSchema>;
 
+/**
+ * Edit an installed dataset source's selection + cadence. Same provider
+ * parameters as create (reuses the per-provider refinement); `provider` and
+ * `catalogEntryId` are NOT editable — the command resolves them from the
+ * existing source, so they are omitted here.
+ */
+const {
+  kind: _updateKind,
+  catalogEntryId: _updateCatalogEntryId,
+  ...DatasetSourceMutableShape
+} = DatasetSourceCreateShape;
+
+export const UpdateDatasetSourceShape = {
+  id: z.uuid().describe("Dataset source id to update (from list_data_sources)."),
+  ...DatasetSourceMutableShape,
+};
+export const UpdateDatasetSourceSchema = z
+  .object(UpdateDatasetSourceShape)
+  .superRefine(refineDatasetProviderFields)
+  .openapi("UpdateDatasetSource");
+export type UpdateDatasetSource = z.infer<typeof UpdateDatasetSourceSchema>;
+
 /** Cadence change for an existing dataset source (same bounds as create). */
 export const DatasetCadenceUpdateShape = {
   refreshIntervalMinutes: z

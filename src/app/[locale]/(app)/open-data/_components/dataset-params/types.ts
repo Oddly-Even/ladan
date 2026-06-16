@@ -24,4 +24,10 @@ export type DatasetParamsProps = {
   /** Mirrors the dialog's open state — gates the option fetch. */
   open: boolean;
   onChange: (state: DatasetParamsState) => void;
+  /**
+   * Pre-seed the selection for the edit flow — the source's current params.
+   * Absent for fresh installs (the component starts empty). Seeded once, after
+   * the provider's options/dimensions are available to resolve labels.
+   */
+  initial?: DatasetParamsPayload;
 };

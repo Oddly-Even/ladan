@@ -3,6 +3,11 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
+import {
+  deriveDatasetStatus,
+  loadCrawlSourceStatuses,
+  loadDataSourceLastIndexed,
+} from "@/lib/sources/source-status";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { CATALOG_SECTORS, listCatalogEntries, type CatalogSector } from "@/lib/source-catalog";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
@@ -44,7 +49,7 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
 
   // Installed sets. Identity per kind: datasets by `kind="dataset"`,
   // e-services by `crawlType`, catalog crawls/feeds by their provenance tag.
-  const datasetSources = dataSources.filter((s) => s.kind === "dataset");
+  const datasetSources = dataSources.filter((s) => s.kind === "dataset" && s.catalogEntryId);
   const eserviceSources = crawlSources.filter((s) => s.crawlType === "open_eplatform");
   const catalogCrawlSources = crawlSources
     .map((s) => {
@@ -55,6 +60,52 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
     })
     .filter((s): s is NonNullable<typeof s> => s !== null);
 
+  // Per-source trust/freshness status for the panel — batched once across every
+  // installed source so the gallery stays a fixed number of queries regardless
+  // of how many sources are installed.
+  const installedCrawlSources = [...catalogCrawlSources.map((c) => c.source), ...eserviceSources];
+  const [crawlStatuses, datasetLastIndexed] = await Promise.all([
+    loadCrawlSourceStatuses(
+      installedCrawlSources.map((s) => ({
+        id: s.id,
+        refreshIntervalMinutes: s.refreshIntervalMinutes,
+        nextRefreshAt: s.nextRefreshAt,
+        autoRefresh: s.autoRefresh,
+        paused: s.paused,
+      })),
+    ),
+    loadDataSourceLastIndexed(datasetSources.map((d) => d.id)),
+  ]);
+
+  // Display tags drop the internal `catalog:` provenance tag — only topic tags
+  // (e.g. "Bygglov") belong on the card.
+  const displayTags = (tags: { key: string; label: string }[]) =>
+    tags.filter((t) => !t.key.startsWith("catalog:")).map((t) => ({ key: t.key, label: t.label }));
+
+  const crawlItem = (
+    source: (typeof installedCrawlSources)[number],
+    label: string,
+  ): InstalledItem => {
+    const status = crawlStatuses.get(source.id);
+    return {
+      type: "crawl",
+      id: source.id,
+      label,
+      url: source.url,
+      paused: source.paused,
+      tags: displayTags(source.tags),
+      collection: source.collections[0]
+        ? { slug: source.collections[0].slug, name: source.collections[0].name }
+        : null,
+      documentCount: status?.documentCount ?? 0,
+      lastIndexedAt: status?.lastIndexedAt ?? null,
+      status: status?.status ?? { kind: "never-run", staleDays: null, progressPercent: null },
+      autoRefresh: source.autoRefresh,
+      nextRefreshAt: source.nextRefreshAt.toISOString(),
+      refreshIntervalMinutes: source.refreshIntervalMinutes,
+    };
+  };
+
   // Installed sources nest under their catalog entry in the gallery. Dataset
   // sources without catalog provenance (added from a collection page) are
   // managed there — this page only shows what the catalog installed.
@@ -63,41 +114,28 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
     (installedByEntry[entryId] ??= []).push(item);
   };
   for (const { source, entryId, label } of catalogCrawlSources) {
-    addInstalled(entryId, {
-      type: "crawl",
-      id: source.id,
-      label,
-      url: source.url,
-      paused: source.paused,
-      collection: source.collections[0]
-        ? { slug: source.collections[0].slug, name: source.collections[0].name }
-        : null,
-    });
+    addInstalled(entryId, crawlItem(source, label));
   }
   for (const source of eserviceSources) {
-    addInstalled("eservices", {
-      type: "crawl",
-      id: source.id,
-      label: source.collections[0]?.name ?? source.url,
-      url: source.url,
-      paused: source.paused,
-      collection: source.collections[0]
-        ? { slug: source.collections[0].slug, name: source.collections[0].name }
-        : null,
-    });
+    addInstalled("eservices", crawlItem(source, source.collections[0]?.name ?? source.url));
   }
   for (const ds of datasetSources) {
-    if (ds.catalogEntryId) {
-      addInstalled(ds.catalogEntryId, {
-        type: "dataset",
-        id: ds.id,
-        name: ds.name,
-        paused: ds.paused,
-        nextRefreshAt: ds.nextRefreshAt?.toISOString() ?? null,
-        refreshIntervalMinutes: ds.refreshIntervalMinutes,
-        collectionSlug: ds.collectionSlug,
-      });
-    }
+    if (!ds.catalogEntryId) continue;
+    const lastIndexedAt = datasetLastIndexed.get(ds.id) ?? null;
+    addInstalled(ds.catalogEntryId, {
+      type: "dataset",
+      id: ds.id,
+      name: ds.name,
+      paused: ds.paused,
+      collectionSlug: ds.collectionSlug,
+      tags: [],
+      documentCount: ds.readyDocumentCount,
+      lastIndexedAt,
+      status: deriveDatasetStatus({ paused: ds.paused, lastIndexedAt }),
+      autoRefresh: true,
+      nextRefreshAt: ds.nextRefreshAt?.toISOString() ?? null,
+      refreshIntervalMinutes: ds.refreshIntervalMinutes,
+    });
   }
 
   // The e-service flow is one card folded in as a regular gallery entry so

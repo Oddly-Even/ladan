@@ -21,7 +21,12 @@ import { slugify } from "@/lib/text/slug";
 import { SOURCE_CATALOG, type CatalogEntry } from "@/lib/source-catalog";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { dataportalBaseUrl, datasetMetadataUrl } from "@/lib/dcat/registry/client";
-import { createDatasetSourceForCollection } from "@/lib/data-sources/data-sources";
+import {
+  createDatasetSourceForCollection,
+  loadDatasetSourceForEdit,
+  updateDatasetSourceConfig,
+  type DatasetSourceEditData,
+} from "@/lib/data-sources/data-sources";
 import {
   buildDatasetProviderConfig,
   datasetParamsSummary,
@@ -29,6 +34,7 @@ import {
 import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
 import type { InstallCatalogSource } from "@/lib/schemas/source-catalog";
+import type { UpdateDatasetSource } from "@/lib/schemas/data-source";
 import { actorFields } from "./audit";
 
 export type InstallCatalogSourceResult = {
@@ -92,6 +98,57 @@ function entryById(entryId: string): CatalogEntry {
   const entry = SOURCE_CATALOG.find((e) => e.id === entryId);
   if (!entry) throw new Error(`unknown catalog entry: ${entryId}`);
   return entry;
+}
+
+/**
+ * Load a dataset source's current selection for the /open-data "Redigera"
+ * pre-fill. Read-only — backs the edit dialog so it opens populated.
+ */
+export async function loadDatasetSourceForEditCommand(
+  authz: AuthzContext,
+  id: string,
+): Promise<DatasetSourceEditData | null> {
+  authz.require("read", "Source");
+  return loadDatasetSourceForEdit(id);
+}
+
+/**
+ * Update an installed dataset source's selection + cadence (the edit half of
+ * the catalog flow). Rebuilds the provider config through the same validator
+ * the install uses, keeps the original provider + catalog provenance, and
+ * re-pulls so the new selection lands. The provider itself is immutable.
+ */
+export async function updateDatasetSourceConfigCommand(
+  authz: AuthzContext,
+  input: UpdateDatasetSource,
+): Promise<{ sourceId: string; collectionSlug: string }> {
+  authz.require("update", "Source");
+  const existing = await loadDatasetSourceForEdit(input.id);
+  if (!existing) throw new Error(`dataset source ${input.id} not found`);
+  if (existing.provider !== input.provider) {
+    throw new Error("a dataset source's provider cannot be changed");
+  }
+  const config = buildDatasetProviderConfig(input.provider, {
+    ...input,
+    catalogEntryId: existing.catalogEntryId ?? undefined,
+  });
+  await withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: input.id,
+      params: { subtype: "catalog-edit", provider: input.provider, ...datasetParamsSummary(input) },
+    },
+    async () => {
+      const updated = await updateDatasetSourceConfig(input.id, { name: input.name, config });
+      if (!updated) throw new Error(`dataset source ${input.id} not found`);
+      // Re-pull right away so the new selection reflects without waiting a sweep.
+      await enqueueDatasetPull(input.id);
+      return updated;
+    },
+  );
+  return { sourceId: input.id, collectionSlug: existing.collectionSlug };
 }
 
 export async function installCatalogSourceCommand(

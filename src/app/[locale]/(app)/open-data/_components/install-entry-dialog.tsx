@@ -3,18 +3,20 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Check } from "lucide-react";
+import { Check, Database } from "lucide-react";
 import { Combobox } from "@base-ui/react/combobox";
 
 import { useRouter } from "@/i18n/navigation";
-import { installCatalogSourceAction } from "@/app/actions/sources";
+import { installCatalogSourceAction, updateDatasetSourceAction } from "@/app/actions/sources";
 import {
   allMunicipalities,
   isRegistryEmpty,
   preferredPortalFor,
   type MunicipalityClient,
 } from "@/lib/municipalities.client";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
@@ -25,13 +27,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  WizardRail,
+  WizardReviewRow,
+  WizardStepHeader,
+  type WizardStepItem,
+} from "@/app/[locale]/(app)/_components/wizard";
+import type { DatasetProviderId } from "@/lib/source-catalog";
 import type { GalleryEntry } from "./open-data-catalog";
 import { KoladaParams } from "./dataset-params/kolada";
 import { ScbParams } from "./dataset-params/scb";
 import { SocialstyrelsenParams } from "./dataset-params/socialstyrelsen";
-import type { DatasetParamsState } from "./dataset-params/types";
+import type { DatasetParamsPayload, DatasetParamsState } from "./dataset-params/types";
 
+/** Install target for the non-dataset flows (feed/crawl preset or e-service). */
 export type InstallTarget = { mode: "entry"; entry: GalleryEntry } | { mode: "eservice" };
+
+/** Pre-loaded dataset source for the edit flow (from loadDatasetSourceForEditAction). */
+export type EditDatasetTarget = {
+  sourceId: string;
+  collectionSlug: string;
+  title: string;
+  provider: DatasetProviderId;
+  name: string;
+  refreshIntervalMinutes: number;
+  initial: DatasetParamsPayload;
+};
 
 /** Sentinel value for the target-space select's auto-mint option. */
 const AUTO_SPACE = "__auto__";
@@ -55,45 +76,77 @@ function muniKey(m: MunicipalityClient): string {
   return m.orgNumber ?? m.name;
 }
 
+type SpaceOption = { slug: string; name: string };
+
+/** Shared target-space picker (auto-mint sentinel + existing spaces). */
+function TargetSpaceField({
+  value,
+  onChange,
+  collections,
+  autoSpaceName,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  collections: SpaceOption[];
+  autoSpaceName: string;
+}) {
+  const t = useTranslations("OpenData.install");
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="installSpace">{t("spaceLabel")}</Label>
+      <Select value={value} onValueChange={(v) => v && onChange(v as string)}>
+        <SelectTrigger id="installSpace" className="w-full">
+          {/* Base UI Select.Value renders the raw value — map it to the label. */}
+          <SelectValue>
+            {(v: unknown) =>
+              v === AUTO_SPACE
+                ? t("spaceAuto", { name: autoSpaceName })
+                : (collections.find((c) => c.slug === v)?.name ?? String(v))
+            }
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={AUTO_SPACE}>{t("spaceAuto", { name: autoSpaceName })}</SelectItem>
+          {collections.map((c) => (
+            <SelectItem key={c.slug} value={c.slug}>
+              {c.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-muted-foreground text-xs">{t("spaceHint")}</p>
+    </div>
+  );
+}
+
 /**
- * The minimal catalog install flow: target knowledge space (default:
- * auto-minted per-provider space) + the few parameters the entry genuinely
- * needs. Crawl/feed presets ask nothing else (their settings are the
- * verified catalog data); dataset entries render their provider's parameter
- * section (`./dataset-params/`); e-services ask for the municipality.
+ * The non-dataset install flows as a single polished pane: a feed/crawl preset
+ * (just target space + run-now — the entry IS the verified config) or an
+ * e-service portal (municipality picker + space). Dataset entries get their own
+ * step wizard (`DatasetWizardDialog`).
  */
-export function InstallEntryDialog({
+export function SimpleInstallDialog({
   target,
   onClose,
   collections,
 }: {
   target: InstallTarget | null;
   onClose: () => void;
-  collections: { slug: string; name: string }[];
+  collections: SpaceOption[];
 }) {
   const t = useTranslations("OpenData.install");
   const router = useRouter();
   const [space, setSpace] = useState<string>(AUTO_SPACE);
   const [runNow, setRunNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  // Dataset state. `datasetName === null` = untouched ⇒ the entry label is
-  // the default name (no effect needed to seed it on open).
-  const [datasetName, setDatasetName] = useState<string | null>(null);
-  const [params, setParams] = useState<DatasetParamsState>(EMPTY_PARAMS);
-  const [cadence, setCadence] = useState<string>(CADENCES[0].value);
-  // E-service state.
   const munis = useMemo(() => allMunicipalities(), []);
   const registryEmpty = useMemo(() => isRegistryEmpty(), []);
   const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
 
   const entry = target?.mode === "entry" ? target.entry : null;
-  const isDataset = entry?.kind === "dataset";
   const isEservice = target?.mode === "eservice";
   const open = target !== null;
-  const DatasetParamsSection =
-    isDataset && entry?.providerId ? DATASET_PARAMS[entry.providerId] : null;
 
-  // The auto-minted space the install would create (or reuse).
   const autoSpaceName = isEservice
     ? selectedMuni
       ? t("spaceAutoEservice", { name: selectedMuni.name })
@@ -105,22 +158,13 @@ export function InstallEntryDialog({
     setTimeout(() => {
       setSpace(AUTO_SPACE);
       setRunNow(true);
-      setDatasetName(null);
-      setParams(EMPTY_PARAMS);
-      setCadence(CADENCES[0].value);
       setSelectedMuni(null);
       setSubmitting(false);
     }, 200);
   }
 
   const portalUrl = selectedMuni ? preferredPortalFor(selectedMuni) : null;
-  const effectiveDatasetName = datasetName ?? entry?.label ?? "";
-
-  const submitDisabled = isDataset
-    ? !effectiveDatasetName.trim() || !params.complete
-    : isEservice
-      ? !selectedMuni || !portalUrl
-      : false;
+  const submitDisabled = isEservice ? !selectedMuni || !portalUrl : false;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -136,15 +180,6 @@ export function InstallEntryDialog({
           collectionSlug,
           runNow,
         });
-      } else if (isDataset) {
-        await installCatalogSourceAction({
-          kind: "dataset",
-          entryId: entry!.id,
-          name: effectiveDatasetName,
-          refreshIntervalMinutes: Number(cadence),
-          collectionSlug,
-          ...params.payload,
-        });
       } else {
         await installCatalogSourceAction({
           kind: "entry",
@@ -158,13 +193,9 @@ export function InstallEntryDialog({
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastFailed"));
-    } finally {
       setSubmitting(false);
     }
   }
-
-  const cadenceLabel = (value: string) =>
-    t(`cadence.${CADENCES.find((c) => c.value === value)?.key ?? "daily"}`);
 
   return (
     <FormDialog
@@ -243,76 +274,281 @@ export function InstallEntryDialog({
         </div>
       ) : null}
 
-      {isDataset && DatasetParamsSection ? (
-        <>
-          <div className="grid gap-2">
-            <Label htmlFor="installDatasetName">{t("dataset.nameLabel")}</Label>
-            <InputGroup>
-              <InputGroupInput
-                id="installDatasetName"
-                required
-                value={effectiveDatasetName}
-                onChange={(e) => setDatasetName(e.target.value)}
-              />
-            </InputGroup>
-          </div>
-          <DatasetParamsSection open={open} onChange={setParams} />
-          <div className="grid gap-2">
-            <Label htmlFor="installCadence">{t("dataset.cadenceLabel")}</Label>
-            <Select value={cadence} onValueChange={(v) => v && setCadence(v as string)}>
-              <SelectTrigger id="installCadence" className="w-full">
-                {/* Base UI Select.Value renders the raw value — map it to the label. */}
-                <SelectValue>{(v: unknown) => cadenceLabel(String(v))}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {CADENCES.map((c) => (
-                  <SelectItem key={c.value} value={c.value}>
-                    {t(`cadence.${c.key}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </>
-      ) : null}
+      <TargetSpaceField
+        value={space}
+        onChange={setSpace}
+        collections={collections}
+        autoSpaceName={autoSpaceName}
+      />
 
-      <div className="grid gap-2">
-        <Label htmlFor="installSpace">{t("spaceLabel")}</Label>
-        <Select value={space} onValueChange={(v) => v && setSpace(v as string)}>
-          <SelectTrigger id="installSpace" className="w-full">
-            {/* Base UI Select.Value renders the raw value — map it to the label. */}
-            <SelectValue>
-              {(v: unknown) =>
-                v === AUTO_SPACE
-                  ? t("spaceAuto", { name: autoSpaceName })
-                  : (collections.find((c) => c.slug === v)?.name ?? String(v))
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={AUTO_SPACE}>{t("spaceAuto", { name: autoSpaceName })}</SelectItem>
-            {collections.map((c) => (
-              <SelectItem key={c.slug} value={c.slug}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-muted-foreground text-xs">{t("spaceHint")}</p>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="installRunNow"
+          checked={runNow}
+          onCheckedChange={(checked) => setRunNow(checked === true)}
+        />
+        <Label htmlFor="installRunNow" className="cursor-pointer">
+          {t("runNowLabel")}
+        </Label>
       </div>
-
-      {!isDataset ? (
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="installRunNow"
-            checked={runNow}
-            onCheckedChange={(checked) => setRunNow(checked === true)}
-          />
-          <Label htmlFor="installRunNow" className="cursor-pointer">
-            {t("runNowLabel")}
-          </Label>
-        </div>
-      ) : null}
     </FormDialog>
+  );
+}
+
+/**
+ * Dataset install + edit as a step wizard (Urval → Namn & uppdatering →
+ * Kunskapsyta). Edit mode pre-seeds the provider params, drops the target-space
+ * step (the space is fixed), and saves via `updateDatasetSourceAction`. The body
+ * unmounts with the dialog, so its step state resets per open.
+ */
+export function DatasetWizardDialog({
+  install,
+  edit,
+  onClose,
+  collections,
+}: {
+  install: GalleryEntry | null;
+  edit: EditDatasetTarget | null;
+  onClose: () => void;
+  collections: SpaceOption[];
+}) {
+  const open = install !== null || edit !== null;
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+      <DialogContent className="flex h-[min(90vh,720px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-2xl">
+        {open ? (
+          <DatasetWizardBody
+            install={install}
+            edit={edit}
+            onClose={onClose}
+            collections={collections}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DatasetWizardBody({
+  install,
+  edit,
+  onClose,
+  collections,
+}: {
+  install: GalleryEntry | null;
+  edit: EditDatasetTarget | null;
+  onClose: () => void;
+  collections: SpaceOption[];
+}) {
+  const t = useTranslations("OpenData.install");
+  const tw = useTranslations("OpenData.install.wizard");
+  const td = useTranslations("OpenData.install.dataset");
+  const tCommon = useTranslations("Common");
+  const router = useRouter();
+
+  const isEdit = edit !== null;
+  const providerId = (edit ? edit.provider : install?.providerId) as DatasetProviderId;
+  const DatasetParamsSection = DATASET_PARAMS[providerId];
+  const title = edit ? edit.title : (install?.label ?? "");
+
+  const totalSteps = isEdit ? 2 : 3;
+  const [step, setStep] = useState(1);
+  const [params, setParams] = useState<DatasetParamsState>(() =>
+    edit ? { complete: true, payload: edit.initial } : EMPTY_PARAMS,
+  );
+  const [name, setName] = useState(() => (edit ? edit.name : (install?.label ?? "")));
+  const [cadence, setCadence] = useState(() =>
+    edit ? String(edit.refreshIntervalMinutes) : CADENCES[0].value,
+  );
+  const [space, setSpace] = useState(AUTO_SPACE);
+  const [submitting, setSubmitting] = useState(false);
+
+  const nameValid = name.trim().length > 0;
+  const canSubmit = params.complete && nameValid;
+
+  const cadenceLabel = (value: string) =>
+    t(`cadence.${CADENCES.find((c) => c.value === value)?.key ?? "daily"}`);
+  const spaceName =
+    space === AUTO_SPACE
+      ? (install?.provider ?? "")
+      : (collections.find((c) => c.slug === space)?.name ?? space);
+
+  const railSteps: WizardStepItem[] = [
+    { value: 1, title: tw("stepParams"), description: tw("stepParamsShort") },
+    { value: 2, title: tw("stepSchedule"), description: tw("stepScheduleShort") },
+    ...(isEdit ? [] : [{ value: 3, title: tw("stepSpace"), description: tw("stepSpaceShort") }]),
+  ];
+
+  function goNext() {
+    if (step === 1 && !params.complete) return;
+    if (step === 2 && !nameValid) return;
+    setStep(step + 1);
+  }
+
+  async function submit() {
+    setSubmitting(true);
+    try {
+      if (isEdit) {
+        await updateDatasetSourceAction(
+          {
+            id: edit!.sourceId,
+            provider: edit!.provider,
+            name: name.trim(),
+            refreshIntervalMinutes: Number(cadence),
+            ...params.payload,
+          },
+          edit!.collectionSlug,
+        );
+        toast.success(tw("toastUpdated"));
+      } else {
+        await installCatalogSourceAction({
+          kind: "dataset",
+          entryId: install!.id,
+          name: name.trim(),
+          refreshIntervalMinutes: Number(cadence),
+          collectionSlug: space === AUTO_SPACE ? undefined : space,
+          ...params.payload,
+        });
+        toast.success(t("toastSuccess"));
+      }
+      onClose();
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("toastFailed"));
+      setSubmitting(false);
+    }
+  }
+
+  const isFinal = step === totalSteps;
+
+  return (
+    <div className="grid min-h-0 flex-1 md:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="bg-surface-2/55 border-border flex min-h-0 flex-col gap-5 border-b p-5 md:border-r md:border-b-0">
+        <div className="grid gap-2 pr-8 md:pr-0">
+          <div className="bg-background ring-border flex size-9 items-center justify-center rounded-lg ring-1">
+            <Database className="text-brand size-4" />
+          </div>
+          <div className="grid gap-1">
+            <div className="font-heading text-base leading-tight font-medium">
+              {isEdit ? tw("editTitle") : title}
+            </div>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              {isEdit ? tw("editSubtitle") : tw("installCreateSubtitle")}
+            </p>
+          </div>
+        </div>
+        <WizardRail steps={railSteps} current={step} onStepSelect={(s) => setStep(s)} />
+      </aside>
+
+      <div className="grid min-h-0 grid-rows-[1fr_auto]">
+        <div className="min-h-0 overflow-y-auto px-5 py-5 md:px-7 md:py-6">
+          {step === 1 ? (
+            <div className="grid gap-5">
+              <WizardStepHeader
+                title={tw("stepParams")}
+                description={tw("stepParamsDesc")}
+                indicator={tw("stepIndicator", { current: 1, total: totalSteps })}
+              />
+              {DatasetParamsSection ? (
+                <DatasetParamsSection open onChange={setParams} initial={edit?.initial} />
+              ) : null}
+            </div>
+          ) : null}
+
+          {step === 2 ? (
+            <div className="grid gap-5">
+              <WizardStepHeader
+                title={tw("stepSchedule")}
+                description={tw("stepScheduleDesc")}
+                indicator={tw("stepIndicator", { current: 2, total: totalSteps })}
+              />
+              <div className="grid gap-2">
+                <Label htmlFor="installDatasetName">{td("nameLabel")}</Label>
+                <InputGroup>
+                  <InputGroupInput
+                    id="installDatasetName"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </InputGroup>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="installCadence">{td("cadenceLabel")}</Label>
+                <Select value={cadence} onValueChange={(v) => v && setCadence(v as string)}>
+                  <SelectTrigger id="installCadence" className="w-full">
+                    <SelectValue>{(v: unknown) => cadenceLabel(String(v))}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CADENCES.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>
+                        {t(`cadence.${c.key}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {isEdit ? (
+                <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
+                  <WizardReviewRow label={tw("reviewName")} value={name.trim() || "—"} />
+                  <WizardReviewRow label={tw("reviewCadence")} value={cadenceLabel(cadence)} />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {step === 3 && !isEdit ? (
+            <div className="grid gap-5">
+              <WizardStepHeader
+                title={tw("stepSpace")}
+                description={tw("stepSpaceDesc")}
+                indicator={tw("stepIndicator", { current: 3, total: totalSteps })}
+              />
+              <TargetSpaceField
+                value={space}
+                onChange={setSpace}
+                collections={collections}
+                autoSpaceName={install?.provider ?? ""}
+              />
+              <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
+                <WizardReviewRow label={tw("reviewName")} value={name.trim() || "—"} />
+                <WizardReviewRow label={tw("reviewCadence")} value={cadenceLabel(cadence)} />
+                <WizardReviewRow label={tw("reviewSpace")} value={spaceName} />
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-between">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => (step === 1 ? onClose() : setStep(step - 1))}
+            disabled={submitting}
+          >
+            {step === 1 ? tCommon("cancel") : tw("back")}
+          </Button>
+          {isFinal ? (
+            <Button type="button" onClick={submit} disabled={submitting || !canSubmit}>
+              {submitting
+                ? isEdit
+                  ? tw("saving")
+                  : t("submitting")
+                : isEdit
+                  ? tw("save")
+                  : t("submit")}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={goNext}
+              disabled={(step === 1 && !params.complete) || (step === 2 && !nameValid)}
+            >
+              {tw("next")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

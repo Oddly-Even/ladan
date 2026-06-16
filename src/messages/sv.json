@@ -4846,9 +4846,46 @@
     "metaTitle": "Öppna data",
     "title": "Öppna data",
     "subtitle": "Färdiga källor från svenska myndigheter — flöden, webbplatser, e-tjänster och dataset. Hämtas in i plattformen och blir sökbar kunskap, aldrig proxade per anrop.",
-    "installed": {
+    "status": {
+      "indexed": "Indexerad",
+      "indexing": "Indexerar…",
+      "indexingPct": "Indexerar… {pct}%",
+      "stale": "Inaktuell",
+      "staleDays": "Inaktuell · {days} dgr",
       "paused": "Pausad",
-      "openSourceAria": "Öppna källan {name}"
+      "neverRun": "Aldrig indexerad",
+      "allHealthy": "Alla källor friska",
+      "needsReview": "{count, plural, one {# källa behöver ses över} other {# källor behöver ses över}}",
+      "summaryCounts": "{sources, plural, one {# källa} other {# källor}} · {docs} dokument",
+      "updated": "uppdaterad {time}",
+      "close": "Stäng",
+      "reindex": "Indexera om",
+      "open": "Öppna källan",
+      "edit": "Redigera",
+      "addSource": "Lägg till källa",
+      "more": "Fler åtgärder",
+      "pause": "Pausa",
+      "resume": "Återuppta",
+      "openCollection": "Öppna kunskapsyta",
+      "reindexAll": "Indexera om alla",
+      "groundingNote": "Svar grundas enbart på dessa källor.",
+      "inProgress": "pågår",
+      "manual": "manuell",
+      "nextRunValue": "{time} · {cadence}",
+      "cadence": {
+        "daily": "dagligen",
+        "weekly": "veckovis",
+        "monthly": "månadsvis",
+        "scheduled": "schemalagd"
+      },
+      "metrics": {
+        "documents": "Dokument",
+        "indexed": "Indexerad",
+        "nextRun": "Nästa körning"
+      },
+      "toastReindex": "Indexering startad",
+      "toastReindexAll": "Indexering startad för alla källor",
+      "toastReindexFailed": "Kunde inte starta indexering"
     },
     "gallery": {
       "heading": "Källkatalog",
@@ -5037,6 +5074,29 @@
         "daily": "Dagligen",
         "weekly": "Veckovis",
         "monthly": "Månadsvis"
+      },
+      "wizard": {
+        "stepParams": "Urval",
+        "stepParamsShort": "Välj data",
+        "stepParamsDesc": "Välj vilken data som ska hämtas från källan.",
+        "stepSchedule": "Namn & uppdatering",
+        "stepScheduleShort": "Namn, intervall",
+        "stepScheduleDesc": "Namnge källan och välj hur ofta den hämtas om.",
+        "stepSpace": "Kunskapsyta",
+        "stepSpaceShort": "Målyta",
+        "stepSpaceDesc": "Välj vilken kunskapsyta datan landar i.",
+        "stepIndicator": "Steg {current} av {total}",
+        "installCreateSubtitle": "Lägg till en datakälla i en kunskapsyta.",
+        "editTitle": "Redigera källa",
+        "editSubtitle": "Ändra urval och uppdateringsintervall.",
+        "reviewName": "Namn",
+        "reviewCadence": "Uppdatering",
+        "reviewSpace": "Kunskapsyta",
+        "back": "Tillbaka",
+        "next": "Nästa",
+        "save": "Spara",
+        "saving": "Sparar…",
+        "toastUpdated": "Källan uppdaterad"
       },
       "dataset": {
         "nameLabel": "Namn",

@@ -24,7 +24,7 @@ type ScbTable = { id: string; label: string; firstPeriod: string; lastPeriod: st
  * the result list is a hand-rolled checkbox list over server search results)
  * plus an optional kommun filter from SCB's own codelist.
  */
-export function ScbParams({ open, onChange }: DatasetParamsProps) {
+export function ScbParams({ open, onChange, initial }: DatasetParamsProps) {
   const t = useTranslations("OpenData.install.dataset");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ScbTable[] | null>(null);
@@ -36,6 +36,21 @@ export function ScbParams({ open, onChange }: DatasetParamsProps) {
   const [municipalities, setMunicipalities] = useState<Set<string>>(new Set());
   const [error, setError] = useState(false);
   const searchSeq = useRef(0);
+  const seeded = useRef(false);
+
+  // Seed the edit selection on mount. Table labels come from search, so the
+  // selected chips show the id until the operator re-searches — acceptable for
+  // a pre-filled edit; the ids are the identity anyway.
+  useEffect(() => {
+    if (seeded.current || !initial) return;
+    seeded.current = true;
+    const tables = new Map((initial.tableIds ?? []).map((id) => [id, id] as const));
+    const munis = new Set(initial.municipalityCodes ?? []);
+    setSelectedTables(tables);
+    setMunicipalities(munis);
+    emit(tables, munis);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
 
   useEffect(() => {
     if (!open || municipalityOptions) return;

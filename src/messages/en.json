@@ -4846,9 +4846,46 @@
     "metaTitle": "Open data",
     "title": "Open data",
     "subtitle": "Ready-made sources from Swedish authorities — feeds, websites, e-services and datasets. Pulled into the platform and served as searchable knowledge, never proxied per call.",
-    "installed": {
+    "status": {
+      "indexed": "Indexed",
+      "indexing": "Indexing…",
+      "indexingPct": "Indexing… {pct}%",
+      "stale": "Stale",
+      "staleDays": "Stale · {days} d",
       "paused": "Paused",
-      "openSourceAria": "Open source {name}"
+      "neverRun": "Never indexed",
+      "allHealthy": "All sources healthy",
+      "needsReview": "{count, plural, one {# source needs review} other {# sources need review}}",
+      "summaryCounts": "{sources, plural, one {# source} other {# sources}} · {docs} documents",
+      "updated": "updated {time}",
+      "close": "Close",
+      "reindex": "Reindex",
+      "open": "Open source",
+      "edit": "Edit",
+      "addSource": "Add source",
+      "more": "More actions",
+      "pause": "Pause",
+      "resume": "Resume",
+      "openCollection": "Open collection",
+      "reindexAll": "Reindex all",
+      "groundingNote": "Answers are grounded only on these sources.",
+      "inProgress": "in progress",
+      "manual": "manual",
+      "nextRunValue": "{time} · {cadence}",
+      "cadence": {
+        "daily": "daily",
+        "weekly": "weekly",
+        "monthly": "monthly",
+        "scheduled": "scheduled"
+      },
+      "metrics": {
+        "documents": "Documents",
+        "indexed": "Indexed",
+        "nextRun": "Next run"
+      },
+      "toastReindex": "Reindex started",
+      "toastReindexAll": "Reindex started for all sources",
+      "toastReindexFailed": "Could not start reindex"
     },
     "gallery": {
       "heading": "Source catalog",
@@ -5037,6 +5074,29 @@
         "daily": "Daily",
         "weekly": "Weekly",
         "monthly": "Monthly"
+      },
+      "wizard": {
+        "stepParams": "Selection",
+        "stepParamsShort": "Pick data",
+        "stepParamsDesc": "Choose which data to fetch from the source.",
+        "stepSchedule": "Name & updates",
+        "stepScheduleShort": "Name, cadence",
+        "stepScheduleDesc": "Name the source and choose how often it refreshes.",
+        "stepSpace": "Knowledge space",
+        "stepSpaceShort": "Target space",
+        "stepSpaceDesc": "Choose which knowledge space the data lands in.",
+        "stepIndicator": "Step {current} of {total}",
+        "installCreateSubtitle": "Add a data source to a knowledge space.",
+        "editTitle": "Edit source",
+        "editSubtitle": "Change the selection and refresh cadence.",
+        "reviewName": "Name",
+        "reviewCadence": "Updates",
+        "reviewSpace": "Knowledge space",
+        "back": "Back",
+        "next": "Next",
+        "save": "Save",
+        "saving": "Saving…",
+        "toastUpdated": "Source updated"
       },
       "dataset": {
         "nameLabel": "Name",

@@ -133,6 +133,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   create_sub_scope: "Skapa underomfång",
   create_push_source: "Skapa push-källa",
   install_catalog_source: "Installera källa från katalogen",
+  update_dataset_source: "Uppdatera datasetkälla",
   create_dataset_source: "Skapa datasetkälla",
   list_dataset_sources: "Lista datasetkällor",
   trigger_dataset_pull: "Starta datasethämtning",

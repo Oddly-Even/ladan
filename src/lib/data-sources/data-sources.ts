@@ -240,6 +240,80 @@ export async function loadDataSource(id: string): Promise<DataSourcePublic | nul
   return row ? publicShape(row) : null;
 }
 
+/**
+ * Full provider config of a dataset source, mapped back to the flat param
+ * payload the install/update schema uses — backs the /open-data "Redigera"
+ * pre-fill. `publicShape` strips `config`, so this reads the raw row. Returns
+ * null for unknown ids, non-dataset sources, or a config without a known
+ * provider (nothing to edit).
+ */
+export type DatasetSourceEditData = {
+  id: string;
+  name: string;
+  collectionSlug: string;
+  provider: "kolada" | "scb" | "socialstyrelsen";
+  catalogEntryId: string | null;
+  refreshIntervalMinutes: number;
+  payload: {
+    municipalityCodes?: string[];
+    kpiGroupIds?: string[];
+    tableIds?: string[];
+    subject?: string;
+    filters?: Record<string, number[]>;
+  };
+};
+
+export async function loadDatasetSourceForEdit(id: string): Promise<DatasetSourceEditData | null> {
+  const [row] = await db
+    .select({ source: dataSource, collectionSlug: collection.slug })
+    .from(dataSource)
+    .innerJoin(collection, eq(collection.id, dataSource.collectionId))
+    .where(and(eq(dataSource.id, id), eq(dataSource.kind, "dataset")))
+    .limit(1);
+  if (!row) return null;
+  const config = row.source.config;
+  const provider = config.provider;
+  if (provider !== "kolada" && provider !== "scb" && provider !== "socialstyrelsen") return null;
+
+  const payload: DatasetSourceEditData["payload"] = {};
+  if (Array.isArray(config.municipalityCodes))
+    payload.municipalityCodes = config.municipalityCodes as string[];
+  if (Array.isArray(config.kpiGroupIds)) payload.kpiGroupIds = config.kpiGroupIds as string[];
+  if (Array.isArray(config.tableIds)) payload.tableIds = config.tableIds as string[];
+  if (typeof config.subject === "string") payload.subject = config.subject;
+  if (config.filters && typeof config.filters === "object")
+    payload.filters = config.filters as Record<string, number[]>;
+
+  return {
+    id: row.source.id,
+    name: row.source.name,
+    collectionSlug: row.collectionSlug,
+    provider,
+    catalogEntryId: typeof config.catalogEntryId === "string" ? config.catalogEntryId : null,
+    refreshIntervalMinutes:
+      typeof config.refreshIntervalMinutes === "number" ? config.refreshIntervalMinutes : 24 * 60,
+    payload,
+  };
+}
+
+/**
+ * Rewrite a dataset source's name + provider config and reset `next_refresh_at`
+ * to now so the next sweep (or an explicit `enqueueDatasetPull`) re-pulls with
+ * the new selection. Returns the owning collection, or null for unknown ids /
+ * non-dataset sources.
+ */
+export async function updateDatasetSourceConfig(
+  id: string,
+  input: { name: string; config: Record<string, unknown> },
+): Promise<{ collectionId: string } | null> {
+  const [row] = await db
+    .update(dataSource)
+    .set({ name: input.name, config: input.config, nextRefreshAt: new Date() })
+    .where(and(eq(dataSource.id, id), eq(dataSource.kind, "dataset")))
+    .returning({ collectionId: dataSource.collectionId });
+  return row ?? null;
+}
+
 export async function ensureWebDataSourceForCollection(input: {
   collectionId: string;
   crawlSourceId: string;

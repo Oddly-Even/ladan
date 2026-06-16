@@ -73,6 +73,8 @@ import {
   DatasetSourceCreateSchema,
   DatasetSourceCreateShape,
   PushSourceCreateSchema,
+  UpdateDatasetSourceSchema,
+  UpdateDatasetSourceShape,
 } from "@/lib/schemas/data-source";
 import {
   OpenWebUiConnectionCreateSchema,
@@ -255,7 +257,10 @@ import {
   InstallCatalogSourceSchema,
   InstallCatalogSourceShape,
 } from "@/lib/schemas/source-catalog";
-import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
+import {
+  installCatalogSourceCommand,
+  updateDatasetSourceConfigCommand,
+} from "@/lib/commands/source-catalog";
 import {
   applySpaceSetupCommand,
   renderSpaceSetupSuggestion,
@@ -2063,6 +2068,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     InstallCatalogSourceShape,
     {},
     (authz, input) => installCatalogSourceCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "update_dataset_source",
+      resource: "sources",
+      title: "Update dataset source",
+      description:
+        "Update an installed dataset source's selection and pull cadence (the /open-data 'Redigera' flow). Takes the same provider parameters as create_dataset_source — kolada: municipalityCodes + kpiGroupIds; scb: tableIds + optional municipalityCodes; socialstyrelsen: subject + optional filters. The provider and catalog provenance are fixed; the new selection is re-pulled immediately.",
+    },
+    UpdateDatasetSourceSchema,
+    UpdateDatasetSourceShape,
+    {},
+    (authz, input) => updateDatasetSourceConfigCommand(authz, input),
   ),
   pathBodyOp(
     {

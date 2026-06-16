@@ -15,9 +15,14 @@ import {
   DatasetCadenceUpdateSchema,
   DatasetSourceCreateSchema,
   PushSourceCreateSchema,
+  UpdateDatasetSourceSchema,
 } from "@/lib/schemas/data-source";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
-import { installCatalogSourceCommand } from "@/lib/commands/source-catalog";
+import {
+  installCatalogSourceCommand,
+  loadDatasetSourceForEditCommand,
+  updateDatasetSourceConfigCommand,
+} from "@/lib/commands/source-catalog";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlSource, sourceDocument } from "@/lib/db/schema";
@@ -244,6 +249,21 @@ export async function createDatasetSourceAction(collectionSlug: string, input: u
   revalidatePath("/sources");
   revalidatePath("/open-data");
   return source;
+}
+
+export async function loadDatasetSourceForEditAction(id: string) {
+  return loadDatasetSourceForEditCommand(await authzFromSession(), id);
+}
+
+export async function updateDatasetSourceAction(input: unknown, collectionSlug: string) {
+  const result = await updateDatasetSourceConfigCommand(
+    await authzFromSession(),
+    UpdateDatasetSourceSchema.parse(input),
+  );
+  revalidatePath("/open-data");
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources");
+  return result;
 }
 
 export async function triggerDatasetPullAction(id: string, collectionSlug: string) {

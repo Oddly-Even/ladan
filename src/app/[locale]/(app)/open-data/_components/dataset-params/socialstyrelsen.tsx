@@ -30,7 +30,7 @@ type SdbDimension = {
  * value filter per dimension of that subject — an empty selection takes every
  * value, so the source works with zero filtering.
  */
-export function SocialstyrelsenParams({ open, onChange }: DatasetParamsProps) {
+export function SocialstyrelsenParams({ open, onChange, initial }: DatasetParamsProps) {
   const t = useTranslations("OpenData.install.dataset");
   const [subjects, setSubjects] = useState<{ id: string; title: string }[] | null>(null);
   const [subject, setSubject] = useState<string | null>(null);
@@ -38,6 +38,29 @@ export function SocialstyrelsenParams({ open, onChange }: DatasetParamsProps) {
   const [selections, setSelections] = useState<Map<string, Set<string>>>(new Map());
   const [error, setError] = useState(false);
   const dimSeq = useRef(0);
+  const subjectSeeded = useRef(false);
+  const filtersSeeded = useRef(false);
+
+  // Seed the edit subject once the subject list is loaded — this also kicks off
+  // the dimensions fetch; the filter selection is then seeded when they arrive.
+  useEffect(() => {
+    if (!subjects || subjectSeeded.current || !initial?.subject) return;
+    subjectSeeded.current = true;
+    pickSubject(initial.subject);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjects, initial]);
+
+  useEffect(() => {
+    if (!dimensions || filtersSeeded.current || !initial?.filters) return;
+    filtersSeeded.current = true;
+    const sels = new Map<string, Set<string>>();
+    for (const [dim, ids] of Object.entries(initial.filters)) {
+      sels.set(dim, new Set(ids.map(String)));
+    }
+    setSelections(sels);
+    emit(initial.subject ?? subject, sels);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dimensions, initial]);
 
   useEffect(() => {
     if (!open || subjects) return;
