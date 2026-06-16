@@ -52,7 +52,7 @@ The four optional features can be turned off when their cost is too high, withou
 - **groundedness**: the scorer is skipped and answers are returned without a groundedness score.
 - **playground**: the playground chat route returns a disabled response (the management admin assistant is exempt and stays available).
 
-Core `indexing`, `retrieval`, and `evaluations` are the product and have no toggle; control their cost with model choice and caps instead. Toggle changes are audited as `admin.feature_setting.set` and edited on `/usage` or via the `set_feature_setting` management op.
+Core `indexing`, `retrieval`, and `evaluations` are the product and have no toggle; control their cost with model choice and caps instead. Toggle changes are audited as `admin.feature_setting.set` and edited on `/costs` or via the `set_feature_setting` management op.
 
 ## Cost caps
 

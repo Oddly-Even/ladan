@@ -2,7 +2,7 @@
 
 Operator list views support selecting several rows and acting on them in one gesture. Tick the row checkboxes, and a floating action bar appears with the operations that apply to that list. The bar reports how many rows are selected, clears the selection, and runs each action against the current selection.
 
-Selection is page-scoped. The checkboxes select the rows on the page you are looking at, and the header checkbox toggles the whole page with an indeterminate middle state. Selecting across pages is not supported yet. The lists are server-paginated, so only the current page reaches the browser.
+The checkboxes select the rows on the page you are looking at, and the header checkbox toggles the whole page with an indeterminate middle state. When more rows match the current filter than fit on the page, the bulk bar offers a "select all N matching" affordance that extends the selection across every page. The lists are server-paginated, so only the current page reaches the browser; selecting all matching rows applies the action to the full filtered set, not just what is loaded.
 
 ## Where it is wired
 

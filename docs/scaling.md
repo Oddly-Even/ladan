@@ -27,11 +27,12 @@ concurrency is tuned for the bundled extractors:
 | `reconcile`   | one (collection, type) tuple | DB (HNSW rebuild), **coalesced**             | `RECONCILE_WORKER_CONCURRENCY=2`   | rarely a bottleneck, ≤4 tuples per collection     |
 | `migrate`     | one collection               | embedding-API, **episodic**                  | `MIGRATE_WORKER_CONCURRENCY=1`     | only runs during an embedding-model retire        |
 | `eval`        | one eval run                 | LLM/embedding, **manual**                    | `EVAL_WORKER_CONCURRENCY=1`        | operator-triggered only                           |
+| `exec`        | one code/SQL run             | CPU (isolated), **on-demand**                | `EXEC_WORKER_CONCURRENCY=2`        | only runs when `EXEC_INLINE=false`                |
 
 Two takeaways before the math:
 
 - **Crawl and file-ingest are the only queues you size against workload.**
-  Reconcile, migrate, and eval are cheap, episodic, or manual.
+  Reconcile, migrate, eval, and exec are cheap, episodic, manual, or opt-in.
 - **Concurrency is per process.** A worker container runs that many jobs in
   parallel. Total parallelism = `replicas × concurrency`. Both levers are env
   vars / replica counts. No code change, no new env vars.
@@ -85,7 +86,7 @@ backfill you tolerate, then let them idle.
 > **Embedding caveat.** Every crawled page is chunked and embedded _inside_ the
 > request handler. If the embedding provider is slow, per-page time exceeds the
 > 2 s rate floor and crawl becomes **API-bound**. More crawl replicas won't
-> help. The levers are then `CRAWL_EMBED_BATCH_SIZE` (default 4) and the
+> help. The levers are then `CRAWL_EMBED_BATCH_SIZE` (default 64) and the
 > provider's own throughput/rate limit, not replica count.
 
 ---
@@ -113,7 +114,7 @@ extraction that doesn't benefit from in-process parallelism.
 
 ---
 
-## 4. Reconcile, migrate, eval: rules of thumb
+## 4. Reconcile, migrate, eval, exec: rules of thumb
 
 These don't scale with crawl/file workload:
 
@@ -123,10 +124,14 @@ These don't scale with crawl/file workload:
 - **migrate**: keep `1`. It only runs during an embedding-model retire and is
   deliberately serialized so a bulk retire doesn't saturate the provider.
 - **eval**: keep `1`. Manual, operator-triggered runs.
+- **exec**: keep the default `2`. It only consumes work when `EXEC_INLINE=false`
+  (out-of-process code/SQL execution); inline execution needs no worker at all.
 
-In the full stack these three share the `worker-reconcile` / `worker-migrate`
-containers. In the slim stack they ride inside `worker-all`. Either way they are
-not part of the sizing budget.
+In the slim stack these all ride inside `worker-all` (which consumes every queue
+in `WORKER_QUEUES`). In the full per-queue stack, reconcile and migrate get their
+own containers; add `worker-eval` / `worker-exec` containers (or a `worker-all`)
+if you run evaluations or out-of-process exec. Either way they are not part of
+the crawl/file sizing budget.
 
 ---
 
@@ -137,18 +142,22 @@ not part of the sizing budget.
 | `deploy/compose.yml` (full) | You want one container per queue and lots of replicas, the classic per-queue horizontal split.                       |
 | `deploy/compose.slim.yml`   | Your platform **caps instances per stack**, or you BYO Postgres/Redis and want the smallest footprint. Still scales. |
 
-- **Full** = 8 services (`migrate`, `app`, 4× worker, `postgres`, `redis`).
-  One container per queue, so per-queue horizontal scaling.
-- **Slim** = 5 services (`migrate`, `app`, `worker-all`, `postgres`, `redis`),
-  or **3** if you point `DATABASE_URL` / `REDIS_URL` at managed services and
-  drop the backing services. `worker-all` runs all queues in one process
+- **Full** = 10 services (`migrate`, `app`, 4× worker, `postgres`, `redis`,
+  `minio`, `minio-bootstrap`). One container per queue, so per-queue horizontal
+  scaling.
+- **Slim** = 7 services (`migrate`, `app`, `worker-all`, `postgres`, `redis`,
+  `minio`, `minio-bootstrap`), or **3** if you point `DATABASE_URL` / `REDIS_URL`
+  / `S3_ENDPOINT` at managed services and drop the backing services. `worker-all`
+  runs all queues in one process
   (`src/workers/all.ts`), and keeps per-queue _vertical_ scaling via the
   concurrency env vars.
 
 ### Independent horizontal scaling inside the slim stack
 
 `worker-all` consumes the queues named in **`WORKER_QUEUES`** (default: all
-five). To scale queues independently _without_ the full per-queue stack, run
+six — `crawl`, `file-ingest`, `reconcile`, `migrate`, `eval`, `exec`; `exec`
+only runs work when `EXEC_INLINE=false`). To scale queues independently
+_without_ the full per-queue stack, run
 **more than one** `worker-all` container with different `WORKER_QUEUES` and
 `--scale` each on its own, e.g. a heavy `crawl,file-ingest` worker scaled to 3
 and a light `reconcile,migrate,eval` worker at 1. This gives the full stack's

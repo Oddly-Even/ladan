@@ -73,7 +73,8 @@ Paired clients gain agentic file analysis a plain chat platform lacks:
 - **Code orchestration**: a QuickJS sandbox (`run_code`) lets the model write one program that calls
   several tools, post-processes, and returns a single answer, with zero ambient capabilities (no network,
   no filesystem).
-- **Audio transcription** at ingest, then `transcribe` returns timestamped text and segments.
+- **Audio transcription**, consent-first: ingest only probes the file, `transcribe` starts a billed
+  job with a cost quote, and `get_transcript` returns timestamped text and segments (SRT/VTT too).
 - **One-call Q&A**: `ingest_urls` → `qa` fetches, indexes, and answers over files in one round.
 
 Everything is sandboxed and resource-capped: a SELECT-only gate, a DuckDB lockdown barrage,
@@ -168,16 +169,18 @@ Ladan is a real backend, not a plugin. Be honest about the cost:
 - **The AI spend is yours, but visible and minimized.** You bring your own embedding, rerank, and
   LLM provider keys. Retrieval quality and cost scale with the models you choose. Ladan records every model
   call (tokens, and monetary cost where you configure per-model pricing), attributed per model,
-  collection, MCP server, and operation (crawl-embed, search-embed, qa-embed, rerank, synthesis, …). Those
-  numbers surface in-app on the dashboard, on each collection and MCP-server page, on model rows, and on
-  evaluation runs, and are exported as OTel span attributes for Langfuse/Grafana. There is no single
-  consolidated spend dashboard yet. Cost lives on the relevant detail pages. Ingestion also works to keep
+  collection, MCP server, operation (crawl-embed, search-embed, qa-embed, rerank, synthesis, …), feature,
+  and grant. A dedicated **Costs** dashboard (`/costs`) consolidates total spend for the current calendar
+  month with a previous-period delta, a 12-month browser, capex/opex and per-feature and per-grant
+  breakdowns, and rolling-30-day cost caps. The same numbers also surface in context on the home dashboard,
+  on each collection and MCP-server page, on model rows, and on evaluation runs, and are exported as OTel
+  span attributes for Langfuse/Grafana. Ingestion also works to keep
   the bill down: a compute-once embedding cache means identical text is embedded at most once across
   re-crawls, duplicate boilerplate, and second collections on the same model. Conditional GET (`304 Not
 Modified`) and content-hash checks skip re-embedding unchanged pages. A child collection reuses a
   parent crawl's pages without re-fetching. _Source:_ `src/lib/usage/summary.ts`, `src/lib/usage/cost.ts`,
-  `src/lib/indexer/embed-cached.ts`, `src/lib/indexer/process-run.ts`, [Observability](observability.md),
-  [Storage metering](storage-metering.md).
+  `src/lib/usage/period.ts`, `src/lib/indexer/embed-cached.ts`, `src/lib/indexer/process-run.ts`,
+  [Observability](observability.md), [Storage metering](storage-metering.md).
 - **Some host-side wiring stays manual** (model-preset tuning in OpenWebUI, attaching servers to assistants
   in Eneo). Pairing gets you most of the way, not all of it.
 - **OAuth-mode MCP servers do not project to OpenWebUI's REST surface.** Use `api_key`/`none` mode servers

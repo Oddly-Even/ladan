@@ -40,8 +40,9 @@ subject.
 
 `oauth`-mode servers verify the inbound JWT and read standard OIDC claims plus
 the role and group claims configured by `OAUTH_ROLES_CLAIM` and
-`OAUTH_GROUPS_CLAIM` (dot-paths, for example `realm_access.roles` or `groups`).
-See [OAuth setup](oauth.md). The resolved roles and groups drive the ABAC
+`OAUTH_GROUPS_CLAIM` (dot-paths, for example `realm_access.roles` or `groups`;
+see [Configuration](configuration.md)). The wire setup for `oauth` servers is
+in [OAuth setup](oauth.md). The resolved roles and groups drive the ABAC
 bindings below.
 
 ## Role and group access (ABAC)

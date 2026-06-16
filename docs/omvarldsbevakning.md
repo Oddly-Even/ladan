@@ -31,7 +31,7 @@ A chronological listing of documents recently **added** or **changed** in the kn
 - `change_type`: `new` (first indexed in the window), `updated` (an existing document whose content changed in the window), or `any` (default, both).
 - `limit`: max records (1 to 50, default 20).
 
-**Each record** carries `title`, `url` (null for uploads), `type` (`web_page` / `file` / `e_service` / `document`), `change_type`, `changed_at` (when Ladan observed the change), `content_date` (the page's publish/modify date, when known), and `collection`.
+**Each record** carries `title`, `url` (null for uploads), `type` (`web_page` / `file` / `e_service` / `document` / `feed_entry`), `change_type`, `changed_at` (when Ladan observed the change), `content_date` (the page's publish/modify date, when known), and `collection`.
 
 **New vs updated** is read from `source_document` timestamps, so the feed covers every source kind uniformly (one row per document):
 

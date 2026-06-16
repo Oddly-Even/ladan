@@ -177,26 +177,26 @@ Every mutating server action, every MCP `tools/call`, every worker job boundary,
 
 ### Schema
 
-| Column          | Type        | Notes                                                     |
-| --------------- | ----------- | --------------------------------------------------------- |
-| `id`            | uuid PK     | `gen_random_uuid()` default.                              |
-| `seq`           | bigserial   | Chain order. Use this when walking the chain.             |
-| `ts`            | timestamptz | Insert time.                                              |
-| `action`        | text        | `AuditAction` vocabulary, see `src/lib/audit/types.ts`.   |
-| `actor_kind`    | text        | `operator` \| `mcp-bearer` \| `worker` \| `system`.       |
-| `actor_ref`     | text        | mcp_server.id for `mcp-bearer`, worker name for `worker`. |
-| `session_ref`   | text        | `Mcp-Session-Id` when applicable.                         |
-| `target_type`   | text        | `collection` \| `mcp_server` \| `uploaded_file` \| …      |
-| `target_id`     | text        | Row id or slug.                                           |
-| `tool_name`     | text        | `mcp.tool.call` rows only.                                |
-| `params`        | jsonb       | Redacted input, see redaction section below.              |
-| `result`        | text        | `ok` \| `error`.                                          |
-| `error_message` | text        | Set when `result='error'`.                                |
-| `latency_ms`    | integer     | Wall-clock duration of the action.                        |
-| `trace_id`      | text        | W3C TraceContext. Cross-link to OTel traces.              |
-| `span_id`       | text        |                                                           |
-| `prev_hash`     | bytea       | Previous row's `row_hash`. First row is 32 zero bytes.    |
-| `row_hash`      | bytea       | `sha256(prev_hash ‖ canonical(content))`.                 |
+| Column          | Type        | Notes                                                                                                              |
+| --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| `id`            | uuid PK     | `gen_random_uuid()` default.                                                                                       |
+| `seq`           | bigserial   | Chain order. Use this when walking the chain.                                                                      |
+| `ts`            | timestamptz | Insert time.                                                                                                       |
+| `action`        | text        | `AuditAction` vocabulary, see `src/lib/audit/types.ts`.                                                            |
+| `actor_kind`    | text        | `operator` \| `api-key` \| `mcp-user` \| `worker` \| `system` \| `anonymous`.                                      |
+| `actor_ref`     | text        | `user.id` (operator), `api_key.id` (api-key), `sub` claim (mcp-user), server id (anonymous), worker name (worker). |
+| `session_ref`   | text        | `Mcp-Session-Id` when applicable.                                                                                  |
+| `target_type`   | text        | `collection` \| `mcp_server` \| `uploaded_file` \| …                                                               |
+| `target_id`     | text        | Row id or slug.                                                                                                    |
+| `tool_name`     | text        | `mcp.tool.call` rows only.                                                                                         |
+| `params`        | jsonb       | Redacted input, see redaction section below.                                                                       |
+| `result`        | text        | `ok` \| `error`.                                                                                                   |
+| `error_message` | text        | Set when `result='error'`.                                                                                         |
+| `latency_ms`    | integer     | Wall-clock duration of the action.                                                                                 |
+| `trace_id`      | text        | W3C TraceContext. Cross-link to OTel traces.                                                                       |
+| `span_id`       | text        |                                                                                                                    |
+| `prev_hash`     | bytea       | Previous row's `row_hash`. First row is 32 zero bytes.                                                             |
+| `row_hash`      | bytea       | `sha256(prev_hash ‖ canonical(content))`.                                                                          |
 
 ### Hash chain
 
@@ -276,8 +276,7 @@ This is a deliberate choice for v1: compliance teams get _durable_ records under
 
 ## What's not (yet) instrumented
 
-- **Per-user identity** on operator-side audit rows. Today everything is single-subject `actor_kind='operator'`. OIDC integration will add the real subject without schema changes.
+- **Federated/OIDC identity** on operator-side audit rows. Operator rows already carry `actor_ref = user.id` from the local user table; mapping a federated OIDC subject onto that is the remaining gap (no schema change needed).
 - **HSM/KMS-signed audit rows.** The sha256 hash chain is enough for the first compliance pass. HSM-anchored signing is a hardening upgrade.
-- **`audit_log` browser UI.** SQL is enough for v1. Build an admin page when query patterns stabilize.
 - **Custom RED/USE metrics** beyond what auto-instrumentations emit.
 - **`pgaudit` Postgres extension**: defence-in-depth opt-in if compliance wants belt-and-braces DB-level capture. No code change required.

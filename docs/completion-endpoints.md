@@ -3,7 +3,7 @@
 A completion endpoint is an operator-published inference surface: a completion
 model plus a **grant** that scopes the knowledge the chat reaches. An external
 site calls it for a grounded chat without holding any Ladan credential. Manage
-them under _Administration → Completion endpoints_ or via the management MCP
+them under _Administration → Chat endpoints_ or via the management MCP
 ops (`list/create/update/delete_completion_endpoint`).
 
 ## One scoping mechanism

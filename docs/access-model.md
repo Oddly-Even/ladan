@@ -8,11 +8,11 @@ narrow them. It is the reference companion to the prose in
 
 ## The three objects
 
-| Object           | Table        | UI surface                | Owns                                                                                   |
-| ---------------- | ------------ | ------------------------- | -------------------------------------------------------------------------------------- |
-| **Endpoint**     | `mcp_server` | _Knowledge → Endpoints_   | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings. Transport. |
-| **Access grant** | `api_key`    | _Administration → Access_ | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
-| **Collection**   | `collection` | _Knowledge → Collections_ | A knowledge universe bound to one embedding model. The thing search reaches.           |
+| Object           | Table        | UI surface                     | Owns                                                                                   |
+| ---------------- | ------------ | ------------------------------ | -------------------------------------------------------------------------------------- |
+| **Endpoint**     | `mcp_server` | _Access → Endpoints_           | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings. Transport. |
+| **Access grant** | `api_key`    | _Access → Access_              | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
+| **Collection**   | `collection` | _Knowledge → Knowledge spaces_ | A knowledge universe bound to one embedding model. The thing search reaches.           |
 
 One sentence each:
 
@@ -155,7 +155,7 @@ explicit-only capability only when its own array literally contains it.
 Two metadata columns drive the `/api-keys` list, never authz:
 
 - `origin`: who minted the grant (`manual`, `eneo`, `openwebui`,
-  `completion-endpoint`, `config`). Backs the origin facet.
+  `completion-endpoint`). Backs the origin facet.
 - `groupLabel`: the parent object the grant belongs to (an Eneo assistant, an
   OpenWebUI connection, a chat endpoint). `null` ⇒ "Ungrouped". The primary
   collapsible-group axis.

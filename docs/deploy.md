@@ -119,11 +119,11 @@ The Postgres must support the `pgvector` extension. Managed options that ship it
 docker compose --env-file .env -f deploy/compose.slim.yml up -d
 ```
 
-| Stack                     | Services                                                                                           | Count |
-| ------------------------- | -------------------------------------------------------------------------------------------------- | ----- |
-| `deploy/compose.yml`      | migrate · app · worker-crawl · worker-files · worker-reconcile · worker-migrate · postgres · redis | 8     |
-| `deploy/compose.slim.yml` | migrate · app · **worker-all** · postgres · redis                                                  | 5     |
-| slim + BYO pg/redis       | migrate · app · **worker-all** (pg + redis external)                                               | 3     |
+| Stack                     | Services                                                                                                                     | Count |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `deploy/compose.yml`      | migrate · app · worker-crawl · worker-files · worker-reconcile · worker-migrate · postgres · redis · minio · minio-bootstrap | 10    |
+| `deploy/compose.slim.yml` | migrate · app · **worker-all** · postgres · redis · minio · minio-bootstrap                                                  | 7     |
+| slim + BYO pg/redis/s3    | migrate · app · **worker-all** (pg + redis + object store external)                                                          | 3     |
 
 **Trade-off.** `worker-all` gives up _independent_ horizontal scaling. `--scale worker-all=N` scales every queue together, not one at a time. _Vertical_ scaling is unchanged: each queue still honors its own `CRAWL_WORKER_CONCURRENCY` / `FILE_INGEST_WORKER_CONCURRENCY` / `RECONCILE_WORKER_CONCURRENCY` / `MIGRATE_WORKER_CONCURRENCY` inside the single process. When you need per-queue worker containers back, switch to `deploy/compose.yml`.
 
@@ -319,7 +319,7 @@ Each worker runs multiple jobs in parallel inside one process. The defaults are 
 - `RECONCILE_WORKER_CONCURRENCY`: default `2`. Derived index reconciliation is database-heavy. Scale gradually if the Index health tab shows persistent lag.
 - `CRAWLEE_MEMORY_MBYTES`: default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner. This is not a container limit, so set Docker/Dokploy memory limits separately.
 - `CRAWL_LARGE_PAGE_TEXT_WARN_CHARS`: default `300000`. Logs a warning when an HTML page is large enough to deserve attention. Content is still preserved.
-- `CRAWL_EMBED_BATCH_SIZE`: default `4`. Number of chunks per embedding provider request during crawl indexing.
+- `CRAWL_EMBED_BATCH_SIZE`: default `64`. Number of chunks per embedding provider request during crawl indexing.
 
 Setting both lower than the number of replicas gives finer-grained backpressure (more replicas, less per-replica concurrency). Setting them higher amortizes the per-process boot cost (fewer replicas, more parallelism per replica).
 

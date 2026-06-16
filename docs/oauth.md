@@ -80,19 +80,11 @@ validator (`src/instrumentation.ts`) re-runs.
 deployment-default scopes" off and type an explicit space-separated list.
 Save.
 
-**Via the CLI**:
-
-```bash
-docker exec ladan-dev bash -lc \
-  "cd /workspace && bun run cli mcp-server create \
-    --slug grounding-oauth \
-    --name 'Grounding (oauth)' \
-    --auth oauth \
-    --scopes 'mcp:basic'"
-```
-
-Omit `--scopes` to inherit `OAUTH_DEFAULT_SCOPES`. Pass `--scopes ''`
-(empty string) to explicitly disable the scope check on this server.
+**Via the management MCP**: call `create_server_from_template` (or
+`update_mcp_server` for an existing endpoint) with the auth mode set to
+`oauth` and an optional `requiredScopes` list. Leave the scopes unset to
+inherit `OAUTH_DEFAULT_SCOPES`; set an empty list to explicitly disable the
+scope check on this server.
 
 ### 3c. Verify discovery
 
@@ -151,8 +143,8 @@ uses `OAUTH_JWKS_URI` and never touches port 8090.
 | `["x", "y"]`                        | Token's `scope` claim must include every entry  | "Replace the default with these." Not additive. The operator is on the hook for re-listing baseline scopes if they want them. |
 
 Set via the create/edit dialog's **Use deployment-default scopes** toggle
-
-- chip input, or via the CLI's `--scopes` flag.
+and chip input, or via the management MCP (`create_server_from_template` /
+`update_mcp_server`).
 
 The PRM endpoint always publishes the **effective** scopes (post-resolution)
 under `scopes_supported`. Clients never see the inherit-vs-override
@@ -285,7 +277,7 @@ OAUTH_AUDIENCE=ladan   # only if you chose the global mapper above
 ```
 
 Restart the dev container, then provision an oauth-mode MCP server via
-the UI or CLI.
+the UI or the management MCP.
 
 ### Obtain a test JWT (dev only)
 

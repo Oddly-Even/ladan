@@ -52,11 +52,11 @@ bun run db:migrate
 
 ## 4. Run the app + workers
 
-Two terminals. Crawl, file-ingest, and index reconciliation run on separate BullMQ queues so no pipeline blocks the others, but one command boots all three:
+Two terminals. The workers run on separate BullMQ queues (crawl, file-ingest, reconcile, migrate, eval, exec) so no pipeline blocks the others, but one command boots all six:
 
 ```bash
 bun run dev                    # Next.js on http://localhost:3001
-bun run workers:dev            # crawl + file-ingest + reconcile workers (all three, --watch, prefixed output)
+bun run workers:dev            # all six workers (crawl + file-ingest + reconcile + migrate + eval + exec, --watch, prefixed output)
 ```
 
 `workers:dev` runs each worker in its own process group and forwards Ctrl+C to all of them (graceful BullMQ drain, no orphaned processes). If you'd rather isolate one worker, run them individually instead:
@@ -65,6 +65,9 @@ bun run workers:dev            # crawl + file-ingest + reconcile workers (all th
 bun run worker:crawl:dev       # BullMQ worker - crawl jobs (fetch + chunk + embed pages)
 bun run worker:files:dev       # BullMQ worker - file-ingest jobs (extract + chunk + embed uploaded files)
 bun run worker:reconcile:dev   # BullMQ worker - derived search-index reconciliation
+bun run worker:migrate:dev     # BullMQ worker - embedding-model migrations
+bun run worker:eval:dev        # BullMQ worker - evaluation runs (also drives the gap-mine + orphan-recovery sweeps)
+bun run worker:exec:dev        # BullMQ worker - isolated code/SQL execution (only when EXEC_INLINE=false)
 ```
 
 Log in to the operator UI at <http://localhost:3001/login> with `admin` / `admin`. The deployment ships seeded with that bootstrap account (flagged `must_change_credentials=true`), so first login redirects to `/login/change-credentials` to force a rotation. Override the seed via `LADAN_BOOTSTRAP_USERNAME` / `LADAN_BOOTSTRAP_PASSWORD` if you want a less-guessable starting point.
@@ -79,27 +82,33 @@ Or use the operator UI under `/providers` and `/`.
 
 ## Day-to-day commands
 
-| Command                          | What it does                                                               |
-| -------------------------------- | -------------------------------------------------------------------------- |
-| `bun run dev`                    | Next.js dev server on `:3001`                                              |
-| `bun run workers:dev`            | All three workers (crawl + files + reconcile) in one process, `--watch`    |
-| `bun run worker:crawl:dev`       | Crawl worker with `--watch` (Crawlee, page chunking + embedding)           |
-| `bun run worker:crawl:start`     | Crawl worker without watch (production / smoke)                            |
-| `bun run worker:files:dev`       | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding) |
-| `bun run worker:files:start`     | File-ingest worker without watch                                           |
-| `bun run worker:reconcile:dev`   | Reconcile worker with `--watch` (derived search-index tables)              |
-| `bun run worker:reconcile:start` | Reconcile worker without watch                                             |
-| `bun run test`                   | Vitest, full suite (both projects, parallel, see note below)               |
-| `bun run test:unit`              | Pure-logic tests only (no DB/Redis/MinIO, ~4 s), the fast iteration lane   |
-| `bun run test:changed`           | Only tests affected by working-tree changes (`--changed`, import-graph)    |
-| `bun run test:integration`       | DB-backed `tests/integration/**` lane only                                 |
-| `bun run lint`                   | ESLint                                                                     |
-| `bun run typecheck`              | `tsc --noEmit`                                                             |
-| `bun run format`                 | Prettier write                                                             |
-| `bun run db:generate`            | Drizzle Kit: diff schema, emit SQL migration                               |
-| `bun run db:migrate`             | Apply pending migrations                                                   |
-| `bun run db:studio`              | Drizzle Studio at <https://local.drizzle.studio>                           |
-| `bun run cli`                    | Operator CLI (`bootstrap`, provider/collection management)                 |
+| Command                          | What it does                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------- |
+| `bun run dev`                    | Next.js dev server on `:3001`                                                                 |
+| `bun run workers:dev`            | All six workers (crawl + files + reconcile + migrate + eval + exec) in one process, `--watch` |
+| `bun run worker:crawl:dev`       | Crawl worker with `--watch` (Crawlee, page chunking + embedding)                              |
+| `bun run worker:crawl:start`     | Crawl worker without watch (production / smoke)                                               |
+| `bun run worker:files:dev`       | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding)                    |
+| `bun run worker:files:start`     | File-ingest worker without watch                                                              |
+| `bun run worker:reconcile:dev`   | Reconcile worker with `--watch` (derived search-index tables)                                 |
+| `bun run worker:reconcile:start` | Reconcile worker without watch                                                                |
+| `bun run worker:migrate:dev`     | Migrate worker with `--watch` (embedding-model migrations)                                    |
+| `bun run worker:migrate:start`   | Migrate worker without watch                                                                  |
+| `bun run worker:eval:dev`        | Eval worker with `--watch` (evaluation runs + gap-mine/orphan sweeps)                         |
+| `bun run worker:eval:start`      | Eval worker without watch                                                                     |
+| `bun run worker:exec:dev`        | Exec worker with `--watch` (isolated code/SQL, `EXEC_INLINE=false`)                           |
+| `bun run worker:exec:start`      | Exec worker without watch                                                                     |
+| `bun run test`                   | Vitest, full suite (both projects, parallel, see note below)                                  |
+| `bun run test:unit`              | Pure-logic tests only (no DB/Redis/MinIO, ~4 s), the fast iteration lane                      |
+| `bun run test:changed`           | Only tests affected by working-tree changes (`--changed`, import-graph)                       |
+| `bun run test:integration`       | DB-backed `tests/integration/**` lane only                                                    |
+| `bun run lint`                   | ESLint                                                                                        |
+| `bun run typecheck`              | `tsc --noEmit`                                                                                |
+| `bun run format`                 | Prettier write                                                                                |
+| `bun run db:generate`            | Drizzle Kit: diff schema, emit SQL migration                                                  |
+| `bun run db:migrate`             | Apply pending migrations                                                                      |
+| `bun run db:studio`              | Drizzle Studio at <https://local.drizzle.studio>                                              |
+| `bun run cli`                    | Operator CLI (`bootstrap`, provider/collection management)                                    |
 
 ### Working on the crawler (kravla)
 
