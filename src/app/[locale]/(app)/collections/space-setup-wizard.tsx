@@ -3,19 +3,34 @@
 /**
  * Goal-first space-setup wizard. The operator describes a purpose in plain
  * language; the helper model proposes existing spaces to reuse and a new space
- * with a recommended source set. Built on the shared wizard chrome
- * (`_components/wizard.tsx`) so it matches the endpoint/grant create flows: a
- * numbered step rail, "Step X of N" header, and a two-pane dialog.
+ * with a recommended source set. Built on the shared step rail
+ * (`_components/wizard.tsx`) so it matches the endpoint/grant create flows, but
+ * with its own prominent header band (large display title + "Step X of N"
+ * eyebrow) and a three-band content column (fixed header / scroll / footer).
  *
- * Step 1's "Next" runs the (async) suggestion; reaching steps 2-4 implies a
- * proposal exists. The review step's primary button applies directly.
+ * The rail always shows the five nodes of the chain — the four build steps plus
+ * a terminal "Klar" node — so the post-apply Expose phase keeps the same shell
+ * with steps 1-4 checked. Step 1's primary CTA runs the (async) suggestion;
+ * reaching steps 2-4 implies a proposal exists. The review step applies directly.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowRight, Check, ExternalLink, Loader2, Sparkles } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  Database,
+  ExternalLink,
+  FileText,
+  Globe,
+  Landmark,
+  Loader2,
+  Sparkles,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,12 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Link } from "@/i18n/navigation";
-import {
-  WizardRail,
-  WizardReviewRow,
-  WizardStepHeader,
-  type WizardStepItem,
-} from "../_components/wizard";
+import { WizardRail, type WizardStepItem } from "../_components/wizard";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
 import {
   createApiKeyAction,
@@ -53,6 +63,7 @@ import {
 } from "../api-keys/_components/provision-target-fields";
 import type { HydratedSpaceSetupProposal } from "@/lib/commands/space-setup";
 import type { ReachTargets } from "@/lib/commands/integrations";
+import type { GoalExample } from "@/lib/goal-settings/types";
 import { SetupIndexingStatus, type SetupSource } from "./_components/setup-indexing-status";
 import { KoladaParams } from "../open-data/_components/dataset-params/kolada";
 import { ScbParams } from "../open-data/_components/dataset-params/scb";
@@ -62,6 +73,17 @@ import type { DatasetParamsState } from "../open-data/_components/dataset-params
 type EmbeddingModelOption = { id: string; name: string; providerLabel: string };
 type WizardStep = 1 | 2 | 3 | 4;
 const TOTAL_STEPS = 4;
+
+// Shared band layout for the content column (header / scroll / footer). Reused by
+// both the build steps and the post-apply Expose phase so the two read as one shell.
+const HEADER_BAND =
+  "border-border flex flex-col gap-2 border-b px-5 py-5 pr-12 md:px-7 md:py-6 md:pr-12";
+const SCROLL_BAND = "min-h-0 overflow-y-auto px-5 py-5 md:px-7 md:py-6";
+const FOOTER_BAND =
+  "bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row";
+const STEP_TITLE = "font-heading text-[28px] leading-[1.15] font-extrabold tracking-[-0.02em]";
+const EYEBROW =
+  "font-mono text-[10.5px] font-medium tracking-[0.07em] text-muted-foreground uppercase";
 
 /**
  * The knowledge backing the package once assembled — one new space, or N reused
@@ -91,12 +113,83 @@ function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingMode
   return Array.from(map.entries());
 }
 
+/** A 30px type-icon tile + title + muted sub-line, used for every source row. */
+function SourceRow({
+  checked,
+  onToggle,
+  icon,
+  title,
+  description,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  icon: React.ReactNode;
+  title: string;
+  description?: string;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors",
+        checked ? "border-brand/40 bg-brand-muted/40" : "border-border bg-card hover:bg-surface-2",
+      )}
+    >
+      <Checkbox checked={checked} onCheckedChange={onToggle} className="shrink-0" />
+      <span className="bg-surface-2 border-border-subtle text-muted-foreground flex size-[30px] shrink-0 items-center justify-center rounded-md border">
+        {icon}
+      </span>
+      <span className="grid min-w-0 gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        {description ? (
+          <span className="text-muted-foreground text-[13px] leading-snug">{description}</span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
+/** A label/value definition row for the review grid (full value, no truncation). */
+function DefRow({
+  label,
+  value,
+  mono = false,
+  multiline = false,
+  last = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  multiline?: boolean;
+  last?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-[minmax(0,9rem)_1fr] gap-4 px-4 py-3",
+        !last && "border-border border-b",
+      )}
+    >
+      <div className="text-muted-foreground text-sm">{label}</div>
+      <div
+        className={cn(
+          "min-w-0 text-sm font-medium",
+          mono && "font-mono",
+          multiline ? "break-words" : "truncate",
+        )}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
 export function SpaceSetupWizard({
   open,
   onOpenChange,
   availableModels,
   defaultEmbeddingModelId,
   reachTargets = { openwebui: [], eneo: [] },
+  goalExamples,
   target = null,
 }: {
   /** Controlled by the parent create menu — this dialog has no trigger of its own. */
@@ -106,6 +199,8 @@ export function SpaceSetupWizard({
   defaultEmbeddingModelId?: string;
   /** Configured downstream chat integrations the new space can be exposed to (Reach step). */
   reachTargets?: ReachTargets;
+  /** Operator-customizable step-1 starter chips (resolved override ?? coded defaults). */
+  goalExamples: GoalExample[];
   /**
    * When launched from a grant's detail page, the grant to attach the assembled
    * knowledge to — the expose step preselects + locks it instead of minting a new
@@ -181,6 +276,7 @@ export function SpaceSetupWizard({
   // Step 1 → 2: (re)run the suggestion only when the goal changed; otherwise just
   // advance so back-navigation doesn't clobber edits.
   async function suggestAndAdvance() {
+    if (loading) return;
     if (proposal && goal.trim() === suggestedGoal) {
       setStep(2);
       return;
@@ -229,7 +325,7 @@ export function SpaceSetupWizard({
   }
 
   async function onApply() {
-    if (!proposal) return;
+    if (!proposal || applying) return;
     setApplying(true);
     try {
       if (isReuse) {
@@ -316,388 +412,500 @@ export function SpaceSetupWizard({
     { value: 2, title: t("basicsStepTitle"), description: t("basicsStepShort") },
     { value: 3, title: t("sourcesStepTitle"), description: t("sourcesStepShort") },
     { value: 4, title: t("reviewStepTitle"), description: t("reviewStepShort") },
+    { value: 5, title: t("reachStepTitle"), description: t("reachStepShort") },
   ];
 
-  const busy = loading || applying;
+  const stepHeader: Record<WizardStep, { title: string; description: string }> = {
+    1: { title: t("goalStepTitle"), description: t("goalDescription") },
+    2: { title: t("basicsStepTitle"), description: t("basicsDescription") },
+    3: { title: t("sourcesStepTitle"), description: t("sourcesDescription") },
+    4: { title: t("reviewStepTitle"), description: t("reviewDescription") },
+  };
+
+  // Step 3 selectable sources (catalog presets + the e-service portal). Datasets
+  // are excluded — they each need provider parameters, so they live in their own
+  // section and aren't covered by the select-all toggle / count.
+  const catalogTotal = proposal ? proposal.catalogEntries.length + (proposal.eservice ? 1 : 0) : 0;
+  const catalogSelected = selectedCatalog.size + (includeEservice ? 1 : 0);
+  const allSourcesSelected = catalogTotal > 0 && catalogSelected === catalogTotal;
+  function toggleAllSources() {
+    if (!proposal) return;
+    if (allSourcesSelected) {
+      setSelectedCatalog(new Set());
+      setIncludeEservice(false);
+    } else {
+      setSelectedCatalog(new Set(proposal.catalogEntries.map((c) => c.entryId)));
+      setIncludeEservice(proposal.eservice !== null);
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : reset())}>
       <DialogContent className="flex h-[min(90vh,760px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
-        {applied ? (
-          <ExposeAndIndexPhase
-            applied={applied}
-            reachTargets={reachTargets}
-            presetGrant={target}
-            onDone={finishToCollection}
-          />
-        ) : (
-          <div className="grid min-h-0 flex-1 md:grid-cols-[240px_minmax(0,1fr)]">
-            <aside className="bg-surface-2/55 border-border flex min-h-0 flex-col gap-5 border-b p-5 md:border-r md:border-b-0">
-              <div className="grid gap-2 pr-8 md:pr-0">
-                <div className="bg-background ring-border flex size-9 items-center justify-center rounded-lg ring-1">
-                  <Sparkles className="text-brand size-4" />
-                </div>
-                <div className="grid gap-1">
-                  <div className="font-heading text-base leading-tight font-medium">
-                    {t("title")}
-                  </div>
-                  <p className="text-muted-foreground text-xs leading-relaxed">
-                    {t("createSubtitle")}
-                  </p>
-                </div>
+        <div className="grid min-h-0 flex-1 md:grid-cols-[240px_minmax(0,1fr)]">
+          <aside className="bg-surface-2/55 border-border flex min-h-0 flex-col gap-5 border-b p-5 md:border-r md:border-b-0">
+            <div className="grid gap-2 pr-8 md:pr-0">
+              <div className="bg-background ring-border flex size-9 items-center justify-center rounded-lg ring-1">
+                <Sparkles className="text-brand size-4" />
               </div>
-              <WizardRail
-                steps={railSteps}
-                current={step}
-                onStepSelect={(s) => setStep(s as WizardStep)}
+              <div className="grid gap-1">
+                <div className="font-heading text-base leading-tight font-medium">{t("title")}</div>
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  {t("createSubtitle")}
+                </p>
+              </div>
+            </div>
+            <WizardRail
+              steps={railSteps}
+              current={applied ? 5 : step}
+              // Locked once the package is created — the chain can't be unwound.
+              onStepSelect={applied ? () => {} : (s) => setStep(s as WizardStep)}
+            />
+          </aside>
+
+          <div className="grid min-h-0 grid-rows-[auto_1fr_auto]">
+            {applied ? (
+              <ExposeAndIndexPhase
+                applied={applied}
+                reachTargets={reachTargets}
+                presetGrant={target}
+                onDone={finishToCollection}
               />
-            </aside>
-
-            <div className="grid min-h-0 grid-rows-[1fr_auto]">
-              <div className="min-h-0 overflow-y-auto px-5 py-5 md:px-7 md:py-6">
-                {step === 1 ? (
-                  <div className="grid gap-5">
-                    <WizardStepHeader
-                      title={t("goalStepTitle")}
-                      description={t("goalDescription")}
-                      indicator={t("stepIndicator", { current: 1, total: TOTAL_STEPS })}
-                    />
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="ss-goal">{t("goalLabel")}</Label>
-                      <Textarea
-                        id="ss-goal"
-                        autoFocus
-                        rows={4}
-                        minLength={10}
-                        placeholder={t("goalPlaceholder")}
-                        value={goal}
-                        onChange={(e) => setGoal(e.target.value)}
-                      />
-                    </div>
+            ) : (
+              <>
+                <div className={HEADER_BAND}>
+                  <div className="flex items-start justify-between gap-4">
+                    <DialogTitle className={STEP_TITLE}>{stepHeader[step].title}</DialogTitle>
+                    <span className="text-muted-foreground mt-2 font-mono text-[11px] tracking-[0.12em] whitespace-nowrap uppercase">
+                      {t("stepIndicator", { current: step, total: TOTAL_STEPS })}
+                    </span>
                   </div>
-                ) : null}
+                  <DialogDescription className="text-[14px] leading-[1.55]">
+                    {stepHeader[step].description}
+                  </DialogDescription>
+                </div>
 
-                {step === 2 && proposal ? (
-                  <div className="grid gap-5">
-                    <WizardStepHeader
-                      title={t("basicsStepTitle")}
-                      description={t("basicsDescription")}
-                      indicator={t("stepIndicator", { current: 2, total: TOTAL_STEPS })}
-                    />
-                    {proposal.existingMatches.length > 0 && (
-                      <div className="border-border bg-card grid gap-2 rounded-lg border p-3">
-                        <div className="text-sm font-medium">{t("existingHeading")}</div>
-                        <p className="text-muted-foreground text-xs">{t("existingHint")}</p>
-                        <ul className="grid gap-1.5">
-                          {proposal.existingMatches.map((m) => {
-                            const selected = reuseSpaces.some((s) => s.slug === m.slug);
-                            return (
-                              <li
-                                key={m.slug}
-                                className="border-border flex items-start justify-between gap-3 rounded-md border p-2 text-sm"
+                <div className={SCROLL_BAND}>
+                  {step === 1 ? (
+                    <div className="grid gap-6">
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="ss-goal">{t("goalLabel")}</Label>
+                        <Textarea
+                          id="ss-goal"
+                          autoFocus
+                          rows={5}
+                          minLength={10}
+                          placeholder={t("goalPlaceholder")}
+                          value={goal}
+                          onChange={(e) => setGoal(e.target.value)}
+                        />
+                        <p className="text-muted-foreground text-xs">{t("goalHint")}</p>
+                      </div>
+                      {goalExamples.length > 0 ? (
+                        <div className="grid gap-2.5">
+                          <div className={EYEBROW}>{t("goalExamplesLabel")}</div>
+                          <div className="flex flex-wrap gap-2">
+                            {goalExamples.map((ex) => (
+                              <button
+                                key={ex.label}
+                                type="button"
+                                onClick={() => setGoal(ex.value)}
+                                className="border-border bg-card text-fg-2 hover:border-border-strong hover:bg-surface-2 hover:text-foreground rounded-full border px-3.5 py-1.5 text-[13px] transition-colors"
                               >
-                                <span className="grid min-w-0 gap-0.5">
-                                  <span className="flex items-center gap-2">
-                                    <Badge variant="secondary" className="shrink-0">
+                                {ex.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {step === 2 && proposal ? (
+                    <div className="grid gap-5">
+                      {proposal.existingMatches.length > 0 && (
+                        <div className="grid gap-2.5">
+                          <div className={EYEBROW}>
+                            {t("matchesHeading")} · {proposal.existingMatches.length}
+                          </div>
+                          <div className="grid gap-2">
+                            {proposal.existingMatches.map((m) => {
+                              const selected = reuseSpaces.some((s) => s.slug === m.slug);
+                              const strong = m.relevance === "strong";
+                              return (
+                                <div
+                                  key={m.slug}
+                                  className={cn(
+                                    "flex items-start justify-between gap-3 rounded-lg border p-3",
+                                    strong
+                                      ? "border-success/25 bg-success-muted/40"
+                                      : "border-warning/25 bg-warning-muted/40",
+                                  )}
+                                >
+                                  <div className="flex min-w-0 items-start gap-3">
+                                    <Badge
+                                      variant={strong ? "success" : "warning"}
+                                      className="mt-0.5 shrink-0"
+                                    >
                                       {t(`relevance.${m.relevance}`)}
                                     </Badge>
-                                    <span className="font-medium">{m.name}</span>
-                                    <Link
-                                      href={`/collections/${m.slug}`}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      aria-label={t("openExisting")}
-                                      className="text-muted-foreground hover:text-foreground"
-                                    >
-                                      <ExternalLink className="size-3.5" />
-                                    </Link>
-                                  </span>
-                                  <span className="text-muted-foreground">{m.reason}</span>
-                                </span>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={selected ? "secondary" : "outline"}
-                                  aria-pressed={selected}
-                                  className="shrink-0"
-                                  onClick={() => toggleReuse({ slug: m.slug, name: m.name })}
-                                >
-                                  {selected ? <Check className="size-4" /> : null}
-                                  {t("useThisSpace")}
-                                </Button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    )}
-
-                    {isReuse ? (
-                      <div className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3">
-                        <span className="text-sm">
-                          {t("reusingLabel", { count: reuseSpaces.length })}
-                        </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="shrink-0"
-                          onClick={() => setReuseSpaces([])}
-                        >
-                          {t("createNewInstead")}
-                        </Button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="ss-name">{t("nameLabel")}</Label>
-                          <Input
-                            id="ss-name"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                          />
-                        </div>
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="ss-slug">{t("slugLabel")}</Label>
-                          <Input
-                            id="ss-slug"
-                            className="font-mono"
-                            pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-                            value={slug}
-                            onChange={(e) => setSlug(e.target.value)}
-                          />
-                        </div>
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="ss-desc">{t("descriptionLabel")}</Label>
-                          <Textarea
-                            id="ss-desc"
-                            rows={2}
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                          />
-                        </div>
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="ss-questions">{t("questionsLabel")}</Label>
-                          <Textarea
-                            id="ss-questions"
-                            rows={3}
-                            value={questions}
-                            onChange={(e) => setQuestions(e.target.value)}
-                          />
-                          <p className="text-muted-foreground text-xs">{t("questionsHint")}</p>
-                        </div>
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="ss-model">{t("modelLabel")}</Label>
-                          <Select value={modelId} onValueChange={(v) => v && setModelId(v)}>
-                            <SelectTrigger id="ss-model" className="w-full min-w-0 overflow-hidden">
-                              <SelectValue placeholder={t("modelPlaceholder")}>
-                                {(value: unknown) =>
-                                  availableModels.find((m) => m.id === value)?.name ??
-                                  t("modelPlaceholder")
-                                }
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {groupByProvider(availableModels).map(([provider, models]) => (
-                                <SelectGroup key={provider}>
-                                  <SelectLabel>{provider}</SelectLabel>
-                                  {models.map((m) => (
-                                    <SelectItem key={m.id} value={m.id}>
-                                      {m.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ) : null}
-
-                {step === 3 && proposal && isReuse ? (
-                  <div className="grid gap-5">
-                    <WizardStepHeader
-                      title={t("sourcesStepTitle")}
-                      description={t("reuseSourcesNote")}
-                      indicator={t("stepIndicator", { current: 3, total: TOTAL_STEPS })}
-                    />
-                    <p className="text-muted-foreground text-sm">{t("reuseSourcesBody")}</p>
-                  </div>
-                ) : null}
-
-                {step === 3 && proposal && !isReuse ? (
-                  <div className="grid gap-5">
-                    <WizardStepHeader
-                      title={t("sourcesStepTitle")}
-                      description={t("sourcesDescription")}
-                      indicator={t("stepIndicator", { current: 3, total: TOTAL_STEPS })}
-                    />
-                    {proposal.catalogEntries.length === 0 &&
-                    !proposal.eservice &&
-                    proposal.datasets.length === 0 ? (
-                      <p className="text-muted-foreground text-sm">{t("sourcesEmpty")}</p>
-                    ) : null}
-
-                    {(proposal.catalogEntries.length > 0 || proposal.eservice) && (
-                      <div className="grid gap-2">
-                        <div className="text-sm font-medium">{t("sourcesHeading")}</div>
-                        {proposal.catalogEntries.map((c) => (
-                          <label key={c.entryId} className="flex items-start gap-2 text-sm">
-                            <Checkbox
-                              className="mt-0.5"
-                              checked={selectedCatalog.has(c.entryId)}
-                              onCheckedChange={() =>
-                                toggle(selectedCatalog, c.entryId, setSelectedCatalog)
-                              }
-                            />
-                            <span>
-                              <span className="font-medium">{c.label}</span>{" "}
-                              <span className="text-muted-foreground">— {c.reason}</span>
-                            </span>
-                          </label>
-                        ))}
-                        {proposal.eservice && (
-                          <label className="flex items-start gap-2 text-sm">
-                            <Checkbox
-                              className="mt-0.5"
-                              checked={includeEservice}
-                              onCheckedChange={() => setIncludeEservice((v) => !v)}
-                            />
-                            <span>
-                              <span className="font-medium">
-                                {t("eserviceLabel", { name: proposal.eservice.municipalityName })}
-                              </span>{" "}
-                              <span className="text-muted-foreground">
-                                — {proposal.eservice.url}
-                              </span>
-                            </span>
-                          </label>
-                        )}
-                      </div>
-                    )}
-
-                    {proposal.datasets.length > 0 && (
-                      <div className="grid gap-3">
-                        <div className="grid gap-1">
-                          <div className="text-sm font-medium">{t("datasetsHeading")}</div>
-                          <p className="text-muted-foreground text-xs">{t("datasetsHint")}</p>
-                        </div>
-                        {proposal.datasets.map((d) => {
-                          const Params = DATASET_PARAMS[d.providerId];
-                          const checked = selectedDatasets.has(d.entryId);
-                          return (
-                            <div key={d.entryId} className="grid gap-2">
-                              <label className="flex items-start gap-2 text-sm">
-                                <Checkbox
-                                  className="mt-0.5"
-                                  checked={checked}
-                                  onCheckedChange={() =>
-                                    toggle(selectedDatasets, d.entryId, setSelectedDatasets)
-                                  }
-                                />
-                                <span>
-                                  <span className="font-medium">{d.label}</span>{" "}
-                                  <span className="text-muted-foreground">— {d.reason}</span>
-                                </span>
-                              </label>
-                              {checked && (
-                                <div className="border-border ml-6 grid gap-3 border-l pl-4">
-                                  <Params
-                                    open={open}
-                                    onChange={(state) =>
-                                      setDatasetParams((prev) => ({ ...prev, [d.entryId]: state }))
-                                    }
-                                  />
+                                    <div className="grid min-w-0 gap-1">
+                                      <span className="flex items-center gap-1.5">
+                                        <span className="font-medium">{m.name}</span>
+                                        <Link
+                                          href={`/collections/${m.slug}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          aria-label={t("openExisting")}
+                                          className="text-muted-foreground hover:text-foreground"
+                                        >
+                                          <ExternalLink className="size-3.5" />
+                                        </Link>
+                                      </span>
+                                      <span className="text-muted-foreground text-sm leading-snug">
+                                        {m.reason}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={selected ? "secondary" : "outline"}
+                                    aria-pressed={selected}
+                                    className="shrink-0"
+                                    onClick={() => toggleReuse({ slug: m.slug, name: m.name })}
+                                  >
+                                    {selected ? <Check className="size-4" /> : null}
+                                    {t("useThisSpace")}
+                                  </Button>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ) : null}
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
 
-                {step === 4 && proposal ? (
-                  <div className="grid gap-5">
-                    <WizardStepHeader
-                      title={t("reviewStepTitle")}
-                      description={t("reviewDescription")}
-                      indicator={t("stepIndicator", { current: 4, total: TOTAL_STEPS })}
-                    />
-                    <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
                       {isReuse ? (
-                        <WizardReviewRow
-                          label={t("reviewTargetExisting")}
-                          value={reuseSpaces.map((s) => s.name).join(", ")}
-                        />
+                        <div className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3">
+                          <span className="text-sm">
+                            {t("reusingLabel", { count: reuseSpaces.length })}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="shrink-0"
+                            onClick={() => setReuseSpaces([])}
+                          >
+                            {t("createNewInstead")}
+                          </Button>
+                        </div>
                       ) : (
                         <>
-                          <WizardReviewRow label={t("nameLabel")} value={name.trim() || "—"} />
-                          <WizardReviewRow label={t("slugLabel")} value={slug.trim() || "—"} />
-                          <WizardReviewRow
-                            label={t("descriptionLabel")}
-                            value={description.trim() || "—"}
-                          />
-                          <WizardReviewRow
-                            label={t("reviewSources")}
-                            value={String(selectedCatalog.size)}
-                          />
-                          <WizardReviewRow
-                            label={t("reviewEservice")}
-                            value={
-                              includeEservice && proposal.eservice
-                                ? proposal.eservice.municipalityName
-                                : t("reviewNone")
-                            }
-                          />
-                          <WizardReviewRow
-                            label={t("reviewDatasets")}
-                            value={String(selectedDatasets.size)}
-                          />
+                          {proposal.existingMatches.length > 0 && (
+                            <div className="flex items-center gap-3">
+                              <span className="bg-border h-px flex-1" />
+                              <span className="text-muted-foreground text-xs">
+                                {t("basicsAdjustDivider")}
+                              </span>
+                              <span className="bg-border h-px flex-1" />
+                            </div>
+                          )}
+                          <div className="grid gap-1.5">
+                            <Label htmlFor="ss-name">{t("nameLabel")}</Label>
+                            <Input
+                              id="ss-name"
+                              value={name}
+                              onChange={(e) => setName(e.target.value)}
+                            />
+                          </div>
+                          <div className="grid gap-1.5">
+                            <Label htmlFor="ss-slug">{t("slugLabel")}</Label>
+                            <Input
+                              id="ss-slug"
+                              className="font-mono"
+                              pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+                              value={slug}
+                              onChange={(e) => setSlug(e.target.value)}
+                            />
+                          </div>
+                          <div className="grid gap-1.5">
+                            <Label htmlFor="ss-desc">{t("descriptionLabel")}</Label>
+                            <Textarea
+                              id="ss-desc"
+                              rows={2}
+                              value={description}
+                              onChange={(e) => setDescription(e.target.value)}
+                            />
+                          </div>
+                          <div className="grid gap-1.5">
+                            <Label htmlFor="ss-questions">{t("questionsLabel")}</Label>
+                            <Textarea
+                              id="ss-questions"
+                              rows={3}
+                              value={questions}
+                              onChange={(e) => setQuestions(e.target.value)}
+                            />
+                            <p className="text-muted-foreground text-xs">{t("questionsHint")}</p>
+                          </div>
+                          <div className="grid gap-1.5">
+                            <Label htmlFor="ss-model">{t("modelLabel")}</Label>
+                            <Select value={modelId} onValueChange={(v) => v && setModelId(v)}>
+                              <SelectTrigger
+                                id="ss-model"
+                                className="w-full min-w-0 overflow-hidden"
+                              >
+                                <SelectValue placeholder={t("modelPlaceholder")}>
+                                  {(value: unknown) =>
+                                    availableModels.find((m) => m.id === value)?.name ??
+                                    t("modelPlaceholder")
+                                  }
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {groupByProvider(availableModels).map(([provider, models]) => (
+                                  <SelectGroup key={provider}>
+                                    <SelectLabel>{provider}</SelectLabel>
+                                    {models.map((m) => (
+                                      <SelectItem key={m.id} value={m.id}>
+                                        {m.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </>
                       )}
                     </div>
-                  </div>
-                ) : null}
-              </div>
+                  ) : null}
 
-              <div className="bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-between">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => (step === 1 ? reset() : setStep((step - 1) as WizardStep))}
-                  disabled={busy}
-                >
-                  {step === 1 ? tCommon("cancel") : t("back")}
-                </Button>
-                {step === 4 ? (
+                  {step === 3 && proposal && isReuse ? (
+                    <p className="text-muted-foreground text-sm">{t("reuseSourcesBody")}</p>
+                  ) : null}
+
+                  {step === 3 && proposal && !isReuse ? (
+                    <div className="grid gap-5">
+                      {proposal.catalogEntries.length === 0 &&
+                      !proposal.eservice &&
+                      proposal.datasets.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">{t("sourcesEmpty")}</p>
+                      ) : null}
+
+                      {(proposal.catalogEntries.length > 0 || proposal.eservice) && (
+                        <div className="grid gap-2.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className={EYEBROW}>{t("sourcesHeading")}</div>
+                            {catalogTotal > 1 ? (
+                              <button
+                                type="button"
+                                onClick={toggleAllSources}
+                                className="text-brand text-[13px] font-medium underline-offset-4 hover:underline"
+                              >
+                                {allSourcesSelected
+                                  ? t("sourcesDeselectAll")
+                                  : t("sourcesSelectAll")}
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="grid gap-2">
+                            {proposal.catalogEntries.map((c) => (
+                              <SourceRow
+                                key={c.entryId}
+                                checked={selectedCatalog.has(c.entryId)}
+                                onToggle={() =>
+                                  toggle(selectedCatalog, c.entryId, setSelectedCatalog)
+                                }
+                                icon={
+                                  c.kind === "feed" ? (
+                                    <FileText className="size-4" />
+                                  ) : (
+                                    <Globe className="size-4" />
+                                  )
+                                }
+                                title={c.label}
+                                description={c.reason}
+                              />
+                            ))}
+                            {proposal.eservice && (
+                              <SourceRow
+                                checked={includeEservice}
+                                onToggle={() => setIncludeEservice((v) => !v)}
+                                icon={<Landmark className="size-4" />}
+                                title={t("eserviceLabel", {
+                                  name: proposal.eservice.municipalityName,
+                                })}
+                                description={proposal.eservice.url}
+                              />
+                            )}
+                          </div>
+                          {catalogTotal > 0 ? (
+                            <p className="text-muted-foreground text-xs">
+                              {t("sourcesSelectedCount", {
+                                count: catalogSelected,
+                                total: catalogTotal,
+                              })}
+                            </p>
+                          ) : null}
+                        </div>
+                      )}
+
+                      {proposal.datasets.length > 0 && (
+                        <div className="grid gap-2.5">
+                          <div className="grid gap-1">
+                            <div className={EYEBROW}>{t("datasetsHeading")}</div>
+                            <p className="text-muted-foreground text-xs">{t("datasetsHint")}</p>
+                          </div>
+                          <div className="grid gap-2">
+                            {proposal.datasets.map((d) => {
+                              const Params = DATASET_PARAMS[d.providerId];
+                              const checked = selectedDatasets.has(d.entryId);
+                              return (
+                                <div
+                                  key={d.entryId}
+                                  className={cn(
+                                    "rounded-lg border transition-colors",
+                                    checked
+                                      ? "border-brand/40 bg-brand-muted/40"
+                                      : "border-border bg-card",
+                                  )}
+                                >
+                                  <label className="flex cursor-pointer items-center gap-3 p-3">
+                                    <Checkbox
+                                      checked={checked}
+                                      onCheckedChange={() =>
+                                        toggle(selectedDatasets, d.entryId, setSelectedDatasets)
+                                      }
+                                      className="shrink-0"
+                                    />
+                                    <span className="bg-surface-2 border-border-subtle text-muted-foreground flex size-[30px] shrink-0 items-center justify-center rounded-md border">
+                                      <Database className="size-4" />
+                                    </span>
+                                    <span className="grid min-w-0 gap-0.5">
+                                      <span className="text-sm font-medium">{d.label}</span>
+                                      <span className="text-muted-foreground text-[13px] leading-snug">
+                                        {d.reason}
+                                      </span>
+                                    </span>
+                                  </label>
+                                  {checked && (
+                                    <div className="border-border/60 mx-3 mb-3 grid gap-3 border-t pt-3">
+                                      <Params
+                                        open={open}
+                                        onChange={(state) =>
+                                          setDatasetParams((prev) => ({
+                                            ...prev,
+                                            [d.entryId]: state,
+                                          }))
+                                        }
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {step === 4 && proposal ? (
+                    <div className="grid gap-5">
+                      <div className="border-border bg-card overflow-hidden rounded-xl border">
+                        {isReuse ? (
+                          <DefRow
+                            label={t("reviewTargetExisting")}
+                            value={reuseSpaces.map((s) => s.name).join(", ")}
+                            multiline
+                            last
+                          />
+                        ) : (
+                          <>
+                            <DefRow label={t("nameLabel")} value={name.trim() || "—"} />
+                            <DefRow label={t("slugLabel")} value={slug.trim() || "—"} mono />
+                            <DefRow
+                              label={t("descriptionLabel")}
+                              value={description.trim() || "—"}
+                              multiline
+                            />
+                            <DefRow
+                              label={t("reviewSources")}
+                              value={String(selectedCatalog.size)}
+                            />
+                            <DefRow
+                              label={t("reviewEservice")}
+                              value={
+                                includeEservice && proposal.eservice
+                                  ? proposal.eservice.municipalityName
+                                  : t("reviewNone")
+                              }
+                            />
+                            <DefRow
+                              label={t("reviewDatasets")}
+                              value={String(selectedDatasets.size)}
+                              last
+                            />
+                          </>
+                        )}
+                      </div>
+                      <div className="bg-surface-2 text-muted-foreground flex items-start gap-2.5 rounded-lg p-3 text-[13px]">
+                        <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                        <span>{t("reviewIndexNote")}</span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className={cn(FOOTER_BAND, "sm:justify-between")}>
                   <Button
                     type="button"
-                    onClick={onApply}
-                    disabled={applying || !basicsValid || incompleteDataset}
+                    variant="ghost"
+                    size="lg"
+                    onClick={() => (step === 1 ? reset() : setStep((step - 1) as WizardStep))}
+                    disabled={loading || applying}
                   >
-                    {applying ? t("applying") : t("apply")}
+                    {step === 1 ? tCommon("cancel") : t("back")}
                   </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    onClick={goNext}
-                    disabled={
-                      busy ||
-                      (step === 1 && goal.trim().length < 10) ||
-                      (step === 2 && !basicsValid)
-                    }
-                  >
-                    {step === 1 && loading ? t("suggesting") : t("next")}
-                  </Button>
-                )}
-              </div>
-            </div>
+                  {step === 4 ? (
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={onApply}
+                      disabled={!basicsValid || incompleteDataset}
+                    >
+                      {applying ? <Loader2 className="size-4 animate-spin" /> : null}
+                      {applying ? `${t("applying")} …` : t("apply")}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={goNext}
+                      disabled={
+                        (step === 1 && goal.trim().length < 10) || (step === 2 && !basicsValid)
+                      }
+                    >
+                      {step === 1 ? (
+                        <>
+                          {loading ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <Sparkles className="size-4" />
+                          )}
+                          {loading ? `${t("suggesting")} …` : t("suggest")}
+                        </>
+                      ) : (
+                        t("next")
+                      )}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
-        )}
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -708,17 +916,20 @@ type GrantOption = { id: string; name: string };
 
 /**
  * Post-apply phase: the knowledge is assembled, now route it to a chat **client**.
- * Two destinations:
+ * Two destinations, with "create + provision a new grant" preselected first:
+ *  - **Create + provision a new grant** — the integration-aware path: name the
+ *    access, pick an OpenWebUI model or Eneo space (+ assistant), mint a grant
+ *    scoped to the assembled spaces, and provision it silently (no bearer shown).
  *  - **Add to an existing grant** — widen a grant that's already wired to its
  *    client so it also reaches the new space. No new grant, no re-provisioning.
  *    Preselected + locked when the funnel was launched from a grant's page.
- *  - **Create + provision a new grant** — the integration-aware path: pick an
- *    OpenWebUI model or Eneo space (+ assistant), mint a grant scoped to the
- *    assembled spaces, and provision it silently (no bearer shown).
  *
  * Testing the corpus is left to the client's own platform (we don't embed a chat
  * here). Instead we surface the live indexing status of the freshly-installed
  * sources, since they fetch in the background and fill in over the next minutes.
+ *
+ * Renders as the three bands (header / scroll / footer) of the shared content
+ * column so the rail stays visible with steps 1-4 checked and "Klar" active.
  */
 function ExposeAndIndexPhase({
   applied,
@@ -743,10 +954,13 @@ function ExposeAndIndexPhase({
   const [grants, setGrants] = useState<GrantOption[]>(
     presetGrant ? [{ id: presetGrant.grantId, name: presetGrant.grantName }] : [],
   );
+  // Create-new is the preselected default (the common outcome). A launch from a
+  // grant page is the exception — it locks to attaching to that grant.
   const [destination, setDestination] = useState<"existing" | "new">(
     presetGrant ? "existing" : "new",
   );
   const [selectedGrantId, setSelectedGrantId] = useState<string>(presetGrant?.grantId ?? "");
+  const [grantName, setGrantName] = useState<string>(primary ? primary.name : "");
   const [target, setTarget] = useState<ProvisionTarget | null>(null);
   const [exposeState, setExposeState] = useState<ExposeState>("idle");
   const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
@@ -758,13 +972,10 @@ function ExposeAndIndexPhase({
       .then((list) => {
         if (!alive) return;
         setGrants(list);
-        // Prefer attaching to an existing grant when there is one — it's the
-        // lower-friction outcome (no new credential to wire up).
+        // Preselect a grant for the "existing" path without switching the default
+        // away from "create new" — the operator chooses where to go.
         const first = list[0];
-        if (first) {
-          setSelectedGrantId(first.id);
-          setDestination("existing");
-        }
+        if (first) setSelectedGrantId(first.id);
       })
       .catch(() => {});
     return () => {
@@ -778,7 +989,7 @@ function ExposeAndIndexPhase({
   const effective = showChoice ? destination : canAttach ? "existing" : "new";
 
   async function attachToGrant() {
-    if (!selectedGrantId) return;
+    if (!selectedGrantId || exposeState === "pending") return;
     setExposeState("pending");
     try {
       await addApiKeyCollectionsAction(selectedGrantId, { collections: applied.collectionIds });
@@ -791,11 +1002,11 @@ function ExposeAndIndexPhase({
   }
 
   async function exposeToTarget() {
-    if (!target) return;
+    if (!target || exposeState === "pending") return;
     setExposeState("pending");
     try {
       const grant = await createApiKeyAction({
-        name: primary ? primary.name : "Assistant",
+        name: grantName.trim() || (primary ? primary.name : "Assistant"),
         surfaces: ["mcp"],
         collections: applied.collectionIds,
       });
@@ -809,18 +1020,20 @@ function ExposeAndIndexPhase({
   }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_1fr_auto]">
-      <div className="border-border grid gap-1 border-b px-6 py-5">
-        <div className="flex items-center gap-2">
-          <div className="bg-success/10 flex size-7 items-center justify-center rounded-full">
-            <Check className="text-success size-4" />
+    <>
+      <div className={HEADER_BAND}>
+        <div className="flex items-center gap-2.5">
+          <div className="bg-success-muted flex size-8 shrink-0 items-center justify-center rounded-full">
+            <Check className="text-success size-[18px]" />
           </div>
-          <div className="font-heading text-base font-medium">{t("reach.title")}</div>
+          <DialogTitle className={STEP_TITLE}>{t("reach.title")}</DialogTitle>
         </div>
-        <p className="text-muted-foreground text-sm">{t("reach.body")}</p>
+        <DialogDescription className="text-[14px] leading-[1.55]">
+          {t("reach.body")}
+        </DialogDescription>
       </div>
 
-      <div className="grid min-h-0 gap-5 overflow-y-auto px-6 py-5">
+      <div className={cn(SCROLL_BAND, "grid content-start gap-6")}>
         <section className="grid gap-3">
           <div className="text-sm font-medium">{t("destination.heading")}</div>
 
@@ -848,28 +1061,60 @@ function ExposeAndIndexPhase({
                   className="sm:grid-cols-2"
                 >
                   <RadioGroupCard
-                    value="existing"
-                    title={t("destination.attachTitle")}
-                    description={t("destination.attachDesc")}
-                  />
-                  <RadioGroupCard
                     value="new"
                     title={t("destination.newTitle")}
                     description={t("destination.newDesc")}
                   />
+                  <RadioGroupCard
+                    value="existing"
+                    title={t("destination.attachTitle")}
+                    description={t("destination.attachDesc")}
+                  />
                 </RadioGroup>
               ) : null}
 
+              {effective === "new" && canProvision ? (
+                <div className="grid gap-4">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="grant-name">{t("expose.nameLabel")}</Label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        id="grant-name"
+                        className="sm:flex-1"
+                        placeholder={t("expose.namePlaceholder")}
+                        value={grantName}
+                        onChange={(e) => setGrantName(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        className="h-(--control-h) shrink-0"
+                        disabled={!target}
+                        onClick={exposeToTarget}
+                      >
+                        {exposeState === "pending" ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : null}
+                        {t("expose.button")}
+                      </Button>
+                    </div>
+                    <p className="text-muted-foreground text-xs">{t("expose.hint")}</p>
+                  </div>
+                  {/* The integration-aware target picker — required to know where to
+                      expose (which OpenWebUI model / Eneo space). */}
+                  <ProvisionTargetFields onChange={onTargetChange} />
+                </div>
+              ) : null}
+
               {effective === "existing" ? (
-                <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
-                  <div className="grid gap-2">
-                    <Label htmlFor="attach-grant">{t("attach.grantLabel")}</Label>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="attach-grant">{t("attach.grantLabel")}</Label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <Select
                       value={selectedGrantId}
                       onValueChange={(v) => v && setSelectedGrantId(v)}
                       disabled={presetGrant !== null}
                     >
-                      <SelectTrigger id="attach-grant" className="w-full min-w-0">
+                      <SelectTrigger id="attach-grant" className="min-w-0 sm:flex-1">
                         <SelectValue placeholder={t("attach.grantPlaceholder")}>
                           {(value: unknown) =>
                             grants.find((g) => g.id === value)?.name ?? t("attach.grantPlaceholder")
@@ -884,33 +1129,18 @@ function ExposeAndIndexPhase({
                         ))}
                       </SelectContent>
                     </Select>
+                    <Button
+                      type="button"
+                      className="h-(--control-h) shrink-0"
+                      disabled={!selectedGrantId}
+                      onClick={attachToGrant}
+                    >
+                      {exposeState === "pending" ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : null}
+                      {t("attach.button")}
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="justify-self-start"
-                    disabled={!selectedGrantId || exposeState === "pending"}
-                    onClick={attachToGrant}
-                  >
-                    {exposeState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
-                    {t("attach.button")}
-                  </Button>
-                </div>
-              ) : null}
-
-              {effective === "new" && canProvision ? (
-                <div className="border-border bg-card grid gap-3 rounded-lg border p-3">
-                  <ProvisionTargetFields onChange={onTargetChange} />
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="justify-self-start"
-                    disabled={!target || exposeState === "pending"}
-                    onClick={exposeToTarget}
-                  >
-                    {exposeState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
-                    {t("expose.button")}
-                  </Button>
                 </div>
               ) : null}
 
@@ -934,12 +1164,12 @@ function ExposeAndIndexPhase({
         ) : null}
       </div>
 
-      <div className="bg-muted/50 border-border flex justify-end border-t p-4">
-        <Button type="button" onClick={onDone}>
+      <div className={cn(FOOTER_BAND, "sm:justify-end")}>
+        <Button type="button" size="lg" onClick={onDone}>
           {t("reach.done")}
           <ArrowRight className="size-4" />
         </Button>
       </div>
-    </div>
+    </>
   );
 }

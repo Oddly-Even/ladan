@@ -87,6 +87,7 @@ import {
   OpenWebUiProvisioningShape,
 } from "@/lib/schemas/openwebui";
 import { RecipesSchema, RecipesShape } from "@/lib/schemas/recipes";
+import { GoalExamplesSchema, GoalExamplesShape } from "@/lib/schemas/goal-examples";
 import { loadConfig } from "@/lib/config";
 
 import {
@@ -289,6 +290,7 @@ import {
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
 import { loadRecipesCommand, updateRecipesCommand } from "@/lib/commands/recipes";
+import { loadGoalExamplesCommand, updateGoalExamplesCommand } from "@/lib/commands/goal-settings";
 import {
   createLocalUserCommand,
   CreateLocalUserSchema,
@@ -938,6 +940,29 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     RecipesShape,
     {},
     (authz, input) => updateRecipesCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "get_goal_examples",
+      resource: "mcp_servers",
+      title: "Get goal-funnel examples",
+      description:
+        "Read the operator-customizable starter examples shown in the 'build a knowledge space from a goal' wizard — the clickable chips that prefill the goal field. Returns the effective examples (in the deployment's default language) and whether they're customized (false ⇒ using Ladan's coded defaults).",
+    },
+    (authz) => loadGoalExamplesCommand(authz, loadConfig().MCP_DEFAULT_LOCALE),
+  ),
+  bodyOp(
+    {
+      name: "update_goal_examples",
+      resource: "mcp_servers",
+      title: "Update goal-funnel examples",
+      description:
+        "Set the starter examples shown in the 'build a knowledge space from a goal' wizard. Each example has a label (the short chip text) and a value (the fuller goal sentence prefilled when clicked). Full replace; pass null for `goalExamples` to reset to Ladan's coded defaults, or [] for no examples.",
+    },
+    GoalExamplesSchema,
+    GoalExamplesShape,
+    {},
+    (authz, input) => updateGoalExamplesCommand(authz, input),
   ),
   argOp(
     {

@@ -100,7 +100,9 @@ export function WizardStepHeader({
   indicator: string;
 }) {
   return (
-    <DialogHeader className="pr-8 md:pr-0">
+    // Reserve right padding on every breakpoint so the "Step X of Y" eyebrow never
+    // slides under the dialog's close (×), which is absolutely pinned top-right.
+    <DialogHeader className="pr-10">
       <div className="flex items-center justify-between gap-3">
         <DialogTitle className="leading-tight">{title}</DialogTitle>
         <span className="text-muted-foreground font-mono text-[10px] tracking-wide whitespace-nowrap uppercase">

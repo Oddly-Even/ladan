@@ -64,6 +64,7 @@ export function GoalFunnelProvider({
           availableModels={inputs.availableModels}
           defaultEmbeddingModelId={inputs.defaultEmbeddingModelId}
           reachTargets={inputs.reachTargets}
+          goalExamples={inputs.goalExamples}
           target={target}
         />
       ) : null}

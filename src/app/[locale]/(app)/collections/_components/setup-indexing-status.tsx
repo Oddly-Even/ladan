@@ -14,9 +14,9 @@ export type SetupSource = SetupSourceRef;
 
 const STATE_VARIANT: Record<
   SetupSourceStatus["state"],
-  "soft" | "success" | "destructive" | "outline"
+  "soft" | "success" | "destructive" | "neutral"
 > = {
-  queued: "outline",
+  queued: "neutral",
   running: "soft",
   done: "success",
   failed: "destructive",
@@ -102,7 +102,7 @@ export function SetupIndexingStatus({ sources, slug }: { sources: SetupSource[];
       <ul className="border-border bg-card grid gap-2 rounded-lg border p-3">
         {statuses.map((s) => (
           <li key={s.sourceId} className="flex items-center justify-between gap-3 text-sm">
-            <span className="truncate">{s.title}</span>
+            <span className="min-w-0 truncate">{s.title}</span>
             <div className="flex shrink-0 items-center gap-2">
               {s.indexedCount > 0 ? (
                 <Chip label={t("indexed")} value={format.number(s.indexedCount)} />

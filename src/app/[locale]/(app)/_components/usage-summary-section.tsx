@@ -78,10 +78,12 @@ export function UsageSummarySection({ summary }: { summary: UsageSummary }) {
         <Card>
           <CardContent>
             <EmptyState
-              size="sm"
-              icon={<Receipt className="size-4" strokeWidth={1.5} />}
+              icon={<Receipt className="size-5" strokeWidth={1.5} />}
               title={t("emptyTitle")}
-              description={t("emptyDescription")}
+              description={
+                <span className="mx-auto block max-w-[46ch]">{t("emptyDescription")}</span>
+              }
+              className="py-[34px]"
             />
           </CardContent>
         </Card>

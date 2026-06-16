@@ -207,32 +207,36 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
 
         <TabsContent value="overview">
           <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="grid h-full gap-1 px-4 py-3">
-              <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
-                <Globe className="size-4" strokeWidth={1.5} />
+            <Card className="flex h-full flex-col gap-1.5 p-[18px]">
+              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                <Globe className="size-3.5" strokeWidth={1.5} aria-hidden />
                 <span>{t("overview.sources")}</span>
               </div>
-              <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+              <div className="text-foreground font-heading text-[30px] leading-none font-bold tracking-[-0.02em] tabular-nums">
                 {format.number(sourcesCount)}
               </div>
-              <div className="text-muted-foreground text-[11px]">{t("overview.sourcesHint")}</div>
+              <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
+                {t("overview.sourcesHint")}
+              </div>
             </Card>
-            <Card className="grid h-full gap-1 px-4 py-3">
-              <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
-                <FileText className="size-4" strokeWidth={1.5} />
+            <Card className="flex h-full flex-col gap-1.5 p-[18px]">
+              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                <FileText className="size-3.5" strokeWidth={1.5} aria-hidden />
                 <span>{t("overview.files")}</span>
               </div>
-              <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+              <div className="text-foreground font-heading text-[30px] leading-none font-bold tracking-[-0.02em] tabular-nums">
                 {format.number(filesTotal)}
               </div>
-              <div className="text-muted-foreground text-[11px]">{t("overview.filesHint")}</div>
+              <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
+                {t("overview.filesHint")}
+              </div>
             </Card>
-            <Card className="grid h-full gap-1 px-4 py-3">
-              <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
-                <RefreshCw className="size-4" strokeWidth={1.5} />
+            <Card className="flex h-full flex-col gap-1.5 p-[18px]">
+              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                <RefreshCw className="size-3.5" strokeWidth={1.5} aria-hidden />
                 <span>{t("overview.lastCrawl")}</span>
               </div>
-              <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+              <div className="text-foreground font-heading text-[22px] leading-tight font-bold tracking-[-0.02em]">
                 {mostRecentFetched
                   ? format.dateTime(mostRecentFetched, {
                       day: "numeric",
@@ -242,18 +246,22 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                     })
                   : t("overview.never")}
               </div>
-              <div className="text-muted-foreground text-[11px]">{t("overview.lastCrawlHint")}</div>
+              <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
+                {t("overview.lastCrawlHint")}
+              </div>
             </Card>
             <Link href={`/mcp-servers?collection=${c.slug}`} className="block h-full">
-              <Card interactive className="grid h-full gap-1 px-4 py-3">
-                <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
-                  <Plug className="size-4" strokeWidth={1.5} />
+              <Card interactive className="flex h-full flex-col gap-1.5 p-[18px]">
+                <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                  <Plug className="size-3.5" strokeWidth={1.5} aria-hidden />
                   <span>{t("overview.mcp")}</span>
                 </div>
-                <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+                <div className="text-foreground font-heading text-[30px] leading-none font-bold tracking-[-0.02em] tabular-nums">
                   {format.number(mcpServers.length)}
                 </div>
-                <div className="text-muted-foreground text-[11px]">{t("overview.mcpHint")}</div>
+                <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
+                  {t("overview.mcpHint")}
+                </div>
               </Card>
             </Link>
           </section>

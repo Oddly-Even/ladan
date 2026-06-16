@@ -48,6 +48,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   update_openwebui_content: "Uppdatera kurerat OpenWebUI-innehåll",
   get_recipes: "Hämta promptrecept",
   update_recipes: "Uppdatera promptrecept",
+  get_goal_examples: "Hämta exempel i Bygg-guiden",
+  update_goal_examples: "Uppdatera exempel i Bygg-guiden",
   unpair_openwebui_connection: "Riv ned OpenWebUI-konfiguration",
   // eneo
   list_eneo_connections: "Lista Eneo-anslutningar",

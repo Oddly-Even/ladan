@@ -104,6 +104,25 @@ Adding to a grant is additive: `add_api_key_collections` unions the new
 collections into the grant's ceiling, so attaching a second space never removes
 the reach of the first.
 
+## Starter examples
+
+Step 1 of the wizard offers a row of clickable example chips that prefill the
+goal field. They guide operators who are unsure how to phrase a goal. Each chip
+has a label (the short text) and a value (the fuller goal sentence inserted on
+click).
+
+The defaults ship per locale in code (`src/lib/goal-settings/defaults.ts`),
+since they are end-user-facing helper content, not operator chrome. An operator
+can replace them for the deployment on the Prompts page, next to the prompt
+recipe catalog. The override is a single wholesale-replace setting: a stored list
+takes over, an empty list hides the row, and resetting falls back to the coded
+defaults for the operator's language. The goal funnel reads the effective list
+in the app layout, so a change is picked up on the next navigation.
+
+The management server exposes the same setting as `get_goal_examples` and
+`update_goal_examples`, so an MCP agent can read or replace the examples the same
+way the Prompts editor does.
+
 ## Audit
 
 The assistant adds no audit action of its own. Applying a proposal runs the
@@ -112,9 +131,12 @@ existing commands, so each created resource carries its own row:
 `admin.data_source.create` for each installed source. The reach step audits under
 its destination's own command: `admin.api_key.add_collections` when attaching to
 an existing grant, or `admin.api_key.create` + `admin.api_key.provision_target`
-when creating and provisioning a new one.
+when creating and provisioning a new one. Editing the starter examples audits
+under `admin.goal_example_setting.update`.
 
 Source: `src/lib/commands/space-setup.ts`,
+`src/lib/commands/goal-settings.ts`, `src/lib/goal-settings/**`,
+`src/app/[locale]/(app)/prompts/_components/goal-examples-editor.tsx`,
 `src/lib/commands/integrations.ts` (`resolveReachTargets`),
 `src/lib/commands/api-keys.ts` (`addApiKeyCollectionsCommand`),
 `src/app/actions/api-keys.ts` (`addApiKeyCollectionsAction`,

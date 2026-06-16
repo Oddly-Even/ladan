@@ -48,7 +48,7 @@ export function CollectionActions({ slug }: Props) {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button size="icon-sm" variant="ghost" aria-label={t("ariaLabel")}>
+            <Button size="icon" variant="outline" aria-label={t("ariaLabel")}>
               <MoreHorizontal />
             </Button>
           }

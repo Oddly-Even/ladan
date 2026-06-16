@@ -15,6 +15,7 @@ import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import type { DcatState } from "@/lib/dcat/consumer/types";
 import type { StoredRecipe } from "@/lib/recipes/types";
+import type { GoalExample } from "@/lib/goal-settings/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
 import { USER_ROLES } from "@/lib/auth/rbac";
@@ -183,6 +184,24 @@ export const recipeOverride = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("recipe_override_singleton", sql`${t.id} = 'singleton'`)],
+);
+
+/**
+ * Operator-customizable starter examples for the goal-funnel ("Bygg från ändamål")
+ * wizard — the clickable chips that prefill the goal textarea. A single row
+ * (`id` pinned to 'singleton' by a CHECK). `examples` null ⇒ fall back to the
+ * coded defaults in `src/lib/goal-settings/defaults.ts` (resolved per locale); a
+ * list (even empty) replaces it wholesale. Edited on /prompts; read via
+ * `resolveGoalExamples` in the goal-funnel inputs loader.
+ */
+export const goalExampleSetting = pgTable(
+  "goal_example_setting",
+  {
+    id: text("id").primaryKey().default("singleton"),
+    examples: jsonb("examples").$type<GoalExample[]>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("goal_example_setting_singleton", sql`${t.id} = 'singleton'`)],
 );
 
 // ---------------------------------------------------------------------------

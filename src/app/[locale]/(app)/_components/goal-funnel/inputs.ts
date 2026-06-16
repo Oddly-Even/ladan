@@ -1,9 +1,14 @@
 import "server-only";
 
+import { getLocale } from "next-intl/server";
 import { authzFromSession } from "@/lib/auth/authz";
+import type { AppLocale } from "@/i18n/routing";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { resolveReachTargets, type ReachTargets } from "@/lib/commands/integrations";
+import { loadGoalExampleOverride } from "@/lib/goal-settings/store";
+import { resolveGoalExamples } from "@/lib/goal-settings/defaults";
+import type { GoalExample } from "@/lib/goal-settings/types";
 
 export type GoalFunnelInputs = {
   /** Whether to render the funnel launchers at all (helper model present + can create). */
@@ -12,6 +17,8 @@ export type GoalFunnelInputs = {
   defaultEmbeddingModelId?: string;
   /** Configured downstream chat integrations the new space can be exposed to. */
   reachTargets: ReachTargets;
+  /** Operator-customizable starter example chips for step 1 (override ?? coded defaults). */
+  goalExamples: GoalExample[];
 };
 
 /**
@@ -32,12 +39,15 @@ export async function loadGoalFunnelInputs(): Promise<GoalFunnelInputs> {
       canUse: false,
       availableModels: [],
       reachTargets: { openwebui: [], eneo: [] },
+      goalExamples: [],
     };
   }
 
-  const [modelOptions, reachTargets] = await Promise.all([
+  const locale = (await getLocale()) as AppLocale;
+  const [modelOptions, reachTargets, goalExampleOverride] = await Promise.all([
     listEmbeddingModelOptions(),
     resolveReachTargets(authz),
+    loadGoalExampleOverride(),
   ]);
 
   return {
@@ -45,5 +55,6 @@ export async function loadGoalFunnelInputs(): Promise<GoalFunnelInputs> {
     availableModels: modelOptions.models,
     defaultEmbeddingModelId: modelOptions.defaultId,
     reachTargets,
+    goalExamples: resolveGoalExamples(locale, goalExampleOverride),
   };
 }

@@ -87,7 +87,7 @@ export function AudienceMetadataCard({
       <CardHeader className="flex items-start justify-between gap-3">
         <div className="grid gap-1.5">
           <CardTitle>{t("title")}</CardTitle>
-          <CardDescription>{t("subtitle")}</CardDescription>
+          <CardDescription className="max-w-2xl text-pretty">{t("subtitle")}</CardDescription>
         </div>
         <Button
           type="button"
@@ -115,7 +115,7 @@ export function AudienceMetadataCard({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t("descriptionPlaceholder")}
-            rows={3}
+            rows={2}
             maxLength={2000}
           />
           <span className="text-muted-foreground text-[11px]">{t("descriptionHelp")}</span>
@@ -129,14 +129,14 @@ export function AudienceMetadataCard({
             value={questions}
             onChange={(e) => setQuestions(e.target.value)}
             placeholder={t("questionsPlaceholder")}
-            rows={4}
+            rows={5}
           />
           <span className="text-muted-foreground text-[11px]">
             {t("questionsHelp", { max: MAX_QUESTIONS })}
           </span>
         </div>
       </CardContent>
-      <CardFooter className="justify-end">
+      <CardFooter className="border-border-subtle justify-end bg-transparent">
         <Button onClick={onSave} disabled={saving || isGenerating}>
           {saving ? t("saving") : t("saveButton")}
         </Button>
