@@ -10,16 +10,18 @@ import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
-  FilePen,
+  Download,
   FileText,
   Folder,
-  FolderInput,
-  FolderOutput,
+  Link2,
+  Pencil,
   Plus,
   Trash2,
+  Upload,
 } from "lucide-react";
 
 import { Link, useRouter } from "@/i18n/navigation";
@@ -368,13 +370,13 @@ export function CuratedWorkspace({
               onClick={() => toggleFolder(node.path)}
               aria-expanded={open}
               style={indent}
-              className="text-muted-foreground hover:bg-muted/50 flex shrink-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-sm"
+              className="text-muted-foreground hover:bg-muted/50 flex shrink-0 items-center gap-1.5 rounded-md py-2 pr-2 text-left text-sm"
             >
               <ChevronRight
                 aria-hidden
-                className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+                className={`size-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
               />
-              <Folder className="size-3.5 shrink-0" />
+              <Folder className="size-4 shrink-0" />
               <span className="truncate">{node.name}</span>
             </button>
             {open ? renderTree(node.children, depth + 1) : null}
@@ -389,18 +391,22 @@ export function CuratedWorkspace({
           aria-current={isSelected ? "true" : undefined}
           onClick={() => select(node.doc.conceptId)}
           style={indent}
-          className={`flex w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-sm ${
-            isSelected
-              ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
-              : "hover:bg-muted/50"
+          className={`flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md py-2 pr-2 text-left text-sm ${
+            isSelected ? "bg-sidebar-accent text-brand font-semibold" : "hover:bg-muted/50"
           }`}
         >
           <FileText
-            className={`size-3.5 shrink-0 ${isSelected ? "text-brand" : "text-muted-foreground"}`}
+            className={`size-4 shrink-0 ${isSelected ? "text-brand" : "text-muted-foreground"}`}
           />
           <span className="min-w-0 truncate">{node.doc.title || node.name}</span>
           {node.doc.type ? (
-            <span className="border-border-soft text-muted-foreground ml-auto shrink-0 rounded border px-1 py-px font-mono text-[9px] tracking-wide uppercase">
+            <span
+              className={`ml-auto shrink-0 rounded border px-1 py-px font-mono text-[9px] tracking-wide uppercase ${
+                isSelected
+                  ? "border-brand/30 bg-brand-muted text-brand-strong"
+                  : "border-border-soft text-muted-foreground"
+              }`}
+            >
               {node.doc.type}
             </span>
           ) : null}
@@ -412,24 +418,24 @@ export function CuratedWorkspace({
   return (
     // Fill the inset minus the h-12 topbar; panes scroll internally.
     <div className="flex h-[calc(100svh-3rem)] min-h-0 w-full">
-      <aside className="border-border-subtle bg-card/40 flex w-72 shrink-0 flex-col gap-2 overflow-hidden border-r p-3">
+      <aside className="border-border-subtle bg-background flex w-72 shrink-0 flex-col gap-3 overflow-hidden border-r p-4">
         <div className="px-1">
           <Link
             href="/sources/curated"
-            className="text-muted-foreground hover:text-foreground mb-2.5 inline-flex items-center gap-1 text-xs transition-colors"
+            className="text-muted-foreground hover:text-foreground mb-3 inline-flex items-center gap-1.5 text-sm transition-colors"
           >
-            <ArrowLeft className="size-3" /> {t("backToList")}
+            <ChevronLeft className="size-4" /> {t("backToList")}
           </Link>
-          <div className="flex items-start gap-2.5">
-            <span className="bg-brand-muted text-brand-strong grid size-9 shrink-0 place-items-center rounded-lg">
-              <MarkdownMark className="w-[22px]" />
+          <div className="flex items-start gap-3">
+            <span className="bg-brand-muted text-brand-strong grid size-10 shrink-0 place-items-center rounded-xl">
+              <MarkdownMark className="w-6" />
             </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold" title={sourceName}>
+              <div className="truncate text-base font-semibold" title={sourceName}>
                 {sourceName}
               </div>
               {collectionName ? (
-                <div className="text-muted-foreground truncate text-[11px]">
+                <div className="text-muted-foreground truncate text-xs">
                   {t("headerMeta", { collection: collectionName, count: docs.length })}
                 </div>
               ) : null}
@@ -438,31 +444,32 @@ export function CuratedWorkspace({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
-            size="sm"
+            size="lg"
             variant="outline"
-            className="justify-center gap-1.5"
+            className="gap-2 bg-transparent dark:bg-transparent"
             onClick={() => importRef.current?.click()}
           >
-            <FolderInput className="size-3.5" /> {t("tree.import")}
+            <Download className="size-4" /> {t("tree.import")}
           </Button>
           <Button
-            size="sm"
+            size="lg"
             variant="outline"
-            className="justify-center gap-1.5"
+            className="gap-2 bg-transparent dark:bg-transparent"
             nativeButton={false}
             render={<a href={`/api/curated/${sourceId}/export`} />}
           >
-            <FolderOutput className="size-3.5" /> {t("tree.export")}
+            <Upload className="size-4" /> {t("tree.export")}
           </Button>
         </div>
         <Button
-          size="sm"
-          className="w-full justify-center gap-1.5"
+          size="lg"
+          variant="outline"
+          className="text-foreground w-full gap-2 bg-transparent font-medium dark:bg-transparent"
           onClick={() => setNewOpen(true)}
         >
-          <Plus className="size-3.5" /> {t("tree.newDoc")}
+          <Plus className="size-4" /> {t("tree.newDoc")}
         </Button>
-        <div className="text-muted-foreground px-1 pt-1 font-mono text-[10px] tracking-[0.08em] uppercase">
+        <div className="text-muted-foreground px-1 pt-2 font-mono text-[10px] tracking-[0.08em] uppercase">
           {t("tree.documentsLabel")}
         </div>
         <input
@@ -485,17 +492,25 @@ export function CuratedWorkspace({
         </nav>
       </aside>
 
-      <section className="grid min-w-0 flex-1 content-start gap-3 overflow-y-auto px-6 py-6 md:px-10">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {loaded ? (
           <>
-            <div className="flex items-center justify-between gap-3">
+            <div className="border-border-subtle flex shrink-0 items-center justify-between gap-3 border-b px-6 py-3 md:px-10">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="text-foreground font-mono text-[13px]">
-                  {loaded.conceptId}
+                <span className="font-mono text-[13px]">
+                  {loaded.conceptId.split("/").map((seg, i, segs) =>
+                    i < segs.length - 1 ? (
+                      <span key={i}>
+                        <span className="text-muted-foreground">{seg}</span>
+                        <span className="text-border-strong px-1">/</span>
+                      </span>
+                    ) : (
+                      <span key={i} className="text-foreground">
+                        {seg}
+                      </span>
+                    ),
+                  )}
                   <span className="text-muted-foreground">.md</span>
-                </span>
-                <span aria-hidden className="text-muted-foreground">
-                  ·
                 </span>
                 {dirty ? (
                   <span className="text-muted-foreground text-[12px]">
@@ -519,111 +534,151 @@ export function CuratedWorkspace({
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  size="sm"
+                  size="icon-sm"
                   variant="ghost"
                   aria-label={t("rename.action")}
                   title={t("rename.action")}
                   onClick={() => setRenameOpen(true)}
                 >
-                  <FilePen className="size-3.5" />
+                  <Pencil className="size-4" />
                 </Button>
                 <Button
-                  size="sm"
+                  size="icon-sm"
                   variant="ghost"
                   aria-label={t("editor.delete")}
                   title={t("editor.delete")}
                   onClick={() => setConfirmDelete(true)}
                 >
-                  <Trash2 className="size-3.5" />
+                  <Trash2 className="size-4" />
                 </Button>
-                <Button size="sm" onClick={save} disabled={saving || !dirty}>
+                <Button onClick={save} disabled={saving || !dirty}>
                   {saving ? t("editor.saving") : t("editor.save")}
                 </Button>
               </div>
             </div>
 
-            {loaded.brokenLinks.length > 0 ? (
-              <div className="border-warning/30 bg-warning-muted text-warning rounded-md border px-3 py-2 text-xs">
-                {t("editor.brokenLinks")}: {loaded.brokenLinks.join(", ")}
-              </div>
-            ) : null}
+            <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-6 py-6 md:px-10">
+              {loaded.brokenLinks.length > 0 ? (
+                <div className="border-warning/30 bg-warning-muted text-warning rounded-md border px-3 py-2 text-xs">
+                  {t("editor.brokenLinks")}: {loaded.brokenLinks.join(", ")}
+                </div>
+              ) : null}
 
-            <div className="border-border bg-card grid gap-3 rounded-xl border p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-brand-strong font-mono text-[10px] tracking-[0.08em] uppercase">
-                  +++ {t("editor.metaTitle")}
-                </span>
-                <span className="text-muted-foreground text-[12px]">{t("editor.metaHint")}</span>
+              <div className="border-border bg-card rounded-2xl border">
+                <div className="border-border bg-muted flex flex-wrap items-center gap-2 rounded-t-2xl border-b px-6 py-4">
+                  <span className="text-brand-strong font-mono text-[11px] tracking-[0.08em]">
+                    +++ {t("editor.metaTitle")}
+                  </span>
+                  <span className="text-muted-foreground text-[13px]">{t("editor.metaHint")}</span>
+                </div>
+                <div className="grid gap-x-5 gap-y-5 p-6 md:grid-cols-2">
+                  <div className="grid gap-2">
+                    <Label htmlFor="fm-type" className="font-semibold">
+                      {t("editor.type")}
+                    </Label>
+                    {/* Free-text type, but dressed as a select to match the design:
+                      a leading status dot + trailing chevron frame the Autocomplete. */}
+                    <div className="relative">
+                      <span
+                        aria-hidden
+                        className="bg-brand pointer-events-none absolute top-1/2 left-(--control-px) z-10 size-2 -translate-y-1/2 rounded-full"
+                      />
+                      <Autocomplete
+                        id="fm-type"
+                        value={loaded.type}
+                        onChange={(v) => patch("type", v)}
+                        items={typeSuggestions}
+                        ariaLabel={t("editor.type")}
+                        placeholder={t("editor.typePlaceholder")}
+                        maxLength={100}
+                        className="bg-background rounded-xl pr-9 pl-8"
+                      />
+                      <ChevronDown
+                        aria-hidden
+                        className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="fm-title" className="font-semibold">
+                      {t("editor.title")}
+                    </Label>
+                    <Input
+                      id="fm-title"
+                      value={loaded.title}
+                      onChange={(e) => patch("title", e.target.value)}
+                      className="bg-background rounded-xl"
+                    />
+                  </div>
+                  <div className="grid gap-2 md:col-span-2">
+                    <Label htmlFor="fm-desc" className="font-semibold">
+                      {t("editor.description")}
+                    </Label>
+                    <Textarea
+                      id="fm-desc"
+                      rows={2}
+                      value={loaded.description}
+                      onChange={(e) => patch("description", e.target.value)}
+                      className="bg-background rounded-xl"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="fm-resource" className="font-semibold">
+                      {t("editor.resource")}
+                      <span className="text-muted-foreground font-mono text-[10px] font-normal tracking-[0.08em] uppercase">
+                        {t("editor.resourceOptional")}
+                      </span>
+                    </Label>
+                    <div className="relative">
+                      <Link2
+                        aria-hidden
+                        className="text-muted-foreground pointer-events-none absolute top-1/2 left-(--control-px) size-4 -translate-y-1/2"
+                      />
+                      <Input
+                        id="fm-resource"
+                        value={loaded.resource}
+                        onChange={(e) => patch("resource", e.target.value)}
+                        placeholder={t("editor.resourcePlaceholder")}
+                        className="bg-background rounded-xl pl-10"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="fm-tags" className="font-semibold">
+                      {t("editor.tags")}
+                    </Label>
+                    <TagCombobox
+                      value={loaded.tags}
+                      onChange={setTags}
+                      suggestions={tagSuggestions}
+                      placeholder={t("editor.tagsPlaceholder")}
+                      createLabel={(q) => t("editor.tagsCreate", { tag: q })}
+                      emptyText={t("editor.tagsEmpty")}
+                      className="bg-background min-h-(--control-h) rounded-xl"
+                      chipClassName="bg-brand-muted text-brand-strong rounded-md"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="fm-type">{t("editor.type")}</Label>
-                  <Autocomplete
-                    id="fm-type"
-                    value={loaded.type}
-                    onChange={(v) => patch("type", v)}
-                    items={typeSuggestions}
-                    ariaLabel={t("editor.type")}
-                    placeholder={t("editor.typePlaceholder")}
-                    maxLength={100}
-                  />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="fm-title">{t("editor.title")}</Label>
-                  <Input
-                    id="fm-title"
-                    value={loaded.title}
-                    onChange={(e) => patch("title", e.target.value)}
-                  />
-                </div>
-                <div className="grid gap-1.5 md:col-span-2">
-                  <Label htmlFor="fm-desc">{t("editor.description")}</Label>
-                  <Textarea
-                    id="fm-desc"
-                    rows={2}
-                    value={loaded.description}
-                    onChange={(e) => patch("description", e.target.value)}
-                  />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="fm-resource">{t("editor.resource")}</Label>
-                  <Input
-                    id="fm-resource"
-                    value={loaded.resource}
-                    onChange={(e) => patch("resource", e.target.value)}
-                    placeholder={t("editor.resourcePlaceholder")}
-                  />
-                  <p className="text-muted-foreground text-[11px]">{t("editor.resourceHelp")}</p>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="fm-tags">{t("editor.tags")}</Label>
-                  <TagCombobox
-                    value={loaded.tags}
-                    onChange={setTags}
-                    suggestions={tagSuggestions}
-                    placeholder={t("editor.tagsPlaceholder")}
-                    createLabel={(q) => t("editor.tagsCreate", { tag: q })}
-                    emptyText={t("editor.tagsEmpty")}
-                  />
-                </div>
-              </div>
+
+              <MarkdownEditor
+                key={loaded.conceptId}
+                initialMarkdown={loaded.body}
+                concepts={concepts}
+                currentConceptId={loaded.conceptId}
+                onNavigate={navigateToConcept}
+                onChange={(md) => {
+                  setBody(md);
+                  setDirty(true);
+                }}
+              />
             </div>
-
-            <MarkdownEditor
-              key={loaded.conceptId}
-              initialMarkdown={loaded.body}
-              concepts={concepts}
-              currentConceptId={loaded.conceptId}
-              onNavigate={navigateToConcept}
-              onChange={(md) => {
-                setBody(md);
-                setDirty(true);
-              }}
-            />
           </>
         ) : (
-          <div className="text-muted-foreground grid place-items-center rounded-lg border border-dashed py-16 text-sm">
-            {t("editor.noSelection", { source: sourceName })}
+          <div className="flex flex-1 items-center justify-center p-6 md:px-10">
+            <div className="text-muted-foreground grid w-full place-items-center rounded-lg border border-dashed px-6 py-16 text-sm">
+              {t("editor.noSelection", { source: sourceName })}
+            </div>
           </div>
         )}
       </section>

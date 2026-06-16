@@ -102,6 +102,7 @@ export function TagCombobox({
   maxTags = 50,
   maxLength = 60,
   className,
+  chipClassName,
 }: {
   value: string[];
   onChange: (next: string[]) => void;
@@ -112,6 +113,8 @@ export function TagCombobox({
   maxTags?: number;
   maxLength?: number;
   className?: string;
+  /** Extra classes merged onto each selected chip (e.g. a brand-tinted pill). */
+  chipClassName?: string;
 }) {
   const anchorRef = useComboboxAnchor();
   const [query, setQuery] = useState("");
@@ -154,7 +157,9 @@ export function TagCombobox({
       <div ref={anchorRef} className="w-full min-w-0">
         <ComboboxChips className={className}>
           {value.map((item) => (
-            <ComboboxChip key={item}>{item}</ComboboxChip>
+            <ComboboxChip key={item} className={chipClassName}>
+              {item}
+            </ComboboxChip>
           ))}
           <ComboboxChipsInput placeholder={value.length === 0 ? placeholder : undefined} />
         </ComboboxChips>

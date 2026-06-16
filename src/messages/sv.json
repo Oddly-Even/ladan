@@ -2,7 +2,7 @@
   "Curated": {
     "subtitle": "Handskrivna markdown-dokument (Open Knowledge Format)",
     "backToCollection": "Tillbaka till kunskapsytan",
-    "backToList": "Tillbaka till kurerade källor",
+    "backToList": "Kurerade källor",
     "notFound": "Kurerad källa hittades inte",
     "headerMeta": "{collection} · {count, plural, one {# dokument} other {# dokument}}",
     "tree": {
@@ -21,6 +21,8 @@
       "code": "Kodblock",
       "insertLink": "Länka till dokument (⌘K)",
       "linkHint": "Skriv [[ eller tryck ⌘K för att länka ett dokument. Klicka på en länk för att öppna den.",
+      "viewRich": "Redigera",
+      "viewSource": "Markdown",
       "linkBroken": "Inget dokument \"{conceptId}\" i den här källan.",
       "save": "Spara",
       "saving": "Sparar…",
@@ -36,14 +38,14 @@
       "description": "Beskrivning",
       "resource": "Resurs-URI",
       "resourcePlaceholder": "https://exempel.se/kallan",
-      "resourceHelp": "Länk till tillgången som dokumentet beskriver (den officiella sidan, datasetet eller posten). Valfritt.",
+      "resourceOptional": "Valfritt",
       "tags": "Etiketter",
       "tagsPlaceholder": "Lägg till en etikett…",
       "tagsCreate": "Skapa \"{tag}\"",
       "tagsEmpty": "Inga matchande etiketter",
       "typeRequired": "Typ krävs",
       "metaTitle": "OKF-metadata",
-      "metaHint": "Skrivs som frontmatter högst upp i filen.",
+      "metaHint": "Skrivs som frontmatter högst upp i filen",
       "savedStatus": "Sparad",
       "unsavedStatus": "Osparade ändringar",
       "brokenLinks": "Trasiga länkar",
@@ -3732,11 +3734,9 @@
       "emptyTitle": "Inga webbkällor än",
       "emptyDescription": "Lägg till en webbkälla i en kunskapsyta så visas dess indexeringsstatus här.",
       "ok": "ok",
-      "manualCadence": "Manuell",
       "runInFlight": "körning pågår",
       "statusStalled": "avstannad",
       "neverRun": "aldrig körd",
-      "noCollections": "okopplad",
       "actionsAriaLabel": "Källåtgärder",
       "delete": "Ta bort",
       "liveSummary": {
@@ -3767,12 +3767,9 @@
       "columns": {
         "url": "URL",
         "kind": "Typ",
-        "cadence": "Intervall",
         "health": "Hälsa",
         "lastStatus": "Senaste status",
-        "lastRun": "Senaste körning",
-        "cost30d": "Kostnad (30d)",
-        "collections": "Kunskapsytor"
+        "lastRun": "Senaste körning"
       },
       "filters": {
         "searchLabel": "Sök",

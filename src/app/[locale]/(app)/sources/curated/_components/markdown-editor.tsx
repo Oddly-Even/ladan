@@ -14,7 +14,7 @@ import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "tiptap-markdown";
 import { useTranslations } from "next-intl";
-import { Bold, Code, Heading2, Italic, Link2, List, ListOrdered } from "lucide-react";
+import { Bold, Code, Heading1, Italic, Link2, List, ListOrdered, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,11 +24,13 @@ export type ConceptOption = { conceptId: string; title: string | null };
 
 function ToolbarButton({
   active,
+  disabled,
   onClick,
   label,
   children,
 }: {
   active?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   label: string;
   children: React.ReactNode;
@@ -38,9 +40,10 @@ function ToolbarButton({
       type="button"
       variant="ghost"
       size="icon"
+      disabled={disabled}
       aria-pressed={active}
       className={cn(
-        "size-7",
+        "size-9",
         active &&
           "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
       )}
@@ -111,8 +114,7 @@ export function MarkdownEditor({
     content: initialMarkdown,
     editorProps: {
       attributes: {
-        class:
-          "prose-curated min-h-[24rem] max-w-none rounded-md border border-border bg-background p-4 text-sm focus:outline-none",
+        class: "prose-curated min-h-[22rem] max-w-none text-sm focus:outline-none",
       },
       // Click a link → open the target document in the workspace (internal OKF
       // link) or a new tab (external). Either way prevent the browser from
@@ -143,7 +145,18 @@ export function MarkdownEditor({
       ),
   });
 
+  // Rich (TipTap) vs a read-only markdown-source view. The source is snapshotted
+  // from the editor when the operator switches to it (no editing happens there,
+  // so the rich surface needs no re-parse on switch back).
+  const [view, setView] = React.useState<"rich" | "source">("rich");
+  const [source, setSource] = React.useState("");
+
   if (!editor) return null;
+
+  const readMarkdown = () =>
+    (
+      editor.storage as unknown as { markdown: { getMarkdown: () => string } }
+    ).markdown.getMarkdown();
 
   function insertLinkTrigger() {
     if (!editor) return;
@@ -155,59 +168,111 @@ export function MarkdownEditor({
     editor.chain().focus().insertContent("[[").run();
   }
 
-  return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <ToolbarButton
-          label={t("bold")}
-          active={editor.isActive("bold")}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
-          <Bold className="size-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t("italic")}
-          active={editor.isActive("italic")}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        >
-          <Italic className="size-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t("heading")}
-          active={editor.isActive("heading", { level: 2 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        >
-          <Heading2 className="size-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t("bulletList")}
-          active={editor.isActive("bulletList")}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        >
-          <List className="size-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t("orderedList")}
-          active={editor.isActive("orderedList")}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        >
-          <ListOrdered className="size-3.5" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t("code")}
-          active={editor.isActive("codeBlock")}
-          onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-        >
-          <Code className="size-3.5" />
-        </ToolbarButton>
+  const inSource = view === "source";
 
-        <span className="bg-border mx-1 h-5 w-px" />
-        <ToolbarButton label={t("insertLink")} onClick={insertLinkTrigger}>
-          <Link2 className="size-3.5" />
-        </ToolbarButton>
+  return (
+    // One bordered card: toolbar row + divider + editing surface (matches design).
+    <div className="border-border bg-card rounded-xl border">
+      <div className="border-border bg-muted flex items-center justify-between gap-2 rounded-t-xl border-b py-2.5 pr-6 pl-3.5">
+        <div className="flex flex-wrap items-center gap-1">
+          <ToolbarButton
+            label={t("heading")}
+            disabled={inSource}
+            active={editor.isActive("heading", { level: 1 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+          >
+            <Heading1 className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t("bold")}
+            disabled={inSource}
+            active={editor.isActive("bold")}
+            onClick={() => editor.chain().focus().toggleBold().run()}
+          >
+            <Bold className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t("italic")}
+            disabled={inSource}
+            active={editor.isActive("italic")}
+            onClick={() => editor.chain().focus().toggleItalic().run()}
+          >
+            <Italic className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t("bulletList")}
+            disabled={inSource}
+            active={editor.isActive("bulletList")}
+            onClick={() => editor.chain().focus().toggleBulletList().run()}
+          >
+            <List className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t("orderedList")}
+            disabled={inSource}
+            active={editor.isActive("orderedList")}
+            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+          >
+            <ListOrdered className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton label={t("insertLink")} disabled={inSource} onClick={insertLinkTrigger}>
+            <Link2 className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t("code")}
+            disabled={inSource}
+            active={editor.isActive("codeBlock")}
+            onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+          >
+            <Code className="size-4" />
+          </ToolbarButton>
+        </div>
+
+        {/* Rich vs read-only markdown source. Snapshot the source on switch. */}
+        <div className="bg-muted flex shrink-0 items-center gap-0.5 rounded-xl p-1">
+          <button
+            type="button"
+            aria-pressed={!inSource}
+            onClick={() => setView("rich")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
+              !inSource
+                ? "bg-background text-foreground border-border-subtle border shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Pencil className="size-4" /> {t("viewRich")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={inSource}
+            onClick={() => {
+              setSource(readMarkdown());
+              setView("source");
+            }}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
+              inSource
+                ? "bg-background text-foreground border-border-subtle border shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Code className="size-4" /> {t("viewSource")}
+          </button>
+        </div>
       </div>
-      <EditorContent editor={editor} />
-      <p className="text-muted-foreground text-[11px]">{t("linkHint")}</p>
+      <div className="grid gap-2 px-6 py-4">
+        {inSource ? (
+          <pre className="prose-curated min-h-[22rem] max-w-none overflow-auto font-mono text-[13px] whitespace-pre-wrap">
+            {source}
+          </pre>
+        ) : (
+          <>
+            <EditorContent editor={editor} />
+            <p className="text-muted-foreground text-[11px]">{t("linkHint")}</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }
