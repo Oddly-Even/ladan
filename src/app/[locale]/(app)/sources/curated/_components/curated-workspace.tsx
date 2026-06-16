@@ -7,10 +7,11 @@
  * preserved across edits (merged back on save) so OKF round-trips.
  */
 import * as React from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   ArrowLeft,
+  Check,
   ChevronRight,
   FilePen,
   FileText,
@@ -147,15 +148,18 @@ function syncDocUrl(conceptId: string | null, push: boolean) {
 export function CuratedWorkspace({
   sourceId,
   sourceName,
+  collectionName,
   initialDocs,
   initialDoc,
 }: {
   sourceId: string;
   sourceName: string;
+  collectionName: string | null;
   initialDocs: CuratedDocSummary[];
   initialDoc: CuratedInitialDoc | null;
 }) {
   const t = useTranslations("Curated");
+  const format = useFormatter();
   const router = useRouter();
   const initialLoaded = initialDoc ? toLoadedDoc(initialDoc) : null;
   const [docs, setDocs] = React.useState<CuratedDocSummary[]>(initialDocs);
@@ -164,6 +168,9 @@ export function CuratedWorkspace({
   const [body, setBody] = React.useState(initialLoaded?.body ?? "");
   const [dirty, setDirty] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  // Wall-clock of the last save in this session — stamps the "Sparad · HH:MM"
+  // status. Null falls back to the selected doc's stored modified time.
+  const [lastSavedAt, setLastSavedAt] = React.useState<string | null>(null);
   const [newOpen, setNewOpen] = React.useState(false);
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -186,6 +193,12 @@ export function CuratedWorkspace({
   );
 
   const tree = React.useMemo(() => buildDocTree(docs), [docs]);
+
+  // Saved-status stamp for the editor header: this session's save wins, else the
+  // selected doc's stored modified time.
+  const savedTime = loaded
+    ? (lastSavedAt ?? docs.find((d) => d.conceptId === loaded.conceptId)?.modifiedAt ?? null)
+    : null;
 
   function toggleFolder(path: string) {
     setCollapsedFolders((prev) => {
@@ -238,6 +251,7 @@ export function CuratedWorkspace({
     (conceptId: string | null, push = false) => {
       syncDocUrl(conceptId, push);
       setSelected(conceptId);
+      setLastSavedAt(null);
       void loadDoc(conceptId);
     },
     [loadDoc],
@@ -297,6 +311,7 @@ export function CuratedWorkspace({
       setDirty(false);
       await refreshDocs();
       await loadDoc(loaded.conceptId); // refresh broken-link warnings
+      setLastSavedAt(new Date().toISOString());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("editor.saveFailed"));
     } finally {
@@ -373,7 +388,7 @@ export function CuratedWorkspace({
           aria-current={isSelected ? "true" : undefined}
           onClick={() => select(node.doc.conceptId)}
           style={indent}
-          className={`flex shrink-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-sm ${
+          className={`flex w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-sm ${
             isSelected
               ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
               : "hover:bg-muted/50"
@@ -382,7 +397,12 @@ export function CuratedWorkspace({
           <FileText
             className={`size-3.5 shrink-0 ${isSelected ? "text-brand" : "text-muted-foreground"}`}
           />
-          <span className="truncate">{node.doc.title || node.name}</span>
+          <span className="min-w-0 truncate">{node.doc.title || node.name}</span>
+          {node.doc.type ? (
+            <span className="border-border-soft text-muted-foreground ml-auto shrink-0 rounded border px-1 py-px font-mono text-[9px] tracking-wide uppercase">
+              {node.doc.type}
+            </span>
+          ) : null}
         </button>
       );
     });
@@ -392,24 +412,29 @@ export function CuratedWorkspace({
     // Fill the inset minus the h-12 topbar; panes scroll internally.
     <div className="flex h-[calc(100svh-3rem)] min-h-0 w-full">
       <aside className="border-border-subtle bg-card/40 flex w-72 shrink-0 flex-col gap-2 overflow-hidden border-r p-3">
-        <div className="grid gap-1 px-1">
+        <div className="px-1">
           <Link
             href="/sources/curated"
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+            className="text-muted-foreground hover:text-foreground mb-2.5 inline-flex items-center gap-1 text-xs transition-colors"
           >
             <ArrowLeft className="size-3" /> {t("backToList")}
           </Link>
-          <div className="truncate text-sm font-semibold" title={sourceName}>
-            {sourceName}
+          <div className="flex items-start gap-2.5">
+            <span className="bg-brand-muted text-brand-strong grid size-9 shrink-0 place-items-center rounded-lg">
+              <FileText className="size-[18px]" strokeWidth={1.75} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold" title={sourceName}>
+                {sourceName}
+              </div>
+              {collectionName ? (
+                <div className="text-muted-foreground truncate text-[11px]">
+                  {t("headerMeta", { collection: collectionName, count: docs.length })}
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
-        <Button
-          size="sm"
-          className="w-full justify-center gap-1.5"
-          onClick={() => setNewOpen(true)}
-        >
-          <Plus className="size-3.5" /> {t("tree.newDoc")}
-        </Button>
         <div className="grid grid-cols-2 gap-2">
           <Button
             size="sm"
@@ -428,6 +453,16 @@ export function CuratedWorkspace({
           >
             <FolderOutput className="size-3.5" /> {t("tree.export")}
           </Button>
+        </div>
+        <Button
+          size="sm"
+          className="w-full justify-center gap-1.5"
+          onClick={() => setNewOpen(true)}
+        >
+          <Plus className="size-3.5" /> {t("tree.newDoc")}
+        </Button>
+        <div className="text-muted-foreground px-1 pt-1 font-mono text-[10px] tracking-[0.08em] uppercase">
+          {t("tree.documentsLabel")}
         </div>
         <input
           ref={importRef}
@@ -453,8 +488,33 @@ export function CuratedWorkspace({
         {loaded ? (
           <>
             <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-muted-foreground font-mono text-xs">{loaded.conceptId}</div>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-foreground font-mono text-[13px]">
+                  {loaded.conceptId}
+                  <span className="text-muted-foreground">.md</span>
+                </span>
+                <span aria-hidden className="text-muted-foreground">
+                  ·
+                </span>
+                {dirty ? (
+                  <span className="text-muted-foreground text-[12px]">
+                    {t("editor.unsavedStatus")}
+                  </span>
+                ) : (
+                  <span className="text-success inline-flex items-center gap-1 text-[12px]">
+                    <Check className="size-3.5" strokeWidth={2.5} aria-hidden />
+                    {t("editor.savedStatus")}
+                    {savedTime ? (
+                      <span className="text-muted-foreground">
+                        ·{" "}
+                        {format.dateTime(new Date(savedTime), {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    ) : null}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -487,56 +547,64 @@ export function CuratedWorkspace({
               </div>
             ) : null}
 
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="fm-type">{t("editor.type")}</Label>
-                <Autocomplete
-                  id="fm-type"
-                  value={loaded.type}
-                  onChange={(v) => patch("type", v)}
-                  items={typeSuggestions}
-                  ariaLabel={t("editor.type")}
-                  placeholder={t("editor.typePlaceholder")}
-                  maxLength={100}
-                />
+            <div className="border-border bg-card grid gap-3 rounded-xl border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-brand-strong font-mono text-[10px] tracking-[0.08em] uppercase">
+                  +++ {t("editor.metaTitle")}
+                </span>
+                <span className="text-muted-foreground text-[12px]">{t("editor.metaHint")}</span>
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="fm-title">{t("editor.title")}</Label>
-                <Input
-                  id="fm-title"
-                  value={loaded.title}
-                  onChange={(e) => patch("title", e.target.value)}
-                />
-              </div>
-              <div className="grid gap-1.5 md:col-span-2">
-                <Label htmlFor="fm-desc">{t("editor.description")}</Label>
-                <Textarea
-                  id="fm-desc"
-                  rows={2}
-                  value={loaded.description}
-                  onChange={(e) => patch("description", e.target.value)}
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="fm-resource">{t("editor.resource")}</Label>
-                <Input
-                  id="fm-resource"
-                  value={loaded.resource}
-                  onChange={(e) => patch("resource", e.target.value)}
-                  placeholder={t("editor.resourcePlaceholder")}
-                />
-                <p className="text-muted-foreground text-[11px]">{t("editor.resourceHelp")}</p>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="fm-tags">{t("editor.tags")}</Label>
-                <TagCombobox
-                  value={loaded.tags}
-                  onChange={setTags}
-                  suggestions={tagSuggestions}
-                  placeholder={t("editor.tagsPlaceholder")}
-                  createLabel={(q) => t("editor.tagsCreate", { tag: q })}
-                  emptyText={t("editor.tagsEmpty")}
-                />
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="fm-type">{t("editor.type")}</Label>
+                  <Autocomplete
+                    id="fm-type"
+                    value={loaded.type}
+                    onChange={(v) => patch("type", v)}
+                    items={typeSuggestions}
+                    ariaLabel={t("editor.type")}
+                    placeholder={t("editor.typePlaceholder")}
+                    maxLength={100}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="fm-title">{t("editor.title")}</Label>
+                  <Input
+                    id="fm-title"
+                    value={loaded.title}
+                    onChange={(e) => patch("title", e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5 md:col-span-2">
+                  <Label htmlFor="fm-desc">{t("editor.description")}</Label>
+                  <Textarea
+                    id="fm-desc"
+                    rows={2}
+                    value={loaded.description}
+                    onChange={(e) => patch("description", e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="fm-resource">{t("editor.resource")}</Label>
+                  <Input
+                    id="fm-resource"
+                    value={loaded.resource}
+                    onChange={(e) => patch("resource", e.target.value)}
+                    placeholder={t("editor.resourcePlaceholder")}
+                  />
+                  <p className="text-muted-foreground text-[11px]">{t("editor.resourceHelp")}</p>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="fm-tags">{t("editor.tags")}</Label>
+                  <TagCombobox
+                    value={loaded.tags}
+                    onChange={setTags}
+                    suggestions={tagSuggestions}
+                    placeholder={t("editor.tagsPlaceholder")}
+                    createLabel={(q) => t("editor.tagsCreate", { tag: q })}
+                    emptyText={t("editor.tagsEmpty")}
+                  />
+                </div>
               </div>
             </div>
 

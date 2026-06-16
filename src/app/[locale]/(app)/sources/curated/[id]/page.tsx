@@ -8,6 +8,7 @@ import {
   listCuratedDocsCommand,
   loadCuratedSourceCommand,
 } from "@/lib/commands/curated";
+import { loadCollectionById } from "@/lib/providers/collections";
 import { CuratedWorkspace } from "../_components/curated-workspace";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,10 @@ export default async function CuratedSourcePage({
   const authz = await authzFromSession();
   const source = await loadCuratedSourceCommand(authz, id);
   if (!source) notFound();
-  const docs = await listCuratedDocsCommand(authz, id);
+  const [docs, collection] = await Promise.all([
+    listCuratedDocsCommand(authz, id),
+    loadCollectionById(source.collectionId),
+  ]);
 
   // Deep link (?doc=<conceptId>): load that doc server-side so it is preselected
   // without a client-side mount fetch.
@@ -47,6 +51,7 @@ export default async function CuratedSourcePage({
       <CuratedWorkspace
         sourceId={id}
         sourceName={source.name}
+        collectionName={collection?.name ?? null}
         initialDocs={docs.map((d) => ({
           conceptId: d.conceptId,
           title: d.title,
