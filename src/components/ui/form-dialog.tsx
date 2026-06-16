@@ -44,6 +44,7 @@ export function FormDialog({
   description,
   descriptionClassName,
   contentClassName,
+  icon,
   onSubmit,
   submitLabel,
   cancelLabel,
@@ -58,6 +59,9 @@ export function FormDialog({
   /** Disable submit for validation reasons (combined with `submitting`). */
   submitDisabled?: boolean;
   destructive?: boolean;
+  /** Optional leading media (e.g. a feature badge); shifts the title +
+   *  description into a column beside it so the description aligns under the title. */
+  icon?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const tCommon = useTranslations("Common");
@@ -70,10 +74,28 @@ export function FormDialog({
         )}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description != null ? (
-            <DialogDescription className={descriptionClassName}>{description}</DialogDescription>
-          ) : null}
+          {icon ? (
+            <div className="flex items-start gap-3">
+              <div className="shrink-0">{icon}</div>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <DialogTitle>{title}</DialogTitle>
+                {description != null ? (
+                  <DialogDescription className={descriptionClassName}>
+                    {description}
+                  </DialogDescription>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <>
+              <DialogTitle>{title}</DialogTitle>
+              {description != null ? (
+                <DialogDescription className={descriptionClassName}>
+                  {description}
+                </DialogDescription>
+              ) : null}
+            </>
+          )}
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
           {/* The dialog is capped at the viewport (grid rows above let the form

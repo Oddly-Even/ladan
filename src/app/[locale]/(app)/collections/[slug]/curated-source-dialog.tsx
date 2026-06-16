@@ -76,13 +76,13 @@ export function CuratedSourceDialog({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(next) : close())}
       contentClassName="sm:max-w-lg"
-      title={
-        <span className="flex items-center gap-3">
-          <span className="bg-brand-muted text-brand-strong grid size-9 shrink-0 place-items-center rounded-lg">
-            <MarkdownMark className="w-[22px]" />
-          </span>
-          {t("curatedTitle")}
+      icon={
+        <span className="bg-brand-muted text-brand-strong grid size-9 place-items-center rounded-lg">
+          <MarkdownMark className="w-[22px]" />
         </span>
+      }
+      title={
+        <span className="text-[18px] font-semibold tracking-[-0.01em]">{t("curatedTitle")}</span>
       }
       description={t("curatedDescription")}
       onSubmit={onSubmit}
@@ -125,7 +125,7 @@ export function CuratedSourceDialog({
       {/* OKF explainer: a brand-tinted note with a flowing bold-lead paragraph.
           Hand-built rather than the Callout primitive, whose title/body split
           puts the lead on its own line — here the lead runs inline with the body. */}
-      <div className="border-brand-ring bg-brand-muted/60 flex gap-2.5 rounded-xl border px-[18px] py-[15px]">
+      <div className="bg-brand-muted/60 flex gap-2.5 rounded-xl px-[18px] py-[15px]">
         <MarkdownMark className="text-brand-strong mt-0.5 w-4 shrink-0" />
         <p className="text-fg-2 text-[13px] leading-[1.5]">
           <span className="text-foreground font-semibold">{t("curatedOkfNoteTitle")}</span>{" "}
