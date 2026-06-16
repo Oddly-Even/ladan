@@ -61,9 +61,12 @@ function SelectContent({
   children,
   side = "bottom",
   sideOffset = 4,
-  align = "center",
+  align = "start",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  // Open below the trigger at the trigger's width (a standard dropdown), not the
+  // native-macOS behaviour of centring the selected item over the trigger and
+  // sizing to content (which renders wider than, and overlapping, the trigger).
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<

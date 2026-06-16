@@ -122,15 +122,17 @@ export function CuratedSourceDialog({
         </div>
       ) : null}
 
-      {/* OKF explainer: a brand-tinted note with a flowing bold-lead paragraph.
-          Hand-built rather than the Callout primitive, whose title/body split
-          puts the lead on its own line — here the lead runs inline with the body. */}
-      <div className="bg-brand-muted/60 flex gap-2.5 rounded-xl px-[18px] py-[15px]">
-        <MarkdownMark className="text-brand-strong mt-0.5 w-4 shrink-0" />
-        <p className="text-fg-2 text-[13px] leading-[1.5]">
-          <span className="text-foreground font-semibold">{t("curatedOkfNoteTitle")}</span>{" "}
-          {t("curatedOkfNoteBody")}
-        </p>
+      {/* OKF explainer framed as the editor's "+++ OKF-metadata" card (same
+          brand-red mono header + hint) so the create modal rhymes with the
+          editor surface the operator lands on after creating. */}
+      <div className="border-border bg-card grid gap-2 rounded-xl border p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-brand-strong font-mono text-[10px] tracking-[0.08em] uppercase">
+            +++ {t("curatedOkfMetaTitle")}
+          </span>
+          <span className="text-muted-foreground text-[12px]">{t("curatedOkfMetaHint")}</span>
+        </div>
+        <p className="text-fg-2 text-[13px] leading-[1.5]">{t("curatedOkfNoteBody")}</p>
       </div>
     </FormDialog>
   );
