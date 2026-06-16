@@ -40,7 +40,6 @@
         "@scalar/api-reference-react": "^0.9.34",
         "@tanstack/react-table": "^8.21.3",
         "@tiptap/core": "^3.26.1",
-        "@tiptap/extension-link": "^3.26.1",
         "@tiptap/pm": "^3.26.1",
         "@tiptap/react": "^3.26.1",
         "@tiptap/starter-kit": "^3.26.1",

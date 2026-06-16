@@ -12,7 +12,6 @@
 import * as React from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import Link from "@tiptap/extension-link";
 import { Markdown } from "tiptap-markdown";
 import { useTranslations } from "next-intl";
 import { Bold, Code, Heading2, Italic, Link2, List, ListOrdered } from "lucide-react";
@@ -104,8 +103,8 @@ export function MarkdownEditor({
       StarterKit.configure({
         bulletList: { HTMLAttributes: { class: "list-disc pl-6" } },
         orderedList: { HTMLAttributes: { class: "list-decimal pl-6" } },
+        link: { openOnClick: false },
       }),
-      Link.configure({ openOnClick: false }),
       Markdown.configure({ linkify: false, transformPastedText: true }),
       ConceptSuggestionExtension(concepts),
     ],
