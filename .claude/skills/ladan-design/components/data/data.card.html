@@ -1,0 +1,176 @@
+<!-- @dsCard group="Components" viewport="700x430" name="Data" subtitle="KPI tiles · filter toolbar · table · bulk bar · tabs" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../../styles.css" />
+    <style>
+      body {
+        padding: 22px;
+        background: var(--canvas);
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .statgrid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stack">
+      <div class="statgrid">
+        <div class="kpi">
+          <div class="kpi__top">
+            <span class="kpi__ico"
+              ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path
+                  d="M21 2l-2 2m-7.6 7.6a5 5 0 1 0-7 7 5 5 0 0 0 7-7zm0 0L15 8m0 0l3 3 3-3-3-3"
+                /></svg></span
+            ><span class="kpi__label">Åtkomster</span>
+          </div>
+          <div class="kpi__num tnum">7</div>
+          <div class="kpi__sub">2 pausade</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__top"><span class="kpi__label">Datakällor</span></div>
+          <div class="kpi__num tnum">14<span class="unit">st</span></div>
+          <div class="kpi__sub">3 kräver åtgärd</div>
+        </div>
+        <div class="kpi kpi--empty">
+          <div class="kpi__top"><span class="kpi__label">Körningar OK</span></div>
+          <div class="kpi__num tnum">0</div>
+          <div class="kpi__sub">inga senaste 24 h</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input type="search" placeholder="Sök åtkomst eller token…" />
+        </div>
+        <button class="chipbtn">Gruppera <b>Kunskapsyta</b></button>
+      </div>
+      <div class="filterbar">
+        <span class="filterbar__lbl"
+          ><svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+          </svg>
+          Filter</span
+        >
+        <button class="chipbtn chipbtn--active">
+          Status <b>Aktiv</b
+          ><span class="chipbtn__x"
+            ><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" /></svg
+          ></span>
+        </button>
+        <button class="chipbtn">
+          Källa
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <button class="chipbtn chipbtn--add">+ Fler</button>
+        <span class="filter-clear">Rensa</span>
+      </div>
+
+      <div class="tbl" style="--cols: 28px minmax(160px, 2fr) 110px 120px 96px">
+        <div class="tblgrid tbl__head">
+          <div></div>
+          <div>Namn</div>
+          <div>Status</div>
+          <div>Kunskapsyta</div>
+          <div class="ar">Kostnad</div>
+        </div>
+        <div class="row is-sel">
+          <div>
+            <span class="cbox is-on"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+            ></span>
+          </div>
+          <div class="row__name"><b>Bygglovsassistenten</b></div>
+          <div>
+            <span class="stat stat--active"><span class="dot"></span>Aktiv</span>
+          </div>
+          <div><span class="chip chip--scope">Bygglov</span></div>
+          <div class="ar cost">12,40 kr</div>
+        </div>
+        <div class="row">
+          <div><span class="cbox"></span></div>
+          <div class="row__name"><b>Avfallsguiden</b></div>
+          <div>
+            <span class="stat stat--paused"><span class="dot"></span>Pausad</span>
+          </div>
+          <div><span class="chip chip--scope">Avfall</span></div>
+          <div class="ar cost cost--zero">—</div>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: center">
+        <div class="bulkbar" style="position: static; transform: none">
+          <span class="bulkbar__count">3 valda</span>
+          <button class="bulkbar__x">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+          <span class="bulkbar__sep"></span>
+          <button class="bulkact">Tagga</button>
+          <button class="bulkact">Spärra</button>
+          <button class="bulkact bulkact--danger">Ta bort</button>
+        </div>
+      </div>
+
+      <div class="tabbar">
+        <button class="tab is-active">Anslut</button>
+        <button class="tab">Behörighet</button>
+        <button class="tab">Verktyg <span class="badge badge--neutral">8</span></button>
+        <button class="tab">Inställningar</button>
+      </div>
+    </div>
+  </body>
+</html>

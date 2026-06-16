@@ -60,7 +60,7 @@ export function ProvidersCell({
                   aria-label={t("infoAria", { model: standby.modelDisplayName })}
                 >
                   {standby.duplicateRegistration ? (
-                    <TriangleAlert className="size-3.5 text-amber-600 dark:text-amber-500" />
+                    <TriangleAlert className="text-warning size-3.5" />
                   ) : (
                     <Info className="size-3.5" />
                   )}
@@ -83,7 +83,7 @@ export function ProvidersCell({
                 </dd>
               </dl>
               {standby.duplicateRegistration ? (
-                <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-500">
+                <p className="text-warning flex items-start gap-1.5 text-xs">
                   <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                   {t("infoDuplicateWarning")}
                 </p>

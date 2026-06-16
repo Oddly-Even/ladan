@@ -131,6 +131,12 @@ Operator operations live in a transport-agnostic **command layer** — `src/lib/
 - New env vars go in `docs/configuration.md`; new runtime roles / worker queues go in `docs/deploy.md`.
 - Docs are English-only (they are not part of the `next-intl` operator UI). The i18n rules below do **not** apply to `docs/**` or `README.md`.
 
+## Design system
+
+For any operator-console UI work, use the `ladan-design` skill in `.claude/skills/ladan-design/` (warm-neutral tokens, Falu-oxide is wayfinding-only/never a button fill, tokens-only no raw hex, copy via `next-intl`, light + dark). Build per its `IMPLEMENTATION.md`.
+
+The canonical token block lives in `src/app/globals.css` (`:root` + `.dark`) — it is the long-term source of truth and stays in lock-step with the skill's `tokens/tokens.css`. Do not fork a second `:root` color block, reintroduce `Inter` or marketing-site palettes, or add `dark:` variants in app code (both themes come entirely from the token swap; shadcn primitives' own opacity-tuning `dark:` utilities are the only exception).
+
 ## Internationalization (i18n)
 
 The operator UI ships in **Swedish (default) and English** via [`next-intl`](https://next-intl.dev). Every new user-facing string must be added to BOTH locale catalogs and pulled through a translation hook — hardcoded English strings will fail review.

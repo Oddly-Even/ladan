@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   role: user.role,
                 }}
               />
-              {/* Per the design source of truth (ladan-review.css) the main panel
+              {/* Per the ladan-design skill the main panel
                   shares `--background` with the sidebar — one continuous warm surface
                   (`.side` and `.main` are both `var(--bg)`); cards/tables read as raised
                   via `--card` (0.985) against it, not via a darker content canvas. */}

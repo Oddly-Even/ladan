@@ -1,0 +1,4 @@
+/* Ladan operator-UI webfonts — Google Fonts CDN.
+   Schibsted Grotesk (display + numerals) · IBM Plex Sans (body) · IBM Plex Mono (labels/code).
+   Self-host by replacing this @import with @font-face rules if you need offline/locked builds. */
+@import url("https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap");

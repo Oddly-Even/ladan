@@ -1,0 +1,160 @@
+/* ============================================================
+   Badges, status, chips, tags
+   ============================================================ */
+
+/* generic badge / pill */
+.badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.badge--soft {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+.badge--neutral {
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border-soft);
+}
+
+/* scope / overflow chips */
+.chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chip--scope {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+.chip--more {
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border-soft);
+}
+
+/* quiet inline status (table): dot + label */
+.stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.stat .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.stat--active .dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+.stat--paused {
+  color: var(--muted);
+}
+.stat--paused .dot {
+  background: var(--faint);
+}
+
+/* pill status tag — single scale: ok / attn / off / err */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+.tag .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tag--ok {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.tag--attn {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.tag--done {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.tag--off {
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border-soft);
+}
+.tag--err {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* severity chip (insikter) */
+.sev {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.sev--neg {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.sev--warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+/* AI badge */
+.aibadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+}
+.aibadge svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* avatar */
+.avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-fg);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}

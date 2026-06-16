@@ -77,7 +77,7 @@
   --color-kind-eplatform-muted: var(--kind-eplatform-muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
-  /* Spec depth/text layers (DESIGN_SPEC §1): page-canvas behind panels, a
+  /* Spec depth/text layers (the ladan-design skill): page-canvas behind panels, a
    * secondary text tone between foreground and muted, and a faint tone for
    * placeholders / empty "—". Additive — existing surfaces/text tokens stay. */
   --color-canvas: var(--canvas);
@@ -108,7 +108,7 @@
   --dur-instant: 75ms;
   --dur-fast: 150ms;
   --dur-medium: 300ms;
-  /* Elevation (DESIGN_SPEC §1): `shadow-card` for resting cards/tables,
+  /* Elevation (the ladan-design skill): `shadow-card` for resting cards/tables,
    * `shadow-pop` for popovers/dialogs/floating bars. Values are theme-aware
    * via the `--elevation-*` vars in :root / .dark. */
   --shadow-card: var(--elevation-card);
@@ -130,8 +130,8 @@
 }
 
 :root {
-  /* Warm paper surfaces + near-black ink. Based on DESIGN_SPEC §1 /
-   * ladan-review.css — warm neutral hue ~78 (not 85). The lightest surfaces
+  /* Warm paper surfaces + near-black ink. Based on the ladan-design skill —
+   * warm neutral hue ~78 (not 85). The lightest surfaces
    * carry chroma 0.009/0.010 (raised from 0.005/0.006) so cards and tables read
    * as warm white rather than cool "white paper on a warm table" — the brightest
    * layer must still hold the family hue or the eye reads two temperatures. */
@@ -180,16 +180,16 @@
   --kind-eplatform: oklch(0.5 0.03 255);
   --kind-eplatform-muted: oklch(0.5 0.03 255 / 0.12);
   /* Alert red (#c23b34) — error/destructive only. Calmer than the old bright
-   * red, still distinct from the oxide brand (DESIGN_SPEC §1). */
+   * red, still distinct from the oxide brand (the ladan-design skill). */
   --destructive: oklch(0.565 0.176 26);
   --destructive-muted: oklch(0.565 0.176 26 / 0.12);
   --border: oklch(0.885 0.01 78);
   --border-strong: oklch(0.83 0.012 70);
   --border-subtle: oklch(0.915 0.008 78);
   --input: oklch(0.885 0.01 78);
-  /* Focus ring is brand-tinted (DESIGN_SPEC §1: color-mix(#7b2d26 34%)). */
+  /* Focus ring is brand-tinted (the ladan-design skill: color-mix(#7b2d26 34%)). */
   --ring: oklch(0.404 0.108 31 / 0.34);
-  /* DESIGN_SPEC §1 depth/text layers + elevation. `--canvas` (page behind
+  /* the ladan-design skill depth/text layers + elevation. `--canvas` (page behind
    * content) is darker than `--background`; `--fg-2` / `--faint` sit between
    * `--foreground` and `--muted-foreground`. */
   --canvas: oklch(0.945 0.009 78);
@@ -202,13 +202,13 @@
   --chart-3: oklch(0.62 0.13 70);
   --chart-4: oklch(0.565 0.176 26);
   --chart-5: oklch(0.55 0.012 65);
-  /* DESIGN_SPEC §1 radius scale. The proportional multipliers in @theme inline
+  /* the ladan-design skill radius scale. The proportional multipliers in @theme inline
    * (sm 0.6 / md 0.8 / lg 1 / xl 1.4 / 2xl 1.8 / 3xl 2.2) already match the
    * spec's ratios — they were just anchored too small. 9px base lands the
    * spec targets: buttons (rounded-lg) 9px, cards (rounded-xl) ~13px,
    * checkboxes/nav (rounded-sm) ~6px, dialogs (rounded-2xl) ~16px. */
   --radius: 0.5625rem;
-  /* Map shadcn sidebar tokens onto the project palette: per DESIGN_SPEC §3 the
+  /* Map shadcn sidebar tokens onto the project palette: per the ladan-design skill the
    * aside shares `--background` with the main panel (one flat warm surface,
    * separated only by a `--border-soft` hairline) and uses `--brand-muted` for
    * hover/active so the primitive inherits the existing aesthetic (oxide-red
@@ -226,7 +226,7 @@
 }
 
 .dark {
-  /* Warm near-black. Values verbatim from DESIGN_SPEC §1 .dark (hue ~65). */
+  /* Warm near-black. Values verbatim from the ladan-design skill .dark (hue ~65). */
   --background: oklch(0.185 0.006 65);
   --foreground: oklch(0.95 0.004 78);
   --card: oklch(0.222 0.006 65);
@@ -269,7 +269,7 @@
   --kind-feed-muted: oklch(0.72 0.15 300 / 0.18);
   --kind-eplatform: oklch(0.72 0.03 255);
   --kind-eplatform-muted: oklch(0.72 0.03 255 / 0.18);
-  /* Alert red (#f0837b) — error/destructive only (DESIGN_SPEC §1 .dark). */
+  /* Alert red (#f0837b) — error/destructive only (the ladan-design skill .dark). */
   --destructive: oklch(0.715 0.13 26);
   --destructive-muted: oklch(0.715 0.13 26 / 0.16);
   --border: oklch(1 0 0 / 0.1);
@@ -277,7 +277,7 @@
   --border-subtle: oklch(1 0 0 / 0.06);
   --input: oklch(1 0 0 / 0.1);
   --ring: oklch(0.685 0.072 34 / 0.42);
-  /* DESIGN_SPEC §1 depth/text layers + elevation (dark). */
+  /* the ladan-design skill depth/text layers + elevation (dark). */
   --canvas: oklch(0.155 0.006 65);
   --fg-2: oklch(0.82 0.006 78);
   --faint: oklch(0.52 0.01 70);
@@ -304,7 +304,7 @@
   }
   body {
     @apply bg-background text-foreground;
-    /* DESIGN_SPEC §2 base body: 15px / 1.55. Components that need other sizes
+    /* the ladan-design skill base body: 15px / 1.55. Components that need other sizes
      * set them explicitly (text-sm, text-xs, the mono eyebrow scale, etc.). */
     font-size: 15px;
     line-height: 1.55;
@@ -330,7 +330,7 @@
  * `var(--…)` reference that resolves per light/dark, so no per-token dark swap is
  * needed. We scope styling to `.cb-shiki` (our wrapper) so only CodeBlock output
  * is affected: drop shiki's own background (the surrounding card supplies it) and
- * set the DESIGN_SPEC codeblock padding (14px 16px).
+ * set the the ladan-design skill codeblock padding (14px 16px).
  */
 .cb-shiki .shiki {
   margin: 0;

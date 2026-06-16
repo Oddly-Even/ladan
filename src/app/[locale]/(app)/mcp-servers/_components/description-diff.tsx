@@ -30,7 +30,7 @@ export function DescriptionDiff({
         <h3 className="text-xs font-medium">{title}</h3>
         <div className="text-muted-foreground flex items-center gap-3 text-[11px]">
           <span className="inline-flex items-center gap-1">
-            <span className="size-2 rounded-full bg-emerald-500/20 ring-1 ring-emerald-500/25" />
+            <span className="bg-success/20 ring-success/25 size-2 rounded-full ring-1" />
             {addedLabel}
           </span>
           <span className="inline-flex items-center gap-1">
@@ -43,10 +43,7 @@ export function DescriptionDiff({
         {segments.map((segment, index) => {
           if (segment.kind === "added") {
             return (
-              <ins
-                key={index}
-                className="rounded bg-emerald-500/15 px-0.5 text-emerald-900 no-underline dark:text-emerald-200"
-              >
+              <ins key={index} className="bg-success/15 text-success rounded px-0.5 no-underline">
                 {segment.text}
               </ins>
             );

@@ -1,0 +1,199 @@
+/* ============================================================
+   Buttons — primary / ghost, sizes, split button, icon button,
+   topbar pills, kbd hint chips
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: var(--r);
+  padding: 9px 15px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--t) var(--ease),
+    border-color var(--t) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+.btn[disabled],
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.btn--primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+.btn--primary:hover {
+  background: var(--primary-hover);
+}
+.btn--ghost {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--fg-2);
+}
+.btn--ghost:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.btn--danger {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--danger);
+}
+.btn--danger:hover {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+}
+
+.btn--sm {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.btn--lg {
+  padding: 11px 20px;
+  font-size: 15px;
+}
+.btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* kbd hint inside a button */
+.btn kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 2px;
+}
+.btn--primary kbd {
+  color: var(--primary-fg);
+  opacity: 0.6;
+  border-color: color-mix(in srgb, var(--primary-fg) 28%, transparent);
+}
+
+/* split button: primary + caret */
+.split-btn {
+  display: inline-flex;
+}
+.split-btn .btn--primary {
+  border-radius: var(--r) 0 0 var(--r);
+}
+.split-btn__caret {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border: 1px solid color-mix(in srgb, var(--primary-fg) 18%, transparent);
+  border-left-color: color-mix(in srgb, var(--primary-fg) 22%, transparent);
+  border-radius: 0 var(--r) var(--r) 0;
+  padding: 0 9px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.split-btn__caret svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* icon button */
+.iconbtn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background var(--t) var(--ease),
+    color var(--t) var(--ease),
+    border-color var(--t) var(--ease);
+}
+.iconbtn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.iconbtn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* topbar pill button */
+.pillbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg-2);
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition:
+    border-color var(--t) var(--ease),
+    background var(--t) var(--ease);
+}
+.pillbtn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.pillbtn svg {
+  width: 14px;
+  height: 14px;
+}
+.pillbtn kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.pillbtn--dark {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: transparent;
+}
+.pillbtn--dark:hover {
+  background: var(--primary-hover);
+}
+.pillbtn--dark kbd {
+  color: var(--primary-fg);
+  opacity: 0.6;
+  border-color: color-mix(in srgb, var(--primary-fg) 30%, transparent);
+}
+
+/* standalone kbd chip */
+kbd.kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--bg);
+}

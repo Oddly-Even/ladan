@@ -29,9 +29,9 @@ export async function DcatSyncCard({ state }: { state: DcatState | null }) {
       <dl className="text-muted-foreground grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2">
         <div className="flex items-center gap-1.5">
           {state?.lastError ? (
-            <AlertTriangle className="size-3.5 text-amber-600" aria-hidden />
+            <AlertTriangle className="text-warning size-3.5" aria-hidden />
           ) : (
-            <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+            <CheckCircle2 className="text-success size-3.5" aria-hidden />
           )}
           <dt>{t("lastSuccess")}</dt>
           <dd className="text-foreground">
@@ -63,7 +63,7 @@ export async function DcatSyncCard({ state }: { state: DcatState | null }) {
         ) : null}
       </dl>
       {state?.lastError ? (
-        <p className="text-[12px] text-amber-700 dark:text-amber-500">
+        <p className="text-warning text-[12px]">
           {t("lastErrorLabel")}: {state.lastError.message}
         </p>
       ) : null}

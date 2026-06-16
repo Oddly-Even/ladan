@@ -242,7 +242,7 @@ export function ListFilterControls({
         apply(draftQuery, values);
       }}
     >
-      {/* Bare flex toolbar per DESIGN_SPEC .toolbar — search + controls sit on the
+      {/* Bare flex toolbar per the ladan-design skill .toolbar — search + controls sit on the
           --canvas as their own bordered controls, not inside an enclosing card.
           Row 1 is the search + view controls (sort, group); the facet filters get
           their own wrapping row below so a large filter set never squeezes the

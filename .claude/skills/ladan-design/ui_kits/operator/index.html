@@ -1,0 +1,133 @@
+<!-- @dsCard group="Operator UI" viewport="1280x840" name="Operator console" subtitle="Interactive: Översikt · Åtkomst · wizard · Insikter drawer · Utvärdering · Öppna data" -->
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ladan — Operatörskonsol (UI-kit)</title>
+    <link rel="stylesheet" href="../../styles.css" />
+    <link rel="stylesheet" href="kit.css" />
+    <script
+      src="https://unpkg.com/react@18.3.1/umd/react.development.js"
+      integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"
+      integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"
+      integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y"
+      crossorigin="anonymous"
+    ></script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: var(--canvas);
+      }
+      .kit-stage {
+        min-height: 100vh;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 28px 20px 60px;
+      }
+      .kit-scaler {
+        transform-origin: top center;
+      }
+      .frame {
+        width: 1180px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel" src="shell.jsx"></script>
+    <script type="text/babel" src="screens-a.jsx"></script>
+    <script type="text/babel" src="screens-b.jsx"></script>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef } = React;
+      const CRUMB = {
+        oversikt: "Konsol / Översikt",
+        atkomst: "Konsol / Åtkomst",
+        insikter: "Kunskap / Insikter",
+        utvardering: "Kunskap / Utvärdering",
+        oppnadata: "Kunskap / Öppna data",
+        prompts: "Konsol / Prompts",
+      };
+
+      function App() {
+        const [view, setView] = useState(
+          () => localStorage.getItem("ladan-kit-view") || "oversikt",
+        );
+        const [theme, setTheme] = useState(
+          () =>
+            localStorage.getItem("ladan-kit-theme") ||
+            (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light"),
+        );
+        const [wizard, setWizard] = useState(false);
+        const scalerRef = useRef(null);
+
+        useEffect(() => {
+          document.documentElement.dataset.theme = theme;
+          localStorage.setItem("ladan-kit-theme", theme);
+        }, [theme]);
+        useEffect(() => {
+          localStorage.setItem("ladan-kit-view", view);
+        }, [view]);
+
+        // fit the fixed 1180px frame to the viewport width
+        useEffect(() => {
+          const fit = () => {
+            const el = scalerRef.current;
+            if (!el) return;
+            const avail = Math.min(window.innerWidth - 40, 1240);
+            const scale = Math.min(1, avail / 1220);
+            el.style.transform = `scale(${scale})`;
+          };
+          fit();
+          window.addEventListener("resize", fit);
+          return () => window.removeEventListener("resize", fit);
+        }, []);
+
+        const screens = {
+          oversikt: <Oversikt />,
+          atkomst: <Atkomst onNew={() => setWizard(true)} />,
+          insikter: <Insikter />,
+          utvardering: <Utvardering />,
+          oppnadata: <OppnaData />,
+          prompts: <Oversikt />,
+        };
+
+        return (
+          <div className="kit-stage">
+            <div className="kit-scaler" ref={scalerRef}>
+              <AppShell
+                view={view}
+                onNav={(v) => {
+                  setView(v);
+                  setWizard(false);
+                }}
+                crumb={CRUMB[view]}
+                theme={theme}
+                onTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+                modal={wizard ? <Wizard onClose={() => setWizard(false)} /> : null}
+              >
+                {screens[view] || screens.oversikt}
+              </AppShell>
+            </div>
+          </div>
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    </script>
+  </body>
+</html>

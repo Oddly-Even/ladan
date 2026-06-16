@@ -1,0 +1,53 @@
+<!-- @dsCard group="Type" viewport="700x200" name="Body — IBM Plex Sans" subtitle="Prose, ledes, control labels at 15/1.55" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 22px;
+        background: var(--surface);
+        font-family: var(--font-body);
+      }
+      .b {
+        font-size: 15px;
+        line-height: 1.55;
+        color: var(--fg);
+        max-width: 60ch;
+      }
+      .lede {
+        font-size: 14px;
+        color: var(--muted);
+        margin-top: 10px;
+        max-width: 60ch;
+      }
+      .spec {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--muted);
+        margin-top: 14px;
+      }
+      .ctl {
+        display: flex;
+        gap: 10px;
+        margin-top: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="b">
+      Vänd dina webbplatser och dokument till AI-redo kunskapsbaser, serverade till valfri AI-agent
+      över det öppna MCP-protokollet.
+    </p>
+    <p class="lede">
+      Sekundär lede-text i dämpad färg — beskriver en sektion utan att konkurrera med rubriken.
+    </p>
+    <div class="ctl">
+      <button class="btn btn--primary">Knappetikett 14/600</button
+      ><button class="btn btn--ghost">Sekundär</button>
+    </div>
+    <div class="spec">Body 15 / 400 / 1.55 · Lede 14 / 400 · Button 14 / 600</div>
+  </body>
+</html>

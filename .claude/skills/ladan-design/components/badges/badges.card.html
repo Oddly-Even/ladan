@@ -1,0 +1,80 @@
+<!-- @dsCard group="Components" viewport="700x230" name="Badges & status" subtitle="Status scale · badges · scope chips · severity" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../../styles.css" />
+    <style>
+      body {
+        padding: 22px;
+        background: var(--canvas);
+      }
+      .rows {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+      }
+      .r {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      .lbl {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--faint);
+        width: 74px;
+        flex: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="rows">
+      <div class="r">
+        <span class="lbl">Status</span>
+        <span class="tag tag--ok"><span class="dot"></span>Aktiv</span>
+        <span class="tag tag--attn"><span class="dot"></span>Kräver åtgärd</span>
+        <span class="tag tag--err"><span class="dot"></span>2 misslyckade</span>
+        <span class="tag tag--off"><span class="dot"></span>Pausad</span>
+        <span class="tag tag--done"><span class="dot"></span>Åtgärdad</span>
+      </div>
+      <div class="r">
+        <span class="lbl">Inline</span>
+        <span class="stat stat--active"><span class="dot"></span>Aktiv</span>
+        <span class="stat stat--paused"><span class="dot"></span>Pausad</span>
+      </div>
+      <div class="r">
+        <span class="lbl">Badges</span>
+        <span class="badge badge--soft">Anpassad</span>
+        <span class="badge badge--neutral">3 representativa av 27</span>
+        <span class="aibadge"
+          ><svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+            <circle cx="12" cy="12" r="3.5" />
+          </svg>
+          AI</span
+        >
+      </div>
+      <div class="r">
+        <span class="lbl">Scope</span>
+        <span class="chip chip--scope">Bygglov</span>
+        <span class="chip chip--scope">Avfall &amp; återvinning</span>
+        <span class="chip chip--more">+3</span>
+      </div>
+      <div class="r">
+        <span class="lbl">Severity</span>
+        <span class="sev sev--neg">inga träffar</span>
+        <span class="sev sev--warn">låg täckning</span>
+      </div>
+    </div>
+  </body>
+</html>

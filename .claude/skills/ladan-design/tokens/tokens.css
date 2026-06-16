@@ -1,0 +1,164 @@
+/* ============================================================
+   Ladan Design System — TOKENS (single source of truth)
+   ------------------------------------------------------------
+   This ONE file is the canonical token block. The operator app
+   imports it verbatim into globals.css (or @imports it) — do not
+   maintain a second, diverging list. Everything below is:
+     • warm-neutral surfaces + text (hue ~60–78)
+     • Falu-oxide brand (#7b2d26) — wayfinding accent, never a fill
+     • warm near-black primary
+     • status, borders, radii, shadows, type roles, motion, layout
+   Light = :root · Dark = [data-theme="dark"], .dark
+   shadcn/Tailwind aliases ship alongside the Ladan names.
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- warm neutral surfaces ---- */
+  --bg: oklch(0.962 0.008 78); /* sidebar + main panel */
+  --canvas: oklch(0.945 0.009 78); /* page background behind content */
+  --surface: oklch(0.985 0.005 78); /* cards, tables, popovers */
+  --surface-2: oklch(0.972 0.006 78); /* table head, hovered row, chips */
+  --sunken: oklch(0.935 0.01 78);
+
+  /* ---- text ---- */
+  --fg: oklch(0.235 0.012 60); /* primary text */
+  --fg-2: oklch(0.38 0.012 60); /* secondary text / labels */
+  --muted: oklch(0.55 0.012 65); /* muted text */
+  --faint: oklch(0.68 0.01 70); /* faint / placeholder / empty em-dash */
+
+  /* ---- borders (layered) ---- */
+  --border: oklch(0.885 0.01 78); /* default border */
+  --border-soft: oklch(0.915 0.008 78); /* hairlines inside cards/rows */
+  --border-strong: oklch(0.83 0.012 70); /* checkbox/avatar outlines */
+
+  /* ---- primary = warm near-black (NOT colored) ---- */
+  --primary: oklch(0.255 0.012 60);
+  --primary-hover: oklch(0.32 0.012 60);
+  --primary-fg: oklch(0.98 0.004 78);
+
+  /* ---- brand = Falu oxide red. Accent + wayfinding ONLY ---- */
+  --brand: #7b2d26;
+  --brand-strong: #5e211d; /* text on brand-soft */
+  --brand-soft: color-mix(in srgb, #7b2d26 11%, transparent); /* active nav, scope chips */
+  --brand-tint: color-mix(in srgb, #7b2d26 14%, var(--bg));
+  --brand-ring: color-mix(in srgb, #7b2d26 34%, transparent); /* focus ring, selected border */
+
+  /* ---- status ---- */
+  --success: oklch(0.55 0.12 150);
+  --success-soft: color-mix(in srgb, oklch(0.55 0.12 150) 16%, transparent);
+  --warning: oklch(0.62 0.13 70);
+  --warning-soft: color-mix(in srgb, oklch(0.72 0.14 70) 22%, transparent);
+  --danger: #c23b34; /* destructive / error — kept brighter than the oxide brand */
+  --danger-soft: color-mix(in srgb, #c23b34 12%, transparent);
+
+  /* ---- shadcn / Tailwind aliases (same values) ---- */
+  --background: var(--bg);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface);
+  --popover-foreground: var(--fg);
+  --secondary: var(--surface-2);
+  --muted-bg: var(--surface-2);
+  --muted-foreground: var(--muted);
+  --primary-foreground: var(--primary-fg);
+  --input: var(--border);
+  --ring: var(--brand-ring);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--primary-fg);
+
+  /* ============ typography ============ */
+  --font-display: "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+
+  --text-base: 15px;
+  --leading-base: 1.55;
+
+  /* role sizes */
+  --text-page-title: 30px; /* display 800, -0.02em */
+  --text-entity: 26px; /* display 800, -0.02em */
+  --text-section-h2: 26px; /* display 700 */
+  --text-kpi: 38px; /* display 700, -0.02em, tabular */
+  --text-card-title: 16px; /* display 600 */
+  --text-body: 14px; /* body 400, muted lede */
+  --text-control: 14px; /* body 600 buttons / 13.5 inputs */
+  --text-eyebrow: 10.5px; /* mono 500 uppercase 0.07–0.1em */
+  --text-mono: 12.5px; /* tokens, breadcrumbs, pills */
+
+  --tracking-tight: -0.02em;
+  --tracking-snug: -0.01em;
+  --tracking-eyebrow: 0.08em;
+
+  /* ============ radii ============ */
+  --r-sm: 6px; /* checkboxes, nav items, small icon buttons */
+  --r: 9px; /* buttons, inputs, chip-filters */
+  --r-lg: 13px; /* cards, tables */
+  --r-xl: 18px; /* dialogs, browser-frame */
+  --r-pill: 999px; /* topbar pills, status pills, count chips */
+  --radius: 9px; /* shadcn alias */
+
+  /* ============ shadows ============ */
+  --shadow-card: 0 1px 2px oklch(0.2 0.02 60 / 0.04), 0 4px 16px oklch(0.2 0.02 60 / 0.05);
+  --shadow-pop: 0 12px 40px oklch(0.2 0.02 60 / 0.14), 0 2px 8px oklch(0.2 0.02 60 / 0.08);
+
+  /* ============ spacing rhythm (vertical) ============ */
+  --space-title-lede: 9px; /* page title → lede */
+  --space-lede-tool: 26px; /* lede → toolbar */
+  --space-stack: 14px; /* card-to-card, count→table */
+  --space-section: 22px; /* section blocks */
+  --gap-grid: 14px; /* KPI / two-up grids */
+
+  /* ============ motion ============ */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --t-fast: 75ms;
+  --t: 120ms;
+  --t-slow: 300ms;
+
+  /* ============ layout ============ */
+  --app-sidebar: 232px;
+  --app-maxw: 1180px;
+  --content-pad: 30px 34px 40px;
+}
+
+[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+
+  --bg: oklch(0.185 0.006 65);
+  --canvas: oklch(0.155 0.006 65);
+  --surface: oklch(0.222 0.006 65);
+  --surface-2: oklch(0.205 0.006 65);
+  --sunken: oklch(0.165 0.006 65);
+
+  --fg: oklch(0.95 0.004 78);
+  --fg-2: oklch(0.82 0.006 78);
+  --muted: oklch(0.66 0.01 70);
+  --faint: oklch(0.52 0.01 70);
+
+  --border: oklch(1 0 0 / 0.1);
+  --border-soft: oklch(1 0 0 / 0.06);
+  --border-strong: oklch(1 0 0 / 0.17);
+
+  --primary: oklch(0.95 0.004 78); /* inverts: light pill, dark text */
+  --primary-hover: oklch(0.86 0.004 78);
+  --primary-fg: oklch(0.2 0.006 65);
+
+  --brand: #d08a7d;
+  --brand-strong: #e0a094;
+  --brand-soft: color-mix(in srgb, #d08a7d 18%, transparent);
+  --brand-tint: color-mix(in srgb, #d08a7d 16%, var(--bg));
+  --brand-ring: color-mix(in srgb, #d08a7d 42%, transparent);
+
+  --success: oklch(0.74 0.13 150);
+  --success-soft: color-mix(in srgb, oklch(0.74 0.13 150) 20%, transparent);
+  --warning: oklch(0.8 0.13 75);
+  --warning-soft: color-mix(in srgb, oklch(0.8 0.13 75) 22%, transparent);
+  --danger: #f0837b;
+  --danger-soft: color-mix(in srgb, #f0837b 16%, transparent);
+
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 4px 18px oklch(0 0 0 / 0.34);
+  --shadow-pop: 0 18px 50px oklch(0 0 0 / 0.5), 0 2px 10px oklch(0 0 0 / 0.4);
+}

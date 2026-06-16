@@ -1,0 +1,304 @@
+/* ============================================================
+   Forms — input, search field, checkbox, toggle row, surface card,
+   copy field, code block
+   ============================================================ */
+
+/* labelled field */
+.field {
+  display: block;
+}
+.field > label {
+  font-size: 12.5px;
+  font-weight: 600;
+  display: block;
+  margin-bottom: 7px;
+  color: var(--fg);
+}
+.fieldhint {
+  font-size: 12px;
+  color: var(--faint);
+  margin-top: 7px;
+}
+
+.input {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--r);
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  color: var(--fg);
+  outline: 0;
+  transition:
+    border-color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease);
+}
+.input::placeholder {
+  color: var(--faint);
+}
+.input:focus,
+.input.is-focus {
+  border-color: var(--brand-ring);
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+
+/* search field */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 9px 13px;
+  color: var(--muted);
+}
+.search svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.search input {
+  border: 0;
+  background: transparent;
+  outline: 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  color: var(--fg);
+  width: 100%;
+}
+.search input::placeholder {
+  color: var(--faint);
+}
+
+/* checkbox */
+.cbox {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.cbox svg {
+  display: none;
+  width: 11px;
+  height: 11px;
+  color: var(--primary-fg);
+}
+.cbox.is-on {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.cbox.is-on svg {
+  display: block;
+}
+.cbox.is-indeterminate {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.cbox.is-indeterminate::after {
+  content: "";
+  width: 8px;
+  height: 1.6px;
+  background: var(--primary-fg);
+  border-radius: 1px;
+}
+
+/* toggle-list row */
+.tgl {
+  display: flex;
+  gap: 12px;
+  padding: 13px 2px;
+  border-bottom: 1px solid var(--border-soft);
+  align-items: flex-start;
+}
+.tgl:last-child {
+  border-bottom: 0;
+}
+.tgl__ck {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  flex: none;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+}
+.tgl__ck svg {
+  display: none;
+  width: 12px;
+  height: 12px;
+  color: var(--primary-fg);
+}
+.tgl.is-on .tgl__ck {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.tgl.is-on .tgl__ck svg {
+  display: block;
+}
+.tgl.is-disabled {
+  opacity: 0.45;
+}
+.tgl__b b {
+  font-weight: 600;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tgl__b p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* selectable surface card (wizard) */
+.surfcard {
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  cursor: pointer;
+  position: relative;
+  transition:
+    border-color var(--t) var(--ease),
+    background var(--t) var(--ease);
+}
+.surfcard.is-on {
+  border-color: var(--brand-ring);
+  background: var(--brand-soft);
+}
+.surfcard__ck {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-top: 1px;
+}
+.surfcard__ck svg {
+  display: none;
+  width: 12px;
+  height: 12px;
+  color: #fff;
+}
+.surfcard.is-on .surfcard__ck {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.surfcard.is-on .surfcard__ck svg {
+  display: block;
+}
+.surfcard b {
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.surfcard b .px {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.surfcard p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* copy field */
+.copyfield > .eyelabel {
+  margin-bottom: 8px;
+}
+.copyfield__box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 10px 10px 10px 14px;
+}
+.copyfield__val {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.copybtn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+  cursor: pointer;
+}
+.copybtn svg {
+  width: 14px;
+  height: 14px;
+}
+.copybtn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+/* code block */
+.codeblock {
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--bg);
+}
+.codeblock__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-soft);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.codeblock__bar .sp {
+  flex: 1;
+}
+.codeblock pre {
+  margin: 0;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow: auto;
+  color: var(--fg-2);
+}
+.codeblock .k {
+  color: var(--brand-strong);
+}
+.codeblock .s {
+  color: var(--success);
+}
+.codeblock .p {
+  color: var(--faint);
+}

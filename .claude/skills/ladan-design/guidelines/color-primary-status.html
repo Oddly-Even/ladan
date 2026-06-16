@@ -1,0 +1,77 @@
+<!-- @dsCard group="Colors" viewport="700x160" name="Primary & status" subtitle="Warm near-black primary + the one status scale" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 20px;
+        background: var(--surface);
+      }
+      .sw {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+      }
+      .s {
+        border-radius: var(--r);
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .s .chip {
+        height: 46px;
+      }
+      .s .m {
+        padding: 7px 9px;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--fg-2);
+      }
+      .s .m b {
+        display: block;
+        color: var(--fg);
+        font-size: 10.5px;
+      }
+      .demo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sw">
+      <div class="s">
+        <div class="chip" style="background: var(--primary)"></div>
+        <div class="m"><b>--primary</b>buttons</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--success)"></div>
+        <div class="m"><b>--success</b>positiv</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--warning)"></div>
+        <div class="m"><b>--warning</b>attn</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--danger)"></div>
+        <div class="m"><b>--danger</b>fel</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--faint)"></div>
+        <div class="m"><b>--faint</b>off</div>
+      </div>
+    </div>
+    <div class="demo">
+      <button class="btn btn--primary">Primär</button>
+      <span class="tag tag--ok"><span class="dot"></span>OK</span>
+      <span class="tag tag--attn"><span class="dot"></span>Attn</span>
+      <span class="tag tag--err"><span class="dot"></span>Fel</span>
+      <span class="tag tag--off"><span class="dot"></span>Av</span>
+    </div>
+  </body>
+</html>

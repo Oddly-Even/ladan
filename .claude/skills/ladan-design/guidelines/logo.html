@@ -1,0 +1,116 @@
+<!-- @dsCard group="Brand" viewport="700x180" name="Logo & mark" subtitle="Barn mark (currentColor) + Schibsted Grotesk wordmark" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--canvas);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        height: 180px;
+      }
+      .pane {
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        padding: 0 28px;
+      }
+      .pane--dark {
+        background: #1a1614;
+      }
+      .lock {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .lock .mk {
+        width: 34px;
+        height: 36px;
+      }
+      .lock .wm {
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 30px;
+        letter-spacing: -0.02em;
+      }
+      .stand {
+        width: 54px;
+        height: 56px;
+      }
+      .cap {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .pane--dark .cap {
+        color: #9a8d84;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grid">
+      <div class="pane">
+        <div class="lock" style="color: var(--fg)">
+          <span class="mk"
+            ><svg viewBox="0 0 100 105" fill="none">
+              <defs>
+                <mask id="d1">
+                  <rect width="100" height="105" fill="#fff" />
+                  <rect x="28" y="56" width="44" height="44" fill="#000" />
+                  <rect x="49.2" y="56" width="1.6" height="44" fill="#fff" />
+                </mask>
+              </defs>
+              <path
+                d="M50 4 L96 38 L96 101 L4 101 L4 38 Z"
+                fill="currentColor"
+                mask="url(#d1)"
+              /></svg
+          ></span>
+          <span class="wm">Ladan</span>
+        </div>
+        <span class="stand" style="color: var(--brand)"
+          ><svg viewBox="0 0 100 105" fill="none">
+            <defs>
+              <mask id="d2">
+                <rect width="100" height="105" fill="#fff" />
+                <rect x="28" y="56" width="44" height="44" fill="#000" />
+                <rect x="49.2" y="56" width="1.6" height="44" fill="#fff" />
+              </mask>
+            </defs>
+            <path
+              d="M50 4 L96 38 L96 101 L4 101 L4 38 Z"
+              fill="currentColor"
+              mask="url(#d2)"
+            /></svg
+        ></span>
+      </div>
+      <div class="pane pane--dark">
+        <div class="lock" style="color: #f3eee5">
+          <span class="mk"
+            ><svg viewBox="0 0 100 105" fill="none">
+              <defs>
+                <mask id="d3">
+                  <rect width="100" height="105" fill="#fff" />
+                  <rect x="28" y="56" width="44" height="44" fill="#000" />
+                  <rect x="49.2" y="56" width="1.6" height="44" fill="#fff" />
+                </mask>
+              </defs>
+              <path
+                d="M50 4 L96 38 L96 101 L4 101 L4 38 Z"
+                fill="currentColor"
+                mask="url(#d3)"
+              /></svg
+          ></span>
+          <span class="wm">Ladan</span>
+        </div>
+        <span class="cap">"Ladan" = the barn:<br />where knowledge is stored</span>
+      </div>
+    </div>
+  </body>
+</html>

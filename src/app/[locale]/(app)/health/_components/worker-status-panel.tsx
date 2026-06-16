@@ -21,8 +21,8 @@ type QueueStatus = {
 
 function statusColor(q: QueueStatus): string {
   if (q.failed > 0) return "bg-destructive";
-  if (q.active > 0) return "bg-amber-500";
-  return "bg-emerald-500";
+  if (q.active > 0) return "bg-warning";
+  return "bg-success";
 }
 
 export function WorkerStatusPanel() {

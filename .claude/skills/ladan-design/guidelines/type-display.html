@@ -1,0 +1,55 @@
+<!-- @dsCard group="Type" viewport="700x210" name="Display — Schibsted Grotesk" subtitle="Headings + big numerals, tight tracking" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 22px;
+        background: var(--surface);
+      }
+      .row {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        border-bottom: 1px solid var(--border-soft);
+        padding: 12px 0;
+      }
+      .row:last-child {
+        border-bottom: 0;
+      }
+      .spec {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--muted);
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .d {
+        font-family: var(--font-display);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="row">
+      <span class="d" style="font-size: 30px; font-weight: 800; letter-spacing: -0.02em"
+        >Sidtitel</span
+      ><span class="spec">30 / 800 / -0.02em</span>
+    </div>
+    <div class="row">
+      <span class="d tnum" style="font-size: 38px; font-weight: 700; letter-spacing: -0.02em"
+        >1 248</span
+      ><span class="spec">KPI · 38 / 700 / tabular</span>
+    </div>
+    <div class="row">
+      <span class="d" style="font-size: 26px; font-weight: 700">Sektionsrubrik</span
+      ><span class="spec">26 / 700</span>
+    </div>
+    <div class="row">
+      <span class="d" style="font-size: 16px; font-weight: 600">Kortrubrik</span
+      ><span class="spec">16 / 600</span>
+    </div>
+  </body>
+</html>

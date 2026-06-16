@@ -209,7 +209,7 @@ export function StandbyProviderSection({
         ) : null}
         {catalogResult?.status === "exact" ? (
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-            <CircleCheck aria-hidden className="size-3.5 text-emerald-600" />
+            <CircleCheck aria-hidden className="text-success size-3.5" />
             {t("catalogExact", { model: modelName })}
           </p>
         ) : null}
@@ -244,7 +244,7 @@ export function StandbyProviderSection({
           </div>
         ) : null}
         {catalogResult?.status === "not_found" ? (
-          <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-500">
+          <p className="text-warning flex items-center gap-1.5 text-xs">
             <CircleAlert aria-hidden className="size-3.5" />
             {t("catalogNotFound", { model: modelName })}
           </p>

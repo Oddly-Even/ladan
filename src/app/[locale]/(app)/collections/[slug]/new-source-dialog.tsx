@@ -874,7 +874,7 @@ export function NewSourceDialog({
                                 </p>
                               ) : sitemapAvailable ? (
                                 <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
-                                  <Check className="size-3 text-emerald-600" />
+                                  <Check className="text-success size-3" />
                                   {t("crawlTypeSitemapFound")}
                                 </p>
                               ) : sitemapDisabled ? (
@@ -1097,7 +1097,7 @@ function FeedDetectBanner({
   const title = state.title ?? state.feedUrl;
   return (
     <Alert>
-      <Check className="size-4 text-emerald-600" />
+      <Check className="text-success size-4" />
       <AlertDescription className="grid gap-1 text-xs">
         <p>
           {state.discovered
@@ -1157,7 +1157,7 @@ function DcatDetectBanner({
   }
   return (
     <Alert>
-      <Check className="size-4 text-emerald-600" />
+      <Check className="text-success size-4" />
       <AlertDescription className="text-xs">
         {state.streamKind === "dcat-ap-feed"
           ? t("dcatDetectFeed", { title: state.title ?? "", count: state.datasetCount })

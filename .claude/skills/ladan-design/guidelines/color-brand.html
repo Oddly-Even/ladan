@@ -1,0 +1,98 @@
+<!-- @dsCard group="Colors" viewport="700x180" name="Brand — Falu oxide" subtitle="Wayfinding accent only, never a button fill" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 20px;
+        background: var(--surface);
+      }
+      .sw {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .s {
+        border-radius: var(--r);
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .s .chip {
+        height: 52px;
+      }
+      .s .m {
+        padding: 8px 10px;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--fg-2);
+      }
+      .s .m b {
+        display: block;
+        color: var(--fg);
+        font-size: 11px;
+      }
+      .demo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .note {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sw">
+      <div class="s">
+        <div class="chip" style="background: var(--brand)"></div>
+        <div class="m"><b>--brand</b>#7b2d26</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--brand-strong)"></div>
+        <div class="m"><b>--brand-strong</b>text on soft</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--brand-soft)"></div>
+        <div class="m"><b>--brand-soft</b>active nav</div>
+      </div>
+      <div class="s">
+        <div class="chip" style="background: var(--brand-ring)"></div>
+        <div class="m"><b>--brand-ring</b>focus/selected</div>
+      </div>
+    </div>
+    <div class="demo">
+      <span class="chip chip--scope">Bygglov</span>
+      <span class="navitem is-active" style="border-radius: var(--r-sm)"
+        ><svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M4 4h16v12H4z" />
+        </svg>
+        Aktiv nav</span
+      >
+      <span class="eyelabel" style="color: var(--brand)">Eyebrow-etikett</span>
+      <span class="aibadge"
+        ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4" />
+        </svg>
+        AI</span
+      >
+    </div>
+    <p class="note">
+      Quiet identity + wayfinding: active nav, scope chips, eyebrow labels, focus rings, links.
+      Never a button fill.
+    </p>
+  </body>
+</html>

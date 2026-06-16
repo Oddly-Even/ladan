@@ -1,0 +1,107 @@
+<!-- @dsCard group="Components" viewport="700x340" name="Feedback" subtitle="Alert · callout · empty state" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../../styles.css" />
+    <style>
+      body {
+        padding: 22px;
+        background: var(--canvas);
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stack">
+      <div class="alert">
+        <span class="alert__ico"
+          ><svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M10.3 3.8 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z"
+            />
+            <path d="M12 9v4M12 17h.01" /></svg
+        ></span>
+        <b>3 datakällor kräver åtgärd</b>
+        <div class="alert__chips">
+          <span class="acard">Bygglov <b>2</b></span>
+          <span class="acard">Avfall <b>1</b></span>
+        </div>
+        <span class="alert__sp"></span>
+        <a class="alert__link"
+          >Visa alla
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" /></svg
+        ></a>
+      </div>
+
+      <div class="two">
+        <div class="callout callout--danger">
+          <div class="callout__lead">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            Administrativ behörighet
+          </div>
+          <p>En management-nyckel är en root-behörighet över hela installationen.</p>
+        </div>
+        <div class="callout callout--info">
+          <div class="callout__lead">Kräver OAuth</div>
+          <p>Slutanvändaråtkomst aktiveras först när åtkomsten backar en OAuth-endpoint.</p>
+        </div>
+      </div>
+
+      <div class="sectcard" style="padding: 0">
+        <div class="bigempty">
+          <div class="bigempty__ico">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M9 2h6M10 2v6.3a2 2 0 0 1-.4 1.2L5 16a2 2 0 0 0 1.6 3.2h10.8A2 2 0 0 0 19 16l-4.6-6.5a2 2 0 0 1-.4-1.2V2"
+              />
+            </svg>
+          </div>
+          <h4>Inga körningar än</h4>
+          <p>Kör en utvärdering för att mäta P@1, MRR, nDCG och AI-domare mot ditt facit.</p>
+          <div class="bigempty__cta"><button class="btn btn--primary">Kör utvärdering</button></div>
+          <div class="bigempty__note" style="margin-top: 10px">Kräver att facit är komplett.</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

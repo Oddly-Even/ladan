@@ -26,6 +26,9 @@ const config = [
       // Local-only scratch (design handoffs, UI prototypes) — not part of the
       // repo. Drop anything that shouldn't be linted/committed in here.
       "design-tmp/**",
+      // Vendored agent-skill reference material (e.g. the ladan-design skill's
+      // React-via-Babel ui_kits) — diffed against, never imported as app code.
+      ".claude/**",
     ],
   },
 ];

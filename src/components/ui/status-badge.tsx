@@ -42,7 +42,7 @@ const dotClass: Record<StatusTone, string> = {
 };
 
 // Active (positive) gets the spec's soft glow ring around the dot; other tones
-// stay flat so "good" reads as the only lit state (DESIGN_SPEC §4 status).
+// stay flat so "good" reads as the only lit state (the ladan-design skill status).
 const dotRingClass: Record<StatusTone, string> = {
   positive: "shadow-[0_0_0_3px_var(--success-muted)]",
   warning: "",

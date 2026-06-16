@@ -1,0 +1,73 @@
+<!-- @dsCard group="Spacing" viewport="700x160" name="Shadows & borders" subtitle="Card vs pop elevation · layered hairlines" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--canvas);
+      }
+      .row {
+        display: flex;
+        gap: 22px;
+        align-items: center;
+      }
+      .item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 11px;
+      }
+      .box {
+        width: 120px;
+        height: 64px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+      }
+      .lines {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        width: 150px;
+        background: var(--surface);
+        border-radius: var(--r);
+        overflow: hidden;
+      }
+      .lines div {
+        padding: 8px 11px;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--fg-2);
+      }
+      .m {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="row">
+      <div class="item">
+        <div class="box" style="box-shadow: var(--shadow-card)"></div>
+        <div class="m">--shadow-card</div>
+      </div>
+      <div class="item">
+        <div class="box" style="box-shadow: var(--shadow-pop)"></div>
+        <div class="m">--shadow-pop</div>
+      </div>
+      <div class="item">
+        <div class="lines">
+          <div style="border-bottom: 1px solid var(--border-soft)">--border-soft</div>
+          <div style="border-bottom: 1px solid var(--border)">--border</div>
+          <div style="border-bottom: 1px solid var(--border-strong)">--border-strong</div>
+        </div>
+        <div class="m">hairlines</div>
+      </div>
+    </div>
+  </body>
+</html>

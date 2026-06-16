@@ -135,7 +135,7 @@ export function SelectableList({
     <div className="grid gap-2">
       {showSearch ? (
         <div className="flex items-center gap-2">
-          {/* Search tier (DESIGN_SPEC `.search`): bordered box + 15px magnifier +
+          {/* Search tier (the ladan-design skill `.search`): bordered box + 15px magnifier +
               13.5px input, NOT the 44px form-field tier — a picker filter is a
               search, not a field. Mirrors the toolbar search in list-filter-controls. */}
           <div className="border-border bg-card focus-within:border-brand focus-within:ring-brand-ring flex flex-1 items-center gap-[9px] rounded-lg border px-[13px] py-[9px] transition-colors focus-within:ring-[3px]">

@@ -1,0 +1,65 @@
+<!-- @dsCard group="Spacing" viewport="700x150" name="Motion & rhythm" subtitle="One easing curve · vertical spacing scale" -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: 20px;
+        background: var(--surface);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        align-items: center;
+      }
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        color: var(--fg-2);
+        line-height: 1.9;
+      }
+      .mono b {
+        color: var(--brand-strong);
+      }
+      .ramp {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .bar {
+        height: 10px;
+        background: var(--brand-soft);
+        border-radius: 3px;
+      }
+      .rl {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grid">
+      <div class="mono">
+        <div>--ease <b>cubic-bezier(.32,.72,0,1)</b></div>
+        <div>--t-fast <b>75ms</b> · --t <b>120ms</b> · --t-slow <b>300ms</b></div>
+        <div>press → <b>translateY(1px)</b></div>
+        <div>prefers-reduced-motion → instant</div>
+      </div>
+      <div class="ramp">
+        <div class="rl">9px · title → lede</div>
+        <div class="bar" style="width: 14%"></div>
+        <div class="rl">14px · card-to-card / stack</div>
+        <div class="bar" style="width: 24%"></div>
+        <div class="rl">22px · section blocks</div>
+        <div class="bar" style="width: 38%"></div>
+        <div class="rl">26px · lede → toolbar</div>
+        <div class="bar" style="width: 46%"></div>
+      </div>
+    </div>
+  </body>
+</html>

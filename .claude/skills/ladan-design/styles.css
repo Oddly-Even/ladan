@@ -1,0 +1,22 @@
+/* ============================================================
+   Ladan Design System — global entry point
+   Link THIS one file. It reaches every token, font, base rule, and
+   component stylesheet. Keep it @import-only.
+   ============================================================ */
+
+/* fonts */
+@import "fonts.css";
+
+/* tokens — single canonical block (also imported verbatim into the app's globals.css) */
+@import "tokens/tokens.css";
+
+/* base layer */
+@import "base.css";
+
+/* component stylesheets */
+@import "components/buttons/buttons.css";
+@import "components/badges/badges.css";
+@import "components/forms/forms.css";
+@import "components/data/data.css";
+@import "components/feedback/feedback.css";
+@import "components/app/app.css";
