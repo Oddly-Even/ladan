@@ -13,7 +13,7 @@ import type {
   EmbeddingModelOption,
 } from "@/components/inline-collection-create";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AvailableCollection } from "./new-source-dialog";
 
@@ -92,15 +92,13 @@ export function CuratedSourceDialog({
     >
       <div className="grid gap-2">
         <Label htmlFor="curatedName">{t("curatedNameLabel")}</Label>
-        <InputGroup>
-          <InputGroupInput
-            id="curatedName"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("curatedNamePlaceholder")}
-          />
-        </InputGroup>
+        <Input
+          id="curatedName"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("curatedNamePlaceholder")}
+        />
         <p className="text-muted-foreground text-[12px] leading-snug">{t("curatedNameHint")}</p>
       </div>
 
