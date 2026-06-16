@@ -1,4 +1,75 @@
 {
+  "Curated": {
+    "subtitle": "Handskrivna markdown-dokument (Open Knowledge Format)",
+    "backToCollection": "Tillbaka till kunskapsytan",
+    "backToList": "Tillbaka till kurerade källor",
+    "notFound": "Kurerad källa hittades inte",
+    "tree": {
+      "newDoc": "Nytt",
+      "import": "Importera",
+      "export": "Exportera",
+      "empty": "Inga dokument ännu"
+    },
+    "editor": {
+      "bold": "Fet",
+      "italic": "Kursiv",
+      "heading": "Rubrik",
+      "bulletList": "Punktlista",
+      "orderedList": "Numrerad lista",
+      "code": "Kodblock",
+      "insertLink": "Länka till dokument (⌘K)",
+      "linkHint": "Skriv [[ eller tryck ⌘K för att länka ett dokument. Klicka på en länk för att öppna den.",
+      "linkBroken": "Inget dokument \"{conceptId}\" i den här källan.",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "saved": "Dokumentet sparades",
+      "saveFailed": "Kunde inte spara dokumentet",
+      "delete": "Ta bort",
+      "deleted": "Dokumentet togs bort",
+      "deleteFailed": "Kunde inte ta bort dokumentet",
+      "cancel": "Avbryt",
+      "type": "Typ",
+      "typePlaceholder": "t.ex. Tjänst, FAQ, Policy",
+      "title": "Titel",
+      "description": "Beskrivning",
+      "resource": "Resurs-URI",
+      "resourcePlaceholder": "https://exempel.se/kallan",
+      "resourceHelp": "Länk till tillgången som dokumentet beskriver (den officiella sidan, datasetet eller posten). Valfritt.",
+      "tags": "Etiketter",
+      "tagsPlaceholder": "Lägg till en etikett…",
+      "tagsCreate": "Skapa \"{tag}\"",
+      "tagsEmpty": "Inga matchande etiketter",
+      "typeRequired": "Typ krävs",
+      "brokenLinks": "Trasiga länkar",
+      "noSelection": "Välj eller skapa ett dokument i {source}",
+      "confirmDeleteTitle": "Ta bort dokument",
+      "confirmDeleteBody": "Ta bort \"{conceptId}\"? Det går inte att ångra."
+    },
+    "newDoc": {
+      "title": "Nytt dokument",
+      "description": "Koncept-id är dokumentets sökväg utan .md-suffix.",
+      "conceptIdLabel": "Koncept-id",
+      "typeLabel": "Typ",
+      "create": "Skapa",
+      "creating": "Skapar…",
+      "exists": "Ett dokument med det koncept-id:t finns redan",
+      "failed": "Kunde inte skapa dokumentet"
+    },
+    "import": {
+      "done": "Importerade {upserted} dokument, tog bort {deleted}",
+      "failed": "Importen misslyckades"
+    },
+    "rename": {
+      "action": "Byt namn",
+      "title": "Byt namn på dokument",
+      "description": "Ändra koncept-id. Inkommande länkar i andra dokument skrivs om.",
+      "conceptIdLabel": "Nytt koncept-id",
+      "submit": "Byt namn",
+      "renaming": "Byter namn…",
+      "exists": "Ett dokument med det koncept-id:t finns redan",
+      "failed": "Kunde inte byta namn på dokumentet"
+    }
+  },
   "CrawlConfig": {
     "urlLabel": "URL",
     "urlPlaceholder": "example.com/docs",
@@ -301,6 +372,7 @@
       "insights": "Insikter",
       "sources": "Översikt",
       "pushSources": "Push-API",
+      "curatedSources": "Kurerad",
       "web": "Webb",
       "webSources": "Källor",
       "webHealth": "Hälsa",
@@ -380,6 +452,7 @@
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
       "pushSources": "Push-API",
+      "curatedSources": "Kurerad",
       "openData": "Öppna data",
       "insights": "Insikter",
       "queries": "Frågelogg",
@@ -1833,7 +1906,8 @@
         "lastUpdated": "Senast uppdaterad"
       },
       "sourceKind": {
-        "push": "Push-API"
+        "push": "Push-API",
+        "curated": "Kurerad"
       },
       "datasetSource": {
         "badge": "Dataset",
@@ -1983,6 +2057,12 @@
         "pushSubmit": "Skapa push-källa",
         "pushToastSuccess": "Push-källa skapad",
         "pushCollectionRequired": "Push-källor måste tillhöra en kunskapsyta",
+        "curatedTitle": "Kurerad källa",
+        "curatedDescription": "Skriv markdown-dokument för hand (OKF).",
+        "curatedSubmit": "Skapa kurerad källa",
+        "curatedNameLabel": "Källans namn",
+        "curatedNamePlaceholder": "Handbok för tjänster",
+        "curatedToastSuccess": "Kurerad källa skapad",
         "sectionSource": "Källa",
         "sectionSourceDetail": "URL och kunskapsyta",
         "sectionIndexing": "Indexering",
@@ -3470,7 +3550,9 @@
       "pushTitle": "Push-API",
       "pushDescription": "Låt ett externt system uppdatera dokument via REST.",
       "openDataTitle": "Öppna data",
-      "openDataDescription": "Färdiga källor från myndigheter — flöden, e-tjänster och dataset — läggs till från sidan Öppna data."
+      "openDataDescription": "Färdiga källor från myndigheter — flöden, e-tjänster och dataset — läggs till från sidan Öppna data.",
+      "curatedTitle": "Kurerad",
+      "curatedDescription": "Skriv markdown-dokument för hand (OKF)."
     },
     "overview": {
       "pagination": {
@@ -3512,12 +3594,21 @@
         "web": "Webb",
         "push": "Push-API",
         "manual_upload": "Uppladdning",
-        "dataset": "Dataset"
+        "dataset": "Dataset",
+        "curated": "Kurerad"
       },
       "failedCount": "{count} misslyckade",
       "goToSource": "Gå till källan",
       "rowActions": "Radåtgärder",
       "importSources": "Importera"
+    },
+    "curated": {
+      "metaTitle": "Kurerade källor",
+      "title": "Kurerade källor",
+      "subtitle": "Handskrivna, markdown-baserade kunskapsytor (Open Knowledge Format).",
+      "emptyTitle": "Inga kurerade källor ännu",
+      "emptyDescription": "Lägg till en kurerad källa i en kunskapsyta och skriv dokument i redigeraren.",
+      "docCount": "{count, plural, one {# dokument} other {# dokument}}"
     },
     "push": {
       "metaTitle": "Push-API",

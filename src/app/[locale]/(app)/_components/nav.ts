@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   MessagesSquare,
+  NotebookPen,
   PlugZap,
   ScrollText,
   Server,
@@ -74,6 +75,12 @@ export const DATA_SOURCES: NavEntry[] = [
   },
   { href: "/open-data", labelKey: "nav.openData", icon: Landmark, can: ["read", "Source"] },
   { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook, can: ["read", "Source"] },
+  {
+    href: "/sources/curated",
+    labelKey: "nav.curatedSources",
+    icon: NotebookPen,
+    can: ["read", "Source"],
+  },
 ];
 
 export const WEB_OPERATIONS: NavEntry[] = [

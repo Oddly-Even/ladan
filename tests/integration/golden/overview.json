@@ -32,7 +32,8 @@
                 "web_page",
                 "file",
                 "document",
-                "feed_entry"
+                "feed_entry",
+                "curated"
               ]
             }
           },

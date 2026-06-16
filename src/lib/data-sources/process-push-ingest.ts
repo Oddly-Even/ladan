@@ -130,6 +130,9 @@ export async function processPushIngest(
         chunkOverlap: model.chunkOverlap,
       })
     ).map((c) => header + c);
+    // A body-less stub (a valid curated/OKF concept) splits to zero chunks —
+    // index the title alone so the doc reaches `ready` instead of `failed`.
+    if (chunks.length === 0) chunks.push(header.trim());
     perDoc.push({ id: row.id, chunks });
     flat.push(...chunks);
   }

@@ -18,7 +18,7 @@
         "maxLength": 256
       },
       "types": {
-        "description": "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`). Narrows within any operator-configured ceiling.",
+        "description": "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`, `curated`). Narrows within any operator-configured ceiling.",
         "minItems": 1,
         "type": "array",
         "items": {
@@ -28,7 +28,8 @@
             "web_page",
             "file",
             "document",
-            "feed_entry"
+            "feed_entry",
+            "curated"
           ]
         }
       },

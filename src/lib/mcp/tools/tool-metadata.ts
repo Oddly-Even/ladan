@@ -636,7 +636,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         type: "enum[]",
         required: false,
         description:
-          "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`). Narrows within any operator-configured ceiling.",
+          "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`, `curated`). Narrows within any operator-configured ceiling.",
       },
       {
         name: "date_from",

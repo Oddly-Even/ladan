@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowUpRight, FileUp, Globe, MoreHorizontal, Table2, Webhook } from "lucide-react";
+import {
+  ArrowUpRight,
+  FileUp,
+  Globe,
+  MoreHorizontal,
+  NotebookPen,
+  Table2,
+  Webhook,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -19,7 +27,7 @@ export type SourceRow = {
   id: string;
   name: string;
   slug: string;
-  kind: "web" | "manual_upload" | "push" | "dataset";
+  kind: "web" | "manual_upload" | "push" | "dataset" | "curated";
   collectionSlug: string;
   collectionName: string;
   crawlSourceId: string | null;
@@ -29,14 +37,22 @@ export type SourceRow = {
 };
 
 function hrefFor(source: SourceRow): string {
-  return source.kind === "web" && source.crawlSourceId
-    ? `/crawls/${source.crawlSourceId}`
-    : `/collections/${source.collectionSlug}`;
+  if (source.kind === "web" && source.crawlSourceId) return `/crawls/${source.crawlSourceId}`;
+  if (source.kind === "curated") return `/sources/curated/${source.id}`;
+  return `/collections/${source.collectionSlug}`;
 }
 
 function KindBadge({ kind, label }: { kind: SourceRow["kind"]; label: string }) {
   const Icon =
-    kind === "web" ? Globe : kind === "push" ? Webhook : kind === "dataset" ? Table2 : FileUp;
+    kind === "web"
+      ? Globe
+      : kind === "push"
+        ? Webhook
+        : kind === "dataset"
+          ? Table2
+          : kind === "curated"
+            ? NotebookPen
+            : FileUp;
   return (
     <Badge variant="secondary" className="gap-1.5">
       <Icon className="size-3" strokeWidth={1.75} />

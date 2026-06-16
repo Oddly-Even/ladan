@@ -14,13 +14,13 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
-import { fsPathOf, type BrowseDocKind } from "@/lib/sources/page-tree";
+import { curatedDcatPath, fsPathOf, type BrowseDocKind } from "@/lib/sources/page-tree";
 import { s3Storage } from "@/lib/files/storage";
 import type { EndpointFile, EndpointFileContent, EndpointFilesProvider } from "./types";
 
 const PATH_SEP = "\x1f";
 
-const BROWSE_KINDS = ["web_page", "e_service", "feed_entry", "file"] as const;
+const BROWSE_KINDS = ["web_page", "e_service", "feed_entry", "file", "curated"] as const;
 
 type FileRef =
   | { kind: "document"; id: string }
@@ -67,6 +67,7 @@ async function buildIndex(
       id: dataSource.id,
       collectionId: dataSource.collectionId,
       name: dataSource.name,
+      slug: dataSource.slug,
       kind: dataSource.kind,
     })
     .from(dataSource)
@@ -93,6 +94,7 @@ async function buildIndex(
       kind: sourceDocument.kind,
       title: sourceDocument.title,
       mimeType: sourceDocument.mimeType,
+      metadata: sourceDocument.metadata,
       effectiveDate: sourceDocument.effectiveDate,
       publishedAt: sourceDocument.publishedAt,
       fetchedAt: sourceDocument.fetchedAt,
@@ -108,7 +110,15 @@ async function buildIndex(
     );
 
   for (const doc of docs) {
-    const rel = fsPathOf({ externalId: doc.externalId, kind: doc.kind as BrowseDocKind });
+    // Curated docs aren't http(s)-keyed, so `fsPathOf` can't map them — they get
+    // a source-scoped `curated/<source-slug>/<concept>.md` path instead.
+    const rel =
+      doc.kind === "curated"
+        ? (() => {
+            const src = sourceById.get(doc.dataSourceId);
+            return src ? curatedDcatPath(src.slug, doc.externalId) : null;
+          })()
+        : fsPathOf({ externalId: doc.externalId, kind: doc.kind as BrowseDocKind });
     if (!rel) continue;
     const slug = collectionById.get(doc.collectionId)?.slug;
     if (!slug) continue;
@@ -120,6 +130,10 @@ async function buildIndex(
     if (existing && (existing.fetchedAt?.getTime() ?? 0) >= (doc.fetchedAt?.getTime() ?? 0)) {
       continue;
     }
+    const fmDescription =
+      doc.kind === "curated" && typeof doc.metadata?.description === "string"
+        ? doc.metadata.description
+        : null;
     const title = doc.title?.trim() || doc.externalId;
     index.set(key, {
       fetchedAt: doc.fetchedAt,
@@ -127,7 +141,7 @@ async function buildIndex(
       file: {
         path,
         title,
-        description: title,
+        description: fmDescription ?? title,
         mediaType: docMediaType(doc.kind, doc.mimeType),
         issuedAt: doc.publishedAt,
         modifiedAt: doc.effectiveDate,

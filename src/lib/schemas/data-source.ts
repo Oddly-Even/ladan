@@ -1,6 +1,7 @@
 import { z } from "@/lib/openapi/zod";
+import { MAX_CONCEPT_ID_LENGTH, validateConceptId } from "@/lib/curated/concept-id";
 
-export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push", "dataset"]);
+export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push", "dataset", "curated"]);
 
 // The push-source slug is an internal handle (storage path + lookup key), never
 // part of the ingest URL — that uses the source UUID. So the operator/client
@@ -307,6 +308,99 @@ export const CaptureDocumentShape = {
 };
 export const CaptureDocumentSchema = z.object(CaptureDocumentShape).openapi("CaptureDocument");
 export type CaptureDocument = z.infer<typeof CaptureDocumentSchema>;
+
+// ---------------------------------------------------------------------------
+// Curated knowledge spaces (OKF-based, see docs/curated-knowledge.md)
+// ---------------------------------------------------------------------------
+
+/** A curated source: a hand-authored, markdown-based OKF bundle in a collection. */
+export const CuratedSourceCreateSchema = z
+  .object({
+    kind: z.literal("curated"),
+    name: z.string().min(1).max(200),
+  })
+  .openapi("CuratedSourceCreate");
+export type CuratedSourceCreate = z.infer<typeof CuratedSourceCreateSchema>;
+
+/**
+ * OKF concept id: a bundle-relative path with the `.md` suffix removed. Becomes
+ * `source_document.external_id`; its directory segments become `path[]`. Rules
+ * (reserved leaves, traversal, suffix) live in `validateConceptId`.
+ */
+export const ConceptIdSchema = z
+  .string()
+  .min(1)
+  .max(MAX_CONCEPT_ID_LENGTH)
+  .superRefine((val, ctx) => {
+    try {
+      validateConceptId(val);
+    } catch (e) {
+      ctx.addIssue({
+        code: "custom",
+        message: e instanceof Error ? e.message : "invalid concept id",
+      });
+    }
+  })
+  .describe(
+    'OKF concept id: bundle-relative path without ".md", e.g. "services/permits/building".',
+  );
+
+/**
+ * OKF frontmatter. `type` is the only required key; the recommended keys are
+ * typed loosely and unknown keys are preserved (OKF requires round-trip
+ * preservation), which is why this is a catchall object stored verbatim in
+ * `source_document.metadata`.
+ */
+export const OkfFrontmatterSchema = z
+  .object({
+    type: z.string().min(1).describe('Concept type (required), e.g. "Service", "FAQ", "Policy".'),
+    title: z.string().min(1).max(500).optional(),
+    description: z.string().max(2000).optional(),
+    resource: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe("URI of the underlying asset (OKF resource)."),
+    tags: z.array(z.string().min(1).max(100)).max(64).optional(),
+    timestamp: z.string().max(64).optional().describe("ISO 8601 datetime of last change."),
+  })
+  .catchall(z.unknown());
+export type OkfFrontmatter = z.infer<typeof OkfFrontmatterSchema>;
+
+export const CuratedDocUpsertShape = {
+  conceptId: ConceptIdSchema,
+  frontmatter: OkfFrontmatterSchema,
+  body: z
+    .string()
+    .max(MAX_DOCUMENT_CHARS)
+    .describe("Markdown body of the concept (no frontmatter)."),
+};
+export const CuratedDocUpsertSchema = z.object(CuratedDocUpsertShape).openapi("CuratedDocUpsert");
+export type CuratedDocUpsert = z.infer<typeof CuratedDocUpsertSchema>;
+
+/** Delete a curated doc by its concept id (web action: source id passed separately). */
+export const CuratedDocDeleteShape = {
+  conceptId: ConceptIdSchema,
+};
+export const CuratedDocDeleteSchema = z.object(CuratedDocDeleteShape).openapi("CuratedDocDelete");
+export type CuratedDocDelete = z.infer<typeof CuratedDocDeleteSchema>;
+
+/** Delete a curated doc — MCP variant carrying the source id in the body (so the
+ *  destructive op can declare a confirm summary, which `pathBodyOp` can't). */
+export const DeleteCuratedDocShape = {
+  dataSourceId: z.uuid().describe("Curated source id (UUID)."),
+  conceptId: ConceptIdSchema,
+};
+export const DeleteCuratedDocSchema = z.object(DeleteCuratedDocShape).openapi("DeleteCuratedDoc");
+export type DeleteCuratedDoc = z.infer<typeof DeleteCuratedDocSchema>;
+
+/** Rename (move) a curated doc: change its concept id, rewriting inbound links. */
+export const CuratedDocRenameShape = {
+  oldConceptId: ConceptIdSchema,
+  newConceptId: ConceptIdSchema,
+};
+export const CuratedDocRenameSchema = z.object(CuratedDocRenameShape).openapi("CuratedDocRename");
+export type CuratedDocRename = z.infer<typeof CuratedDocRenameSchema>;
 
 export const DataSourcePublicSchema = z
   .object({

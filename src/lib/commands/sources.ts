@@ -84,7 +84,10 @@ import { PageShape } from "./pagination";
 // additionally resolves the slug to its id (used by callers) and 404s an
 // unknown slug.
 // ---------------------------------------------------------------------------
-async function requireWritableCollectionSlug(authz: AuthzContext, slug: string): Promise<string> {
+export async function requireWritableCollectionSlug(
+  authz: AuthzContext,
+  slug: string,
+): Promise<string> {
   const [row] = await db
     .select({ id: collection.id })
     .from(collection)

@@ -44,6 +44,7 @@ const PAGE_TYPE_VALUES = [
   "file",
   "document",
   "feed_entry",
+  "curated",
 ] as const satisfies readonly PageType[];
 
 export const OverviewConfigSchema = z.object({

@@ -158,7 +158,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [RAG retrieval modes](docs/rag-retrieval-modes.md)
 - [Web crawling and sources](docs/crawling.md)
 - [Source catalog (källkatalog)](docs/source-catalog.md) · [DCAT publishing & harvesting](docs/dcat.md)
-- [Push ingestion API](docs/push-ingestion.md) · [File uploads & file-workbench](docs/file-workbench.md) · [Audio transcription](docs/audio-transcription.md)
+- [Push ingestion API](docs/push-ingestion.md) · [Curated knowledge spaces (OKF)](docs/curated-knowledge.md) · [File uploads & file-workbench](docs/file-workbench.md) · [Audio transcription](docs/audio-transcription.md)
 - [Omvärldsbevakning](docs/omvarldsbevakning.md) · [Insights (knowledge-gap analytics)](docs/insights.md) · [Space-setup assistant](docs/space-setup.md)
 - [Evaluation harness](docs/evaluation.md)
 

@@ -66,6 +66,21 @@ export function fsPathOf(doc: Pick<BrowseDoc, "externalId" | "kind">): string[] 
   return segments;
 }
 
+/**
+ * Collection-relative virtual path for a curated (OKF) document. Curated
+ * `external_id`s are bundle concept ids (not http URLs), so `fsPathOf` can't map
+ * them. The source slug is part of the path because a collection may hold
+ * several curated sources that share concept ids:
+ *   `curated/<source-slug>/<concept-id>.md`.
+ * Used by both the DCAT catalog (which prefixes the collection slug) and the
+ * DCAT changelog (which stores the path collection-relative).
+ */
+export function curatedDcatPath(sourceSlug: string, conceptId: string): string[] {
+  const segments = conceptId.split("/").map(decodeSegment);
+  segments[segments.length - 1] += ".md";
+  return ["curated", sourceSlug, ...segments];
+}
+
 export function buildBrowseIndex(docs: BrowseDoc[]): BrowseIndex {
   const index: BrowseIndex = new Map();
   for (const doc of docs) {

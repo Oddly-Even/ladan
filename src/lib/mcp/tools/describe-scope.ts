@@ -214,6 +214,7 @@ const CONTENT_TYPE_LABELS: Record<PageType, [singular: string, plural: string]> 
   e_service: ["e-service", "e-services"],
   document: ["document", "documents"],
   feed_entry: ["feed entry", "feed entries"],
+  curated: ["curated document", "curated documents"],
 };
 
 function contentTypeSummary(types: Partial<Record<PageType, number>>): string {

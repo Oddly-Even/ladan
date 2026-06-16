@@ -470,7 +470,7 @@ export async function searchKnowledge(
   ): SQL =>
     type === "file"
       ? fileTableSelect(name, collectionId, ranking, innerLimit, sdFilter, group.meta.dim)
-      : type === "document"
+      : type === "document" || type === "curated"
         ? documentTableSelect(name, collectionId, ranking, innerLimit, sdFilter, group.meta.dim)
         : pageTableSelect(name, collectionId, ranking, innerLimit, sdFilter, group.meta.dim);
 
@@ -816,7 +816,7 @@ function documentTableSelect(
         ELSE sd.id::text
       END AS source_id,
       c.id::text AS chunk_id,
-      CASE WHEN sd.kind IN ('web_page', 'e_service') THEN sd.id::text ELSE NULL::text END AS source_document_id,
+      CASE WHEN sd.kind IN ('web_page', 'e_service', 'curated') THEN sd.id::text ELSE NULL::text END AS source_document_id,
       COALESCE(sd.mime_type, uf.mime_type) AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
       sd.published_at AS published_at,

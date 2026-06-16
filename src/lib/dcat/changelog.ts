@@ -12,18 +12,27 @@
  */
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { dcatChange, sourceDocument, uploadedFile } from "@/lib/db/schema";
+import { dataSource, dcatChange, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-import { fsPathOf, type BrowseDocKind } from "@/lib/sources/page-tree";
+import { curatedDcatPath, fsPathOf, type BrowseDocKind } from "@/lib/sources/page-tree";
 
 export type DcatOp = "create" | "update" | "delete";
 
-const BROWSE_KIND_LIST = ["web_page", "e_service", "feed_entry", "file"] as const;
+const BROWSE_KIND_LIST = ["web_page", "e_service", "feed_entry", "file", "curated"] as const;
 const BROWSE_KINDS: ReadonlySet<string> = new Set(BROWSE_KIND_LIST);
 
-/** Collection-relative virtual path of a document, or null = not on the files surface. */
-export function dcatDocumentPath(externalId: string, kind: string): string[] | null {
+/**
+ * Collection-relative virtual path of a document, or null = not on the files
+ * surface. Curated docs need the source slug to form their
+ * `curated/<source-slug>/<concept>.md` path; without it they are skipped.
+ */
+export function dcatDocumentPath(
+  externalId: string,
+  kind: string,
+  sourceSlug?: string | null,
+): string[] | null {
   if (!BROWSE_KINDS.has(kind)) return null;
+  if (kind === "curated") return sourceSlug ? curatedDcatPath(sourceSlug, externalId) : null;
   return fsPathOf({ externalId, kind: kind as BrowseDocKind });
 }
 
@@ -84,6 +93,8 @@ export type DocumentChangeInput = {
   dataSourceId: string | null;
   externalId: string;
   kind: string;
+  /** Required for `curated` docs (part of their path); ignored for other kinds. */
+  sourceSlug?: string | null;
   /** Hex content hash; null/undefined for deletes. */
   contentHashHex?: string | null;
 };
@@ -95,7 +106,7 @@ export async function recordDcatDocumentChanges(
   try {
     const rows: ChangeRowInput[] = [];
     for (const doc of docs) {
-      const path = dcatDocumentPath(doc.externalId, doc.kind);
+      const path = dcatDocumentPath(doc.externalId, doc.kind, doc.sourceSlug);
       if (!path) continue;
       rows.push({
         entityKind: "document",
@@ -155,9 +166,11 @@ export async function seedDcatChangelogForCollections(collectionIds: string[]): 
       dataSourceId: sourceDocument.dataSourceId,
       externalId: sourceDocument.externalId,
       kind: sourceDocument.kind,
+      sourceSlug: dataSource.slug,
       contentHash: sql<string>`encode(${sourceDocument.contentHash}, 'hex')`,
     })
     .from(sourceDocument)
+    .leftJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(
       and(
         inArray(sourceDocument.collectionId, collectionIds),
@@ -167,7 +180,7 @@ export async function seedDcatChangelogForCollections(collectionIds: string[]): 
     );
   const docRows: ChangeRowInput[] = [];
   for (const doc of docs) {
-    const path = dcatDocumentPath(doc.externalId, doc.kind);
+    const path = dcatDocumentPath(doc.externalId, doc.kind, doc.sourceSlug);
     if (!path) continue;
     docRows.push({
       entityKind: "document",

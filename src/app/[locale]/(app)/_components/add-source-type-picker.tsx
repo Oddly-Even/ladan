@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Globe, Landmark, Webhook } from "lucide-react";
+import { Globe, Landmark, NotebookPen, Webhook } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import type { EmbeddingModelOption } from "@/components/inline-collection-create
 import { Link } from "@/i18n/navigation";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
 import { PushSourceDialog } from "../collections/[slug]/push-source-dialog";
+import { CuratedSourceDialog } from "../collections/[slug]/curated-source-dialog";
 
 export function AddSourceTypePicker({
   collectionSlug,
@@ -34,6 +35,7 @@ export function AddSourceTypePicker({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [webOpen, setWebOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
+  const [curatedOpen, setCuratedOpen] = useState(false);
 
   function chooseWeb() {
     setPickerOpen(false);
@@ -43,6 +45,11 @@ export function AddSourceTypePicker({
   function choosePush() {
     setPickerOpen(false);
     setPushOpen(true);
+  }
+
+  function chooseCurated() {
+    setPickerOpen(false);
+    setCuratedOpen(true);
   }
 
   return (
@@ -83,7 +90,21 @@ export function AddSourceTypePicker({
                 </span>
               </span>
             </Button>
-            {/* Curated open-data sources (catalog entries, e-services, datasets)
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto justify-start gap-3 px-3 py-3 text-left"
+              onClick={chooseCurated}
+            >
+              <NotebookPen className="size-4 shrink-0" strokeWidth={1.75} />
+              <span className="grid gap-0.5">
+                <span className="text-sm font-medium">{t("curatedTitle")}</span>
+                <span className="text-muted-foreground text-xs font-normal">
+                  {t("curatedDescription")}
+                </span>
+              </span>
+            </Button>
+            {/* Open-data sources (catalog entries, e-services, datasets)
                 are installed from the dedicated /open-data surface. */}
             <Link
               href="/open-data"
@@ -119,6 +140,14 @@ export function AddSourceTypePicker({
         defaultEmbeddingModelId={defaultEmbeddingModelId}
         open={pushOpen}
         onOpenChange={setPushOpen}
+      />
+      <CuratedSourceDialog
+        collectionSlug={collectionSlug}
+        availableCollections={availableCollections}
+        embeddingModels={embeddingModels}
+        defaultEmbeddingModelId={defaultEmbeddingModelId}
+        open={curatedOpen}
+        onOpenChange={setCuratedOpen}
       />
     </>
   );

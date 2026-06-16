@@ -185,7 +185,9 @@ function desiredSetSql(
           ? sql`sd.kind IN ('file', 'manual_upload')`
           : tuple.type === "document"
             ? sql`sd.kind = 'push'`
-            : sql`sd.kind = ${tuple.type}`
+            : tuple.type === "curated"
+              ? sql`sd.kind = 'curated'`
+              : sql`sd.kind = ${tuple.type}`
       }
   `;
 

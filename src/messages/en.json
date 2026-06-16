@@ -1,4 +1,75 @@
 {
+  "Curated": {
+    "subtitle": "Hand-authored markdown documents (Open Knowledge Format)",
+    "backToCollection": "Back to knowledge space",
+    "backToList": "Back to curated sources",
+    "notFound": "Curated source not found",
+    "tree": {
+      "newDoc": "New",
+      "import": "Import",
+      "export": "Export",
+      "empty": "No documents yet"
+    },
+    "editor": {
+      "bold": "Bold",
+      "italic": "Italic",
+      "heading": "Heading",
+      "bulletList": "Bullet list",
+      "orderedList": "Numbered list",
+      "code": "Code block",
+      "insertLink": "Link to document (⌘K)",
+      "linkHint": "Type [[ or press ⌘K to link a document. Click a link to open it.",
+      "linkBroken": "No document \"{conceptId}\" in this source.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Document saved",
+      "saveFailed": "Could not save the document",
+      "delete": "Delete",
+      "deleted": "Document deleted",
+      "deleteFailed": "Could not delete the document",
+      "cancel": "Cancel",
+      "type": "Type",
+      "typePlaceholder": "e.g. Service, FAQ, Policy",
+      "title": "Title",
+      "description": "Description",
+      "resource": "Resource URI",
+      "resourcePlaceholder": "https://example.se/the-source",
+      "resourceHelp": "Link to the underlying asset this document describes (the official page, dataset, or record). Optional.",
+      "tags": "Labels",
+      "tagsPlaceholder": "Add a label…",
+      "tagsCreate": "Create \"{tag}\"",
+      "tagsEmpty": "No matching labels",
+      "typeRequired": "Type is required",
+      "brokenLinks": "Broken links",
+      "noSelection": "Select or create a document in {source}",
+      "confirmDeleteTitle": "Delete document",
+      "confirmDeleteBody": "Delete \"{conceptId}\"? This cannot be undone."
+    },
+    "newDoc": {
+      "title": "New document",
+      "description": "The concept id is the document's path without the .md suffix.",
+      "conceptIdLabel": "Concept id",
+      "typeLabel": "Type",
+      "create": "Create",
+      "creating": "Creating…",
+      "exists": "A document with that concept id already exists",
+      "failed": "Could not create the document"
+    },
+    "import": {
+      "done": "Imported {upserted} document(s), removed {deleted}",
+      "failed": "Import failed"
+    },
+    "rename": {
+      "action": "Rename",
+      "title": "Rename document",
+      "description": "Change the concept id. Inbound links in other documents are rewritten.",
+      "conceptIdLabel": "New concept id",
+      "submit": "Rename",
+      "renaming": "Renaming…",
+      "exists": "A document with that concept id already exists",
+      "failed": "Could not rename the document"
+    }
+  },
   "CrawlConfig": {
     "urlLabel": "URL",
     "urlPlaceholder": "example.com/docs",
@@ -301,6 +372,7 @@
       "insights": "Insights",
       "sources": "Overview",
       "pushSources": "Push API",
+      "curatedSources": "Curated",
       "web": "Web",
       "webSources": "Sources",
       "webHealth": "Health",
@@ -380,6 +452,7 @@
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
       "pushSources": "Push API",
+      "curatedSources": "Curated",
       "openData": "Open data",
       "insights": "Insights",
       "queries": "Query log",
@@ -1858,7 +1931,8 @@
         "lastUpdated": "Last updated"
       },
       "sourceKind": {
-        "push": "Push API"
+        "push": "Push API",
+        "curated": "Curated"
       },
       "datasetSource": {
         "badge": "Dataset",
@@ -2008,6 +2082,12 @@
         "pushSubmit": "Create push source",
         "pushToastSuccess": "Push source created",
         "pushCollectionRequired": "Push sources must belong to a knowledge space",
+        "curatedTitle": "Curated source",
+        "curatedDescription": "Hand-write markdown documents (OKF).",
+        "curatedSubmit": "Create curated source",
+        "curatedNameLabel": "Source name",
+        "curatedNamePlaceholder": "Service handbook",
+        "curatedToastSuccess": "Curated source created",
         "sectionSource": "Source",
         "sectionSourceDetail": "URL and knowledge space",
         "sectionIndexing": "Indexing",
@@ -3495,7 +3575,9 @@
       "pushTitle": "Push API",
       "pushDescription": "Let an external system upsert documents through REST.",
       "openDataTitle": "Open data",
-      "openDataDescription": "Ready-made authority sources — feeds, e-services and datasets — are added from the Open data page."
+      "openDataDescription": "Ready-made authority sources — feeds, e-services and datasets — are added from the Open data page.",
+      "curatedTitle": "Curated",
+      "curatedDescription": "Hand-write markdown documents (OKF)."
     },
     "overview": {
       "pagination": {
@@ -3537,12 +3619,21 @@
         "web": "Web",
         "push": "Push API",
         "manual_upload": "Manual upload",
-        "dataset": "Dataset"
+        "dataset": "Dataset",
+        "curated": "Curated"
       },
       "failedCount": "{count} failed",
       "goToSource": "Go to source",
       "rowActions": "Row actions",
       "importSources": "Import"
+    },
+    "curated": {
+      "metaTitle": "Curated sources",
+      "title": "Curated sources",
+      "subtitle": "Hand-authored, markdown-based knowledge spaces (Open Knowledge Format).",
+      "emptyTitle": "No curated sources yet",
+      "emptyDescription": "Add a curated source to a knowledge space, then write documents in the editor.",
+      "docCount": "{count, plural, one {# document} other {# documents}}"
     },
     "push": {
       "metaTitle": "Push API",

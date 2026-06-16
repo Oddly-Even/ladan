@@ -7,6 +7,7 @@ Ladan speaks the Swedish/EU open-data standards in both directions. An endpoint 
 Both directions hang off one abstraction: a template's **files provider** (`McpTemplate.files`). A template that declares one exposes a virtual filesystem of files for its endpoints. No template is special-cased downstream.
 
 - `knowledge` (and `feeds`, `open-eplatform`): the collections' ready documents, mapped to paths the same way the collection browse UI does (`<collection>/<host>/<page>.md`), plus collection-owned uploaded files under `<collection>/files/<name>`. Dataset pulls (SCB, Kolada, Socialstyrelsen) appear here automatically.
+- Curated (OKF) documents are included, under `<collection>/curated/<source-slug>/<concept-id>.md`. The source slug is part of the path because a collection may hold several curated sources sharing concept ids. The download serves the document's markdown (masked variant, like every external read). See `docs/curated-knowledge.md`.
 - `management`: generated exports (`exports/users.csv`, `exports/settings.json`).
 
 Push and manual-upload documents are not part of the files surface in v1.
@@ -29,7 +30,7 @@ Registering at dataportal.se: validate the catalog output in DIGG's sandbox (`ht
 
 ### The change feed
 
-The feed is an LDES stream of Activity Streams events (`as:Create`, `as:Update`, `as:Delete`) with each entity's current description in a named graph, retained per the `ldes:LatestVersionSubset` policy (latest event per entity, deletes stay as tombstones). Events come from the `dcat_change` table, written by the content write paths (crawl persist, uploads, deletes, prunes) and backfilled when DCAT is enabled. Management endpoints have no changelog, so their feed synthesizes hash-keyed update members from the current files.
+The feed is an LDES stream of Activity Streams events (`as:Create`, `as:Update`, `as:Delete`) with each entity's current description in a named graph, retained per the `ldes:LatestVersionSubset` policy (latest event per entity, deletes stay as tombstones). Events come from the `dcat_change` table, written by the content write paths (crawl persist, uploads, deletes, prunes, curated edits) and backfilled when DCAT is enabled. Management endpoints have no changelog, so their feed synthesizes hash-keyed update members from the current files. Renaming a curated document moves its dataset to the new path and emits an `as:Delete` tombstone at the old path (keyed by a deterministic, path-derived synthetic entity id, since the document's own row keeps its id and moves to the new path).
 
 DCAT-AP Feeds is a SEMIC **living standard, still draft**. The routes send `x-spec-status: dcat-ap-feeds-draft` and the spec-shaped code stays isolated under `src/lib/dcat/feed/`.
 

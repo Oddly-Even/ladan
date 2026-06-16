@@ -1,0 +1,52 @@
+# Curated knowledge spaces
+
+A curated source is a hand-authored, markdown-based knowledge space inside a collection. Operators write documents in a web editor instead of crawling or pushing them. Curated documents flow through the same embedding and retrieval path as every other source, so they are searchable like anything else, and they are filterable on their own.
+
+The on-disk and interchange format is the **Open Knowledge Format (OKF) v0.1** ([spec](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)). A curated source exports and imports as an OKF bundle.
+
+Source: `src/lib/curated/**`, `src/lib/commands/curated.ts`, `src/app/[locale]/(app)/collections/[slug]/curated/**`.
+
+## Model
+
+A curated source is a `data_source` of kind `curated`, owned 1:1 by a collection (like push). A collection may hold several curated sources alongside web, push, and dataset sources.
+
+Each OKF concept is one `source_document` of kind `curated`:
+
+- **Concept id** is the document's bundle path without the `.md` suffix, for example `services/permits/building`. It is the `external_id` (the per-source unique key). Its directory segments become the browse `path[]`, and its leaf is the title fallback.
+- **Frontmatter** is YAML metadata. `type` is required. The recommended keys are `title`, `description`, `resource` (a URI for the underlying asset), `tags`, and `timestamp` (ISO 8601, mapped to the document's modified date). Unknown keys are preserved verbatim in `metadata` so an export round-trips.
+- **Body** is markdown.
+
+Concept ids are validated (`src/lib/curated/concept-id.ts`): no `.md` suffix, no leading slash, no `.`/`..` segments, no backslashes or control characters, and the reserved OKF filenames `index` and `log` are rejected as leaves.
+
+## Ingestion
+
+Curated writes reuse the push pipeline. A save writes the `source_document` row, a drain job chunks and embeds it, and a reconcile copies the vectors into the collection's Tier-2 search tables. The REST push routes stay push-only (`resolvePushCtx` asserts kind `push`); curated writes go through the command layer and a separate `resolveCuratedCtx`.
+
+Curated documents get their own Tier-2 partition (`PageType` `curated`). `search_knowledge` returns them by default and accepts `types: ["curated"]` to retrieve only authoritative curated content.
+
+## Internal links
+
+Curated documents may link to each other with plain GitHub-flavored markdown links to another concept's `.md` path:
+
+- Bundle-root absolute (recommended): `[label](/services/permits/fees.md)`
+- Relative to the linking document's directory: `[label](./fees.md)`
+
+Links resolve to `source_document_relation` rows (`relationType` `related`). Resolution is relative to the linking document's containing directory, so from `services/permits/building` the link `./fees.md` resolves to `services/permits/fees`. Broken links (no such document) are tolerated, never an error, and surface as warnings in the editor (recomputed from the markdown, never stored in frontmatter). Renaming a document rewrites inbound links in sibling documents.
+
+This link graph is curated-only. It is not enforced for crawled or pushed content, where the link structure cannot be controlled.
+
+## Export and import
+
+Export downloads the source as an OKF bundle zip: one `<concept-id>.md` per document (frontmatter plus body), plus a reserved root `index.md` carrying `okf_version`. The stored `metadata` is the canonical frontmatter; columns are mapped back only when the frontmatter omits a recommended key (`resource`, `timestamp`, `title`).
+
+Import accepts a zip. Reserved files (`index.md`, `log.md`) are skipped. Every other `.md` must parse with a non-empty `type`, otherwise the whole import is rejected before any write. Import is two-pass: it upserts all documents first, then reconciles links across the full concept set (so a document may link to one that appears later in the bundle). Documents absent from the bundle are deleted.
+
+Export and import round-trip semantically, not byte-for-byte: YAML comment, key order, and scalar formatting do not survive the parse plus JSONB store.
+
+## DCAT
+
+Curated documents are published on the DCAT files surface under `<collection>/curated/<source-slug>/<concept-id>.md`. See [DCAT](dcat.md).
+
+## Operating
+
+Open a collection, add a Curated source, and edit in the workspace at `/collections/<slug>/curated/<source-id>`. The same operations are available over the management MCP server: `create_curated_source`, `upsert_curated_doc`, `rename_curated_doc`, `delete_curated_doc`, `delete_curated_source`, `list_curated_sources`.

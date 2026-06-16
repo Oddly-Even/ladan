@@ -1,8 +1,16 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
-import { resolvePageDates } from "@oddly-even/kravla";
+import {
+  collection,
+  dataSource,
+  sourceDocument,
+  sourceDocumentRelation,
+  uploadedFile,
+} from "@/lib/db/schema";
+import { resolvePageDates, toIsoDate, type PageDates } from "@oddly-even/kravla";
+import { validateConceptId } from "@/lib/curated/concept-id";
+import type { CuratedDocUpsert } from "@/lib/schemas/data-source";
 import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
@@ -172,6 +180,24 @@ export async function resolvePushCtx(dataSourceId: string): Promise<PushCtx> {
 }
 
 /**
+ * Push-only public wrapper: resolves the push context (asserting `kind='push'`,
+ * which keeps the REST push/sync/file routes push-scoped) then writes the row
+ * with kind `push`. See `writeSourceDocumentRow` for the write semantics.
+ */
+export async function upsertPushDocumentRaw(
+  dataSourceId: string,
+  input: UpsertSourceDocumentInput,
+  ctx?: PushCtx,
+): Promise<UpsertRawOutcome> {
+  const resolvedCtx = ctx ?? (await resolvePushCtx(dataSourceId));
+  return writeSourceDocumentRow(dataSourceId, "push", input, resolvedCtx);
+}
+
+type WriteDocKind = "push" | "curated";
+/** Minimal context for the row write — a superset is fine (e.g. `PushCtx`). */
+type WriteCtx = { collectionId: string; embeddingModelId: string };
+
+/**
  * Cheap, bounded write path for a single pushed document — NO provider call.
  * Validates, computes the two fingerprints, and upserts the raw
  * `source_document` row. Two short-circuits keep re-syncs cheap:
@@ -188,16 +214,18 @@ export async function resolvePushCtx(dataSourceId: string): Promise<PushCtx> {
  * a bulk batch enqueues once for the whole request. Pass a pre-resolved `ctx`
  * to skip the per-item join when looping a batch.
  */
-export async function upsertPushDocumentRaw(
+async function writeSourceDocumentRow(
   dataSourceId: string,
+  kind: WriteDocKind,
   input: UpsertSourceDocumentInput,
-  ctx?: PushCtx,
+  resolvedCtx: WriteCtx,
+  opts?: { dates?: PageDates },
 ): Promise<UpsertRawOutcome> {
-  const resolvedCtx = ctx ?? (await resolvePushCtx(dataSourceId));
-
   const resolved = contentFromInput(input);
   const rawText = resolved.text.trim();
-  if (!rawText) throw new Error("document text is empty");
+  // Curated docs may be stubs (frontmatter only, no body) — a valid OKF concept.
+  // Other kinds (push) still require content.
+  if (!rawText && kind !== "curated") throw new Error("document text is empty");
   // The masking step of the pipeline (docs/personal-data.md): the original is
   // stored as raw_text and hashed below; the drain job chunks from
   // COALESCE(masked_text, raw_text). A masked-variant change flips the row
@@ -225,7 +253,7 @@ export async function upsertPushDocumentRaw(
   // Push payloads may carry article / Dublin Core dates in `metadata`; fall
   // back to the write time when they don't (push has no fetch signal).
   const now = new Date();
-  const dates = resolvePageDates({ metadata: input.metadata ?? null });
+  const dates = opts?.dates ?? resolvePageDates({ metadata: input.metadata ?? null });
   const publishedAt = dates.publishedAt ? new Date(dates.publishedAt) : null;
   const modifiedAt = dates.modifiedAt ? new Date(dates.modifiedAt) : null;
   const effectiveDate = modifiedAt ?? publishedAt ?? now;
@@ -242,7 +270,7 @@ export async function upsertPushDocumentRaw(
     .values({
       dataSourceId,
       collectionId: resolvedCtx.collectionId,
-      kind: "push",
+      kind,
       externalId: input.externalId,
       title,
       uri,
@@ -607,4 +635,329 @@ export async function deletePushDocument(
   if (!row) return { kind: "not-found" };
   await enqueueReconcileForCollections([row.collectionId]);
   return { kind: "deleted" };
+}
+
+// ---------------------------------------------------------------------------
+// Curated (OKF) documents — share the row write + drain with push, but resolve
+// their own (`kind='curated'`) context so the REST push routes can never reach
+// a curated source. See docs/curated-knowledge.md.
+// ---------------------------------------------------------------------------
+
+type CuratedCtx = { collectionId: string; embeddingModelId: string; paused: boolean };
+
+/**
+ * Resolve the collection + embedding model for a CURATED data source. Mirrors
+ * `resolvePushCtx` but asserts `kind='curated'`, keeping curated and push
+ * sources on separate resolvers.
+ */
+export async function resolveCuratedCtx(dataSourceId: string): Promise<CuratedCtx> {
+  const [ctx] = await db
+    .select({
+      collectionId: collection.id,
+      embeddingModelId: collection.embeddingModelId,
+      paused: dataSource.paused,
+    })
+    .from(dataSource)
+    .innerJoin(collection, eq(collection.id, dataSource.collectionId))
+    .where(and(eq(dataSource.id, dataSourceId), eq(dataSource.kind, "curated")))
+    .limit(1);
+  if (!ctx) throw new Error(`curated data_source ${dataSourceId} not found`);
+  return ctx;
+}
+
+/**
+ * Map OKF frontmatter `timestamp` to the modified date that drives recency
+ * (`resolvePageDates` only understands crawl date signals, not OKF's key).
+ * Returns empty dates when the timestamp is absent or unparseable.
+ */
+function curatedDates(frontmatter: CuratedDocUpsert["frontmatter"]): PageDates {
+  const ts = toIsoDate(frontmatter.timestamp);
+  if (!ts) return { publishedAt: null, modifiedAt: null, dateSources: null };
+  return { publishedAt: null, modifiedAt: ts, dateSources: null };
+}
+
+/**
+ * Upsert one curated (OKF) document. Validates the concept id, maps OKF
+ * frontmatter + body onto a `source_document` row (kind `curated`), and stores
+ * the frontmatter verbatim in `metadata` (unknown keys preserved for export
+ * round-trip). Does NOT enqueue the drain — the caller does, gated on
+ * `needsDrain`, so a bundle import enqueues once. Internal-link reconciliation
+ * is a separate step run after the full concept set exists (see links.ts).
+ */
+export async function upsertCuratedDoc(
+  dataSourceId: string,
+  input: CuratedDocUpsert,
+  ctx?: CuratedCtx,
+): Promise<UpsertRawOutcome> {
+  const resolvedCtx = ctx ?? (await resolveCuratedCtx(dataSourceId));
+  const parts = validateConceptId(input.conceptId);
+  const title = input.frontmatter.title ?? parts.leaf;
+  const uri = typeof input.frontmatter.resource === "string" ? input.frontmatter.resource : null;
+  return writeSourceDocumentRow(
+    dataSourceId,
+    "curated",
+    {
+      externalId: input.conceptId,
+      title,
+      uri,
+      path: parts.dir,
+      markdown: input.body,
+      mimeType: "text/markdown",
+      metadata: input.frontmatter,
+    },
+    resolvedCtx,
+    { dates: curatedDates(input.frontmatter) },
+  );
+}
+
+export type CuratedDocRow = {
+  id: string;
+  conceptId: string;
+  title: string | null;
+  uri: string | null;
+  body: string;
+  /** Verbatim OKF frontmatter as stored in `metadata`. */
+  frontmatter: Record<string, unknown>;
+  modifiedAt: Date | null;
+  status: SourceDocumentStatus;
+};
+
+function toCuratedDocRow(row: {
+  id: string;
+  externalId: string;
+  title: string | null;
+  uri: string | null;
+  rawText: string | null;
+  metadata: Record<string, unknown> | null;
+  modifiedAt: Date | null;
+  status: SourceDocumentStatus;
+}): CuratedDocRow {
+  return {
+    id: row.id,
+    conceptId: row.externalId,
+    title: row.title,
+    uri: row.uri,
+    body: row.rawText ?? "",
+    frontmatter: row.metadata ?? {},
+    modifiedAt: row.modifiedAt,
+    status: row.status,
+  };
+}
+
+const curatedDocColumns = {
+  id: sourceDocument.id,
+  externalId: sourceDocument.externalId,
+  title: sourceDocument.title,
+  uri: sourceDocument.uri,
+  rawText: sourceDocument.rawText,
+  metadata: sourceDocument.metadata,
+  modifiedAt: sourceDocument.modifiedAt,
+  status: sourceDocument.status,
+} as const;
+
+/** All curated docs of a source, concept-id ordered — backs export + rename rewrite. */
+export async function loadCuratedDocs(dataSourceId: string): Promise<CuratedDocRow[]> {
+  const rows = await db
+    .select(curatedDocColumns)
+    .from(sourceDocument)
+    .where(eq(sourceDocument.dataSourceId, dataSourceId))
+    .orderBy(sourceDocument.externalId);
+  return rows.map(toCuratedDocRow);
+}
+
+/** One curated doc by concept id, or null — backs the editor's load. */
+export async function getCuratedDoc(
+  dataSourceId: string,
+  conceptId: string,
+): Promise<CuratedDocRow | null> {
+  const [row] = await db
+    .select(curatedDocColumns)
+    .from(sourceDocument)
+    .where(
+      and(eq(sourceDocument.dataSourceId, dataSourceId), eq(sourceDocument.externalId, conceptId)),
+    )
+    .limit(1);
+  return row ? toCuratedDocRow(row) : null;
+}
+
+/** Delete one curated doc by concept id (cascades chunks + relations). */
+export async function deleteCuratedDoc(
+  dataSourceId: string,
+  conceptId: string,
+): Promise<DeletePushDocumentResult> {
+  return deletePushDocument(dataSourceId, conceptId);
+}
+
+/**
+ * Import sync sweep: delete every curated doc in the source whose concept id is
+ * NOT in `keep` (i.e. removed from the bundle). Cascades chunks + relations and
+ * enqueues reconcile when anything was deleted — so a deletion-only import still
+ * drops the removed chunks from Tier-2 even though no drain runs. An empty
+ * `keep` deletes all docs in the source (an empty bundle).
+ */
+export async function sweepCuratedDocs(
+  dataSourceId: string,
+  keep: string[],
+): Promise<SweepResult & { docs: { id: string; conceptId: string }[] }> {
+  const conds = [eq(sourceDocument.dataSourceId, dataSourceId)];
+  if (keep.length > 0) conds.push(notInArray(sourceDocument.externalId, keep));
+  const deleted = await db
+    .delete(sourceDocument)
+    .where(and(...conds))
+    .returning({
+      id: sourceDocument.id,
+      externalId: sourceDocument.externalId,
+      collectionId: sourceDocument.collectionId,
+    });
+  const collectionId = deleted[0]?.collectionId ?? null;
+  if (collectionId) await enqueueReconcileForCollections([collectionId]);
+  return {
+    deleted: deleted.length,
+    collectionId,
+    dryRun: false,
+    docs: deleted.map((d) => ({ id: d.id, conceptId: d.externalId })),
+  };
+}
+
+export type RenameCuratedDocResult =
+  | { kind: "renamed"; collectionId: string; docId: string; reembed: boolean }
+  | { kind: "not-found" }
+  | { kind: "collision" };
+
+/**
+ * Move a curated doc to a new concept id in one transaction. Updates
+ * `external_id`, `path[]`, `path_text`, `title`, the row `content_hash`, and
+ * `updated_at`; rejects a `newConceptId` that collides with another doc in the
+ * source. The effective title is the explicit frontmatter `title` if set, else
+ * the new leaf — when it changes, the doc is flipped back to `pending` so the
+ * drain re-embeds (chunks carry a `# {title}` header); otherwise the move is
+ * presentational and keeps `ready`/chunks. Inbound-link rewriting is the
+ * caller's job (it needs the link parser).
+ */
+export async function renameCuratedDoc(
+  dataSourceId: string,
+  oldConceptId: string,
+  newConceptId: string,
+): Promise<RenameCuratedDocResult> {
+  const newParts = validateConceptId(newConceptId);
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({
+        id: sourceDocument.id,
+        collectionId: sourceDocument.collectionId,
+        title: sourceDocument.title,
+        uri: sourceDocument.uri,
+        mimeType: sourceDocument.mimeType,
+        rawText: sourceDocument.rawText,
+        metadata: sourceDocument.metadata,
+      })
+      .from(sourceDocument)
+      .where(
+        and(
+          eq(sourceDocument.dataSourceId, dataSourceId),
+          eq(sourceDocument.externalId, oldConceptId),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!existing) return { kind: "not-found" };
+
+    if (oldConceptId !== newConceptId) {
+      const [clash] = await tx
+        .select({ id: sourceDocument.id })
+        .from(sourceDocument)
+        .where(
+          and(
+            eq(sourceDocument.dataSourceId, dataSourceId),
+            eq(sourceDocument.externalId, newConceptId),
+          ),
+        )
+        .limit(1);
+      if (clash) return { kind: "collision" };
+    }
+
+    const metadata = (existing.metadata as Record<string, unknown> | null) ?? undefined;
+    const fmTitle = metadata?.title;
+    const newTitle = typeof fmTitle === "string" && fmTitle.length > 0 ? fmTitle : newParts.leaf;
+    const reembed = newTitle !== existing.title;
+    const path = newParts.dir;
+    const pathValue = path.length > 0 ? path : null;
+    const pathText = pathTextOf(path);
+    const now = new Date();
+    const newRowHash = rowHash({
+      externalId: newConceptId,
+      title: newTitle,
+      uri: existing.uri,
+      pathText,
+      mimeType: existing.mimeType,
+      text: existing.rawText ?? "",
+      metadata,
+    });
+
+    await tx
+      .update(sourceDocument)
+      .set({
+        externalId: newConceptId,
+        title: newTitle,
+        path: pathValue,
+        pathText,
+        contentHash: newRowHash,
+        updatedAt: now,
+        ...(reembed ? { status: "pending" as const, indexedAt: null, error: null } : {}),
+      })
+      .where(eq(sourceDocument.id, existing.id));
+
+    return { kind: "renamed", collectionId: existing.collectionId, docId: existing.id, reembed };
+  });
+}
+
+/**
+ * Reconcile a curated doc's internal links into `source_document_relation`
+ * (`relationType='related'`). `targetConceptIds` is the doc's resolved OKF link
+ * targets (from `extractOkfLinks`); only those that map to an existing doc in
+ * the same source become relations. Stale `related` rows where this doc is the
+ * parent are dropped. Broken links (no such target doc) are tolerated — they
+ * simply produce no relation. Self-links are ignored by the parser.
+ */
+export async function reconcileCuratedDocRelations(
+  dataSourceId: string,
+  docId: string,
+  targetConceptIds: string[],
+): Promise<void> {
+  const unique = [...new Set(targetConceptIds)];
+  const targets = unique.length
+    ? await db
+        .select({ id: sourceDocument.id })
+        .from(sourceDocument)
+        .where(
+          and(
+            eq(sourceDocument.dataSourceId, dataSourceId),
+            inArray(sourceDocument.externalId, unique),
+          ),
+        )
+    : [];
+  const childIds = targets.map((t) => t.id).filter((id) => id !== docId);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(sourceDocumentRelation)
+      .where(
+        and(
+          eq(sourceDocumentRelation.parentDocumentId, docId),
+          eq(sourceDocumentRelation.relationType, "related"),
+        ),
+      );
+    if (childIds.length > 0) {
+      await tx
+        .insert(sourceDocumentRelation)
+        .values(
+          childIds.map((childDocumentId) => ({
+            parentDocumentId: docId,
+            childDocumentId,
+            relationType: "related" as const,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+  });
 }

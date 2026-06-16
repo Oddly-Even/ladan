@@ -71,7 +71,7 @@ export const BrowseDocumentsInputSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`). Narrows within any operator-configured ceiling.",
+      "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`, `curated`). Narrows within any operator-configured ceiling.",
     ),
   date_from: z
     .string()

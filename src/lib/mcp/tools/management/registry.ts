@@ -68,6 +68,13 @@ import {
 import {
   ApiKeyDataSourcesUpdateSchema,
   CaptureDocumentSchema,
+  DeleteCuratedDocSchema,
+  DeleteCuratedDocShape,
+  CuratedDocRenameSchema,
+  CuratedDocRenameShape,
+  CuratedDocUpsertSchema,
+  CuratedDocUpsertShape,
+  CuratedSourceCreateSchema,
   DatasetCadenceUpdateSchema,
   DatasetCadenceUpdateShape,
   DatasetSourceCreateSchema,
@@ -76,6 +83,14 @@ import {
   UpdateDatasetSourceSchema,
   UpdateDatasetSourceShape,
 } from "@/lib/schemas/data-source";
+import {
+  createCuratedSourceCommand,
+  deleteCuratedDocCommand,
+  deleteCuratedSourceCommand,
+  listCuratedSourcesCommand,
+  renameCuratedDocCommand,
+  upsertCuratedDocCommand,
+} from "@/lib/commands/curated";
 import {
   OpenWebUiConnectionCreateSchema,
   OpenWebUiConnectionCreateShape,
@@ -2096,6 +2111,93 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     DatasetSourceCreateShape,
     {},
     (authz, s, body) => createDatasetSourceCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "create_curated_source",
+      resource: "sources",
+      title: "Create curated source",
+      description:
+        'Create a curated source on a collection: a hand-authored, markdown-based knowledge space (Open Knowledge Format). Add documents with upsert_curated_doc. Curated docs flow through the same embedding/retrieval path as everything else and are searchable with `types: ["curated"]`.',
+    },
+    "collectionSlug",
+    slug(COLLECTION_SLUG),
+    CuratedSourceCreateSchema,
+    CuratedSourceCreateSchema.shape,
+    {},
+    (authz, s, body) => createCuratedSourceCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "upsert_curated_doc",
+      resource: "sources",
+      title: "Upsert curated document",
+      description:
+        'Create or replace one curated (OKF) document in a curated source. `conceptId` is the document\'s bundle path without the `.md` suffix (e.g. "services/permits/building"); its directory segments become the browse path. `frontmatter` is OKF metadata (required `type`; optional title/description/resource/tags/timestamp; unknown keys preserved). `body` is the markdown. Internal links to other concepts use plain markdown links to their `.md` path; broken links are tolerated. Async: searchable once the document is indexed.',
+    },
+    "dataSourceId",
+    uuid("Curated source id (UUID)."),
+    CuratedDocUpsertSchema,
+    CuratedDocUpsertShape,
+    {},
+    (authz, id, body) => upsertCuratedDocCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "rename_curated_doc",
+      resource: "sources",
+      title: "Rename curated document",
+      description:
+        "Move a curated document to a new concept id, rewriting inbound links in sibling documents so the bundle stays consistent. Fails if the new concept id is already taken.",
+    },
+    "dataSourceId",
+    uuid("Curated source id (UUID)."),
+    CuratedDocRenameSchema,
+    CuratedDocRenameShape,
+    {},
+    (authz, id, body) => renameCuratedDocCommand(authz, id, body),
+  ),
+  bodyOp(
+    {
+      name: "delete_curated_doc",
+      resource: "sources",
+      title: "Delete curated document",
+      description:
+        "Delete one curated document by concept id, cascading its chunks and link relations.",
+    },
+    DeleteCuratedDocSchema,
+    DeleteCuratedDocShape,
+    {
+      destructive: true,
+      confirmSummary: (input) => `Delete curated document "${input.conceptId}".`,
+    },
+    (authz, input) =>
+      deleteCuratedDocCommand(authz, input.dataSourceId, { conceptId: input.conceptId }),
+  ),
+  argOp(
+    {
+      name: "delete_curated_source",
+      resource: "sources",
+      title: "Delete curated source",
+      description: "Delete a curated source and cascade all its documents and chunks.",
+    },
+    "sourceId",
+    uuid("Curated source id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: (id) => `Delete curated source ${id} and all its documents.`,
+    },
+    (authz, id) => deleteCuratedSourceCommand(authz, id),
+  ),
+  listOp(
+    {
+      name: "list_curated_sources",
+      resource: "sources",
+      title: "List curated sources",
+      description:
+        "List curated (OKF) sources across collections, with per-source document counts.",
+    },
+    (authz) => listCuratedSourcesCommand(authz),
   ),
   listOp(
     {

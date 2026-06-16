@@ -281,7 +281,7 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
  * matches the one `search_knowledge` would have produced for the same chunk.
  */
 function sourceTypeForDocumentKind(
-  kind: "e_service" | "web_page" | "file" | "manual_upload" | "push" | "feed_entry",
+  kind: "e_service" | "web_page" | "file" | "manual_upload" | "push" | "feed_entry" | "curated",
 ): SearchHit["sourceType"] {
   switch (kind) {
     case "web_page":
@@ -293,6 +293,7 @@ function sourceTypeForDocumentKind(
     case "manual_upload":
       return "file";
     case "push":
+    case "curated":
       return "document";
   }
 }

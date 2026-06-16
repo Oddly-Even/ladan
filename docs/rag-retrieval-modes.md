@@ -173,7 +173,7 @@ Read-only and instant (one aggregate query, no LLM call). **Opt‑in per server*
 
 ## Filtering by source type
 
-Every Collection holds several source kinds: `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
+Every Collection holds several source kinds: `web_page`, `file`, `document`, `e_service`, `feed_entry`, `curated`. (`curated` is hand-authored [OKF documents](curated-knowledge.md); filter to it to retrieve only authoritative curated content.) Two controls narrow which kinds a search touches:
 
 - **Operator ceiling**: the tool's `types` config caps what the tool reaches (a deployment decision, e.g. restrict a tool to `file` only).
 - **Caller filter**: `filters.types` on the request narrows _within_ that ceiling.

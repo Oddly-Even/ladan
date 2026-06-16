@@ -17,7 +17,8 @@ export type SourceDocumentKind =
   | "file"
   | "manual_upload"
   | "push"
-  | "feed_entry";
+  | "feed_entry"
+  | "curated";
 
 /**
  * Page-type literals accepted by the operator config ceiling and the per-call
@@ -30,6 +31,7 @@ export const PAGE_TYPE_VALUES = [
   "file",
   "document",
   "feed_entry",
+  "curated",
 ] as const satisfies readonly PageType[];
 
 /** Map a set of `PageType`s to the `source_document.kind` values they cover. */
@@ -39,6 +41,7 @@ export function kindsForTypes(types: PageType[]): SourceDocumentKind[] {
     if (t === "e_service") kinds.add("e_service");
     else if (t === "web_page") kinds.add("web_page");
     else if (t === "feed_entry") kinds.add("feed_entry");
+    else if (t === "curated") kinds.add("curated");
     else if (t === "file") {
       kinds.add("file");
       kinds.add("manual_upload");
@@ -61,5 +64,7 @@ export function pageTypeForKind(kind: SourceDocumentKind): PageType {
       return "document";
     case "feed_entry":
       return "feed_entry";
+    case "curated":
+      return "curated";
   }
 }

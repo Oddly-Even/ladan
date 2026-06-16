@@ -30,6 +30,7 @@ import { FileText, FolderTree, Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
 import { DatasetSourceCard } from "./dataset-source-card";
+import { CuratedSourceCard } from "./curated-source-card";
 import { CollectionActions } from "./collection-actions";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { AudienceMetadataCard } from "./_components/audience-metadata-card";
@@ -124,10 +125,14 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     : null;
   const pushSources = dataSources.filter((source) => source.kind === "push");
   const datasetSources = dataSources.filter((source) => source.kind === "dataset");
-  // The Källor tab shows web + push + dataset sources, so the overview card
-  // counts all three. `sources` (collection_source links) is the authoritative
-  // web count — the `data_source` kind=web rows are created lazily and can lag.
-  const sourcesCount = sources.length + pushSources.length + datasetSources.length;
+  const curatedSources = dataSources.filter((source) => source.kind === "curated");
+  // The Källor tab shows web + push + dataset + curated sources, so the overview
+  // card counts all of them. `sources` (collection_source links) is the
+  // authoritative web count — the `data_source` kind=web rows are created lazily
+  // and can lag.
+  const sourcesCount =
+    sources.length + pushSources.length + datasetSources.length + curatedSources.length;
+  const nonWebSourceCount = pushSources.length + datasetSources.length + curatedSources.length;
 
   const embeddedSourceIds = await sourceIdsWithEmbeddings(
     sources.map((s) => s.id),
@@ -294,7 +299,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <AddSourceTypePicker collectionSlug={c.slug} embeddingModelName={model.name} />
             </div>
             {sources.length === 0 ? (
-              pushSources.length + datasetSources.length > 0 ? (
+              nonWebSourceCount > 0 ? (
                 <div className="grid gap-2">
                   {pushSources.map((source) => (
                     <Card key={source.id} className="grid gap-2 px-4 py-3">
@@ -322,6 +327,9 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                       }}
                     />
                   ))}
+                  {curatedSources.map((source) => (
+                    <CuratedSourceCard key={source.id} source={source} />
+                  ))}
                 </div>
               ) : (
                 <Card>
@@ -337,7 +345,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               )
             ) : (
               <div className="grid gap-3">
-                {pushSources.length + datasetSources.length > 0 ? (
+                {nonWebSourceCount > 0 ? (
                   <div className="grid gap-2">
                     {pushSources.map((source) => (
                       <Card key={source.id} className="grid gap-2 px-4 py-3">
@@ -364,6 +372,9 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                           refreshIntervalMinutes: source.refreshIntervalMinutes,
                         }}
                       />
+                    ))}
+                    {curatedSources.map((source) => (
+                      <CuratedSourceCard key={source.id} source={source} />
                     ))}
                   </div>
                 ) : null}

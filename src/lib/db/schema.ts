@@ -1168,7 +1168,9 @@ export const dataSource = pgTable(
     collectionId: uuid("collection_id")
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
-    kind: text("kind", { enum: ["web", "manual_upload", "push", "dataset"] }).notNull(),
+    kind: text("kind", {
+      enum: ["web", "manual_upload", "push", "dataset", "curated"],
+    }).notNull(),
     name: text("name").notNull(),
     /**
      * Stable identifier within the collection, set at create for every kind
@@ -1234,7 +1236,7 @@ export const sourceDocument = pgTable(
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
     kind: text("kind", {
-      enum: ["e_service", "web_page", "file", "manual_upload", "push", "feed_entry"],
+      enum: ["e_service", "web_page", "file", "manual_upload", "push", "feed_entry", "curated"],
     })
       .notNull()
       .default("push"),

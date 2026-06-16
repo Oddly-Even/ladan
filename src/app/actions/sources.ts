@@ -12,11 +12,24 @@ import {
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
 import {
+  CuratedDocDeleteSchema,
+  CuratedDocRenameSchema,
+  CuratedDocUpsertSchema,
+  CuratedSourceCreateSchema,
   DatasetCadenceUpdateSchema,
   DatasetSourceCreateSchema,
   PushSourceCreateSchema,
   UpdateDatasetSourceSchema,
 } from "@/lib/schemas/data-source";
+import {
+  createCuratedSourceCommand,
+  deleteCuratedDocCommand,
+  deleteCuratedSourceCommand,
+  getCuratedDocCommand,
+  listCuratedDocsCommand,
+  renameCuratedDocCommand,
+  upsertCuratedDocCommand,
+} from "@/lib/commands/curated";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import {
   installCatalogSourceCommand,
@@ -737,7 +750,7 @@ export async function bulkSetPushSourcesPausedAction(
 export async function bulkDeleteSourceRowsAction(
   items: {
     id: string;
-    kind: "web" | "manual_upload" | "push" | "dataset";
+    kind: "web" | "manual_upload" | "push" | "dataset" | "curated";
     crawlSourceId: string | null;
   }[],
 ): Promise<BulkResult> {
@@ -750,6 +763,7 @@ export async function bulkDeleteSourceRowsAction(
       const item = byId.get(id);
       if (!item) throw new Error("Unknown source");
       if (item.kind === "push") return deletePushSourceCommand(authz, id);
+      if (item.kind === "curated") return deleteCuratedSourceCommand(authz, id);
       if (item.kind === "dataset") return deleteDatasetSourceCommand(authz, id);
       if (item.kind === "web" && item.crawlSourceId) {
         return deleteSourceStandaloneCommand(authz, item.crawlSourceId);
@@ -760,5 +774,57 @@ export async function bulkDeleteSourceRowsAction(
   revalidatePath("/sources");
   revalidatePath("/crawls");
   revalidatePath("/sources/push");
+  return result;
+}
+
+/* Curated knowledge spaces (OKF). The editor and tree call these; the source
+   create/delete also flow through here. See docs/curated-knowledge.md. */
+
+export async function createCuratedSourceAction(collectionSlug: string, input: unknown) {
+  const source = await createCuratedSourceCommand(
+    await authzFromSession(),
+    collectionSlug,
+    CuratedSourceCreateSchema.parse(input),
+  );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources");
+  return source;
+}
+
+export async function listCuratedDocsAction(id: string) {
+  return listCuratedDocsCommand(await authzFromSession(), id);
+}
+
+export async function getCuratedDocAction(id: string, conceptId: string) {
+  return getCuratedDocCommand(await authzFromSession(), id, conceptId);
+}
+
+export async function upsertCuratedDocAction(id: string, input: unknown) {
+  const result = await upsertCuratedDocCommand(
+    await authzFromSession(),
+    id,
+    CuratedDocUpsertSchema.parse(input),
+  );
+  revalidatePath(`/sources/curated/${id}`);
+  return result;
+}
+
+export async function deleteCuratedDocAction(id: string, input: unknown) {
+  const result = await deleteCuratedDocCommand(
+    await authzFromSession(),
+    id,
+    CuratedDocDeleteSchema.parse(input),
+  );
+  revalidatePath(`/sources/curated/${id}`);
+  return result;
+}
+
+export async function renameCuratedDocAction(id: string, input: unknown) {
+  const result = await renameCuratedDocCommand(
+    await authzFromSession(),
+    id,
+    CuratedDocRenameSchema.parse(input),
+  );
+  revalidatePath(`/sources/curated/${id}`);
   return result;
 }

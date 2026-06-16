@@ -398,6 +398,45 @@ export async function deletePushDataSource(
 }
 
 /**
+ * Create a curated source: a hand-authored, markdown-based OKF bundle in the
+ * collection. Like push it owns its documents 1:1 via `collection_id`; there is
+ * no provider config and no schedule. See docs/curated-knowledge.md.
+ */
+export async function createCuratedDataSourceForCollection(
+  collectionSlug: string,
+  input: { name: string },
+): Promise<DataSourcePublic> {
+  const col = await loadCollectionBySlug(collectionSlug);
+  if (!col) throw new Error(`collection ${collectionSlug} not found`);
+
+  const slug = await uniqueDataSourceSlug(db, col.id, slugify(input.name, "curated-source"));
+  const [row] = await db
+    .insert(dataSource)
+    .values({ collectionId: col.id, kind: "curated", name: input.name, slug })
+    .returning();
+  if (!row) throw new Error("insert returned no row");
+  return publicShape(row);
+}
+
+/**
+ * Delete a curated source. Its documents + chunks + relations cascade with the
+ * FK; one reconcile then clears the derived search rows. Returns null when the
+ * id is unknown / not a curated source.
+ */
+export async function deleteCuratedDataSource(
+  dataSourceId: string,
+): Promise<{ collectionId: string } | null> {
+  const deleted = await db
+    .delete(dataSource)
+    .where(and(eq(dataSource.id, dataSourceId), eq(dataSource.kind, "curated")))
+    .returning({ collectionId: dataSource.collectionId });
+  const row = deleted[0];
+  if (!row) return null;
+  await enqueueReconcileForCollections([row.collectionId]);
+  return { collectionId: row.collectionId };
+}
+
+/**
  * Change a dataset source's pull cadence. The next pull is rescheduled from
  * now (there is no last-pull column to anchor on); no sweep jitter — a single
  * operator action should land predictably. Returns null for unknown ids /
