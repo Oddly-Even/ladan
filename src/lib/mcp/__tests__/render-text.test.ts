@@ -88,4 +88,48 @@ describe("renderResultText", () => {
     expect(text).toContain("a \\| b");
     expect(text).toContain("line1 line2");
   });
+
+  it("renders a paged envelope's items as a table, not an 'N items' count", () => {
+    const text = renderResultText({
+      items: [{ kind: "email", value: "info@skynet.se" }],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    });
+    expect(text).toContain("info@skynet.se");
+    expect(text).not.toContain("items: 1 items");
+    // Full single page (offset 0, all rows) → no pagination footer.
+    expect(text).not.toContain("Showing");
+  });
+
+  it("appends a 1-based range footer when the page is a subset", () => {
+    const items = Array.from({ length: 200 }, (_, i) => ({ value: `addr-${i}@x.se` }));
+    const text = renderResultText({ items, total: 552, limit: 200, offset: 200 });
+    expect(text).toContain("Showing 201–400 of 552");
+    const firstPage = renderResultText({
+      items: [{ value: "a@x.se" }, { value: "b@x.se" }],
+      total: 552,
+      limit: 200,
+      offset: 0,
+    });
+    expect(firstPage).toContain("Showing 1–2 of 552");
+  });
+
+  it("flags an empty page past the end without reading as an empty register", () => {
+    expect(renderResultText({ items: [], total: 552, limit: 200, offset: 600 })).toBe(
+      "No results.\n\nShowing 0 of 552 (offset 600).",
+    );
+    expect(renderResultText({ items: [], total: 0, limit: 200, offset: 0 })).toBe("No results.");
+  });
+
+  it("does not take the paged path when the envelope carries extra metadata", () => {
+    const text = renderResultText({
+      items: [{ value: "a@x.se" }],
+      total: 1,
+      limit: 200,
+      offset: 0,
+      facets: { domains: 1 },
+    });
+    expect(text).toContain("facets");
+  });
 });

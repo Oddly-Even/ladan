@@ -47,6 +47,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type PagedEnvelope = { items: unknown[]; total: number; limit: number; offset: number };
+
+/**
+ * The `{ items, total, limit, offset }` shape every paged list op returns (see
+ * `paged()` in management/output-schemas.ts). The exact key set is required, not a
+ * superset: a future result that carries extra envelope metadata (facets, status)
+ * must fall through to the generic record renderer rather than have it silently
+ * dropped here.
+ */
+function isPagedEnvelope(value: unknown): value is PagedEnvelope {
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== 4) return false;
+  return (
+    Array.isArray(value.items) &&
+    typeof value.total === "number" &&
+    typeof value.limit === "number" &&
+    typeof value.offset === "number"
+  );
+}
+
 function isIdKey(key: string): boolean {
   return key === "id" || key.endsWith("Id") || key.endsWith("_id");
 }
@@ -128,6 +149,25 @@ function renderRecord(record: Record<string, unknown>): string {
 }
 
 /**
+ * Render a paged envelope: its `items` through the normal array path (table for
+ * records, list for scalars), plus a footer naming the page within `total`. Without
+ * this, the envelope hits `renderRecord` and the nested `items` array collapses to a
+ * bare "N items" count — the actual rows never reach the text channel.
+ */
+function renderPaged(envelope: PagedEnvelope, opts: Required<RenderTextOptions>): string {
+  const { items, total, offset } = envelope;
+  if (items.length === 0) {
+    return total > 0 || offset > 0
+      ? `No results.\n\nShowing 0 of ${total} (offset ${offset}).`
+      : "No results.";
+  }
+  const body = renderResultText(items, opts);
+  if (offset === 0 && items.length === total) return body;
+  const range = `${offset + 1}–${offset + items.length}`;
+  return `${body}\n\nShowing ${range} of ${total}. Use limit/offset to page; full data in the structured result.`;
+}
+
+/**
  * Render any tool result as readable markdown. Never throws — anything the
  * heuristics can't shape falls back to compact JSON.
  */
@@ -140,6 +180,7 @@ export function renderResultText(result: unknown, opts: RenderTextOptions = {}):
   if (typeof result === "string" || typeof result === "number" || typeof result === "boolean") {
     return String(result);
   }
+  if (isPagedEnvelope(result)) return renderPaged(result, resolved);
   if (Array.isArray(result)) {
     if (result.length === 0) return "No results.";
     if (result.every(isPlainObject)) {
