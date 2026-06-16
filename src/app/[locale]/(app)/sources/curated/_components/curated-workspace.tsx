@@ -350,10 +350,12 @@ export function CuratedWorkspace({
             <button
               type="button"
               onClick={() => toggleFolder(node.path)}
+              aria-expanded={open}
               style={indent}
               className="text-muted-foreground hover:bg-muted/50 flex shrink-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-sm"
             >
               <ChevronRight
+                aria-hidden
                 className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
               />
               <Folder className="size-3.5 shrink-0" />
