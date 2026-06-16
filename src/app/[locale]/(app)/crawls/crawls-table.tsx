@@ -7,7 +7,6 @@ import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { HealthBadge } from "@/components/health-badge";
-import { formatCost } from "@/lib/format";
 import type { SourceHealthKind } from "@/lib/health/source-health";
 import type { ResourceTagRow } from "@/lib/resource-tags";
 import { RunStatusPill, type RunStatus } from "@/app/[locale]/(app)/_components/run-status-pill";
@@ -20,8 +19,6 @@ export type CrawlRow = {
   url: string;
   crawlType: CrawlKind;
   tags: ResourceTagRow[];
-  cadenceMinutes: number;
-  autoRefresh: boolean;
   healthKind: SourceHealthKind;
   healthReason: string;
   runStatus: RunStatus | null;
@@ -29,25 +26,9 @@ export type CrawlRow = {
   lastFinishedAt: string | null;
   running: boolean;
   runningRunId: string | null;
-  embedCost30d: number;
-  embedCostCurrency: string | null;
-  collectionCount: number;
   paused: boolean;
   linkedCollections: { slug: string; name: string }[];
 };
-
-/**
- * Normalize an interval-in-minutes to a compact human-readable form.
- * Hours is the largest natural unit for refresh cadence — operators set
- * "24 h" much more often than "1 day". Falls back to a hybrid for
- * non-whole-hour values (e.g. 90 → "1 h 30 min").
- */
-function formatCadence(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return remainder === 0 ? `${hours} h` : `${hours} h ${remainder} min`;
-}
 
 export function CrawlsTable({
   rows,
@@ -89,28 +70,20 @@ export function CrawlsTable({
           ) : null}
         </div>
       ),
+      // The source URL is the row's clickable title and the only flexible
+      // column: with `table-fixed` it absorbs the space the fixed columns leave,
+      // so the kind/health/status columns are kept narrow enough that this one
+      // always has real width (a zero-width title can't be read or clicked).
       meta: { truncate: true },
     },
     {
       id: "kind",
       header: t("columns.kind"),
       cell: ({ row }) => <SourceKindBadge crawlType={row.original.crawlType} />,
-      // Fixed columns are sized to their widest real content (badge "Sitemap",
-      // "aldrig körd", "för 18 timmar sedan") — every spare pixel here is taken
-      // from the only flexible column, the URL.
-      meta: { width: "w-24" },
-    },
-    {
-      id: "cadence",
-      header: t("columns.cadence"),
-      cell: ({ row }) => (
-        <span className="font-mono text-[12px]">
-          {row.original.autoRefresh
-            ? formatCadence(row.original.cadenceMinutes)
-            : t("manualCadence")}
-        </span>
-      ),
-      meta: { width: "w-28" },
+      // Sized to the widest real label — the "Open ePlatform" badge — so it
+      // never overflows into the next column. Wider than "Webbcrawl"/"Sitemap"
+      // need, but the spare pixels come from this fixed column, not the URL.
+      meta: { width: "w-40" },
     },
     {
       id: "health",
@@ -156,31 +129,6 @@ export function CrawlsTable({
               : "—"}
         </span>
       ),
-      meta: { width: "w-40" },
-    },
-    {
-      id: "cost30d",
-      header: t("columns.cost30d"),
-      cell: ({ row }) => (
-        <span className="text-muted-foreground font-mono text-[12px]">
-          {row.original.embedCostCurrency
-            ? formatCost(row.original.embedCost30d, row.original.embedCostCurrency, format)
-            : "—"}
-        </span>
-      ),
-      meta: { width: "w-36" },
-    },
-    {
-      id: "collections",
-      header: t("columns.collections"),
-      cell: ({ row }) =>
-        row.original.collectionCount === 0 ? (
-          <span className="text-warning text-[12px]">{t("noCollections")}</span>
-        ) : (
-          <span className="text-muted-foreground text-[12px]">
-            {format.number(row.original.collectionCount)}
-          </span>
-        ),
       meta: { width: "w-40" },
     },
     {

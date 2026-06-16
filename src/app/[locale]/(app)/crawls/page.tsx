@@ -239,8 +239,6 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     url: s.url,
     crawlType: s.crawlType,
     tags: s.tags,
-    cadenceMinutes: s.refreshIntervalMinutes,
-    autoRefresh: s.autoRefresh,
     healthKind: health.kind,
     healthReason: health.reason,
     runStatus: statusRun?.status ?? null,
@@ -248,9 +246,6 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     lastFinishedAt: last?.finishedAt ? new Date(last.finishedAt).toISOString() : null,
     running: Boolean(running),
     runningRunId: running?.id ?? null,
-    embedCost30d: s.embedCost30d,
-    embedCostCurrency: s.embedCostCurrency,
-    collectionCount: s.collections.length,
     paused: s.paused,
     linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
   });
