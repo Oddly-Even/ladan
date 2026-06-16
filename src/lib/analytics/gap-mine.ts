@@ -325,6 +325,10 @@ async function defaultLabelCluster(
     // No helper model configured — caller falls back to the example query.
     return { themeLabel: "", suggestedAction: "" };
   }
+  // Operators read these labels in the UI, so pin the output to the questions'
+  // own language; the deployment locale is only the tiebreaker for queries too
+  // short to tell (e.g. a bare acronym).
+  const fallbackLang = loadConfig().MCP_DEFAULT_LOCALE === "en" ? "English" : "Swedish";
   // Routed through the helper runner so the call is recorded (phase
   // `insights-label`) and gated on the insights toggle + cap, like every other
   // helper-model call.
@@ -335,7 +339,10 @@ async function defaultLabelCluster(
       "You analyze questions that a knowledge base answered poorly. Given a cluster of related " +
       "questions, return `themeLabel`: a short (3-8 word) topic label naming what users are asking " +
       "about, and `suggestedAction`: one sentence telling the operator what content to add or fix to " +
-      "answer this topic. Be concrete and specific to the questions.",
+      "answer this topic. Be concrete and specific to the questions. " +
+      `Write both fields in the same language as the questions (default ${fallbackLang} when unclear). ` +
+      "Do not guess or invent a meaning for an ambiguous short query or acronym — if you cannot tell " +
+      "what it refers to, keep `themeLabel` literal and say so in `suggestedAction`.",
     prompt: `Questions:\n${queries.map((q) => `- ${q}`).join("\n")}`,
     attribution: { phase: "insights-label", collectionId },
     featureKey: "insights",
