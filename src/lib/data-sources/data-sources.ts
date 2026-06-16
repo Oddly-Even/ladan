@@ -1,4 +1,4 @@
-import { and, desc, eq, like, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -25,6 +25,40 @@ export type DataSourceOverviewItem = DataSourcePublic & {
    */
   catalogEntryId: string | null;
 };
+
+/** Per-source OKF document-type tallies (`metadata->>'type'`), busiest first. */
+export type CuratedTypeCount = { type: string; count: number };
+
+/**
+ * Document-type breakdown for curated sources, keyed by data-source id. The OKF
+ * `type` is stored verbatim in `source_document.metadata` at write time, so a
+ * single grouped scan powers the catalog cards' per-type chips (no per-doc
+ * frontmatter parse). Untyped rows fall back to "document" (the OKF default).
+ */
+export async function curatedTypeCountsBySource(
+  sourceIds: string[],
+): Promise<Map<string, CuratedTypeCount[]>> {
+  const out = new Map<string, CuratedTypeCount[]>();
+  if (sourceIds.length === 0) return out;
+  const typeExpr = sql<string>`coalesce(${sourceDocument.metadata} ->> 'type', 'document')`;
+  const rows = await db
+    .select({
+      dataSourceId: sourceDocument.dataSourceId,
+      type: typeExpr,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(sourceDocument)
+    .where(and(eq(sourceDocument.kind, "curated"), inArray(sourceDocument.dataSourceId, sourceIds)))
+    .groupBy(sourceDocument.dataSourceId, typeExpr);
+  for (const row of rows) {
+    const list = out.get(row.dataSourceId) ?? [];
+    list.push({ type: row.type, count: row.count });
+    out.set(row.dataSourceId, list);
+  }
+  for (const list of out.values())
+    list.sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+  return out;
+}
 
 function publicShape(row: DataSourceRow): DataSourcePublic {
   const { config, ...rest } = row;

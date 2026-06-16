@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 export function PageHeader({
   title,
   subtitle,
+  eyebrow,
   media,
   backHref,
   backLabel = "Back",
@@ -27,6 +28,8 @@ export function PageHeader({
 }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
+  /** Mono uppercase brand label above the title (e.g. a format/section tag). */
+  eyebrow?: React.ReactNode;
   media?: React.ReactNode;
   backHref?: string;
   backLabel?: string;
@@ -48,6 +51,11 @@ export function PageHeader({
         <div className="flex min-w-0 items-start gap-4">
           {media ? <div className="shrink-0">{media}</div> : null}
           <div className="min-w-0 pt-0.5">
+            {eyebrow ? (
+              <div className="text-brand-strong mb-2 flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
+                {eyebrow}
+              </div>
+            ) : null}
             <h1 className="text-foreground font-heading text-[30px] leading-[1.15] font-extrabold tracking-[-0.02em]">
               {title}
             </h1>

@@ -3606,7 +3606,14 @@
     "curated": {
       "metaTitle": "Kurerade källor",
       "title": "Kurerade källor",
-      "subtitle": "Handskrivna, markdown-baserade kunskapsytor (Open Knowledge Format).",
+      "eyebrow": "Open Knowledge Format",
+      "subtitle": "Handskrivna kunskapsytor i markdown — för det myndigheten själv kan bäst: riktlinjer, undantag och handläggarpraxis som inga öppna data fångar.",
+      "newSource": "Ny kurerad källa",
+      "searchPlaceholder": "Sök i kurerade källor…",
+      "summary": "{sources, plural, one {# källa} other {# källor}} · {docs, plural, one {# dokument} other {# dokument}}",
+      "searchEmpty": "Inga källor matchar sökningen.",
+      "lastUpdated": "Uppdaterad {time}",
+      "neverUpdated": "Inga dokument än",
       "emptyTitle": "Inga kurerade källor ännu",
       "emptyDescription": "Lägg till en kurerad källa i en kunskapsyta och skriv dokument i redigeraren.",
       "docCount": "{count, plural, one {# dokument} other {# dokument}}"

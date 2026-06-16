@@ -3631,7 +3631,14 @@
     "curated": {
       "metaTitle": "Curated sources",
       "title": "Curated sources",
-      "subtitle": "Hand-authored, markdown-based knowledge spaces (Open Knowledge Format).",
+      "eyebrow": "Open Knowledge Format",
+      "subtitle": "Hand-authored knowledge spaces in markdown — for what the agency knows best: guidance, exceptions and casework practice no open data captures.",
+      "newSource": "New curated source",
+      "searchPlaceholder": "Search curated sources…",
+      "summary": "{sources, plural, one {# source} other {# sources}} · {docs, plural, one {# document} other {# documents}}",
+      "searchEmpty": "No sources match your search.",
+      "lastUpdated": "Updated {time}",
+      "neverUpdated": "No documents yet",
       "emptyTitle": "No curated sources yet",
       "emptyDescription": "Add a curated source to a knowledge space, then write documents in the editor.",
       "docCount": "{count, plural, one {# document} other {# documents}}"
