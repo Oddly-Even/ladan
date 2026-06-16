@@ -1980,7 +1980,8 @@
         "e_service": "E-tjänst",
         "feed_entry": "Flödesinlägg",
         "dcat_dataset": "DCAT-datamängd",
-        "file": "Fil"
+        "file": "Fil",
+        "curated": "Kurerad"
       },
       "dcat": {
         "heading": "Strukturerad metadata",

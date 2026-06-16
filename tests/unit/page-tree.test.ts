@@ -18,6 +18,7 @@ function doc(
   externalId: string,
   kind: BrowseDoc["kind"] = "web_page",
   fetchedAt: Date | null = null,
+  sourceSlug: string | null = null,
 ): BrowseDoc {
   return {
     id: `doc-${nextId++}`,
@@ -25,6 +26,7 @@ function doc(
     kind,
     title: null,
     provider: null,
+    sourceSlug,
     fetchedAt,
     modifiedAt: null,
   };
@@ -135,6 +137,24 @@ describe("buildBrowseIndex + listDirectory", () => {
 
   it("returns an empty listing (not null) for the root of an empty index", () => {
     expect(listDirectory(buildBrowseIndex([]), [])).toEqual({ folders: [], files: [] });
+  });
+
+  it("maps curated docs under curated/<source-slug> and lists them", () => {
+    const docs = [
+      doc("intro", "curated", null, "handbook"),
+      doc("guide/setup", "curated", null, "handbook"),
+    ];
+    const index = buildBrowseIndex(docs);
+    expect(listDirectory(index, [])?.folders.map((f) => f.name)).toContain("curated");
+    expect(listDirectory(index, ["curated"])?.folders.map((f) => f.name)).toEqual(["handbook"]);
+    const listing = listDirectory(index, ["curated", "handbook"]);
+    expect(listing?.files.map((f) => f.name)).toEqual(["intro.md"]);
+    expect(listing?.folders.map((f) => f.name)).toEqual(["guide"]);
+  });
+
+  it("drops a curated doc that has no source slug", () => {
+    const index = buildBrowseIndex([doc("guide/intro", "curated", null, null)]);
+    expect(listDirectory(index, [])).toEqual({ folders: [], files: [] });
   });
 });
 

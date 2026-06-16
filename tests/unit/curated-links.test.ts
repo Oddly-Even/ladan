@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { extractOkfLinks, resolveLinkTarget } from "@/lib/curated/links";
+import { extractOkfLinks, resolveLinkTarget, rewriteOkfLinksToHref } from "@/lib/curated/links";
 
 describe("resolveLinkTarget", () => {
   const self = "services/permits/building";
@@ -70,5 +70,32 @@ describe("extractOkfLinks", () => {
     const { resolved, unresolvable } = extractOkfLinks(md, "a/b");
     expect(resolved).toEqual([]);
     expect(unresolvable).toEqual(["../../../x.md"]);
+  });
+});
+
+describe("rewriteOkfLinksToHref", () => {
+  const href = (id: string) => `/sv/collections/manual/browse/curated/curated/${id}.md`;
+
+  it("rewrites absolute and relative internal links, leaving external untouched", () => {
+    const md =
+      "släng inte i [garbage](/services/garbage.md) or [fees](./fees.md), see [x](https://x.se)";
+    const out = rewriteOkfLinksToHref(md, "services/fire", href);
+    expect(out).toBe(
+      "släng inte i [garbage](/sv/collections/manual/browse/curated/curated/services/garbage.md) " +
+        "or [fees](/sv/collections/manual/browse/curated/curated/services/fees.md), see [x](https://x.se)",
+    );
+  });
+
+  it("preserves a #fragment on the rewritten target", () => {
+    const md = "[s](/services/garbage.md#sortering)";
+    const out = rewriteOkfLinksToHref(md, "services/fire", href);
+    expect(out).toBe(
+      "[s](/sv/collections/manual/browse/curated/curated/services/garbage.md#sortering)",
+    );
+  });
+
+  it("returns the input unchanged when there are no internal links", () => {
+    const md = "no links [here](https://x.se) at all";
+    expect(rewriteOkfLinksToHref(md, "a/b", href)).toBe(md);
   });
 });

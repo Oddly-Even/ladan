@@ -116,6 +116,39 @@ export function rewriteOkfLinks(
   return { changed: out !== markdown, markdown: out };
 }
 
+/**
+ * Rewrite every internal OKF link in `markdown` (resolved relative to
+ * `selfConceptId`) to an arbitrary href produced by `hrefFor(conceptId)`,
+ * preserving any `#fragment`. Used by the read-only browse view to point
+ * concept links at their browse URL instead of the bundle-root `.md` path,
+ * which has no meaning outside the editor. Same targeted `](dest)` replacement
+ * as `rewriteOkfLinks` — prose untouched, no AST re-serialization. External and
+ * unresolvable links are left as-is.
+ */
+export function rewriteOkfLinksToHref(
+  markdown: string,
+  selfConceptId: string,
+  hrefFor: (conceptId: string) => string,
+): string {
+  const tree = processor.parse(markdown) as Root;
+  const replacements = new Map<string, string>();
+  walk(tree, (url) => {
+    const r = resolveLinkTarget(url, selfConceptId);
+    if (!r || !("conceptId" in r)) return;
+    const hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
+    replacements.set(url, hrefFor(r.conceptId) + hash);
+  });
+  if (replacements.size === 0) return markdown;
+
+  let out = markdown;
+  for (const [raw, href] of replacements) {
+    const esc = raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(\\]\\()${esc}(?=[)\\s])`, "g");
+    out = out.replace(re, `$1${href}`);
+  }
+  return out;
+}
+
 export function extractOkfLinks(markdown: string, selfConceptId: string): OkfLinkExtract {
   const tree = processor.parse(markdown) as Root;
   const resolved = new Set<string>();

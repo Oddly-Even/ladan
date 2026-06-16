@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { eq } from "drizzle-orm";
 import { ExternalLink, FileText, Folder, FolderTree } from "lucide-react";
 import { db } from "@/lib/db/client";
@@ -9,11 +9,13 @@ import { collection } from "@/lib/db/schema";
 import {
   buildBrowseIndex,
   browseHref,
+  curatedDcatPath,
   listDirectory,
   resolveFile,
   type BrowseFile,
   type BrowseFolder,
 } from "@/lib/sources/page-tree";
+import { rewriteOkfLinksToHref } from "@/lib/curated/links";
 import {
   getBrowseDocument,
   listBrowseDocsForHost,
@@ -83,7 +85,11 @@ export default async function BrowsePage({
   const { slug, path: rawPath = [] } = await params;
   // Catch-all params arrive percent-encoded; fs paths are decoded segments.
   const path = rawPath.map(decodeSegment);
-  const [t, format] = await Promise.all([getTranslations("Collections.browser"), getFormatter()]);
+  const [t, format, locale] = await Promise.all([
+    getTranslations("Collections.browser"),
+    getFormatter(),
+    getLocale(),
+  ]);
 
   const [c] = await db
     .select({ id: collection.id, slug: collection.slug, name: collection.name })
@@ -123,11 +129,19 @@ export default async function BrowsePage({
     if (fileDoc) {
       const doc = await getBrowseDocument(c.id, fileDoc.id);
       if (!doc) notFound();
+      // Curated internal links are stored as bundle-root `/{conceptId}.md`,
+      // meaningless outside the editor — rewrite them to the target's browse URL.
+      const resolveCuratedHref =
+        fileDoc.kind === "curated"
+          ? (conceptId: string) =>
+              `/${locale}${browseHref(c.slug, curatedDcatPath(path[1]!, conceptId))}`
+          : undefined;
       body = (
         <FileView
           doc={doc}
           kind={fileDoc.kind}
           fileName={path[path.length - 1]!}
+          resolveCuratedHref={resolveCuratedHref}
           t={t}
           format={format}
         />
@@ -316,17 +330,26 @@ function FileView({
   doc,
   kind,
   fileName,
+  resolveCuratedHref,
   t,
   format,
 }: {
   doc: NonNullable<Awaited<ReturnType<typeof getBrowseDocument>>>;
   kind: BrowseFile["doc"]["kind"];
   fileName: string;
+  resolveCuratedHref?: (conceptId: string) => string;
   t: Translator;
   format: Formatter;
 }) {
-  const originalUrl = doc.uri ?? doc.externalId;
+  const candidateUrl = doc.uri ?? doc.externalId;
+  // Curated (OKF) docs are keyed by concept id, not a URL — only link out when
+  // there is a real http(s) target.
+  const originalUrl = /^https?:\/\//i.test(candidateUrl) ? candidateUrl : null;
   const dcatMeta = isDcatMetadata(doc.metadata) ? doc.metadata : null;
+  const body =
+    resolveCuratedHref && doc.rawText
+      ? rewriteOkfLinksToHref(doc.rawText, doc.externalId, resolveCuratedHref)
+      : doc.rawText;
   return (
     <Card>
       <CardContent className="grid gap-4">
@@ -356,19 +379,21 @@ function FileView({
                 })}
               </span>
             ) : null}
-            <a
-              href={originalUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-brand inline-flex items-center gap-1 underline-offset-2 hover:underline"
-            >
-              {t("openOriginal")}
-              <ExternalLink className="size-3" aria-hidden />
-            </a>
+            {originalUrl ? (
+              <a
+                href={originalUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-brand inline-flex items-center gap-1 underline-offset-2 hover:underline"
+              >
+                {t("openOriginal")}
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            ) : null}
           </div>
         </div>
         {dcatMeta ? <DcatMetadataPanel meta={dcatMeta} t={t} /> : null}
-        <Markdown>{doc.rawText}</Markdown>
+        <Markdown>{body}</Markdown>
       </CardContent>
     </Card>
   );

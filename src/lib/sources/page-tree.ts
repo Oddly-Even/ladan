@@ -9,7 +9,7 @@
  * mapping is unit-testable without the `db` client.
  */
 
-export type BrowseDocKind = "e_service" | "web_page" | "file" | "feed_entry";
+export type BrowseDocKind = "e_service" | "web_page" | "file" | "feed_entry" | "curated";
 
 export type BrowseDoc = {
   id: string;
@@ -18,6 +18,8 @@ export type BrowseDoc = {
   title: string | null;
   /** `metadata.provider` — discriminates e.g. DCAT datasets within `feed_entry`. */
   provider: string | null;
+  /** Owning data source's slug — required to place curated (OKF) docs in the tree. */
+  sourceSlug: string | null;
   fetchedAt: Date | null;
   modifiedAt: Date | null;
 };
@@ -84,7 +86,15 @@ export function curatedDcatPath(sourceSlug: string, conceptId: string): string[]
 export function buildBrowseIndex(docs: BrowseDoc[]): BrowseIndex {
   const index: BrowseIndex = new Map();
   for (const doc of docs) {
-    const path = fsPathOf(doc);
+    // Curated docs aren't http(s)-keyed, so `fsPathOf` can't map them — they get
+    // a source-scoped `curated/<source-slug>/<concept>.md` path instead (same
+    // mapping the DCAT files surface uses).
+    const path =
+      doc.kind === "curated"
+        ? doc.sourceSlug
+          ? curatedDcatPath(doc.sourceSlug, doc.externalId)
+          : null
+        : fsPathOf(doc);
     if (!path) continue;
     const key = path.join(SEP);
     const existing = index.get(key);
