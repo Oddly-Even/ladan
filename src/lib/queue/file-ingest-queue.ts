@@ -6,6 +6,7 @@
  * burns CPU during extraction).
  */
 import { Queue } from "bullmq";
+import { coalescedAdd } from "./coalesce";
 import { redisConnection } from "./connection";
 
 export const FILE_INGEST_QUEUE = "file-ingest";
@@ -118,10 +119,16 @@ export function fileIngestQueue(): Queue<FileIngestJobData> {
 }
 
 export async function enqueueFileIngest(uploadedFileId: string): Promise<void> {
-  await fileIngestQueue().add(
+  // Fixed jobId: idempotent across retries. The same id is also re-fired by the
+  // operator "re-ingest" path (`reingestFileCommand`) after the first ingest has
+  // completed, so this routes through `coalescedAdd` to force
+  // `removeOnComplete: true` — otherwise the lingering completed job (the queue
+  // default retains 200) silently swallows the re-ingest and it no-ops.
+  await coalescedAdd(
+    fileIngestQueue(),
     FILE_INGEST_JOB,
     { uploadedFileId },
-    { jobId: `file-${uploadedFileId}` }, // idempotent across retries
+    `file-${uploadedFileId}`,
   );
 }
 

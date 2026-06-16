@@ -166,3 +166,23 @@ Document-level source permissions (a SharePoint item's ACL, for example) are not
 ## Operating
 
 Push drain runs on the `file-ingest` worker. No extra role or queue to deploy. See [Deploy](./deploy.md) for worker roles and [Configuration](./configuration.md) for the `PUSH_*` tuning knobs.
+
+### Drain scheduling
+
+Pending documents are drained two ways. A write path enqueues a drain for its source as soon as it accepts a document, and a recurring **push-sweep** (every 30s) re-enqueues every source that still has pending rows, so a source recovers even if its inline enqueue was lost. Both go through `enqueuePushDrain`, which coalesces a burst of writes plus the sweep tick onto one queued drain under the fixed jobId `push-drain-<dataSourceId>` instead of one job per document. This relies on the coalescing-jobId convention (the re-fired job sets `removeOnComplete: true`); see [Background queues](./architecture.md#other-design-choices-worth-knowing) for why that flag is load-bearing. Source: `src/lib/queue/file-ingest-queue.ts`.
+
+### Troubleshooting: documents stuck in `pending`
+
+Symptom: a source's `pending` count never falls, the status endpoint stays non-zero, and browse/search show nothing for it. The worker log shows `push sweep re-enqueued pending sources` ticking every 30s but no matching `draining push source` / `push drain done` for that source.
+
+Cause: a stale drain job is sitting in Redis under `push-drain-<dataSourceId>`, blocking the coalesced re-add (see [Background queues](./architecture.md#other-design-choices-worth-knowing)). This can happen to a source whose drain finished before a deploy that introduced the `removeOnComplete: true` behavior, since that fix only stops new jobs from lingering, it cannot evict one already stranded.
+
+Recover by removing the stale job so the next sweep tick can re-add it:
+
+```sh
+JID="push-drain-<dataSourceId>"   # or dataset-pull-<dataSourceId>
+redis-cli ZREM bull:file-ingest:completed "$JID"
+redis-cli DEL  "bull:file-ingest:$JID"
+```
+
+Within one sweep interval the worker logs `draining push source` and the documents reach `ready`. To find every affected source, scan `bull:file-ingest:push-drain-*` / `bull:file-ingest:dataset-pull-*` and cross-check against sources with non-`ready` documents.
