@@ -6,7 +6,7 @@ description: Use when building or restyling any operator-UI surface under src/ap
 # Ladan design system
 
 The operator UI follows a fixed visual system. The design handoff —
-`design_handoff_ladan_operator_ui/DESIGN_SPEC.md` (distilled) + `ladan-review.css` (the literal
+`design-tmp/design_handoff_ladan_operator_ui/DESIGN_SPEC.md` (distilled) + `ladan-review.css` (the literal
 reference stylesheet) — is the visual source of truth, but it is **kept locally only and gitignored**
 (not committed), so it may be absent in a fresh checkout. The committed source of truth that ships
 with the repo is `src/app/globals.css` (tokens) plus the shared primitives. Match these values
@@ -88,6 +88,36 @@ Three families via `next/font`: `font-heading` (Schibsted Grotesk, display), `fo
 | Nav item                         | `text-[13.5px]` (600 active)                                                            |
 | Topbar pill / breadcrumb         | `font-mono text-[12.5px]`                                                               |
 
+## Form controls — two height tiers (token-driven)
+
+The design has **two deliberate control heights**, not one. Don't collapse them, and don't
+re-hardcode the pixels — they live as tokens in `globals.css` (`@theme`) so they're auditable and
+can't silently drift back. Consume them as `h-(--control-h)`, `px-(--control-px)`,
+`text-(length:--control-text)`.
+
+| token            | value            | tier / use                                                                                                                                             |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--control-h`    | `2.75rem` 44px   | **Form field** — `Input`, `Textarea`, `Select` (default). The `.input` tier (spec padding 12/14, 14.5px). Also the WCAG 2.5.8 comfortable target size. |
+| `--control-px`   | `1rem` 16px      | Form-field horizontal padding (was `px-4`).                                                                                                            |
+| `--control-text` | `0.9375rem` 15px | Form-field text size (was `text-[15px]`; spec 14.5px).                                                                                                 |
+| `--control-h-sm` | `1.75rem` 28px   | **Compact** — `Select size="sm"`, dense in-row pickers.                                                                                                |
+
+- **Form-field tier (44px):** `Input`/`Textarea`/`Select` consume the tokens above. This is the
+  permanent system field height. When you build a field-like control (a combobox trigger, a raw
+  `<select>` you can't replace yet), match `h-(--control-h)` — never leave it at the old 32/36px.
+- **Toolbar/search tier (~36px):** the filter-bar search and `SortSelect` are intentionally
+  **smaller** than form fields (spec `.search` = padding 9/13, 13.5px). They render at `py-[9px]`
+  (~36px) and pair with **buttons** (also ~36px), not with form fields. Do **not** bump these to
+  44px — a 44px toolbar would tower over its buttons.
+- **Buttons stay 36px (`h-9`), NOT raised to 44px.** The spec `.btn` is padding 9/15, 14px/600
+  (~36px); buttons and the toolbar/search tier are one family, form fields are the other. A 44px
+  form field and a 36px button are different tiers **by design** and rarely sit flush in the same
+  row — when an inline input+button row does occur, use the **toolbar/search-tier** (~36px) input
+  beside the button, not the 44px form field. (Earlier instinct was to raise all buttons to 44px so
+  everything aligns; that contradicts the spec and makes buttons-only UI like the split button look
+  bloated — rejected.) Button ladder: `xs` 24 · `sm` 28 · **default 36** · `lg` 40; icon sizes
+  mirror them (`icon-sm` 28 · `icon` 36 · `icon-lg` 40).
+
 ## Component measurements (DESIGN_SPEC §4)
 
 Most of these already live in the shared primitive — reuse it, do not re-roll. Build on:
@@ -97,6 +127,9 @@ Most of these already live in the shared primitive — reuse it, do not re-roll.
 
 Key numbers if you build something new:
 
+- **Form controls**: see the two-tier table above — form fields 44px via `--control-*` tokens,
+  toolbar/search + buttons ~36px. Reuse `Input`/`Select`/`Textarea`/`Button`; don't re-hardcode
+  `h-11`/`px-4`/`text-[15px]` or `h-8`/`h-9` on a hand-rolled control.
 - **Cards**: `bg-card border` radius 13 + `shadow-card`; section padding `20/22`; KPI card
   `min-h-[132px]`, padding `16/17/15`, eyebrow → 38px number → sub `mt-auto`.
 - **DataTable**: keep the accessible `<table>` (do not convert to CSS grid). Row cells `13/14`,

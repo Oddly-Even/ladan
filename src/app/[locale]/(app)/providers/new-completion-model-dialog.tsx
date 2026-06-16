@@ -100,7 +100,7 @@ export function NewCompletionModelForm({
             required
             value={providerCredentialId}
             onChange={(e) => setProviderCredentialId(e.target.value)}
-            className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+            className="border-border bg-background h-(--control-h) rounded-lg border px-(--control-px) text-(length:--control-text)"
           >
             <option value="">{t("credentialPlaceholder")}</option>
             {credentials.map((c) => (

@@ -73,6 +73,7 @@ dump.rdb
 # Local git worktrees (Claude/dev scratch)
 .worktrees/
 
-# Design handoff artifacts (kept locally for reference, not part of the repo)
-design_handoff_ladan_operator_ui/
+# Local-only scratch (design handoffs, UI prototypes) — not part of the repo.
+# Move anything that should stay out of git/eslint into here.
+design-tmp/
 Ladan.zip

@@ -194,7 +194,7 @@ export function InstallEntryDialog({
               id="installMuni"
               placeholder={t("eserviceMuniPlaceholder")}
               autoComplete="off"
-              className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-(--control-h) w-full rounded-lg border px-(--control-px) py-1 text-(length:--control-text) transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             <Combobox.Portal>
               <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">

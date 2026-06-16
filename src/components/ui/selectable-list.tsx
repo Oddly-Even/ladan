@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 
+import { Search } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -133,12 +135,18 @@ export function SelectableList({
     <div className="grid gap-2">
       {showSearch ? (
         <div className="flex items-center gap-2">
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="h-8"
-          />
+          {/* Search tier (DESIGN_SPEC `.search`): bordered box + 15px magnifier +
+              13.5px input, NOT the 44px form-field tier — a picker filter is a
+              search, not a field. Mirrors the toolbar search in list-filter-controls. */}
+          <div className="border-border bg-card focus-within:border-brand focus-within:ring-brand-ring flex flex-1 items-center gap-[9px] rounded-lg border px-[13px] py-[9px] transition-colors focus-within:ring-[3px]">
+            <Search className="text-muted-foreground pointer-events-none size-[15px] shrink-0" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="text-foreground placeholder:text-faint h-auto border-0 bg-transparent p-0 text-[13.5px] shadow-none focus-visible:border-0 focus-visible:ring-0"
+            />
+          </div>
           {countLabel && selectedCount > 0 ? (
             <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
               {countLabel(selectedCount)}

@@ -23,6 +23,9 @@ const config = [
       "src/mcp-apps/*/generated/**",
       // Local git worktrees — each is linted from its own root.
       ".worktrees/**",
+      // Local-only scratch (design handoffs, UI prototypes) — not part of the
+      // repo. Drop anything that shouldn't be linted/committed in here.
+      "design-tmp/**",
     ],
   },
 ];

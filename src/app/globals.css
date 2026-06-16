@@ -113,6 +113,20 @@
    * via the `--elevation-*` vars in :root / .dark. */
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
+  /* Form-field metrics (field redesign). The shared height/padding/type for the
+   * FORM-FIELD tier — Input, Select, Textarea — so every field matches and the
+   * value can't silently drift back to the old h-8/px-2.5/text-sm. This is the
+   * `.input` tier in the design reference (padding 12/14, 14.5px ≈ 44px); 44px
+   * is also the WCAG 2.5.8 comfortable target size (EN 301 549 / DOS-lagen).
+   * NOT a universal control height: buttons + the toolbar/search input are a
+   * separate ~36px tier (see button.tsx h-9, the spec `.btn`/`.search`) and are
+   * deliberately shorter — do not point them at these tokens. Compact selects
+   * use the `-sm` height. Consume via `h-(--control-h)`, `px-(--control-px)`,
+   * `text-(length:--control-text)` — never re-hardcode h-11/px-4/text-[15px]. */
+  --control-h: 2.75rem; /* 44px — form-field height (Input/Select/Textarea) */
+  --control-h-sm: 1.75rem; /* 28px — compact (Select size=sm, dense pickers) */
+  --control-px: 1rem; /* 16px — form-field horizontal padding (was px-4) */
+  --control-text: 0.9375rem; /* 15px — form-field text size (was text-[15px]) */
 }
 
 :root {
