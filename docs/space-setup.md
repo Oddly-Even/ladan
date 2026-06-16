@@ -113,15 +113,15 @@ click).
 
 The defaults ship per locale in code (`src/lib/goal-settings/defaults.ts`),
 since they are end-user-facing helper content, not operator chrome. An operator
-can replace them for the deployment on the Prompts page, next to the prompt
-recipe catalog. The override is a single wholesale-replace setting: a stored list
-takes over, an empty list hides the row, and resetting falls back to the coded
-defaults for the operator's language. The goal funnel reads the effective list
-in the app layout, so a change is picked up on the next navigation.
+can replace them for the deployment on the Settings page (`/settings`). The
+override is a single wholesale-replace setting: a stored list takes over, an empty
+list hides the row, and resetting falls back to the coded defaults for the
+operator's language. The goal funnel reads the effective list in the app layout,
+so a change is picked up on the next navigation.
 
 The management server exposes the same setting as `get_goal_examples` and
 `update_goal_examples`, so an MCP agent can read or replace the examples the same
-way the Prompts editor does.
+way the Settings editor does.
 
 ## Audit
 
@@ -136,7 +136,8 @@ under `admin.goal_example_setting.update`.
 
 Source: `src/lib/commands/space-setup.ts`,
 `src/lib/commands/goal-settings.ts`, `src/lib/goal-settings/**`,
-`src/app/[locale]/(app)/prompts/_components/goal-examples-editor.tsx`,
+`src/app/[locale]/(app)/settings/page.tsx`,
+`src/app/[locale]/(app)/settings/_components/goal-examples-editor.tsx`,
 `src/lib/commands/integrations.ts` (`resolveReachTargets`),
 `src/lib/commands/api-keys.ts` (`addApiKeyCollectionsCommand`),
 `src/app/actions/api-keys.ts` (`addApiKeyCollectionsAction`,

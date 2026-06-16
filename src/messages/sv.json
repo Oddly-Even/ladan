@@ -321,7 +321,8 @@
       "audit": "Loggar",
       "usage": "Lagring & drift",
       "openData": "Öppna data",
-      "costs": "Kostnader"
+      "costs": "Kostnader",
+      "settings": "Inställningar"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -381,7 +382,8 @@
       "pushSources": "Push-API",
       "openData": "Öppna data",
       "insights": "Insikter",
-      "queries": "Frågelogg"
+      "queries": "Frågelogg",
+      "settings": "Inställningar"
     }
   },
   "CompletionEndpoints": {
@@ -2404,6 +2406,11 @@
     "saveButton": "Spara",
     "toastSaved": "Exempel sparade.",
     "toastFailed": "Kunde inte spara exempel."
+  },
+  "Settings": {
+    "metaTitle": "Inställningar",
+    "title": "Inställningar",
+    "subtitle": "Instansomfattande inställningar för den här Ladan-instansen."
   },
   "Provisioned": {
     "statusSynced": "Synkad",

@@ -321,7 +321,8 @@
       "audit": "Logs",
       "usage": "Storage & hosting",
       "openData": "Open data",
-      "costs": "Costs"
+      "costs": "Costs",
+      "settings": "Settings"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -381,7 +382,8 @@
       "pushSources": "Push API",
       "openData": "Open data",
       "insights": "Insights",
-      "queries": "Query log"
+      "queries": "Query log",
+      "settings": "Settings"
     }
   },
   "CompletionEndpoints": {
@@ -2429,6 +2431,11 @@
     "saveButton": "Save",
     "toastSaved": "Examples saved.",
     "toastFailed": "Could not save examples."
+  },
+  "Settings": {
+    "metaTitle": "Settings",
+    "title": "Settings",
+    "subtitle": "Instance-wide settings for this Ladan deployment."
   },
   "Provisioned": {
     "statusSynced": "Synced",

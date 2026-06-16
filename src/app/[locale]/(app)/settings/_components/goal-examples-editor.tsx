@@ -17,7 +17,7 @@ import type { GoalExample } from "@/lib/goal-settings/types";
 
 /**
  * Editor for the goal-funnel starter examples (the "Bygg från ändamål" wizard
- * chips), shown as a section on the /prompts page. A single "Customize" toggle:
+ * chips), shown as a section on the /settings page. A single "Customize" toggle:
  * off shows the coded defaults read-only and submits `null` (reset); on submits
  * the edited set. `label` is the chip text, `value` the goal prefilled on click.
  */

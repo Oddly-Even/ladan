@@ -19,6 +19,7 @@ import {
   ScrollText,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
   Wand2,
   Webhook,
@@ -106,6 +107,12 @@ export const ADMIN: NavEntry[] = [
     labelKey: "nav.observability",
     icon: Activity,
     can: ["read", "Health"],
+  },
+  {
+    href: "/settings",
+    labelKey: "nav.settings",
+    icon: SlidersHorizontal,
+    can: ["manage", "McpServer"],
   },
 ];
 
