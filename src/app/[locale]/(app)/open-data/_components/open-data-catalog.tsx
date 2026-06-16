@@ -208,8 +208,10 @@ export function OpenDataCatalog({
       cell: ({ row }) => {
         const items = installed[row.original.id] ?? [];
         if (items.length === 0) {
-          // Quiet faint dash — "nothing installed yet" reads as calm, not broken.
-          return <span className="text-faint">—</span>;
+          // Not a bare dash (design rule: the "Aktiva" column is never a lone
+          // "—"). A quiet worded state reads as "available to add"; the row's
+          // "Lägg till" action carries the verb.
+          return <span className="text-faint text-[12px]">{t("notInstalled")}</span>;
         }
         return (
           <button

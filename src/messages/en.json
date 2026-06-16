@@ -4999,6 +4999,7 @@
       "add": "Add",
       "manage": "Manage",
       "activeCount": "{count, plural, one {# active source} other {# active sources}}",
+      "notInstalled": "Not added",
       "columns": {
         "name": "Name",
         "active": "Active"
