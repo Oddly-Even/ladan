@@ -521,14 +521,44 @@ function ActionKbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
+export function GapClustersTable({
+  rows,
+  initialInsightId = null,
+}: {
+  rows: GapClusterRowView[];
+  /** `?insight=<id>` from the URL — deep-links the detail drawer open. */
+  initialInsightId?: string | null;
+}) {
   const t = useTranslations("Insights.index");
   const tCommon = useTranslations("Common");
   const router = useRouter();
   const ability = useAbility<AppAbility>();
   const canUpdate = ability.can("update", "Insights");
   const [isPending, startTransition] = useTransition();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialInsightId);
+
+  // The open drawer lives in `?insight=<id>` so it survives reload, is shareable,
+  // and the browser back-button closes it. State is the source of truth; opening
+  // pushes a history entry (Back pops it shut), while J/K and resolve-advance
+  // swap the id in place (replace). A `popstate` listener mirrors browser
+  // navigation — clicking Back fires it with no `insight` param, closing the drawer.
+  const selectInsight = useCallback((id: string | null, mode: "push" | "replace") => {
+    setOpenId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("insight", id);
+    else url.searchParams.delete("insight");
+    const next = url.toString();
+    if (mode === "push") window.history.pushState(null, "", next);
+    else window.history.replaceState(null, "", next);
+  }, []);
+
+  useEffect(() => {
+    function onPop() {
+      setOpenId(new URL(window.location.href).searchParams.get("insight"));
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // Scale the inline volume bars to the busiest gap on the page.
   const maxCount = Math.max(1, ...rows.map((r) => r.queryCount));
@@ -541,23 +571,23 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
       if (advance) {
         const idx = rows.findIndex((r) => r.id === id);
         const nextRow = idx >= 0 ? rows[idx + 1] : undefined;
-        setOpenId(nextRow?.id ?? null);
+        selectInsight(nextRow?.id ?? null, "replace");
       }
       startTransition(async () => {
         await updateGapStatusAction(id, { status });
         router.refresh();
       });
     },
-    [rows, router],
+    [rows, router, selectInsight],
   );
 
   const goTo = useCallback(
     (delta: number) => {
       if (openIndex < 0) return;
       const nextRow = rows[openIndex + delta];
-      if (nextRow) setOpenId(nextRow.id);
+      if (nextRow) selectInsight(nextRow.id, "replace");
     },
-    [openIndex, rows],
+    [openIndex, rows, selectInsight],
   );
 
   const columns: ColumnDef<GapClusterRowView>[] = [
@@ -569,7 +599,7 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
           <button
             type="button"
             aria-label={t("detail.viewDetail")}
-            onClick={() => setOpenId(row.original.id)}
+            onClick={() => selectInsight(row.original.id, "push")}
             className="text-foreground hover:text-brand focus-visible:ring-brand-ring group flex w-full min-w-0 items-start gap-1 rounded text-left font-medium transition-colors outline-none focus-visible:ring-2"
           >
             <ChevronRight
@@ -677,7 +707,7 @@ export function GapClustersTable({ rows }: { rows: GapClusterRowView[] }) {
           canUpdate={canUpdate}
           isPending={isPending}
           onOpenChange={(open) => {
-            if (!open) setOpenId(null);
+            if (!open) selectInsight(null, "replace");
           }}
           onPrev={() => goTo(-1)}
           onNext={() => goTo(1)}

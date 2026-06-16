@@ -126,6 +126,9 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
 
   const openCount = allRows.filter((r) => r.status === "open").length;
 
+  // `?insight=<id>` deep-links the detail drawer open (survives reload, shareable).
+  const initialInsightId = firstParam(params.insight) || null;
+
   return (
     <div>
       <PageHeader
@@ -189,7 +192,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
           />
 
           {rows.length > 0 ? (
-            <GapClustersTable rows={pageRows} />
+            <GapClustersTable rows={pageRows} initialInsightId={initialInsightId} />
           ) : (
             <EmptyState
               icon={<Lightbulb className="size-5" strokeWidth={1.5} />}
