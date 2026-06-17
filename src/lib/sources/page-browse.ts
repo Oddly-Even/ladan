@@ -6,11 +6,14 @@ import type { BrowseDoc, BrowseDocKind } from "./page-tree";
 const BROWSE_KINDS: BrowseDocKind[] = ["web_page", "e_service", "feed_entry", "file"];
 
 /**
- * Synthetic root folder for curated (OKF) docs. They have no http(s) host, so
- * they hang under one reserved top-level segment (mirrors `curatedDcatPath`,
- * which prefixes the same literal).
+ * Synthetic root folders for docs that have no http(s) host: curated (OKF)
+ * concepts, uploaded files, and pushed documents. Each hangs under one reserved
+ * top-level segment (mirrors the path builders in `page-tree.ts`, which prefix
+ * the same literals).
  */
 const CURATED_HOST = "curated";
+const FILES_HOST = "files";
+const PUSH_HOST = "push";
 
 /** Escape LIKE/ILIKE wildcards so a substring filter matches literally. */
 function escapeLike(value: string): string {
@@ -38,18 +41,44 @@ export async function listBrowseHostsForCollection(
   `);
   const hosts = rows.map((r) => ({ host: r.host, docCount: r.doc_count }));
 
-  const [curated] = await db.execute<{ doc_count: number }>(sql`
-    SELECT COUNT(*)::int AS doc_count
-    FROM source_document
-    WHERE collection_id = ${collectionId}
-      AND status = 'ready'
-      AND kind = 'curated'
-  `);
-  if (curated && curated.doc_count > 0) {
-    hosts.push({ host: CURATED_HOST, docCount: curated.doc_count });
-    hosts.sort((a, b) => a.host.localeCompare(b.host));
+  // Synthetic folders for the non-http kinds, one COUNT each.
+  const synthetic: Array<{ host: string; kind: string }> = [
+    { host: CURATED_HOST, kind: "curated" },
+    { host: FILES_HOST, kind: "manual_upload" },
+    { host: PUSH_HOST, kind: "push" },
+  ];
+  let added = false;
+  for (const { host, kind } of synthetic) {
+    const [row] = await db.execute<{ doc_count: number }>(sql`
+      SELECT COUNT(*)::int AS doc_count
+      FROM source_document
+      WHERE collection_id = ${collectionId}
+        AND status = 'ready'
+        AND kind = ${kind}
+    `);
+    if (row && row.doc_count > 0) {
+      hosts.push({ host, docCount: row.doc_count });
+      added = true;
+    }
   }
+  if (added) hosts.sort((a, b) => a.host.localeCompare(b.host));
   return hosts;
+}
+
+/** Whether a collection has any browsable content (gates the browse button). */
+export async function hasBrowsableContent(collectionId: string): Promise<boolean> {
+  const [row] = await db.execute<{ exists: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM source_document
+      WHERE collection_id = ${collectionId}
+        AND status = 'ready'
+        AND (
+          (kind IN (${browseKindsSql}) AND external_id ~* '^https?://.')
+          OR kind IN ('curated', 'manual_upload', 'push')
+        )
+    ) AS exists
+  `);
+  return row?.exists ?? false;
 }
 
 /**
@@ -63,7 +92,9 @@ export async function listBrowseDocsForHost(
   collectionId: string,
   host: string,
 ): Promise<BrowseDoc[]> {
-  if (host === CURATED_HOST) return listCuratedBrowseDocs(collectionId);
+  if (host === CURATED_HOST) return listKindBrowseDocs(collectionId, "curated");
+  if (host === FILES_HOST) return listKindBrowseDocs(collectionId, "manual_upload");
+  if (host === PUSH_HOST) return listKindBrowseDocs(collectionId, "push");
   const escaped = escapeLike(host.toLowerCase());
   const rows = await db
     .select({
@@ -73,6 +104,7 @@ export async function listBrowseDocsForHost(
       title: sourceDocument.title,
       provider: sql<string | null>`${sourceDocument.metadata} ->> 'provider'`,
       sourceSlug: sql<string | null>`NULL`,
+      path: sql<string[] | null>`NULL`,
       fetchedAt: sourceDocument.fetchedAt,
       modifiedAt: sourceDocument.modifiedAt,
     })
@@ -89,8 +121,14 @@ export async function listBrowseDocsForHost(
   return rows as BrowseDoc[];
 }
 
-/** Curated (OKF) docs joined to their source slug, for the `curated/` subtree. */
-async function listCuratedBrowseDocs(collectionId: string): Promise<BrowseDoc[]> {
+/**
+ * Docs of one non-http kind joined to their source slug, for a synthetic subtree
+ * (`curated/`, `files/`, `push/`). `path` carries the push folder hierarchy.
+ */
+async function listKindBrowseDocs(
+  collectionId: string,
+  kind: "curated" | "manual_upload" | "push",
+): Promise<BrowseDoc[]> {
   const rows = await db
     .select({
       id: sourceDocument.id,
@@ -99,6 +137,7 @@ async function listCuratedBrowseDocs(collectionId: string): Promise<BrowseDoc[]>
       title: sourceDocument.title,
       provider: sql<string | null>`${sourceDocument.metadata} ->> 'provider'`,
       sourceSlug: dataSource.slug,
+      path: sourceDocument.path,
       fetchedAt: sourceDocument.fetchedAt,
       modifiedAt: sourceDocument.modifiedAt,
     })
@@ -108,7 +147,7 @@ async function listCuratedBrowseDocs(collectionId: string): Promise<BrowseDoc[]>
       and(
         eq(sourceDocument.collectionId, collectionId),
         eq(sourceDocument.status, "ready"),
-        eq(sourceDocument.kind, "curated"),
+        eq(sourceDocument.kind, kind),
       ),
     );
   return rows as BrowseDoc[];

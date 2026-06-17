@@ -2014,7 +2014,9 @@
         "feed_entry": "Feed entry",
         "dcat_dataset": "DCAT dataset",
         "file": "File",
-        "curated": "Curated"
+        "curated": "Curated",
+        "manual_upload": "Uploaded file",
+        "push": "Push"
       },
       "dcat": {
         "heading": "Structured metadata",
@@ -2032,8 +2034,8 @@
       "modifiedAt": "Modified",
       "truncated": "Showing the first {shown} of {total} entries.",
       "empty": {
-        "title": "Nothing to browse",
-        "description": "This knowledge space has no indexed pages from web sources yet."
+        "title": "Nothing to browse yet",
+        "description": "This knowledge space has no indexed content yet. Content still being processed appears here once it is ready."
       }
     },
     "actions": {
