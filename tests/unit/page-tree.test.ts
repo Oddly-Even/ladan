@@ -7,8 +7,10 @@ import { describe, expect, it } from "vitest";
 import {
   browseHref,
   buildBrowseIndex,
+  filesPath,
   fsPathOf,
   listDirectory,
+  pushPath,
   resolveFile,
   type BrowseDoc,
 } from "@/lib/sources/page-tree";
@@ -19,14 +21,16 @@ function doc(
   kind: BrowseDoc["kind"] = "web_page",
   fetchedAt: Date | null = null,
   sourceSlug: string | null = null,
+  extra: Partial<Pick<BrowseDoc, "title" | "path">> = {},
 ): BrowseDoc {
   return {
     id: `doc-${nextId++}`,
     externalId,
     kind,
-    title: null,
+    title: extra.title ?? null,
     provider: null,
     sourceSlug,
+    path: extra.path ?? null,
     fetchedAt,
     modifiedAt: null,
   };
@@ -155,6 +159,66 @@ describe("buildBrowseIndex + listDirectory", () => {
   it("drops a curated doc that has no source slug", () => {
     const index = buildBrowseIndex([doc("guide/intro", "curated", null, null)]);
     expect(listDirectory(index, [])).toEqual({ folders: [], files: [] });
+  });
+
+  it("maps uploaded files flat under files/<name> keyed by title", () => {
+    const docs = [
+      doc("uuid-1", "manual_upload", null, null, { title: "Rapport.pdf" }),
+      doc("uuid-2", "manual_upload", null, null, { title: "Bilaga.docx" }),
+    ];
+    const index = buildBrowseIndex(docs);
+    expect(listDirectory(index, [])?.folders.map((f) => f.name)).toContain("files");
+    expect(listDirectory(index, ["files"])?.files.map((f) => f.name)).toEqual([
+      "Bilaga.docx",
+      "Rapport.pdf",
+    ]);
+  });
+
+  it("disambiguates two uploaded files that share a name, keeping the extension", () => {
+    const docs = [
+      doc("uuid-a", "manual_upload", null, null, { title: "report.pdf" }),
+      doc("uuid-b", "manual_upload", null, null, { title: "report.pdf" }),
+    ];
+    const listing = listDirectory(buildBrowseIndex(docs), ["files"]);
+    expect(listing?.files).toHaveLength(2);
+    expect(listing?.files.map((f) => f.name).every((n) => n.endsWith(".pdf"))).toBe(true);
+  });
+
+  it("maps push docs under push/<source-slug>/<path>/<title>", () => {
+    const docs = [
+      doc("ext-1", "push", null, "crm", { title: "Onboarding", path: ["HR", "Guides"] }),
+      doc("ext-2", "push", null, "crm", { title: "Policy", path: ["HR"] }),
+    ];
+    const index = buildBrowseIndex(docs);
+    expect(listDirectory(index, ["push"])?.folders.map((f) => f.name)).toEqual(["crm"]);
+    const hr = listDirectory(index, ["push", "crm", "HR"]);
+    expect(hr?.folders.map((f) => f.name)).toEqual(["Guides"]);
+    expect(hr?.files.map((f) => f.name)).toEqual(["Policy"]);
+    expect(resolveFile(index, ["push", "crm", "HR", "Guides", "Onboarding"])?.id).toBe(docs[0]!.id);
+  });
+
+  it("drops a push doc that has no source slug", () => {
+    const index = buildBrowseIndex([doc("ext", "push", null, null, { title: "X" })]);
+    expect(listDirectory(index, [])).toEqual({ folders: [], files: [] });
+  });
+});
+
+describe("filesPath / pushPath", () => {
+  it("roots uploaded files under files/ and sanitizes separators", () => {
+    expect(filesPath("report.pdf")).toEqual(["files", "report.pdf"]);
+    expect(filesPath("a/b.pdf")).toEqual(["files", "a-b.pdf"]);
+    expect(filesPath("   ")).toEqual(["files", "untitled"]);
+  });
+
+  it("roots push docs under push/<slug> and sanitizes each segment", () => {
+    expect(pushPath("crm", ["HR", "Guides"], "Onboarding")).toEqual([
+      "push",
+      "crm",
+      "HR",
+      "Guides",
+      "Onboarding",
+    ]);
+    expect(pushPath("crm", [], "A/B")).toEqual(["push", "crm", "A-B"]);
   });
 });
 

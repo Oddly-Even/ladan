@@ -18,6 +18,7 @@ import {
   listUploadedFilesForCollection,
 } from "@/lib/files/uploaded-files";
 import { listDataSourcesForCollection } from "@/lib/data-sources/data-sources";
+import { hasBrowsableContent } from "@/lib/sources/page-browse";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +71,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     tags,
     scopedKeys,
     allCollections,
+    browsable,
   ] = await Promise.all([
     listCrawlSourcesForCollection(slug),
     listDataSourcesForCollection(slug),
@@ -80,6 +82,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     listResourceTagsById("collection", c.id),
     listApiKeysForCollection(c.id),
     listCollections(),
+    hasBrowsableContent(c.id),
   ]);
 
   // Wizard inputs for "Skapa API-nyckel" from the MCP tab — mirrors the
@@ -189,14 +192,16 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         }
         action={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href={`/collections/${c.slug}/browse`} />}
-            >
-              <FolderTree data-icon="inline-start" strokeWidth={1.5} aria-hidden />
-              {t("browseButton")}
-            </Button>
+            {browsable ? (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={`/collections/${c.slug}/browse`} />}
+              >
+                <FolderTree data-icon="inline-start" strokeWidth={1.5} aria-hidden />
+                {t("browseButton")}
+              </Button>
+            ) : null}
             <CollectionActions slug={c.slug} />
           </div>
         }

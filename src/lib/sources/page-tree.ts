@@ -9,7 +9,14 @@
  * mapping is unit-testable without the `db` client.
  */
 
-export type BrowseDocKind = "e_service" | "web_page" | "file" | "feed_entry" | "curated";
+export type BrowseDocKind =
+  | "e_service"
+  | "web_page"
+  | "file"
+  | "feed_entry"
+  | "curated"
+  | "manual_upload"
+  | "push";
 
 export type BrowseDoc = {
   id: string;
@@ -18,8 +25,10 @@ export type BrowseDoc = {
   title: string | null;
   /** `metadata.provider` — discriminates e.g. DCAT datasets within `feed_entry`. */
   provider: string | null;
-  /** Owning data source's slug — required to place curated (OKF) docs in the tree. */
+  /** Owning data source's slug — required to place curated/push docs in the tree. */
   sourceSlug: string | null;
+  /** `source_document.path` — the folder hierarchy for push docs (null otherwise). */
+  path: string[] | null;
   fetchedAt: Date | null;
   modifiedAt: Date | null;
 };
@@ -83,20 +92,71 @@ export function curatedDcatPath(sourceSlug: string, conceptId: string): string[]
   return ["curated", sourceSlug, ...segments];
 }
 
+/** Drop path separators (incl. the index's `\x1f` sentinel) from a free-text name. */
+function sanitizeSegment(name: string): string {
+  const trimmed = name.replace(/[/\\\x1f]+/g, "-").trim();
+  return trimmed || "untitled";
+}
+
+/**
+ * Collection-relative virtual path for an uploaded file (`manual_upload`). These
+ * have no http(s) `external_id` and no folder path, so they hang flat under one
+ * reserved top-level segment keyed by their file name: `files/<file-name>`.
+ */
+export function filesPath(name: string): string[] {
+  return ["files", sanitizeSegment(name)];
+}
+
+/**
+ * Collection-relative virtual path for a pushed document. Push docs carry a
+ * `path[]` folder hierarchy and a title, scoped under the owning source so two
+ * push sources sharing a path can't collide: `push/<source-slug>/<…path>/<title>`.
+ */
+export function pushPath(sourceSlug: string, path: string[], title: string): string[] {
+  return ["push", sourceSlug, ...path.map(sanitizeSegment), sanitizeSegment(title)];
+}
+
+/** Map a document to its virtual path, or `null` when it can't be placed. */
+function pathForDoc(doc: BrowseDoc): string[] | null {
+  switch (doc.kind) {
+    case "curated":
+      // Curated concept ids aren't http(s)-keyed; place them source-scoped (same
+      // mapping the DCAT files surface uses).
+      return doc.sourceSlug ? curatedDcatPath(doc.sourceSlug, doc.externalId) : null;
+    case "manual_upload":
+      return filesPath(doc.title ?? doc.externalId);
+    case "push":
+      return doc.sourceSlug
+        ? pushPath(doc.sourceSlug, doc.path ?? [], doc.title ?? doc.externalId)
+        : null;
+    default:
+      return fsPathOf(doc);
+  }
+}
+
+/** Append a short id fragment to the leaf, preserving any extension. */
+function disambiguateLeaf(path: string[], id: string): string[] {
+  const leaf = path[path.length - 1]!;
+  const dot = leaf.lastIndexOf(".");
+  const [stem, ext] = dot > 0 ? [leaf.slice(0, dot), leaf.slice(dot)] : [leaf, ""];
+  return [...path.slice(0, -1), `${stem} (${id.slice(0, 8)})${ext}`];
+}
+
 export function buildBrowseIndex(docs: BrowseDoc[]): BrowseIndex {
   const index: BrowseIndex = new Map();
   for (const doc of docs) {
-    // Curated docs aren't http(s)-keyed, so `fsPathOf` can't map them — they get
-    // a source-scoped `curated/<source-slug>/<concept>.md` path instead (same
-    // mapping the DCAT files surface uses).
-    const path =
-      doc.kind === "curated"
-        ? doc.sourceSlug
-          ? curatedDcatPath(doc.sourceSlug, doc.externalId)
-          : null
-        : fsPathOf(doc);
+    let path = pathForDoc(doc);
     if (!path) continue;
-    const key = path.join(SEP);
+    let key = path.join(SEP);
+    // Uploaded files / push docs share a flat-by-name namespace, so two distinct
+    // docs can map to the same leaf — keep both by suffixing the leaf with a
+    // short id fragment. http/curated paths keep URL/concept dedup (same path =
+    // same logical doc; freshest `fetchedAt` wins).
+    const clash = index.get(key);
+    if (clash && clash.doc.id !== doc.id && (doc.kind === "manual_upload" || doc.kind === "push")) {
+      path = disambiguateLeaf(path, doc.id);
+      key = path.join(SEP);
+    }
     const existing = index.get(key);
     if (!existing || (doc.fetchedAt?.getTime() ?? 0) > (existing.doc.fetchedAt?.getTime() ?? 0)) {
       index.set(key, { path, doc });

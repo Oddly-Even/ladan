@@ -1989,7 +1989,9 @@
         "feed_entry": "Flödesinlägg",
         "dcat_dataset": "DCAT-datamängd",
         "file": "Fil",
-        "curated": "Kurerad"
+        "curated": "Kurerad",
+        "manual_upload": "Uppladdad fil",
+        "push": "Push"
       },
       "dcat": {
         "heading": "Strukturerad metadata",
@@ -2008,7 +2010,7 @@
       "truncated": "Visar de första {shown} av {total} poster.",
       "empty": {
         "title": "Inget innehåll att bläddra i",
-        "description": "Kunskapsytan har inga indexerade sidor från webbkällor ännu."
+        "description": "Den här kunskapsytan har inget indexerat innehåll ännu. Innehåll som fortfarande bearbetas visas här när det är klart."
       }
     },
     "actions": {
