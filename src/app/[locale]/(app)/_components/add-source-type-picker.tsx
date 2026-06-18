@@ -15,7 +15,6 @@ import {
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -125,7 +124,6 @@ export const AddSourceTypePicker = forwardRef<
                 <TypeCard
                   icon={<FileText strokeWidth={1.75} />}
                   title={t("fileTitle")}
-                  badge={t("fileMovedBadge")}
                   description={t("fileDescription")}
                   onClick={() => setStep("file")}
                 />
@@ -200,7 +198,6 @@ function TypeCard({
   icon,
   title,
   description,
-  badge,
   onClick,
   href,
   onNavigate,
@@ -209,7 +206,6 @@ function TypeCard({
   icon: ReactNode;
   title: string;
   description: string;
-  badge?: string;
   onClick?: () => void;
   href?: string;
   onNavigate?: () => void;
@@ -221,14 +217,7 @@ function TypeCard({
         {icon}
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="flex items-center gap-2">
-          <span className="text-[15px] font-semibold">{title}</span>
-          {badge ? (
-            <Badge variant="soft" className="uppercase">
-              {badge}
-            </Badge>
-          ) : null}
-        </span>
+        <span className="text-[15px] font-semibold">{title}</span>
         <span className="text-muted-foreground text-[13px] font-normal">{description}</span>
       </span>
       <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />

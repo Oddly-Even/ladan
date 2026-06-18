@@ -3687,7 +3687,6 @@
       "curatedDescription": "Hand-write markdown documents (OKF).",
       "fileTitle": "File",
       "fileDescription": "Upload PDF, DOCX, Markdown, TXT, CSV or XLSX.",
-      "fileMovedBadge": "Moved here",
       "fileStepTitle": "Upload files",
       "fileStepDescription": "A file is just a source type — it lands in the Files group.",
       "fileStepBack": "All source types",
