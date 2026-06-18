@@ -163,7 +163,8 @@ export default async function DashboardPage() {
           .sort((a, b) => b.costTotal - a.costTotal),
       })).filter((row) => row.amounts.length > 0)
     : [];
-  const enabledCaps = (costCaps ?? []).filter((cap) => cap.enabled);
+  // Every configured cap enforces now (no enabled flag) — list them all.
+  const enabledCaps = costCaps ?? [];
   const blockedCaps = enabledCaps.filter((cap) => cap.exceeded);
 
   // Status-board headline: lead with whether anything needs the operator's eyes.

@@ -31,7 +31,10 @@ export const CostCapUpsertSchema = z.object({
     .positive()
     .finite()
     .describe("Cap amount over the rolling 30-day window, in `currency`."),
-  enabled: z.boolean().default(true),
+  warnAt80: z
+    .boolean()
+    .default(true)
+    .describe("Surface an in-app warning to operators once spend crosses 80% of the cap."),
 });
 
 export const CostCapDeleteSchema = z.object({

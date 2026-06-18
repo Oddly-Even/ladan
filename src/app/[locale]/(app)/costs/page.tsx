@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { Activity, ArrowDownRight, ArrowUpRight, Coins, Database, Info } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Calendar,
+  Database,
+  Info,
+  Share2,
+} from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -8,6 +17,7 @@ import { FeatureIcon } from "@/components/model-kind-icon";
 import { authorize, requireCan } from "@/lib/auth/authz";
 import { listCapStatuses } from "@/lib/usage/cost-caps";
 import {
+  accessCostData,
   featureUsageCostSummary,
   totalCostComparison,
   totalUsageCostSummary,
@@ -30,7 +40,10 @@ import { cn } from "@/lib/utils";
 import { CostSection } from "../usage/_components/cost-section";
 import { FeatureSection } from "../usage/_components/feature-section";
 import { GrantSection } from "../usage/_components/grant-section";
-import { CostPeriodToggle } from "./_components/cost-period-toggle";
+import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "../_components/kpi-grid";
+import { CostPeriodStepper } from "./_components/cost-period-stepper";
+import { CostExportButton } from "./_components/cost-export-button";
+import { buildCostCsv } from "./_components/build-cost-csv";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 30;
@@ -60,6 +73,7 @@ export default async function CostsPage({
     featureSummary,
     comparison,
     featureSettings,
+    access,
   ] = await Promise.all([
     getTranslations("Costs"),
     getFormatter(),
@@ -71,6 +85,7 @@ export default async function CostsPage({
     featureUsageCostSummary(period),
     totalCostComparison(period),
     listFeatureSettings(),
+    accessCostData(),
   ]);
   const canManageUsage = auth.ability.can("manage", "Usage");
 
@@ -85,20 +100,21 @@ export default async function CostsPage({
     });
     return name.charAt(0).toUpperCase() + name.slice(1);
   };
-  const periodOptions = browseablePeriods().map((p) => ({
-    value: serializeCostPeriod(p),
-    label: labelForPeriod(p),
-    rolling: p.kind === "rolling",
-  }));
+  // Months only — the stepper steps through calendar months (current first).
+  const monthOptions = browseablePeriods()
+    .filter((p) => p.kind === "month")
+    .map((p) => ({ value: serializeCostPeriod(p), label: labelForPeriod(p) }));
+  const periodLabel = labelForPeriod(period);
 
   const top = topFeature(featureSummary);
+
   // Dominant-currency delta for the headline tile (currencies are never summed).
   const topDelta = comparison[0] ?? null;
   const deltaNode =
     topDelta && topDelta.deltaPct !== null ? (
       <span
         className={cn(
-          "inline-flex items-center gap-1 text-[11px] tabular-nums",
+          "inline-flex items-center gap-1 text-[12px] tabular-nums",
           topDelta.deltaPct >= 0 ? "text-warning" : "text-success",
         )}
       >
@@ -125,60 +141,122 @@ export default async function CostsPage({
       </span>
     ) : null;
 
+  // Caps with a warn flag that have reached the 80% band — surfaced in-app.
+  const warnCaps = caps.filter((c) => c.warnAt80 && (c.warning || c.exceeded));
+  const anyExceeded = warnCaps.some((c) => c.exceeded);
+
+  const csv = buildCostCsv({
+    t,
+    periodLabel,
+    rolling: rollingSummary,
+    feature: featureSummary,
+    caps,
+    settings: featureSettings,
+    access,
+  });
+  const csvFilename = `kostnader-${serializeCostPeriod(period).replace(":", "-")}.csv`;
+
   return (
     <div>
       <PageHeader
         title={t("page.title")}
         subtitle={t("page.subtitle")}
         action={
-          <CostPeriodToggle
-            value={serializeCostPeriod(period)}
-            label={t("period.label")}
-            options={periodOptions}
-          />
+          <div className="flex items-center gap-2">
+            <CostPeriodStepper
+              value={serializeCostPeriod(period)}
+              options={monthOptions}
+              prevLabel={t("period.prevMonth")}
+              nextLabel={t("period.nextMonth")}
+            />
+            <CostExportButton csv={csv} filename={csvFilename} label={t("exportCsv")} />
+          </div>
         }
       />
 
-      <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile
-          icon={<Coins className="size-4" strokeWidth={1.5} />}
+      <KpiGrid className="mb-6">
+        <KpiCell
+          icon={<Calendar className="size-4" strokeWidth={1.5} />}
           label={labelForPeriod(period)}
-          value={<CostAmounts amounts={periodSummary.totalsByCurrency} formatter={format} />}
+          value={
+            <CostAmounts
+              amounts={periodSummary.totalsByCurrency}
+              formatter={format}
+              size="kpi"
+              primaryClassName={KPI_VALUE_CLASS}
+            />
+          }
+          sub={period.kind === "month" ? t("kpi.totalHint") : t("kpi.totalHintRolling")}
           footer={deltaNode}
         />
-        <KpiTile
+        <KpiCell
           icon={<Database className="size-4" strokeWidth={1.5} />}
           label={t("capex")}
-          value={<CostAmounts amounts={featureSummary.capexByCurrency} formatter={format} />}
-          hint={t("kpi.capexHint")}
+          value={
+            <CostAmounts
+              amounts={featureSummary.capexByCurrency}
+              formatter={format}
+              size="kpi"
+              primaryClassName={KPI_VALUE_CLASS}
+            />
+          }
+          sub={t("kpi.capexHint")}
         />
-        <KpiTile
+        <KpiCell
           icon={<Activity className="size-4" strokeWidth={1.5} />}
           label={t("opex")}
-          value={<CostAmounts amounts={featureSummary.opexByCurrency} formatter={format} />}
-          hint={t("kpi.opexHint")}
+          value={
+            <CostAmounts
+              amounts={featureSummary.opexByCurrency}
+              formatter={format}
+              size="kpi"
+              primaryClassName={KPI_VALUE_CLASS}
+            />
+          }
+          sub={t("kpi.opexHint")}
         />
-        <KpiTile
+        <KpiCell
           icon={
             top ? (
               <FeatureIcon feature={top.feature} className="size-4" strokeWidth={1.5} />
             ) : (
-              <Coins className="size-4" strokeWidth={1.5} />
+              <Share2 className="size-4" strokeWidth={1.5} />
             )
           }
           label={t("kpi.topFeature")}
-          value={top ? t(`feature.${top.feature}`) : "—"}
-          hint={top ? formatCost(top.costTotal, top.currency, format) : undefined}
+          value={
+            <span className="font-heading text-[26px] leading-[1.1] font-bold tracking-[-0.015em]">
+              {top ? t(`feature.${top.feature}`) : "—"}
+            </span>
+          }
+          sub={
+            top
+              ? t("kpi.topFeatureShare", {
+                  amount: formatCost(top.costTotal, top.currency, format),
+                  pct: format.number(top.share, { style: "percent", maximumFractionDigits: 0 }),
+                })
+              : undefined
+          }
         />
-      </section>
+      </KpiGrid>
 
-      <div className="text-muted-foreground mb-6 flex items-start gap-2 text-[12px] leading-relaxed">
-        <Info className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
-        <p>
-          {period.kind === "month" ? t("windowNote.spendMonth") : t("windowNote.spendRolling")}{" "}
-          {t("windowNote.caps")} {t("windowNote.sources")}
-        </p>
-      </div>
+      {warnCaps.length > 0 ? (
+        <Callout tone={anyExceeded ? "danger" : "warning"} icon={<AlertTriangle />}>
+          {t(anyExceeded ? "warnBanner.exceeded" : "warnBanner.warning", {
+            scopes: warnCaps.map((c) => t(`scope.${c.scope}`)).join(", "),
+          })}
+        </Callout>
+      ) : null}
+
+      <Callout tone="brand" icon={<Info />}>
+        {t.rich(period.kind === "month" ? "windowNote.spendMonth" : "windowNote.spendRolling", {
+          b: (chunks) => <span className="text-foreground font-semibold">{chunks}</span>,
+        })}{" "}
+        {t.rich("windowNote.caps", {
+          b: (chunks) => <span className="text-foreground font-semibold">{chunks}</span>,
+        })}{" "}
+        {t("windowNote.sources")}
+      </Callout>
 
       <section className="mb-8">
         <CostSection caps={caps} summary={rollingSummary} canManage={canManageUsage} />
@@ -193,55 +271,81 @@ export default async function CostsPage({
         />
       </section>
 
-      <section className="mb-8">
-        <GrantSection period={period} />
+      <section className="mb-6">
+        <GrantSection data={access} />
       </section>
+
+      <Callout tone="brand" icon={<Info />}>
+        {t.rich("calcNote", {
+          b: (chunks) => <span className="text-foreground font-semibold">{chunks}</span>,
+        })}
+      </Callout>
     </div>
   );
 }
 
 /**
- * The single biggest feature bucket by spend. Currencies are not summed, so this
- * is a best-effort headline hint (the largest single (feature, currency) bucket).
+ * The single biggest feature bucket by spend, with its share of capex+opex in
+ * the same currency. Currencies are not summed, so this is a best-effort
+ * headline (the largest single (feature, currency) bucket).
  */
 function topFeature(summary: FeatureCostSummary): {
   feature: FeatureCostSummary["buckets"][number]["feature"];
   costTotal: number;
   currency: string;
+  share: number;
 } | null {
   let best: FeatureCostSummary["buckets"][number] | null = null;
   for (const b of summary.buckets) {
     if (!best || b.costTotal > best.costTotal) best = b;
   }
-  return best
-    ? { feature: best.feature, costTotal: best.costTotal, currency: best.currency }
-    : null;
+  if (!best) return null;
+  const capex = summary.capexByCurrency.find((a) => a.currency === best!.currency)?.costTotal ?? 0;
+  const opex = summary.opexByCurrency.find((a) => a.currency === best!.currency)?.costTotal ?? 0;
+  const denom = capex + opex;
+  return {
+    feature: best.feature,
+    costTotal: best.costTotal,
+    currency: best.currency,
+    share: denom > 0 ? best.costTotal / denom : 0,
+  };
 }
 
-function KpiTile({
+/** Falu-oxide (or status-toned) left-border callout — the /costs info + warning banners. */
+function Callout({
+  tone,
   icon,
-  label,
-  value,
-  hint,
-  footer,
+  children,
 }: {
+  tone: "brand" | "warning" | "danger";
   icon: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  hint?: string;
-  footer?: React.ReactNode;
+  children: React.ReactNode;
 }) {
   return (
-    <Card className="grid content-start gap-1 px-4 py-3">
-      <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
+    <Card
+      className={cn(
+        "mb-6 flex flex-row items-center gap-3 border-l-[3px] px-4 py-3.5",
+        tone === "danger"
+          ? "border-l-destructive"
+          : tone === "warning"
+            ? "border-l-warning"
+            : "border-l-brand",
+      )}
+    >
+      <span
+        className={cn(
+          "shrink-0 [&>svg]:size-4",
+          tone === "danger"
+            ? "text-destructive"
+            : tone === "warning"
+              ? "text-warning"
+              : "text-brand",
+        )}
+        aria-hidden
+      >
         {icon}
-        <span>{label}</span>
-      </div>
-      <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
-        {value}
-      </div>
-      {footer ? <div>{footer}</div> : null}
-      {hint ? <div className="text-muted-foreground text-[11px]">{hint}</div> : null}
+      </span>
+      <p className="text-muted-foreground text-[12.5px] leading-relaxed">{children}</p>
     </Card>
   );
 }

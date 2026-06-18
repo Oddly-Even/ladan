@@ -5,7 +5,7 @@
  *   - currency isolation: spend in another currency never counts, but is
  *     surfaced in `otherCurrencySpend`
  *   - the `total` scope sums across kinds, kind scopes see only their own
- *   - disabled caps still get ratios (the guard, not the evaluator, skips them)
+ *   - the `warnAt80` flag is threaded through unchanged
  *   - output ordering follows CAP_SCOPE_ORDER
  */
 import { describe, expect, it } from "vitest";
@@ -24,7 +24,7 @@ import {
 
 const cap = (over: Partial<CostCapRow> & Pick<CostCapRow, "scope" | "amount">): CostCapRow => ({
   currency: "USD",
-  enabled: true,
+  warnAt80: true,
   ...over,
 });
 
@@ -86,12 +86,12 @@ describe("evaluateCaps", () => {
     expect(completion.spend).toBe(5);
   });
 
-  it("keeps ratios on disabled caps and passes the flag through", () => {
+  it("threads the warnAt80 flag through unchanged", () => {
     const [status] = evaluateCaps(
-      [cap({ scope: "embedding", amount: 10, enabled: false })],
+      [cap({ scope: "embedding", amount: 10, warnAt80: false })],
       [bucket("embedding", 25)],
     );
-    expect(status!.enabled).toBe(false);
+    expect(status!.warnAt80).toBe(false);
     expect(status!.exceeded).toBe(true);
     expect(status!.ratio).toBeCloseTo(2.5, 6);
   });

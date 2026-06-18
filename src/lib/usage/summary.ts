@@ -9,7 +9,8 @@
  */
 import { and, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { usageEvent } from "@/lib/db/schema";
+import { apiKey, usageEvent } from "@/lib/db/schema";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { ModelKind } from "@/lib/usage/types";
 import { featureForPhase, isIndexingPhase, type FeatureGroup } from "@/lib/usage/features";
 import { comparisonBounds, periodBounds, ROLLING_30, type CostPeriod } from "@/lib/usage/period";
@@ -342,6 +343,90 @@ export async function grantUsageCostSummary(
 
 /** Per-currency serving cost for a set of grants, keyed by `api_key.id`. */
 export type GrantCostByCurrency = Array<{ currency: string; costTotal: number }>;
+
+export type AccessAmount = { currency: string; costTotal: number };
+
+export type AccessGrantRow = {
+  apiKeyId: string;
+  /** null when the grant has since been deleted. */
+  name: string | null;
+  groupLabel: string | null;
+  surfaces: ApiKeySurface[];
+  /** Per-currency rolling-30d spend, largest first. */
+  amounts: AccessAmount[];
+};
+
+/**
+ * The "Cost by access" table data — grant-attributed serving cost (one entry
+ * per `api_key`) plus the internal remainder (`apiKeyId IS NULL`: indexing,
+ * evaluations, internal jobs), and the per-currency deployment total that backs
+ * the share column. Always rolling-30. Shared by the /costs table and its CSV
+ * export so they can't drift. Presentation (surface label, "Intern · drift"
+ * copy) is the caller's job.
+ */
+export async function accessCostData(): Promise<{
+  grants: AccessGrantRow[];
+  internal: AccessAmount[];
+  totalByCurrency: Map<string, number>;
+}> {
+  const [grants, total] = await Promise.all([
+    grantUsageCostSummary(ROLLING_30),
+    totalUsageCostSummary(ROLLING_30),
+  ]);
+
+  const totalByCurrency = new Map(total.totalsByCurrency.map((a) => [a.currency, a.costTotal]));
+
+  const byGrant = new Map<string, Map<string, number>>();
+  for (const b of grants.buckets) {
+    const m = byGrant.get(b.apiKeyId) ?? new Map<string, number>();
+    m.set(b.currency, (m.get(b.currency) ?? 0) + b.costTotal);
+    byGrant.set(b.apiKeyId, m);
+  }
+
+  // Internal = deployment total − everything attributed to a grant, per currency.
+  const internalByCurrency = new Map(totalByCurrency);
+  for (const m of byGrant.values()) {
+    for (const [currency, cost] of m) {
+      internalByCurrency.set(currency, (internalByCurrency.get(currency) ?? 0) - cost);
+    }
+  }
+
+  const sortAmounts = (m: Map<string, number>): AccessAmount[] =>
+    [...m.entries()]
+      .map(([currency, costTotal]) => ({ currency, costTotal }))
+      .filter((a) => a.costTotal > 0.0000001)
+      .sort((a, b) => b.costTotal - a.costTotal);
+
+  const ids = [...byGrant.keys()];
+  const labelRows = ids.length
+    ? await db
+        .select({
+          id: apiKey.id,
+          name: apiKey.name,
+          groupLabel: apiKey.groupLabel,
+          surfaces: apiKey.surfaces,
+        })
+        .from(apiKey)
+        .where(inArray(apiKey.id, ids))
+    : [];
+  const labelFor = new Map(labelRows.map((r) => [r.id, r]));
+
+  const grantRows: AccessGrantRow[] = [...byGrant.entries()]
+    .map(([apiKeyId, m]): AccessGrantRow => {
+      const meta = labelFor.get(apiKeyId);
+      return {
+        apiKeyId,
+        name: meta?.name ?? null,
+        groupLabel: meta?.groupLabel ?? null,
+        surfaces: meta?.surfaces ?? [],
+        amounts: sortAmounts(m),
+      };
+    })
+    .filter((r) => r.amounts.length > 0)
+    .sort((a, b) => (b.amounts[0]?.costTotal ?? 0) - (a.amounts[0]?.costTotal ?? 0));
+
+  return { grants: grantRows, internal: sortAmounts(internalByCurrency), totalByCurrency };
+}
 
 /**
  * Trailing-window serving cost per grant, for a set of api-key ids — backs the

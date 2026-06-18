@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { deleteCostCapAction, upsertCostCapAction } from "@/app/actions/cost-caps";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
@@ -32,7 +33,7 @@ import type { CapScope } from "@/lib/usage/cost-caps-core";
 export type EditableCostCap = {
   amount: number;
   currency: string;
-  enabled: boolean;
+  warnAt80: boolean;
 };
 
 /** Strip trailing zeros so the editable field shows "2" not "2.00000000". */
@@ -45,7 +46,8 @@ function formatAmountForInput(v: number): string {
  * cap. `cap` null means create mode (the trigger reads "Set cap", or a bare
  * plus icon when `compact`). Currency is part of the cap's identity, so it
  * is locked while editing — remove and re-add to move a cap to another
- * currency.
+ * currency. Any configured cap enforces; `warnAt80` only governs the in-app
+ * early warning.
  */
 export function CostCapEditButton({
   scope,
@@ -64,8 +66,10 @@ export function CostCapEditButton({
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(cap ? formatAmountForInput(cap.amount) : "");
   const [currency, setCurrency] = useState(cap?.currency ?? defaultCurrency);
-  const [enabled, setEnabled] = useState(cap?.enabled ?? true);
+  const [warnAt80, setWarnAt80] = useState(cap?.warnAt80 ?? true);
   const [submitting, setSubmitting] = useState(false);
+
+  const scopeLabel = t(`scope.${scope}`);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,7 +80,7 @@ export function CostCapEditButton({
         scope,
         amount: amount.trim().replace(",", "."),
         currency,
-        enabled,
+        warnAt80,
       });
       toast.success(t("dialog.toastSaved"));
       router.refresh();
@@ -110,7 +114,7 @@ export function CostCapEditButton({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={t("dialog.editAria", { scope: t(`scope.${scope}`) })}
+          aria-label={t("dialog.editAria", { scope: scopeLabel })}
           onClick={() => setOpen(true)}
         >
           <Pencil className="size-4" />
@@ -132,33 +136,27 @@ export function CostCapEditButton({
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CapScopeIcon
-                scope={scope}
-                className="text-muted-foreground size-4"
-                strokeWidth={1.5}
-              />
-              {t("dialog.title", { scope: t(`scope.${scope}`) })}
+        <DialogContent className="gap-4 sm:max-w-md">
+          <DialogHeader className="gap-2">
+            <DialogTitle className="font-heading text-[22px] font-bold tracking-[-0.015em]">
+              {t("dialog.title")}
             </DialogTitle>
-            <DialogDescription>{t("dialog.description")}</DialogDescription>
+            <DialogDescription className="flex flex-wrap items-center gap-1.5">
+              {t("dialog.appliesTo")}
+              <span className="border-border text-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[12px]">
+                <CapScopeIcon scope={scope} className="size-3.5" strokeWidth={1.5} />
+                {scopeLabel}
+              </span>
+              {t("dialog.rollingNote")}
+            </DialogDescription>
           </DialogHeader>
+
           <form onSubmit={onSubmit} className="grid gap-4">
             <div className="grid gap-2">
               <Label htmlFor={`cap-amount-${scope}-${cap?.currency ?? "new"}`}>
-                {t("dialog.amountLabel")}
+                {t("dialog.capLabel")}
               </Label>
-              <div className="grid grid-cols-[1fr_6rem] gap-2">
-                <Input
-                  id={`cap-amount-${scope}-${cap?.currency ?? "new"}`}
-                  required
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={t("dialog.amountPlaceholder")}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
+              <div className="grid grid-cols-[5.5rem_1fr] gap-2">
                 {/* Currency is the cap's identity — locked in edit mode. */}
                 <Select
                   value={currency}
@@ -176,23 +174,44 @@ export function CostCapEditButton({
                     ))}
                   </SelectContent>
                 </Select>
+                <Input
+                  id={`cap-amount-${scope}-${cap?.currency ?? "new"}`}
+                  required
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={t("dialog.amountPlaceholder")}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  autoFocus
+                />
               </div>
-              <p className="text-muted-foreground text-[11px]">{t("dialog.amountHelp")}</p>
+              <p className="text-muted-foreground text-[12px] leading-relaxed">
+                {t("dialog.amountHelp")}
+              </p>
             </div>
 
-            <div className="flex items-center justify-between gap-4">
+            <Separator />
+
+            <div className="flex items-start justify-between gap-4">
               <div className="grid gap-0.5">
-                <Label htmlFor={`cap-enabled-${scope}-${cap?.currency ?? "new"}`}>
-                  {t("dialog.enabledLabel")}
+                <Label
+                  htmlFor={`cap-warn-${scope}-${cap?.currency ?? "new"}`}
+                  className="font-medium"
+                >
+                  {t("dialog.warnLabel")}
                 </Label>
-                <p className="text-muted-foreground text-xs">{t("dialog.enabledHelp")}</p>
+                <p className="text-muted-foreground text-[12px] leading-relaxed">
+                  {t("dialog.warnHelp")}
+                </p>
               </div>
               <Switch
-                id={`cap-enabled-${scope}-${cap?.currency ?? "new"}`}
-                checked={enabled}
-                onCheckedChange={(checked) => setEnabled(checked === true)}
+                id={`cap-warn-${scope}-${cap?.currency ?? "new"}`}
+                checked={warnAt80}
+                onCheckedChange={(checked) => setWarnAt80(checked === true)}
               />
             </div>
+
+            <Separator />
 
             <div className="flex justify-end gap-2">
               {cap ? (
@@ -210,7 +229,7 @@ export function CostCapEditButton({
                 {tCommon("cancel")}
               </Button>
               <Button type="submit" disabled={submitting || !amount.trim()}>
-                {submitting ? tCommon("saving") : tCommon("save")}
+                {submitting ? tCommon("saving") : t("dialog.save")}
               </Button>
             </div>
           </form>

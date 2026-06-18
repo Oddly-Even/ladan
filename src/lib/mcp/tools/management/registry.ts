@@ -3168,13 +3168,13 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "cost-caps",
       title: "Set cost cap",
       description:
-        "Create or replace the cost cap for one (scope, currency) pair — scope is total | embedding | completion | rerank | transcription, and a scope can hold one cap per currency. Caps are hard blocks: once trailing-30-day spend in the cap's currency reaches the amount, new LLM calls of that scope are refused until the cap is raised, disabled, or spend rolls off. Enforcement lags spend by up to ~30 seconds.",
+        "Create or replace the cost cap for one (scope, currency) pair — scope is total | embedding | completion | rerank | transcription, and a scope can hold one cap per currency. Caps are hard blocks: once trailing-30-day spend in the cap's currency reaches the amount, new LLM calls of that scope are refused until the cap is raised, removed, or spend rolls off. Enforcement lags spend by up to ~30 seconds.",
     },
     CostCapUpsertSchema,
     CostCapUpsertShape,
     {
       confirmSummary: (input) =>
-        `Set the ${input.scope} (${input.currency}) cost cap to ${input.amount} ${input.currency} per rolling 30 days (${input.enabled ? "enabled — new calls block at the cap" : "disabled"}).`,
+        `Set the ${input.scope} (${input.currency}) cost cap to ${input.amount} ${input.currency} per rolling 30 days — new calls block at the cap${input.warnAt80 ? ", with an in-app warning at 80%" : ""}.`,
     },
     (authz, input) => upsertCostCapCommand(authz, input),
   ),

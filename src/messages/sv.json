@@ -545,7 +545,7 @@
     "allCollections": "Alla kunskapsytor"
   },
   "Costs": {
-    "heading": "Kostnad (senaste 30 dagarna)",
+    "heading": "Kostnad & tak per omfattning",
     "rollingTag": "Rullande 30 dagar",
     "colScope": "Omfattning",
     "colSpend": "Förbrukning 30 d",
@@ -553,14 +553,15 @@
     "colCap": "Kostnadstak",
     "colUsed": "Av taket",
     "period": {
-      "label": "Period",
-      "rolling": "Senaste 30 dagarna"
+      "rolling": "Senaste 30 dagarna",
+      "prevMonth": "Föregående månad",
+      "nextMonth": "Nästa månad"
     },
     "windowNote": {
-      "spendMonth": "Förbrukningssiffrorna avser innevarande kalendermånad.",
-      "spendRolling": "Förbrukningssiffrorna avser de senaste 30 dagarna (rullande fönster).",
-      "caps": "Kostnadstak mäts alltid över ett rullande 30-dagarsfönster, oavsett vald period.",
-      "sources": "Kostnad per källa visas alltid rullande 30 dagar."
+      "spendMonth": "Förbrukningssiffrorna avser <b>innevarande kalendermånad</b>.",
+      "spendRolling": "Förbrukningssiffrorna avser de <b>senaste 30 dagarna</b> (rullande fönster).",
+      "caps": "Kostnadstak mäts alltid över ett <b>rullande 30-dagarsfönster</b>, oavsett vald period.",
+      "sources": "Kostnad per omfattning och åtkomst visas alltid rullande 30 dagar."
     },
     "comparison": {
       "delta": "{pct} mot {prev} ({amount})",
@@ -577,37 +578,36 @@
       "feature:groundedness": "Källförankring",
       "feature:playground": "Playground"
     },
-    "disabled": "Av",
     "noCap": "Inget tak",
     "blockedBadge": "Spärrad",
     "setCap": "Sätt tak",
-    "unpriced": "{count, plural, one {# anrop} other {# anrop}} utan registrerat pris (räknas inte)",
+    "unpriced": "<b>{count, plural, one {# anrop} other {# anrop}}</b> utan registrerat pris (räknas inte).",
     "dialog": {
-      "title": "Kostnadstak: {scope}",
-      "description": "Hård gräns över ett rullande 30-dagarsfönster. När förbrukningen når taket spärras nya modellanrop i den här omfattningen tills du höjer taket, stänger av det eller förbrukning rullar ur fönstret. Spärren kan släpa efter förbrukningen med cirka 30 sekunder.",
-      "amountLabel": "Takbelopp per 30 dagar",
+      "title": "Sätt kostnadstak",
       "amountPlaceholder": "t.ex. 100",
-      "amountHelp": "Endast förbrukning registrerad i den valda valutan räknas mot taket.",
-      "enabledLabel": "Aktiverat",
-      "enabledHelp": "När det är av behålls taket men inget spärras.",
+      "amountHelp": "När den rullande 30-dagarsförbrukningen når taket pausas nya betalda anrop för den här omfattningen.",
       "remove": "Ta bort taket",
       "editAria": "Redigera kostnadstaket för {scope}",
       "toastSaved": "Kostnadstaket sparades",
       "toastSaveFailed": "Kunde inte spara kostnadstaket",
       "toastRemoved": "Kostnadstaket togs bort",
-      "toastRemoveFailed": "Kunde inte ta bort kostnadstaket"
+      "toastRemoveFailed": "Kunde inte ta bort kostnadstaket",
+      "appliesTo": "Gäller",
+      "rollingNote": "· mäts rullande 30 dagar.",
+      "capLabel": "Tak",
+      "warnLabel": "Varna vid 80 %",
+      "warnHelp": "Visa en varning i admingränssnittet innan taket nås.",
+      "save": "Spara tak"
     },
     "featureHeading": "Kostnad per funktion",
     "capex": "Uppbyggnad",
     "opex": "Löpande",
     "colFeature": "Funktion",
     "colEnabled": "På",
-    "colCalls": "Anrop",
-    "colGrant": "Åtkomst",
     "featureOff": "Av",
     "alwaysOn": "Alltid på",
-    "grantHeading": "Serveringskostnad per åtkomst",
-    "grantEmpty": "Ingen åtkomst-attribuerad serveringskostnad i den här perioden.",
+    "grantHeading": "Kostnad per åtkomst",
+    "grantEmpty": "Ingen kostnad att visa de senaste 30 dagarna.",
     "grantDeleted": "(borttagen åtkomst)",
     "feature": {
       "indexing": "Indexering",
@@ -640,7 +640,25 @@
     "kpi": {
       "capexHint": "Bygga kunskapsbasen",
       "opexHint": "Frågor + interna funktioner",
-      "topFeature": "Största funktion"
+      "topFeature": "Största funktion",
+      "totalHint": "Total förbrukning denna månad",
+      "totalHintRolling": "Total förbrukning (30 d)",
+      "topFeatureShare": "{amount} · {pct} av löpande+uppbyggnad"
+    },
+    "exportCsv": "Exportera CSV",
+    "colCredential": "Åtkomstbevis",
+    "colSurface": "Yta",
+    "colShare": "Andel",
+    "grantFootnote": "Attribuering följer det åtkomstbevis som gjorde anropet. Interna funktioner (indexering, utvärderingar) bokförs på Intern · drift.",
+    "grantLinkAria": "Visa åtkomsten {name}",
+    "calcNote": "Belopp är <b>beräknade</b> ur tokenförbrukning × din angivna prissättning — inte hämtade från leverantörens faktura. Modeller utan registrerat pris exkluderas från totalerna och flaggas i modellregistret.",
+    "internalRow": {
+      "title": "Intern · drift",
+      "surface": "Interna funktioner"
+    },
+    "warnBanner": {
+      "warning": "Kostnadstak nära gränsen: {scopes} har passerat 80 % av taket.",
+      "exceeded": "Kostnadstak nått: {scopes} har nått taket och nya betalda anrop spärras."
     }
   },
   "GoalFunnel": {

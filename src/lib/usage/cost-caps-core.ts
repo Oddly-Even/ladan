@@ -47,7 +47,8 @@ export type CostCapRow = {
   scope: CapScope;
   amount: number;
   currency: string;
-  enabled: boolean;
+  /** Surface an in-app warning once spend crosses 80% of the cap. */
+  warnAt80: boolean;
 };
 
 export type SpendBucket = {
@@ -65,14 +66,15 @@ export type FeatureSpendBucket = {
 
 export type CapStatus = {
   scope: CapScope;
-  enabled: boolean;
+  /** Surface an in-app warning once spend crosses 80% of the cap. */
+  warnAt80: boolean;
   amount: number;
   currency: string;
   /** Trailing-30d spend in the cap's own currency. */
   spend: number;
   /** spend / amount (0 when the cap amount is 0 — the DB forbids that anyway). */
   ratio: number;
-  /** ratio >= 1 — the guard blocks new calls when also `enabled`. */
+  /** ratio >= 1 — the guard blocks new calls (every cap enforces). */
   exceeded: boolean;
   /** 0.8 <= ratio < 1 — surfaced as a warning in the UI. */
   warning: boolean;
@@ -94,7 +96,7 @@ export class CostCapExceededError extends Error {
       `Cost cap exceeded: ${args.scope} spend of ${args.spend.toFixed(2)} ${args.currency} ` +
         `over the trailing 30 days has reached the configured cap of ` +
         `${args.capAmount.toFixed(2)} ${args.currency}. New ${what}LLM calls are blocked ` +
-        `until the cap is raised or disabled, or spend rolls off the 30-day window.`,
+        `until the cap is raised or removed, or spend rolls off the 30-day window.`,
     );
     this.name = "CostCapExceededError";
     this.scope = args.scope;
@@ -105,8 +107,8 @@ export class CostCapExceededError extends Error {
 }
 
 /**
- * Pure cap evaluation — UI/status side. Disabled caps still get ratios so
- * operators see where they stand; only the guard cares about `enabled`.
+ * Pure cap evaluation — UI/status side. Every configured cap enforces; the
+ * `warnAt80` flag only governs whether the UI surfaces an early warning.
  */
 export function evaluateCaps(
   caps: CostCapRow[],
@@ -136,7 +138,7 @@ export function evaluateCaps(
     const ratio = cap.amount > 0 ? spend / cap.amount : 0;
     return {
       scope: cap.scope,
-      enabled: cap.enabled,
+      warnAt80: cap.warnAt80,
       amount: cap.amount,
       currency: cap.currency,
       spend,

@@ -92,9 +92,7 @@ export async function assertCostCapAllows(kind: ModelKind): Promise<void> {
   }
 
   // Kind-specific cap first (more actionable error), then total.
-  const relevant = snapshot.caps.filter(
-    (cap) => cap.enabled && (cap.scope === kind || cap.scope === "total"),
-  );
+  const relevant = snapshot.caps.filter((cap) => cap.scope === kind || cap.scope === "total");
   relevant.sort((a) => (a.scope === "total" ? 1 : -1));
 
   for (const cap of relevant) {
@@ -129,7 +127,6 @@ export async function assertFeatureCapAllows(feature: FeatureKey): Promise<void>
   }
 
   for (const cap of snapshot.caps) {
-    if (!cap.enabled) continue;
     if (featureKeyForScope(cap.scope) === feature) {
       const spend = sumFeatureSpend(snapshot.featureSpend, feature, cap.currency);
       if (spend >= cap.amount) {
@@ -216,7 +213,7 @@ export function noteSpend(
     const fb = cache.featureSpend.find((b) => b.feature === feature && b.currency === currency);
     if (fb) {
       fb.costTotal += amount;
-    } else if (cache.caps.some((c) => featureKeyForScope(c.scope) === feature && c.enabled)) {
+    } else if (cache.caps.some((c) => featureKeyForScope(c.scope) === feature)) {
       cache.featureSpend.push({ feature, currency, costTotal: amount });
     }
   }
@@ -236,7 +233,7 @@ function toCapRow(row: typeof costCap.$inferSelect): CostCapRow {
     scope: row.scope,
     amount: Number(row.amount),
     currency: row.currency,
-    enabled: row.enabled,
+    warnAt80: row.warnAt80,
   };
 }
 
@@ -257,7 +254,7 @@ async function refresh(): Promise<CapCache> {
   // No caps configured → skip the spend query entirely; the guard's only
   // recurring cost is this tiny table read once per TTL.
   let spend: SpendBucket[] = [];
-  if (caps.some((cap) => cap.enabled)) {
+  if (caps.length > 0) {
     const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
     const rows = await db
       .select({
@@ -279,7 +276,7 @@ async function refresh(): Promise<CapCache> {
 
   // Per-feature spend is only needed when a feature cap is enabled (it costs an
   // extra phase-grouped query). Same lazy gate as the model-kind rollup above.
-  const featureSpend = caps.some((c) => c.enabled && featureKeyForScope(c.scope) !== null)
+  const featureSpend = caps.some((c) => featureKeyForScope(c.scope) !== null)
     ? await loadFeatureSpend(WINDOW_DAYS)
     : [];
 

@@ -105,13 +105,13 @@ async function seedSpend(
 async function setCap(
   scope: "total" | "embedding" | "completion" | "rerank" | "transcription",
   amount: number,
-  opts: { currency?: string; enabled?: boolean } = {},
+  opts: { currency?: string; warnAt80?: boolean } = {},
 ): Promise<void> {
   await upsertCostCapCommand(ctx("admin"), {
     scope,
     amount,
     currency: opts.currency ?? "USD",
-    enabled: opts.enabled ?? true,
+    warnAt80: opts.warnAt80 ?? true,
   });
 }
 
@@ -178,14 +178,8 @@ describe("assertCostCapAllows", () => {
     await expect(assertCostCapAllows("completion")).resolves.toBeUndefined();
   });
 
-  it("disabling or deleting a cap unblocks immediately (cache invalidated by the command)", async () => {
+  it("deleting a cap unblocks immediately (cache invalidated by the command)", async () => {
     await seedSpend("embedding", "10.00000000");
-    await setCap("embedding", 5);
-    await expect(assertCostCapAllows("embedding")).rejects.toThrow(CostCapExceededError);
-
-    await setCap("embedding", 5, { enabled: false });
-    await expect(assertCostCapAllows("embedding")).resolves.toBeUndefined();
-
     await setCap("embedding", 5);
     await expect(assertCostCapAllows("embedding")).rejects.toThrow(CostCapExceededError);
 
@@ -397,7 +391,7 @@ describe("commands: RBAC + audit", () => {
         scope: "total",
         amount: 100,
         currency: "USD",
-        enabled: true,
+        warnAt80: true,
       }),
     ).toThrow(AuthzError);
     const caps = await db.select().from(costCap);
@@ -413,7 +407,7 @@ describe("commands: RBAC + audit", () => {
       scope: "transcription",
       amount: 25,
       currency: "SEK",
-      enabled: true,
+      warnAt80: true,
       exceeded: false,
     });
     expect(status.summary.period).toEqual({ kind: "rolling", days: 30 });

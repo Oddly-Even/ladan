@@ -1,5 +1,5 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import { AlertTriangle, Coins } from "lucide-react";
+import { AlertTriangle, PiggyBank } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { CapScopeIcon } from "@/components/model-kind-icon";
@@ -93,16 +93,16 @@ export async function CostSection({
   });
 
   return (
-    <Card className="overflow-hidden">
-      <div className="text-muted-foreground flex items-center justify-between gap-2 border-b px-4 py-2 text-[11px] tracking-wide uppercase">
+    <Card className="gap-0 overflow-hidden p-0">
+      <div className="text-muted-foreground flex h-14 items-center justify-between gap-2 border-b px-4 text-[11px] tracking-wide uppercase">
         <span className="flex items-center gap-1.5">
-          <Coins className="size-3.5" strokeWidth={1.5} />
+          <PiggyBank className="size-3.5" strokeWidth={1.5} />
           {t("heading")}
         </span>
         <span className="normal-case">{t("rollingTag")}</span>
       </div>
       <Table>
-        <TableHeader>
+        <TableHeader className="[&_th]:h-12 [&_th]:align-middle">
           <TableRow>
             <TableHead className="pl-4">{t("colScope")}</TableHead>
             <TableHead className="text-right">{t("colSpend")}</TableHead>
@@ -116,36 +116,25 @@ export async function CostSection({
             const tone = !cap ? "ok" : cap.ratio >= 1 ? "danger" : cap.ratio >= 0.8 ? "warn" : "ok";
             return (
               <TableRow key={key}>
-                <TableCell className="py-2 pl-4">
+                <TableCell className="py-3.5 pl-4">
                   {showLabel ? (
-                    <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                    <span className="flex items-center gap-2 text-[13px] font-medium">
                       <CapScopeIcon
                         scope={scope}
-                        className="text-muted-foreground size-3.5"
+                        className="text-muted-foreground size-4"
                         strokeWidth={1.5}
                       />
                       {t(`scope.${scope}`)}
                     </span>
                   ) : null}
                 </TableCell>
-                <TableCell className="py-2 text-right font-mono text-[12px] tabular-nums">
+                <TableCell className="py-3.5 text-right font-mono text-[12.5px] tabular-nums">
                   <CostAmounts amounts={spend} formatter={format} align="end" />
                 </TableCell>
-                <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px] tabular-nums">
-                  {cap ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      {!cap.enabled ? (
-                        <Badge variant="outline" className="text-[10px] uppercase">
-                          {t("disabled")}
-                        </Badge>
-                      ) : null}
-                      {formatCost(cap.amount, cap.currency, format)}
-                    </span>
-                  ) : (
-                    t("noCap")
-                  )}
+                <TableCell className="text-muted-foreground py-3.5 text-right font-mono text-[12.5px] tabular-nums">
+                  {cap ? formatCost(cap.amount, cap.currency, format) : t("noCap")}
                 </TableCell>
-                <TableCell className="py-2">
+                <TableCell className="py-3.5">
                   {cap ? (
                     <div className="flex items-center gap-2">
                       <div className="bg-muted h-1.5 min-w-16 flex-1 overflow-hidden rounded-full">
@@ -173,7 +162,7 @@ export async function CostSection({
                       >
                         {format.number(cap.ratio, { style: "percent", maximumFractionDigits: 0 })}
                       </span>
-                      {cap.enabled && cap.exceeded ? (
+                      {cap.exceeded ? (
                         <Badge variant="destructive" className="shrink-0 gap-1">
                           <AlertTriangle className="size-3" strokeWidth={1.75} />
                           {t("blockedBadge")}
@@ -185,7 +174,7 @@ export async function CostSection({
                   )}
                 </TableCell>
                 {canManage ? (
-                  <TableCell className="py-2 pr-4 text-right">
+                  <TableCell className="py-3.5 pr-4 text-right">
                     <span className="inline-flex items-center gap-1">
                       {compactAddCurrency ? (
                         <CostCapEditButton
@@ -199,7 +188,7 @@ export async function CostSection({
                         scope={scope}
                         cap={
                           cap
-                            ? { amount: cap.amount, currency: cap.currency, enabled: cap.enabled }
+                            ? { amount: cap.amount, currency: cap.currency, warnAt80: cap.warnAt80 }
                             : null
                         }
                         defaultCurrency={
@@ -215,8 +204,11 @@ export async function CostSection({
         </TableBody>
       </Table>
       {summary.unpricedCalls > 0 ? (
-        <div className="text-muted-foreground border-t px-4 py-2 text-[12px]">
-          {t("unpriced", { count: summary.unpricedCalls })}
+        <div className="text-muted-foreground flex items-center border-t px-4 py-3.5 text-[12px]">
+          {t.rich("unpriced", {
+            count: summary.unpricedCalls,
+            b: (chunks) => <span className="text-foreground font-semibold">{chunks}</span>,
+          })}
         </div>
       ) : null}
     </Card>

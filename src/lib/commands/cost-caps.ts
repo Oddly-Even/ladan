@@ -42,13 +42,13 @@ export function upsertCostCapCommand(
           scope: input.scope,
           currency: input.currency,
           amount,
-          enabled: input.enabled,
+          warnAt80: input.warnAt80,
         })
         .onConflictDoUpdate({
           target: [costCap.scope, costCap.currency],
           set: {
             amount,
-            enabled: input.enabled,
+            warnAt80: input.warnAt80,
             updatedAt: new Date(),
           },
         });

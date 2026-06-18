@@ -545,7 +545,7 @@
     "allCollections": "All knowledge spaces"
   },
   "Costs": {
-    "heading": "Cost (last 30 days)",
+    "heading": "Cost & cap by scope",
     "rollingTag": "Rolling 30 days",
     "colScope": "Scope",
     "colSpend": "Spend 30 d",
@@ -553,14 +553,15 @@
     "colCap": "Cap",
     "colUsed": "Of cap",
     "period": {
-      "label": "Period",
-      "rolling": "Last 30 days"
+      "rolling": "Last 30 days",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month"
     },
     "windowNote": {
-      "spendMonth": "Spend figures cover the current calendar month.",
-      "spendRolling": "Spend figures cover the last 30 days (rolling window).",
-      "caps": "Cost caps are always measured over a rolling 30-day window, regardless of the selected period.",
-      "sources": "Per-source cost is always shown over a rolling 30 days."
+      "spendMonth": "Spend figures cover the <b>current calendar month</b>.",
+      "spendRolling": "Spend figures cover the <b>last 30 days</b> (rolling window).",
+      "caps": "Cost caps are always measured over a <b>rolling 30-day window</b>, regardless of the selected period.",
+      "sources": "Cost by scope and access is always shown over a rolling 30 days."
     },
     "comparison": {
       "delta": "{pct} vs {prev} ({amount})",
@@ -577,37 +578,36 @@
       "feature:groundedness": "Groundedness",
       "feature:playground": "Playground"
     },
-    "disabled": "Off",
     "noCap": "No cap",
     "blockedBadge": "Blocked",
     "setCap": "Set cap",
-    "unpriced": "{count, plural, one {# call} other {# calls}} without a registered price (not counted)",
+    "unpriced": "<b>{count, plural, one {# call} other {# calls}}</b> without a registered price (not counted).",
     "dialog": {
-      "title": "Cost cap: {scope}",
-      "description": "Hard limit over a rolling 30-day window. When spend reaches the cap, new model calls of this scope are blocked until you raise the cap, disable it, or spend rolls off. Enforcement can lag spend by about 30 seconds.",
-      "amountLabel": "Cap amount per 30 days",
+      "title": "Set cost cap",
       "amountPlaceholder": "e.g. 100",
-      "amountHelp": "Only spend recorded in the selected currency counts toward the cap.",
-      "enabledLabel": "Enabled",
-      "enabledHelp": "When off, the cap is kept but nothing is blocked.",
+      "amountHelp": "When the rolling 30-day spend reaches the cap, new paid calls for this scope are paused.",
       "remove": "Remove cap",
       "editAria": "Edit the {scope} cost cap",
       "toastSaved": "Cost cap saved",
       "toastSaveFailed": "Could not save the cost cap",
       "toastRemoved": "Cost cap removed",
-      "toastRemoveFailed": "Could not remove the cost cap"
+      "toastRemoveFailed": "Could not remove the cost cap",
+      "appliesTo": "Applies to",
+      "rollingNote": "· measured over a rolling 30 days.",
+      "capLabel": "Cap",
+      "warnLabel": "Warn at 80%",
+      "warnHelp": "Show a warning in the admin UI before the cap is reached.",
+      "save": "Save cap"
     },
     "featureHeading": "Cost by feature",
     "capex": "One-time",
     "opex": "Ongoing",
     "colFeature": "Feature",
     "colEnabled": "On",
-    "colCalls": "Calls",
-    "colGrant": "Grant",
     "featureOff": "Off",
     "alwaysOn": "Always on",
-    "grantHeading": "Serving cost by grant",
-    "grantEmpty": "No grant-attributed serving cost in this period.",
+    "grantHeading": "Cost by access",
+    "grantEmpty": "No cost to show over the last 30 days.",
     "grantDeleted": "(deleted grant)",
     "feature": {
       "indexing": "Indexing",
@@ -640,7 +640,25 @@
     "kpi": {
       "capexHint": "Building the knowledge base",
       "opexHint": "Queries + internal features",
-      "topFeature": "Top feature"
+      "topFeature": "Top feature",
+      "totalHint": "Total spend this month",
+      "totalHintRolling": "Total spend (30 d)",
+      "topFeatureShare": "{amount} · {pct} of ongoing+one-time"
+    },
+    "exportCsv": "Export CSV",
+    "colCredential": "Credential",
+    "colSurface": "Surface",
+    "colShare": "Share",
+    "grantFootnote": "Attribution follows the credential that made the call. Internal features (indexing, evaluations) are booked to Internal · ops.",
+    "grantLinkAria": "View the {name} access",
+    "calcNote": "Amounts are <b>computed</b> from token usage × your configured pricing — not pulled from the provider's invoice. Models without a registered price are excluded from totals and flagged in the model registry.",
+    "internalRow": {
+      "title": "Internal · ops",
+      "surface": "Internal features"
+    },
+    "warnBanner": {
+      "warning": "Cost cap nearing the limit: {scopes} passed 80% of the cap.",
+      "exceeded": "Cost cap reached: {scopes} hit the cap and new paid calls are blocked."
     }
   },
   "GoalFunnel": {

@@ -63,35 +63,32 @@ export async function FeatureSection({
     (FEATURE_KEYS as string[]).includes(feature);
 
   return (
-    <Card className="overflow-hidden">
-      <div className="text-muted-foreground flex items-center justify-between gap-2 border-b px-4 py-2 text-[11px] tracking-wide uppercase">
+    <Card className="gap-0 overflow-hidden p-0">
+      <div className="text-muted-foreground flex h-14 items-center justify-between gap-2 border-b px-4 text-[11px] tracking-wide uppercase">
         <span className="flex items-center gap-1.5">
           <Sparkles className="size-3.5" strokeWidth={1.5} />
           {t("featureHeading")}
         </span>
-        <span className="flex items-center gap-3 normal-case">
-          <span className="text-muted-foreground flex items-baseline gap-1">
-            {t("capex")}:
-            <CostAmounts
-              amounts={summary.capexByCurrency}
-              formatter={format}
-              inline
-              className="text-foreground"
-            />
-          </span>
-          <span className="text-muted-foreground flex items-baseline gap-1">
-            {t("opex")}:
-            <CostAmounts
-              amounts={summary.opexByCurrency}
-              formatter={format}
-              inline
-              className="text-foreground"
-            />
-          </span>
+        <span className="flex items-center gap-1.5 text-[13px] tracking-normal normal-case">
+          <span className="text-muted-foreground">{t("capex")}</span>
+          <CostAmounts
+            amounts={summary.capexByCurrency}
+            formatter={format}
+            inline
+            primaryClassName="text-foreground font-semibold"
+          />
+          <span className="text-faint">·</span>
+          <span className="text-muted-foreground">{t("opex")}</span>
+          <CostAmounts
+            amounts={summary.opexByCurrency}
+            formatter={format}
+            inline
+            primaryClassName="text-foreground font-semibold"
+          />
         </span>
       </div>
       <Table>
-        <TableHeader>
+        <TableHeader className="[&_th]:h-12 [&_th]:align-middle">
           <TableRow>
             <TableHead className="pl-4">{t("colFeature")}</TableHead>
             <TableHead className="text-right">{t("colSpendPeriod")}</TableHead>
@@ -113,11 +110,11 @@ export async function FeatureSection({
             const tone = !cap ? "ok" : cap.ratio >= 1 ? "danger" : cap.ratio >= 0.8 ? "warn" : "ok";
             return (
               <TableRow key={feature} className={cappable && !enabled ? "opacity-55" : undefined}>
-                <TableCell className="py-2 pl-4">
-                  <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                <TableCell className="py-3.5 pl-4">
+                  <span className="flex items-center gap-2 text-[13px] font-medium">
                     <FeatureIcon
                       feature={feature}
-                      className="text-muted-foreground size-3.5"
+                      className="text-muted-foreground size-4"
                       strokeWidth={1.5}
                     />
                     <Tooltip>
@@ -139,28 +136,17 @@ export async function FeatureSection({
                     ) : null}
                   </span>
                 </TableCell>
-                <TableCell className="py-2 text-right font-mono text-[12px] tabular-nums">
+                <TableCell className="py-3.5 text-right font-mono text-[12.5px] tabular-nums">
                   <CostAmounts amounts={spend} formatter={format} align="end" />
                 </TableCell>
-                <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px] tabular-nums">
-                  {cappable ? (
-                    cap ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        {!cap.enabled ? (
-                          <Badge variant="outline" className="text-[10px] uppercase">
-                            {t("disabled")}
-                          </Badge>
-                        ) : null}
-                        {formatCost(cap.amount, cap.currency, format)}
-                      </span>
-                    ) : (
-                      t("noCap")
-                    )
-                  ) : (
-                    "—"
-                  )}
+                <TableCell className="text-muted-foreground py-3.5 text-right font-mono text-[12.5px] tabular-nums">
+                  {cappable
+                    ? cap
+                      ? formatCost(cap.amount, cap.currency, format)
+                      : t("noCap")
+                    : "—"}
                 </TableCell>
-                <TableCell className="py-2">
+                <TableCell className="py-3.5">
                   {cap ? (
                     <div className="flex items-center gap-2">
                       <div className="bg-muted h-1.5 min-w-12 flex-1 overflow-hidden rounded-full">
@@ -194,14 +180,18 @@ export async function FeatureSection({
                   )}
                 </TableCell>
                 {canManage ? (
-                  <TableCell className="py-2 pr-4">
+                  <TableCell className="py-3.5 pr-4">
                     {cappable ? (
                       <div className="flex items-center justify-end gap-2">
                         <CostCapEditButton
                           scope={`feature:${feature}` as CapStatus["scope"]}
                           cap={
                             cap
-                              ? { amount: cap.amount, currency: cap.currency, enabled: cap.enabled }
+                              ? {
+                                  amount: cap.amount,
+                                  currency: cap.currency,
+                                  warnAt80: cap.warnAt80,
+                                }
                               : null
                           }
                           defaultCurrency={cap?.currency ?? spend[0]?.currency ?? prefillCurrency}
@@ -224,11 +214,16 @@ export async function FeatureSection({
           })}
         </TableBody>
       </Table>
-      <div className="text-muted-foreground border-t px-4 py-2 text-[12px]">
-        {t("featureCapNote")}
-        {summary.unpricedCalls > 0 || summary.otherCalls > 0
-          ? ` ${t("unpriced", { count: summary.unpricedCalls + summary.otherCalls })}`
-          : null}
+      <div className="text-muted-foreground flex items-center border-t px-4 py-3.5 text-[12px]">
+        <span>
+          {t("featureCapNote")}{" "}
+          {summary.unpricedCalls > 0 || summary.otherCalls > 0
+            ? t.rich("unpriced", {
+                count: summary.unpricedCalls + summary.otherCalls,
+                b: (chunks) => <span className="text-foreground font-semibold">{chunks}</span>,
+              })
+            : null}
+        </span>
       </div>
     </Card>
   );

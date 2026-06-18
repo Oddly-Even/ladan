@@ -2217,7 +2217,8 @@ export const costCap = pgTable(
     /** ISO-4217. Part of the key: one cap per currency per scope. */
     currency: text("currency").notNull(),
     amount: numeric("amount", { precision: 18, scale: 8 }).notNull(),
-    enabled: boolean("enabled").notNull().default(true),
+    /** Surface an in-app warning callout once spend crosses 80% of the cap. */
+    warnAt80: boolean("warn_at_80").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

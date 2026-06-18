@@ -911,6 +911,13 @@
       "when": 1781800776001,
       "tag": "0129_narrow_magneto",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1781814428605,
+      "tag": "0130_curvy_warn_at_80",
+      "breakpoints": true
     }
   ]
 }

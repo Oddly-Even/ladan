@@ -15,15 +15,16 @@ Source: `src/lib/usage/`, `src/lib/commands/cost-caps.ts`, `src/app/[locale]/(ap
 Two windows are in play, and they answer different questions. The split lives in `src/lib/usage/period.ts`.
 
 - **Spend figures** (the dashboard cost card, the `/costs` KPIs, the by-feature and by-grant sections) report over a **calendar month** by default, with a previous-month comparison. This is the number an operator reconciles against a budget or an invoice. A period switch on `/costs` (URL `?period=rolling`) flips the spend surfaces to a trailing rolling-30-day window for an at-a-glance burn rate. Month boundaries are resolved in a single reporting timezone (`REPORTING_TIME_ZONE`, default `Europe/Stockholm`).
-- **Cost caps** are always a **rolling 30-day window**, independent of the chosen period. A calendar-reset cap could be blown twice across a month boundary, so enforcement stays rolling. The cap table on `/costs` and the per-source embedding cost are always rolling-30-day for the same reason.
+- **Cost caps** are always a **rolling 30-day window**, independent of the chosen period. A calendar-reset cap could be blown twice across a month boundary, so enforcement stays rolling. The cap-and-scope table and the cost-by-access table on `/costs` are always rolling-30-day for the same reason.
 
 ## Surfaces
 
 - **Dashboard cost card**: deployment-wide total for the current calendar month (one amount per currency) with a previous-month delta, plus a per-kind breakdown (embedding, chat, transcription, rerank). Shows cap usage per scope and a Blocked badge when any cap is hit. Visible to operators with `read Usage`.
 - **`/costs` KPIs**: total (with the month-over-month delta), one-time (capex), ongoing (opex), and top feature, over the selected period.
-- **`/costs`, cost cap table**: spend per model-kind scope with cap editing for `manage Usage` operators. Always rolling-30-day so it lines up with the caps.
+- **`/costs`, "Cost & cap by scope"**: spend per model-kind scope with cap editing for `manage Usage` operators. Always rolling-30-day so it lines up with the caps.
 - **`/costs`, "Cost by feature"**: spend grouped by the internal feature that incurred it (see below) over the selected period, with a one-time vs ongoing (capex vs opex) split, plus an on/off toggle and an optional cap on each of the four optional features. Cap progress stays rolling-30-day.
-- **`/costs`, "Serving cost by grant"**: serving cost over the selected period attributed to the grant (`api_key`) that spent it. Read-only. The lever is the grant's own model and cap config on `/api-keys`.
+- **`/costs`, "Cost by access"**: rolling-30-day cost per credential (`api_key`), with a `YTA` (surface · grant) column and a share-of-total bar. Everything not attributed to a grant (indexing, evaluations, internal jobs) folds into a synthetic **Intern · drift** row so the section sums to the deployment total. Grant rows link to the credential on `/api-keys`; the lever is the grant's own model and cap config there.
+- **`/costs`, Export CSV**: downloads the three breakdown tables for the selected period as one CSV (`kostnader-<period>.csv`). Amounts stay per-currency, dot-decimal so any spreadsheet parses them.
 - **Management MCP**: `list_cost_caps`, `set_cost_cap`, `delete_cost_cap`, `list_feature_settings`, `set_feature_setting`.
 - Collection and MCP-server detail pages keep their scoped rolling-30-day usage tables.
 
@@ -64,7 +65,9 @@ A cap is a hard budget brake over a **rolling 30-day window**. One cap per (scop
 | `embedding`, `completion`, `rerank`, `transcription`                                        | calls of that model kind only           |
 | `feature:operator-assist`, `feature:insights`, `feature:groundedness`, `feature:playground` | spend across that feature's call phases |
 
-Each cap declares an amount in its currency. Only spend recorded in that currency counts toward it, and a scope is blocked when ANY of its enabled caps (or any total cap) is exhausted. Spend in a currency with no cap and unpriced calls surface in the UI but never count. A `feature:*` cap auto-blocks the feature at its threshold, the same way model-kind caps work; it is the automatic counterpart to the manual feature toggle above. The feature spend rollup only runs when at least one `feature:*` cap is enabled.
+Each cap declares an amount in its currency. Only spend recorded in that currency counts toward it, and a scope is blocked when ANY of its caps (or any total cap) is exhausted. Every cap that exists enforces — there is no disabled-but-kept state; remove the cap to stop blocking. Spend in a currency with no cap and unpriced calls surface in the UI but never count. A `feature:*` cap auto-blocks the feature at its threshold, the same way model-kind caps work; it is the automatic counterpart to the manual feature toggle above. The feature spend rollup only runs when at least one `feature:*` cap exists.
+
+Each cap also carries a **Warn at 80%** flag (default on, the `warn_at_80` column). It governs only the in-app warning, never enforcement: when a warn-enabled cap crosses 80% of its window, `/costs` shows a warning callout listing the affected scopes (and an escalated callout once any is at 100%).
 
 ### What happens at the cap
 
@@ -75,7 +78,7 @@ Enforcement is pre-flight: the guard (`assertCostCapAllows` in `src/lib/usage/co
 - **Rerank**: degrades silently to dense result order. Search keeps working, the quality boost pauses.
 - **Transcription**: the `transcribe` tool refuses to start the billed job. A queued job that hits the cap marks the file failed without burning retries. Calling `transcribe` again after raising the cap restarts it.
 
-The UI warns at 80 percent of a cap and shows a Blocked state at 100 percent.
+The UI warns at 80 percent of a warn-enabled cap (a `/costs` callout) and shows a Blocked state at 100 percent.
 
 ### Enforcement is approximate
 
@@ -85,7 +88,7 @@ A broken cap check never blocks calls: the guard fails open, matching the usage 
 
 ### Operations notes
 
-- Disabling a cap keeps the row and its configuration but blocks nothing.
+- A cap that exists always enforces; remove it to stop blocking. The per-cap **Warn at 80%** flag toggles only the in-app warning callout, not enforcement.
 - Cap edits take effect immediately in the process that made them and within the cache TTL elsewhere (web and each worker hold separate caches).
 - Cap changes are audited as `admin.cost_cap.upsert` and `admin.cost_cap.delete`; feature toggles as `admin.feature_setting.set`.
 - Feature toggles use the same short-TTL cache as caps, so a flip takes effect immediately in the process that made it and within the TTL in the workers.

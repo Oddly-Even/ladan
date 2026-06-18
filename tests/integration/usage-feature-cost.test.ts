@@ -239,7 +239,6 @@ describe("feature-scoped caps", () => {
       scope: "feature:operator-assist",
       currency: "USD",
       amount: "1.00000000",
-      enabled: true,
     });
     await db.insert(usageEvent).values([
       {
@@ -273,7 +272,6 @@ describe("feature-scoped caps", () => {
       scope: "feature:groundedness",
       currency: "USD",
       amount: "10.00000000",
-      enabled: true,
     });
     await db.insert(usageEvent).values([
       {
