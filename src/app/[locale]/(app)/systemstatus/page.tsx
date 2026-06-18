@@ -5,10 +5,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { loadFailedJobs, loadQueueHealth } from "@/lib/queue/health";
+import { loadWorkerHeartbeats } from "@/lib/queue/worker-heartbeat";
 import { WorkerStatusPanel } from "../health/_components/worker-status-panel";
 import { HealthCharts, type HealthWindow } from "../health/_components/health-charts";
 import { SystemStatusHero } from "./_components/system-status-hero";
 import { FailedJobsList } from "./_components/failed-jobs-list";
+import { WorkersTable } from "./_components/workers-table";
 import { WindowToggle } from "./_components/window-toggle";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +27,12 @@ export default async function SystemStatusPage({ searchParams }: { searchParams:
   const user = await requireCan("read", "Health");
   const canManage = abilityForRole(user.role).can("manage", "Health");
 
-  const [t, params, queueRows, failedJobs] = await Promise.all([
+  const [t, params, queueRows, failedJobs, workers] = await Promise.all([
     getTranslations("SystemStatus"),
     searchParams,
     loadQueueHealth(),
     loadFailedJobs(),
+    loadWorkerHeartbeats(),
   ]);
 
   const raw = Array.isArray(params.window) ? params.window[0] : params.window;
@@ -70,6 +73,8 @@ export default async function SystemStatusPage({ searchParams }: { searchParams:
         </section>
 
         <HealthCharts window={window} />
+
+        <WorkersTable rows={workers} />
       </div>
     </div>
   );

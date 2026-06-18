@@ -4410,13 +4410,19 @@
       "title": "Historiska trender",
       "series": {
         "completed": "Lyckade",
-        "partial": "Delvis",
         "failed": "Misslyckade",
         "mean": "Medel",
         "p95": "p95",
         "active": "Aktiva",
         "waiting": "Väntande",
         "cost": "kr / timme"
+      },
+      "axis": {
+        "start24h": "-24h",
+        "mid24h": "-12h",
+        "start7d": "-7d",
+        "mid7d": "-3,5d",
+        "now": "nu"
       },
       "throughput": {
         "title": "Genomströmning",
@@ -4471,7 +4477,21 @@
       "file-ingest": "Filinmatning",
       "reconcile": "Reconcile",
       "migrate": "Migrering",
-      "eval": "Utvärdering"
+      "eval": "Utvärdering",
+      "exec": "Exekvering"
+    },
+    "workers": {
+      "title": "Workers",
+      "count": "{count, plural, =1 {1 process} other {# processer}}",
+      "empty": "Inga aktiva workers.",
+      "idle": "inaktiv",
+      "crashed": "kraschad",
+      "columns": {
+        "process": "Process",
+        "queue": "Kö",
+        "task": "Uppgift",
+        "uptime": "Drifttid"
+      }
     }
   },
   "Compliance": {

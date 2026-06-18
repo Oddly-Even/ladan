@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Area, AreaChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, Line, LineChart, XAxis, YAxis } from "recharts";
 
 import { formatCost, formatDuration } from "@/lib/format";
 import {
@@ -60,6 +60,18 @@ function formatHour(value: unknown): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:00`;
 }
 
+/** Axis-less time markers shown under each chart in place of an X axis. */
+function ChartTimeAxis({ window }: { window: HealthWindow }) {
+  const t = useTranslations("Health.charts.axis");
+  return (
+    <div className="text-muted-foreground flex justify-between px-1 pt-1 font-mono text-[10px]">
+      <span>{window === "24h" ? t("start24h") : t("start7d")}</span>
+      <span>{window === "24h" ? t("mid24h") : t("mid7d")}</span>
+      <span>{t("now")}</span>
+    </div>
+  );
+}
+
 /** Charts read the window selected on the page header (?window=…). */
 export function HealthCharts({ window }: { window: HealthWindow }) {
   const [data, setData] = useState<TimeseriesData | null>(null);
@@ -90,15 +102,15 @@ export function HealthCharts({ window }: { window: HealthWindow }) {
 
   const loading = data === null;
   const queueDepth = mergeQueueDepth(data?.queueDepth ?? []);
+  const footer = <ChartTimeAxis window={window} />;
 
   const throughputConfig = {
     completed: { label: tSeries("completed"), color: "var(--chart-2)" },
-    partial: { label: tSeries("partial"), color: "var(--chart-3)" },
     failed: { label: tSeries("failed"), color: "var(--chart-4)" },
   } satisfies ChartConfig;
   const durationConfig = {
     meanMs: { label: tSeries("mean"), color: "var(--chart-1)" },
-    p95Ms: { label: tSeries("p95"), color: "var(--chart-3)" },
+    p95Ms: { label: tSeries("p95"), color: "var(--chart-5)" },
   } satisfies ChartConfig;
   const queueConfig = {
     active: { label: tSeries("active"), color: "var(--chart-1)" },
@@ -132,39 +144,22 @@ export function HealthCharts({ window }: { window: HealthWindow }) {
           loading={loading}
           empty={!data?.throughput.length}
           emptyMessage={t("noData")}
+          footer={footer}
         >
           <ChartContainer config={throughputConfig} className="h-full w-full">
-            <AreaChart data={data?.throughput} accessibilityLayer>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="hour" tickFormatter={formatHour} tick={{ fontSize: 10 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={30} />
+            <BarChart data={data?.throughput} accessibilityLayer>
+              <XAxis dataKey="hour" hide />
+              <YAxis hide />
               <ChartTooltip content={<ChartTooltipContent labelFormatter={formatHour} />} />
               <ChartLegend content={<ChartLegendContent />} />
-              <Area
+              <Bar
                 dataKey="completed"
-                type="monotone"
+                stackId="a"
                 fill="var(--color-completed)"
-                stroke="var(--color-completed)"
-                fillOpacity={0.3}
-                stackId="a"
+                radius={[3, 3, 0, 0]}
               />
-              <Area
-                dataKey="partial"
-                type="monotone"
-                fill="var(--color-partial)"
-                stroke="var(--color-partial)"
-                fillOpacity={0.3}
-                stackId="a"
-              />
-              <Area
-                dataKey="failed"
-                type="monotone"
-                fill="var(--color-failed)"
-                stroke="var(--color-failed)"
-                fillOpacity={0.3}
-                stackId="a"
-              />
-            </AreaChart>
+              <Bar dataKey="failed" stackId="a" fill="var(--color-failed)" radius={[3, 3, 0, 0]} />
+            </BarChart>
           </ChartContainer>
         </ChartCard>
 
@@ -173,25 +168,18 @@ export function HealthCharts({ window }: { window: HealthWindow }) {
           subtitle={t("duration.subtitle")}
           stat={
             data && meanMs !== null
-              ? t("duration.stat", {
-                  mean: formatDuration(meanMs),
-                  p95: formatDuration(p95Ms),
-                })
+              ? t("duration.stat", { mean: formatDuration(meanMs), p95: formatDuration(p95Ms) })
               : undefined
           }
           loading={loading}
           empty={!data?.duration.length}
           emptyMessage={t("noData")}
+          footer={footer}
         >
           <ChartContainer config={durationConfig} className="h-full w-full">
             <LineChart data={data?.duration} accessibilityLayer>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="hour" tickFormatter={formatHour} tick={{ fontSize: 10 }} />
-              <YAxis
-                tickFormatter={(v: number) => formatDuration(v)}
-                tick={{ fontSize: 10 }}
-                width={50}
-              />
+              <XAxis dataKey="hour" hide />
+              <YAxis hide />
               <ChartTooltip
                 content={
                   <ChartTooltipContent
@@ -213,7 +201,7 @@ export function HealthCharts({ window }: { window: HealthWindow }) {
                 type="monotone"
                 stroke="var(--color-p95Ms)"
                 strokeWidth={2}
-                strokeDasharray="4 2"
+                strokeDasharray="4 3"
                 dot={false}
               />
             </LineChart>
@@ -225,21 +213,18 @@ export function HealthCharts({ window }: { window: HealthWindow }) {
           subtitle={t("queueDepth.subtitle")}
           stat={
             data && latestDepth
-              ? t("queueDepth.stat", {
-                  active: latestDepth.active,
-                  waiting: latestDepth.waiting,
-                })
+              ? t("queueDepth.stat", { active: latestDepth.active, waiting: latestDepth.waiting })
               : undefined
           }
           loading={loading}
           empty={!queueDepth.length}
           emptyMessage={t("queueDepth.noHistory")}
+          footer={footer}
         >
           <ChartContainer config={queueConfig} className="h-full w-full">
             <AreaChart data={queueDepth} accessibilityLayer>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="hour" tickFormatter={formatHour} tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 10 }} width={30} />
+              <XAxis dataKey="hour" hide />
+              <YAxis hide />
               <ChartTooltip content={<ChartTooltipContent labelFormatter={formatHour} />} />
               <ChartLegend content={<ChartLegendContent />} />
               <Area
@@ -275,12 +260,12 @@ export function HealthCharts({ window }: { window: HealthWindow }) {
           loading={loading}
           empty={!data?.embedCost.length}
           emptyMessage={t("noData")}
+          footer={footer}
         >
           <ChartContainer config={costConfig} className="h-full w-full">
             <LineChart data={data?.embedCost} accessibilityLayer>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="hour" tickFormatter={formatHour} tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 10 }} width={40} />
+              <XAxis dataKey="hour" hide />
+              <YAxis hide />
               <ChartTooltip content={<ChartTooltipContent labelFormatter={formatHour} />} />
               <ChartLegend content={<ChartLegendContent />} />
               <Line

@@ -4410,13 +4410,19 @@
       "title": "Historical trends",
       "series": {
         "completed": "Succeeded",
-        "partial": "Partial",
         "failed": "Failed",
         "mean": "Mean",
         "p95": "p95",
         "active": "Active",
         "waiting": "Waiting",
         "cost": "cost / hour"
+      },
+      "axis": {
+        "start24h": "-24h",
+        "mid24h": "-12h",
+        "start7d": "-7d",
+        "mid7d": "-3.5d",
+        "now": "now"
       },
       "throughput": {
         "title": "Throughput",
@@ -4471,7 +4477,21 @@
       "file-ingest": "File ingest",
       "reconcile": "Reconcile",
       "migrate": "Migration",
-      "eval": "Evaluation"
+      "eval": "Evaluation",
+      "exec": "Exec"
+    },
+    "workers": {
+      "title": "Workers",
+      "count": "{count, plural, =1 {1 process} other {# processes}}",
+      "empty": "No active workers.",
+      "idle": "idle",
+      "crashed": "crashed",
+      "columns": {
+        "process": "Process",
+        "queue": "Queue",
+        "task": "Task",
+        "uptime": "Uptime"
+      }
     }
   },
   "Compliance": {

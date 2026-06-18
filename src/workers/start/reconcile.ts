@@ -22,6 +22,7 @@ import {
 } from "@/lib/queue/reconcile-queue";
 import { reconcileTuple } from "@/lib/reconcile/reconcile-tuple";
 import { purgeOrphanedEmbeddingCache } from "@/lib/reconcile/purge-embedding-cache";
+import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 export async function startReconcileWorker(): Promise<Worker<ReconcileTupleJobData>> {
@@ -58,6 +59,8 @@ export async function startReconcileWorker(): Promise<Worker<ReconcileTupleJobDa
   worker.on("failed", (job, err) => {
     logger.error({ jobId: job?.id, err: err.message }, "reconcile job failed");
   });
+
+  attachWorkerHeartbeat(worker, { role: "reconcile", queueName: RECONCILE_QUEUE });
 
   return worker;
 }

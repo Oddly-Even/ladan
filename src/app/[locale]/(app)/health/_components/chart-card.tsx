@@ -10,6 +10,7 @@ export function ChartCard({
   loading,
   empty,
   emptyMessage,
+  footer,
   children,
 }: {
   title: string;
@@ -19,6 +20,8 @@ export function ChartCard({
   loading?: boolean;
   empty?: boolean;
   emptyMessage?: string;
+  /** Rendered below the chart region — the axis-less time markers (-24h / -12h / nu). */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -39,7 +42,10 @@ export function ChartCard({
           <p className="text-muted-foreground text-[12px]">{emptyMessage}</p>
         </div>
       ) : (
-        <div className="h-[200px]">{children}</div>
+        <>
+          <div className="h-[200px]">{children}</div>
+          {footer}
+        </>
       )}
     </Card>
   );

@@ -2469,6 +2469,31 @@ export const queueMetricSnapshot = pgTable(
   ],
 );
 
+/**
+ * Live worker-process registry for the Systemstatus "Workers" table. Each
+ * BullMQ worker process upserts its row on boot and refreshes `last_seen_at` on
+ * an interval; a clean shutdown deletes the row. A process that was SIGKILLed
+ * leaves a stale row, which the page renders as "kraschad" once `last_seen_at`
+ * crosses the staleness ceiling. Not a time series — one row per live process.
+ */
+export const workerHeartbeat = pgTable(
+  "worker_heartbeat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Stable identity for upsert: `${role}-${pid}@${hostname}`. */
+    workerId: text("worker_id").notNull().unique(),
+    role: text("role").notNull(),
+    pid: integer("pid").notNull(),
+    hostname: text("hostname").notNull(),
+    queueName: text("queue_name").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Label of the in-flight job, or null when the worker is idle. */
+    currentJob: text("current_job"),
+  },
+  (t) => [index("worker_heartbeat_last_seen_idx").on(t.lastSeenAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Storage metric snapshots (platform-hosting cost meter)
 // ---------------------------------------------------------------------------

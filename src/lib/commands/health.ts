@@ -12,6 +12,7 @@ import {
   retryFailedQueueJobs,
   type SurfacedQueue,
 } from "@/lib/queue/health";
+import { loadWorkerHeartbeats } from "@/lib/queue/worker-heartbeat";
 import { enqueuePiiBackfill, enqueuePiiRemask } from "@/lib/queue/file-ingest-queue";
 import { countStaleBackfillRows } from "@/lib/pii/backfill";
 import { countStaleMaskRows } from "@/lib/pii/remask";
@@ -27,6 +28,12 @@ export function loadQueueHealthCommand(authz: AuthzContext) {
 export function loadFailedJobsCommand(authz: AuthzContext) {
   authz.require("read", "Health");
   return loadFailedJobs();
+}
+
+/** Live worker processes (pid, queue, current task, uptime, crashed). */
+export function loadWorkerHeartbeatsCommand(authz: AuthzContext) {
+  authz.require("read", "Health");
+  return loadWorkerHeartbeats();
 }
 
 /**

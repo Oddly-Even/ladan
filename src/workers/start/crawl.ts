@@ -11,10 +11,10 @@
  * of these factories in one process each must have a dedicated connection.
  */
 import { Worker } from "bullmq";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { loadConfig } from "@/lib/config";
 import { db } from "@/lib/db/client";
-import { crawlRun } from "@/lib/db/schema";
+import { crawlRun, crawlSource } from "@/lib/db/schema";
 import { redisConnection } from "@/lib/queue/connection";
 import { CRAWL_QUEUE, crawlQueue, enqueueRunOnce, type CrawlJobData } from "@/lib/queue/queues";
 import {
@@ -26,6 +26,7 @@ import {
 } from "@/lib/queue/refresh-sweep";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { OrphanedJobError } from "@/lib/queue/orphaned-job";
+import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 /**
@@ -164,6 +165,25 @@ export async function startCrawlWorker(): Promise<Worker<CrawlJobData>> {
       },
       "job failed",
     );
+  });
+
+  attachWorkerHeartbeat(worker, {
+    role: "crawl",
+    queueName: CRAWL_QUEUE,
+    describeActive: async (data) => {
+      if (!data.crawlSourceId) return "—";
+      const [row] = await db
+        .select({ url: crawlSource.url })
+        .from(crawlSource)
+        .where(eq(crawlSource.id, data.crawlSourceId))
+        .limit(1);
+      if (!row) return data.crawlSourceId.slice(0, 8);
+      try {
+        return new URL(row.url).host.replace(/^www\./, "");
+      } catch {
+        return row.url;
+      }
+    },
   });
 
   return worker;

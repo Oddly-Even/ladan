@@ -23,6 +23,7 @@ import {
 import { runEval } from "@/lib/eval/run-eval";
 import { mineGaps } from "@/lib/analytics/gap-mine";
 import { OrphanedJobError } from "@/lib/queue/orphaned-job";
+import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
@@ -68,6 +69,8 @@ export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
   worker.on("failed", (job, err) => {
     logger.error({ jobId: job?.id, err: err.message }, "eval job failed");
   });
+
+  attachWorkerHeartbeat(worker, { role: "eval", queueName: EVAL_QUEUE });
 
   return worker;
 }

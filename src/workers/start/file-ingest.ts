@@ -43,6 +43,7 @@ import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
 import { backfillPiiCounts } from "@/lib/pii/backfill";
 import { remaskDocuments } from "@/lib/pii/remask";
 import { purgeExpiredOtel } from "@/lib/otel/store";
+import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 export function startFileIngestWorker(): Worker<FileIngestJobData> {
@@ -164,6 +165,8 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
       "file-ingest job failed",
     );
   });
+
+  attachWorkerHeartbeat(worker, { role: "file-ingest", queueName: FILE_INGEST_QUEUE });
 
   return worker;
 }

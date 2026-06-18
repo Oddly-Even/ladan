@@ -13,6 +13,7 @@ import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
 import { EXEC_QUEUE, EXEC_QUERY_JOB, type ExecQueryJobData } from "@/lib/queue/exec-queue";
 import { materializeAndRunQuery, type RunQueryResult } from "@/lib/files/tabular/duckdb";
+import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 export function startExecWorker(): Worker<ExecQueryJobData, RunQueryResult> {
@@ -41,6 +42,8 @@ export function startExecWorker(): Worker<ExecQueryJobData, RunQueryResult> {
     // surfaces to the LLM verbatim — log at debug so they don't read as faults.
     logger.debug({ jobId: job?.id, err: err.message }, "exec job failed");
   });
+
+  attachWorkerHeartbeat(worker, { role: "exec", queueName: EXEC_QUEUE });
 
   return worker;
 }

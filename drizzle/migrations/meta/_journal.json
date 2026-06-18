@@ -904,6 +904,13 @@
       "when": 1781586304653,
       "tag": "0128_omniscient_senator_kelly",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1781800776001,
+      "tag": "0129_narrow_magneto",
+      "breakpoints": true
     }
   ]
 }

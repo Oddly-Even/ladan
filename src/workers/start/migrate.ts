@@ -25,6 +25,7 @@ import {
   type MigrateJobData,
 } from "@/lib/queue/migrate-queue";
 import { finalizeCollectionMigration, runCollectionMigration } from "@/lib/migrate/orchestrate";
+import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 export function startMigrateWorker(): Worker<MigrateJobData> {
@@ -61,6 +62,8 @@ export function startMigrateWorker(): Worker<MigrateJobData> {
   worker.on("failed", (job, err) => {
     logger.error({ jobId: job?.id, err: err.message }, "migrate job failed");
   });
+
+  attachWorkerHeartbeat(worker, { role: "migrate", queueName: MIGRATE_QUEUE });
 
   return worker;
 }
