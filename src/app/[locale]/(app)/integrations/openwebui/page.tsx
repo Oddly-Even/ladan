@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { ConnectServerButton } from "./_components/connect-server-button";
+import { SetupConnectionButton } from "./_components/setup-connection-button";
 import { SetupWizard } from "./_components/setup-wizard";
 import { ProvisionedGrants, type ProvisionedRow } from "../_components/provisioned-grants";
 
@@ -92,7 +93,7 @@ export default async function OpenWebUiIntegrationPage() {
           <div className="flex items-center gap-2">
             <Link
               href="/integrations/openwebui/content"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+              className={buttonVariants({ variant: "outline", size: "pill" })}
             >
               {t("editContent")}
             </Link>
@@ -130,6 +131,7 @@ export default async function OpenWebUiIntegrationPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    {c.owuiConfig == null ? <SetupConnectionButton connectionId={c.id} /> : null}
                     <ConnectionDialog
                       connection={{
                         id: c.id,

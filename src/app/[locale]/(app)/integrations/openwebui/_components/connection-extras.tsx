@@ -25,8 +25,19 @@ export type ConnectionExtrasRow = {
  * Toggling reconciles the connection via `updateProvisioning` (callback key +
  * bridge untouched).
  */
-export function ConnectionExtras({ connections }: { connections: ConnectionExtrasRow[] }) {
+export function ConnectionExtras({
+  connections,
+  hasConnections,
+}: {
+  connections: ConnectionExtrasRow[];
+  hasConnections: boolean;
+}) {
   const t = useTranslations("OpenWebUI.content");
+  // Empty list has two causes: no connections at all, vs. connections exist but
+  // none has been set up (no callback key, so extras can't be pushed). Setup runs
+  // from the connection's card on the OpenWebUI page, so point there rather than
+  // claiming there are no connections.
+  const emptyMessage = hasConnections ? t("extrasNeedsSetup") : t("extrasNoConnections");
   return (
     <Card>
       <CardHeader>
@@ -35,7 +46,7 @@ export function ConnectionExtras({ connections }: { connections: ConnectionExtra
       </CardHeader>
       <CardContent className="grid gap-4">
         {connections.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("extrasNoConnections")}</p>
+          <p className="text-muted-foreground text-sm">{emptyMessage}</p>
         ) : (
           connections.map((c) => <ConnectionExtrasRowEditor key={c.id} connection={c} />)
         )}

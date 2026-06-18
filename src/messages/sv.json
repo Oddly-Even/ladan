@@ -2648,7 +2648,11 @@
       "grantLabel": "Åtkomst",
       "serversSectionTitle": "Endpoint",
       "noServers": "Ingen endpoint är ännu skapad för den här anslutningen.",
-      "editContent": "Redigera innehåll"
+      "editContent": "Redigera innehåll",
+      "setupButton": "Sätt upp",
+      "setupRunning": "Sätter upp…",
+      "setupToastDone": "Anslutningen är uppsatt.",
+      "setupToastFailed": "Det gick inte att sätta upp anslutningen."
     },
     "content": {
       "metaTitle": "OpenWebUI-innehåll",
@@ -2658,6 +2662,7 @@
       "extrasSection": "Installation per anslutning",
       "extrasHelp": "Välj vilka anslutningar som ska få de färdiga kunskapskommandona och bannern ovan. Texten är gemensam; om de installeras styrs per anslutning.",
       "extrasNoConnections": "Det finns inga konfigurerade anslutningar ännu. Lägg till en anslutning först.",
+      "extrasNeedsSetup": "Anslutningen är inte uppsatt ännu. Kör Sätt upp på anslutningens kort på OpenWebUI-sidan innan du kan installera de färdiga kunskapskommandona och bannern.",
       "extrasToastSaved": "Sparat.",
       "assistantSection": "Kunskapsassistent",
       "assistantNameLabel": "Assistentens namn",
@@ -2681,7 +2686,6 @@
       "bannerType_error": "Fel",
       "bannerType_success": "Klart",
       "customized": "Anpassad",
-      "usingDefault": "Använder standard",
       "saving": "Sparar…",
       "saveButton": "Spara innehåll",
       "toastSaved": "Innehållet sparades.",

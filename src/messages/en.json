@@ -2673,7 +2673,11 @@
       "grantLabel": "Grant",
       "serversSectionTitle": "Endpoint",
       "noServers": "No endpoint provisioned for this connection yet.",
-      "editContent": "Edit content"
+      "editContent": "Edit content",
+      "setupButton": "Set up",
+      "setupRunning": "Setting up…",
+      "setupToastDone": "Connection set up.",
+      "setupToastFailed": "Could not set up the connection."
     },
     "content": {
       "metaTitle": "OpenWebUI content",
@@ -2683,6 +2687,7 @@
       "extrasSection": "Install per connection",
       "extrasHelp": "Choose which connections receive the ready-made knowledge slash-commands and the banner above. The text is shared; whether they are installed is per connection.",
       "extrasNoConnections": "No connections configured yet. Add a connection first.",
+      "extrasNeedsSetup": "The connection isn't set up yet. Run Set up on the connection's card on the OpenWebUI page before you can install the curated knowledge commands and banner.",
       "extrasToastSaved": "Saved.",
       "assistantSection": "Knowledge Assistant",
       "assistantNameLabel": "Assistant name",
@@ -2706,7 +2711,6 @@
       "bannerType_error": "Error",
       "bannerType_success": "Success",
       "customized": "Customized",
-      "usingDefault": "Using default",
       "saving": "Saving…",
       "saveButton": "Save content",
       "toastSaved": "Content saved.",

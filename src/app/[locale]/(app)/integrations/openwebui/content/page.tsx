@@ -45,7 +45,7 @@ export default async function OpenWebUiContentPage() {
       />
       <div className="grid gap-5">
         <ContentEditor effective={effective} overrides={overrides} />
-        <ConnectionExtras connections={extrasRows} />
+        <ConnectionExtras connections={extrasRows} hasConnections={connections.length > 0} />
       </div>
     </div>
   );

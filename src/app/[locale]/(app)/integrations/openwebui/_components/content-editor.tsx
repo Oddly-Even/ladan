@@ -187,7 +187,7 @@ function SectionToggle({
       <Label className="font-medium">{label}</Label>
       <label className="text-muted-foreground flex cursor-pointer items-center gap-2 text-xs">
         <Checkbox checked={on} onCheckedChange={(c) => onChange(c === true)} />
-        {on ? t("customized") : t("usingDefault")}
+        {t("customized")}
       </label>
     </div>
   );
