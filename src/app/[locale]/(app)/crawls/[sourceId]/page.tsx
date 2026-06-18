@@ -1,14 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Link } from "@/i18n/navigation";
+import { Globe, Link2 } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { PII_KINDS, type PiiKind } from "@/lib/pii/kinds";
 import type { PiiFilter } from "@/lib/pii/list";
-import { HealthBadge } from "@/components/health-badge";
-import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
-import { computeSourceHealth } from "@/lib/health/source-health";
 import {
   collectionsForSourcePages,
   countPagesForSource,
@@ -16,6 +12,7 @@ import {
   listEmbeddingModelsForSource,
   listPagesForSource,
   loadCrawlSource,
+  rootPageTitleForSource,
   sourceStats,
 } from "@/lib/sources/crawl-sources";
 import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs";
@@ -23,6 +20,7 @@ import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
+import { CollectionChip } from "./_components/collection-chip";
 import { SourceSettings } from "./_components/source-settings";
 import { TechSchemaTiles } from "./_components/tech-schema-tiles";
 import { AbortedRunBanner } from "./_components/aborted-run-banner";
@@ -33,9 +31,32 @@ import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
 import { RunPollProvider } from "./_components/run-poll-context";
 import { LiveRunProgress } from "./_components/live-run-progress";
-import { SourceKindBadge } from "../_components/source-kind-badge";
 
 export const dynamic = "force-dynamic";
+
+/** "regler-om-byggande" → "Regler om byggande"; falls back to the host. */
+function humanizeSourceUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const seg = u.pathname.split("/").filter(Boolean).pop();
+    if (!seg) return u.hostname.replace(/^www\./, "");
+    const words = decodeURIComponent(seg)
+      .replace(/\.[a-z0-9]+$/i, "")
+      .replace(/[-_]+/g, " ")
+      .trim();
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : u.hostname;
+  } catch {
+    return url;
+  }
+}
+
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
 
 const PAGES_PER_PAGE = 50;
 
@@ -87,8 +108,10 @@ export default async function SourceDetailPage({
     pageStatuses,
     allCollections,
     modelOptions,
+    rootTitle,
     t,
     tSidebar,
+    tKind,
     format,
   ] = await Promise.all([
     sourceStats(sourceId),
@@ -109,8 +132,10 @@ export default async function SourceDetailPage({
     lastRunStatusByUrl(sourceId),
     listCollections(),
     listEmbeddingModelOptions(),
+    rootPageTitleForSource(sourceId, source.url),
     getTranslations("Sources.detail"),
     getTranslations("Sidebar.nav"),
+    getTranslations("Sources.crawlKind"),
     getFormatter(),
   ]);
 
@@ -129,25 +154,19 @@ export default async function SourceDetailPage({
     .filter((c) => !source.collections.some((l) => l.id === c.id))
     .map((c) => ({ slug: c.slug, name: c.name }));
 
-  // Health badge: derive last-terminal + in-flight from the already-loaded
-  // run history so we don't pay extra round-trips.
+  // Derive last-terminal + in-flight from the already-loaded run history so we
+  // don't pay extra round-trips. The aborted banner + the "Senaste körning"
+  // stat tile carry the run status now, so the header no longer badges it.
   const lastTerminalRun =
     runs.find(
       (r) => r.status === "completed" || r.status === "failed" || r.status === "cancelled",
     ) ?? null;
   const inflightRun = runs.find((r) => r.status === "queued" || r.status === "running") ?? null;
-  const headerRun = inflightRun ?? lastTerminalRun;
-  const health = computeSourceHealth({
-    source: {
-      refreshIntervalMinutes: source.refreshIntervalMinutes,
-      nextRefreshAt: source.nextRefreshAt,
-      autoRefresh: source.autoRefresh,
-      paused: source.paused,
-    },
-    lastRun: lastTerminalRun,
-    runningRun: inflightRun,
-    p95DurationMs: null,
-  });
+
+  // The crawl source has no name of its own — title with the start page's
+  // title, falling back to a humanized URL. Eyebrow = kind · host.
+  const displayTitle = rootTitle ?? humanizeSourceUrl(source.url);
+  const sourceHost = hostnameOf(source.url);
 
   // Back-link: only honor `?from=<slug>` when it actually matches one of
   // this source's linked Collections. Otherwise default to the global
@@ -190,19 +209,27 @@ export default async function SourceDetailPage({
       <PageHeader
         backHref={backHref}
         backLabel={backLabel}
-        title={source.url}
+        eyebrow={
+          <>
+            <Globe className="size-3.5" aria-hidden />
+            <span>
+              {tKind(source.crawlType)}
+              {sourceHost ? ` · ${sourceHost}` : ""}
+            </span>
+          </>
+        }
+        title={displayTitle}
         subtitle={
-          <span className="flex flex-wrap items-center gap-2">
-            <SourceKindBadge crawlType={source.crawlType} />
-            {health.kind !== "ok" || !headerRun ? (
-              <HealthBadge kind={health.kind} reason={health.reason} />
-            ) : (
-              <RunStatusPill
-                status={headerRun.status}
-                terminationReason={headerRun.terminationReason}
-              />
-            )}
-          </span>
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground inline-flex max-w-full items-center gap-1.5 font-mono text-[13px] transition-colors"
+            title={source.url}
+          >
+            <Link2 className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{source.url}</span>
+          </a>
         }
         action={
           <SourceRunActions
@@ -242,13 +269,12 @@ export default async function SourceDetailPage({
               </h2>
               <div className="flex flex-wrap items-center gap-2">
                 {source.collections.map((c) => (
-                  <Badge
+                  <CollectionChip
                     key={c.id}
-                    variant="outline"
-                    render={<Link href={`/collections/${c.slug}`} />}
-                  >
-                    {c.name}
-                  </Badge>
+                    sourceId={sourceId}
+                    collection={{ slug: c.slug, name: c.name }}
+                    isLast={source.collections.length === 1}
+                  />
                 ))}
                 <LinkToCollectionDialog
                   sourceId={sourceId}

@@ -187,6 +187,13 @@ export async function IndexedPagesTable({
           contactEmail: t("preview.contactEmail"),
           contactPhone: t("preview.contactPhone"),
           dataControllerEmail: t("preview.dataControllerEmail"),
+          piiHeading: t("preview.piiHeading"),
+          piiSection: t("preview.piiSection"),
+          piiKindLabels: {
+            personnummer: t("pii.kindLabel.personnummer"),
+            samordningsnummer: t("pii.kindLabel.samordningsnummer"),
+            email: t("pii.kindLabel.email"),
+          },
         },
       }}
       pagination={{

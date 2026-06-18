@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import type { ComponentType } from "react";
 import { AlertTriangle, Clock, Globe, PauseCircle, RefreshCw } from "lucide-react";
 import { and, desc, inArray } from "drizzle-orm";
 import { getFormatter, getTranslations } from "next-intl/server";
 
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { db } from "@/lib/db/client";
@@ -22,6 +20,7 @@ import { ImportSourcesDialog } from "./import-sources-dialog";
 import { type CrawlRow } from "./crawls-table";
 import { CrawlsList } from "./crawls-list";
 import { LiveRunsSummary } from "./_components/live-runs-summary";
+import { StatStrip, StatTile } from "./_components/stat-strip";
 
 export const dynamic = "force-dynamic";
 
@@ -291,32 +290,36 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
         <div className="grid gap-4">
           <LiveRunsSummary />
 
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <CrawlSummaryCard
+          <StatStrip cols={4}>
+            <StatTile
               icon={RefreshCw}
               label={t("summary.inFlight")}
               value={format.number(runningCount)}
-              detail={t("summary.inFlightDetail")}
-            />
-            <CrawlSummaryCard
+            >
+              <span className="text-muted-foreground text-[11px]">
+                {t("summary.inFlightDetail")}
+              </span>
+            </StatTile>
+            <StatTile
               icon={PauseCircle}
               label={t("summary.paused")}
               value={format.number(pausedCount)}
-              detail={t("summary.pausedDetail")}
-            />
-            <CrawlSummaryCard
-              icon={Clock}
-              label={t("summary.stale")}
-              value={format.number(staleCount)}
-              detail={t("summary.staleDetail")}
-            />
-            <CrawlSummaryCard
+            >
+              <span className="text-muted-foreground text-[11px]">{t("summary.pausedDetail")}</span>
+            </StatTile>
+            <StatTile icon={Clock} label={t("summary.stale")} value={format.number(staleCount)}>
+              <span className="text-muted-foreground text-[11px]">{t("summary.staleDetail")}</span>
+            </StatTile>
+            <StatTile
               icon={AlertTriangle}
               label={t("summary.failed")}
               value={format.number(failedCount)}
-              detail={t("summary.failedDetail", { count: attentionCount })}
-            />
-          </section>
+            >
+              <span className="text-muted-foreground text-[11px]">
+                {t("summary.failedDetail", { count: attentionCount })}
+              </span>
+            </StatTile>
+          </StatStrip>
 
           <ListFilterControls
             query={query}
@@ -415,30 +418,5 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
         </div>
       )}
     </div>
-  );
-}
-
-function CrawlSummaryCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <Card className="grid gap-1 px-4 py-3">
-      <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
-        <Icon className="size-4" strokeWidth={1.5} />
-        <span>{label}</span>
-      </div>
-      <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
-        {value}
-      </div>
-      <div className="text-muted-foreground text-[11px]">{detail}</div>
-    </Card>
   );
 }

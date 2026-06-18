@@ -41,6 +41,13 @@ import {
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlSource, sourceDocument } from "@/lib/db/schema";
+import { PII_KINDS, type PiiKind, type PiiMatches } from "@/lib/pii/kinds";
+import {
+  buildSnippet,
+  findFirstOccurrence,
+  nearestSectionLabel,
+  type PiiSnippet,
+} from "@/lib/pii/occurrences";
 import { countSitemapUrlsUnderPrefix } from "@/lib/sources/sitemap-urls";
 import { normalizeForLookup } from "@/lib/sources/normalize-url";
 import {
@@ -593,10 +600,21 @@ export async function listRunPagesAction(runId: string) {
   return listRunPagesCommand(await authzFromSession(), runId);
 }
 
+/** One flagged personal-data value shown in its surrounding context. */
+export type PagePiiOccurrence = {
+  kind: PiiKind;
+  value: string;
+  snippet: PiiSnippet;
+  /** Nearest preceding markdown heading, when found. */
+  sectionLabel: string | null;
+};
+
 export type PagePreviewContent = {
   rawText: string;
   /** Open ePlatform overview metadata when the page has it; null otherwise. */
   overview: OpenEplatformOverview | null;
+  /** Flagged personal-data values highlighted in context (empty when clean). */
+  piiOccurrences: PagePiiOccurrence[];
 };
 
 export async function getPageContentAction(
@@ -604,7 +622,11 @@ export async function getPageContentAction(
 ): Promise<PagePreviewContent | null> {
   await requireCan("read", "Source");
   const [row] = await db
-    .select({ rawText: sourceDocument.rawText, metadata: sourceDocument.metadata })
+    .select({
+      rawText: sourceDocument.rawText,
+      metadata: sourceDocument.metadata,
+      piiMatches: sourceDocument.piiMatches,
+    })
     .from(sourceDocument)
     .where(eq(sourceDocument.id, sourceDocumentId))
     .limit(1);
@@ -617,7 +639,34 @@ export async function getPageContentAction(
     const parsed = OpenEplatformPageMetadataSchema.safeParse(row.metadata);
     if (parsed.success) overview = parsed.data.overview;
   }
-  return { rawText: row.rawText, overview };
+  return {
+    rawText: row.rawText,
+    overview,
+    piiOccurrences: buildPiiOccurrences(row.rawText, row.piiMatches),
+  };
+}
+
+/**
+ * Locate each flagged personal-data value in the page text and build a
+ * highlighted-in-context snippet, mirroring the personuppgifter register so
+ * the operator sees the same evidence from the page preview.
+ */
+function buildPiiOccurrences(text: string, matches: PiiMatches | null): PagePiiOccurrence[] {
+  if (!matches) return [];
+  const out: PagePiiOccurrence[] = [];
+  for (const kind of PII_KINDS) {
+    for (const value of matches[kind] ?? []) {
+      const span = findFirstOccurrence(text, kind, value);
+      if (!span) continue;
+      out.push({
+        kind,
+        value,
+        snippet: buildSnippet(text, span.index, span.length),
+        sectionLabel: nearestSectionLabel(text, span.index),
+      });
+    }
+  }
+  return out;
 }
 
 export async function cancelRunAction(runId: string) {

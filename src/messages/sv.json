@@ -4120,6 +4120,16 @@
         "excludedPatterns": "{count, plural, =0 {Inga exkluderade mönster} one {# exkluderat mönster} other {# exkluderade mönster}}",
         "edit": "Ändra",
         "showDetails": "Visa detaljer"
+      },
+      "collectionChip": {
+        "removeAria": "Ta bort {name}",
+        "title": "Koppla bort {name}?",
+        "description": "Källan kopplas bort från {name}. Innehållet finns kvar i andra kunskapsytor.",
+        "descriptionLast": "Det här är källans enda kunskapsyta — att koppla bort den tar bort källan och alla dess indexerade sidor.",
+        "confirm": "Koppla bort",
+        "removing": "Kopplar bort…",
+        "toastRemoved": "{name} bortkopplad",
+        "toastFailed": "Kunde inte koppla bort källan"
       }
     },
     "stats": {
@@ -4222,7 +4232,9 @@
         "contactDepartment": "Avdelning",
         "contactEmail": "E-post",
         "contactPhone": "Telefon",
-        "dataControllerEmail": "Kontakt-e-post"
+        "dataControllerEmail": "Kontakt-e-post",
+        "piiHeading": "Personuppgifter på den här sidan",
+        "piiSection": "Avsnitt"
       },
       "linkedFiles": {
         "title": "Länkade filer",

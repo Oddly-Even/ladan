@@ -1020,6 +1020,39 @@ export async function loadCrawlSource(id: string): Promise<CrawlSourceWithCollec
 }
 
 /**
+ * Human title for a crawl source's header — the crawl source itself has no
+ * name, so we borrow the title of its start page (`external_id == url`), or
+ * the freshest indexed page as a fallback. Returns null when nothing is
+ * indexed yet; the caller then humanizes the URL.
+ */
+export async function rootPageTitleForSource(
+  sourceId: string,
+  seedUrl: string,
+): Promise<string | null> {
+  const [seed] = await db
+    .select({ title: sourceDocument.title })
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+    .where(and(eq(dataSource.crawlSourceId, sourceId), eq(sourceDocument.externalId, seedUrl)))
+    .limit(1);
+  if (seed?.title) return seed.title;
+  const [fallback] = await db
+    .select({ title: sourceDocument.title })
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+    .where(
+      and(
+        eq(dataSource.crawlSourceId, sourceId),
+        inArray(sourceDocument.kind, ["web_page", "e_service", "feed_entry"]),
+        sql`${sourceDocument.title} IS NOT NULL AND ${sourceDocument.title} <> ''`,
+      ),
+    )
+    .orderBy(desc(sql`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`))
+    .limit(1);
+  return fallback?.title ?? null;
+}
+
+/**
  * Fetch the source's robots.txt now and persist a fresh snapshot to
  * `robots_state`, without running a crawl. Backs the manual "sync robots.txt"
  * button on the Source detail page. Returns null when the source doesn't

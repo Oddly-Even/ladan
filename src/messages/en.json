@@ -4145,6 +4145,16 @@
         "excludedPatterns": "{count, plural, =0 {No excluded patterns} one {# excluded pattern} other {# excluded patterns}}",
         "edit": "Edit",
         "showDetails": "Show details"
+      },
+      "collectionChip": {
+        "removeAria": "Remove {name}",
+        "title": "Unlink {name}?",
+        "description": "The source is unlinked from {name}. Its content stays in other collections.",
+        "descriptionLast": "This is the source's only collection — unlinking removes the source and all its indexed pages.",
+        "confirm": "Unlink",
+        "removing": "Unlinking…",
+        "toastRemoved": "{name} unlinked",
+        "toastFailed": "Could not unlink the source"
       }
     },
     "stats": {
@@ -4247,7 +4257,9 @@
         "contactDepartment": "Department",
         "contactEmail": "Email",
         "contactPhone": "Phone",
-        "dataControllerEmail": "Contact email"
+        "dataControllerEmail": "Contact email",
+        "piiHeading": "Personal data on this page",
+        "piiSection": "Section"
       },
       "linkedFiles": {
         "title": "Linked files",

@@ -87,6 +87,9 @@ type PreviewLabels = {
   contactEmail: string;
   contactPhone: string;
   dataControllerEmail: string;
+  piiHeading: string;
+  piiSection: string;
+  piiKindLabels: Record<string, string>;
 };
 
 type Labels = {
@@ -288,7 +291,7 @@ export function IndexedPagesTableClient({
           )}
         </button>
       ),
-      meta: { width: "w-[30%]", truncate: true },
+      meta: { width: "w-[26%]", truncate: true },
     },
     {
       id: "url",
@@ -305,21 +308,22 @@ export function IndexedPagesTableClient({
           <ExternalLink className="size-3 shrink-0" aria-hidden />
         </a>
       ),
-      meta: { width: "w-[30%]", truncate: true },
+      meta: { width: "w-[24%]", truncate: true },
     },
     {
       id: "collections",
       header: labels.columnCollections,
       cell: ({ row }) => <CollectionBadges collections={row.original.collections} />,
-      meta: { width: "w-[20%]" },
+      meta: { width: "w-[18%]" },
     },
     {
       id: "fetched",
       header: labels.columnFetched,
       cell: ({ row }) => row.original.fetchedAt,
       meta: {
+        width: "w-32",
         align: "right",
-        cellClassName: "text-muted-foreground text-right font-mono text-[11px]",
+        cellClassName: "text-muted-foreground text-right font-mono text-[11px] whitespace-nowrap",
       },
     },
     {
@@ -667,10 +671,60 @@ function PagePreviewDialog({
       }
       meta={meta}
       state={state}
+      before={
+        content && content.piiOccurrences.length > 0 ? (
+          <PiiOccurrencesPanel occurrences={content.piiOccurrences} labels={labels} />
+        ) : null
+      }
       extra={
         content?.overview ? <OverviewSections overview={content.overview} labels={labels} /> : null
       }
     />
+  );
+}
+
+/**
+ * Personal-data evidence at the top of a page preview: each flagged value
+ * highlighted in its surrounding text, mirroring the personuppgifter register
+ * so the operator recognizes the same warning.
+ */
+function PiiOccurrencesPanel({
+  occurrences,
+  labels,
+}: {
+  occurrences: NonNullable<PagePreviewContent["piiOccurrences"]>;
+  labels: PreviewLabels;
+}) {
+  return (
+    <section className="border-warning/30 bg-warning-muted/40 grid gap-3 rounded-lg border p-4">
+      <h3 className="text-warning flex items-center gap-2 text-[12px] font-semibold tracking-wide uppercase">
+        <ShieldAlert className="size-3.5" aria-hidden />
+        {labels.piiHeading}
+      </h3>
+      <ul className="grid gap-2.5">
+        {occurrences.map((o, i) => (
+          <li key={`${o.kind}-${o.value}-${i}`} className="grid gap-1">
+            <div className="flex items-center gap-2 text-[11px]">
+              <Badge variant="warning" className="text-[10px]">
+                {labels.piiKindLabels[o.kind] ?? o.kind}
+              </Badge>
+              {o.sectionLabel ? (
+                <span className="text-muted-foreground">
+                  {labels.piiSection} ”{o.sectionLabel}”
+                </span>
+              ) : null}
+            </div>
+            <p className="border-border-strong bg-surface-2 text-fg-2 overflow-hidden rounded-md border-l-2 px-3 py-2 font-mono text-[12px] leading-relaxed">
+              <span className="text-muted-foreground">{o.snippet.before}</span>
+              <mark className="bg-warning-muted text-warning rounded px-1 py-0.5 font-medium">
+                {o.snippet.match}
+              </mark>
+              <span className="text-muted-foreground">{o.snippet.after}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

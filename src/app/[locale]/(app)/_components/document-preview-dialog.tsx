@@ -75,9 +75,12 @@ export type DocumentPreviewState =
  */
 export function DocumentPreviewBody({
   state,
+  before,
   extra,
 }: {
   state: DocumentPreviewState;
+  /** Optional block rendered above the content (e.g. a personal-data notice). */
+  before?: React.ReactNode;
   /** Optional sections appended below the content (e.g. e-service overview). */
   extra?: React.ReactNode;
 }) {
@@ -121,6 +124,7 @@ export function DocumentPreviewBody({
 
   return (
     <div className="space-y-4 py-2">
+      {before}
       <Markdown>{state.markdown}</Markdown>
       {extra}
     </div>
@@ -140,6 +144,7 @@ export function DocumentPreviewDialog({
   download,
   meta,
   state,
+  before,
   extra,
 }: {
   open: boolean;
@@ -152,6 +157,8 @@ export function DocumentPreviewDialog({
   /** Chips/text rendered under the title (already translated by the caller). */
   meta?: React.ReactNode;
   state: DocumentPreviewState;
+  /** Block rendered above the content (e.g. a personal-data notice). */
+  before?: React.ReactNode;
   extra?: React.ReactNode;
 }) {
   const t = useTranslations("DocumentPreview");
@@ -215,7 +222,7 @@ export function DocumentPreviewDialog({
         </DialogHeader>
 
         <div className="-mx-6 flex-1 overflow-y-auto px-6">
-          <DocumentPreviewBody state={state} extra={extra} />
+          <DocumentPreviewBody state={state} before={before} extra={extra} />
         </div>
       </DialogContent>
     </Dialog>

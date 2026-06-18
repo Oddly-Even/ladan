@@ -1,9 +1,9 @@
 import { getFormatter, getNow, getTranslations } from "next-intl/server";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SourceStats } from "@/lib/sources/crawl-sources";
+import { StatStrip, StatTile } from "../../_components/stat-strip";
 
 /**
  * Stat tiles at the top of the Source detail page. Bare numbers with
@@ -25,8 +25,14 @@ export async function SourceStatsTiles({
     getNow(),
   ]);
 
+  // An aborted/failed last run reads in destructive red across value + subtext,
+  // matching the run pill and the banner above.
+  const lastRunAborted =
+    stats.lastRun?.status === "cancelled" || stats.lastRun?.status === "failed";
   const lastRunSubtitle = stats.lastRun ? (
-    <span className="text-muted-foreground text-[11px]">
+    <span
+      className={cn("text-[11px]", lastRunAborted ? "text-destructive" : "text-muted-foreground")}
+    >
       {stats.lastRun.startedAt
         ? format.relativeTime(new Date(stats.lastRun.startedAt), now)
         : t("queued")}
@@ -56,8 +62,8 @@ export async function SourceStatsTiles({
     );
 
   return (
-    <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      <Tile
+    <StatStrip cols={5} className="mb-6">
+      <StatTile
         label={crawlType === "feed" ? t("entriesIndexed") : t("pagesIndexed")}
         value={
           hasFanOut ? (
@@ -82,11 +88,11 @@ export async function SourceStatsTiles({
                 })
               : t("acrossAllRuns")}
         </span>
-      </Tile>
-      <Tile label={t("lastRun")} value={renderLastRun(stats, t)}>
+      </StatTile>
+      <StatTile label={t("lastRun")} value={renderLastRun(stats, t)}>
         {lastRunSubtitle}
-      </Tile>
-      <Tile label={t("runsTotal")} value={format.number(stats.runsTotal)}>
+      </StatTile>
+      <StatTile label={t("runsTotal")} value={format.number(stats.runsTotal)}>
         {stats.runsFailed > 0 ? (
           <Badge variant="destructive" className="text-[10px]">
             {t("runsFailed", { count: stats.runsFailed })}
@@ -96,8 +102,8 @@ export async function SourceStatsTiles({
             {stats.runsTotal === 0 ? "—" : t("allHealthy")}
           </span>
         )}
-      </Tile>
-      <Tile label={t("collections")} value={format.number(collectionsCount)}>
+      </StatTile>
+      <StatTile label={t("collections")} value={format.number(collectionsCount)}>
         {collectionsCount === 0 ? (
           <Badge variant="warning" className="text-[10px]">
             {t("collectionsNone")}
@@ -105,31 +111,11 @@ export async function SourceStatsTiles({
         ) : (
           <span className="text-muted-foreground text-[11px]">{t("collectionsShared")}</span>
         )}
-      </Tile>
-      <Tile label={t("embedCost")} value={costValue}>
+      </StatTile>
+      <StatTile label={t("embedCost")} value={costValue}>
         {costSubtitle}
-      </Tile>
-    </div>
-  );
-}
-
-function Tile({
-  label,
-  value,
-  children,
-}: {
-  label: string;
-  value: React.ReactNode;
-  children?: React.ReactNode;
-}) {
-  return (
-    <Card className="grid gap-1 px-4 py-3">
-      <div className="text-muted-foreground text-[11px] tracking-wide uppercase">{label}</div>
-      <div className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.015em]">
-        {value}
-      </div>
-      <div className="min-h-[16px]">{children}</div>
-    </Card>
+      </StatTile>
+    </StatStrip>
   );
 }
 
@@ -137,10 +123,9 @@ function renderLastRun(stats: SourceStats, t: (key: string) => string): React.Re
   if (!stats.lastRun) return "—";
   const { status } = stats.lastRun;
   const label = status === "completed" ? t("statusOk") : statusLabel(status, t);
+  const aborted = status === "failed" || status === "cancelled";
   return (
-    <span
-      className={cn("inline-flex items-center gap-2", status === "failed" && "text-destructive")}
-    >
+    <span className={cn("inline-flex items-center gap-2", aborted && "text-destructive")}>
       <span aria-hidden className={cn("size-2 rounded-full", statusDotClass(status))} />
       <span className="text-[18px] font-medium tracking-[-0.01em]">{label}</span>
     </span>
@@ -171,8 +156,8 @@ function statusDotClass(status: string): string {
     case "running":
       return "bg-brand";
     case "queued":
-    case "cancelled":
       return "bg-muted-foreground/50";
+    case "cancelled":
     case "failed":
       return "bg-destructive";
     default:
