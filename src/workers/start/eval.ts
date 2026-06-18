@@ -22,6 +22,7 @@ import {
 } from "@/lib/queue/eval-queue";
 import { runEval } from "@/lib/eval/run-eval";
 import { mineGaps } from "@/lib/analytics/gap-mine";
+import { OrphanedJobError } from "@/lib/queue/orphaned-job";
 import { logger } from "@/lib/logger";
 
 export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
@@ -35,7 +36,16 @@ export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
       const log = logger.child({ jobId: job.id, jobName: job.name });
       if (job.name === EVAL_RUN_JOB) {
         log.info(job.data, "running eval");
-        await runEval(job.data.runId);
+        try {
+          await runEval(job.data.runId);
+        } catch (err) {
+          // The eval_run (or its set) was deleted — retrying is futile.
+          if (err instanceof OrphanedJobError) {
+            log.warn({ err: err.message }, "discarding orphaned eval job");
+            return;
+          }
+          throw err;
+        }
         return;
       }
       if (job.name === GAP_MINE_JOB) {

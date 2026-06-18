@@ -20,6 +20,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { evalQuestion, evalResult, evalRun, evalSet } from "@/lib/db/schema";
 import { clearEvalCancelKey, isEvalCancelRequested } from "@/lib/queue/cancel";
+import { OrphanedJobError } from "@/lib/queue/orphaned-job";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
 import { runDeepRetrieve } from "@/lib/llm/graphs/deep-retrieve";
@@ -248,10 +249,10 @@ function rollup(acc: ArmAccumulator): ArmRollup {
 
 export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<void> {
   const [run] = await db.select().from(evalRun).where(eq(evalRun.id, runId)).limit(1);
-  if (!run) throw new Error(`eval_run ${runId} not found`);
+  if (!run) throw new OrphanedJobError(`eval_run ${runId} not found`);
 
   const [set] = await db.select().from(evalSet).where(eq(evalSet.id, run.evalSetId)).limit(1);
-  if (!set) throw new Error(`eval_set ${run.evalSetId} not found`);
+  if (!set) throw new OrphanedJobError(`eval_set ${run.evalSetId} not found`);
   const grain: MatchGrain = set.matchGrain;
 
   const questions = await db

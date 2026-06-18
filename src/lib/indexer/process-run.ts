@@ -60,6 +60,7 @@ import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { describeIndexingError } from "@/lib/indexer/error-message";
 import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
+import { OrphanedJobError } from "@/lib/queue/orphaned-job";
 import {
   deleteDcatEntity,
   markSourceDocumentSeenByUrl,
@@ -471,7 +472,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
   // ---- 1. Load context ----------------------------------------------------
   const [runRow] = await db.select().from(crawlRun).where(eq(crawlRun.id, runId)).limit(1);
-  if (!runRow) throw new Error(`crawl_run ${runId} not found`);
+  if (!runRow) throw new OrphanedJobError(`crawl_run ${runId} not found`);
   if (runRow.status === "cancelled") {
     log.info("crawl run already cancelled; skipping");
     return;
@@ -483,7 +484,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     .where(eq(crawlSource.id, runRow.crawlSourceId))
     .limit(1);
   if (!sourceRow) {
-    throw new Error(`crawl_source ${runRow.crawlSourceId} not found (orphaned crawl_run ${runId})`);
+    throw new OrphanedJobError(
+      `crawl_source ${runRow.crawlSourceId} not found (orphaned crawl_run ${runId})`,
+    );
   }
 
   // Load ALL (model, collection) pairs — a source may be linked to

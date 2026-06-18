@@ -25,6 +25,7 @@ import {
   STORAGE_SWEEP_JOB_NAME,
 } from "@/lib/queue/refresh-sweep";
 import { processCrawlRun } from "@/lib/indexer/process-run";
+import { OrphanedJobError } from "@/lib/queue/orphaned-job";
 import { logger } from "@/lib/logger";
 
 /**
@@ -120,10 +121,20 @@ export async function startCrawlWorker(): Promise<Worker<CrawlJobData>> {
         throw new Error("run-once job missing runId");
       }
       log.info({ runId: job.data.runId, force: job.data.force ?? false }, "processing run");
-      await processCrawlRun(job.data.runId, {
-        force: job.data.force,
-        attemptNumber: job.attemptsMade,
-      });
+      try {
+        await processCrawlRun(job.data.runId, {
+          force: job.data.force,
+          attemptNumber: job.attemptsMade,
+        });
+      } catch (err) {
+        // The run (or its source) was deleted out from under the job — retrying
+        // can never succeed, so ack-and-drop instead of parking it in `failed`.
+        if (err instanceof OrphanedJobError) {
+          log.warn({ err: err.message }, "discarding orphaned crawl job");
+          return;
+        }
+        throw err;
+      }
     },
     {
       connection: redisConnection().duplicate(),
