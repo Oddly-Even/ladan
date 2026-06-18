@@ -8,6 +8,7 @@ import {
   Globe,
   Landmark,
   NotebookPen,
+  Sparkles,
   Upload,
   Webhook,
   X,
@@ -25,6 +26,9 @@ import {
 } from "@/components/ui/dialog";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
 import { Link, useRouter } from "@/i18n/navigation";
+import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
+import { SourceTypeAdvisor } from "./source-type-advisor";
+import type { SourceType } from "@/lib/schemas/source-type-advisor";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
 import { PushSourceDialog } from "../collections/[slug]/push-source-dialog";
 import { CuratedSourceDialog } from "../collections/[slug]/curated-source-dialog";
@@ -68,11 +72,14 @@ export const AddSourceTypePicker = forwardRef<
   ref,
 ) {
   const t = useTranslations("Sources.create");
+  const router = useRouter();
+  const { canUse: canAdvise } = useGoalFunnel();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [step, setStep] = useState<Step>("picker");
   const [webOpen, setWebOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
   const [curatedOpen, setCuratedOpen] = useState(false);
+  const [advisorOpen, setAdvisorOpen] = useState(false);
   const [queued, setQueued] = useState<File[]>([]);
 
   useImperativeHandle(ref, () => ({
@@ -101,6 +108,18 @@ export const AddSourceTypePicker = forwardRef<
     setPickerOpen(false);
     setCuratedOpen(true);
   }
+  function openAdvisor() {
+    setPickerOpen(false);
+    setAdvisorOpen(true);
+  }
+  // Route an advisor recommendation into the matching create flow. The advisor
+  // ranks the four source types; it never creates the source itself.
+  function routeFromAdvisor(sourceType: SourceType) {
+    if (sourceType === "web") chooseWeb();
+    else if (sourceType === "push") choosePush();
+    else if (sourceType === "curated") chooseCurated();
+    else router.push("/open-data");
+  }
 
   return (
     <>
@@ -115,6 +134,15 @@ export const AddSourceTypePicker = forwardRef<
                 <DialogDescription>{t("description")}</DialogDescription>
               </DialogHeader>
               <div className="grid gap-2">
+                {canAdvise ? (
+                  <TypeCard
+                    icon={<Sparkles strokeWidth={1.75} />}
+                    title={t("advisorButton")}
+                    description={t("advisorButtonDescription")}
+                    onClick={openAdvisor}
+                    accent
+                  />
+                ) : null}
                 <TypeCard
                   icon={<Globe strokeWidth={1.75} />}
                   title={t("webTitle")}
@@ -190,6 +218,13 @@ export const AddSourceTypePicker = forwardRef<
         open={curatedOpen}
         onOpenChange={setCuratedOpen}
       />
+      {canAdvise ? (
+        <SourceTypeAdvisor
+          open={advisorOpen}
+          onOpenChange={setAdvisorOpen}
+          onPick={routeFromAdvisor}
+        />
+      ) : null}
     </>
   );
 });
@@ -202,6 +237,7 @@ function TypeCard({
   href,
   onNavigate,
   dashed,
+  accent,
 }: {
   icon: ReactNode;
   title: string;
@@ -210,10 +246,17 @@ function TypeCard({
   href?: string;
   onNavigate?: () => void;
   dashed?: boolean;
+  /** Brand-tinted treatment for the AI advisor entry, so it reads as the lead. */
+  accent?: boolean;
 }) {
   const body = (
     <>
-      <span className="bg-surface-2 text-brand grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]">
+      <span
+        className={cn(
+          "grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]",
+          accent ? "bg-brand-muted text-brand-strong" : "bg-surface-2 text-brand",
+        )}
+      >
         {icon}
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
@@ -227,7 +270,9 @@ function TypeCard({
     "group flex items-center gap-3.5 rounded-xl border px-3.5 py-3 text-left transition-colors",
     dashed
       ? "border-border border-dashed hover:bg-surface-2/60"
-      : "border-border hover:border-brand-ring hover:bg-brand-muted/40",
+      : accent
+        ? "border-brand-ring bg-brand-muted/40 hover:bg-brand-muted/70"
+        : "border-border hover:border-brand-ring hover:bg-brand-muted/40",
   );
   if (href) {
     return (

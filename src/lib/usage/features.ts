@@ -80,6 +80,7 @@ export const PHASE_FEATURE: Record<CallPhase, FeatureGroup> = {
   "helper-draft": "operator-assist",
   "space-setup": "operator-assist",
   "gap-remediation": "operator-assist",
+  "source-type-advisor": "operator-assist",
   // Insights gap-mining.
   "insights-embed": "insights",
   "insights-label": "insights",

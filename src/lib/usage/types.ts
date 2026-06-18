@@ -20,6 +20,7 @@ export type CallPhase =
   | "helper-draft"
   | "space-setup"
   | "gap-remediation"
+  | "source-type-advisor"
   // Insights gap-mining (background): clustering embeddings + the cluster
   // theme/action labeling. Previously unrecorded.
   | "insights-embed"

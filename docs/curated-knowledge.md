@@ -47,6 +47,14 @@ Export and import round-trip semantically, not byte-for-byte: YAML comment, key 
 
 Curated documents are published on the DCAT files surface under `<collection>/curated/<source-slug>/<concept-id>.md`. See [DCAT](dcat.md).
 
+## Choosing a source type
+
+Curated is the right type when the knowledge only lives in staff heads (internal guidance, exceptions, routines, casework practice) and no website or open dataset captures it. For content already on a public website use a web source, for content owned by another system use the push API, and for public authority data use Open data.
+
+The add-source picker exposes a **source-type advisor** to steer operators who are unsure. The operator describes the material in free text, the deployment helper model ranks which of the four types fits best with a one-line reason and a confidence, and picking a recommendation opens that type's existing create flow. The advisor only suggests and routes, it never creates a source, so it adds no audit row. It is hidden when no helper completion model is configured. Its spend is billed under the `operator-assist` feature. It is a web-console affordance only, not an MCP op.
+
+Source: `src/lib/commands/source-type-advisor.ts`, `src/app/[locale]/(app)/_components/source-type-advisor.tsx`.
+
 ## Operating
 
-Open a collection, add a Curated source, and edit in the workspace at `/collections/<slug>/curated/<source-id>`. The same operations are available over the management MCP server: `create_curated_source`, `upsert_curated_doc`, `rename_curated_doc`, `delete_curated_doc`, `delete_curated_source`, `list_curated_sources`.
+Open a collection, add a Curated source, and edit in the workspace at `/sources/curated/<source-id>`. The same operations are available over the management MCP server: `create_curated_source`, `upsert_curated_doc`, `rename_curated_doc`, `delete_curated_doc`, `delete_curated_source`, `list_curated_sources`.

@@ -32,6 +32,7 @@ const ALL_PHASES = [
   "helper-draft",
   "space-setup",
   "gap-remediation",
+  "source-type-advisor",
   "insights-embed",
   "insights-label",
   "qa-embed",

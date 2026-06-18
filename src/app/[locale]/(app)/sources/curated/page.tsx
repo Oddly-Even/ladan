@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NotebookPen } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
+import { Callout } from "@/components/ui/callout";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
@@ -87,11 +88,22 @@ export default async function CuratedSourcesPage({ searchParams }: { searchParam
         }
       />
 
+      <Callout icon={<NotebookPen strokeWidth={1.75} />} title={t("whenTitle")}>
+        {t("whenBody")}
+      </Callout>
+
       {sources.length === 0 ? (
         <EmptyState
           icon={<NotebookPen className="size-5" strokeWidth={1.5} />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
+          primaryAction={
+            <NewCuratedSourceButton
+              availableCollections={availableCollections}
+              embeddingModels={modelOptions.models}
+              defaultEmbeddingModelId={modelOptions.defaultId}
+            />
+          }
         />
       ) : (
         <div>
