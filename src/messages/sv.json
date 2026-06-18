@@ -367,18 +367,20 @@
   "Sidebar": {
     "groups": {
       "knowledge": "Kunskap",
-      "access": "Åtkomst",
+      "serving": "API",
+      "operations": "Drift",
       "dataSources": "Datakällor",
       "compliance": "Regelefterlevnad",
       "administration": "Administration",
       "reference": "Referens"
     },
+    "search": "Sök…",
     "nav": {
       "dashboard": "Översikt",
       "collections": "Kunskapsytor",
       "evaluations": "Utvärdering",
       "insights": "Insikter",
-      "sources": "Översikt",
+      "sources": "Alla källor",
       "pushSources": "Push-API",
       "curatedSources": "Kurerad",
       "web": "Webb",
@@ -399,7 +401,7 @@
       "observability": "Telemetri",
       "systemStatus": "Systemstatus",
       "audit": "Loggar",
-      "usage": "Lagring & drift",
+      "usage": "Lagring",
       "openData": "Öppna data",
       "costs": "Kostnader",
       "settings": "Inställningar"

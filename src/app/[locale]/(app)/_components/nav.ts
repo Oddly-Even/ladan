@@ -59,10 +59,20 @@ export const KNOWLEDGE: NavEntry[] = [
   },
 ];
 
-/** Ladan's own access plane: grants, endpoints, prompts. Vendor pairing pages live in INTEGRATIONS. */
-export const ACCESS: NavEntry[] = [
+/**
+ * Ladan's serving plane (group header "API"): grants, the MCP/chat endpoints
+ * knowledge is served through, and prompts. Vendor pairing pages live in
+ * INTEGRATIONS.
+ */
+export const SERVING: NavEntry[] = [
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
+  {
+    href: "/completion-endpoints",
+    labelKey: "nav.completionEndpoints",
+    icon: MessagesSquare,
+    can: ["manage", "CompletionEndpoint"],
+  },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
 ];
 
@@ -88,25 +98,8 @@ export const DATA_SOURCES: NavEntry[] = [
   },
 ];
 
-export const COMPLIANCE: NavEntry[] = [
-  {
-    href: "/compliance/personal-data",
-    labelKey: "nav.personalData",
-    icon: ShieldCheck,
-    can: ["read", "Source"],
-  },
-  { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
-];
-
-export const ADMIN: NavEntry[] = [
-  { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
-  { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
-  {
-    href: "/completion-endpoints",
-    labelKey: "nav.completionEndpoints",
-    icon: MessagesSquare,
-    can: ["manage", "CompletionEndpoint"],
-  },
+/** Operations / observability (group header "Drift"): spend, storage, telemetry, system + audit. */
+export const OPERATIONS: NavEntry[] = [
   { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
   {
@@ -118,6 +111,21 @@ export const ADMIN: NavEntry[] = [
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
+  { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
+];
+
+export const COMPLIANCE: NavEntry[] = [
+  {
+    href: "/compliance/personal-data",
+    labelKey: "nav.personalData",
+    icon: ShieldCheck,
+    can: ["read", "Source"],
+  },
+];
+
+export const ADMIN: NavEntry[] = [
+  { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
+  { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   {
     href: "/settings",
     labelKey: "nav.settings",

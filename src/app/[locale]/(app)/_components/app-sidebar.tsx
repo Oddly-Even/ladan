@@ -1,9 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useSyncExternalStore, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { Blocks, ChevronRight, ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import {
+  Blocks,
+  ChevronRight,
+  ChevronsUpDown,
+  LogOut,
+  Monitor,
+  Moon,
+  Search,
+  Sun,
+} from "lucide-react";
 
 import { useAbility } from "@casl/react";
 
@@ -11,13 +20,14 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
 import type { AppAbility, UserRole } from "@/lib/auth/rbac";
 import {
-  ACCESS,
   ADMIN,
   COMPLIANCE,
   DATA_SOURCES,
   INTEGRATIONS,
   KNOWLEDGE,
+  OPERATIONS,
   REFERENCE,
+  SERVING,
   TOP_LEVEL,
   isHrefActive,
   type NavEntry,
@@ -39,6 +49,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -61,20 +72,110 @@ export type AppSidebarUser = {
   role: UserRole;
 };
 
+/**
+ * Open the ⌘K command palette from a click. The palette owns its own state and
+ * listens for the global shortcut, so we re-dispatch the same keystroke rather
+ * than lifting state. Shared by the header search trigger and the user menu.
+ */
+function openCommandPalette() {
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPod|iPad/i.test(navigator.platform);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: mac, ctrlKey: !mac }));
+}
+
+const COLLAPSED_GROUPS_KEY = "ladan:sidebar:collapsed-groups";
+
+// localStorage-backed external store for the set of groups the user has
+// explicitly *collapsed* (default = everything open). Read via
+// useSyncExternalStore so the server render (all open) hydrates cleanly and
+// cross-tab writes propagate — and so we never setState inside an effect.
+type CollapsedGroups = Record<string, boolean>;
+const EMPTY_COLLAPSED: CollapsedGroups = {};
+const collapsedListeners = new Set<() => void>();
+let collapsedSnapshot: CollapsedGroups = EMPTY_COLLAPSED;
+let collapsedSnapshotRaw: string | null = null;
+
+function readCollapsedGroups(): CollapsedGroups {
+  if (typeof window === "undefined") return EMPTY_COLLAPSED;
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(COLLAPSED_GROUPS_KEY);
+  } catch {
+    return collapsedSnapshot;
+  }
+  // Keep a stable reference unless the stored value actually changed —
+  // useSyncExternalStore requires getSnapshot to be referentially stable.
+  if (raw === collapsedSnapshotRaw) return collapsedSnapshot;
+  collapsedSnapshotRaw = raw;
+  try {
+    collapsedSnapshot = raw ? (JSON.parse(raw) as CollapsedGroups) : EMPTY_COLLAPSED;
+  } catch {
+    collapsedSnapshot = EMPTY_COLLAPSED;
+  }
+  return collapsedSnapshot;
+}
+
+function subscribeCollapsedGroups(callback: () => void) {
+  collapsedListeners.add(callback);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === COLLAPSED_GROUPS_KEY) {
+      collapsedSnapshotRaw = null; // force a reparse on next read
+      callback();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    collapsedListeners.delete(callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function useCollapsedGroups() {
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsedGroups,
+    readCollapsedGroups,
+    () => EMPTY_COLLAPSED,
+  );
+
+  const setGroupOpen = useCallback((key: string, open: boolean) => {
+    const next: CollapsedGroups = { ...readCollapsedGroups(), [key]: !open };
+    const raw = JSON.stringify(next);
+    try {
+      localStorage.setItem(COLLAPSED_GROUPS_KEY, raw);
+    } catch {
+      // Best-effort persistence; the in-memory snapshot still updates.
+    }
+    collapsedSnapshotRaw = raw;
+    collapsedSnapshot = next;
+    collapsedListeners.forEach((listener) => listener());
+  }, []);
+
+  const isGroupOpen = useCallback((key: string) => !collapsed[key], [collapsed]);
+
+  return { isGroupOpen, setGroupOpen };
+}
+
 export function AppSidebar({ user }: { user: AppSidebarUser }) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const ability = useAbility<AppAbility>();
+  const { state: sidebarState } = useSidebar();
+  const { isGroupOpen, setGroupOpen } = useCollapsedGroups();
   const visible = (entry: NavEntry) => !entry.can || ability.can(entry.can[0], entry.can[1]);
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
   const knowledge = KNOWLEDGE.filter(visible);
-  const access = ACCESS.filter(visible);
+  const serving = SERVING.filter(visible);
   const dataSources = DATA_SOURCES.filter(visible);
+  const operations = OPERATIONS.filter(visible);
   const compliance = COMPLIANCE.filter(visible);
   const admin = ADMIN.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
+
+  // In the icon rail, group labels (and thus their collapse toggle) are hidden,
+  // so force every group open there — otherwise a user-collapsed group would
+  // hide its icons with no way to reopen them.
+  const railCollapsed = sidebarState === "collapsed";
 
   const integrationsActive = integrations.some((entry) => isHrefActive(pathname, entry.href));
   const [integrationsMenuOpen, setIntegrationsMenuOpen] = useState(false);
@@ -122,8 +223,8 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
 
   /**
    * A collapsible nav parent with indented children that auto-expands when one
-   * of its routes is active. Shared by the Web (Operations) and Integrations
-   * (Administration) submenus so the two can't drift.
+   * of its routes is active. Used for the Integrations submenu inside the
+   * Administration group.
    */
   function renderSubmenu(opts: {
     labelKey: string;
@@ -161,6 +262,51 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
     );
   }
 
+  /**
+   * A collapsible nav group. The uppercase label doubles as the collapse
+   * toggle (with a rotating chevron). State persists in localStorage, but the
+   * group always opens when it holds the active route, and in the icon rail.
+   */
+  function renderGroup(opts: {
+    groupKey: string;
+    entries: NavEntry[];
+    content?: React.ReactNode;
+    className?: string;
+  }) {
+    if (opts.entries.length === 0) return null;
+    const active = opts.entries.some((entry) => isHrefActive(pathname, entry.href, entry.exact));
+    const open = railCollapsed || active || isGroupOpen(opts.groupKey);
+    return (
+      <SidebarGroup className={opts.className}>
+        <Collapsible
+          open={open}
+          onOpenChange={(next) => setGroupOpen(opts.groupKey, next)}
+          className="group/collapsible"
+        >
+          <CollapsibleTrigger
+            render={
+              <SidebarGroupLabel
+                render={<button type="button" />}
+                className="hover:text-fg-2 w-full cursor-pointer transition-colors [&[data-panel-open]_[data-group-chevron]]:rotate-90"
+              />
+            }
+          >
+            <span>{t(`groups.${opts.groupKey}`)}</span>
+            <ChevronRight
+              data-group-chevron
+              className="ml-auto size-3 transition-transform group-data-[collapsible=icon]:hidden"
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <SidebarGroupContent>
+              <SidebarMenu>{opts.content ?? opts.entries.map(renderItem)}</SidebarMenu>
+            </SidebarGroupContent>
+          </CollapsibleContent>
+        </Collapsible>
+      </SidebarGroup>
+    );
+  }
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -170,6 +316,17 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             Ladan
           </span>
         </div>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip={t("search")} onClick={openCommandPalette}>
+              <Search strokeWidth={1.75} />
+              <span>{t("search")}</span>
+              <kbd className="text-faint ml-auto text-[10.5px] font-medium tracking-wider group-data-[collapsible=icon]:hidden">
+                ⌘K
+              </kbd>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -177,65 +334,30 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {knowledge.length > 0 ? (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("groups.knowledge")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>{knowledge.map(renderItem)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
-        {access.length > 0 ? (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("groups.access")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>{access.map(renderItem)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
-        {dataSources.length > 0 ? (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("groups.dataSources")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>{dataSources.map(renderItem)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
-        {compliance.length > 0 ? (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("groups.compliance")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>{compliance.map(renderItem)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
-        {admin.length > 0 || integrations.length > 0 ? (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("groups.administration")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {admin.map(renderItem)}
-                {integrations.length > 0
-                  ? renderSubmenu({
-                      labelKey: "nav.integrations",
-                      icon: Blocks,
-                      entries: integrations,
-                      open: integrationsMenuVisible,
-                      onOpenChange: setIntegrationsMenuOpen,
-                    })
-                  : null}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
-        {reference.length > 0 ? (
-          <SidebarGroup className="mt-auto">
-            <SidebarGroupLabel>{t("groups.reference")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>{reference.map(renderItem)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
+        {renderGroup({ groupKey: "dataSources", entries: dataSources })}
+        {renderGroup({ groupKey: "knowledge", entries: knowledge })}
+        {renderGroup({ groupKey: "serving", entries: serving })}
+        {renderGroup({ groupKey: "operations", entries: operations })}
+        {renderGroup({ groupKey: "compliance", entries: compliance })}
+        {renderGroup({
+          groupKey: "administration",
+          entries: [...admin, ...integrations],
+          content: (
+            <>
+              {admin.map(renderItem)}
+              {integrations.length > 0
+                ? renderSubmenu({
+                    labelKey: "nav.integrations",
+                    icon: Blocks,
+                    entries: integrations,
+                    open: integrationsMenuVisible,
+                    onOpenChange: setIntegrationsMenuOpen,
+                  })
+                : null}
+            </>
+          ),
+        })}
+        {renderGroup({ groupKey: "reference", entries: reference, className: "mt-auto" })}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
@@ -260,12 +382,6 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
     router.refresh();
-  }
-
-  function openPalette() {
-    const mac =
-      typeof navigator !== "undefined" && /Mac|iPhone|iPod|iPad/i.test(navigator.platform);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: mac, ctrlKey: !mac }));
   }
 
   return (
@@ -316,7 +432,7 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={openPalette}>
+        <DropdownMenuItem onClick={openCommandPalette}>
           {tFooter("quickNav")}
           <DropdownMenuShortcut>⌘K</DropdownMenuShortcut>
         </DropdownMenuItem>

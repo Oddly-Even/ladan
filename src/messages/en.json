@@ -367,18 +367,20 @@
   "Sidebar": {
     "groups": {
       "knowledge": "Knowledge",
-      "access": "Access",
+      "serving": "API",
+      "operations": "Operations",
       "dataSources": "Data sources",
       "compliance": "Compliance",
       "administration": "Administration",
       "reference": "Reference"
     },
+    "search": "Search…",
     "nav": {
       "dashboard": "Dashboard",
       "collections": "Knowledge spaces",
       "evaluations": "Evaluation",
       "insights": "Insights",
-      "sources": "Overview",
+      "sources": "All sources",
       "pushSources": "Push API",
       "curatedSources": "Curated",
       "web": "Web",
@@ -399,7 +401,7 @@
       "observability": "Telemetry",
       "systemStatus": "System status",
       "audit": "Logs",
-      "usage": "Storage & hosting",
+      "usage": "Storage",
       "openData": "Open data",
       "costs": "Costs",
       "settings": "Settings"
