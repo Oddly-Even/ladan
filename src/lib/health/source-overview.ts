@@ -38,6 +38,16 @@ type TerminalRun = typeof crawlRun.$inferSelect;
 
 const MIN_OVERDUE_GRACE_MS = 15 * 60_000;
 
+/**
+ * `db.execute` (raw SQL) returns timestamp columns as strings, not `Date` —
+ * postgres.js' type parsers are bypassed on the raw path (the typed query
+ * builder still returns `Date`). Normalize raw timestamp values at the boundary.
+ */
+function toDate(v: string | Date | null | undefined): Date | null {
+  if (v == null) return null;
+  return v instanceof Date ? v : new Date(v);
+}
+
 export async function loadSourceHealthOverview(): Promise<SourceHealthOverview> {
   const now = Date.now();
   const [web, dataSources, files] = await Promise.all([
@@ -55,10 +65,11 @@ export async function loadSourceHealthOverview(): Promise<SourceHealthOverview> 
 // --- web ---------------------------------------------------------------------
 
 type WebRow = {
+  data_source_id: string;
   crawl_source_id: string;
   url: string;
   refresh_interval_minutes: number;
-  next_refresh_at: Date;
+  next_refresh_at: string; // crawl_source.next_refresh_at is NOT NULL
   auto_refresh: boolean;
   paused: boolean;
   collection_name: string;
@@ -67,7 +78,7 @@ type WebRow = {
 
 async function loadWebEntries(now: number): Promise<SourceHealthEntry[]> {
   const rows = await db.execute<WebRow>(sql`
-    SELECT cs.id::text AS crawl_source_id, cs.url,
+    SELECT ds.id::text AS data_source_id, cs.id::text AS crawl_source_id, cs.url,
            cs.refresh_interval_minutes, cs.next_refresh_at, cs.auto_refresh, cs.paused,
            c.name AS collection_name, c.slug AS collection_slug
     FROM data_source ds
@@ -101,10 +112,11 @@ async function loadWebEntries(now: number): Promise<SourceHealthEntry[]> {
   return rows.map((r) => {
     const lastRun = lastTerminal.get(r.crawl_source_id) ?? null;
     const running = inflight.get(r.crawl_source_id) ?? null;
+    const nextRefreshAt = new Date(r.next_refresh_at);
     const health = computeSourceHealth({
       source: {
         refreshIntervalMinutes: r.refresh_interval_minutes,
-        nextRefreshAt: r.next_refresh_at,
+        nextRefreshAt,
         autoRefresh: r.auto_refresh,
         paused: r.paused,
       },
@@ -119,11 +131,13 @@ async function loadWebEntries(now: number): Promise<SourceHealthEntry[]> {
     let nextRun: NextRunInfo;
     if (running) nextRun = { kind: "running" };
     else if (r.paused) nextRun = { kind: "paused" };
-    else if (r.auto_refresh) nextRun = { kind: "scheduled", at: r.next_refresh_at.toISOString() };
+    else if (r.auto_refresh) nextRun = { kind: "scheduled", at: nextRefreshAt.toISOString() };
     else nextRun = { kind: "manual" };
 
     return {
-      id: r.crawl_source_id,
+      // Per data_source link (a crawl source shared across collections appears
+      // once per collection) so entry ids stay unique; href targets the crawl.
+      id: r.data_source_id,
       kind: "web",
       title: hostOf(r.url) + pathOf(r.url),
       href: `/crawls/${r.crawl_source_id}`,
@@ -146,7 +160,7 @@ type DocRow = {
   name: string;
   paused: boolean;
   docs: number;
-  last_indexed: Date | null;
+  last_indexed: string | null;
   collection_name: string;
   collection_slug: string;
 };
@@ -155,10 +169,10 @@ type DatasetRow = {
   id: string;
   name: string;
   paused: boolean;
-  next_refresh_at: Date | null;
+  next_refresh_at: string | null;
   config: Record<string, unknown>;
   files: number;
-  last_processed: Date | null;
+  last_processed: string | null;
   collection_name: string;
   collection_slug: string;
 };
@@ -205,7 +219,7 @@ async function loadDataSourceEntries(now: number): Promise<SourceHealthEntry[]> 
       status,
       attention: false,
       reason: r.docs > 0 ? `${r.docs} documents indexed` : "No documents yet",
-      lastSuccessAt: r.last_indexed?.toISOString() ?? null,
+      lastSuccessAt: toDate(r.last_indexed)?.toISOString() ?? null,
       nextRun,
     } satisfies SourceHealthEntry;
   });
@@ -214,8 +228,8 @@ async function loadDataSourceEntries(now: number): Promise<SourceHealthEntry[]> 
     const intervalMin =
       typeof r.config.refreshIntervalMinutes === "number" ? r.config.refreshIntervalMinutes : 1440;
     const graceMs = Math.max(MIN_OVERDUE_GRACE_MS, Math.floor(intervalMin * 60_000 * 0.5));
-    const overdue =
-      !r.paused && r.next_refresh_at != null && r.next_refresh_at.getTime() + graceMs < now;
+    const nextRefreshAt = toDate(r.next_refresh_at);
+    const overdue = !r.paused && nextRefreshAt != null && nextRefreshAt.getTime() + graceMs < now;
 
     let status: SourceHealthEntry["status"];
     let reason: string;
@@ -235,8 +249,8 @@ async function loadDataSourceEntries(now: number): Promise<SourceHealthEntry[]> 
 
     const nextRun: NextRunInfo = r.paused
       ? { kind: "paused" }
-      : r.next_refresh_at
-        ? { kind: "scheduled", at: r.next_refresh_at.toISOString() }
+      : nextRefreshAt
+        ? { kind: "scheduled", at: nextRefreshAt.toISOString() }
         : { kind: "manual" };
 
     return {
@@ -249,7 +263,7 @@ async function loadDataSourceEntries(now: number): Promise<SourceHealthEntry[]> 
       status,
       attention: isAttentionStatus(status),
       reason,
-      lastSuccessAt: r.last_processed?.toISOString() ?? null,
+      lastSuccessAt: toDate(r.last_processed)?.toISOString() ?? null,
       nextRun,
     } satisfies SourceHealthEntry;
   });
@@ -264,7 +278,7 @@ type FileRow = {
   name: string;
   status: "queued" | "processing" | "ready" | "failed";
   error: string | null;
-  processed_at: Date | null;
+  processed_at: string | null;
   collection_name: string;
   collection_slug: string;
 };
@@ -300,7 +314,7 @@ async function loadFileEntries(): Promise<SourceHealthEntry[]> {
       status,
       attention: isAttentionStatus(status),
       reason,
-      lastSuccessAt: r.status === "ready" ? (r.processed_at?.toISOString() ?? null) : null,
+      lastSuccessAt: r.status === "ready" ? (toDate(r.processed_at)?.toISOString() ?? null) : null,
       nextRun: { kind: "manual" },
     } satisfies SourceHealthEntry;
   });
