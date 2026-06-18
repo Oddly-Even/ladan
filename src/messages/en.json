@@ -4324,6 +4324,10 @@
       "24h": "last 24 hours",
       "7d": "last 7 days"
     },
+    "windowsShort": {
+      "24h": "24 h",
+      "7d": "7 days"
+    },
     "hero": {
       "needsAttention": "{count, plural, =1 {1 source needs attention} other {# sources need attention}}",
       "allGood": "All sources are fresh",
@@ -4404,23 +4408,36 @@
     },
     "charts": {
       "title": "Historical trends",
-      "windowLabel": "Time window",
+      "series": {
+        "completed": "Succeeded",
+        "partial": "Partial",
+        "failed": "Failed",
+        "mean": "Mean",
+        "p95": "p95",
+        "active": "Active",
+        "waiting": "Waiting",
+        "cost": "cost / hour"
+      },
       "throughput": {
         "title": "Throughput",
-        "subtitle": "Runs completed per hour by outcome"
+        "subtitle": "Runs completed per hour by outcome",
+        "stat": "{ok} ok · {fel} failed"
       },
       "duration": {
         "title": "Run duration",
-        "subtitle": "Mean and p95 duration of completed runs"
+        "subtitle": "Mean and p95 duration of completed runs",
+        "stat": "{mean} · p95 {p95}"
       },
       "queueDepth": {
         "title": "Queue depth",
         "subtitle": "Active and waiting jobs over time",
+        "stat": "{active} active · {waiting} waiting",
         "noHistory": "Queue snapshots will appear after the first sweep cycle"
       },
       "embedCost": {
         "title": "Embedding cost",
-        "subtitle": "Hourly data source embedding cost"
+        "subtitle": "Hourly data source embedding cost",
+        "stat": "{total} total"
       },
       "noData": "Not enough data to render this chart"
     }

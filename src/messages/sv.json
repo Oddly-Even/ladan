@@ -4324,6 +4324,10 @@
       "24h": "senaste 24 timmarna",
       "7d": "senaste 7 dagarna"
     },
+    "windowsShort": {
+      "24h": "24 h",
+      "7d": "7 dagar"
+    },
     "hero": {
       "needsAttention": "{count, plural, =1 {1 källa behöver åtgärd} other {# källor behöver åtgärd}}",
       "allGood": "Alla källor är färska",
@@ -4404,23 +4408,36 @@
     },
     "charts": {
       "title": "Historiska trender",
-      "windowLabel": "Tidsfönster",
+      "series": {
+        "completed": "Lyckade",
+        "partial": "Delvis",
+        "failed": "Misslyckade",
+        "mean": "Medel",
+        "p95": "p95",
+        "active": "Aktiva",
+        "waiting": "Väntande",
+        "cost": "kr / timme"
+      },
       "throughput": {
         "title": "Genomströmning",
-        "subtitle": "Slutförda körningar per timme efter utfall"
+        "subtitle": "Slutförda körningar per timme efter utfall",
+        "stat": "{ok} ok · {fel} fel"
       },
       "duration": {
         "title": "Körningstid",
-        "subtitle": "Medel- och p95-varaktighet för slutförda körningar"
+        "subtitle": "Medel- och p95-varaktighet för slutförda körningar",
+        "stat": "{mean} · p95 {p95}"
       },
       "queueDepth": {
         "title": "Ködjup",
         "subtitle": "Aktiva och väntande jobb över tid",
+        "stat": "{active} aktiva · {waiting} väntande",
         "noHistory": "Köögonblicksbilder visas efter första svepet"
       },
       "embedCost": {
         "title": "Embedding-kostnad",
-        "subtitle": "Embedding-kostnad för datakällor per timme"
+        "subtitle": "Embedding-kostnad för datakällor per timme",
+        "stat": "{total} totalt"
       },
       "noData": "Otillräckligt med data för att visa detta diagram"
     }

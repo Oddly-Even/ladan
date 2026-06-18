@@ -6,31 +6,42 @@ import { requireCan } from "@/lib/auth/authz";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { loadFailedJobs, loadQueueHealth } from "@/lib/queue/health";
 import { WorkerStatusPanel } from "../health/_components/worker-status-panel";
-import { HealthCharts } from "../health/_components/health-charts";
+import { HealthCharts, type HealthWindow } from "../health/_components/health-charts";
 import { SystemStatusHero } from "./_components/system-status-hero";
 import { FailedJobsList } from "./_components/failed-jobs-list";
+import { WindowToggle } from "./_components/window-toggle";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 30;
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("SystemStatus");
   return { title: t("metaTitle") };
 }
 
-export default async function SystemStatusPage() {
+export default async function SystemStatusPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireCan("read", "Health");
   const canManage = abilityForRole(user.role).can("manage", "Health");
 
-  const [t, queueRows, failedJobs] = await Promise.all([
+  const [t, params, queueRows, failedJobs] = await Promise.all([
     getTranslations("SystemStatus"),
+    searchParams,
     loadQueueHealth(),
     loadFailedJobs(),
   ]);
 
+  const raw = Array.isArray(params.window) ? params.window[0] : params.window;
+  const window: HealthWindow = raw === "7d" ? "7d" : "24h";
+
   return (
     <div>
-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      <PageHeader
+        title={t("title")}
+        subtitle={t("subtitle")}
+        action={<WindowToggle value={window} />}
+      />
 
       <p className="text-muted-foreground -mt-2 mb-8 flex items-center gap-2 text-[12px]">
         <span className="bg-success size-1.5 rounded-full" aria-hidden />
@@ -58,7 +69,7 @@ export default async function SystemStatusPage() {
           <FailedJobsList jobs={failedJobs} canManage={canManage} />
         </section>
 
-        <HealthCharts />
+        <HealthCharts window={window} />
       </div>
     </div>
   );
