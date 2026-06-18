@@ -1892,7 +1892,8 @@
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
-        "mcp": "Endpoints"
+        "mcp": "Endpoints",
+        "filesBadge": "+ Filer"
       },
       "overview": {
         "sources": "Källor",
@@ -2248,7 +2249,9 @@
         "uploadingProgress": "Laddar upp {done}/{total}…",
         "uploadedCount": "Laddade upp {count, plural, =1 {# fil} other {# filer}}. Bearbetar i bakgrunden…",
         "uploadFailedCount": "{count, plural, =1 {# fil kunde inte laddas upp} other {# filer kunde inte laddas upp}}",
-        "uploadedPartial": "Laddade upp {ok} av {total}, {failed} misslyckades"
+        "uploadedPartial": "Laddade upp {ok} av {total}, {failed} misslyckades",
+        "removeQueued": "Ta bort från kön",
+        "cancel": "Avbryt"
       },
       "bulk": {
         "selectAll": "Markera alla",
@@ -2299,6 +2302,94 @@
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
+    },
+    "sourceCatalog": {
+      "heading": "Källor",
+      "subtitle": "{sources} källor · {documents} dokument · alla typer på ett ställe",
+      "searchPlaceholder": "Sök källa…",
+      "selectAll": "Markera alla",
+      "selectHint": "Markera för att indexera om eller ta bort flera källor",
+      "toggleGroup": "Visa eller dölj grupp",
+      "showAll": "Visa alla {count} {kind} →",
+      "empty": "Inga källor än.",
+      "dropActive": "Släpp filer för att ladda upp",
+      "tabularTag": "tabell",
+      "curatedMeta": "Markdown · OKF",
+      "curatedEmptyDraft": "tomt utkast",
+      "datasetMeta": "Dataset",
+      "chip": {
+        "all": "Alla",
+        "web": "Webb",
+        "file": "Filer",
+        "curated": "Kurerad",
+        "dataset": "Öppna data",
+        "push": "Push-API"
+      },
+      "group": {
+        "web": "Webbkällor",
+        "file": "Filer",
+        "curated": "Kurerade dokument",
+        "dataset": "Öppna data",
+        "push": "Push-API"
+      },
+      "status": {
+        "indexed": "Indexerad",
+        "running": "Körs",
+        "overdue": "Försenad",
+        "queued": "I kö",
+        "draft": "Utkast",
+        "failed": "Misslyckad",
+        "plural": {
+          "indexed": "indexerade",
+          "running": "körs",
+          "overdue": "försenad",
+          "queued": "i kö",
+          "draft": "utkast",
+          "failed": "misslyckade"
+        }
+      },
+      "cadence": {
+        "manual": "manuell uppdatering",
+        "everyDays": "var {days}:e dag",
+        "everyHours": "var {hours}:e timme"
+      },
+      "metric": {
+        "pages": "Sidor",
+        "documents": "Dokument",
+        "rows": "Rader",
+        "queryable": "Frågbar",
+        "queryableValue": "DuckDB",
+        "embeddings": "Embeddings",
+        "embeddingsOk": "ok",
+        "embeddingsMissing": "—"
+      },
+      "bulk": {
+        "selected": "{count} markerade",
+        "reindex": "Indexera om",
+        "delete": "Ta bort ({count})",
+        "clear": "Avmarkera",
+        "selectAllInScope": "Markera alla {count} i ytan",
+        "confirmTitle": "Ta bort {count} källor?",
+        "confirmBody": "{count} källor och deras dokument tas bort. Det går inte att ångra.",
+        "deletedToast": "{count} borttagna",
+        "reindexToast": "{count} köade för omindexering",
+        "partialNote": "{failed} misslyckades · {skipped} hoppades över",
+        "failedToast": "Åtgärden misslyckades"
+      },
+      "row": {
+        "actions": "Åtgärder",
+        "open": "Öppna",
+        "reindex": "Indexera om",
+        "delete": "Ta bort",
+        "confirmTitle": "Ta bort källan?",
+        "confirmBody": "{name} och dess dokument tas bort. Det går inte att ångra.",
+        "deletedToast": "Källan togs bort",
+        "reindexToast": "Köad för omindexering"
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa"
+      }
     }
   },
   "Users": {
@@ -3568,7 +3659,18 @@
       "openDataTitle": "Öppna data",
       "openDataDescription": "Färdiga källor från myndigheter — flöden, e-tjänster och dataset — läggs till från sidan Öppna data.",
       "curatedTitle": "Kurerad",
-      "curatedDescription": "Skriv markdown-dokument för hand (OKF)."
+      "curatedDescription": "Skriv markdown-dokument för hand (OKF).",
+      "fileTitle": "Fil",
+      "fileDescription": "Ladda upp PDF, DOCX, Markdown, TXT, CSV eller XLSX.",
+      "fileMovedBadge": "Flyttad hit",
+      "fileStepTitle": "Ladda upp filer",
+      "fileStepDescription": "En fil är bara en källtyp — den hamnar i Filer-gruppen.",
+      "fileStepBack": "Alla källtyper",
+      "fileDropTitle": "Dra hit filer eller <browse>bläddra</browse>",
+      "fileDropHint": "Filerna laddas upp och indexeras i bakgrunden, precis som en webbkälla.",
+      "fileFormats": "PDF · DOCX · MD · TXT · CSV · XLSX — upp till {max} MB",
+      "fileSubmit": "Ladda upp ({count})",
+      "fileSubmitEmpty": "Ladda upp"
     },
     "overview": {
       "pagination": {
