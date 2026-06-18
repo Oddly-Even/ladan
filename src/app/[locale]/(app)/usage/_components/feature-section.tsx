@@ -4,7 +4,7 @@ import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FeatureIcon } from "@/components/model-kind-icon";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardSectionHeader } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Table,
@@ -64,29 +64,29 @@ export async function FeatureSection({
 
   return (
     <Card className="gap-0 overflow-hidden p-0">
-      <div className="text-muted-foreground flex h-14 items-center justify-between gap-2 border-b px-4 text-[11px] tracking-wide uppercase">
-        <span className="flex items-center gap-1.5">
-          <Sparkles className="size-3.5" strokeWidth={1.5} />
-          {t("featureHeading")}
-        </span>
-        <span className="flex items-center gap-1.5 text-[13px] tracking-normal normal-case">
-          <span className="text-muted-foreground">{t("capex")}</span>
-          <CostAmounts
-            amounts={summary.capexByCurrency}
-            formatter={format}
-            inline
-            primaryClassName="text-foreground font-semibold"
-          />
-          <span className="text-faint">·</span>
-          <span className="text-muted-foreground">{t("opex")}</span>
-          <CostAmounts
-            amounts={summary.opexByCurrency}
-            formatter={format}
-            inline
-            primaryClassName="text-foreground font-semibold"
-          />
-        </span>
-      </div>
+      <CardSectionHeader
+        icon={Sparkles}
+        label={t("featureHeading")}
+        meta={
+          <span className="flex items-center gap-1.5 text-[13px] tracking-normal">
+            <span className="text-muted-foreground">{t("capex")}</span>
+            <CostAmounts
+              amounts={summary.capexByCurrency}
+              formatter={format}
+              inline
+              primaryClassName="text-foreground font-semibold"
+            />
+            <span className="text-faint">·</span>
+            <span className="text-muted-foreground">{t("opex")}</span>
+            <CostAmounts
+              amounts={summary.opexByCurrency}
+              formatter={format}
+              inline
+              primaryClassName="text-foreground font-semibold"
+            />
+          </span>
+        }
+      />
       <Table>
         <TableHeader className="[&_th]:h-12 [&_th]:align-middle">
           <TableRow>

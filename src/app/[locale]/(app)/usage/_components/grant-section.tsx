@@ -2,7 +2,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { Eye, KeyRound } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
-import { Card } from "@/components/ui/card";
+import { Card, CardSectionHeader } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -59,13 +59,7 @@ export async function GrantSection({ data }: { data: Awaited<ReturnType<typeof a
   }
 
   const Header = (
-    <div className="text-muted-foreground flex h-14 items-center justify-between gap-2 border-b px-4 text-[11px] tracking-wide uppercase">
-      <span className="flex items-center gap-1.5">
-        <KeyRound className="size-3.5" strokeWidth={1.5} />
-        {t("grantHeading")}
-      </span>
-      <span className="normal-case">{t("rollingTag")}</span>
-    </div>
+    <CardSectionHeader icon={KeyRound} label={t("grantHeading")} meta={t("rollingTag")} />
   );
 
   if (rows.length === 0) {

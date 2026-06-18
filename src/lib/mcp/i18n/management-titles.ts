@@ -209,6 +209,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   retry_failed_queue_jobs: "Kör om misslyckade köjobb",
   remask_pii: "Kör om maskning av personuppgifter",
   backfill_pii: "Komplettera personuppgiftsskanningen",
+  rebuild_vector_index: "Bygg om vektorindex",
+  cleanup_orphaned_objects: "Återställ fastnade jobb",
   // compliance
   list_pii_identifiers: "Lista personuppgiftsidentifierare",
   list_pii_identifier_documents: "Lista dokument med en identifierare",

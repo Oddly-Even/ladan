@@ -180,6 +180,40 @@ export async function loadQueueHealth(): Promise<QueueHealthRow[]> {
   });
 }
 
+/**
+ * Compact indexing-queue summary for the storage page's "Indexeringskö" card and
+ * "Vektorindex" status. `indexingWaiting` is the pending ingest + reconcile work
+ * an operator perceives as "the queue"; `lastDrainedAt` is the most recent
+ * file-ingest completion (epoch ms, or null once BullMQ has pruned all completed
+ * jobs); `reconcileBacklog` drives the Tier-2 "needs rebuild" signal — any
+ * in-flight or failed reconcile means the derived tables are not yet converged.
+ */
+export type OperationsQueueSummary = {
+  indexingWaiting: number;
+  lastDrainedAt: number | null;
+  reconcileBacklog: number;
+};
+
+export async function loadOperationsQueueSummary(): Promise<OperationsQueueSummary> {
+  const fi = fileIngestQueue();
+  const rc = reconcileQueue();
+  const [fiWaiting, rcWaiting, rcActive, rcDelayed, rcFailed, completed] = await Promise.all([
+    fi.getWaitingCount(),
+    rc.getWaitingCount(),
+    rc.getActiveCount(),
+    rc.getDelayedCount(),
+    rc.getFailedCount(),
+    // Newest completed file-ingest job (index 0..0) — its finishedOn is the last
+    // time the queue drained. Empty once removeOnComplete has pruned everything.
+    fi.getCompleted(0, 0),
+  ]);
+  return {
+    indexingWaiting: fiWaiting + rcWaiting,
+    lastDrainedAt: completed[0]?.finishedOn ?? null,
+    reconcileBacklog: rcWaiting + rcActive + rcDelayed + rcFailed,
+  };
+}
+
 /** How many failed jobs to list (newest first) on the Systemstatus page. */
 const FAILED_LIST_CAP = 50;
 

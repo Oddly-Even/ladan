@@ -52,8 +52,17 @@ A repeatable BullMQ job (`storage-sweep`) runs on the crawl worker alongside the
 All are **admin-only** (the `Usage` RBAC subject, so editors and viewers get nothing, like provider credentials):
 
 - **Overview / dashboard** (`/`): a **Storage** summary panel showing total used (with a 30-day growth sparkline) split into its two tiers, **database** and **file storage** (`dbBytes` + live tracked file bytes, which reconcile to the total), plus the **file count**, linking through to `/usage`. `loadStorageSummary()` backs it (a lean composition that uses the live tracked file footprint rather than the authoritative S3 walk, so it's instant and has no pre-sweep gap). Operators who can't read `Usage` don't see the panel.
-- **`/usage`**: operator UI page. KPI tiles (DB size, object storage, object count, files, chunks, embedding-cache rows), a **storage-by-type** breakdown (vectors · indexed content · files · web crawl data · system & logs, with raw table names not exposed), and a per-knowledge-space table.
-- **`GET /api/admin/storage`**: machine-readable JSON in the same `StorageStats` shape, for a central billing control plane to scrape with an admin API key. No locale prefix (machine route, English-only).
+- **`/usage`** ("Lagring & drift"): operator UI page. A **hero meter** (total used of the host volume, split into a four-segment bar: page content & text, vector index, uploaded files, metadata & logs), a 2x2 **support-service health** grid (PostgreSQL, Vektorindex/pgvector, Objektlagring, Indexeringskö, each with a live status pill), a **per-knowledge-space** table (pages, index size, total, the name links to the collection), and a **maintenance** panel (see below). `loadServiceHealth()` (`src/lib/storage-metrics/service-health.ts`) adds the support-service signals on top of `loadStorageStats()`.
+- **`GET /api/admin/storage`**: machine-readable JSON in the same `StorageStats` shape, for a central billing control plane to scrape with an admin API key. No locale prefix (machine route, English-only). Unaffected by the page redesign.
+
+## Maintenance operations
+
+The `/usage` page exposes two **safe** maintenance actions (admin-only, `manage Health`). Both reuse existing background machinery rather than running one-off destructive SQL, and both are audited and available over the management MCP server:
+
+- **Bygg om vektorindex** (`rebuild_vector_index`, audit `admin.index.reconcile`): enqueues a reconcile pass for every collection, rebuilding the Tier-2 `ce_*` tables from the Tier-1 embedding cache. Search keeps serving the existing tables until each rebuild finishes.
+- **Rensa föräldralösa objekt** (`cleanup_orphaned_objects`, audit `admin.storage.cleanup_orphans`): runs the same recovery the 1-minute refresh sweep does on demand, marking stuck crawl runs and stale upload jobs as failed. The button shows a live pre-count (`countRecoverableOrphans()`).
+
+VACUUM and a true S3-orphan purge are intentionally not exposed.
 
 ## Configuration
 
@@ -63,4 +72,4 @@ All are **admin-only** (the `Usage` RBAC subject, so editors and viewers get not
 
 See [Configuration reference](./configuration.md) and [Deploy](./deploy.md#horizontal--add-replicas).
 
-Source: `src/lib/storage-metrics/**` (`summary.ts` for the overview panel), `src/lib/queue/refresh-sweep.ts` (`registerStorageSweep` / `runStorageSweep`), `src/app/[locale]/(app)/page.tsx`, `src/app/[locale]/(app)/usage/page.tsx`, `src/app/api/admin/storage/route.ts`, `src/lib/db/schema.ts` (`storageMetricSnapshot`).
+Source: `src/lib/storage-metrics/**` (`summary.ts` for the overview panel, `service-health.ts` / `pgvector-health.ts` / `maintenance.ts` for the support-service cards + maintenance counts), `src/lib/queue/refresh-sweep.ts` (`registerStorageSweep` / `runStorageSweep`, `recoverOrphanedRuns` / `recoverStaleFiles`), `src/lib/commands/health.ts` (`rebuildVectorIndexCommand` / `cleanupOrphansCommand`), `src/app/[locale]/(app)/page.tsx`, `src/app/[locale]/(app)/usage/**`, `src/app/api/admin/storage/route.ts`, `src/lib/db/schema.ts` (`storageMetricSnapshot`).

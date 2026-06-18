@@ -29,6 +29,19 @@ export type DatabaseHealth = {
 const ratio = (hit: number, read: number): number | null =>
   hit + read === 0 ? null : hit / (hit + read);
 
+/**
+ * Whether this Postgres is a read replica (in WAL recovery) rather than the
+ * writable primary. One cheap catalog call — feeds the "WAL ok" line on the
+ * storage page's PostgreSQL card. A single-instance deployment is never in
+ * recovery, so `inRecovery: false` is the healthy steady state.
+ */
+export async function walStatus(): Promise<{ inRecovery: boolean }> {
+  const rows = (await db.execute(sql`
+    SELECT pg_is_in_recovery() AS in_recovery
+  `)) as unknown as { in_recovery: boolean }[];
+  return { inRecovery: rows[0]?.in_recovery ?? false };
+}
+
 /** Heap buffer cache-hit ratio alone (one query) — for the dashboard summary,
  *  which doesn't need the full `databaseHealth` breakdown. */
 export async function heapCacheHitRatio(): Promise<number | null> {

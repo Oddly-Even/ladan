@@ -4,7 +4,7 @@ import { AlertTriangle, PiggyBank } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CapScopeIcon } from "@/components/model-kind-icon";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardSectionHeader } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -94,13 +94,7 @@ export async function CostSection({
 
   return (
     <Card className="gap-0 overflow-hidden p-0">
-      <div className="text-muted-foreground flex h-14 items-center justify-between gap-2 border-b px-4 text-[11px] tracking-wide uppercase">
-        <span className="flex items-center gap-1.5">
-          <PiggyBank className="size-3.5" strokeWidth={1.5} />
-          {t("heading")}
-        </span>
-        <span className="normal-case">{t("rollingTag")}</span>
-      </div>
+      <CardSectionHeader icon={PiggyBank} label={t("heading")} meta={t("rollingTag")} />
       <Table>
         <TableHeader className="[&_th]:h-12 [&_th]:align-middle">
           <TableRow>

@@ -14,6 +14,10 @@ import {
 } from "@/lib/queue/health";
 import { loadWorkerHeartbeats } from "@/lib/queue/worker-heartbeat";
 import { enqueuePiiBackfill, enqueuePiiRemask } from "@/lib/queue/file-ingest-queue";
+import { recoverOrphanedRuns, recoverStaleFiles } from "@/lib/queue/refresh-sweep";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
+import { db } from "@/lib/db/client";
+import { collection } from "@/lib/db/schema";
 import { countStaleBackfillRows } from "@/lib/pii/backfill";
 import { countStaleMaskRows } from "@/lib/pii/remask";
 import { maskConfigKey } from "@/lib/pii/scan";
@@ -78,6 +82,54 @@ export function enqueuePiiBackfillCommand(authz: AuthzContext) {
       const staleCount = await countStaleBackfillRows();
       await enqueuePiiBackfill();
       return { enqueued: true, staleCount };
+    },
+  );
+}
+
+/**
+ * Rebuild every collection's Tier-2 vector index by enqueuing a reconcile pass
+ * for all collections (one job per `(collection, type, model, dim)` tuple). The
+ * reconcile worker copies vectors out of Tier-1 into the `ce_*` tables and keeps
+ * serving the old tables until the new build is ready — search stays live.
+ */
+export function rebuildVectorIndexCommand(authz: AuthzContext) {
+  authz.require("manage", "Health");
+  return withAudit(
+    {
+      action: "admin.index.reconcile",
+      ...actorFields(authz),
+      targetType: "collection",
+      // Spans all collections, so there is no single target id.
+      params: { scope: "all" },
+    },
+    async () => {
+      const rows = await db.select({ id: collection.id }).from(collection);
+      const ids = rows.map((r) => r.id);
+      await enqueueReconcileForCollections(ids);
+      return { enqueued: true, collections: ids.length };
+    },
+  );
+}
+
+/**
+ * Recover stuck/orphaned work: crawl runs that exceeded their max duration and
+ * upload jobs stuck mid-processing are marked failed so they stop holding state.
+ * Reuses the same logic the 1-minute refresh sweep runs automatically; this is
+ * the on-demand trigger from the storage page's "Rensa" action.
+ */
+export function cleanupOrphansCommand(authz: AuthzContext) {
+  authz.require("manage", "Health");
+  return withAudit(
+    {
+      action: "admin.storage.cleanup_orphans",
+      ...actorFields(authz),
+      targetType: "storage",
+      params: {},
+    },
+    async () => {
+      const runs = await recoverOrphanedRuns();
+      const files = await recoverStaleFiles();
+      return { recovered: runs + files, runs, files };
     },
   );
 }

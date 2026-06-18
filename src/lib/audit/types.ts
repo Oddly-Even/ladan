@@ -105,6 +105,7 @@ export type AuditAction =
   | "admin.crawl_run.cancel"
   | "admin.index.reconcile"
   | "admin.queue.retry_failed"
+  | "admin.storage.cleanup_orphans"
   | "admin.pii.remask"
   | "admin.pii.backfill"
   | "admin.pii.safe_value.create"

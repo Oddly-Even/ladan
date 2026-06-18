@@ -1,22 +1,10 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import {
-  Activity,
-  AlertTriangle,
-  Boxes,
-  Database,
-  FileText,
-  Gauge,
-  HardDrive,
-  Layers,
-  Plug,
-  Sigma,
-} from "lucide-react";
+import { Archive, BookText, Database, Loader, Waypoints } from "lucide-react";
 
-import { cn } from "@/lib/utils";
-
-import { Card } from "@/components/ui/card";
+import { Card, CardSectionHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
   Table,
   TableBody,
@@ -25,9 +13,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
 import { loadStorageStats } from "@/lib/storage-metrics/aggregates";
-import { formatBytes } from "@/lib/format";
+import { loadServiceHealth } from "@/lib/storage-metrics/service-health";
+import { RefreshButton } from "./_components/refresh-button";
+import { OperationsPanel } from "./_components/operations-panel";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 30;
@@ -37,249 +28,277 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
+// Decimal (SI) byte units with locale-aware comma decimals — matches the design's
+// "38,6 GB" / "120 MB" rather than the IEC "GiB" of the machine-facing formatBytes.
+const UNIT_STEPS: [number, string][] = [
+  [1e12, "TB"],
+  [1e9, "GB"],
+  [1e6, "MB"],
+  [1e3, "kB"],
+];
+
 export default async function UsagePage() {
   await requireCan("read", "Usage");
 
-  const [t, format, stats] = await Promise.all([
+  const [t, format, stats, service] = await Promise.all([
     getTranslations("Storage"),
     getFormatter(),
     loadStorageStats(),
+    loadServiceHealth(),
   ]);
 
-  const num = (v: number) => format.number(v);
-  const pct = (v: number | null) =>
-    v === null ? "—" : format.number(v, { style: "percent", maximumFractionDigits: 1 });
-  const measuredHint = stats.measuredAt
-    ? t("measuredAt", { time: format.relativeTime(new Date(stats.measuredAt)) })
-    : t("s3Pending");
+  const splitStorage = (bytes: number | null): { value: string; unit: string } => {
+    if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return { value: "—", unit: "" };
+    for (const [factor, unit] of UNIT_STEPS) {
+      if (bytes >= factor) {
+        return { value: format.number(bytes / factor, { maximumFractionDigits: 1 }), unit };
+      }
+    }
+    return { value: format.number(bytes, { maximumFractionDigits: 0 }), unit: "B" };
+  };
+  const fmtStorage = (bytes: number | null): string => {
+    const s = splitStorage(bytes);
+    return s.unit ? `${s.value} ${s.unit}` : s.value;
+  };
+  const clock = (ms: number | string | Date): string =>
+    format.dateTime(new Date(ms), { hour: "2-digit", minute: "2-digit" });
+  const num = (v: number): string => format.number(v);
 
-  const { growth, health } = stats;
-  // Warn early: amber past 75% of disk or under 30 days to full, red past 90%.
-  const capacityTone =
-    growth.pctUsed === null
-      ? "ok"
-      : growth.pctUsed >= 0.9 || (growth.daysToFull !== null && growth.daysToFull < 14)
-        ? "danger"
-        : growth.pctUsed >= 0.75 || (growth.daysToFull !== null && growth.daysToFull < 30)
-          ? "warn"
-          : "ok";
-  // Width % of one stacked-bar segment relative to total disk capacity.
-  const segWidth = (v: number | null): string =>
-    growth.capacityBytes && v ? Math.min(100, (v / growth.capacityBytes) * 100).toFixed(1) : "0";
+  // ── Hero: used app-data, split into the four legend buckets. The headline is
+  // the sum of the buckets so the legend always adds up to the number shown. ──
+  const catBytes = (c: string) => stats.categorySizes.find((x) => x.category === c)?.bytes ?? 0;
+  const segContent = catBytes("content");
+  const segVectors = catBytes("vectors");
+  // Object-store bytes (real after the first sweep, the app's own estimate before).
+  const segFiles = stats.s3Bytes ?? stats.trackedBytes;
+  const segMeta = catBytes("system") + catBytes("crawl") + catBytes("files");
+  const usedBytes = segContent + segVectors + segFiles + segMeta;
+
+  const capacity = stats.growth.capacityBytes;
+  const freeBytes = capacity !== null ? Math.max(0, capacity - usedBytes) : null;
+  const pctUsed = capacity && capacity > 0 ? usedBytes / capacity : null;
+  const heroTone =
+    pctUsed === null ? null : pctUsed >= 0.9 ? "nearFull" : pctUsed >= 0.75 ? "limited" : "ample";
+  const heroPillTone: StatusTone =
+    heroTone === "nearFull" ? "negative" : heroTone === "limited" ? "warning" : "positive";
+  const pctStr =
+    pctUsed === null ? "" : format.number(pctUsed, { style: "percent", maximumFractionDigits: 0 });
+  const used = splitStorage(usedBytes);
+  const barBase = capacity ?? usedBytes;
+  const widthPct = (b: number) => (barBase > 0 ? Math.min(100, (b / barBase) * 100) : 0);
+
+  const segments = [
+    { key: "segContent", bytes: segContent, color: "var(--chart-1)" },
+    { key: "segVectors", bytes: segVectors, color: "var(--chart-6)" },
+    { key: "segFiles", bytes: segFiles, color: "var(--chart-3)" },
+    { key: "segMeta", bytes: segMeta, color: "var(--chart-2)" },
+  ] as const;
+
+  // ── Support-service cards ──
+  const pgBusy =
+    stats.health.maxConnections > 0 && stats.health.connections / stats.health.maxConnections > 0.9;
+  const vectorsLabel =
+    service.vectorCount >= 1e6
+      ? t("services.vector.vectorsMillions", {
+          count: format.number(service.vectorCount / 1e6, { maximumFractionDigits: 1 }),
+        })
+      : t("services.vector.vectorsExact", { count: service.vectorCount });
+  const needsRebuild = service.reconcileBacklog > 0;
+  const s3Measured = stats.s3ObjectCount !== null;
+  const objBackend = service.s3Local ? t("services.objects.local") : t("services.objects.remote");
+  const objSize = fmtStorage(stats.s3Bytes ?? stats.trackedBytes);
+  const queueEmpty = service.queueWaiting === 0;
+
+  const cards = [
+    {
+      key: "postgres",
+      icon: Database,
+      title: t("services.postgres.title"),
+      meta: t("services.postgres.meta", {
+        size: fmtStorage(stats.dbBytes),
+        connections: num(stats.health.connections),
+        wal: service.walInRecovery
+          ? t("services.postgres.walReplica")
+          : t("services.postgres.walOk"),
+      }),
+      tone: (pgBusy ? "warning" : "positive") as StatusTone,
+      status: pgBusy ? t("services.status.busy") : t("services.status.inSync"),
+    },
+    {
+      key: "vector",
+      icon: Waypoints,
+      title: t("services.vector.title"),
+      meta: service.vectorIndexType
+        ? t("services.vector.meta", {
+            size: fmtStorage(segVectors),
+            vectors: vectorsLabel,
+            method: service.vectorIndexType,
+          })
+        : t("services.vector.metaNoIndex", { size: fmtStorage(segVectors), vectors: vectorsLabel }),
+      tone: (needsRebuild ? "warning" : "positive") as StatusTone,
+      status: needsRebuild ? t("services.status.needsRebuild") : t("services.status.inSync"),
+    },
+    {
+      key: "objects",
+      icon: Archive,
+      title: t("services.objects.title"),
+      meta: s3Measured
+        ? t("services.objects.meta", {
+            size: objSize,
+            objects: num(stats.s3ObjectCount ?? 0),
+            backend: objBackend,
+          })
+        : t("services.objects.metaPending", { size: objSize, backend: objBackend }),
+      tone: (s3Measured ? "positive" : "neutral") as StatusTone,
+      status: s3Measured ? t("services.status.inSync") : t("services.status.pending"),
+    },
+    {
+      key: "queue",
+      icon: Loader,
+      title: t("services.queue.title"),
+      meta:
+        service.queueLastDrainedAt !== null
+          ? t("services.queue.meta", {
+              waiting: num(service.queueWaiting),
+              time: clock(service.queueLastDrainedAt),
+            })
+          : t("services.queue.metaNoDrain", { waiting: num(service.queueWaiting) }),
+      tone: (queueEmpty ? "positive" : "warning") as StatusTone,
+      status: queueEmpty ? t("services.status.empty") : t("services.status.active"),
+    },
+  ];
+
+  const measuredHint = stats.measuredAt
+    ? t("page.measuredAt", { time: clock(stats.measuredAt) })
+    : t("page.measuredPending");
 
   return (
     <div>
-      <PageHeader title={t("page.title")} subtitle={t("page.subtitle")} />
+      <PageHeader
+        title={t("page.title")}
+        subtitle={`${t("page.subtitle")} ${measuredHint}`}
+        action={<RefreshButton />}
+      />
 
-      <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <KpiTile
-          icon={<Database className="size-4" strokeWidth={1.5} />}
-          label={t("kpi.dbSize")}
-          value={formatBytes(stats.dbBytes)}
-        />
-        <KpiTile
-          icon={<HardDrive className="size-4" strokeWidth={1.5} />}
-          label={t("kpi.s3Size")}
-          value={formatBytes(stats.s3Bytes)}
-          hint={measuredHint}
-        />
-        <KpiTile
-          icon={<Boxes className="size-4" strokeWidth={1.5} />}
-          label={t("kpi.objectCount")}
-          value={stats.s3ObjectCount === null ? "—" : num(stats.s3ObjectCount)}
-          hint={measuredHint}
-        />
-        <KpiTile
-          icon={<FileText className="size-4" strokeWidth={1.5} />}
-          label={t("kpi.files")}
-          value={num(stats.fileCount)}
-          hint={t("kpi.trackedBytes", { bytes: formatBytes(stats.trackedBytes) })}
-        />
-        <KpiTile
-          icon={<Layers className="size-4" strokeWidth={1.5} />}
-          label={t("kpi.chunks")}
-          value={num(stats.chunkCount)}
-        />
-        <KpiTile
-          icon={<Sigma className="size-4" strokeWidth={1.5} />}
-          label={t("kpi.embeddingCacheRows")}
-          value={num(stats.embeddingCacheRows)}
-        />
+      {/* Hero: total used + segmented bar + legend */}
+      <section className="mb-6">
+        <Card className="p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-foreground font-heading text-[48px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
+                  {used.value}
+                </span>
+                <span className="text-muted-foreground text-[18px] font-semibold">{used.unit}</span>
+              </div>
+              <p className="text-muted-foreground mt-2.5 text-[13px]">
+                {capacity !== null
+                  ? t("hero.ofVolume", {
+                      total: fmtStorage(capacity),
+                      free: fmtStorage(freeBytes),
+                    })
+                  : t("hero.noVolume")}
+              </p>
+            </div>
+            {heroTone ? (
+              <StatusBadge tone={heroPillTone}>
+                {t(`hero.${heroTone}`, { pct: pctStr })}
+              </StatusBadge>
+            ) : null}
+          </div>
+
+          <div className="bg-muted mt-4 flex h-2.5 w-full overflow-hidden rounded-full">
+            {segments.map((s) => (
+              <div
+                key={s.key}
+                style={{ width: `${widthPct(s.bytes)}%`, backgroundColor: s.color }}
+              />
+            ))}
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
+            {segments.map((s) => (
+              <span
+                key={s.key}
+                className="text-muted-foreground inline-flex items-center gap-1.5 text-[12px]"
+              >
+                <span
+                  className="size-2 rounded-[3px]"
+                  style={{ backgroundColor: s.color }}
+                  aria-hidden
+                />
+                {t(`hero.${s.key}`)}
+                <span className="text-foreground font-medium tabular-nums">
+                  {fmtStorage(s.bytes)}
+                </span>
+              </span>
+            ))}
+          </div>
+        </Card>
       </section>
 
-      <section className="mb-8 grid gap-6 lg:grid-cols-2">
-        <Card className="grid content-start gap-3 p-4">
-          <SectionHeading icon={<Gauge className="size-4" strokeWidth={1.5} />}>
-            {t("capacity.heading")}
-          </SectionHeading>
-          {growth.capacityBytes === null ? (
-            <p className="text-muted-foreground text-sm">{t("capacity.unset")}</p>
-          ) : (
-            <div className="grid gap-2">
-              <div className="flex items-baseline justify-between">
-                <span className="text-foreground text-[22px] font-semibold tabular-nums">
-                  {pct(growth.pctUsed)}
-                </span>
-                <span className="text-muted-foreground text-[12px] tabular-nums">
-                  {t("capacity.ofTotal", {
-                    used: formatBytes(growth.usedBytes ?? 0),
-                    total: formatBytes(growth.capacityBytes),
-                  })}
-                </span>
-              </div>
-              {/* Stacked: app data (Postgres + objects) · system baseline · free. */}
-              <div className="bg-muted flex h-2 overflow-hidden rounded-full">
-                <div
-                  className="bg-brand h-full"
-                  style={{ width: `${segWidth(growth.appDataBytes)}%` }}
-                />
-                <div
-                  className="bg-muted-foreground/40 h-full"
-                  style={{ width: `${segWidth(growth.systemBytes)}%` }}
-                />
-              </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                <Legend
-                  dotClass="bg-brand"
-                  label={t("capacity.appData")}
-                  value={formatBytes(growth.appDataBytes ?? 0)}
-                />
-                <Legend
-                  dotClass="bg-muted-foreground/40"
-                  label={t("capacity.system")}
-                  value={formatBytes(growth.systemBytes ?? 0)}
-                />
-                <Legend
-                  dotClass="bg-muted"
-                  label={t("capacity.free")}
-                  value={formatBytes(growth.freeBytes ?? 0)}
-                />
-              </div>
-              {capacityTone !== "ok" ? (
-                <div
-                  className={cn(
-                    "flex items-center gap-1.5 text-[12px]",
-                    capacityTone === "danger" ? "text-destructive" : "text-warning",
-                  )}
-                >
-                  <AlertTriangle className="size-3.5" strokeWidth={1.75} />
-                  {growth.daysToFull !== null
-                    ? t("capacity.daysToFull", { days: Math.round(growth.daysToFull) })
-                    : t("capacity.nearFull")}
+      {/* Support-service health */}
+      <section className="mb-6 grid gap-3 sm:grid-cols-2">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Card key={c.key} className="flex flex-row items-start gap-3 p-4">
+              <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
+                <Icon className="size-5" strokeWidth={1.5} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-foreground text-[15px] leading-tight font-semibold">
+                    {c.title}
+                  </h3>
+                  <StatusBadge tone={c.tone}>{c.status}</StatusBadge>
                 </div>
-              ) : null}
-            </div>
-          )}
-          <div className="text-muted-foreground border-t pt-2 text-[12px]">
-            {growth.bytesPerDay === null
-              ? t("capacity.growthUnknown")
-              : t("capacity.growthPerDay", { bytes: formatBytes(growth.bytesPerDay) })}
-          </div>
-        </Card>
-
-        <Card className="grid content-start gap-3 p-4">
-          <SectionHeading icon={<Activity className="size-4" strokeWidth={1.5} />}>
-            {t("health.heading")}
-          </SectionHeading>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-            <HealthStat label={t("health.heapCacheHit")} value={pct(health.heapHitRatio)} />
-            <HealthStat label={t("health.indexCacheHit")} value={pct(health.indexHitRatio)} />
-            <HealthStat
-              label={t("health.connections")}
-              value={`${num(health.connections)} / ${num(health.maxConnections)}`}
-              icon={<Plug className="size-3.5" strokeWidth={1.5} />}
-            />
-            <HealthStat label={t("health.deadTuples")} value={num(health.deadTuples)} />
-          </div>
-          {health.topIndexes.length > 0 ? (
-            <div className="border-t pt-2">
-              <div className="text-muted-foreground mb-1 text-[11px] tracking-wide uppercase">
-                {t("health.topIndexes")}
+                <p className="text-muted-foreground mt-1.5 font-mono text-[12px]">{c.meta}</p>
               </div>
-              <div className="grid gap-1">
-                {health.topIndexes.slice(0, 6).map((ix) => (
-                  <div
-                    key={ix.index}
-                    className="flex items-center justify-between gap-2 text-[12px]"
-                  >
-                    <span className="text-foreground min-w-0 flex-1 truncate font-mono">
-                      {ix.index}
-                    </span>
-                    {ix.scans === 0 ? (
-                      <span className="text-warning shrink-0">{t("health.unused")}</span>
-                    ) : (
-                      <span className="text-muted-foreground shrink-0 tabular-nums">
-                        {t("health.scans", { count: ix.scans })}
-                      </span>
-                    )}
-                    <span className="text-muted-foreground shrink-0 tabular-nums">
-                      {formatBytes(ix.bytes)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </Card>
+            </Card>
+          );
+        })}
       </section>
 
-      <section className="mb-8 grid gap-6 lg:grid-cols-2">
-        <Card className="overflow-hidden">
-          <div className="text-muted-foreground border-b px-4 py-2 text-[11px] tracking-wide uppercase">
-            {t("byType.heading")}
-          </div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">{t("byType.colType")}</TableHead>
-                <TableHead className="pr-4 text-right">{t("byType.colSize")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {stats.categorySizes.map((row) => (
-                <TableRow key={row.category}>
-                  <TableCell className="py-2 pl-4">{t(`categories.${row.category}`)}</TableCell>
-                  <TableCell className="py-2 pr-4 text-right tabular-nums">
-                    {formatBytes(row.bytes)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-
-        <Card className="overflow-hidden">
-          <div className="text-muted-foreground border-b px-4 py-2 text-[11px] tracking-wide uppercase">
-            {t("collections.heading")}
-          </div>
+      {/* Space per knowledge space */}
+      <section className="mb-6">
+        <Card className="gap-0 overflow-hidden p-0">
+          <CardSectionHeader
+            icon={BookText}
+            label={t("spaceTable.heading")}
+            meta={t("spaceTable.meta", { count: stats.perCollection.length })}
+          />
           {stats.perCollection.length === 0 ? (
-            <p className="text-muted-foreground px-4 py-6 text-sm">{t("collections.empty")}</p>
+            <p className="text-muted-foreground px-4 py-6 text-sm">{t("spaceTable.empty")}</p>
           ) : (
-            <Table>
+            <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">{t("collections.colName")}</TableHead>
-                  <TableHead className="text-right">{t("collections.colFiles")}</TableHead>
-                  <TableHead className="text-right">{t("collections.colSources")}</TableHead>
-                  <TableHead className="text-right">{t("collections.colVectors")}</TableHead>
-                  <TableHead className="pr-4 text-right">{t("collections.colBytes")}</TableHead>
+                  <TableHead className="pl-4">{t("spaceTable.colName")}</TableHead>
+                  <TableHead className="w-28 text-right">{t("spaceTable.colPages")}</TableHead>
+                  <TableHead className="w-28 text-right">{t("spaceTable.colIndex")}</TableHead>
+                  <TableHead className="w-28 pr-4 text-right">{t("spaceTable.colTotal")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {stats.perCollection.map((c) => (
                   <TableRow key={c.collectionId}>
-                    <TableCell className="py-2 pl-4">{c.name}</TableCell>
-                    <TableCell className="py-2 text-right tabular-nums">
-                      {num(c.fileCount)}
+                    <TableCell className="py-3 pl-4 font-medium">
+                      <Link
+                        href={`/collections/${c.slug}`}
+                        className="text-foreground hover:text-brand hover:decoration-brand/40 truncate underline-offset-4 transition-colors hover:underline"
+                      >
+                        {c.name}
+                      </Link>
                     </TableCell>
-                    <TableCell className="py-2 text-right tabular-nums">
+                    <TableCell className="py-3 text-right tabular-nums">
                       {num(c.sourceCount)}
                     </TableCell>
-                    <TableCell className="py-2 text-right tabular-nums">
-                      {formatBytes(c.vectorBytes)}
+                    <TableCell className="py-3 text-right tabular-nums">
+                      {fmtStorage(c.vectorBytes)}
                     </TableCell>
-                    <TableCell className="py-2 pr-4 text-right tabular-nums">
-                      {formatBytes(c.fileBytes)}
+                    <TableCell className="py-3 pr-4 text-right tabular-nums">
+                      {fmtStorage(c.fileBytes + c.vectorBytes)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -288,70 +307,11 @@ export default async function UsagePage() {
           )}
         </Card>
       </section>
+
+      {/* Maintenance operations */}
+      <section>
+        <OperationsPanel orphanCount={service.orphanCount} />
+      </section>
     </div>
-  );
-}
-
-function Legend({ dotClass, label, value }: { dotClass: string; label: string; value: string }) {
-  return (
-    <span className="text-muted-foreground inline-flex items-center gap-1.5">
-      <span className={cn("size-2 rounded-[2px]", dotClass)} />
-      {label}
-      <span className="text-foreground tabular-nums">{value}</span>
-    </span>
-  );
-}
-
-function SectionHeading({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="text-foreground flex items-center gap-1.5 text-[13px] font-medium">
-      <span className="text-muted-foreground">{icon}</span>
-      {children}
-    </div>
-  );
-}
-
-function HealthStat({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: string;
-  icon?: React.ReactNode;
-}) {
-  return (
-    <div className="grid gap-0.5">
-      <span className="text-muted-foreground flex items-center gap-1 text-[11px] tracking-wide uppercase">
-        {icon}
-        {label}
-      </span>
-      <span className="text-foreground text-[15px] font-semibold tabular-nums">{value}</span>
-    </div>
-  );
-}
-
-function KpiTile({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  hint?: string;
-}) {
-  return (
-    <Card className="grid gap-1 px-4 py-3">
-      <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
-        {icon}
-        <span>{label}</span>
-      </div>
-      <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
-        {value}
-      </div>
-      {hint ? <div className="text-muted-foreground text-[11px]">{hint}</div> : null}
-    </Card>
   );
 }

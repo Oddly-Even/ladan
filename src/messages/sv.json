@@ -5182,61 +5182,91 @@
     "page": {
       "metaTitle": "Lagring & drift",
       "title": "Lagring & drift",
-      "subtitle": "Plattformens fotavtryck för den här instansen — databas och objektlagring. Skilt från modellkostnad."
+      "subtitle": "Diskutrymme per datatyp och kunskapsyta, hälsa för stödtjänsterna, samt driftåtgärder för underhåll.",
+      "measuredAt": "Mätt vid senaste avläsning kl {time}.",
+      "measuredPending": "Inväntar första mätningen av objektlagringen."
     },
-    "kpi": {
-      "dbSize": "Databasstorlek",
-      "s3Size": "Objektlagring",
-      "objectCount": "Objekt",
-      "files": "Filer",
-      "trackedBytes": "{bytes} spårat",
-      "chunks": "Textsegment",
-      "embeddingCacheRows": "Rader i embedding-cache"
+    "refresh": "Uppdatera",
+    "hero": {
+      "ofVolume": "använt av {total} volym · {free} ledigt",
+      "noVolume": "Diskanvändning ej tillgänglig — ingen värdvolym monterad.",
+      "ample": "{pct} — gott om utrymme",
+      "limited": "{pct} — begränsat utrymme",
+      "nearFull": "{pct} — snart fullt",
+      "segContent": "Sidinnehåll & text",
+      "segVectors": "Vektorindex",
+      "segFiles": "Uppladdade filer",
+      "segMeta": "Metadata & loggar"
     },
-    "measuredAt": "Mätt {time}",
-    "s3Pending": "Inväntar första svepet",
-    "capacity": {
-      "heading": "Diskkapacitet",
-      "unset": "Diskanvändning ej tillgänglig — ingen värdvolym monterad.",
-      "ofTotal": "{used} av {total} använt",
-      "appData": "Appdata",
-      "system": "System & övrigt",
-      "free": "Ledigt",
-      "daysToFull": "~{days} dagar till fullt i nuvarande takt",
-      "nearFull": "Nära kapacitet",
-      "growthPerDay": "Appdata växer {bytes}/dygn",
-      "growthUnknown": "Tillväxttakt inväntar data (kräver 2+ mätpunkter)"
+    "services": {
+      "postgres": {
+        "title": "PostgreSQL",
+        "meta": "{size} · {connections} anslutningar · {wal}",
+        "walOk": "WAL ok",
+        "walReplica": "replikaläge"
+      },
+      "vector": {
+        "title": "Vektorindex (pgvector)",
+        "meta": "{size} · {vectors} · {method}",
+        "metaNoIndex": "{size} · {vectors}",
+        "vectorsMillions": "{count} M vektorer",
+        "vectorsExact": "{count, number} vektorer",
+        "noMethod": "inget index"
+      },
+      "objects": {
+        "title": "Objektlagring (filer)",
+        "meta": "{size} · {objects} objekt · {backend}",
+        "metaPending": "{size} · {backend}",
+        "local": "lokalt",
+        "remote": "extern"
+      },
+      "queue": {
+        "title": "Indexeringskö",
+        "meta": "{waiting} väntande · senast tömd {time}",
+        "metaNoDrain": "{waiting} väntande"
+      },
+      "status": {
+        "inSync": "I synk",
+        "needsRebuild": "Kräver ombyggnad",
+        "empty": "Tom",
+        "active": "Aktiv",
+        "pending": "Inväntar",
+        "busy": "Hög belastning"
+      }
     },
-    "health": {
-      "heading": "Databashälsa",
-      "heapCacheHit": "Heap-cacheträff",
-      "indexCacheHit": "Index-cacheträff",
-      "connections": "Anslutningar",
-      "deadTuples": "Döda rader",
-      "topIndexes": "Största index",
-      "unused": "oanvänt",
-      "scans": "{count, number} sökningar"
+    "spaceTable": {
+      "heading": "Utrymme per kunskapsyta",
+      "meta": "{count, plural, one {# yta} other {# ytor}}",
+      "colName": "Kunskapsyta",
+      "colPages": "Sidor",
+      "colIndex": "Index",
+      "colTotal": "Totalt",
+      "empty": "Inga kunskapsytor ännu."
     },
-    "collections": {
-      "heading": "Per kunskapsyta",
-      "colName": "Namn",
-      "colFiles": "Filer",
-      "colSources": "Källor",
-      "colVectors": "Vektorer",
-      "colBytes": "Filstorlek",
-      "empty": "Inga filer uppladdade ännu."
-    },
-    "byType": {
-      "heading": "Lagring per typ",
-      "colType": "Typ",
-      "colSize": "Storlek"
-    },
-    "categories": {
-      "vectors": "Vektorinbäddningar",
-      "content": "Indexerat innehåll",
-      "files": "Filer",
-      "crawl": "Webbinsamlingsdata",
-      "system": "System & loggar"
+    "maintenance": {
+      "heading": "Driftåtgärder",
+      "perfNote": "Kan påverka prestanda tillfälligt",
+      "rebuild": {
+        "title": "Bygg om vektorindex",
+        "description": "Bygger om Tier 2-tabellerna från embedding-cachen. Sökning fortsätter på befintligt index under tiden.",
+        "button": "Bygg om",
+        "confirmTitle": "Bygg om vektorindex?",
+        "confirmBody": "Köar en reconcile-omgång för alla kunskapsytor. Sökning påverkas inte under tiden.",
+        "confirm": "Bygg om",
+        "toast": "Ombyggnad köad för {count, plural, one {# kunskapsyta} other {# kunskapsytor}}."
+      },
+      "orphans": {
+        "title": "Rensa föräldralösa objekt",
+        "descriptionZero": "Inga fastnade jobb just nu — körningar och uppladdningar är i synk.",
+        "description": "{count, plural, one {# fastnat jobb} other {# fastnade jobb}} (körningar och uppladdningar) återställs till felstatus.",
+        "button": "Rensa {count}",
+        "buttonZero": "Rensa",
+        "confirmTitle": "Återställ fastnade jobb?",
+        "confirmBody": "Markerar fastnade körningar och uppladdningar som misslyckade så att de släpper sitt tillstånd.",
+        "confirm": "Återställ",
+        "toast": "{count, plural, =0 {Inga jobb att återställa} one {# jobb återställt} other {# jobb återställda}}."
+      },
+      "error": "Åtgärden misslyckades."
     }
   },
   "OpenData": {

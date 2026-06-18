@@ -1,6 +1,43 @@
 import * as React from "react";
+import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+
+/**
+ * The bordered section-header bar at the top of a table/section Card: a small
+ * lucide icon + an uppercase mono-tracked muted label on the left, an optional
+ * sentence-case meta on the right, divided from the body by a hairline. One
+ * component so every "KOSTNAD & TAK …", "UTRYMME PER KUNSKAPSYTA", "DRIFTÅTGÄRDER"
+ * header is pixel-identical. Pair with `<Card className="gap-0 overflow-hidden p-0">`.
+ */
+function CardSectionHeader({
+  icon: Icon,
+  label,
+  meta,
+  className,
+}: {
+  icon?: LucideIcon;
+  label: React.ReactNode;
+  /** Right-aligned, sentence-case meta (count, time window, totals). */
+  meta?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="card-section-header"
+      className={cn(
+        "text-muted-foreground flex h-14 items-center justify-between gap-2 border-b px-4 text-[11px] tracking-wide uppercase",
+        className,
+      )}
+    >
+      <span className="flex items-center gap-1.5">
+        {Icon ? <Icon className="size-3.5" strokeWidth={1.5} /> : null}
+        {label}
+      </span>
+      {meta != null ? <span className="min-w-0 normal-case">{meta}</span> : null}
+    </div>
+  );
+}
 
 function Card({
   className,
@@ -91,4 +128,13 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-export { Card, CardHeader, CardFooter, CardTitle, CardAction, CardDescription, CardContent };
+export {
+  Card,
+  CardHeader,
+  CardFooter,
+  CardTitle,
+  CardAction,
+  CardDescription,
+  CardContent,
+  CardSectionHeader,
+};

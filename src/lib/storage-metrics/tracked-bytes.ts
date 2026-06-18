@@ -31,6 +31,8 @@ export type TrackedStats = {
 
 export type CollectionStorage = {
   collectionId: string;
+  /** URL slug for linking to the collection detail page (`/collections/{slug}`). */
+  slug: string;
   name: string;
   fileBytes: number;
   fileCount: number;
@@ -110,7 +112,7 @@ export async function perCollectionStorage(): Promise<CollectionStorage[]> {
     .groupBy(sourceDocument.collectionId);
 
   const collections = await db
-    .select({ id: collection.id, name: collection.name })
+    .select({ id: collection.id, slug: collection.slug, name: collection.name })
     .from(collection);
 
   // ce_* derived-table sizes, attributed to a collection by name prefix.
@@ -125,6 +127,7 @@ export async function perCollectionStorage(): Promise<CollectionStorage[]> {
       c.id,
       {
         collectionId: c.id,
+        slug: c.slug,
         name: c.name,
         fileBytes: 0,
         fileCount: 0,

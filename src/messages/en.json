@@ -5180,63 +5180,93 @@
   },
   "Storage": {
     "page": {
-      "metaTitle": "Storage & hosting",
-      "title": "Storage & hosting",
-      "subtitle": "Platform footprint for this instance — database and object storage. Distinct from model-inference cost."
+      "metaTitle": "Storage & operations",
+      "title": "Storage & operations",
+      "subtitle": "Disk usage per data type and knowledge space, support-service health, and maintenance operations.",
+      "measuredAt": "Measured at the last reading {time}.",
+      "measuredPending": "Awaiting the first object-storage measurement."
     },
-    "kpi": {
-      "dbSize": "Database size",
-      "s3Size": "Object storage",
-      "objectCount": "Objects",
-      "files": "Files",
-      "trackedBytes": "{bytes} tracked",
-      "chunks": "Chunks",
-      "embeddingCacheRows": "Embedding cache rows"
+    "refresh": "Refresh",
+    "hero": {
+      "ofVolume": "used of {total} volume · {free} free",
+      "noVolume": "Disk usage unavailable — no host volume mounted.",
+      "ample": "{pct} — plenty of space",
+      "limited": "{pct} — limited space",
+      "nearFull": "{pct} — nearly full",
+      "segContent": "Page content & text",
+      "segVectors": "Vector index",
+      "segFiles": "Uploaded files",
+      "segMeta": "Metadata & logs"
     },
-    "measuredAt": "Measured {time}",
-    "s3Pending": "Awaiting first sweep",
-    "capacity": {
-      "heading": "Disk capacity",
-      "unset": "Disk usage unavailable — no host volume mounted.",
-      "ofTotal": "{used} of {total} used",
-      "appData": "App data",
-      "system": "System & other",
-      "free": "Free",
-      "daysToFull": "~{days} days to full at current rate",
-      "nearFull": "Near capacity",
-      "growthPerDay": "App data growing {bytes}/day",
-      "growthUnknown": "Growth rate pending (needs 2+ snapshots)"
+    "services": {
+      "postgres": {
+        "title": "PostgreSQL",
+        "meta": "{size} · {connections} connections · {wal}",
+        "walOk": "WAL ok",
+        "walReplica": "replica mode"
+      },
+      "vector": {
+        "title": "Vector index (pgvector)",
+        "meta": "{size} · {vectors} · {method}",
+        "metaNoIndex": "{size} · {vectors}",
+        "vectorsMillions": "{count}M vectors",
+        "vectorsExact": "{count, number} vectors",
+        "noMethod": "no index"
+      },
+      "objects": {
+        "title": "Object storage (files)",
+        "meta": "{size} · {objects} objects · {backend}",
+        "metaPending": "{size} · {backend}",
+        "local": "local",
+        "remote": "remote"
+      },
+      "queue": {
+        "title": "Indexing queue",
+        "meta": "{waiting} pending · last drained {time}",
+        "metaNoDrain": "{waiting} pending"
+      },
+      "status": {
+        "inSync": "In sync",
+        "needsRebuild": "Needs rebuild",
+        "empty": "Empty",
+        "active": "Active",
+        "pending": "Pending",
+        "busy": "High load"
+      }
     },
-    "health": {
-      "heading": "Database health",
-      "heapCacheHit": "Heap cache hit",
-      "indexCacheHit": "Index cache hit",
-      "connections": "Connections",
-      "deadTuples": "Dead tuples",
-      "topIndexes": "Largest indexes",
-      "unused": "unused",
-      "scans": "{count, number} scans"
+    "spaceTable": {
+      "heading": "Storage per knowledge space",
+      "meta": "{count, plural, one {# space} other {# spaces}}",
+      "colName": "Knowledge space",
+      "colPages": "Pages",
+      "colIndex": "Index",
+      "colTotal": "Total",
+      "empty": "No knowledge spaces yet."
     },
-    "collections": {
-      "heading": "By knowledge space",
-      "colName": "Name",
-      "colFiles": "Files",
-      "colSources": "Sources",
-      "colVectors": "Vectors",
-      "colBytes": "File bytes",
-      "empty": "No file uploads yet."
-    },
-    "byType": {
-      "heading": "Storage by type",
-      "colType": "Type",
-      "colSize": "Size"
-    },
-    "categories": {
-      "vectors": "Vector embeddings",
-      "content": "Indexed content",
-      "files": "Files",
-      "crawl": "Web crawl data",
-      "system": "System & logs"
+    "maintenance": {
+      "heading": "Maintenance operations",
+      "perfNote": "May temporarily affect performance",
+      "rebuild": {
+        "title": "Rebuild vector index",
+        "description": "Rebuilds the Tier 2 tables from the embedding cache. Search keeps serving the existing index in the meantime.",
+        "button": "Rebuild",
+        "confirmTitle": "Rebuild vector index?",
+        "confirmBody": "Queues a reconcile pass for every knowledge space. Search is unaffected in the meantime.",
+        "confirm": "Rebuild",
+        "toast": "Rebuild queued for {count, plural, one {# knowledge space} other {# knowledge spaces}}."
+      },
+      "orphans": {
+        "title": "Clear orphaned objects",
+        "descriptionZero": "No stuck jobs right now — runs and uploads are in sync.",
+        "description": "{count, plural, one {# stuck job} other {# stuck jobs}} (runs and uploads) will be reset to failed.",
+        "button": "Clear {count}",
+        "buttonZero": "Clear",
+        "confirmTitle": "Recover stuck jobs?",
+        "confirmBody": "Marks stuck runs and uploads as failed so they release their state.",
+        "confirm": "Recover",
+        "toast": "{count, plural, =0 {No jobs to recover} one {# job recovered} other {# jobs recovered}}."
+      },
+      "error": "The operation failed."
     }
   },
   "OpenData": {

@@ -34,9 +34,11 @@ import { recordStorageSnapshot } from "@/lib/storage-metrics/snapshot";
 import { crawlQueue } from "./queues";
 import { enqueueDatasetPull, fileIngestQueue } from "./file-ingest-queue";
 
-const ORPHAN_RUNNING_CEILING_MS = 2 * 60 * 60_000; // 2 hours
-const ORPHAN_QUEUED_CEILING_MS = 30 * 60_000; // 30 minutes
-const STALE_FILE_CEILING_MS = 30 * 60_000; // 30 minutes
+// Exported so the storage-page pre-count (`countRecoverableOrphans`) can mirror
+// these WHERE-clause cutoffs exactly and never drift from what the sweep acts on.
+export const ORPHAN_RUNNING_CEILING_MS = 2 * 60 * 60_000; // 2 hours
+export const ORPHAN_QUEUED_CEILING_MS = 30 * 60_000; // 30 minutes
+export const STALE_FILE_CEILING_MS = 30 * 60_000; // 30 minutes
 
 const SWEEP_SCHEDULER_ID = "refresh-sweep";
 const SWEEP_INTERVAL_MS = 60_000;
@@ -82,7 +84,7 @@ export async function runStorageSweep(): Promise<void> {
  * Tick handler. Called by the worker when a `sweep` job fires.
  * Selects overdue sources and enqueues run-once jobs for them.
  */
-async function recoverOrphanedRuns(): Promise<number> {
+export async function recoverOrphanedRuns(): Promise<number> {
   const runningCutoff = new Date(Date.now() - ORPHAN_RUNNING_CEILING_MS);
   const queuedCutoff = new Date(Date.now() - ORPHAN_QUEUED_CEILING_MS);
   const orphans = await db
@@ -126,7 +128,7 @@ async function recoverOrphanedRuns(): Promise<number> {
   return orphans.length;
 }
 
-async function recoverStaleFiles(): Promise<number> {
+export async function recoverStaleFiles(): Promise<number> {
   const cutoff = new Date(Date.now() - STALE_FILE_CEILING_MS);
   const staleFiles = await db
     .select({ id: uploadedFile.id })

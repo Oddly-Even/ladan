@@ -40,6 +40,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-chart-6: var(--chart-6);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -202,6 +203,9 @@
   --chart-3: oklch(0.62 0.13 70);
   --chart-4: oklch(0.565 0.176 26);
   --chart-5: oklch(0.55 0.012 65);
+  /* Data-viz steel blue — categorical only (e.g. the vector-index segment on the
+   * storage meter). Distinct from the Falu-oxide brand so it never reads as wayfinding. */
+  --chart-6: oklch(0.55 0.105 245);
   /* the ladan-design skill radius scale. The proportional multipliers in @theme inline
    * (sm 0.6 / md 0.8 / lg 1 / xl 1.4 / 2xl 1.8 / 3xl 2.2) already match the
    * spec's ratios — they were just anchored too small. 9px base lands the
@@ -288,6 +292,8 @@
   --chart-3: oklch(0.8 0.13 75);
   --chart-4: oklch(0.715 0.13 26);
   --chart-5: oklch(0.7 0.006 80);
+  /* Data-viz steel blue (lifted for dark) — see :root note. */
+  --chart-6: oklch(0.7 0.1 245);
   --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: oklch(0.922 0 0);

@@ -376,9 +376,11 @@ import {
   SuggestGapRemediationShape,
 } from "@/lib/schemas/gap-remediation";
 import {
+  cleanupOrphansCommand,
   enqueuePiiBackfillCommand,
   enqueuePiiRemaskCommand,
   loadQueueHealthCommand,
+  rebuildVectorIndexCommand,
   retryFailedQueueJobsCommand,
 } from "@/lib/commands/health";
 import {
@@ -3085,6 +3087,28 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     inputSchema: {},
     parse: () => ({}),
     run: (authz) => enqueuePiiBackfillCommand(authz),
+  }),
+  defineOp<Record<string, never>>({
+    name: "rebuild_vector_index",
+    resource: "health",
+    title: "Rebuild the vector index",
+    description:
+      "Enqueue a reconcile pass for every collection, rebuilding the Tier-2 ce_* vector tables from the Tier-1 embedding cache. Use when the ANN index has drifted from the embeddings. Search keeps serving the existing tables until each rebuild finishes. Returns how many collections were enqueued.",
+    readOnly: false,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (authz) => rebuildVectorIndexCommand(authz),
+  }),
+  defineOp<Record<string, never>>({
+    name: "cleanup_orphaned_objects",
+    resource: "health",
+    title: "Recover orphaned work",
+    description:
+      "Mark stuck crawl runs (exceeded max duration) and stale upload jobs (stuck mid-processing) as failed so they stop holding state. Same logic the 1-minute refresh sweep runs automatically; this is the on-demand trigger. Returns how many runs and files were recovered.",
+    readOnly: false,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (authz) => cleanupOrphansCommand(authz),
   }),
   bodyOp(
     {
