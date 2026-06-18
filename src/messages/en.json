@@ -3350,9 +3350,11 @@
       "keyPreview": "key …{preview}",
       "baseUrl": "base {url}",
       "embeddingSectionTitle": "Embedding models",
-      "embeddingSectionEmpty": "No embedding models registered yet.",
+      "embeddingEmptyTitle": "No embedding model registered",
+      "embeddingEmptyDescription": "Add a model to index knowledge spaces and uploaded files.",
       "chatSectionTitle": "Chat models",
-      "chatSectionEmpty": "No chat models registered yet.",
+      "chatEmptyTitle": "No chat model registered",
+      "chatEmptyDescription": "Add a model for qa and summarization in file-workbench.",
       "columns": {
         "dim": "Dim",
         "chunkOverlap": "Chunk (overlap)",
@@ -3363,16 +3365,18 @@
         "providers": "Provider"
       },
       "rerankSectionTitle": "Rerank models",
-      "rerankSectionEmpty": "No rerank models registered yet.",
+      "rerankEmptyTitle": "No rerank model registered",
+      "rerankEmptyDescription": "Add a model to reorder retrieval hits.",
       "transcriptionSectionTitle": "Transcription models",
-      "transcriptionSectionEmpty": "No transcription models registered yet.",
+      "transcriptionEmptyTitle": "No transcription model registered",
+      "transcriptionEmptyDescription": "Add a model to transcribe uploaded audio in file-workbench.",
       "credentialsTitle": "Providers",
       "credentialsDescription": "API keys are encrypted at rest with AES-256-GCM. Only the last four characters are shown."
     },
     "credential": {
       "newButton": "+ Add provider",
       "newTitle": "Add provider",
-      "newDescription": "The API key is encrypted at rest immediately. Only the last 4 chars are kept as a preview.",
+      "newDescription": "The API key is encrypted at rest. Only the last 4 chars are kept as a preview.",
       "labelLabel": "Label",
       "labelPlaceholder": "Production vLLM",
       "baseUrlLabel": "Base URL",
@@ -3404,17 +3408,17 @@
     "model": {
       "addButton": "+ Add model",
       "addTitle": "Add model",
-      "addDescription": "Register an embedding model (used by Knowledge spaces + file ingestion) or a chat model (used by file-workbench's qa & summarize) under this provider.",
+      "addDescription": "Register an embedding, chat, rerank, or transcription model under an existing provider.",
       "tabEmbedding": "Embedding",
       "tabChat": "Chat",
       "tabRerank": "Rerank",
-      "tabTranscription": "Transcription"
+      "tabTranscription": "Transcr."
     },
     "embedding": {
       "credentialLabel": "Provider",
       "credentialPlaceholder": "Select a provider…",
       "displayNameLabel": "Display name",
-      "displayNamePlaceholder": "OpenAI text-embedding-3-small",
+      "displayNamePlaceholder": "text-embedding-3-small",
       "wireModelLabel": "Wire-level model id",
       "wireModelPlaceholder": "text-embedding-3-small",
       "dimLabel": "Vector dimension",

@@ -23,37 +23,42 @@ import { NewTranscriptionModelForm } from "./new-transcription-model-dialog";
  * matching form body (extracted from their own files so the dialog stays
  * a thin shell around them).
  */
+type ModelTab = "embedding" | "chat" | "rerank" | "transcription";
+
 export function NewModelDialog({
   credentials,
+  defaultTab = "embedding",
+  variant = "default",
 }: {
   credentials: { id: string; label: string; kind: string }[];
+  /** Which tab the dialog opens on — lets a per-section empty-state button land on the right form. */
+  defaultTab?: ModelTab;
+  /** "outline" when rendered as an empty-state CTA next to the model sections. */
+  variant?: "default" | "outline";
 }) {
   const t = useTranslations("Providers.model");
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"embedding" | "chat" | "rerank" | "transcription">("embedding");
+  const [tab, setTab] = useState<ModelTab>(defaultTab);
 
   function close() {
     setOpen(false);
-    // Reset to embedding on next open so each invocation starts in a
+    // Reset to the default tab on next open so each invocation starts in a
     // predictable place. Delayed so the close animation can run first.
-    setTimeout(() => setTab("embedding"), 200);
+    setTimeout(() => setTab(defaultTab), 200);
   }
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={credentials.length === 0}>
+      <Button variant={variant} onClick={() => setOpen(true)} disabled={credentials.length === 0}>
         {t("addButton")}
       </Button>
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("addTitle")}</DialogTitle>
             <DialogDescription>{t("addDescription")}</DialogDescription>
           </DialogHeader>
-          <Tabs
-            value={tab}
-            onValueChange={(v) => setTab(v as "embedding" | "chat" | "rerank" | "transcription")}
-          >
+          <Tabs value={tab} onValueChange={(v) => setTab(v as ModelTab)}>
             <TabsList>
               <TabsTrigger value="embedding">{t("tabEmbedding")}</TabsTrigger>
               <TabsTrigger value="chat">{t("tabChat")}</TabsTrigger>

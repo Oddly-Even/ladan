@@ -97,7 +97,7 @@ export function RerankModelRow({
           <div className="flex items-center gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
+                <span className="truncate text-[14px] font-semibold tracking-[-0.01em]">
                   {model.name}
                 </span>
                 {model.isDefault ? (
@@ -126,6 +126,7 @@ export function RerankModelRow({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  className="bg-surface-2 text-muted-foreground ring-foreground/10 hover:text-foreground ring-1"
                   aria-label={t("actions")}
                   onClick={(e) => e.stopPropagation()}
                 >

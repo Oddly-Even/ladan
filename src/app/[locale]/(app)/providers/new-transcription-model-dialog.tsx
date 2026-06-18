@@ -103,20 +103,26 @@ export function NewTranscriptionModelForm({
       ) : (
         <div className="grid gap-2">
           <Label htmlFor="tm-cred">{t("credentialLabel")}</Label>
-          <select
-            id="tm-cred"
-            required
-            value={providerCredentialId}
-            onChange={(e) => setProviderCredentialId(e.target.value)}
-            className="border-border bg-background h-(--control-h) rounded-lg border px-(--control-px) text-(length:--control-text)"
+          <Select
+            value={providerCredentialId || undefined}
+            onValueChange={(v) => v && setProviderCredentialId(v)}
           >
-            <option value="">{t("credentialPlaceholder")}</option>
-            {eligible.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label} ({c.kind})
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="tm-cred" className="w-full">
+              <SelectValue placeholder={t("credentialPlaceholder")}>
+                {(value) => {
+                  const c = eligible.find((x) => x.id === value);
+                  return c ? `${c.label} (${c.kind})` : t("credentialPlaceholder");
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {eligible.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.label} ({c.kind})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
 
@@ -169,7 +175,7 @@ export function NewTranscriptionModelForm({
         <p className="text-muted-foreground text-[11px]">{t("pricingHelp")}</p>
       </div>
 
-      <div className="flex justify-end gap-2">
+      <div className="border-subtle mt-2 flex justify-end gap-2 border-t pt-5">
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tCommon("cancel")}
         </Button>

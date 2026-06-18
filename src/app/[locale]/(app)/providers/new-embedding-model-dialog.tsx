@@ -303,7 +303,7 @@ export function NewEmbeddingModelForm({
         </div>
       ) : null}
 
-      <div className="flex justify-end gap-2">
+      <div className="border-subtle mt-2 flex justify-end gap-2 border-t pt-5">
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tCommon("cancel")}
         </Button>

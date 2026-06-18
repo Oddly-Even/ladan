@@ -3325,9 +3325,11 @@
       "keyPreview": "nyckel …{preview}",
       "baseUrl": "bas {url}",
       "embeddingSectionTitle": "Embedding-modeller",
-      "embeddingSectionEmpty": "Inga embedding-modeller registrerade än.",
+      "embeddingEmptyTitle": "Ingen embedding-modell registrerad",
+      "embeddingEmptyDescription": "Lägg till en modell för att indexera kunskapsytor och uppladdade filer.",
       "chatSectionTitle": "Chattmodeller",
-      "chatSectionEmpty": "Inga chattmodeller registrerade än.",
+      "chatEmptyTitle": "Ingen chattmodell registrerad",
+      "chatEmptyDescription": "Lägg till en modell för qa och summering i file-workbench.",
       "columns": {
         "dim": "Dim",
         "chunkOverlap": "Chunk (överlapp)",
@@ -3338,16 +3340,18 @@
         "providers": "Leverantör"
       },
       "rerankSectionTitle": "Rerank-modeller",
-      "rerankSectionEmpty": "Inga rerank-modeller registrerade än.",
+      "rerankEmptyTitle": "Ingen rerank-modell registrerad",
+      "rerankEmptyDescription": "Lägg till en modell för att omordna träffar vid hämtning.",
       "transcriptionSectionTitle": "Transkriberingsmodeller",
-      "transcriptionSectionEmpty": "Inga transkriberingsmodeller registrerade än.",
+      "transcriptionEmptyTitle": "Ingen transkriberingsmodell registrerad",
+      "transcriptionEmptyDescription": "Lägg till en modell för att transkribera uppladdat ljud i file-workbench.",
       "credentialsTitle": "Leverantörer",
       "credentialsDescription": "API-nycklar krypteras i vila med AES-256-GCM. Endast de fyra sista tecknen visas."
     },
     "credential": {
       "newButton": "+ Lägg till leverantör",
       "newTitle": "Lägg till leverantör",
-      "newDescription": "API-nyckeln krypteras direkt i vila. Endast de fyra sista tecknen sparas som förhandsvisning.",
+      "newDescription": "API-nyckeln krypteras i vila. Endast de fyra sista tecknen sparas som förhandsvisning.",
       "labelLabel": "Etikett",
       "labelPlaceholder": "Production vLLM",
       "baseUrlLabel": "Bas-URL",
@@ -3379,17 +3383,17 @@
     "model": {
       "addButton": "+ Lägg till modell",
       "addTitle": "Lägg till modell",
-      "addDescription": "Registrera en embedding-modell (används av kunskapsytor + filimport) eller en chattmodell (används av file-workbench's qa & summarize) under denna leverantör.",
+      "addDescription": "Registrera en embedding-, chatt-, rerank- eller transkriberingsmodell under en befintlig leverantör.",
       "tabEmbedding": "Embedding",
       "tabChat": "Chatt",
       "tabRerank": "Rerank",
-      "tabTranscription": "Transkribering"
+      "tabTranscription": "Transkr."
     },
     "embedding": {
       "credentialLabel": "Leverantör",
       "credentialPlaceholder": "Välj leverantör…",
       "displayNameLabel": "Visningsnamn",
-      "displayNamePlaceholder": "OpenAI text-embedding-3-small",
+      "displayNamePlaceholder": "text-embedding-3-small",
       "wireModelLabel": "Wire-nivå modell-id",
       "wireModelPlaceholder": "text-embedding-3-small",
       "dimLabel": "Vektordimension",

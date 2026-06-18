@@ -71,27 +71,45 @@ export default async function ProvidersPage() {
       transcription: t("transcriptionSectionTitle"),
     } as const;
     return (
-      <CardHeader className="border-border bg-surface-sunken flex flex-row items-center gap-1.5 rounded-t-xl border-b py-3">
+      <CardHeader className="border-subtle bg-surface-2 flex flex-row items-center gap-2 border-b py-3">
         <ModelKindIcon kind={kind} className="text-muted-foreground size-3.5" strokeWidth={1.5} />
-        <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+        <span className="text-muted-foreground font-mono text-[10.5px] font-normal tracking-[0.07em] uppercase">
           {titles[kind]}
         </span>
       </CardHeader>
     );
   }
 
+  // TableHead already supplies the surface-2 / mono / 10.5px / tracking eyebrow
+  // styling; here we only set the per-column width and alignment. Proportional
+  // (%) widths sum to 100% so a table-fixed layout never overflows its card
+  // (no horizontal scroll) and the column rhythm holds at any viewport width.
   function columnHead(label: string, className = "") {
-    return (
-      <TableHead
-        className={`text-muted-foreground text-[11px] font-normal tracking-wide uppercase ${className}`}
-      >
-        {label}
-      </TableHead>
-    );
+    return <TableHead className={`whitespace-nowrap ${className}`}>{label}</TableHead>;
   }
 
-  function sectionEmpty(text: string) {
-    return <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">{text}</div>;
+  function sectionEmpty(
+    kind: "embedding" | "completion" | "rerank" | "transcription",
+    defaultTab: "embedding" | "chat" | "rerank" | "transcription",
+    title: string,
+    description: string,
+  ) {
+    return (
+      <div className="flex items-center justify-between gap-4 px-4 py-5">
+        <div className="flex items-center gap-3.5">
+          <div className="bg-surface-1 ring-foreground/10 text-muted-foreground flex size-10 items-center justify-center rounded-lg ring-1">
+            <ModelKindIcon kind={kind} className="size-5" strokeWidth={1.5} />
+          </div>
+          <div className="grid gap-0.5">
+            <span className="text-foreground text-[14px] font-medium tracking-[-0.01em]">
+              {title}
+            </span>
+            <span className="text-muted-foreground text-[13px]">{description}</span>
+          </div>
+        </div>
+        <NewModelDialog credentials={credentialOptions} defaultTab={defaultTab} variant="outline" />
+      </div>
+    );
   }
 
   return (
@@ -127,20 +145,29 @@ export default async function ProvidersPage() {
         <div className="grid gap-5">
           <Card className="gap-0 py-0">
             {sectionHeader("embedding")}
-            <CardContent className="px-0 py-1">
+            <CardContent className="px-0">
               {embeddingModels.length === 0 ? (
-                sectionEmpty(t("embeddingSectionEmpty"))
+                sectionEmpty(
+                  "embedding",
+                  "embedding",
+                  t("embeddingEmptyTitle"),
+                  t("embeddingEmptyDescription"),
+                )
               ) : (
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
-                      {columnHead(t("columns.providers"), "w-36")}
-                      {columnHead(t("columns.dim"), "w-14")}
-                      {columnHead(t("columns.chunkOverlap"), "w-32")}
-                      {columnHead(t("columns.prefixes"))}
-                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
-                      <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                      {/* Model is the only width-less column, so it absorbs the
+                          slack and the table fills its card without ever
+                          overflowing (no horizontal scroll). The rest are fixed
+                          widths sized to fit their mono header so nothing clips. */}
+                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.providers"), "w-40")}
+                      {columnHead(t("columns.dim"), "w-16")}
+                      {columnHead(t("columns.chunkOverlap"), "w-40")}
+                      {columnHead(t("columns.prefixes"), "w-32")}
+                      {columnHead(t("columns.cost30d"), "w-36 text-right")}
+                      <TableHead className="w-16 pr-4 text-right">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
                     </TableRow>
@@ -203,17 +230,17 @@ export default async function ProvidersPage() {
 
           <Card className="gap-0 py-0">
             {sectionHeader("completion")}
-            <CardContent className="px-0 py-1">
+            <CardContent className="px-0">
               {completionModels.length === 0 ? (
-                sectionEmpty(t("chatSectionEmpty"))
+                sectionEmpty("completion", "chat", t("chatEmptyTitle"), t("chatEmptyDescription"))
               ) : (
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
-                      {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
-                      <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.providers"), "w-48")}
+                      {columnHead(t("columns.cost30d"), "w-36 text-right")}
+                      <TableHead className="w-16 pr-4 text-right">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
                     </TableRow>
@@ -246,17 +273,17 @@ export default async function ProvidersPage() {
 
           <Card className="gap-0 py-0">
             {sectionHeader("rerank")}
-            <CardContent className="px-0 py-1">
+            <CardContent className="px-0">
               {rerankModels.length === 0 ? (
-                sectionEmpty(t("rerankSectionEmpty"))
+                sectionEmpty("rerank", "rerank", t("rerankEmptyTitle"), t("rerankEmptyDescription"))
               ) : (
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
-                      {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
-                      <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.providers"), "w-48")}
+                      {columnHead(t("columns.cost30d"), "w-36 text-right")}
+                      <TableHead className="w-16 pr-4 text-right">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
                     </TableRow>
@@ -287,17 +314,22 @@ export default async function ProvidersPage() {
 
           <Card className="gap-0 py-0">
             {sectionHeader("transcription")}
-            <CardContent className="px-0 py-1">
+            <CardContent className="px-0">
               {transcriptionModels.length === 0 ? (
-                sectionEmpty(t("transcriptionSectionEmpty"))
+                sectionEmpty(
+                  "transcription",
+                  "transcription",
+                  t("transcriptionEmptyTitle"),
+                  t("transcriptionEmptyDescription"),
+                )
               ) : (
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      {columnHead(t("columns.model"), "w-[22rem] px-4")}
-                      {columnHead(t("columns.providers"))}
-                      {columnHead(t("columns.cost30d"), "w-32 text-right")}
-                      <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                      {columnHead(t("columns.model"), "px-4")}
+                      {columnHead(t("columns.providers"), "w-48")}
+                      {columnHead(t("columns.cost30d"), "w-36 text-right")}
+                      <TableHead className="w-16 pr-4 text-right">
                         <span className="sr-only">{t("columns.actions")}</span>
                       </TableHead>
                     </TableRow>
@@ -342,11 +374,11 @@ export default async function ProvidersPage() {
           {/* Credentials are setup/rotation chrome, not the page's primary
               object — they live below the model sections. */}
           <Card className="gap-0 py-0">
-            <CardHeader className="border-border bg-surface-sunken flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-3">
+            <CardHeader className="border-subtle bg-surface-2 flex flex-row items-center justify-between gap-3 border-b py-3">
               <div className="grid min-w-0 gap-0.5">
-                <span className="flex items-center gap-1.5">
+                <span className="flex items-center gap-2">
                   <KeyRound className="text-muted-foreground size-3.5" strokeWidth={1.5} />
-                  <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+                  <span className="text-muted-foreground font-mono text-[10.5px] font-normal tracking-[0.07em] uppercase">
                     {t("credentialsTitle")}
                   </span>
                 </span>
@@ -354,7 +386,7 @@ export default async function ProvidersPage() {
               </div>
               <NewCredentialDialog />
             </CardHeader>
-            <CardContent className="px-0 py-1">
+            <CardContent className="px-0">
               <ul className="divide-border divide-y">
                 {credentials.map((c) => {
                   const embeddingCount = embeddingModels.filter(
