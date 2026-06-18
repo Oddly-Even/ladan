@@ -1917,7 +1917,8 @@
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
-        "mcp": "Endpoints"
+        "mcp": "Endpoints",
+        "filesBadge": "+ Files"
       },
       "overview": {
         "sources": "Sources",
@@ -2273,7 +2274,9 @@
         "uploadingProgress": "Uploading {done}/{total}…",
         "uploadedCount": "Uploaded {count, plural, =1 {# file} other {# files}}. Processing in background…",
         "uploadFailedCount": "{count, plural, =1 {# file failed to upload} other {# files failed to upload}}",
-        "uploadedPartial": "Uploaded {ok} of {total}, {failed} failed"
+        "uploadedPartial": "Uploaded {ok} of {total}, {failed} failed",
+        "removeQueued": "Remove from queue",
+        "cancel": "Cancel"
       },
       "bulk": {
         "selectAll": "Select all",
@@ -2324,6 +2327,94 @@
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
+    },
+    "sourceCatalog": {
+      "heading": "Sources",
+      "subtitle": "{sources} sources · {documents} documents · every type in one place",
+      "searchPlaceholder": "Search source…",
+      "selectAll": "Select all",
+      "selectHint": "Select to re-index or remove multiple sources",
+      "toggleGroup": "Toggle group",
+      "showAll": "Show all {count} {kind} →",
+      "empty": "No sources yet.",
+      "dropActive": "Drop files to upload",
+      "tabularTag": "table",
+      "curatedMeta": "Markdown · OKF",
+      "curatedEmptyDraft": "empty draft",
+      "datasetMeta": "Dataset",
+      "chip": {
+        "all": "All",
+        "web": "Web",
+        "file": "Files",
+        "curated": "Curated",
+        "dataset": "Open data",
+        "push": "Push API"
+      },
+      "group": {
+        "web": "Web sources",
+        "file": "Files",
+        "curated": "Curated documents",
+        "dataset": "Open data",
+        "push": "Push API"
+      },
+      "status": {
+        "indexed": "Indexed",
+        "running": "Running",
+        "overdue": "Overdue",
+        "queued": "Queued",
+        "draft": "Draft",
+        "failed": "Failed",
+        "plural": {
+          "indexed": "indexed",
+          "running": "running",
+          "overdue": "overdue",
+          "queued": "queued",
+          "draft": "draft",
+          "failed": "failed"
+        }
+      },
+      "cadence": {
+        "manual": "manual update",
+        "everyDays": "every {days} days",
+        "everyHours": "every {hours} hours"
+      },
+      "metric": {
+        "pages": "Pages",
+        "documents": "Documents",
+        "rows": "Rows",
+        "queryable": "Queryable",
+        "queryableValue": "DuckDB",
+        "embeddings": "Embeddings",
+        "embeddingsOk": "ok",
+        "embeddingsMissing": "—"
+      },
+      "bulk": {
+        "selected": "{count} selected",
+        "reindex": "Re-index",
+        "delete": "Delete ({count})",
+        "clear": "Clear",
+        "selectAllInScope": "Select all {count} in this space",
+        "confirmTitle": "Delete {count} sources?",
+        "confirmBody": "{count} sources and their documents will be removed. This cannot be undone.",
+        "deletedToast": "{count} removed",
+        "reindexToast": "{count} queued for re-indexing",
+        "partialNote": "{failed} failed · {skipped} skipped",
+        "failedToast": "The action failed"
+      },
+      "row": {
+        "actions": "Actions",
+        "open": "Open",
+        "reindex": "Re-index",
+        "delete": "Delete",
+        "confirmTitle": "Delete source?",
+        "confirmBody": "{name} and its documents will be removed. This cannot be undone.",
+        "deletedToast": "Source removed",
+        "reindexToast": "Queued for re-indexing"
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next"
+      }
     }
   },
   "Users": {
@@ -3593,7 +3684,18 @@
       "openDataTitle": "Open data",
       "openDataDescription": "Ready-made authority sources — feeds, e-services and datasets — are added from the Open data page.",
       "curatedTitle": "Curated",
-      "curatedDescription": "Hand-write markdown documents (OKF)."
+      "curatedDescription": "Hand-write markdown documents (OKF).",
+      "fileTitle": "File",
+      "fileDescription": "Upload PDF, DOCX, Markdown, TXT, CSV or XLSX.",
+      "fileMovedBadge": "Moved here",
+      "fileStepTitle": "Upload files",
+      "fileStepDescription": "A file is just a source type — it lands in the Files group.",
+      "fileStepBack": "All source types",
+      "fileDropTitle": "Drag files here or <browse>browse</browse>",
+      "fileDropHint": "Files are uploaded and indexed in the background, just like a web source.",
+      "fileFormats": "PDF · DOCX · MD · TXT · CSV · XLSX — up to {max} MB",
+      "fileSubmit": "Upload ({count})",
+      "fileSubmitEmpty": "Upload"
     },
     "overview": {
       "pagination": {

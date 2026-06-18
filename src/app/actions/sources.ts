@@ -31,6 +31,8 @@ import {
   upsertCuratedDocCommand,
 } from "@/lib/commands/curated";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
+import { BulkSourceCatalogSchema } from "@/lib/schemas/source-bulk";
+import { bulkSourceCatalogCommand } from "@/lib/commands/source-bulk";
 import {
   installCatalogSourceCommand,
   loadDatasetSourceForEditCommand,
@@ -789,6 +791,24 @@ export async function createCuratedSourceAction(collectionSlug: string, input: u
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
   return source;
+}
+
+/**
+ * Cross-kind bulk re-index / delete from the collection's source catalog. The
+ * selector is either the page-scoped explicit rows or the "all in space"
+ * escalation (resolved server-side in the command). Revalidates the collection
+ * page so the unified list reflects the new state.
+ */
+export async function bulkSourceCatalogAction(collectionSlug: string, input: unknown) {
+  const { op, selector } = BulkSourceCatalogSchema.parse(input);
+  const result = await bulkSourceCatalogCommand(await authzFromSession(), collectionSlug, {
+    op,
+    selector,
+  });
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/crawls");
+  revalidatePath("/sources");
+  return result;
 }
 
 export async function listCuratedDocsAction(id: string) {

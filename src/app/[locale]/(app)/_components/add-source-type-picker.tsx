@@ -1,9 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { Globe, Landmark, NotebookPen, Webhook } from "lucide-react";
+import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Globe,
+  Landmark,
+  NotebookPen,
+  Upload,
+  Webhook,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,40 +25,79 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
 import { PushSourceDialog } from "../collections/[slug]/push-source-dialog";
 import { CuratedSourceDialog } from "../collections/[slug]/curated-source-dialog";
+import {
+  effectiveMime,
+  isAcceptedFile,
+  useFileUpload,
+} from "../collections/[slug]/use-file-upload";
+import { fileFormatLabel } from "@/lib/sources/source-catalog-types";
 
-export function AddSourceTypePicker({
-  collectionSlug,
-  embeddingModelName,
-  availableCollections,
-  embeddingModels,
-  defaultEmbeddingModelId,
-}: {
-  collectionSlug?: string;
-  embeddingModelName?: string;
-  availableCollections?: AvailableCollection[];
-  embeddingModels?: EmbeddingModelOption[];
-  defaultEmbeddingModelId?: string;
-}) {
+/** Imperative handle so the source-list drag shortcut can jump straight to the file step. */
+export type AddSourceHandle = {
+  openFileStep: (files?: File[]) => void;
+};
+
+type Step = "picker" | "file";
+
+export const AddSourceTypePicker = forwardRef<
+  AddSourceHandle,
+  {
+    collectionSlug?: string;
+    embeddingModelName?: string;
+    availableCollections?: AvailableCollection[];
+    embeddingModels?: EmbeddingModelOption[];
+    defaultEmbeddingModelId?: string;
+    /** Per-upload byte cap (MAX_UPLOAD_BYTES) — surfaced in the dropzone footnote. */
+    maxUploadMb?: number;
+    /** Hide the built-in trigger button (when the parent renders its own). */
+    hideTrigger?: boolean;
+  }
+>(function AddSourceTypePicker(
+  {
+    collectionSlug,
+    embeddingModelName,
+    availableCollections,
+    embeddingModels,
+    defaultEmbeddingModelId,
+    maxUploadMb = 50,
+    hideTrigger,
+  },
+  ref,
+) {
   const t = useTranslations("Sources.create");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [step, setStep] = useState<Step>("picker");
   const [webOpen, setWebOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
   const [curatedOpen, setCuratedOpen] = useState(false);
+  const [queued, setQueued] = useState<File[]>([]);
+
+  useImperativeHandle(ref, () => ({
+    openFileStep(files) {
+      setStep("file");
+      setQueued(files ? files.filter(isAcceptedFile) : []);
+      setPickerOpen(true);
+    },
+  }));
+
+  function openPicker() {
+    setStep("picker");
+    setQueued([]);
+    setPickerOpen(true);
+  }
 
   function chooseWeb() {
     setPickerOpen(false);
     setWebOpen(true);
   }
-
   function choosePush() {
     setPickerOpen(false);
     setPushOpen(true);
   }
-
   function chooseCurated() {
     setPickerOpen(false);
     setCuratedOpen(true);
@@ -54,72 +105,64 @@ export function AddSourceTypePicker({
 
   return (
     <>
-      <Button onClick={() => setPickerOpen(true)}>{t("openButton")}</Button>
+      {hideTrigger ? null : <Button onClick={openPicker}>{t("openButton")}</Button>}
+
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("title")}</DialogTitle>
-            <DialogDescription>{t("description")}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto justify-start gap-3 px-3 py-3 text-left"
-              onClick={chooseWeb}
-            >
-              <Globe className="size-4 shrink-0" strokeWidth={1.75} />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t("webTitle")}</span>
-                <span className="text-muted-foreground text-xs font-normal">
-                  {t("webDescription")}
-                </span>
-              </span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto justify-start gap-3 px-3 py-3 text-left"
-              onClick={choosePush}
-            >
-              <Webhook className="size-4 shrink-0" strokeWidth={1.75} />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t("pushTitle")}</span>
-                <span className="text-muted-foreground text-xs font-normal">
-                  {t("pushDescription")}
-                </span>
-              </span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto justify-start gap-3 px-3 py-3 text-left"
-              onClick={chooseCurated}
-            >
-              <NotebookPen className="size-4 shrink-0" strokeWidth={1.75} />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t("curatedTitle")}</span>
-                <span className="text-muted-foreground text-xs font-normal">
-                  {t("curatedDescription")}
-                </span>
-              </span>
-            </Button>
-            {/* Open-data sources (catalog entries, e-services, datasets)
-                are installed from the dedicated /open-data surface. */}
-            <Link
-              href="/open-data"
-              onClick={() => setPickerOpen(false)}
-              className="border-border hover:bg-muted/50 flex items-center gap-3 rounded-md border border-dashed px-3 py-3 text-left transition-colors"
-            >
-              <Landmark className="size-4 shrink-0" strokeWidth={1.75} />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t("openDataTitle")}</span>
-                <span className="text-muted-foreground text-xs font-normal">
-                  {t("openDataDescription")}
-                </span>
-              </span>
-            </Link>
-          </div>
+        <DialogContent className="sm:max-w-lg">
+          {step === "picker" ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t("title")}</DialogTitle>
+                <DialogDescription>{t("description")}</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-2">
+                <TypeCard
+                  icon={<Globe strokeWidth={1.75} />}
+                  title={t("webTitle")}
+                  description={t("webDescription")}
+                  onClick={chooseWeb}
+                />
+                <TypeCard
+                  icon={<FileText strokeWidth={1.75} />}
+                  title={t("fileTitle")}
+                  badge={t("fileMovedBadge")}
+                  description={t("fileDescription")}
+                  onClick={() => setStep("file")}
+                />
+                <TypeCard
+                  icon={<Webhook strokeWidth={1.75} />}
+                  title={t("pushTitle")}
+                  description={t("pushDescription")}
+                  onClick={choosePush}
+                />
+                <TypeCard
+                  icon={<NotebookPen strokeWidth={1.75} />}
+                  title={t("curatedTitle")}
+                  description={t("curatedDescription")}
+                  onClick={chooseCurated}
+                />
+                {/* Open-data sources are installed from the dedicated /open-data
+                    surface — dashed card links out rather than opening a step. */}
+                <TypeCard
+                  icon={<Landmark strokeWidth={1.75} />}
+                  title={t("openDataTitle")}
+                  description={t("openDataDescription")}
+                  href="/open-data"
+                  onNavigate={() => setPickerOpen(false)}
+                  dashed
+                />
+              </div>
+            </>
+          ) : (
+            <FileUploadStep
+              collectionSlug={collectionSlug ?? ""}
+              queued={queued}
+              setQueued={setQueued}
+              maxUploadMb={maxUploadMb}
+              onBack={() => setStep("picker")}
+              onDone={() => setPickerOpen(false)}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -149,6 +192,226 @@ export function AddSourceTypePicker({
         open={curatedOpen}
         onOpenChange={setCuratedOpen}
       />
+    </>
+  );
+});
+
+function TypeCard({
+  icon,
+  title,
+  description,
+  badge,
+  onClick,
+  href,
+  onNavigate,
+  dashed,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  badge?: string;
+  onClick?: () => void;
+  href?: string;
+  onNavigate?: () => void;
+  dashed?: boolean;
+}) {
+  const body = (
+    <>
+      <span className="bg-surface-2 text-brand grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]">
+        {icon}
+      </span>
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex items-center gap-2">
+          <span className="text-[15px] font-semibold">{title}</span>
+          {badge ? (
+            <Badge variant="soft" className="uppercase">
+              {badge}
+            </Badge>
+          ) : null}
+        </span>
+        <span className="text-muted-foreground text-[13px] font-normal">{description}</span>
+      </span>
+      <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+    </>
+  );
+  const className = cn(
+    "group flex items-center gap-3.5 rounded-xl border px-3.5 py-3 text-left transition-colors",
+    dashed
+      ? "border-border border-dashed hover:bg-surface-2/60"
+      : "border-border hover:border-brand-ring hover:bg-brand-muted/40",
+  );
+  if (href) {
+    return (
+      <Link href={href} onClick={onNavigate} className={className}>
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      {body}
+    </button>
+  );
+}
+
+function FileUploadStep({
+  collectionSlug,
+  queued,
+  setQueued,
+  maxUploadMb,
+  onBack,
+  onDone,
+}: {
+  collectionSlug: string;
+  queued: File[];
+  setQueued: (next: File[]) => void;
+  maxUploadMb: number;
+  onBack: () => void;
+  onDone: () => void;
+}) {
+  const t = useTranslations("Sources.create");
+  const tUpload = useTranslations("Collections.files.upload");
+  const tBytes = useTranslations("Collections.files.bytes");
+  const router = useRouter();
+  const { uploadFiles, accept } = useFileUpload(collectionSlug);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  function formatBytes(bytes: number): string {
+    if (bytes < 1024) return tBytes("b", { n: bytes });
+    if (bytes < 1024 * 1024) return tBytes("kb", { n: (bytes / 1024).toFixed(1) });
+    return tBytes("mb", { n: (bytes / (1024 * 1024)).toFixed(1) });
+  }
+
+  function addFiles(picked: File[]) {
+    const accepted = picked.filter((file) => {
+      if (isAcceptedFile(file)) return true;
+      tUpload("unsupportedType", { mime: file.type || tUpload("unsupportedTypeUnknown") });
+      return false;
+    });
+    if (accepted.length > 0) setQueued([...queued, ...accepted]);
+  }
+
+  async function onSubmit() {
+    if (queued.length === 0) return;
+    setBusy(true);
+    try {
+      await uploadFiles(queued);
+      onDone();
+      setQueued([]);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("fileStepTitle")}</DialogTitle>
+        <DialogDescription>{t("fileStepDescription")}</DialogDescription>
+      </DialogHeader>
+
+      <button
+        type="button"
+        onClick={onBack}
+        className="text-muted-foreground hover:text-foreground -mt-1 inline-flex w-fit items-center gap-1.5 font-mono text-[12px] transition-colors"
+      >
+        <ChevronLeft className="size-3.5" aria-hidden />
+        {t("fileStepBack")}
+      </button>
+
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept={accept}
+        className="sr-only"
+        onChange={(e) => {
+          addFiles(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setDragActive(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragActive(false);
+          addFiles(Array.from(e.dataTransfer.files ?? []));
+        }}
+        className={cn(
+          "grid place-items-center gap-3 rounded-xl border border-dashed px-6 py-8 text-center transition-colors",
+          dragActive
+            ? "border-brand bg-brand-muted/40"
+            : "border-border-strong hover:bg-surface-2/60",
+        )}
+      >
+        <span className="bg-card text-brand grid size-12 place-items-center rounded-full border">
+          <Upload className="size-5" aria-hidden />
+        </span>
+        <span className="text-[15px] font-semibold">
+          {t.rich("fileDropTitle", {
+            browse: (chunks) => <span className="text-brand">{chunks}</span>,
+          })}
+        </span>
+        <span className="text-muted-foreground text-[13px]">{t("fileDropHint")}</span>
+        <span className="text-faint font-mono text-[11px] tracking-wide uppercase">
+          {t("fileFormats", { max: maxUploadMb })}
+        </span>
+      </button>
+
+      {queued.length > 0 ? (
+        <ul className="grid gap-2">
+          {queued.map((file, i) => (
+            <li
+              key={`${file.name}-${i}`}
+              className="border-border flex items-center gap-3 rounded-lg border px-3 py-2.5"
+            >
+              <span className="bg-surface-2 text-muted-foreground grid size-9 shrink-0 place-items-center rounded-lg">
+                <FileText className="size-4" aria-hidden />
+              </span>
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate text-sm font-medium">{file.name}</span>
+                <span className="text-muted-foreground font-mono text-[11px]">
+                  {fileFormatLabel(effectiveMime(file))} · {formatBytes(file.size)}
+                </span>
+              </span>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={tUpload("removeQueued")}
+                onClick={() => setQueued(queued.filter((_, idx) => idx !== i))}
+              >
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <Button variant="ghost" onClick={onBack} disabled={busy}>
+          {tUpload("cancel")}
+        </Button>
+        <Button onClick={onSubmit} disabled={busy || queued.length === 0}>
+          {queued.length > 0 ? t("fileSubmit", { count: queued.length }) : t("fileSubmitEmpty")}
+        </Button>
+      </div>
     </>
   );
 }
