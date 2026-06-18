@@ -19,6 +19,7 @@ import {
   PlugZap,
   ScrollText,
   Server,
+  ServerCog,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -73,6 +74,10 @@ export const DATA_SOURCES: NavEntry[] = [
     exact: true,
     can: ["read", "Source"],
   },
+  // Källhälsa is cross-cutting (covers every source kind), so it sits as a
+  // top-level sibling of Översikt rather than buried under a Web submenu.
+  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse, can: ["read", "Health"] },
+  { href: "/crawls", labelKey: "nav.web", icon: Globe, can: ["read", "Source"] },
   { href: "/open-data", labelKey: "nav.openData", icon: Landmark, can: ["read", "Source"] },
   { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook, can: ["read", "Source"] },
   {
@@ -81,11 +86,6 @@ export const DATA_SOURCES: NavEntry[] = [
     icon: NotebookPen,
     can: ["read", "Source"],
   },
-];
-
-export const WEB_OPERATIONS: NavEntry[] = [
-  { href: "/crawls", labelKey: "nav.webSources", icon: Globe, can: ["read", "Source"] },
-  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse, can: ["read", "Health"] },
 ];
 
 export const COMPLIANCE: NavEntry[] = [
@@ -115,6 +115,9 @@ export const ADMIN: NavEntry[] = [
     icon: Activity,
     can: ["read", "Health"],
   },
+  // Platform-team home for queue / worker / infra telemetry — the SRE half
+  // split out of Källhälsa.
+  { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
   {
     href: "/settings",
     labelKey: "nav.settings",

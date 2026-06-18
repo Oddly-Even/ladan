@@ -3,16 +3,7 @@
 import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import {
-  Blocks,
-  ChevronRight,
-  ChevronsUpDown,
-  Globe,
-  LogOut,
-  Monitor,
-  Moon,
-  Sun,
-} from "lucide-react";
+import { Blocks, ChevronRight, ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
 
 import { useAbility } from "@casl/react";
 
@@ -28,7 +19,6 @@ import {
   KNOWLEDGE,
   REFERENCE,
   TOP_LEVEL,
-  WEB_OPERATIONS,
   isHrefActive,
   type NavEntry,
 } from "./nav";
@@ -81,15 +71,10 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
   const knowledge = KNOWLEDGE.filter(visible);
   const access = ACCESS.filter(visible);
   const dataSources = DATA_SOURCES.filter(visible);
-  const webOps = WEB_OPERATIONS.filter(visible);
   const compliance = COMPLIANCE.filter(visible);
   const admin = ADMIN.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
-
-  const webActive = webOps.some((entry) => isHrefActive(pathname, entry.href));
-  const [webMenuOpen, setWebMenuOpen] = useState(false);
-  const webMenuVisible = webActive || webMenuOpen;
 
   const integrationsActive = integrations.some((entry) => isHrefActive(pathname, entry.href));
   const [integrationsMenuOpen, setIntegrationsMenuOpen] = useState(false);
@@ -208,22 +193,11 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}
-        {dataSources.length > 0 || webOps.length > 0 ? (
+        {dataSources.length > 0 ? (
           <SidebarGroup>
             <SidebarGroupLabel>{t("groups.dataSources")}</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
-                {dataSources.map(renderItem)}
-                {webOps.length > 0
-                  ? renderSubmenu({
-                      labelKey: "nav.web",
-                      icon: Globe,
-                      entries: webOps,
-                      open: webMenuVisible,
-                      onOpenChange: setWebMenuOpen,
-                    })
-                  : null}
-              </SidebarMenu>
+              <SidebarMenu>{dataSources.map(renderItem)}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}

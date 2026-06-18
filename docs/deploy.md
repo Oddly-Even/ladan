@@ -316,7 +316,7 @@ Each worker runs multiple jobs in parallel inside one process. The defaults are 
 
 - `CRAWL_WORKER_CONCURRENCY`: default `2`. Prefer horizontal replicas with low per-process concurrency for production crawls. Use `1` when embedding providers are slow or memory is tight.
 - `FILE_INGEST_WORKER_CONCURRENCY`: default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy. Keep low unless you swap in a network-bound cloud parser.
-- `RECONCILE_WORKER_CONCURRENCY`: default `2`. Derived index reconciliation is database-heavy. Scale gradually if the Index health tab shows persistent lag.
+- `RECONCILE_WORKER_CONCURRENCY`: default `2`. Derived index reconciliation is database-heavy. Scale gradually if the **Systemstatus** queue cards show persistent lag.
 - `CRAWLEE_MEMORY_MBYTES`: default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner. This is not a container limit, so set Docker/Dokploy memory limits separately.
 - `CRAWL_LARGE_PAGE_TEXT_WARN_CHARS`: default `300000`. Logs a warning when an HTML page is large enough to deserve attention. Content is still preserved.
 - `CRAWL_EMBED_BATCH_SIZE`: default `64`. Number of chunks per embedding provider request during crawl indexing.
@@ -330,6 +330,15 @@ The `app` role is stateless (sessions ride a signed encrypted cookie). Run N rep
 ### Database connections
 
 Each `app` / worker process opens a small Postgres pool (`postgres` library default, ~10). If you scale to dozens of replicas, front Postgres with PgBouncer or use a managed pooler (e.g. Supabase, RDS Proxy, Neon's pooler).
+
+### Operator health surfaces
+
+Two operator pages read this fleet, split by audience:
+
+- **Källhälsa** (`/health`, readable with `read Health`) answers "are the sources fresh and working?". It folds every source kind (web, file, open-data, push, curated) across all collections into a severity-led overview: a count of what needs attention, a "Behöver åtgärd" action list, and a searchable "Alla källor" table with each source's status, last success, and next run. It carries no queue or worker telemetry.
+- **Systemstatus** (`/systemstatus`, also `read Health`) is the platform-team view of this deployment's runtime: live BullMQ queue cards (active / waiting / utilization, refreshing every 5s), a newest-first failed-job list with queue-level re-run (`manage Health`), and the historical throughput / duration / queue-depth / embedding-cost charts. Worker capacity is shown via each queue's configured concurrency. A per-process worker-heartbeat table (pid / uptime) is not built yet.
+
+Source: `src/lib/health/source-overview.ts` (Källhälsa data), `src/lib/queue/health.ts` (`loadQueueHealth` + `loadFailedJobs`), and the pages under `src/app/[locale]/(app)/health` and `src/app/[locale]/(app)/systemstatus`.
 
 ---
 

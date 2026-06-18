@@ -59,7 +59,7 @@ export {
 type TerminalRun = typeof crawlRun.$inferSelect;
 
 /** Status for a web source from its health + most-recent run. */
-function webStatus(
+export function webStatus(
   healthKind: ReturnType<typeof computeSourceHealth>["kind"],
   inflight: TerminalRun | null,
   lastRun: TerminalRun | null,

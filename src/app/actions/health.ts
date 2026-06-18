@@ -13,7 +13,7 @@ export async function retryFailedQueueJobsAction(queue: string) {
   if (!isSurfacedQueue(queue)) throw new Error(`unknown queue: ${queue}`);
   const res = await retryFailedQueueJobsCommand(await authzFromSession(), queue);
   revalidatePath("/");
-  revalidatePath("/health");
+  revalidatePath("/systemstatus");
   return res;
 }
 

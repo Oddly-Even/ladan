@@ -36,7 +36,19 @@ type CountsQueue = {
   getDelayedCount(): Promise<number>;
   getFailedCount(): Promise<number>;
   getCompletedCount(): Promise<number>;
-  getFailed(start: number, end: number): Promise<{ data: unknown; retry(): Promise<void> }[]>;
+  getFailed(
+    start: number,
+    end: number,
+  ): Promise<
+    {
+      data: unknown;
+      /** BullMQ stores the thrown message here. */
+      failedReason?: string;
+      /** Epoch ms the job moved to failed. */
+      finishedOn?: number;
+      retry(): Promise<void>;
+    }[]
+  >;
 };
 
 type QueueEntry = {
@@ -166,6 +178,63 @@ export async function loadQueueHealth(): Promise<QueueHealthRow[]> {
       affectedOverflow: Math.max(0, unique.length - AFFECTED_SHOWN),
     };
   });
+}
+
+/** How many failed jobs to list (newest first) on the Systemstatus page. */
+const FAILED_LIST_CAP = 50;
+
+/** One failed job, flattened for the Systemstatus "Misslyckade jobb" list. */
+export type FailedJobRow = {
+  queue: SurfacedQueue;
+  /** Affected source/collection label, reusing the per-queue `describe`. */
+  label: string;
+  /** The thrown error message (BullMQ `failedReason`). */
+  error: string;
+  /** Epoch ms when the job failed, or null if BullMQ didn't record it. */
+  failedAt: number | null;
+};
+
+/**
+ * A flat, newest-first list of recent failed jobs across every surfaced queue —
+ * the detail behind `loadQueueHealth`'s affected summary. Reuses the same
+ * registry so labels read identically to the dashboard's queue panel.
+ */
+export async function loadFailedJobs(): Promise<FailedJobRow[]> {
+  const samples = await Promise.all(
+    REGISTRY.map(async (entry) => {
+      const q = entry.queue();
+      const failed = await q.getFailedCount();
+      const jobs = failed > 0 ? await q.getFailed(0, FAILED_LIST_CAP - 1) : [];
+      return { entry, jobs };
+    }),
+  );
+
+  const ids = new Set<string>();
+  for (const s of samples) {
+    for (const job of s.jobs) {
+      const id = s.entry.collectionId(job.data);
+      if (id) ids.add(id);
+    }
+  }
+  const names = new Map<string, string>();
+  if (ids.size > 0) {
+    for (const c of await listCollections()) if (ids.has(c.id)) names.set(c.id, c.name);
+  }
+
+  const out: FailedJobRow[] = [];
+  for (const s of samples) {
+    for (const job of s.jobs) {
+      const id = s.entry.collectionId(job.data);
+      out.push({
+        queue: s.entry.name,
+        label: s.entry.describe(job.data, id ? names.get(id) : undefined),
+        error: job.failedReason ?? "Unknown error",
+        failedAt: job.finishedOn ?? null,
+      });
+    }
+  }
+  out.sort((a, b) => (b.failedAt ?? 0) - (a.failedAt ?? 0));
+  return out;
 }
 
 /** Re-run a queue's failed jobs (moves them back to waiting). Idempotent. */

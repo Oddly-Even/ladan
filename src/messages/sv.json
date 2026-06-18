@@ -382,7 +382,6 @@
       "pushSources": "Push-API",
       "curatedSources": "Kurerad",
       "web": "Webb",
-      "webSources": "Källor",
       "webHealth": "Hälsa",
       "personalData": "Personuppgifter",
       "crawls": "Webbkällor",
@@ -398,6 +397,7 @@
       "eneo": "Eneo",
       "apiDocs": "API-dokumentation",
       "observability": "Telemetri",
+      "systemStatus": "Systemstatus",
       "audit": "Loggar",
       "usage": "Lagring & drift",
       "openData": "Öppna data",
@@ -455,6 +455,7 @@
       "costs": "Kostnader",
       "usage": "Lagring & drift",
       "observability": "Telemetri",
+      "systemStatus": "Systemstatus",
       "audit": "Loggar",
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
@@ -4315,50 +4316,70 @@
   },
   "Health": {
     "page": {
-      "metaTitle": "Datakällornas hälsa",
-      "title": "Datakällornas hälsa",
-      "subtitle": "Prestanda och färskhet för alla datakälleindexeringar i deployen ({window})."
+      "metaTitle": "Källhälsa",
+      "title": "Källhälsa",
+      "subtitle": "Är källorna färska och fungerar de? Sorterat efter vad som behöver din uppmärksamhet."
     },
     "windows": {
       "24h": "senaste 24 timmarna",
       "7d": "senaste 7 dagarna"
     },
-    "kpi": {
-      "pagesPerHour": "Indexerade sidor / timme",
-      "pagesPerHourHint": "Genomströmning av nya eller ändrade sidor.",
-      "runSuccessRate": "Lyckade körningar",
-      "runSuccessRateHint": "{ok} ok · {partial} delvis · {failed} misslyckade",
-      "cacheHitRatio": "304-träffkvot",
-      "cacheHitRatioHint": "Sidor som hoppats över via conditional GET. Högre är billigare.",
-      "runDuration": "Körningstid (medel · p95)",
-      "runDurationHint": "För körningar som slutfördes utan fel.",
-      "meanLag": "Snittlig källfördröjning",
-      "meanLagHint": "Tid sedan varje källas senast lyckade körning.",
-      "embedCost": "Embedding-kostnad",
-      "embedCostHint": "Summa av datakällornas embedding-användning i dominerande valuta."
+    "hero": {
+      "needsAttention": "{count, plural, =1 {1 källa behöver åtgärd} other {# källor behöver åtgärd}}",
+      "allGood": "Alla källor är färska",
+      "allGoodHint": "Inga källor behöver din åtgärd just nu.",
+      "summaryFailed": "{count, plural, =1 {1 källa fallerar} other {# källor fallerar}}",
+      "summaryOverdue": "{count, plural, =1 {1 är inaktuell} other {# är inaktuella}}"
     },
-    "liveRuns": {
-      "title": "Pågående körningar",
-      "refreshHint": "Uppdateras var 5:e sekund",
-      "empty": "Inga körningar pågår.",
+    "counts": {
+      "all": "Alla",
+      "fresh": "Färska",
+      "overdue": "Inaktuella",
+      "failed": "Fel",
+      "running": "Körs"
+    },
+    "attention": {
+      "title": "Behöver åtgärd",
+      "count": "{shown} av {total} källor",
+      "empty": "Inga källor behöver åtgärd just nu.",
+      "actions": {
+        "viewLog": "Visa logg",
+        "retry": "Försök igen",
+        "settings": "Inställningar",
+        "indexNow": "Indexera nu",
+        "reupload": "Ladda upp igen",
+        "open": "Öppna"
+      }
+    },
+    "allSources": {
+      "title": "Alla källor",
+      "search": "Sök källa…",
+      "showingAll": "{count, plural, =1 {Visar 1 källa} other {Visar alla # källor}}",
+      "showingFiltered": "Visar {shown} av {total} källor",
+      "empty": "Inga källor ännu.",
+      "noMatches": "Inga källor matchar sökningen.",
       "columns": {
+        "source": "Källa",
         "status": "Status",
-        "source": "Källa",
-        "queuedAt": "Köad",
-        "elapsed": "Förfluten tid",
-        "actions": ""
+        "lastSuccess": "Senast lyckad",
+        "nextRun": "Nästa körning"
       }
     },
-    "topFailures": {
-      "title": "Källor med flest fel",
-      "subtitle": "Sorterat efter felkvot · {window}",
-      "empty": "Inga källor med fel i den här perioden.",
-      "runCount": "{failed} av {total} körningar misslyckades",
-      "columns": {
-        "source": "Källa",
-        "runs": "Körningar",
-        "failureRate": "Felkvot"
-      }
+    "kind": {
+      "web": "Webb",
+      "file": "Fil",
+      "curated": "Kurerad",
+      "dataset": "Öppna data",
+      "push": "Push"
+    },
+    "nextRun": {
+      "running": "pågår nu",
+      "paused": "Pausad",
+      "manual": "Manuell",
+      "continuous": "kontinuerlig"
+    },
+    "lastSuccess": {
+      "never": "Aldrig"
     },
     "badges": {
       "partial": "delvis",
@@ -4366,13 +4387,6 @@
       "stuck": "fastlåst",
       "neverRun": "aldrig körd",
       "paused": "pausad"
-    },
-    "tabs": {
-      "overview": "Översikt",
-      "crawl": "Indexering",
-      "workers": "Workers",
-      "queueStatusTitle": "Köstatus",
-      "queueStatusHint": "Uppdateras var 5:e sekund"
     },
     "workers": {
       "queue": {
@@ -4409,6 +4423,38 @@
         "subtitle": "Embedding-kostnad för datakällor per timme"
       },
       "noData": "Otillräckligt med data för att visa detta diagram"
+    }
+  },
+  "SystemStatus": {
+    "metaTitle": "Systemstatus",
+    "title": "Systemstatus",
+    "subtitle": "Drift och köer för den här deployen. Avsedd för plattformsteamet.",
+    "live": "Live · uppdateras var 5:e sekund",
+    "hero": {
+      "degradedTitle": "Försämrad drift",
+      "healthyTitle": "Drift som väntat",
+      "healthyHint": "Alla köer arbetar på utan fel.",
+      "degradedHint": "{failed, plural, =0 {En eller flera köer behöver tillsyn.} =1 {1 jobb misslyckades och väntar på omkörning.} other {# jobb misslyckades och väntar på omkörning.}}",
+      "chipFailed": "{queue}: fel"
+    },
+    "queues": {
+      "title": "Köstatus",
+      "now": "just nu"
+    },
+    "failedJobs": {
+      "title": "Misslyckade jobb",
+      "count": "{count, plural, =1 {1 jobb} other {# jobb}}",
+      "empty": "Inga misslyckade jobb.",
+      "retry": "Kör om",
+      "retrying": "Kör om…",
+      "retried": "Omköade {count}"
+    },
+    "queueLabel": {
+      "crawl": "Indexering",
+      "file-ingest": "Filinmatning",
+      "reconcile": "Reconcile",
+      "migrate": "Migrering",
+      "eval": "Utvärdering"
     }
   },
   "Compliance": {

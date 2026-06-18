@@ -382,7 +382,6 @@
       "pushSources": "Push API",
       "curatedSources": "Curated",
       "web": "Web",
-      "webSources": "Sources",
       "webHealth": "Health",
       "personalData": "Personal data",
       "crawls": "Web crawls",
@@ -398,6 +397,7 @@
       "eneo": "Eneo",
       "apiDocs": "API docs",
       "observability": "Telemetry",
+      "systemStatus": "System status",
       "audit": "Logs",
       "usage": "Storage & hosting",
       "openData": "Open data",
@@ -455,6 +455,7 @@
       "costs": "Costs",
       "usage": "Storage & hosting",
       "observability": "Telemetry",
+      "systemStatus": "System status",
       "audit": "Logs",
       "integrations": "Integrations",
       "openwebui": "OpenWebUI",
@@ -4315,50 +4316,70 @@
   },
   "Health": {
     "page": {
-      "metaTitle": "Data source health",
-      "title": "Data source health",
-      "subtitle": "Performance and freshness of every data source index across the deployment ({window})."
+      "metaTitle": "Source health",
+      "title": "Source health",
+      "subtitle": "Are the sources fresh and working? Ordered by what needs your attention."
     },
     "windows": {
       "24h": "last 24 hours",
       "7d": "last 7 days"
     },
-    "kpi": {
-      "pagesPerHour": "Pages indexed / hour",
-      "pagesPerHourHint": "Throughput of new or changed pages.",
-      "runSuccessRate": "Run success rate",
-      "runSuccessRateHint": "{ok} ok · {partial} partial · {failed} failed",
-      "cacheHitRatio": "304 cache-hit ratio",
-      "cacheHitRatioHint": "Pages skipped via conditional GET. Higher is cheaper.",
-      "runDuration": "Run duration (mean · p95)",
-      "runDurationHint": "Across runs that finished cleanly.",
-      "meanLag": "Mean source lag",
-      "meanLagHint": "Time since each source's last successful run.",
-      "embedCost": "Embedding cost",
-      "embedCostHint": "Sum of data source embedding usage in the dominant currency."
+    "hero": {
+      "needsAttention": "{count, plural, =1 {1 source needs attention} other {# sources need attention}}",
+      "allGood": "All sources are fresh",
+      "allGoodHint": "Nothing needs your attention right now.",
+      "summaryFailed": "{count, plural, =1 {1 source failing} other {# sources failing}}",
+      "summaryOverdue": "{count, plural, =1 {1 overdue} other {# overdue}}"
     },
-    "liveRuns": {
-      "title": "Live runs",
-      "refreshHint": "Refreshes every 5 s",
-      "empty": "No runs in flight.",
+    "counts": {
+      "all": "All",
+      "fresh": "Fresh",
+      "overdue": "Overdue",
+      "failed": "Failed",
+      "running": "Running"
+    },
+    "attention": {
+      "title": "Needs attention",
+      "count": "{shown} of {total} sources",
+      "empty": "No sources need attention right now.",
+      "actions": {
+        "viewLog": "View log",
+        "retry": "Retry",
+        "settings": "Settings",
+        "indexNow": "Index now",
+        "reupload": "Re-upload",
+        "open": "Open"
+      }
+    },
+    "allSources": {
+      "title": "All sources",
+      "search": "Search source…",
+      "showingAll": "{count, plural, =1 {Showing 1 source} other {Showing all # sources}}",
+      "showingFiltered": "Showing {shown} of {total} sources",
+      "empty": "No sources yet.",
+      "noMatches": "No sources match your search.",
       "columns": {
+        "source": "Source",
         "status": "Status",
-        "source": "Source",
-        "queuedAt": "Queued",
-        "elapsed": "Elapsed",
-        "actions": ""
+        "lastSuccess": "Last success",
+        "nextRun": "Next run"
       }
     },
-    "topFailures": {
-      "title": "Top failing sources",
-      "subtitle": "Most-failed by rate · {window}",
-      "empty": "No failing sources in this window.",
-      "runCount": "{failed} of {total} runs failed",
-      "columns": {
-        "source": "Source",
-        "runs": "Runs",
-        "failureRate": "Failure rate"
-      }
+    "kind": {
+      "web": "Web",
+      "file": "File",
+      "curated": "Curated",
+      "dataset": "Open data",
+      "push": "Push"
+    },
+    "nextRun": {
+      "running": "running now",
+      "paused": "Paused",
+      "manual": "Manual",
+      "continuous": "continuous"
+    },
+    "lastSuccess": {
+      "never": "Never"
     },
     "badges": {
       "partial": "partial",
@@ -4366,13 +4387,6 @@
       "stuck": "stuck",
       "neverRun": "never run",
       "paused": "paused"
-    },
-    "tabs": {
-      "overview": "Overview",
-      "crawl": "Source runs",
-      "workers": "Workers",
-      "queueStatusTitle": "Queue status",
-      "queueStatusHint": "Refreshes every 5 s"
     },
     "workers": {
       "queue": {
@@ -4409,6 +4423,38 @@
         "subtitle": "Hourly data source embedding cost"
       },
       "noData": "Not enough data to render this chart"
+    }
+  },
+  "SystemStatus": {
+    "metaTitle": "System status",
+    "title": "System status",
+    "subtitle": "Operations and queues for this deployment. Aimed at the platform team.",
+    "live": "Live · refreshes every 5 s",
+    "hero": {
+      "degradedTitle": "Degraded operation",
+      "healthyTitle": "Operating normally",
+      "healthyHint": "Every queue is keeping up with no failures.",
+      "degradedHint": "{failed, plural, =0 {One or more queues need attention.} =1 {1 job failed and is awaiting a re-run.} other {# jobs failed and are awaiting a re-run.}}",
+      "chipFailed": "{queue}: failing"
+    },
+    "queues": {
+      "title": "Queue status",
+      "now": "right now"
+    },
+    "failedJobs": {
+      "title": "Failed jobs",
+      "count": "{count, plural, =1 {1 job} other {# jobs}}",
+      "empty": "No failed jobs.",
+      "retry": "Re-run",
+      "retrying": "Re-running…",
+      "retried": "Re-queued {count}"
+    },
+    "queueLabel": {
+      "crawl": "Indexing",
+      "file-ingest": "File ingest",
+      "reconcile": "Reconcile",
+      "migrate": "Migration",
+      "eval": "Evaluation"
     }
   },
   "Compliance": {

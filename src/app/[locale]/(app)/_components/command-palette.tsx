@@ -28,18 +28,17 @@ import {
   KNOWLEDGE,
   REFERENCE,
   TOP_LEVEL,
-  WEB_OPERATIONS,
   type NavEntry,
 } from "./nav";
 
 /**
- * Palette sections mirror the sidebar groups (shared `nav.ts` data). Submenu
- * entries (Web, Integrations) are flattened into their parent group's section.
+ * Palette sections mirror the sidebar groups (shared `nav.ts` data). The
+ * Integrations submenu is flattened into its parent group's section.
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
   { groupKey: "knowledge", entries: [...TOP_LEVEL, ...KNOWLEDGE] },
   { groupKey: "access", entries: ACCESS },
-  { groupKey: "dataSources", entries: [...DATA_SOURCES, ...WEB_OPERATIONS] },
+  { groupKey: "dataSources", entries: DATA_SOURCES },
   { groupKey: "compliance", entries: COMPLIANCE },
   { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS] },
   { groupKey: "reference", entries: REFERENCE },

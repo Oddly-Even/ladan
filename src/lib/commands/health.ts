@@ -6,7 +6,12 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { loadQueueHealth, retryFailedQueueJobs, type SurfacedQueue } from "@/lib/queue/health";
+import {
+  loadFailedJobs,
+  loadQueueHealth,
+  retryFailedQueueJobs,
+  type SurfacedQueue,
+} from "@/lib/queue/health";
 import { enqueuePiiBackfill, enqueuePiiRemask } from "@/lib/queue/file-ingest-queue";
 import { countStaleBackfillRows } from "@/lib/pii/backfill";
 import { countStaleMaskRows } from "@/lib/pii/remask";
@@ -16,6 +21,12 @@ import { actorFields } from "./audit";
 export function loadQueueHealthCommand(authz: AuthzContext) {
   authz.require("read", "Health");
   return loadQueueHealth();
+}
+
+/** Newest-first failed jobs across every surfaced queue — Systemstatus detail. */
+export function loadFailedJobsCommand(authz: AuthzContext) {
+  authz.require("read", "Health");
+  return loadFailedJobs();
 }
 
 /**
