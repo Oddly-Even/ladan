@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
@@ -26,6 +26,7 @@ export function AllSourcesTable({ entries }: { entries: SourceHealthEntry[] }) {
   const tNext = useTranslations("Health.nextRun");
   const tLast = useTranslations("Health.lastSuccess");
   const format = useFormatter();
+  const now = useNow();
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
@@ -47,7 +48,7 @@ export function AllSourcesTable({ entries }: { entries: SourceHealthEntry[] }) {
       case "continuous":
         return tNext("continuous");
       case "scheduled":
-        return format.relativeTime(new Date(nr.at));
+        return format.relativeTime(new Date(nr.at), now);
     }
   };
 
@@ -136,7 +137,7 @@ export function AllSourcesTable({ entries }: { entries: SourceHealthEntry[] }) {
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2.5 font-mono text-[12px]">
                       {e.lastSuccessAt
-                        ? format.relativeTime(new Date(e.lastSuccessAt))
+                        ? format.relativeTime(new Date(e.lastSuccessAt), now)
                         : tLast("never")}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2.5 pr-4 font-mono text-[12px]">

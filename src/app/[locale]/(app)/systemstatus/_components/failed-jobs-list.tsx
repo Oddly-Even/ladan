@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { FileText, Globe, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
 
@@ -23,6 +23,7 @@ export function FailedJobsList({ jobs, canManage }: { jobs: FailedJobRow[]; canM
   const t = useTranslations("SystemStatus.failedJobs");
   const tQueue = useTranslations("SystemStatus.queueLabel");
   const format = useFormatter();
+  const now = useNow();
   const router = useRouter();
   const [pendingQueue, setPendingQueue] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -76,7 +77,7 @@ export function FailedJobsList({ jobs, canManage }: { jobs: FailedJobRow[]; canM
             </div>
             {job.failedAt ? (
               <span className="text-muted-foreground shrink-0 text-[11px]">
-                {format.relativeTime(new Date(job.failedAt))}
+                {format.relativeTime(new Date(job.failedAt), now)}
               </span>
             ) : null}
             {canManage ? (
