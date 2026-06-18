@@ -93,7 +93,7 @@ export default async function OpenWebUiIntegrationPage() {
           <div className="flex items-center gap-2">
             <Link
               href="/integrations/openwebui/content"
-              className={buttonVariants({ variant: "outline", size: "pill" })}
+              className={buttonVariants({ variant: "outline", size: "default" })}
             >
               {t("editContent")}
             </Link>
