@@ -4066,7 +4066,61 @@
         "recrawlQueued": "Ny körning köad",
         "recrawlFailed": "Kunde inte starta ny körning"
       },
-      "moreRunActions": "Fler indexeringsåtgärder"
+      "moreRunActions": "Fler indexeringsåtgärder",
+      "tabs": {
+        "overview": "Översikt",
+        "pages": "Indexerade sidor",
+        "settings": "Inställningar"
+      },
+      "linkedCollections": "Kopplade kunskapsytor",
+      "abortedRun": {
+        "cancelledTitle": "Senaste körning avbröts efter {done} av ~{total} sidor",
+        "cancelledTitleNoTotal": "Senaste körning avbröts efter {done} sidor",
+        "cancelledHint": "Kör igen för att fortsätta genomsökningen.",
+        "crawlDelayDiagnosis": "Tidsgräns nådd efter {duration} — webbplatsens <code>crawl-delay: {seconds} s</code> gör genomsökningen långsam. Höj hastighetsgränsen eller dela upp källan för att hinna klart.",
+        "failedTitle": "Senaste körning misslyckades",
+        "failedHint": "Försök igen, eller öppna loggen för att se vad som gick fel.",
+        "partialTitle": "Senaste körning slutfördes med fel efter {done} av {total} sidor",
+        "partialTitleNoTotal": "Senaste körning slutfördes med fel ({done} sidor)",
+        "partialHint": "Vissa sidor kunde inte hämtas. Öppna loggen för detaljer.",
+        "robotsBlockedTitle": "Genomsökningen blockerades av robots.txt",
+        "robotsBlockedHint": "Webbplatsens robots.txt tillåter inte att start-URL:en genomsöks.",
+        "viewLog": "Visa logg",
+        "retry": "Försök igen"
+      },
+      "tech": {
+        "heading": "Teknik & schema",
+        "robotsLabel": "robots.txt",
+        "robotsValue": "crawl-delay {seconds} s · {sitemaps, plural, one {# sitemap} other {# sitemaps}}",
+        "robotsValueNoDelay": "Ingen crawl-delay · {sitemaps, plural, one {# sitemap} other {# sitemaps}}",
+        "robotsNever": "Aldrig hämtad",
+        "robotsFetched": "Senast hämtad {when}",
+        "robotsNeverSub": "Synka för att hämta reglerna",
+        "embeddingLabel": "Embedding-modell",
+        "embeddingNone": "Ingen ännu",
+        "embeddingDims": "{dims} dimensioner",
+        "embeddingDimsPlus": "{dims} dimensioner · +{count} till",
+        "embeddingNoneSub": "Sätts vid första indexeringen",
+        "scheduleLabel": "Schema",
+        "scheduleManual": "Manuell",
+        "schedulePaused": "Nästa körning pausad efter avbrott",
+        "scheduleNext": "Nästa körning {when}",
+        "scheduleManualSub": "Genomsöks bara när du kör manuellt",
+        "scheduleEveryDays": "{days, plural, one {Varje dygn} other {Var # dygn}}",
+        "scheduleEveryHours": "Var {hours} h",
+        "scheduleEveryMinutes": "Var {minutes} min",
+        "scopeLabel": "Omfång",
+        "methodCrawl": "Följ länkar",
+        "methodSitemap": "Sitemap",
+        "methodFeed": "Flöde",
+        "methodEplatform": "E-tjänster",
+        "methodDcat": "DCAT",
+        "scopePathPrefix": "allt under start-URL:en",
+        "scopeDepth": "{depth, plural, one {djup # nivå} other {djup # nivåer}}",
+        "excludedPatterns": "{count, plural, =0 {Inga exkluderade mönster} one {# exkluderat mönster} other {# exkluderade mönster}}",
+        "edit": "Ändra",
+        "showDetails": "Visa detaljer"
+      }
     },
     "stats": {
       "pagesIndexed": "Indexerade sidor",
@@ -4092,7 +4146,9 @@
       "statusCancelled": "avbruten",
       "embedCostCurrent": "pågående körning: {amount}",
       "ofSitemapTotal": "av {total} i sitemap",
-      "ofFetchableSitemapTotal": "av {total} som hämtas"
+      "ofFetchableSitemapTotal": "av {total} som hämtas",
+      "unique": "unika",
+      "linkagesAcrossCollections": "{linkages} kopplingar över {count, plural, one {# yta} other {# ytor}}"
     },
     "indexedPages": {
       "empty": "Inga sidor indexerade än. Starta en körning för att börja indexera.",
@@ -4173,7 +4229,8 @@
         "titleFromPage": "Filer från sidan: {title}",
         "openOriginal": "Öppna original",
         "selectPrompt": "Välj en fil för att förhandsgranska"
-      }
+      },
+      "columnCollections": "Kunskapsytor"
     },
     "runHistory": {
       "empty": "Inga körningar än. Starta en från kunskapsytans sida eller vänta på nästa schemalagda körning.",

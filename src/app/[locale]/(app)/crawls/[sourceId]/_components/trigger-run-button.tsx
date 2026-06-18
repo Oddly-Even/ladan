@@ -38,7 +38,7 @@ import type { CrawlRunPageRow } from "@/lib/sources/crawl-runs";
 import { useRunPoll } from "./run-poll-context";
 import { RunDuration } from "./run-duration";
 
-type UrlFilter = "indexed" | "unchanged" | "errors" | "new" | "skipped";
+export type UrlFilter = "indexed" | "unchanged" | "errors" | "new" | "skipped";
 
 function CountCell({
   value,
@@ -66,7 +66,7 @@ function CountCell({
   );
 }
 
-function RunUrlsDialog({
+export function RunUrlsDialog({
   open,
   onOpenChange,
   pages,

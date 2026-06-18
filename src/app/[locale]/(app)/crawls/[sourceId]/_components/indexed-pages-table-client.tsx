@@ -68,6 +68,8 @@ type SerializedPage = {
   published?: string | null;
   author?: string | null;
   categories?: string[];
+  /** Collections (kunskapsytor) this URL is indexed into. */
+  collections: { slug: string; name: string }[];
 };
 
 type PreviewLabels = {
@@ -100,6 +102,7 @@ type Labels = {
   piiOptionLabels: Record<string, string>;
   columnTitle: string;
   columnUrl: string;
+  columnCollections: string;
   columnFetched: string;
   columnFiles: string;
   noTitle: string;
@@ -285,7 +288,7 @@ export function IndexedPagesTableClient({
           )}
         </button>
       ),
-      meta: { width: "w-[35%]", truncate: true },
+      meta: { width: "w-[30%]", truncate: true },
     },
     {
       id: "url",
@@ -302,7 +305,13 @@ export function IndexedPagesTableClient({
           <ExternalLink className="size-3 shrink-0" aria-hidden />
         </a>
       ),
-      meta: { width: "w-[35%]", truncate: true },
+      meta: { width: "w-[30%]", truncate: true },
+    },
+    {
+      id: "collections",
+      header: labels.columnCollections,
+      cell: ({ row }) => <CollectionBadges collections={row.original.collections} />,
+      meta: { width: "w-[20%]" },
     },
     {
       id: "fetched",
@@ -849,6 +858,36 @@ function PaginationButton({
     <Link href={href} aria-label={ariaLabel} className={className}>
       {children}
     </Link>
+  );
+}
+
+function CollectionBadges({ collections }: { collections: { slug: string; name: string }[] }) {
+  if (collections.length === 0) {
+    return <span className="text-muted-foreground/60 text-[12px]">—</span>;
+  }
+  const shown = collections.slice(0, 2);
+  const overflow = collections.length - shown.length;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {shown.map((c) => (
+        <Badge
+          key={c.slug}
+          variant="outline"
+          className="max-w-[12rem] truncate text-[11px]"
+          render={<Link href={`/collections/${c.slug}`} title={c.name} />}
+        >
+          {c.name}
+        </Badge>
+      ))}
+      {overflow > 0 ? (
+        <span
+          className="text-muted-foreground text-[11px]"
+          title={collections.map((c) => c.name).join(", ")}
+        >
+          +{overflow}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

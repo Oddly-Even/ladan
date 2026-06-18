@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { PII_KINDS, type PiiKind } from "@/lib/pii/kinds";
 import type { PiiFilter } from "@/lib/pii/list";
@@ -11,6 +10,7 @@ import { HealthBadge } from "@/components/health-badge";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import {
+  collectionsForSourcePages,
   countPagesForSource,
   linkedFilesForSource,
   listEmbeddingModelsForSource,
@@ -24,7 +24,10 @@ import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
 import { SourceSettings } from "./_components/source-settings";
-import { CrawlDiagnosticsCard } from "./_components/crawl-diagnostics";
+import { TechSchemaTiles } from "./_components/tech-schema-tiles";
+import { AbortedRunBanner } from "./_components/aborted-run-banner";
+import { SourceDetailTabs } from "./_components/source-detail-tabs";
+import { parseSourceDetailTab } from "./_components/source-detail-tabs-meta";
 import { DcatSyncCard } from "./_components/dcat-sync-card";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
@@ -46,10 +49,17 @@ export default async function SourceDetailPage({
   searchParams,
 }: {
   params: Promise<{ sourceId: string }>;
-  searchParams: Promise<{ files?: string; from?: string; page?: string; pii?: string }>;
+  searchParams: Promise<{
+    files?: string;
+    from?: string;
+    page?: string;
+    pii?: string;
+    tab?: string;
+  }>;
 }) {
   const { sourceId } = await params;
-  const { files, from, page: pageParam, pii } = await searchParams;
+  const { files, from, page: pageParam, pii, tab } = await searchParams;
+  const initialTab = parseSourceDetailTab(tab);
 
   const source = await loadCrawlSource(sourceId);
   if (!source) notFound();
@@ -104,6 +114,15 @@ export default async function SourceDetailPage({
     getFormatter(),
   ]);
 
+  // Per-URL collection membership for the visible page batch — powers the
+  // "Kunskapsytor" column. Cheap: scoped to the URLs actually on screen.
+  const collectionsByUrl = Object.fromEntries(
+    await collectionsForSourcePages(
+      sourceId,
+      pages.map((p) => p.url),
+    ),
+  );
+
   // Collections this source is NOT yet a member of — the candidates for the
   // "Koppla till kunskapsyta" dialog. An empty list disables the trigger.
   const linkableCollections = allCollections
@@ -138,9 +157,11 @@ export default async function SourceDetailPage({
   const fromCollection = from ? source.collections.find((c) => c.slug === from) : undefined;
   const backHref = fromCollection ? `/collections/${fromCollection.slug}` : "/crawls";
   const backLabel = fromCollection?.name ?? tSidebar("crawls");
+  // Every consumer here is a filter/clear link inside the "Indexerade sidor"
+  // tab, so keep the user on that tab across navigation.
   function pageHref(params: Record<string, string | undefined>): string {
     const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) {
+    for (const [k, v] of Object.entries({ ...params, tab: "pages" })) {
       if (v !== undefined && v !== "") qs.set(k, v);
     }
     const query = qs.toString();
@@ -196,124 +217,129 @@ export default async function SourceDetailPage({
 
       <LiveRunProgress />
 
+      <AbortedRunBanner
+        run={lastTerminalRun}
+        collectionSlug={actionCollectionSlug}
+        sourceId={sourceId}
+        crawlDelaySeconds={source.robotsState?.crawlDelaySeconds ?? null}
+        requestDelaySeconds={source.requestDelaySeconds}
+      />
+
       <SourceStatsTiles
         stats={stats}
         collectionsCount={source.collections.length}
         crawlType={source.crawlType}
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        {source.collections.map((c) => (
-          <Badge key={c.id} variant="outline" render={<Link href={`/collections/${c.slug}`} />}>
-            {c.name}
-          </Badge>
-        ))}
-        <LinkToCollectionDialog
-          sourceId={sourceId}
-          collections={linkableCollections}
-          embeddingModels={modelOptions.models}
-          defaultEmbeddingModelId={modelOptions.defaultId}
-        />
-      </div>
+      <SourceDetailTabs
+        initialTab={initialTab}
+        pagesCount={format.number(stats.totalPagesIndexed)}
+        overview={
+          <div className="grid gap-6">
+            <section className="grid gap-3">
+              <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+                {t("linkedCollections")}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {source.collections.map((c) => (
+                  <Badge
+                    key={c.id}
+                    variant="outline"
+                    render={<Link href={`/collections/${c.slug}`} />}
+                  >
+                    {c.name}
+                  </Badge>
+                ))}
+                <LinkToCollectionDialog
+                  sourceId={sourceId}
+                  collections={linkableCollections}
+                  embeddingModels={modelOptions.models}
+                  defaultEmbeddingModelId={modelOptions.defaultId}
+                />
+              </div>
+            </section>
 
-      {source.crawlType === "dcat" ? <DcatSyncCard state={source.dcatState} /> : null}
+            {source.crawlType === "dcat" ? <DcatSyncCard state={source.dcatState} /> : null}
 
-      <CrawlDiagnosticsCard
-        sourceId={sourceId}
-        stats={stats}
-        indexLinkedFiles={source.indexLinkedFiles}
-        indexLinkedDatasets={source.indexLinkedDatasets}
-        robots={source.robotsState}
-        configuredDelaySeconds={source.requestDelaySeconds}
-        skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
-        datasetsSkippedLastRun={lastTerminalRun?.datasetsSkipped ?? null}
-        showRobots={source.crawlType !== "open_eplatform" && source.crawlType !== "dcat"}
+            <TechSchemaTiles
+              sourceId={sourceId}
+              stats={stats}
+              robots={source.robotsState}
+              showRobots={source.crawlType !== "open_eplatform" && source.crawlType !== "dcat"}
+              configuredDelaySeconds={source.requestDelaySeconds}
+              embeddingModels={embeddingModels}
+              refreshIntervalMinutes={source.refreshIntervalMinutes}
+              autoRefresh={source.autoRefresh}
+              nextRefreshAt={source.nextRefreshAt}
+              paused={source.paused}
+              crawlType={source.crawlType}
+              crawlScope={source.crawlScope}
+              depth={source.depth}
+              excludeUrlPatterns={source.excludeUrlPatterns}
+              indexLinkedFiles={source.indexLinkedFiles}
+              indexLinkedDatasets={source.indexLinkedDatasets}
+              skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
+              datasetsSkippedLastRun={lastTerminalRun?.datasetsSkipped ?? null}
+            />
+
+            <TriggerRunSection sourceId={sourceId} />
+          </div>
+        }
+        pages={
+          <IndexedPagesTable
+            sourceId={sourceId}
+            crawlType={source.crawlType}
+            pages={pages}
+            total={indexedPagesTotal}
+            page={pageNum}
+            pageSize={PAGES_PER_PAGE}
+            paginationHrefBase={`/crawls/${sourceId}`}
+            paginationExtraParams={{
+              files: showFilePagesOnly ? "1" : undefined,
+              pii: piiParam,
+              from,
+              tab: "pages",
+            }}
+            fileFilter={
+              showFilePagesOnly ? { active: true, clearHref: clearFileFilterHref } : undefined
+            }
+            piiFilter={{
+              active: piiParam ?? null,
+              total: piiPagesTotal,
+              options: piiOptions,
+              clearHref: piiClearHref,
+            }}
+            linkedFiles={Object.fromEntries(
+              Array.from(linkedFiles.entries()).map(([k, v]) => [
+                k,
+                v.map((f) => ({ ...f, fetchedAt: new Date(f.fetchedAt).toISOString() })),
+              ]),
+            )}
+            pageStatuses={Object.fromEntries(pageStatuses)}
+            collectionsByUrl={collectionsByUrl}
+          />
+        }
+        settings={
+          <SourceSettings
+            sourceId={sourceId}
+            collectionSlug={actionCollectionSlug}
+            initial={{
+              url: source.url,
+              crawlType: source.crawlType,
+              depth: source.depth,
+              crawlScope: source.crawlScope,
+              refreshIntervalMinutes: source.refreshIntervalMinutes,
+              autoRefresh: source.autoRefresh,
+              httpAuthUser: source.httpAuthUser,
+              indexLinkedFiles: source.indexLinkedFiles,
+              indexLinkedDatasets: source.indexLinkedDatasets,
+              excludeUrlPatterns: source.excludeUrlPatterns,
+              maxRequestsPerMinute: source.maxRequestsPerMinute,
+              requestDelaySeconds: source.requestDelaySeconds,
+            }}
+          />
+        }
       />
-
-      <Card className="mb-6 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-            {t("embeddedWith")}
-          </span>
-          {embeddingModels.length === 0 ? (
-            <span className="text-muted-foreground text-[12px]">{t("embeddedWithNone")}</span>
-          ) : (
-            embeddingModels.map((m) => (
-              <Badge
-                key={m.id}
-                variant={m.hasEmbeddings ? "outline" : "secondary"}
-                className="font-mono"
-              >
-                {m.name}
-                <span className="text-muted-foreground">
-                  · {m.dim}d{m.hasEmbeddings ? "" : ` · ${t("embeddedWithPending")}`}
-                </span>
-              </Badge>
-            ))
-          )}
-        </div>
-      </Card>
-
-      <SourceSettings
-        sourceId={sourceId}
-        collectionSlug={actionCollectionSlug}
-        initial={{
-          url: source.url,
-          crawlType: source.crawlType,
-          depth: source.depth,
-          crawlScope: source.crawlScope,
-          refreshIntervalMinutes: source.refreshIntervalMinutes,
-          autoRefresh: source.autoRefresh,
-          httpAuthUser: source.httpAuthUser,
-          indexLinkedFiles: source.indexLinkedFiles,
-          indexLinkedDatasets: source.indexLinkedDatasets,
-          excludeUrlPatterns: source.excludeUrlPatterns,
-          maxRequestsPerMinute: source.maxRequestsPerMinute,
-          requestDelaySeconds: source.requestDelaySeconds,
-        }}
-      />
-
-      <TriggerRunSection sourceId={sourceId} />
-
-      <section className="grid gap-3">
-        <h2 className="text-base font-medium tracking-[-0.01em]">
-          {showFilePagesOnly
-            ? t("indexedFilePagesTitle", { count: format.number(indexedPagesTotal) })
-            : source.crawlType === "feed"
-              ? t("indexedEntriesTitle", { count: format.number(stats.totalPagesIndexed) })
-              : t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
-        </h2>
-        <IndexedPagesTable
-          sourceId={sourceId}
-          crawlType={source.crawlType}
-          pages={pages}
-          total={indexedPagesTotal}
-          page={pageNum}
-          pageSize={PAGES_PER_PAGE}
-          paginationHrefBase={`/crawls/${sourceId}`}
-          paginationExtraParams={{
-            files: showFilePagesOnly ? "1" : undefined,
-            pii: piiParam,
-            from,
-          }}
-          fileFilter={
-            showFilePagesOnly ? { active: true, clearHref: clearFileFilterHref } : undefined
-          }
-          piiFilter={{
-            active: piiParam ?? null,
-            total: piiPagesTotal,
-            options: piiOptions,
-            clearHref: piiClearHref,
-          }}
-          linkedFiles={Object.fromEntries(
-            Array.from(linkedFiles.entries()).map(([k, v]) => [
-              k,
-              v.map((f) => ({ ...f, fetchedAt: new Date(f.fetchedAt).toISOString() })),
-            ]),
-          )}
-          pageStatuses={Object.fromEntries(pageStatuses)}
-        />
-      </section>
     </RunPollProvider>
   );
 }

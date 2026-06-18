@@ -12,7 +12,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog, collection, piiSafeValue, sourceDocument } from "@/lib/db/schema";
+import { auditLog, piiSafeValue } from "@/lib/db/schema";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createProviderCredential } from "@/lib/providers/credentials";

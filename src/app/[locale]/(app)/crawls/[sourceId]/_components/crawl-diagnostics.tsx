@@ -71,6 +71,25 @@ type Props = {
   showRobots: boolean;
 };
 
+/**
+ * Whether `CrawlDiagnosticsCard` would render anything. The detail page calls
+ * this to decide if the "show details" collapsible below the tech tiles is
+ * worth showing — robots now lives in its own tile, so this checks only the
+ * sitemap-disposition / health / datasets-skipped sections (i.e. with
+ * `showRobots` off).
+ */
+export function hasCrawlDiagnostics(
+  stats: SourceStats,
+  opts: { indexLinkedDatasets: boolean; datasetsSkippedLastRun: number | null },
+): boolean {
+  const showSitemapHealth = Boolean(
+    stats.sitemapHealth?.lastError || stats.sitemapHealth?.lastSuccessAt,
+  );
+  const showBreakdown = Boolean(stats.sitemapDisposition);
+  const showDatasetsSkipped = !opts.indexLinkedDatasets && (opts.datasetsSkippedLastRun ?? 0) > 0;
+  return showSitemapHealth || showBreakdown || showDatasetsSkipped;
+}
+
 export async function CrawlDiagnosticsCard({
   sourceId,
   stats,

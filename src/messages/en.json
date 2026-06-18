@@ -4091,7 +4091,61 @@
         "recrawlQueued": "New indexing run queued",
         "recrawlFailed": "Could not start a new indexing run"
       },
-      "moreRunActions": "More indexing actions"
+      "moreRunActions": "More indexing actions",
+      "tabs": {
+        "overview": "Overview",
+        "pages": "Indexed pages",
+        "settings": "Settings"
+      },
+      "linkedCollections": "Linked collections",
+      "abortedRun": {
+        "cancelledTitle": "Last run was aborted after {done} of ~{total} pages",
+        "cancelledTitleNoTotal": "Last run was aborted after {done} pages",
+        "cancelledHint": "Run again to continue the crawl.",
+        "crawlDelayDiagnosis": "Time limit reached after {duration} — the site's <code>crawl-delay: {seconds} s</code> makes crawling slow. Raise the rate limit or split the source to finish in time.",
+        "failedTitle": "Last run failed",
+        "failedHint": "Try again, or open the log to see what went wrong.",
+        "partialTitle": "Last run finished with errors after {done} of {total} pages",
+        "partialTitleNoTotal": "Last run finished with errors ({done} pages)",
+        "partialHint": "Some pages could not be fetched. Open the log for details.",
+        "robotsBlockedTitle": "Crawl was blocked by robots.txt",
+        "robotsBlockedHint": "The site's robots.txt disallows crawling the start URL.",
+        "viewLog": "View log",
+        "retry": "Try again"
+      },
+      "tech": {
+        "heading": "Technology & schedule",
+        "robotsLabel": "robots.txt",
+        "robotsValue": "crawl-delay {seconds} s · {sitemaps, plural, one {# sitemap} other {# sitemaps}}",
+        "robotsValueNoDelay": "No crawl-delay · {sitemaps, plural, one {# sitemap} other {# sitemaps}}",
+        "robotsNever": "Never fetched",
+        "robotsFetched": "Last fetched {when}",
+        "robotsNeverSub": "Sync to fetch the rules",
+        "embeddingLabel": "Embedding model",
+        "embeddingNone": "None yet",
+        "embeddingDims": "{dims} dimensions",
+        "embeddingDimsPlus": "{dims} dimensions · +{count} more",
+        "embeddingNoneSub": "Set on first indexing",
+        "scheduleLabel": "Schedule",
+        "scheduleManual": "Manual",
+        "schedulePaused": "Next run paused after abort",
+        "scheduleNext": "Next run {when}",
+        "scheduleManualSub": "Crawled only when you run it manually",
+        "scheduleEveryDays": "{days, plural, one {Every day} other {Every # days}}",
+        "scheduleEveryHours": "Every {hours} h",
+        "scheduleEveryMinutes": "Every {minutes} min",
+        "scopeLabel": "Scope",
+        "methodCrawl": "Follow links",
+        "methodSitemap": "Sitemap",
+        "methodFeed": "Feed",
+        "methodEplatform": "E-services",
+        "methodDcat": "DCAT",
+        "scopePathPrefix": "everything under the start URL",
+        "scopeDepth": "{depth, plural, one {depth # level} other {depth # levels}}",
+        "excludedPatterns": "{count, plural, =0 {No excluded patterns} one {# excluded pattern} other {# excluded patterns}}",
+        "edit": "Edit",
+        "showDetails": "Show details"
+      }
     },
     "stats": {
       "pagesIndexed": "Pages indexed",
@@ -4117,7 +4171,9 @@
       "statusCancelled": "cancelled",
       "embedCostCurrent": "current run: {amount}",
       "ofSitemapTotal": "of {total} in sitemap",
-      "ofFetchableSitemapTotal": "of {total} to fetch"
+      "ofFetchableSitemapTotal": "of {total} to fetch",
+      "unique": "unique",
+      "linkagesAcrossCollections": "{linkages} links across {count, plural, one {# collection} other {# collections}}"
     },
     "indexedPages": {
       "empty": "No pages indexed yet. Trigger a run to start ingesting.",
@@ -4198,7 +4254,8 @@
         "titleFromPage": "Files from page: {title}",
         "openOriginal": "Open original",
         "selectPrompt": "Select a file to preview"
-      }
+      },
+      "columnCollections": "Collections"
     },
     "runHistory": {
       "empty": "No runs yet. Trigger one from the Knowledge space page or wait for the next scheduled tick.",

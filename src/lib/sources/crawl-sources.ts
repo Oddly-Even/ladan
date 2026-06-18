@@ -1050,14 +1050,23 @@ export async function listPagesForSource(
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
   const filters = pageListFilters(sourceId, opts.withLinkedFiles ?? false, opts.pii);
-  return db
-    .select({
+  const fetchedAtExpr = sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`;
+
+  // A source linked to N collections holds one near-identical `source_document`
+  // row per (URL × collection). DISTINCT ON (external_id) collapses those to a
+  // single representative row — the most-recently-fetched copy — so the list
+  // shows each URL once. The collections each URL belongs to are aggregated
+  // separately by `collectionsForSourcePages`.
+  const deduped = db
+    .selectDistinctOn([sourceDocument.externalId], {
       id: sourceDocument.id,
       dataSourceId: sourceDocument.dataSourceId,
       collectionId: sourceDocument.collectionId,
       kind: sourceDocument.kind,
       externalId: sourceDocument.externalId,
-      url: sourceDocument.externalId,
+      // Aliased so the subquery doesn't emit two columns both named
+      // `external_id` (ambiguous when the outer query selects from it).
+      url: sql<string>`${sourceDocument.externalId}`.as("url"),
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       path: sourceDocument.path,
@@ -1070,10 +1079,9 @@ export async function listPagesForSource(
       status: sourceDocument.status,
       error: sourceDocument.error,
       embeddingModelId: sourceDocument.embeddingModelId,
-      fetchedAt:
-        sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`.mapWith(
-          sourceDocument.fetchedAt,
-        ),
+      // Raw-SQL columns referenced from the outer query must carry an explicit
+      // alias, hence `.as("fetchedAt")`.
+      fetchedAt: fetchedAtExpr.mapWith(sourceDocument.fetchedAt).as("fetchedAt"),
       etag: sourceDocument.etag,
       lastModified: sourceDocument.lastModified,
       publishedAt: sourceDocument.publishedAt,
@@ -1094,9 +1102,12 @@ export async function listPagesForSource(
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(and(...filters))
-    .orderBy(desc(sql`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`))
-    .limit(limit)
-    .offset(offset);
+    // DISTINCT ON requires the leftmost ORDER BY to be external_id; the
+    // fetched-at tiebreak keeps the freshest row per URL.
+    .orderBy(sourceDocument.externalId, desc(fetchedAtExpr))
+    .as("deduped_pages");
+
+  return db.select().from(deduped).orderBy(desc(deduped.fetchedAt)).limit(limit).offset(offset);
 }
 
 export async function countPagesForSource(
@@ -1104,11 +1115,49 @@ export async function countPagesForSource(
   opts: { withLinkedFiles?: boolean; pii?: PiiFilter } = {},
 ): Promise<number> {
   const [row] = await db
-    .select({ count: sql<number>`COUNT(*)::int` })
+    .select({ count: sql<number>`COUNT(DISTINCT ${sourceDocument.externalId})::int` })
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false, opts.pii)));
   return row?.count ?? 0;
+}
+
+/**
+ * Maps each indexed URL (`external_id`) to the collections it belongs to. A
+ * crawl source linked to several kunskapsytor holds the page once per
+ * collection; this groups those rows so the indexed-pages table can show one
+ * row per URL with a badge per collection. Scoped to the supplied `urls` (the
+ * visible page batch) so it stays a small lookup.
+ */
+export async function collectionsForSourcePages(
+  sourceId: string,
+  urls: string[],
+): Promise<Map<string, { slug: string; name: string }[]>> {
+  const map = new Map<string, { slug: string; name: string }[]>();
+  if (urls.length === 0) return map;
+  const rows = await db
+    .selectDistinct({
+      externalId: sourceDocument.externalId,
+      slug: collection.slug,
+      name: collection.name,
+    })
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+    .innerJoin(collection, eq(collection.id, sourceDocument.collectionId))
+    .where(
+      and(
+        eq(dataSource.crawlSourceId, sourceId),
+        inArray(sourceDocument.externalId, urls),
+        inSourceDocumentKinds(["web_page", "e_service", "feed_entry"]),
+      ),
+    )
+    .orderBy(collection.name);
+  for (const r of rows) {
+    const list = map.get(r.externalId) ?? [];
+    list.push({ slug: r.slug, name: r.name });
+    map.set(r.externalId, list);
+  }
+  return map;
 }
 
 function pageListFilters(sourceId: string, withLinkedFiles: boolean, pii?: PiiFilter) {
@@ -1180,7 +1229,15 @@ export async function linkedFilesForSource(
 }
 
 export type SourceStats = {
+  /** Unique indexed URLs — `COUNT(DISTINCT external_id)`, deduped across collections. */
   totalPagesIndexed: number;
+  /**
+   * Raw `source_document` row count for this source. A source linked to N
+   * collections holds one row per (URL × collection), so this is
+   * `totalPagesIndexed × (collections holding the page)`. Surfaced as the
+   * "N kopplingar över M ytor" subtext, never as the headline.
+   */
+  pageLinkages: number;
   /** Total URLs in the sitemap (from `sitemap_state.urlCount`). Null when no sitemap has been loaded yet. */
   sitemapUrlCount: number | null;
   /**
@@ -1227,7 +1284,10 @@ export type SourceStats = {
 export async function sourceStats(sourceId: string): Promise<SourceStats> {
   const [[pageCountRow], [sourceRow]] = await Promise.all([
     db
-      .select({ count: sql<number>`COUNT(*)::int` })
+      .select({
+        unique: sql<number>`COUNT(DISTINCT ${sourceDocument.externalId})::int`,
+        linkages: sql<number>`COUNT(*)::int`,
+      })
       .from(sourceDocument)
       .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
       .where(
@@ -1242,7 +1302,8 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
       .where(eq(crawlSource.id, sourceId))
       .limit(1),
   ]);
-  const totalPagesIndexed = pageCountRow?.count ?? 0;
+  const totalPagesIndexed = pageCountRow?.unique ?? 0;
+  const pageLinkages = pageCountRow?.linkages ?? 0;
   const sitemapState = sourceRow?.sitemapState ?? null;
   const sitemapHealth = sitemapState
     ? {
@@ -1321,6 +1382,7 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
 
   return {
     totalPagesIndexed,
+    pageLinkages,
     sitemapUrlCount: sitemapState?.urlCount ?? null,
     sitemapHealth,
     sitemapDisposition,

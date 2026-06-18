@@ -16,6 +16,7 @@ export async function IndexedPagesTable({
   piiFilter,
   linkedFiles,
   pageStatuses,
+  collectionsByUrl,
 }: {
   sourceId: string;
   crawlType: string;
@@ -35,6 +36,8 @@ export async function IndexedPagesTable({
   };
   linkedFiles?: Record<string, SerializedLinkedFile[]>;
   pageStatuses?: Record<string, string>;
+  /** Collections each URL belongs to — drives the "Kunskapsytor" column. */
+  collectionsByUrl?: Record<string, { slug: string; name: string }[]>;
 }) {
   const [t, format] = await Promise.all([getTranslations("Sources.indexedPages"), getFormatter()]);
   const statuses = pageStatuses ?? {};
@@ -79,6 +82,7 @@ export async function IndexedPagesTable({
         isFeed && Array.isArray(md.categories)
           ? md.categories.filter((c): c is string => typeof c === "string")
           : [],
+      collections: collectionsByUrl?.[p.url] ?? [],
     };
   });
 
@@ -142,6 +146,7 @@ export async function IndexedPagesTable({
         },
         columnTitle: t("columnTitle"),
         columnUrl: t("columnUrl"),
+        columnCollections: t("columnCollections"),
         columnFetched: t("columnFetched"),
         columnFiles: t("columnFiles"),
         noTitle: t("noTitle"),

@@ -52,10 +52,12 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import {
+  collectionsForSourcePages,
   countPagesForSource,
   createCrawlSourceForCollection,
   linkedFilesForSource,
   listPagesForSource,
+  sourceStats,
 } from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
@@ -195,6 +197,88 @@ describe("source page listing", () => {
 
     const linkedFiles = await linkedFilesForSource(source.id);
     expect(linkedFiles.get(withFileUrl)?.[0]?.fetchedAt).toBeInstanceOf(Date);
+  });
+
+  it("dedupes counts/list and aggregates collections when a source spans several kunskapsytor", async () => {
+    const { slug } = await bootstrapCollection("pages-multi-collection");
+    const { source } = await createCrawlSourceForCollection(slug, {
+      url: "https://multi.example.com/root",
+      crawlType: "crawl",
+      depth: 1,
+    });
+    const [dsA] = await db
+      .select()
+      .from(dataSource)
+      .where(sql`${dataSource.crawlSourceId} = ${source.id}::uuid`)
+      .limit(1);
+    if (!dsA) throw new Error("expected web data_source");
+    const [collA] = await db
+      .select({
+        id: collection.id,
+        name: collection.name,
+        embeddingModelId: collection.embeddingModelId,
+      })
+      .from(collection)
+      .where(sql`${collection.slug} = ${slug}`)
+      .limit(1);
+    if (!collA) throw new Error("expected collection A");
+
+    // A second kunskapsyta the same crawl source is linked to — this is what
+    // produces the (page × collection) fan-out the dedup must collapse.
+    const collB = await createCollection({
+      slug: "pages-multi-collection-b",
+      name: "Bygglovsassistent",
+      embeddingModelId: collA.embeddingModelId,
+    });
+    await db.insert(collectionSource).values({ collectionId: collB.id, crawlSourceId: source.id });
+    const [dsB] = await db
+      .insert(dataSource)
+      .values({
+        collectionId: collB.id,
+        kind: dsA.kind,
+        name: dsA.name,
+        slug: dsA.slug,
+        crawlSourceId: source.id,
+        config: dsA.config,
+      })
+      .returning();
+    if (!dsB) throw new Error("expected cloned data_source");
+
+    const urls = ["https://multi.example.com/a", "https://multi.example.com/b"];
+    const docRows = [dsA, dsB].flatMap((ds, i) =>
+      urls.map((url, j) => ({
+        collectionId: ds.collectionId,
+        dataSourceId: ds.id,
+        kind: "web_page" as const,
+        externalId: url,
+        uri: url,
+        contentHash: Buffer.from(`${i}-${j}`),
+        title: `Page ${j}`,
+        rawText: "body",
+        embeddingModelId: collA.embeddingModelId,
+        fetchedAt: new Date(`2026-02-0${j + 1}T00:00:00Z`),
+        effectiveDate: new Date(`2026-02-0${j + 1}T00:00:00Z`),
+      })),
+    );
+    await db.insert(sourceDocument).values(docRows);
+
+    // 2 URLs × 2 collections = 4 raw rows, but only 2 unique pages.
+    const stats = await sourceStats(source.id);
+    expect(stats.totalPagesIndexed).toBe(2);
+    expect(stats.pageLinkages).toBe(4);
+
+    await expect(countPagesForSource(source.id)).resolves.toBe(2);
+    const pages = await listPagesForSource(source.id);
+    expect(pages).toHaveLength(2);
+    expect(new Set(pages.map((p) => p.url))).toEqual(new Set(urls));
+
+    const byUrl = await collectionsForSourcePages(source.id, urls);
+    expect(
+      byUrl
+        .get(urls[0]!)
+        ?.map((c) => c.name)
+        .sort(),
+    ).toEqual([collA.name, "Bygglovsassistent"].sort());
   });
 });
 

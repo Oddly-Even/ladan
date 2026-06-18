@@ -35,6 +35,10 @@ export async function SourceStatsTiles({
     <span className="text-muted-foreground text-[11px]">{t("noRunsYet")}</span>
   );
 
+  // A source linked to >1 collection holds each page once per collection, so
+  // the raw linkage count exceeds the unique-URL count. Surface both honestly.
+  const hasFanOut = stats.pageLinkages > stats.totalPagesIndexed;
+
   const costValue = stats.embedCostCurrency
     ? formatCost(stats.embedCost30d, stats.embedCostCurrency, format)
     : "—";
@@ -55,14 +59,28 @@ export async function SourceStatsTiles({
     <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <Tile
         label={crawlType === "feed" ? t("entriesIndexed") : t("pagesIndexed")}
-        value={format.number(stats.totalPagesIndexed)}
+        value={
+          hasFanOut ? (
+            <span className="inline-flex items-baseline gap-1.5">
+              {format.number(stats.totalPagesIndexed)}
+              <span className="text-muted-foreground text-[13px] font-normal">{t("unique")}</span>
+            </span>
+          ) : (
+            format.number(stats.totalPagesIndexed)
+          )
+        }
       >
         <span className="text-muted-foreground text-[11px]">
-          {stats.sitemapUrlCount != null
-            ? t(stats.sitemapDisposition ? "ofFetchableSitemapTotal" : "ofSitemapTotal", {
-                total: format.number(fetchableSitemapUrls ?? stats.sitemapUrlCount),
+          {hasFanOut
+            ? t("linkagesAcrossCollections", {
+                linkages: format.number(stats.pageLinkages),
+                count: collectionsCount,
               })
-            : t("acrossAllRuns")}
+            : stats.sitemapUrlCount != null
+              ? t(stats.sitemapDisposition ? "ofFetchableSitemapTotal" : "ofSitemapTotal", {
+                  total: format.number(fetchableSitemapUrls ?? stats.sitemapUrlCount),
+                })
+              : t("acrossAllRuns")}
         </span>
       </Tile>
       <Tile label={t("lastRun")} value={renderLastRun(stats, t)}>
