@@ -348,7 +348,7 @@ export function SourceCatalogPanel({
       >
         {/* Master header / bulk bar. */}
         {selectedCount > 0 ? (
-          <div className="border-border bg-brand-muted/30 flex items-center gap-3 border-b px-4 py-2.5">
+          <div className="border-border bg-brand-muted/30 flex min-h-14 items-center gap-3 border-b px-4 py-2">
             <Checkbox checked aria-label={t("bulk.clear")} onCheckedChange={clearSelection} />
             <span className="text-brand-strong text-sm font-medium">
               {t("bulk.selected", { count: selectedCount })}
@@ -382,7 +382,7 @@ export function SourceCatalogPanel({
             </div>
           </div>
         ) : (
-          <div className="border-border flex items-center gap-3 border-b px-4 py-2.5">
+          <div className="border-border flex min-h-14 items-center gap-3 border-b px-4 py-2">
             <Checkbox
               checked={loadedEntries.length > 0 && loadedEntries.every((e) => selected.has(e.id))}
               indeterminate={selected.size > 0 && !loadedEntries.every((e) => selected.has(e.id))}
