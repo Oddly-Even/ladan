@@ -56,7 +56,7 @@ export type { PiiCounts, PiiKind, PiiMatches, PiiSafeSet } from "./kinds";
  * the last four. Greedy `\d{6,8}` backtracks so both separated and
  * unseparated forms of both lengths match. Validation kills false positives.
  */
-const CANDIDATE_RE = /\b\d{6,8}[-+]?\d{4}\b/g;
+export const CANDIDATE_RE = /\b\d{6,8}[-+]?\d{4}\b/g;
 
 const PNR_OPTIONS = { allowCoordinationNumber: true, allowInterimNumber: false };
 

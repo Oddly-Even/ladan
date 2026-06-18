@@ -4345,9 +4345,7 @@
   "Compliance": {
     "metaTitle": "Personuppgifter",
     "title": "Personuppgifter",
-    "subtitle": "Alla identifierare som skanningen hittat i indexerat innehåll, med dokumenten som innehåller dem. Markera ofarliga värden som betrodda – de räknas inte längre som personuppgifter och maskeras aldrig.",
-    "emptyTitle": "Inga identifierare hittades",
-    "emptyDescription": "Skanningen har inte hittat några personuppgifter i indexerat innehåll, eller så matchar det aktuella filtret ingenting.",
+    "subtitle": "Identifierare som skanningen hittat i indexerat innehåll. Markera ofarliga värden som betrodda – de räknas inte längre som personuppgifter och maskeras aldrig.",
     "kinds": {
       "personnummer": "Personnummer",
       "samordningsnummer": "Samordningsnummer",
@@ -4358,44 +4356,53 @@
       "searchPlaceholder": "Sök värde…",
       "searchLabel": "Sök identifierare"
     },
+    "tabs": {
+      "flagged": "Flaggade",
+      "trusted": "Betrodda"
+    },
     "table": {
-      "columnKind": "Typ",
-      "columnValue": "Identifierare",
-      "columnDocuments": "Dokument",
-      "columnStatus": "Status",
       "safeBadge": "Betrodd",
       "flaggedBadge": "Flaggad",
-      "markSafe": "Markera som betrodd",
-      "removeSafe": "Ta bort betrodd status"
+      "markSafe": "Markera som betrodd"
     },
-    "markSafeDialog": {
-      "title": "Markera som betrodd",
-      "description": "Värdet räknas inte längre som en personuppgift: det flaggar inga dokument och maskeringen lämnar det läsbart. Dokument som innehåller värdet synkas om i bakgrunden.",
-      "commentLabel": "Kommentar (valfritt)",
-      "commentPlaceholder": "Varför är värdet ofarligt?",
-      "submit": "Markera som betrodd",
+    "bulk": {
+      "selectAll": "Markera alla",
+      "hint": "Markera flera och betroda dem i ett svep",
+      "markSafe": "{count, plural, one {Markera # som betrodd} other {Markera # som betrodda}}",
+      "toastAdded": "{count, plural, one {# värde markerat som betrott. Dokument synkas om i bakgrunden.} other {# värden markerade som betrodda. Dokument synkas om i bakgrunden.}}"
+    },
+    "trust": {
       "toastAdded": "{count, plural, =0 {Markerat som betrott. Inga indexerade dokument berörs.} one {Markerat som betrott. # dokument synkas om.} other {Markerat som betrott. # dokument synkas om.}}",
       "toastFailed": "Kunde inte markera värdet som betrott."
     },
-    "removeSafeDialog": {
-      "title": "Ta bort betrodd status",
-      "description": "Värdet räknas som en personuppgift igen: dokument som innehåller det flaggas och den konfigurerade maskeringen tillämpas på nytt i bakgrunden.",
-      "confirm": "Ta bort",
-      "toastRemoved": "{count, plural, =0 {Borttaget från betrodda värden. Inga indexerade dokument berörs.} one {Borttaget från betrodda värden. # dokument synkas om.} other {Borttaget från betrodda värden. # dokument synkas om.}}",
-      "toastFailed": "Kunde inte ta bort värdet."
+    "restore": {
+      "button": "Återställ",
+      "toastRemoved": "{count, plural, =0 {Återställt till flaggat. Inga indexerade dokument berörs.} one {Återställt till flaggat. # dokument synkas om.} other {Återställt till flaggat. # dokument synkas om.}}",
+      "toastFailed": "Kunde inte återställa värdet."
     },
+    "occurrences": {
+      "heading": "{count, plural, one {# förekomst – värdet i sitt sammanhang} other {# förekomster – värdet i sitt sammanhang}}",
+      "open": "Öppna",
+      "section": "Avsnitt ”{name}”",
+      "showAll": "Visa alla {count, plural, one {# förekomst} other {# förekomster}}"
+    },
+    "addTrusted": {
+      "button": "Lägg till betrott värde",
+      "dialogTitle": "Lägg till betrott värde",
+      "dialogDescription": "Ange ett värde du vet är ofarligt. Det vitlistas direkt – även om skanningen inte flaggat det ännu.",
+      "kindLabel": "Typ",
+      "valueLabel": "Värde",
+      "valueHint": "Exakt matchning. Maskeras aldrig och räknas inte som personuppgift.",
+      "toastAdded": "{count, plural, =0 {Betrott värde tillagt. Inga indexerade dokument berörs.} one {Betrott värde tillagt. # dokument synkas om.} other {Betrott värde tillagt. # dokument synkas om.}}",
+      "toastFailed": "Kunde inte lägga till värdet."
+    },
+    "emptyFlagged": "Inga flaggade identifierare. Skanningen har inte hittat några personuppgifter, eller så matchar filtret ingenting.",
+    "emptyTrusted": "Inga betrodda värden ännu. Markera en flaggad identifierare som betrodd, eller lägg till ett värde.",
     "documents": {
-      "count": "{count, plural, one {# dokument} other {# dokument}}",
-      "columnTitle": "Dokument",
-      "columnCollection": "Kunskapsyta",
-      "columnKind": "Typ",
-      "columnUpdated": "Uppdaterad",
-      "open": "Öppna källdokument",
-      "noTitle": "Namnlös",
-      "showAll": "Visa alla {count, plural, one {# dokument} other {# dokument}}"
+      "noTitle": "Namnlös"
     },
     "documentsPage": {
-      "metaTitle": "Dokument med personuppgifter",
+      "metaTitle": "Förekomster av personuppgift",
       "back": "Personuppgifter"
     },
     "docKinds": {
@@ -4405,34 +4412,6 @@
       "feed_entry": "Flödesinlägg",
       "push": "Push",
       "manual_upload": "Uppladdning"
-    },
-    "safeList": {
-      "title": "Betrodda värden",
-      "subtitle": "Granskade identifierare som inte behandlas som personuppgifter.",
-      "add": "Lägg till betrott värde",
-      "empty": "Inga betrodda värden ännu. Markera en identifierare ovan som betrodd, eller lägg till ett värde här.",
-      "columnKind": "Typ",
-      "columnValue": "Värde",
-      "columnComment": "Kommentar",
-      "columnAdded": "Tillagd",
-      "remove": "Ta bort",
-      "toastAdded": "{count, plural, =0 {Betrott värde tillagt. Inga indexerade dokument berörs.} one {Betrott värde tillagt. # dokument synkas om.} other {Betrott värde tillagt. # dokument synkas om.}}",
-      "toastRemoved": "{count, plural, =0 {Betrott värde borttaget. Inga indexerade dokument berörs.} one {Betrott värde borttaget. # dokument synkas om.} other {Betrott värde borttaget. # dokument synkas om.}}",
-      "toastFailed": "Något gick fel.",
-      "addDialog": {
-        "title": "Lägg till betrott värde",
-        "description": "Värdet räknas inte som en personuppgift: det flaggar inga dokument och maskeringen lämnar det läsbart. Redan indexerade dokument synkas om i bakgrunden.",
-        "kindLabel": "Typ",
-        "valueLabel": "Värde",
-        "commentLabel": "Kommentar (valfritt)",
-        "commentPlaceholder": "Varför är värdet ofarligt?",
-        "submit": "Lägg till"
-      },
-      "removeDialog": {
-        "title": "Ta bort betrott värde",
-        "description": "Värdet räknas som en personuppgift igen: dokument som innehåller det flaggas och den konfigurerade maskeringen tillämpas på nytt i bakgrunden.",
-        "confirm": "Ta bort"
-      }
     },
     "pagination": {
       "previous": "Föregående",

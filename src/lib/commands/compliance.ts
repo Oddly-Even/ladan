@@ -117,6 +117,53 @@ export function addPiiSafeValueCommand(authz: AuthzContext, input: AddPiiSafeVal
   );
 }
 
+export const AddPiiSafeValuesShape = {
+  values: z
+    .array(z.object({ kind: z.enum(PII_KINDS), value: z.string().min(1).max(320) }))
+    .min(1)
+    .max(100)
+    .describe("Identifiers to vet as safe in one batch — any standard spelling."),
+};
+export const AddPiiSafeValuesSchema = z.object(AddPiiSafeValuesShape);
+export type AddPiiSafeValuesInput = z.infer<typeof AddPiiSafeValuesSchema>;
+
+/**
+ * Vet several identifiers as safe in one sweep (the register's bulk action).
+ * Canonicalizes and dedups up front so one invalid value fails the whole batch
+ * before any write, then upserts + resyncs each distinct value. One audit row
+ * covers the batch; the affected-document total sums every resync.
+ */
+export function addPiiSafeValuesCommand(authz: AuthzContext, input: AddPiiSafeValuesInput) {
+  authz.require("manage", "Source");
+  const seen = new Set<string>();
+  const values: { kind: (typeof PII_KINDS)[number]; value: string }[] = [];
+  for (const v of input.values) {
+    const value = canonicalizePiiValue(v.kind, v.value);
+    if (!value) throw new Error(`not a valid ${v.kind}: ${v.value}`);
+    const key = `${v.kind}:${value}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    values.push({ kind: v.kind, value });
+  }
+  return withAudit(
+    {
+      action: "admin.pii.safe_value.create",
+      ...actorFields(authz),
+      targetType: "pii_safe_value",
+      params: { values },
+    },
+    async () => {
+      let affectedDocuments = 0;
+      for (const { kind, value } of values) {
+        await insertPiiSafeValue({ kind, value, comment: null });
+        const { affectedDocuments: n } = await resyncDocumentsForSafeValue(kind, value);
+        affectedDocuments += n;
+      }
+      return { added: values.length, affectedDocuments };
+    },
+  );
+}
+
 /**
  * Un-vet a safe value. Documents containing it flag and mask again after the
  * resync pass.

@@ -4345,9 +4345,7 @@
   "Compliance": {
     "metaTitle": "Personal data",
     "title": "Personal data",
-    "subtitle": "Every identifier the ingest scan matched in indexed content, with the documents that contain it. Vet harmless values as safe — they stop counting as personal data and are never masked.",
-    "emptyTitle": "No identifiers found",
-    "emptyDescription": "The scan has not matched any personal data in indexed content, or the current filter matches nothing.",
+    "subtitle": "Identifiers the scan matched in indexed content. Mark harmless values as trusted — they stop counting as personal data and are never masked.",
     "kinds": {
       "personnummer": "Personnummer",
       "samordningsnummer": "Coordination number",
@@ -4358,44 +4356,53 @@
       "searchPlaceholder": "Search value…",
       "searchLabel": "Search identifiers"
     },
+    "tabs": {
+      "flagged": "Flagged",
+      "trusted": "Trusted"
+    },
     "table": {
-      "columnKind": "Kind",
-      "columnValue": "Identifier",
-      "columnDocuments": "Documents",
-      "columnStatus": "Status",
-      "safeBadge": "Safe",
+      "safeBadge": "Trusted",
       "flaggedBadge": "Flagged",
-      "markSafe": "Mark as safe",
-      "removeSafe": "Remove safe status"
+      "markSafe": "Mark as trusted"
     },
-    "markSafeDialog": {
-      "title": "Mark as safe",
-      "description": "The value stops counting as personal data: it no longer flags documents and masking leaves it readable. Documents that contain it are resynced in the background.",
-      "commentLabel": "Comment (optional)",
-      "commentPlaceholder": "Why is this value safe?",
-      "submit": "Mark as safe",
-      "toastAdded": "{count, plural, =0 {Marked as safe. No indexed documents affected.} one {Marked as safe. # document is being resynced.} other {Marked as safe. # documents are being resynced.}}",
-      "toastFailed": "Could not mark the value as safe."
+    "bulk": {
+      "selectAll": "Select all",
+      "hint": "Select several and trust them in one sweep",
+      "markSafe": "{count, plural, one {Trust # value} other {Trust # values}}",
+      "toastAdded": "{count, plural, one {# value marked as trusted. Documents are resynced in the background.} other {# values marked as trusted. Documents are resynced in the background.}}"
     },
-    "removeSafeDialog": {
-      "title": "Remove safe status",
-      "description": "The value counts as personal data again: documents that contain it are flagged and the configured masking reapplies in the background.",
-      "confirm": "Remove",
-      "toastRemoved": "{count, plural, =0 {Removed from the safe list. No indexed documents affected.} one {Removed from the safe list. # document is being resynced.} other {Removed from the safe list. # documents are being resynced.}}",
-      "toastFailed": "Could not remove the value."
+    "trust": {
+      "toastAdded": "{count, plural, =0 {Marked as trusted. No indexed documents affected.} one {Marked as trusted. # document is being resynced.} other {Marked as trusted. # documents are being resynced.}}",
+      "toastFailed": "Could not mark the value as trusted."
     },
+    "restore": {
+      "button": "Restore",
+      "toastRemoved": "{count, plural, =0 {Restored to flagged. No indexed documents affected.} one {Restored to flagged. # document is being resynced.} other {Restored to flagged. # documents are being resynced.}}",
+      "toastFailed": "Could not restore the value."
+    },
+    "occurrences": {
+      "heading": "{count, plural, one {# occurrence — the value in context} other {# occurrences — the value in context}}",
+      "open": "Open",
+      "section": "Section “{name}”",
+      "showAll": "Show all {count, plural, one {# occurrence} other {# occurrences}}"
+    },
+    "addTrusted": {
+      "button": "Add trusted value",
+      "dialogTitle": "Add trusted value",
+      "dialogDescription": "Enter a value you know is harmless. It is whitelisted right away — even if the scan has not flagged it yet.",
+      "kindLabel": "Kind",
+      "valueLabel": "Value",
+      "valueHint": "Exact match. Never masked and not counted as personal data.",
+      "toastAdded": "{count, plural, =0 {Trusted value added. No indexed documents affected.} one {Trusted value added. # document is being resynced.} other {Trusted value added. # documents are being resynced.}}",
+      "toastFailed": "Could not add the value."
+    },
+    "emptyFlagged": "No flagged identifiers. The scan has not matched any personal data, or the filter matches nothing.",
+    "emptyTrusted": "No trusted values yet. Mark a flagged identifier as trusted, or add a value.",
     "documents": {
-      "count": "{count, plural, one {# document} other {# documents}}",
-      "columnTitle": "Document",
-      "columnCollection": "Knowledge space",
-      "columnKind": "Type",
-      "columnUpdated": "Updated",
-      "open": "Open source document",
-      "noTitle": "Untitled",
-      "showAll": "Show all {count, plural, one {# document} other {# documents}}"
+      "noTitle": "Untitled"
     },
     "documentsPage": {
-      "metaTitle": "Documents with personal data",
+      "metaTitle": "Occurrences of a personal-data value",
       "back": "Personal data"
     },
     "docKinds": {
@@ -4405,34 +4412,6 @@
       "feed_entry": "Feed entry",
       "push": "Push",
       "manual_upload": "Upload"
-    },
-    "safeList": {
-      "title": "Safe values",
-      "subtitle": "Vetted identifiers that are not treated as personal data.",
-      "add": "Add safe value",
-      "empty": "No safe values yet. Mark an identifier above as safe, or add one here.",
-      "columnKind": "Kind",
-      "columnValue": "Value",
-      "columnComment": "Comment",
-      "columnAdded": "Added",
-      "remove": "Remove",
-      "toastAdded": "{count, plural, =0 {Safe value added. No indexed documents affected.} one {Safe value added. # document is being resynced.} other {Safe value added. # documents are being resynced.}}",
-      "toastRemoved": "{count, plural, =0 {Safe value removed. No indexed documents affected.} one {Safe value removed. # document is being resynced.} other {Safe value removed. # documents are being resynced.}}",
-      "toastFailed": "Something went wrong.",
-      "addDialog": {
-        "title": "Add safe value",
-        "description": "The value stops counting as personal data: it no longer flags documents and masking leaves it readable. Already-indexed documents are resynced in the background.",
-        "kindLabel": "Kind",
-        "valueLabel": "Value",
-        "commentLabel": "Comment (optional)",
-        "commentPlaceholder": "Why is this value safe?",
-        "submit": "Add"
-      },
-      "removeDialog": {
-        "title": "Remove safe value",
-        "description": "The value counts as personal data again: documents that contain it are flagged and the configured masking reapplies in the background.",
-        "confirm": "Remove"
-      }
     },
     "pagination": {
       "previous": "Previous",

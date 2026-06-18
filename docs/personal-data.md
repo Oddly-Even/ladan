@@ -31,7 +31,7 @@ Storing the values is a deliberate trade-off. The register is itself a table of 
 
 **Where it surfaces:**
 
-- The **Compliance → Personal data** page (`/compliance/personal-data`): every distinct identifier with its document count and safe status, and the safe-value list. Each register row expands to the first 10 documents containing the identifier, with a link to the full paginated list at `/compliance/personal-data/documents`.
+- The **Compliance → Personal data** page (`/compliance/personal-data`): one list split into a **Flagged** tab (identifiers the scan matched that are not yet trusted) and a **Trusted** tab (the safe list), each carrying a count. A flagged row expands to show the value **in its context**: one card per document with the value highlighted in its surrounding text, the source kind, the collection and date, and the nearest section heading (`Avsnitt "…"`). The snippet and the heading are derived on read from `source_document.raw_text` (no occurrence data is stored at scan time), so they always reflect the current content. The first 10 occurrences show inline, with a link to the full paginated list at `/compliance/personal-data/documents`. CSV/tabular sources are not PII-scanned, so a per-cell row/column locator is intentionally not shown.
 - The crawl source detail page badges flagged pages and offers a "pages containing personal data" filter, narrowable to one kind (`?pii=any|personnummer|samordningsnummer|email`). The push source document panel has the same badge plus per-kind filter chips.
 - Management MCP ops: `list_pii_identifiers` (the register), `list_pii_identifier_documents` (drill-down by value), and `list_documents_with_pii` (per-document counts inventory, optionally per collection and per kind).
 
@@ -71,13 +71,13 @@ Effects of a safe value:
 
 - It stops counting toward `pii_counts`, so it no longer flags documents or inflates the badges.
 - `maskPii` leaves it readable in chunks, embeddings, and LLM-facing reads, even when its kind is in `PII_MASK_KINDS`.
-- `pii_matches` still records it. The register shows it with a "safe" badge instead of hiding it, and that raw record is what lets a later removal find the affected documents again.
+- `pii_matches` still records it. The value moves to the register's **Trusted** tab instead of being hidden, and that raw record is what lets a later removal find the affected documents again.
 
 Values are canonicalized on entry (any standard personnummer spelling, any email casing) and validated: an invalid checksum or a coordination number entered under `personnummer` is rejected.
 
 **Resync on change.** Both mutations (add and remove) run the same sync: one bulk UPDATE marks every document whose scan matched the value as stale (the GIN containment probe on `pii_matches`), then the `pii-remask` job reconverges them, recomputing the mask, the counts, and re-chunking where the mask actually changed. The UI reports how many documents the change touched. In-flight ingests pick the new list up within seconds (a short-TTL cache), and the resync pass covers anything written under the old list.
 
-**Where to manage it:** the Compliance page (mark an identifier safe directly from the register, or add a value before it ever appears), or the management MCP ops `list_pii_safe_values`, `add_pii_safe_value`, `remove_pii_safe_value`. Mutations are admin-only and audited (`admin.pii.safe_value.create` / `delete`).
+**Where to manage it:** the Compliance page, or the management MCP ops `list_pii_safe_values`, `add_pii_safe_value`, `remove_pii_safe_value`. On the page, trusting is one click and reversible, so there is no comment or confirm step: **Mark as trusted** on a flagged row vets it, the **Select all** / bulk action vets several in one sweep, **Add trusted value** (header) vets a value before it ever appears, and **Restore** on the Trusted tab moves a value back to flagged. The `pii_safe_value.comment` column is retained for the MCP `add_pii_safe_value` op but is no longer set from the UI. Mutations are admin-only and audited (`admin.pii.safe_value.create` / `delete`); a bulk trust lands one `create` row for the batch.
 
 Source: `src/lib/pii/safe-list.ts`, `src/lib/pii/register.ts`, `src/lib/commands/compliance.ts`, `src/app/[locale]/(app)/compliance/personal-data/`.
 

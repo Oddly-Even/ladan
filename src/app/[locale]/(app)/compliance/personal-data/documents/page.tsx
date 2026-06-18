@@ -3,22 +3,18 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { authorize } from "@/lib/auth/authz";
 import { PII_KINDS, type PiiKind } from "@/lib/pii/kinds";
-import { listDocumentsForPiiValue } from "@/lib/pii/register";
+import { listOccurrencesForPiiValue } from "@/lib/pii/register";
 import { canonicalizePiiValue } from "@/lib/pii/scan";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
-import {
-  IdentifierDocumentsTable,
-  type IdentifierDocumentView,
-} from "../_components/identifier-documents-table";
+import { OccurrenceCard, type OccurrenceCardView } from "../_components/occurrence-panel";
 import { documentDetailHref } from "../document-detail-href";
 
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -31,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("documentsPage.metaTitle") };
 }
 
-export default async function IdentifierDocumentsPage({
+export default async function IdentifierOccurrencesPage({
   searchParams,
 }: {
   searchParams: SearchParams;
@@ -51,7 +47,7 @@ export default async function IdentifierDocumentsPage({
   const requestedPage = Math.max(Number.parseInt(firstParam(params.page), 10) || 1, 1);
 
   const [{ items, total }, t, format] = await Promise.all([
-    listDocumentsForPiiValue(kind, value, {
+    listOccurrencesForPiiValue(kind, value, {
       limit: PAGE_SIZE,
       offset: (requestedPage - 1) * PAGE_SIZE,
     }),
@@ -59,14 +55,16 @@ export default async function IdentifierDocumentsPage({
     getFormatter(),
   ]);
 
-  const rows: IdentifierDocumentView[] = items.map((d) => ({
-    id: d.id,
-    title: d.title,
-    uri: d.uri,
-    docKind: d.kind,
-    collectionName: d.collectionName,
-    updatedAt: format.dateTime(d.updatedAt, { dateStyle: "medium" }),
-    detailHref: documentDetailHref(d),
+  const rows: OccurrenceCardView[] = items.map((o) => ({
+    id: o.id,
+    title: o.title,
+    docKind: o.kind,
+    collectionName: o.collectionName,
+    updatedAt: format.dateTime(o.updatedAt, { dateStyle: "medium" }),
+    externalUri: o.uri,
+    detailHref: documentDetailHref(o),
+    snippet: o.snippet,
+    sectionLabel: o.sectionLabel,
   }));
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -83,14 +81,17 @@ export default async function IdentifierDocumentsPage({
             <Badge variant="secondary" className="text-[10px]">
               {t(`kinds.${kind}`)}
             </Badge>
-            {t("documents.count", { count: total })}
+            {t("occurrences.heading", { count: total })}
           </span>
         }
       />
 
-      <Card className="overflow-hidden p-0">
-        <IdentifierDocumentsTable rows={rows} />
-      </Card>
+      <div className="grid gap-2.5">
+        {rows.map((row) => (
+          <OccurrenceCard key={row.id} row={row} />
+        ))}
+      </div>
+
       <ListPagination
         pathname="/compliance/personal-data/documents"
         searchParams={baseParams}

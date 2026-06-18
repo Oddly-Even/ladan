@@ -10,6 +10,12 @@ import { desc, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, dataSource, piiSafeValue, sourceDocument } from "@/lib/db/schema";
 import { PII_KINDS, type PiiKind } from "./kinds";
+import {
+  buildSnippet,
+  findFirstOccurrence,
+  nearestSectionLabel,
+  type PiiSnippet,
+} from "./occurrences";
 
 export type PiiIdentifier = {
   kind: PiiKind;
@@ -24,11 +30,13 @@ export type ListPiiIdentifiersOptions = {
   kind?: PiiKind;
   /** Case-insensitive substring filter on the identifier value. */
   search?: string;
+  /** Restrict to flagged (not on the safe list) or trusted (on it) values. */
+  status?: "flagged" | "trusted";
   limit?: number;
   offset?: number;
 };
 
-const flagged = () =>
+const hasMatches = () =>
   sql`${sourceDocument.piiMatches} IS NOT NULL AND ${sourceDocument.piiMatches} <> '{}'::jsonb`;
 
 export async function listPiiIdentifiers(
@@ -37,18 +45,23 @@ export async function listPiiIdentifiers(
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
 
-  const filters: SQL[] = [flagged()];
+  const filters: SQL[] = [hasMatches()];
   if (opts.kind) filters.push(sql`m.kind = ${opts.kind}`);
   if (opts.search) filters.push(sql`v.value ILIKE ${`%${opts.search}%`}`);
+  if (opts.status === "flagged") filters.push(sql`s.id IS NULL`);
+  else if (opts.status === "trusted") filters.push(sql`s.id IS NOT NULL`);
   const where = sql.join(filters, sql` AND `);
 
-  // The lateral pair unnests {"kind": ["v1","v2"]} into (kind, value) rows.
-  // Explicit CROSS JOINs (not comma syntax) so the LEFT JOIN below can
-  // reference m/v in its ON clause.
+  // The lateral pair unnests {"kind": ["v1","v2"]} into (kind, value) rows; the
+  // LEFT JOIN tags each with its safe-list status. Explicit CROSS JOINs (not
+  // comma syntax) so the LEFT JOIN can reference m/v in its ON clause. The join
+  // lives in the shared FROM so both the page and total queries can filter on
+  // `s.id` (the status filter) without diverging.
   const fromClause = sql`
     ${sourceDocument}
     CROSS JOIN LATERAL jsonb_each(${sourceDocument.piiMatches}) AS m(kind, vals)
-    CROSS JOIN LATERAL jsonb_array_elements_text(m.vals) AS v(value)`;
+    CROSS JOIN LATERAL jsonb_array_elements_text(m.vals) AS v(value)
+    LEFT JOIN ${piiSafeValue} s ON s.kind = m.kind AND s.value = v.value`;
 
   const rows = (await db.execute(sql`
     SELECT m.kind AS kind,
@@ -57,7 +70,6 @@ export async function listPiiIdentifiers(
            s.id AS safe_id,
            s.comment AS safe_comment
     FROM ${fromClause}
-    LEFT JOIN ${piiSafeValue} s ON s.kind = m.kind AND s.value = v.value
     WHERE ${where}
     GROUP BY m.kind, v.value, s.id, s.comment
     ORDER BY (s.id IS NULL) DESC, document_count DESC, v.value ASC
@@ -137,6 +149,70 @@ export async function listDocumentsForPiiValue(
     .orderBy(desc(sourceDocument.updatedAt))
     .limit(limit)
     .offset(offset);
+
+  const [{ total } = { total: 0 }] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(sourceDocument)
+    .where(where);
+
+  return { items, total, limit, offset };
+}
+
+export type PiiOccurrence = PiiIdentifierDocument & {
+  /** The value highlighted in its surrounding text, or null if not locatable. */
+  snippet: PiiSnippet | null;
+  /** Nearest preceding markdown heading, or null. */
+  sectionLabel: string | null;
+};
+
+/**
+ * Like `listDocumentsForPiiValue`, but derives one "value in context" card per
+ * document: the first occurrence's snippet (from the document's `raw_text`) and
+ * the section it sits under. The text scan is read-only and pure — see
+ * occurrences.ts. Documents where the value can't be relocated still return a
+ * card (with `snippet: null`) so the count stays honest.
+ */
+export async function listOccurrencesForPiiValue(
+  kind: PiiKind,
+  value: string,
+  opts: { limit?: number; offset?: number } = {},
+): Promise<{ items: PiiOccurrence[]; total: number; limit: number; offset: number }> {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const probe = JSON.stringify({ [kind]: [value] });
+  const where = sql`${sourceDocument.piiMatches} @> ${probe}::jsonb`;
+
+  const rows = await db
+    .select({
+      id: sourceDocument.id,
+      externalId: sourceDocument.externalId,
+      title: sourceDocument.title,
+      uri: sourceDocument.uri,
+      kind: sourceDocument.kind,
+      collectionSlug: collection.slug,
+      collectionName: collection.name,
+      dataSourceId: sourceDocument.dataSourceId,
+      dataSourceKind: dataSource.kind,
+      crawlSourceId: dataSource.crawlSourceId,
+      updatedAt: sourceDocument.updatedAt,
+      rawText: sourceDocument.rawText,
+    })
+    .from(sourceDocument)
+    .innerJoin(collection, eq(collection.id, sourceDocument.collectionId))
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+    .where(where)
+    .orderBy(desc(sourceDocument.updatedAt))
+    .limit(limit)
+    .offset(offset);
+
+  const items: PiiOccurrence[] = rows.map(({ rawText, ...doc }) => {
+    const span = findFirstOccurrence(rawText, kind, value);
+    return {
+      ...doc,
+      snippet: span ? buildSnippet(rawText, span.index, span.length) : null,
+      sectionLabel: span ? nearestSectionLabel(rawText, span.index) : null,
+    };
+  });
 
   const [{ total } = { total: 0 }] = await db
     .select({ total: sql<number>`count(*)::int` })
