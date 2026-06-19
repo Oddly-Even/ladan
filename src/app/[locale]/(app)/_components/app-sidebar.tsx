@@ -310,18 +310,24 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <div className="flex h-10 items-center gap-2 px-2">
-          <LadanLogo size={18} className="text-foreground shrink-0" />
-          <span className="text-foreground font-heading text-[15px] font-bold tracking-[-0.01em] group-data-[collapsible=icon]:hidden">
+        <div className="flex h-11 items-center gap-2.5 px-2">
+          <span className="bg-foreground text-background flex size-8 shrink-0 items-center justify-center rounded-lg">
+            <LadanLogo size={17} />
+          </span>
+          <span className="text-foreground font-heading text-[16px] font-bold tracking-[-0.01em] group-data-[collapsible=icon]:hidden">
             Ladan
           </span>
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip={t("search")} onClick={openCommandPalette}>
+            <SidebarMenuButton
+              tooltip={t("search")}
+              onClick={openCommandPalette}
+              className="bg-card hover:bg-card border-border h-11 rounded-xl border px-3 text-[15px] shadow-xs group-data-[collapsible=icon]:size-8!"
+            >
               <Search strokeWidth={1.75} />
-              <span>{t("search")}</span>
-              <kbd className="text-faint ml-auto text-[10.5px] font-medium tracking-wider group-data-[collapsible=icon]:hidden">
+              <span className="text-muted-foreground">{t("search")}</span>
+              <kbd className="text-faint ml-auto text-[12px] font-medium tracking-wider group-data-[collapsible=icon]:hidden">
                 ⌘K
               </kbd>
             </SidebarMenuButton>
