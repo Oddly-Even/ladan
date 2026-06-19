@@ -53,32 +53,38 @@ export function NewModelDialog({
         {t("addButton")}
       </Button>
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
-        <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-4rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("addTitle")}</DialogTitle>
             <DialogDescription>{t("addDescription")}</DialogDescription>
           </DialogHeader>
-          <Tabs value={tab} onValueChange={(v) => setTab(v as ModelTab)}>
+          {/* grid (not flex) so the active panel fills the remaining height and
+              each form can pin its own footer while the fields scroll. */}
+          <Tabs
+            value={tab}
+            onValueChange={(v) => setTab(v as ModelTab)}
+            className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]"
+          >
             <TabsList>
               <TabsTrigger value="embedding">{t("tabEmbedding")}</TabsTrigger>
               <TabsTrigger value="chat">{t("tabChat")}</TabsTrigger>
               <TabsTrigger value="rerank">{t("tabRerank")}</TabsTrigger>
               <TabsTrigger value="transcription">{t("tabTranscription")}</TabsTrigger>
             </TabsList>
-            <TabsContent value="embedding" className="pt-2">
+            <TabsContent value="embedding" className="min-h-0 pt-2">
               <NewEmbeddingModelForm credentials={credentials} onSuccess={close} onCancel={close} />
             </TabsContent>
-            <TabsContent value="chat" className="pt-2">
+            <TabsContent value="chat" className="min-h-0 pt-2">
               <NewCompletionModelForm
                 credentials={credentials}
                 onSuccess={close}
                 onCancel={close}
               />
             </TabsContent>
-            <TabsContent value="rerank" className="pt-2">
+            <TabsContent value="rerank" className="min-h-0 pt-2">
               <NewRerankModelForm credentials={credentials} onSuccess={close} onCancel={close} />
             </TabsContent>
-            <TabsContent value="transcription" className="pt-2">
+            <TabsContent value="transcription" className="min-h-0 pt-2">
               <NewTranscriptionModelForm
                 credentials={credentials}
                 onSuccess={close}

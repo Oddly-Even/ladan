@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   deleteEmbeddingModelAction,
@@ -84,6 +85,7 @@ export function ModelRow({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [migrateOpen, setMigrateOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
   // Migration retires a model that backs collections; only meaningful when it
@@ -118,10 +120,9 @@ export function ModelRow({
     });
   }
 
-  function onDelete(e: React.MouseEvent) {
-    e.stopPropagation();
+  function doDelete() {
     if (busy || inUse) return;
-    if (!confirm(t("deleteConfirm", { name: model.name }))) return;
+    setConfirmOpen(false);
     setBusy(true);
     startTransition(async () => {
       try {
@@ -253,7 +254,11 @@ export function ModelRow({
                   <TooltipContent side="left">{deleteDisabledTitle}</TooltipContent>
                 </Tooltip>
               ) : (
-                <DropdownMenuItem variant="destructive" disabled={busy} onClick={onDelete}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => setConfirmOpen(true)}
+                >
                   <Trash2 />
                   {t("deleteTooltip")}
                 </DropdownMenuItem>
@@ -285,6 +290,16 @@ export function ModelRow({
           onOpenChange={setMigrateOpen}
         />
       ) : null}
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t("deleteTooltip")}
+        description={t("deleteConfirm", { name: model.name })}
+        confirmLabel={tCommon("delete")}
+        onConfirm={doDelete}
+        pending={busy}
+        destructive
+      />
     </>
   );
 }

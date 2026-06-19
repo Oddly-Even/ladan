@@ -37,6 +37,72 @@ type Shared = {
   cancelLabel?: React.ReactNode;
 };
 
+/**
+ * The form innards of a dialog: a scrollable field area + a full-width,
+ * bottom-pinned `DialogFooter` (ghost Cancel left, primary/destructive submit
+ * right). Owns NO Dialog wrapper or header, so it drops into any shell — the
+ * single-form `FormDialog` below, or a custom shell like a tabbed "add X"
+ * dialog where each tab hosts its own `DialogForm`. Standardizing on this is
+ * what stops dialog forms from drifting (inset vs. full-width footers, body
+ * that scrolls past the footer, etc.).
+ *
+ * The host must give it a bounded height to scroll against: be a grid row
+ * (`grid-rows-[auto_minmax(0,1fr)]` on the content, this in the `1fr` row) or
+ * otherwise constrain height — `h-full min-h-0` lets it fill either way.
+ */
+export function DialogForm({
+  onSubmit,
+  submitLabel,
+  cancelLabel,
+  onCancel,
+  submitting = false,
+  submitDisabled = false,
+  destructive = false,
+  className,
+  children,
+}: {
+  onSubmit: (e: React.FormEvent) => void;
+  submitLabel: React.ReactNode;
+  cancelLabel?: React.ReactNode;
+  /** Pressed Cancel. In `FormDialog` this closes the dialog; a custom shell
+   *  passes its own close handler. */
+  onCancel: () => void;
+  submitting?: boolean;
+  submitDisabled?: boolean;
+  destructive?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const tCommon = useTranslations("Common");
+  return (
+    <form
+      onSubmit={onSubmit}
+      className={cn("grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4", className)}
+    >
+      {/* Scrolls only when the whole dialog can't fit; header + footer stay
+          pinned. `-mx-1 px-1` keeps focus rings off the scroll edge,
+          `overflow-x-hidden` + `-my-2 py-2` absorb off-edge hit-area pseudos
+          (Switch/Checkbox) so a form that visually fits never shows a
+          scrollbar. */}
+      <div className="-mx-1 -my-2 grid min-h-0 content-start gap-4 overflow-x-hidden overflow-y-auto px-1 py-2">
+        {children}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={submitting}>
+          {cancelLabel ?? tCommon("cancel")}
+        </Button>
+        <Button
+          type="submit"
+          variant={destructive ? "destructive" : "default"}
+          disabled={submitting || submitDisabled}
+        >
+          {submitLabel}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
 export function FormDialog({
   open,
   onOpenChange,
@@ -64,7 +130,6 @@ export function FormDialog({
   icon?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const tCommon = useTranslations("Common");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -97,40 +162,17 @@ export function FormDialog({
             </>
           )}
         </DialogHeader>
-        <form onSubmit={onSubmit} className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
-          {/* The dialog is capped at the viewport (grid rows above let the form
-              row shrink), so this body only scrolls when the WHOLE dialog can't
-              fit — a form that fits never shows a scrollbar. Header + footer
-              stay pinned. `-mx-1 px-1` keeps focus rings from clipping at the
-              scroll edge. `overflow-x-hidden` stops a wide child or an off-edge
-              hit-area pseudo (e.g. Switch's `after:-inset-x-3`) from forcing a
-              horizontal scrollbar — a form should only ever scroll vertically.
-              Vertically the hit-area pseudos can't be clipped away (this is the
-              scroll axis), so `-my-2 py-2` absorbs them instead: a trailing
-              Checkbox/Switch (`after:-inset-y-2`) lands inside the padding box
-              rather than counting as overflow, which used to conjure a
-              scrollbar on forms that visually fit. */}
-          <div className="-mx-1 -my-2 grid min-h-0 content-start gap-4 overflow-x-hidden overflow-y-auto px-1 py-2">
-            {children}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={submitting}
-            >
-              {cancelLabel ?? tCommon("cancel")}
-            </Button>
-            <Button
-              type="submit"
-              variant={destructive ? "destructive" : "default"}
-              disabled={submitting || submitDisabled}
-            >
-              {submitLabel}
-            </Button>
-          </DialogFooter>
-        </form>
+        <DialogForm
+          onSubmit={onSubmit}
+          submitLabel={submitLabel}
+          cancelLabel={cancelLabel}
+          onCancel={() => onOpenChange(false)}
+          submitting={submitting}
+          submitDisabled={submitDisabled}
+          destructive={destructive}
+        >
+          {children}
+        </DialogForm>
       </DialogContent>
     </Dialog>
   );

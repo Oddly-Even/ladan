@@ -1891,6 +1891,7 @@
       "description": "Pick the stable identity and embedding model for this knowledge space. Add sources and expose it through MCP afterward.",
       "slugLabel": "Slug",
       "slugPlaceholder": "my-knowledge-space",
+      "slugInvalid": "Use lowercase letters, numbers and hyphens only (no leading or trailing hyphen).",
       "nameLabel": "Name",
       "namePlaceholder": "My knowledge space",
       "modelLabel": "Embedding model",

@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   deleteTranscriptionModelAction,
@@ -61,11 +62,11 @@ export function TranscriptionModelRow({
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  function onDelete(e: React.MouseEvent) {
-    e.stopPropagation();
+  function doDelete() {
     if (busy) return;
-    if (!confirm(t("deleteConfirm", { name: model.name }))) return;
+    setConfirmOpen(false);
     setBusy(true);
     startTransition(async () => {
       try {
@@ -171,7 +172,11 @@ export function TranscriptionModelRow({
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" disabled={busy} onClick={onDelete}>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={busy}
+                onClick={() => setConfirmOpen(true)}
+              >
                 <Trash2 />
                 {t("deleteTooltip")}
               </DropdownMenuItem>
@@ -184,6 +189,16 @@ export function TranscriptionModelRow({
         credentials={credentials}
         open={open}
         onOpenChange={setOpen}
+      />
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t("deleteTooltip")}
+        description={t("deleteConfirm", { name: model.name })}
+        confirmLabel={tCommon("delete")}
+        onConfirm={doDelete}
+        pending={busy}
+        destructive
       />
     </>
   );

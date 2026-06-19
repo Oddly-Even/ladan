@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { deleteRerankModelAction, setRerankModelDefaultAction } from "@/app/actions/providers";
 import { EditRerankModelDialog, type EditableRerankModel } from "./edit-rerank-model-dialog";
@@ -49,16 +50,16 @@ export function RerankModelRow({
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const inUse = usage.toolCount > 0;
   const deleteDisabledTitle = inUse
     ? t("deleteInUse", { count: usage.toolCount })
     : t("deleteTooltip");
 
-  function onDelete(e: React.MouseEvent) {
-    e.stopPropagation();
+  function doDelete() {
     if (busy || inUse) return;
-    if (!confirm(t("deleteConfirm", { name: model.name }))) return;
+    setConfirmOpen(false);
     setBusy(true);
     startTransition(async () => {
       try {
@@ -167,7 +168,11 @@ export function RerankModelRow({
                   <TooltipContent side="left">{deleteDisabledTitle}</TooltipContent>
                 </Tooltip>
               ) : (
-                <DropdownMenuItem variant="destructive" disabled={busy} onClick={onDelete}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => setConfirmOpen(true)}
+                >
                   <Trash2 />
                   {t("deleteTooltip")}
                 </DropdownMenuItem>
@@ -177,6 +182,16 @@ export function RerankModelRow({
         </TableCell>
       </TableRow>
       <EditRerankModelDialog model={model} open={open} onOpenChange={setOpen} />
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t("deleteTooltip")}
+        description={t("deleteConfirm", { name: model.name })}
+        confirmLabel={tCommon("delete")}
+        onConfirm={doDelete}
+        pending={busy}
+        destructive
+      />
     </>
   );
 }

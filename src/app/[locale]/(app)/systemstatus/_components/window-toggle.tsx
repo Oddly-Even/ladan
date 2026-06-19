@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { cn } from "@/lib/utils";
+import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import type { HealthWindow } from "../../health/_components/health-charts";
 
 /** Page-level 24h / 7d switch — drives the trend charts via the `window` param. */
@@ -23,22 +23,13 @@ export function WindowToggle({ value }: { value: HealthWindow }) {
   }
 
   return (
-    <div className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5">
-      {(["24h", "7d"] as const).map((w) => (
-        <button
-          key={w}
-          type="button"
-          onClick={() => select(w)}
-          className={cn(
-            "rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
-            value === w
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {t(w)}
-        </button>
-      ))}
-    </div>
+    <SegmentedToggle
+      value={value}
+      onValueChange={select}
+      options={[
+        { value: "24h", label: t("24h") },
+        { value: "7d", label: t("7d") },
+      ]}
+    />
   );
 }

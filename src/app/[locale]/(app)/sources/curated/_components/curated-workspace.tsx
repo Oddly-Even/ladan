@@ -446,7 +446,7 @@ export function CuratedWorkspace({
           <Button
             size="lg"
             variant="outline"
-            className="gap-2 bg-transparent dark:bg-transparent"
+            className="gap-2 bg-transparent"
             onClick={() => importRef.current?.click()}
           >
             <Download className="size-4" /> {t("tree.import")}
@@ -454,7 +454,7 @@ export function CuratedWorkspace({
           <Button
             size="lg"
             variant="outline"
-            className="gap-2 bg-transparent dark:bg-transparent"
+            className="gap-2 bg-transparent"
             nativeButton={false}
             render={<a href={`/api/curated/${sourceId}/export`} />}
           >
@@ -464,7 +464,7 @@ export function CuratedWorkspace({
         <Button
           size="lg"
           variant="outline"
-          className="text-foreground w-full gap-2 bg-transparent font-medium dark:bg-transparent"
+          className="text-foreground w-full gap-2 bg-transparent font-medium"
           onClick={() => setNewOpen(true)}
         >
           <Plus className="size-4" /> {t("tree.newDoc")}

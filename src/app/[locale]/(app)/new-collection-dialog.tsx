@@ -12,15 +12,9 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -39,6 +33,9 @@ type EmbeddingModelOption = {
   name: string;
   providerLabel: string;
 };
+
+/** Mirrors the server-side slug constraint; surfaced inline before submit. */
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingModelOption[]][] {
   const map = new Map<string, EmbeddingModelOption[]>();
@@ -91,10 +88,10 @@ function ManualCollectionDialog({
 }) {
   const router = useRouter();
   const t = useTranslations("Collections.newDialog");
-  const tCommon = useTranslations("Common");
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [modelId, setModelId] = useState(defaultEmbeddingModelId ?? "");
+  const [slugError, setSlugError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   function close() {
@@ -103,11 +100,17 @@ function ManualCollectionDialog({
       setSlug("");
       setName("");
       setModelId(defaultEmbeddingModelId ?? "");
+      setSlugError(null);
     }, 200);
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!SLUG_RE.test(slug)) {
+      setSlugError(t("slugInvalid"));
+      return;
+    }
+    setSlugError(null);
     setSubmitting(true);
     try {
       // Creating a collection also mints its paired knowledge MCP
@@ -129,70 +132,67 @@ function ManualCollectionDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="name">{t("nameLabel")}</Label>
-            <Input
-              id="name"
-              required
-              placeholder={t("namePlaceholder")}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="slug">{t("slugLabel")}</Label>
-            <Input
-              id="slug"
-              required
-              pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-              placeholder={t("slugPlaceholder")}
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="model">{t("modelLabel")}</Label>
-            <Select value={modelId} onValueChange={(v) => v && setModelId(v)} required>
-              <SelectTrigger id="model" className="w-full min-w-0 overflow-hidden">
-                <SelectValue placeholder={t("modelPlaceholder")}>
-                  {(value: unknown) => {
-                    const selected = availableModels.find((m) => m.id === value);
-                    return selected?.name ?? t("modelPlaceholder");
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {groupByProvider(availableModels).map(([provider, models]) => (
-                  <SelectGroup key={provider}>
-                    <SelectLabel>{provider}</SelectLabel>
-                    {models.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
+    <FormDialog
+      open={open}
+      onOpenChange={(o) => (o ? onOpenChange(o) : close())}
+      title={t("title")}
+      description={t("description")}
+      onSubmit={onSubmit}
+      submitLabel={submitting ? t("creating") : t("create")}
+      submitting={submitting}
+      submitDisabled={!slug || !name || !modelId}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor="name">{t("nameLabel")}</Label>
+        <Input
+          id="name"
+          required
+          placeholder={t("namePlaceholder")}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="slug">{t("slugLabel")}</Label>
+        <Input
+          id="slug"
+          required
+          placeholder={t("slugPlaceholder")}
+          value={slug}
+          aria-invalid={slugError ? true : undefined}
+          aria-describedby={slugError ? "slug-error" : undefined}
+          onChange={(e) => {
+            setSlug(e.target.value);
+            if (slugError) setSlugError(null);
+          }}
+        />
+        <FieldError id="slug-error" message={slugError} />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="model">{t("modelLabel")}</Label>
+        <Select value={modelId} onValueChange={(v) => v && setModelId(v)} required>
+          <SelectTrigger id="model" className="w-full min-w-0 overflow-hidden">
+            <SelectValue placeholder={t("modelPlaceholder")}>
+              {(value: unknown) => {
+                const selected = availableModels.find((m) => m.id === value);
+                return selected?.name ?? t("modelPlaceholder");
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {groupByProvider(availableModels).map(([provider, models]) => (
+              <SelectGroup key={provider}>
+                <SelectLabel>{provider}</SelectLabel>
+                {models.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name}
+                  </SelectItem>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={close}>
-              {tCommon("cancel")}
-            </Button>
-            <Button type="submit" disabled={submitting || !slug || !name || !modelId}>
-              {submitting ? t("creating") : t("create")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </FormDialog>
   );
 }

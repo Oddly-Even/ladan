@@ -28,12 +28,7 @@ export function CostExportButton({
   }
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={download}
-      className="h-11 gap-2 rounded-2xl px-4 text-[14px] font-semibold"
-    >
+    <Button type="button" variant="outline" onClick={download} className="gap-2">
       <Download />
       {label}
     </Button>

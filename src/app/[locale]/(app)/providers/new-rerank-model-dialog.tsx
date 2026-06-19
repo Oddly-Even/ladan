@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { DialogForm } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -96,7 +97,13 @@ export function NewRerankModelForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4">
+    <DialogForm
+      onSubmit={onSubmit}
+      submitLabel={submitting ? t("registering") : t("registerButton")}
+      submitDisabled={!name || !modelName || !providerCredentialId}
+      submitting={submitting}
+      onCancel={onCancel}
+    >
       {lockedCredential ? (
         <div className="grid gap-1">
           <Label className="text-muted-foreground text-xs">{t("credentialLabel")}</Label>
@@ -192,15 +199,6 @@ export function NewRerankModelForm({
         </div>
         <p className="text-muted-foreground text-[11px]">{t("pricingHelp")}</p>
       </div>
-
-      <div className="border-subtle mt-2 flex justify-end gap-2 border-t pt-5">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          {tCommon("cancel")}
-        </Button>
-        <Button type="submit" disabled={submitting || !name || !modelName || !providerCredentialId}>
-          {submitting ? t("registering") : t("registerButton")}
-        </Button>
-      </div>
-    </form>
+    </DialogForm>
   );
 }

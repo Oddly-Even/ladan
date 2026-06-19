@@ -39,9 +39,17 @@ Use the shared shells in `form-dialog.tsx` instead of hand-rolling header/footer
 
 Footer convention (enforced by the shells): ghost **Cancel** on the left, primary/destructive
 action on the right. A few dialogs stay on the raw `Dialog` primitives on purpose: multi-step
-wizards (`new-collection-dialog`, `new-source-dialog`), interactive/preview dialogs
+wizards (`new-source-dialog`, the goal-funnel package builder), interactive/preview dialogs
 (`search-tool-dialog`, the indexed-pages preview), and the model-edit dialogs that remount on open
 to reset state (`providers/edit-*-model-dialog`).
+
+## Form validation
+
+Forms are hand-rolled `useState` (not react-hook-form — there is no `form.tsx`). For client-side,
+per-field validation use **`FieldError`** (`field-error.tsx`): render it under the field and set
+`aria-invalid` + `aria-describedby={errorId}` on the input so the message is announced and
+associated. Reference: `new-collection-dialog.tsx`, `users/new-user-dialog.tsx`. Server/submit
+failures still surface via `toast` — `FieldError` is only for inline per-field validation.
 
 ## Tables
 

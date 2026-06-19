@@ -8,6 +8,7 @@ import { ArrowRight } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InlineConfirm } from "@/components/ui/inline-confirm";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   cleanupModelMigrationAction,
@@ -68,6 +69,7 @@ function MigrationRow({
   onChanged: () => void;
 }) {
   const t = useTranslations("Providers.migrate.panel");
+  const tCommon = useTranslations("Common");
   const [progress, setProgress] = useState<Progress | null>(null);
   const [busy, setBusy] = useState(false);
   const isActive = ACTIVE.includes(migration.status);
@@ -147,35 +149,37 @@ function MigrationRow({
           >
             {t("rollback")}
           </Button>
-          <Button
-            type="button"
+          <InlineConfirm
+            label={t("cleanup")}
+            prompt={t("cleanupConfirm")}
+            confirmLabel={t("cleanup")}
+            cancelLabel={tCommon("cancel")}
+            onConfirm={() =>
+              run(() => cleanupModelMigrationAction(migration.id), t("toastCleaned"))
+            }
             variant="outline"
             size="sm"
+            destructive
             disabled={busy}
-            onClick={() => {
-              if (!confirm(t("cleanupConfirm"))) return;
-              run(() => cleanupModelMigrationAction(migration.id), t("toastCleaned"));
-            }}
-          >
-            {t("cleanup")}
-          </Button>
+          />
         </div>
       ) : null}
       {migration.status === "failed" ? (
         <div className="flex shrink-0 items-center gap-2">
           <span className="text-destructive text-[12px]">{t("failedHint")}</span>
-          <Button
-            type="button"
+          <InlineConfirm
+            label={t("discard")}
+            prompt={t("discardConfirm")}
+            confirmLabel={t("discard")}
+            cancelLabel={tCommon("cancel")}
+            onConfirm={() =>
+              run(() => discardModelMigrationAction(migration.id), t("toastDiscarded"))
+            }
             variant="outline"
             size="sm"
+            destructive
             disabled={busy}
-            onClick={() => {
-              if (!confirm(t("discardConfirm"))) return;
-              run(() => discardModelMigrationAction(migration.id), t("toastDiscarded"));
-            }}
-          >
-            {t("discard")}
-          </Button>
+          />
         </div>
       ) : null}
       {isActive && migration.status === "running" ? (

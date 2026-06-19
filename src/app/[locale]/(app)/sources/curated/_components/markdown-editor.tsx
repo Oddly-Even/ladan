@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { Bold, Code, Heading1, Italic, Link2, List, ListOrdered, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { cn } from "@/lib/utils";
 import { ConceptSuggestionExtension, isConceptSuggestionActive } from "./concept-suggestion";
 
@@ -229,37 +230,35 @@ export function MarkdownEditor({
         </div>
 
         {/* Rich vs read-only markdown source. Snapshot the source on switch. */}
-        <div className="bg-muted flex shrink-0 items-center gap-0.5 rounded-xl p-1">
-          <button
-            type="button"
-            aria-pressed={!inSource}
-            onClick={() => setView("rich")}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
-              !inSource
-                ? "bg-background text-foreground border-border-subtle border shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Pencil className="size-4" /> {t("viewRich")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={inSource}
-            onClick={() => {
+        <SegmentedToggle
+          value={inSource ? "source" : "rich"}
+          onValueChange={(v) => {
+            if (v === "source") {
               setSource(readMarkdown());
               setView("source");
-            }}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
-              inSource
-                ? "bg-background text-foreground border-border-subtle border shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Code className="size-4" /> {t("viewSource")}
-          </button>
-        </div>
+            } else {
+              setView("rich");
+            }
+          }}
+          options={[
+            {
+              value: "rich",
+              label: (
+                <>
+                  <Pencil className="size-4" /> {t("viewRich")}
+                </>
+              ),
+            },
+            {
+              value: "source",
+              label: (
+                <>
+                  <Code className="size-4" /> {t("viewSource")}
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
       <div className="grid gap-2 px-6 py-4">
         {inSource ? (

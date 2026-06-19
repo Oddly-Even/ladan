@@ -18,6 +18,7 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
 import {
@@ -39,11 +40,13 @@ const PROCESSING_POLL_MS = 2000;
 
 export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   const t = useTranslations("McpServers.playground.files");
+  const tCommon = useTranslations("Common");
   const ctx = usePlaygroundSession();
   const sessionId = ctx?.sessionId ?? "";
   const filesNonce = ctx?.filesNonce ?? 0;
 
   const [files, setFiles] = useState<FileRow[]>([]);
+  const [confirmFileId, setConfirmFileId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const refresh = useCallback(async () => {
@@ -90,8 +93,7 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
     toast.success(t("copied", { label }));
   }
 
-  function onDelete(fileId: string) {
-    if (!confirm(t("confirmDelete"))) return;
+  function doDelete(fileId: string) {
     startTransition(async () => {
       try {
         await deleteFileInPlaygroundAction(serverSlug, sessionId, fileId);
@@ -133,7 +135,7 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      onClick={() => onDelete(f.file_id)}
+                      onClick={() => setConfirmFileId(f.file_id)}
                       aria-label={t("deleteAriaLabel")}
                     >
                       <Trash2 className="size-3.5" />
@@ -170,6 +172,21 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
           </ul>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmFileId !== null}
+        onOpenChange={(o) => {
+          if (!o) setConfirmFileId(null);
+        }}
+        title={t("deleteAriaLabel")}
+        description={t("confirmDelete")}
+        confirmLabel={tCommon("delete")}
+        onConfirm={() => {
+          const id = confirmFileId;
+          setConfirmFileId(null);
+          if (id) doDelete(id);
+        }}
+        destructive
+      />
     </div>
   );
 }

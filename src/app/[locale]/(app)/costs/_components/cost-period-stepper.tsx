@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 
 export type CostMonthOption = {
   /** Serialized period value (`month`, `month:1`, …). */
@@ -57,32 +58,32 @@ export function CostPeriodStepper({
 
   const olderIdx = idx + 1; // previous month
   const newerIdx = idx - 1; // more recent month
-  const arrow =
-    "grid size-8 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:pointer-events-none disabled:opacity-35";
 
   return (
-    <div className="bg-surface-2 inline-flex h-11 items-center gap-1 rounded-2xl border px-1.5">
-      <button
+    <ButtonGroup>
+      <Button
         type="button"
-        className={arrow}
+        variant="outline"
+        size="icon"
         aria-label={prevLabel}
         disabled={isPending || olderIdx >= options.length}
         onClick={() => go(olderIdx)}
       >
         <ChevronLeft className="size-4" strokeWidth={2} />
-      </button>
-      <span className={cn("text-foreground min-w-[6.5rem] text-center text-[14px] font-semibold")}>
+      </Button>
+      <ButtonGroupText className="bg-card text-foreground min-w-[7rem] justify-center font-semibold">
         {current?.label}
-      </span>
-      <button
+      </ButtonGroupText>
+      <Button
         type="button"
-        className={arrow}
+        variant="outline"
+        size="icon"
         aria-label={nextLabel}
         disabled={isPending || newerIdx < 0}
         onClick={() => go(newerIdx)}
       >
         <ChevronRight className="size-4" strokeWidth={2} />
-      </button>
-    </div>
+      </Button>
+    </ButtonGroup>
   );
 }

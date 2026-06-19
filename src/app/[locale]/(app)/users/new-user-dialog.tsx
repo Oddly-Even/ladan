@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -33,6 +34,8 @@ export function NewUserDialog() {
   // Least privilege by default — an admin can promote explicitly.
   const [role, setRole] = useState<UserRole>("editor");
   const [submitting, setSubmitting] = useState(false);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   function reset() {
     setUsername("");
@@ -41,6 +44,8 @@ export function NewUserDialog() {
     setPassword("");
     setRole("editor");
     setSubmitting(false);
+    setUsernameError(null);
+    setPasswordError(null);
   }
 
   function close() {
@@ -50,14 +55,11 @@ export function NewUserDialog() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!username.trim()) {
-      toast.error(t("errors.usernameRequired"));
-      return;
-    }
-    if (password.length < MIN_PASSWORD) {
-      toast.error(t("errors.passwordTooShort"));
-      return;
-    }
+    const nextUsernameError = username.trim() ? null : t("errors.usernameRequired");
+    const nextPasswordError = password.length < MIN_PASSWORD ? t("errors.passwordTooShort") : null;
+    setUsernameError(nextUsernameError);
+    setPasswordError(nextPasswordError);
+    if (nextUsernameError || nextPasswordError) return;
     setSubmitting(true);
     try {
       await createLocalUserAction({
@@ -96,8 +98,14 @@ export function NewUserDialog() {
             id="u-username"
             required
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            aria-invalid={usernameError ? true : undefined}
+            aria-describedby={usernameError ? "u-username-error" : undefined}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              if (usernameError) setUsernameError(null);
+            }}
           />
+          <FieldError id="u-username-error" message={usernameError} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="u-displayName">{t("newDialog.displayNameLabel")}</Label>
@@ -139,8 +147,14 @@ export function NewUserDialog() {
             autoComplete="new-password"
             required
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? "u-password-error" : undefined}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (passwordError) setPasswordError(null);
+            }}
           />
+          <FieldError id="u-password-error" message={passwordError} />
           <p className="text-muted-foreground text-[11px]">{t("newDialog.passwordHint")}</p>
         </div>
       </FormDialog>

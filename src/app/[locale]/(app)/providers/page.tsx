@@ -10,7 +10,7 @@ import { listRerankModelUsage, listRerankModels } from "@/lib/providers/rerank-m
 import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { listModelCostSummary } from "@/lib/usage/summary";
 import { listModelMigrations } from "@/lib/migrate/orchestrate";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardSectionHeader } from "@/components/ui/card";
 import { ModelKindIcon } from "@/components/model-kind-icon";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -71,12 +71,15 @@ export default async function ProvidersPage() {
       transcription: t("transcriptionSectionTitle"),
     } as const;
     return (
-      <CardHeader className="border-subtle bg-surface-2 flex flex-row items-center gap-2 border-b py-3">
-        <ModelKindIcon kind={kind} className="text-muted-foreground size-3.5" strokeWidth={1.5} />
-        <span className="text-muted-foreground font-mono text-[10.5px] font-normal tracking-[0.07em] uppercase">
-          {titles[kind]}
-        </span>
-      </CardHeader>
+      <CardSectionHeader
+        className="bg-surface-2"
+        label={
+          <>
+            <ModelKindIcon kind={kind} className="size-3.5" strokeWidth={1.5} />
+            {titles[kind]}
+          </>
+        }
+      />
     );
   }
 

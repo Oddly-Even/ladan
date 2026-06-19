@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -81,6 +82,8 @@ export function UserDetailEditor({
 
   const [disabling, setDisabling] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [disableConfirmOpen, setDisableConfirmOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   async function onSaveRole(e: React.FormEvent) {
     e.preventDefault();
@@ -136,8 +139,8 @@ export function UserDetailEditor({
     }
   }
 
-  async function onToggleDisabled() {
-    if (!disabled && !window.confirm(tDetail("disableConfirm"))) return;
+  async function doToggleDisabled() {
+    setDisableConfirmOpen(false);
     setDisabling(true);
     try {
       if (disabled) {
@@ -155,8 +158,8 @@ export function UserDetailEditor({
     }
   }
 
-  async function onDelete() {
-    if (!window.confirm(tDetail("deleteConfirm"))) return;
+  async function doDelete() {
+    setDeleteConfirmOpen(false);
     setDeleting(true);
     try {
       await deleteUserAction(userId);
@@ -277,7 +280,11 @@ export function UserDetailEditor({
             title={tDetail("disableSectionTitle")}
             description={tDetail("disableSubtitle")}
             action={
-              <Button variant="outline" onClick={onToggleDisabled} disabled={disabling}>
+              <Button
+                variant="outline"
+                onClick={() => (disabled ? void doToggleDisabled() : setDisableConfirmOpen(true))}
+                disabled={disabling}
+              >
                 {disabled ? tDetail("enableButton") : tDetail("disableButton")}
               </Button>
             }
@@ -286,13 +293,38 @@ export function UserDetailEditor({
             title={tDetail("deleteSectionTitle")}
             description={tDetail("deleteSubtitle")}
             action={
-              <Button variant="destructive" onClick={onDelete} disabled={deleting}>
+              <Button
+                variant="destructive"
+                onClick={() => setDeleteConfirmOpen(true)}
+                disabled={deleting}
+              >
                 {deleting ? tDetail("deleting") : tDetail("deleteButton")}
               </Button>
             }
           />
         </DangerZone>
       ) : null}
+
+      <ConfirmDialog
+        open={disableConfirmOpen}
+        onOpenChange={setDisableConfirmOpen}
+        title={tDetail("disableSectionTitle")}
+        description={tDetail("disableConfirm")}
+        confirmLabel={tDetail("disableButton")}
+        onConfirm={() => void doToggleDisabled()}
+        pending={disabling}
+        destructive
+      />
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title={tDetail("deleteSectionTitle")}
+        description={tDetail("deleteConfirm")}
+        confirmLabel={tDetail("deleteButton")}
+        onConfirm={() => void doDelete()}
+        pending={deleting}
+        destructive
+      />
     </div>
   );
 }

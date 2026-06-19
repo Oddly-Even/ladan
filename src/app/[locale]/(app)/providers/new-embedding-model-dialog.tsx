@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
+import { DialogForm } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +39,6 @@ export function NewEmbeddingModelForm({
   onCancel: () => void;
 }) {
   const t = useTranslations("Providers.embedding");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [name, setName] = useState("");
   const [providerCredentialId, setProviderCredentialId] = useState(defaultCredentialId ?? "");
@@ -116,7 +115,13 @@ export function NewEmbeddingModelForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4">
+    <DialogForm
+      onSubmit={onSubmit}
+      submitLabel={submitting ? t("adding") : t("addButton")}
+      submitDisabled={!providerCredentialId || !name || !modelName}
+      submitting={submitting}
+      onCancel={onCancel}
+    >
       {lockedCredential ? (
         <div className="grid gap-1">
           <Label className="text-muted-foreground text-xs">{t("credentialLabel")}</Label>
@@ -302,15 +307,6 @@ export function NewEmbeddingModelForm({
           ) : null}
         </div>
       ) : null}
-
-      <div className="border-subtle mt-2 flex justify-end gap-2 border-t pt-5">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          {tCommon("cancel")}
-        </Button>
-        <Button type="submit" disabled={submitting || !providerCredentialId || !name || !modelName}>
-          {submitting ? t("adding") : t("addButton")}
-        </Button>
-      </div>
-    </form>
+    </DialogForm>
   );
 }

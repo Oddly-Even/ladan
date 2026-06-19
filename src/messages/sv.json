@@ -1866,6 +1866,7 @@
       "description": "Välj stabil identitet och embedding-modell för kunskapsytan. Lägg till källor och exponera via MCP efteråt.",
       "slugLabel": "Slug",
       "slugPlaceholder": "min-kunskapsyta",
+      "slugInvalid": "Använd endast små bokstäver, siffror och bindestreck (inget inledande eller avslutande bindestreck).",
       "nameLabel": "Namn",
       "namePlaceholder": "Min kunskapsyta",
       "modelLabel": "Embedding-modell",

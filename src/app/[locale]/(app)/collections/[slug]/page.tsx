@@ -12,7 +12,7 @@ import { listSourceCatalog } from "@/lib/sources/source-catalog";
 import { hasBrowsableContent } from "@/lib/sources/page-browse";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { loadConfig } from "@/lib/config";
-import { Card } from "@/components/ui/card";
+import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "@/i18n/navigation";
@@ -136,64 +136,47 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         </TabsList>
 
         <TabsContent value="overview">
-          <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="flex h-full flex-col gap-1.5 p-[18px]">
-              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
-                <Globe className="size-3.5" strokeWidth={1.5} aria-hidden />
-                <span>{t("overview.sources")}</span>
-              </div>
-              <div className="text-foreground font-heading text-[30px] leading-none font-bold tracking-[-0.02em] tabular-nums">
-                {format.number(catalog.totals.sources)}
-              </div>
-              <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
-                {t("overview.sourcesHint")}
-              </div>
-            </Card>
-            <Card className="flex h-full flex-col gap-1.5 p-[18px]">
-              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
-                <FileText className="size-3.5" strokeWidth={1.5} aria-hidden />
-                <span>{t("overview.files")}</span>
-              </div>
-              <div className="text-foreground font-heading text-[30px] leading-none font-bold tracking-[-0.02em] tabular-nums">
-                {format.number(catalog.fileTotal)}
-              </div>
-              <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
-                {t("overview.filesHint")}
-              </div>
-            </Card>
-            <Card className="flex h-full flex-col gap-1.5 p-[18px]">
-              <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
-                <RefreshCw className="size-3.5" strokeWidth={1.5} aria-hidden />
-                <span>{t("overview.lastCrawl")}</span>
-              </div>
-              <div className="text-foreground font-heading text-[22px] leading-tight font-bold tracking-[-0.02em]">
-                {mostRecentFetched
-                  ? format.dateTime(mostRecentFetched, {
-                      day: "numeric",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })
-                  : t("overview.never")}
-              </div>
-              <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
-                {t("overview.lastCrawlHint")}
-              </div>
-            </Card>
-            <Link href={`/mcp-servers?collection=${c.slug}`} className="block h-full">
-              <Card interactive className="flex h-full flex-col gap-1.5 p-[18px]">
-                <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
-                  <Plug className="size-3.5" strokeWidth={1.5} aria-hidden />
-                  <span>{t("overview.mcp")}</span>
-                </div>
-                <div className="text-foreground font-heading text-[30px] leading-none font-bold tracking-[-0.02em] tabular-nums">
-                  {format.number(mcpServers.length)}
-                </div>
-                <div className="text-muted-foreground mt-auto pt-1 text-[11px] leading-snug">
-                  {t("overview.mcpHint")}
-                </div>
-              </Card>
-            </Link>
+          <section className="mb-8">
+            <KpiGrid>
+              <KpiCell
+                icon={<Globe className="size-3.5" strokeWidth={1.5} aria-hidden />}
+                label={t("overview.sources")}
+                value={
+                  <span className={KPI_VALUE_CLASS}>{format.number(catalog.totals.sources)}</span>
+                }
+                sub={t("overview.sourcesHint")}
+              />
+              <KpiCell
+                icon={<FileText className="size-3.5" strokeWidth={1.5} aria-hidden />}
+                label={t("overview.files")}
+                value={<span className={KPI_VALUE_CLASS}>{format.number(catalog.fileTotal)}</span>}
+                sub={t("overview.filesHint")}
+              />
+              <KpiCell
+                icon={<RefreshCw className="size-3.5" strokeWidth={1.5} aria-hidden />}
+                label={t("overview.lastCrawl")}
+                value={
+                  <span className="font-heading text-[22px] leading-tight font-bold tracking-[-0.02em]">
+                    {mostRecentFetched
+                      ? format.dateTime(mostRecentFetched, {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : t("overview.never")}
+                  </span>
+                }
+                sub={t("overview.lastCrawlHint")}
+              />
+              <KpiCell
+                icon={<Plug className="size-3.5" strokeWidth={1.5} aria-hidden />}
+                label={t("overview.mcp")}
+                value={<span className={KPI_VALUE_CLASS}>{format.number(mcpServers.length)}</span>}
+                sub={t("overview.mcpHint")}
+                href={`/mcp-servers?collection=${c.slug}`}
+              />
+            </KpiGrid>
           </section>
 
           <section className="mb-8">

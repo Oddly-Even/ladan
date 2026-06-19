@@ -7,6 +7,7 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { deleteProviderCredentialAction } from "@/app/actions/providers";
 
 /**
@@ -31,8 +32,10 @@ export function DeleteProviderButton({
   transcriptionModelCount?: number;
 }) {
   const t = useTranslations("Providers.credential");
+  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [, startTransition] = useTransition();
 
   const parts: string[] = [];
@@ -44,9 +47,9 @@ export function DeleteProviderButton({
   const inUse = parts.length > 0;
   const title = inUse ? t("deleteInUse", { parts: parts.join(" + ") }) : t("deleteTooltip");
 
-  function onClick() {
+  function doDelete() {
     if (busy || inUse) return;
-    if (!confirm(t("deleteConfirm", { label }))) return;
+    setConfirmOpen(false);
     setBusy(true);
     startTransition(async () => {
       try {
@@ -62,16 +65,28 @@ export function DeleteProviderButton({
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={title}
-      title={title}
-      onClick={onClick}
-      disabled={busy || inUse}
-    >
-      <Trash2 className="size-4" />
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={title}
+        title={title}
+        onClick={() => setConfirmOpen(true)}
+        disabled={busy || inUse}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t("deleteTooltip")}
+        description={t("deleteConfirm", { label })}
+        confirmLabel={tCommon("delete")}
+        onConfirm={doDelete}
+        pending={busy}
+        destructive
+      />
+    </>
   );
 }
