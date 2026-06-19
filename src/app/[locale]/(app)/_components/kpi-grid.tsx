@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
@@ -44,9 +45,17 @@ export function KpiCell({
 }) {
   const body = (
     <div className="flex h-full flex-col gap-2 px-5 py-4">
-      <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.07em] uppercase">
-        {icon}
-        <span>{label}</span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.07em] uppercase">
+          {icon}
+          <span>{label}</span>
+        </div>
+        {href ? (
+          <ArrowRight
+            className="text-muted-foreground size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+            strokeWidth={1.75}
+          />
+        ) : null}
       </div>
       <div className="text-foreground">{value}</div>
       {sub ? <div className="text-muted-foreground text-[12px] leading-snug">{sub}</div> : null}
@@ -55,7 +64,7 @@ export function KpiCell({
   );
 
   return href ? (
-    <Link href={href} className="hover:bg-surface-2 block transition-colors">
+    <Link href={href} className="group hover:bg-surface-2 block transition-colors">
       {body}
     </Link>
   ) : (

@@ -54,6 +54,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "./_components/kpi-grid";
 import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
@@ -242,49 +243,63 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          icon={Library}
+      <KpiGrid>
+        <KpiCell
+          icon={<Library className="size-4" strokeWidth={1.5} />}
           label={t("metrics.collections")}
-          value={format.number(operatorCollections.length)}
-          detail={t("metrics.collectionsDetail", { count: totalContentItems })}
+          value={
+            <span className={KPI_VALUE_CLASS}>{format.number(operatorCollections.length)}</span>
+          }
+          sub={t("metrics.collectionsDetail", { count: totalContentItems })}
           href="/collections"
         />
-        <MetricCard
-          icon={Globe}
+        <KpiCell
+          icon={<Globe className="size-4" strokeWidth={1.5} />}
           label={t("metrics.crawlSources")}
-          value={format.number(sources.length)}
-          detail={t("metrics.crawlSourcesDetail", {
+          value={<span className={KPI_VALUE_CLASS}>{format.number(sources.length)}</span>}
+          sub={t("metrics.crawlSourcesDetail", {
             web: webSources,
             push: pushSources,
             manualUpload: manualUploadSources,
           })}
           href="/sources"
         />
-        <MetricCard
-          icon={Gauge}
+        <KpiCell
+          icon={<Gauge className="size-4" strokeWidth={1.5} />}
           label={t("metrics.successRate")}
           value={
-            terminalRuns > 0
-              ? format.number(health.runSuccessRate, {
-                  style: "percent",
-                  maximumFractionDigits: 0,
-                })
-              : "0"
+            <div className="flex items-baseline gap-2">
+              <span
+                className={cn(
+                  KPI_VALUE_CLASS,
+                  terminalRuns === 0 ? "text-faint" : "text-foreground",
+                )}
+              >
+                {terminalRuns > 0
+                  ? format.number(health.runSuccessRate, {
+                      style: "percent",
+                      maximumFractionDigits: 0,
+                    })
+                  : "0"}
+              </span>
+              {terminalRuns === 0 ? (
+                <span className="text-muted-foreground text-[11px]">
+                  {t("metrics.successRateEmpty")}
+                </span>
+              ) : null}
+            </div>
           }
-          valueMuted={terminalRuns === 0}
-          caption={terminalRuns === 0 ? t("metrics.successRateEmpty") : undefined}
-          detail={t("metrics.successRateDetail", { count: terminalRuns })}
+          sub={t("metrics.successRateDetail", { count: terminalRuns })}
           href="/health"
         />
-        <MetricCard
-          icon={Plug}
+        <KpiCell
+          icon={<Plug className="size-4" strokeWidth={1.5} />}
           label={t("metrics.mcpEndpoints")}
-          value={format.number(mcpServers.length)}
-          detail={t("metrics.mcpEndpointsDetail")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(mcpServers.length)}</span>}
+          sub={t("metrics.mcpEndpointsDetail")}
           href="/mcp-servers"
         />
-      </section>
+      </KpiGrid>
 
       <section className="grid items-stretch gap-4 lg:grid-cols-2">
         <Card className="grid h-full content-start gap-4 p-5">
@@ -684,55 +699,6 @@ function PanelHeading({
       <Icon className="text-muted-foreground size-4" strokeWidth={1.75} />
       <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">{title}</h2>
     </div>
-  );
-}
-
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  valueMuted = false,
-  caption,
-  detail,
-  href,
-}: {
-  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-  label: string;
-  value: string;
-  /** Dim the value so an empty/zero reading ("—") looks intentional, not broken. */
-  valueMuted?: boolean;
-  /** Small flat chip next to the value for a zero-state (e.g. "inga 24 h"). */
-  caption?: ReactNode;
-  detail: string;
-  href: string;
-}) {
-  return (
-    <Link href={href} className="group block h-full">
-      <Card interactive className="flex h-full min-h-[132px] flex-col px-[17px] pt-4 pb-[15px]">
-        <div className="flex items-center justify-between">
-          <div className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.07em] uppercase">
-            <Icon className="size-4" strokeWidth={1.5} />
-            <span>{label}</span>
-          </div>
-          <ArrowRight
-            className="text-muted-foreground size-4 opacity-0 transition-opacity group-hover:opacity-100"
-            strokeWidth={1.75}
-          />
-        </div>
-        <div className="mt-[14px] flex items-baseline gap-2">
-          <span
-            className={cn(
-              "font-heading text-[38px] leading-[1] font-bold tracking-[-0.02em] tabular-nums",
-              valueMuted ? "text-faint" : "text-foreground",
-            )}
-          >
-            {value}
-          </span>
-          {caption ? <span className="text-muted-foreground text-[11px]">{caption}</span> : null}
-        </div>
-        <div className="text-muted-foreground mt-auto pt-2.5 text-[12.5px]">{detail}</div>
-      </Card>
-    </Link>
   );
 }
 

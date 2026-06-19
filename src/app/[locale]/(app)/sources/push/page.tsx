@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import type { ComponentType } from "react";
 import { CheckCircle2, Clock, Webhook, XCircle } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
@@ -141,32 +140,32 @@ export default async function PushSourcesPage({ searchParams }: { searchParams: 
         }
       />
 
-      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          icon={Webhook}
+      <KpiGrid>
+        <KpiCell
+          icon={<Webhook className="size-4" strokeWidth={1.5} />}
           label={t("summary.sources")}
-          value={format.number(pushSources.length)}
-          detail={t("summary.sourcesDetail")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(pushSources.length)}</span>}
+          sub={t("summary.sourcesDetail")}
         />
-        <SummaryCard
-          icon={Clock}
+        <KpiCell
+          icon={<Clock className="size-4" strokeWidth={1.5} />}
           label={t("summary.pending")}
-          value={format.number(totals.pending)}
-          detail={t("summary.pendingDetail")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(totals.pending)}</span>}
+          sub={t("summary.pendingDetail")}
         />
-        <SummaryCard
-          icon={CheckCircle2}
+        <KpiCell
+          icon={<CheckCircle2 className="size-4" strokeWidth={1.5} />}
           label={t("summary.ready")}
-          value={format.number(totals.ready)}
-          detail={t("summary.readyDetail")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(totals.ready)}</span>}
+          sub={t("summary.readyDetail")}
         />
-        <SummaryCard
-          icon={XCircle}
+        <KpiCell
+          icon={<XCircle className="size-4" strokeWidth={1.5} />}
           label={t("summary.failed")}
-          value={format.number(totals.failed)}
-          detail={t("summary.failedDetail")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(totals.failed)}</span>}
+          sub={t("summary.failedDetail")}
         />
-      </section>
+      </KpiGrid>
 
       {pushSources.length === 0 ? (
         <EmptyState
@@ -220,30 +219,5 @@ export default async function PushSourcesPage({ searchParams }: { searchParams: 
         </div>
       )}
     </div>
-  );
-}
-
-function SummaryCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <Card className="grid h-full gap-3 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-muted-foreground text-[12px]">{label}</span>
-        <Icon className="text-muted-foreground size-4" strokeWidth={1.75} />
-      </div>
-      <div>
-        <div className="text-foreground text-2xl font-medium tracking-tight">{value}</div>
-        <p className="text-muted-foreground mt-1 text-[12px]">{detail}</p>
-      </div>
-    </Card>
   );
 }
