@@ -2612,14 +2612,12 @@
     "metaTitle": "Inställningar",
     "title": "Inställningar",
     "subtitle": "Instansomfattande inställningar för den här Ladan-instansen.",
-    "sectionsLabel": "Sektioner",
     "nav": {
       "allmant": "Allmänt",
       "bygg": "Bygg-guiden",
       "marke": "Märke"
     },
     "footer": {
-      "clean": "Inga osparade ändringar",
       "dirty": "Osparade ändringar",
       "save": "Spara",
       "reset": "Återställ",

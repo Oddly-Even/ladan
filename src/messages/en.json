@@ -2637,14 +2637,12 @@
     "metaTitle": "Settings",
     "title": "Settings",
     "subtitle": "Instance-wide settings for this Ladan deployment.",
-    "sectionsLabel": "Sections",
     "nav": {
       "allmant": "General",
       "bygg": "Build wizard",
       "marke": "Branding"
     },
     "footer": {
-      "clean": "No unsaved changes",
       "dirty": "Unsaved changes",
       "save": "Save",
       "reset": "Reset",

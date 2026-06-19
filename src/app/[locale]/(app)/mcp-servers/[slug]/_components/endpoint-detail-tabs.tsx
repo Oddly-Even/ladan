@@ -1,20 +1,16 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UrlSyncedTabs } from "@/components/ui/url-synced-tabs";
 import type { EndpointDetailTab } from "./endpoint-detail-tabs-meta";
 
 /**
- * URL-synced tabs for the endpoint detail page. Mirrors the grant detail tabs:
- * the active tab lives in `?tab=` so a refresh or shared link lands on the same
- * tab; the server reads the param for the initial value and switching updates
- * the URL via `history.replaceState` (no navigation, no refetch).
- *
- * Every panel is `keepMounted`, so flipping tabs never unmounts a panel — the
- * config form keeps unsaved edits and the playground keeps its chat/session
- * state. Inactive panels are hidden, not destroyed.
+ * URL-synced tabs for the endpoint detail page. The shared `UrlSyncedTabs` keeps
+ * the active tab in `?tab=` (refresh / shared links land on the same tab) and
+ * keeps every panel mounted, so the config form keeps unsaved edits and the
+ * playground keeps its chat/session state. Uses the pill (`default`) variant.
  */
 export function EndpointDetailTabs({
   initialTab,
@@ -30,35 +26,16 @@ export function EndpointDetailTabs({
   usage: ReactNode;
 }) {
   const t = useTranslations("McpServers.detail.tabs");
-  const [tab, setTab] = useState<EndpointDetailTab>(initialTab);
-
-  function onChange(value: EndpointDetailTab) {
-    setTab(value);
-    const url = new URL(window.location.href);
-    url.searchParams.set("tab", value);
-    window.history.replaceState(null, "", url.toString());
-  }
-
   return (
-    <Tabs value={tab} onValueChange={(v) => v && onChange(v as EndpointDetailTab)}>
-      <TabsList>
-        <TabsTrigger value="connect">{t("connect")}</TabsTrigger>
-        <TabsTrigger value="configuration">{t("configuration")}</TabsTrigger>
-        <TabsTrigger value="tools">{t("tools")}</TabsTrigger>
-        <TabsTrigger value="usage">{t("usage")}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="connect" keepMounted className="pt-4">
-        {connect}
-      </TabsContent>
-      <TabsContent value="configuration" keepMounted className="pt-4">
-        {configuration}
-      </TabsContent>
-      <TabsContent value="tools" keepMounted className="pt-4">
-        {tools}
-      </TabsContent>
-      <TabsContent value="usage" keepMounted className="pt-4">
-        {usage}
-      </TabsContent>
-    </Tabs>
+    <UrlSyncedTabs
+      variant="default"
+      initialValue={initialTab}
+      tabs={[
+        { value: "connect", label: t("connect"), panel: connect },
+        { value: "configuration", label: t("configuration"), panel: configuration },
+        { value: "tools", label: t("tools"), panel: tools },
+        { value: "usage", label: t("usage"), panel: usage },
+      ]}
+    />
   );
 }
