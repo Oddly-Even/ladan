@@ -473,7 +473,7 @@
   "CompletionEndpoints": {
     "metaTitle": "Chat endpoints",
     "title": "Chat endpoints",
-    "subtitle": "Publish a chat endpoint — a completion model over one or more MCP servers (read-only) — for embedding on an external site. Access is open by slug with rate limits and optional Turnstile.",
+    "subtitle": "Publish a chat endpoint — a completion model over the knowledge an access grant scopes (read-only) — to embed on an external site. Ladan serves the grounded stream; the site renders the chat. Access is open by slug with rate limits and optional Turnstile.",
     "emptyTitle": "No chat endpoints yet",
     "emptyDescription": "Create one to expose a grounded chat for a knowledge base.",
     "newButton": "New endpoint",

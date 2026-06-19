@@ -159,6 +159,19 @@ built-in.
 
 _Source:_ [Eneo integration](eneo.md).
 
+## Isn't the quickstart chat a chat interface?
+
+Ladan ships one chat surface, the [completion endpoint](completion-endpoints.md), and it is a deliberate
+exception that proves the rule rather than a reversal of it. It stays on the backend side of the line:
+the model is the operator's own and external, the tools are the same grant-scoped read-only retrieval
+surface the wire uses, the `chat` grant is pure scope (rejected at every wire gate, minted and
+discarded), and Ladan ships no client. The endpoint returns a grounded-completion stream; whoever embeds
+it builds the UI. It is a quickstart on-ramp so an organization can stand up a grounded chat over its
+knowledge before it has wired a downstream platform, not a place to run assistants, memory, or
+multi-user governance. When you need those, graduate to Eneo or OpenWebUI and provision a grant there.
+
+_Source:_ [Completion endpoints](completion-endpoints.md).
+
 ## Trade-offs: when not to add Ladan
 
 Ladan is a real backend, not a plugin. Be honest about the cost:

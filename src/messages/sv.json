@@ -473,7 +473,7 @@
   "CompletionEndpoints": {
     "metaTitle": "Chatt-endpoints",
     "title": "Chatt-endpoints",
-    "subtitle": "Publicera en chatt-endpoint — en chattmodell över en eller flera MCP-servrar (skrivskyddat) — att bädda in på en extern webbplats. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
+    "subtitle": "Publicera en chatt-endpoint — en chattmodell över den kunskap en åtkomst medger (skrivskyddat) — att bädda in på en extern webbplats. Ladan levererar den källhänvisade strömmen; webbplatsen renderar chatten. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
     "emptyTitle": "Inga chatt-endpoints än",
     "emptyDescription": "Skapa en för att exponera en källhänvisad chatt mot en kunskapsbas.",
     "newButton": "Ny endpoint",

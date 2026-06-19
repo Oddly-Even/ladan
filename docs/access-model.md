@@ -22,7 +22,7 @@ One sentence each:
   collection grouping, auth mode, or template surface.
 - A **grant** is THE access object and the day-to-day per-integration row. One
   grant maps 1:1 to one AI client (an assistant, an OpenWebUI connection, an
-  agent, a published chat). Everything about "who reaches what" lives here.
+  agent, a quickstart chat). Everything about "who reaches what" lives here.
 - A **Collection** is referenced by endpoints explicitly: its slug sits in
   their template `parameterValues`. Its paired endpoint is recorded on
   `collection.paired_mcp_server_id`.
@@ -43,7 +43,7 @@ mcp_server (Endpoint)
   └─ grantId ─▶ api_key                                oauth mode: backing grant whose ceiling + bindings narrow per verified JWT
 collection ─ pairedMcpServerId ─▶ mcp_server            the knowledge endpoint minted with the collection
 
-completion_endpoint ─ grantId ─▶ api_key               a published chat consumes the same scope object
+completion_endpoint ─ grantId ─▶ api_key               a quickstart chat consumes the same scope object
 ```
 
 Every axis only ever **narrows**. There is no server axis: any `api_key`-mode
@@ -242,12 +242,12 @@ worker, model migrations) are a retrieval-internals concern documented in
 
 ## Every consumption path goes through a grant
 
-| Path                                       | Credential                                | Scope                                                                                              |
-| ------------------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| MCP wire (`/mcp/{slug}`)                   | mcp-surface grant bearer                  | the grant's ceiling (collections × capabilities × end-user)                                        |
-| REST tool projection (`/mcp/{slug}/tools`) | the same bearer                           | the same ceiling                                                                                   |
-| Upload staging + push sources              | rest-surface grant bearer                 | `api_key_data_source` rows (absent ⇒ all sources)                                                  |
-| Published chat (`/api/public-chat/{slug}`) | none on the wire (session token + limits) | the endpoint's own chat-surface grant ceiling, see [Completion endpoints](completion-endpoints.md) |
+| Path                                        | Credential                                | Scope                                                                                              |
+| ------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| MCP wire (`/mcp/{slug}`)                    | mcp-surface grant bearer                  | the grant's ceiling (collections × capabilities × end-user)                                        |
+| REST tool projection (`/mcp/{slug}/tools`)  | the same bearer                           | the same ceiling                                                                                   |
+| Upload staging + push sources               | rest-surface grant bearer                 | `api_key_data_source` rows (absent ⇒ all sources)                                                  |
+| Quickstart chat (`/api/public-chat/{slug}`) | none on the wire (session token + limits) | the endpoint's own chat-surface grant ceiling, see [Completion endpoints](completion-endpoints.md) |
 
 ## How a request resolves
 

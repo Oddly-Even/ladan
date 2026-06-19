@@ -29,7 +29,7 @@ For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md). For t
 
 Integrations mint grants in bulk, so the `/api-keys` list is organized rather than flat:
 
-- **Origin** records who minted a grant: `manual` (operator UI/REST/MCP), `eneo`, `openwebui`, `completion-endpoint` (the grant a published chat owns). Every grant has one. It is a filter facet and a "group by" axis.
+- **Origin** records who minted a grant: `manual` (operator UI/REST/MCP), `eneo`, `openwebui`, `completion-endpoint` (the grant a quickstart chat owns). Every grant has one. It is a filter facet and a "group by" axis.
 - **Group** is a single bucket a grant belongs to: the parent object, e.g. an Eneo assistant/space, an OpenWebUI/Eneo connection label, or a completion endpoint's name. The list collapses grants under their group by default. `null` ⇒ Ungrouped.
 - **Tags** are freeform labels (filter facets), stored as `resource_tag` rows (`resourceType='api_key'`).
 

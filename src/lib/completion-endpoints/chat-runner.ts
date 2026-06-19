@@ -27,11 +27,11 @@ import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, grantChatToolResolver } from "./
 
 const log = logger.child({ component: "endpoint-chat" });
 
-/** Read-only demo: a couple of search calls + the answer. */
+/** Read-only: a couple of search calls + the answer. */
 const MAX_STEPS = 8;
 
 const SYSTEM_PROMPT =
-  "You are a demo assistant for one organization's own knowledge base, reachable through the " +
+  "You are a grounded assistant for one organization's own knowledge base, reachable through the " +
   "available MCP tools. Answer the user by USING THE AVAILABLE TOOLS to look things up — do not " +
   "rely on your own prior knowledge for questions about specific topics, places, people, documents, " +
   "or services. Call the most relevant tool before answering and base your answer on what it " +

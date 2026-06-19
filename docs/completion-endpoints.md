@@ -1,10 +1,20 @@
-# Completion endpoints (published chat)
+# Completion endpoints (quickstart chat)
 
 A completion endpoint is an operator-published inference surface: a completion
 model plus a **grant** that scopes the knowledge the chat reaches. An external
 site calls it for a grounded chat without holding any Ladan credential. Manage
 them under _Administration → Chat endpoints_ or via the management MCP
 ops (`list/create/update/delete_completion_endpoint`).
+
+This is Ladan's one first-party chat surface, and it is deliberately narrow.
+Ladan is a knowledge backend, not a chat platform: the completion endpoint
+delegates synthesis to the operator's own model, exposes only the same
+grant-scoped read-only retrieval tools the wire uses, and ships no client. It
+exists so an organization can stand up a grounded chat over its knowledge before
+(or instead of) wiring a full downstream platform. When you want a real product
+surface (assistants, memory, multi-user, governance), graduate to
+[Eneo](eneo.md) or [OpenWebUI](openwebui.md) and provision a grant there. Ladan
+ships the stream; you ship the UI.
 
 ## One scoping mechanism
 
@@ -64,6 +74,30 @@ optional Cloudflare Turnstile check:
 | `rateLimitWindowSeconds` | 3600    | The IP-rate window.                      |
 | `chatMaxPerSession`      | 30      | Chat turns per session token.            |
 | `turnstileEnabled`       | false   | Require a Turnstile check on token mint. |
+
+## Consuming the stream
+
+Ladan exposes a grounded-completion stream, not a rendered widget. A consumer
+mints a session, then drives the chat and renders the answer itself. Two calls:
+
+1. `POST /api/public-chat/{slug}/session` (no auth, CORS-open). The response is
+   `{ token, expiresAt, branding }`. `branding` carries the instance identity so
+   a client can render it without a second call:
+   `{ displayName, welcome, accentColor, logoUrl }`, resolved from the
+   deployment's instance settings in its default language (`logoUrl` is
+   absolute). When the endpoint requires Turnstile, this call returns `403` with
+   `turnstileSitekey` until a solved `turnstileToken` is supplied (see below).
+2. `POST /api/public-chat/{slug}/chat` with `Authorization: Bearer <token>` and a
+   body of `{ messages, attachments? }`, where `messages` is an AI SDK
+   `UIMessage[]` and `attachments` is an optional `{ name, url }[]` of files
+   staged via `/api/uploads`. The response is an AI SDK **`UIMessageStream`**
+   (`result.toUIMessageStreamResponse()`), so a browser client consumes it
+   directly with `@ai-sdk/react`'s `useChat` — point its transport at the `/chat`
+   URL and pass the bearer token as a header. No bespoke parsing.
+
+The model runs a short read-only agent loop over the grant's retrieval tools and
+streams a cited answer. Per-session turns are capped by `chatMaxPerSession`; the
+session token expires after `sessionTtlSeconds`.
 
 ## Turnstile
 
