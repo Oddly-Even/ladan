@@ -310,14 +310,18 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <div className="flex h-11 items-center gap-2.5 px-2">
+        <Link
+          href="/"
+          aria-label={t("home")}
+          className="flex h-11 items-center gap-2.5 rounded-lg px-2"
+        >
           <span className="bg-foreground text-background flex size-8 shrink-0 items-center justify-center rounded-lg">
             <LadanLogo size={17} />
           </span>
           <span className="text-foreground font-heading text-[16px] font-bold tracking-[-0.01em] group-data-[collapsible=icon]:hidden">
             Ladan
           </span>
-        </div>
+        </Link>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
