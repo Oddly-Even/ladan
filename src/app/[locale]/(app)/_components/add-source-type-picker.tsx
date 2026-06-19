@@ -269,7 +269,7 @@ function TypeCard({
   const className = cn(
     "group flex items-center gap-3.5 rounded-xl border px-3.5 py-3 text-left transition-colors",
     dashed
-      ? "border-border border-dashed hover:bg-surface-2/60"
+      ? "border-border border-dashed hover:border-solid hover:border-brand-ring hover:bg-surface-2"
       : accent
         ? "border-brand-ring bg-brand-muted/40 hover:bg-brand-muted/70"
         : "border-border hover:border-brand-ring hover:bg-brand-muted/40",
