@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { Schibsted_Grotesk, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import { getLocale } from "next-intl/server";
 import { cn } from "@/lib/utils";
+import type { AppLocale } from "@/i18n/routing";
+import { resolveInstanceSettings } from "@/lib/instance-settings/resolve";
 import { ThemeProvider } from "@/components/theme-provider";
 
 // "Falu" type system: Schibsted Grotesk (display) · IBM Plex Sans (body) ·
@@ -25,13 +27,16 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 // Per-page titles come from each route's `generateMetadata` (so they can be
-// localized); the template here appends " · Ladan" so the tab reads e.g.
-// "Källor · Ladan", and unset routes fall back to the bare "Ladan" default
-// instead of a blank tab. "Ladan" is a product name and stays untranslated.
-// `/api-docs` (the one non-locale UI route) sets its own title.
-export const metadata: Metadata = {
-  title: { default: "Ladan", template: "%s · Ladan" },
-};
+// localized); the template here appends " · <instance name>" so the tab reads
+// e.g. "Källor · Falu kommun", and unset routes fall back to the bare instance
+// name instead of a blank tab. The instance name is the operator-set value from
+// the /settings Allmänt section (default "Ladan" when unset). `/api-docs` (the
+// one non-locale UI route) sets its own title.
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const { instanceName } = await resolveInstanceSettings(locale as AppLocale);
+  return { title: { default: instanceName, template: `%s · ${instanceName}` } };
+}
 
 export default async function RootLayout({
   children,

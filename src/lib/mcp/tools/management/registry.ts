@@ -105,6 +105,7 @@ import {
 } from "@/lib/schemas/openwebui";
 import { RecipesSchema, RecipesShape } from "@/lib/schemas/recipes";
 import { GoalExamplesSchema, GoalExamplesShape } from "@/lib/schemas/goal-examples";
+import { InstanceSettingsSchema, InstanceSettingsShape } from "@/lib/schemas/instance-settings";
 import { loadConfig } from "@/lib/config";
 
 import {
@@ -311,6 +312,10 @@ import {
 } from "@/lib/commands/openwebui";
 import { loadRecipesCommand, updateRecipesCommand } from "@/lib/commands/recipes";
 import { loadGoalExamplesCommand, updateGoalExamplesCommand } from "@/lib/commands/goal-settings";
+import {
+  loadInstanceSettingsCommand,
+  updateInstanceSettingsCommand,
+} from "@/lib/commands/instance-settings";
 import {
   createLocalUserCommand,
   CreateLocalUserSchema,
@@ -985,6 +990,29 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     GoalExamplesShape,
     {},
     (authz, input) => updateGoalExamplesCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "get_instance_settings",
+      resource: "mcp_servers",
+      title: "Get instance settings",
+      description:
+        "Read the deployment-wide instance settings edited on the /settings hub: the instance name, timezone, and default interface language (Allmänt), plus the resident-facing branding — accent color, chat display name, welcome greeting, and whether a logo is set (Märke). Returns the effective values (coded defaults applied where unset).",
+    },
+    (authz) => loadInstanceSettingsCommand(authz, loadConfig().MCP_DEFAULT_LOCALE),
+  ),
+  bodyOp(
+    {
+      name: "update_instance_settings",
+      resource: "mcp_servers",
+      title: "Update instance settings",
+      description:
+        "Set the deployment-wide instance settings: instanceName, timezone (IANA, e.g. 'Europe/Stockholm'), defaultLocale ('sv' | 'en'), accentColor ('falu' | 'green' | 'blue' | 'purple' | 'ochre'), chatDisplayName, and welcomeMessage. Full replace of all fields. The logo image is managed separately in the operator UI (binary upload), not here.",
+    },
+    InstanceSettingsSchema,
+    InstanceSettingsShape,
+    {},
+    (authz, input) => updateInstanceSettingsCommand(authz, input),
   ),
   argOp(
     {

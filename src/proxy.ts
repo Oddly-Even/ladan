@@ -52,6 +52,9 @@ const PUBLIC_API_PREFIXES = [
   // not the operator cookie) — browsers call it cross-origin, so it must skip
   // the operator-session gate here like /mcp/ does.
   "/api/public-chat",
+  // Instance branding logo — resident-facing chat surfaces render it without an
+  // operator cookie, so the GET is public (no secrets, a single shared image).
+  "/api/branding",
 ];
 const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
 

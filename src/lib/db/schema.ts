@@ -204,6 +204,35 @@ export const goalExampleSetting = pgTable(
   (t) => [check("goal_example_setting_singleton", sql`${t.id} = 'singleton'`)],
 );
 
+/**
+ * Instance-wide settings edited on the `/settings` hub — the deployment's
+ * identity (name, timezone, default interface language) and resident-facing
+ * branding (logo, accent color, chat display name, welcome greeting). A single
+ * row (`id` pinned to 'singleton' by a CHECK): one deployment, one instance.
+ * Every column is nullable — a null means "fall back to the coded default in
+ * `src/lib/instance-settings/defaults.ts`". The logo bytes live in object
+ * storage; `logoObjectKey` + `logoMime` point at them (served by
+ * `/api/branding/logo`). Read via `resolveInstanceSettings`.
+ */
+export const instanceSettings = pgTable(
+  "instance_settings",
+  {
+    id: text("id").primaryKey().default("singleton"),
+    instanceName: text("instance_name"),
+    timezone: text("timezone"),
+    defaultLocale: text("default_locale", { enum: ["sv", "en"] }),
+    accentColor: text("accent_color", {
+      enum: ["falu", "green", "blue", "purple", "ochre"],
+    }),
+    chatDisplayName: text("chat_display_name"),
+    welcomeMessage: text("welcome_message"),
+    logoObjectKey: text("logo_object_key"),
+    logoMime: text("logo_mime"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("instance_settings_singleton", sql`${t.id} = 'singleton'`)],
+);
+
 // ---------------------------------------------------------------------------
 // Eneo integration
 // ---------------------------------------------------------------------------

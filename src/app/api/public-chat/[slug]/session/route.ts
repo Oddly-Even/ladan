@@ -14,6 +14,9 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { turnstileConfig, verifyTurnstile } from "@/lib/completion-endpoints/turnstile";
 import { mintPublicChatToken } from "@/lib/completion-endpoints/token";
 import { withMcpCors, mcpJsonError, mcpOptionsResponse } from "@/lib/mcp/cors";
+import { loadConfig } from "@/lib/config";
+import { defaultInstanceLocale } from "@/lib/instance-settings/defaults";
+import { resolveInstanceSettings } from "@/lib/instance-settings/resolve";
 
 export const dynamic = "force-dynamic";
 
@@ -60,11 +63,28 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     ttlSeconds: ep.row.sessionTtlSeconds,
   });
 
+  // Resident-facing branding so the chat client can render the instance's name,
+  // greeting, accent, and logo. Resolved in the deployment default language; the
+  // logo URL is absolute (clients call this cross-origin).
+  const branding = await resolveInstanceSettings(defaultInstanceLocale());
+
   return withMcpCors(
-    new Response(JSON.stringify({ token, expiresAt: payload.expiresAt }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }),
+    new Response(
+      JSON.stringify({
+        token,
+        expiresAt: payload.expiresAt,
+        branding: {
+          displayName: branding.chatDisplayName,
+          welcome: branding.welcomeMessage,
+          accentColor: branding.accentColor,
+          logoUrl: branding.logoUrl ? `${loadConfig().PUBLIC_BASE_URL}${branding.logoUrl}` : null,
+        },
+      }),
+      {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      },
+    ),
   );
 }
 

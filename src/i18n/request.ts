@@ -10,14 +10,21 @@
  */
 import { hasLocale } from "next-intl";
 import { getRequestConfig } from "next-intl/server";
+import { defaultInstanceTimezone } from "@/lib/instance-settings/defaults";
+import { loadInstanceSettingsRow } from "@/lib/instance-settings/store";
 import { routing } from "./routing";
 
 export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
 
+  // The instance timezone (set on /settings) drives next-intl's `useFormatter`
+  // date/time output; best-effort, falling back to the deployment default.
+  const row = await loadInstanceSettingsRow();
+
   return {
     locale,
+    timeZone: row.timezone || defaultInstanceTimezone(),
     messages: (await import(`../messages/${locale}.json`)).default,
   };
 });

@@ -14,7 +14,7 @@ import type { AuthzContext } from "@/lib/auth/authz-context";
 import type { AppLocale } from "@/i18n/routing";
 import type { GoalExamplesInput } from "@/lib/schemas/goal-examples";
 import { loadGoalExampleOverride, upsertGoalExampleOverride } from "@/lib/goal-settings/store";
-import { resolveGoalExamples } from "@/lib/goal-settings/defaults";
+import { defaultGoalExamples, resolveGoalExamples } from "@/lib/goal-settings/defaults";
 import { actorFields } from "./audit";
 
 /**
@@ -28,6 +28,9 @@ export async function loadGoalExamplesCommand(authz: AuthzContext, locale: AppLo
   return {
     effective: resolveGoalExamples(locale, override),
     customized: override != null,
+    // The coded defaults projected to `locale` — the editor previews them in
+    // "Ladans standard" mode while a separate custom set is being edited.
+    defaults: defaultGoalExamples(locale),
   };
 }
 
