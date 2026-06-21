@@ -489,13 +489,11 @@
       "name": "Namn",
       "slug": "Slug",
       "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
-      "modelsHeading": "Modeller",
-      "modelsHint": "Modeller är en egenskap hos endpointen — åtkomsten styr bara vilken kunskap som nås.",
       "model": "Chattmodell",
       "toolModel": "Verktygsmodell",
       "toolModelSameAsChat": "Samma som chattmodellen",
       "transcriptionModel": "Transkriberingsmodell",
-      "transcriptionModelDefault": "Deploymentens standard",
+      "transcriptionModelDefault": "Installationens standard",
       "enabled": "Aktiv",
       "advanced": "Åtkomst & gränser",
       "sessionTtl": "Sessionstid (sekunder)",
@@ -514,8 +512,8 @@
       "searchCollections": "Sök kunskapsytor…",
       "noCollections": "Inga kunskapsytor ännu.",
       "collectionsSelected": "{count, plural, one {# vald} other {# valda}}",
-      "capabilities": "Förmågor",
-      "capabilitiesHelp": "Verktygspaketen chattens modell får använda. Lämna tomt för alla sökförmågor.",
+      "capabilities": "Funktioner",
+      "capabilitiesHelp": "Verktygspaketen chattens modell får använda. Lämna tomt för alla sökfunktioner.",
       "capability": {
         "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
         "deep_retrieve": "Fördjupad sökning",
@@ -543,7 +541,41 @@
       "failed": "Något gick fel"
     },
     "knowledgeLabel": "Kunskap",
-    "allCollections": "Alla kunskapsytor"
+    "allCollections": "Alla kunskapsytor",
+    "wizard": {
+      "sidebarDescription": "Publicera en chattmodell över utvald kunskap, att bädda in på en extern webbplats. Gå igenom stegen och granska innan du publicerar.",
+      "summaryLabel": "Sammanfattning",
+      "summaryUnnamed": "Namnlös endpoint",
+      "stepIndicator": "Steg {current} av {total}",
+      "back": "Bakåt",
+      "next": "Nästa",
+      "allCollections": "Alla kunskapsytor",
+      "allCapabilities": "Alla funktioner",
+      "steps": {
+        "basics": "Grundläggande",
+        "basicsDescription": "Namn och slug.",
+        "models": "Modeller",
+        "modelsDescription": "Vilka modeller driver chatten.",
+        "knowledge": "Kunskap",
+        "knowledgeDescription": "Kunskapsytor och funktioner.",
+        "review": "Granska",
+        "reviewDescription": "Granska och publicera."
+      },
+      "step1Title": "Namn och slug",
+      "step1Description": "Ge endpointen ett namn och en publik slug som besökare når den på.",
+      "step2Title": "Modeller",
+      "step2Description": "Välj vilka modeller som kör chatten, verktygen och eventuell ljudtranskribering.",
+      "step3Title": "Kunskap och funktioner",
+      "step3Description": "Begränsa vilken kunskap chatten når och vilka verktyg modellen får använda.",
+      "step4Title": "Granska och publicera",
+      "step4Description": "Bekräfta inställningarna och justera åtkomst och gränser om du behöver.",
+      "intro": "En chatt-endpoint publicerar en källhänvisad chatt på en öppen URL (din slug). Besökare chattar utan inloggning; Ladan levererar strömmen med källor och webbplatsen renderar den.",
+      "chatModelHelp": "Modellen som för samtalet med besökaren och skriver de källhänvisade svaren.",
+      "toolModelHelp": "Modellen som kör de tyngre verktygen bakom svaren (sökning, sammanfattning, djupresearch). Lämna som standard för att använda chattmodellen.",
+      "transcriptionModelHelp": "Modellen som omvandlar uppladdat ljud till text, om besökaren skickar ljud. Standard använder installationens förvalda transkriberingsmodell.",
+      "modelsAdvanced": "Verktygs- och transkriberingsmodell (valfritt)",
+      "knowledgeCeiling": "Dina val här blir chattens åtkomst — en skrivskyddad åtkomst som Ladan skapar och visar på Åtkomst-sidan. Chatten når aldrig mer kunskap eller fler funktioner än du väljer. Lämna tomt för allt."
+    }
   },
   "Costs": {
     "heading": "Kostnad & tak per omfattning",
@@ -3363,7 +3395,7 @@
     },
     "chatGrant": {
       "title": "Ägs av en chatt-endpoint",
-      "body": "Det här åtkomstbeviset avgränsar en publicerad chatt-endpoint. Nyckeln går inte att använda mot något API, och kunskaps-/förmågeomfånget redigeras från endpointen själv.",
+      "body": "Det här åtkomstbeviset avgränsar en publicerad chatt-endpoint. Nyckeln går inte att använda mot något API, och kunskaps-/funktionsomfånget redigeras från endpointen själv.",
       "link": "Hantera chatt-endpoints"
     }
   },

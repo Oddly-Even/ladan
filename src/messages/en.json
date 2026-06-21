@@ -489,8 +489,6 @@
       "name": "Name",
       "slug": "Slug",
       "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
-      "modelsHeading": "Models",
-      "modelsHint": "Models are a property of the endpoint — the access grant only scopes which knowledge is reachable.",
       "model": "Chat model",
       "toolModel": "Tool model",
       "toolModelSameAsChat": "Same as the chat model",
@@ -514,8 +512,8 @@
       "searchCollections": "Search knowledge spaces…",
       "noCollections": "No knowledge spaces yet.",
       "collectionsSelected": "{count, plural, one {# selected} other {# selected}}",
-      "capabilities": "Abilities",
-      "capabilitiesHelp": "The tool bundles the chat's model may use. Leave empty for all retrieval abilities.",
+      "capabilities": "Capabilities",
+      "capabilitiesHelp": "The tool bundles the chat's model may use. Leave empty for all retrieval capabilities.",
       "capability": {
         "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
         "deep_retrieve": "Deep retrieve",
@@ -543,7 +541,41 @@
       "failed": "Something went wrong"
     },
     "knowledgeLabel": "Knowledge",
-    "allCollections": "All knowledge spaces"
+    "allCollections": "All knowledge spaces",
+    "wizard": {
+      "sidebarDescription": "Publish a chat model over selected knowledge, to embed on an external site. Step through and review before you publish.",
+      "summaryLabel": "Summary",
+      "summaryUnnamed": "Unnamed endpoint",
+      "stepIndicator": "Step {current} of {total}",
+      "back": "Back",
+      "next": "Next",
+      "allCollections": "All knowledge spaces",
+      "allCapabilities": "All capabilities",
+      "steps": {
+        "basics": "Basics",
+        "basicsDescription": "Name and slug.",
+        "models": "Models",
+        "modelsDescription": "Which models drive the chat.",
+        "knowledge": "Knowledge",
+        "knowledgeDescription": "Knowledge spaces and capabilities.",
+        "review": "Review",
+        "reviewDescription": "Review and publish."
+      },
+      "step1Title": "Name and slug",
+      "step1Description": "Give the endpoint a name and a public slug that visitors reach it on.",
+      "step2Title": "Models",
+      "step2Description": "Choose which models run the chat, the tools, and any audio transcription.",
+      "step3Title": "Knowledge and capabilities",
+      "step3Description": "Limit which knowledge the chat reaches and which tools the model may use.",
+      "step4Title": "Review and publish",
+      "step4Description": "Confirm the settings and adjust access and limits if you need to.",
+      "intro": "A chat endpoint publishes a cited chat on an open URL (your slug). Visitors chat without signing in; Ladan delivers the cited stream and the site renders it.",
+      "chatModelHelp": "The model that carries the conversation with the visitor and writes the cited answers.",
+      "toolModelHelp": "The model that runs the heavier tools behind the answers (search, summarize, deep research). Leave as default to use the chat model.",
+      "transcriptionModelHelp": "The model that turns uploaded audio into text, if a visitor sends audio. Default uses the deployment's default transcription model.",
+      "modelsAdvanced": "Tool and transcription model (optional)",
+      "knowledgeCeiling": "Your choices here become the chat's Access grant — a read-only grant Ladan creates and lists on the Access page. The chat can never reach more knowledge or capabilities than you select. Leave empty for all."
+    }
   },
   "Costs": {
     "heading": "Cost & cap by scope",
@@ -3388,7 +3420,7 @@
     },
     "chatGrant": {
       "title": "Owned by a chat endpoint",
-      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/ability scope is edited from the endpoint itself.",
+      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/capability scope is edited from the endpoint itself.",
       "link": "Manage chat endpoints"
     }
   },

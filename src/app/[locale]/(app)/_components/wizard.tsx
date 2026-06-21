@@ -18,16 +18,26 @@ export function WizardRail({
   steps,
   current,
   onStepSelect,
+  maxNavigable,
 }: {
   steps: WizardStepItem[];
   current: number;
   onStepSelect: (step: number) => void;
+  /**
+   * Highest step value the operator may jump to by clicking the rail. Defaults to
+   * `current - 1` (only already-completed steps are clickable, the original
+   * behavior). Pass the furthest-reached step to allow forward jumps too — used by
+   * the edit flow, where every step is pre-filled and valid from the start.
+   */
+  maxNavigable?: number;
 }) {
+  const navigableThrough = maxNavigable ?? current - 1;
   return (
     <ol className="grid gap-2">
       {steps.map((item, index) => {
         const isActive = item.value === current;
         const isComplete = item.value < current;
+        const isNavigable = !isActive && item.value <= navigableThrough;
         const isLast = index === steps.length - 1;
         const content = (
           <>
@@ -66,7 +76,7 @@ export function WizardRail({
                 )}
               />
             ) : null}
-            {isComplete ? (
+            {isNavigable ? (
               <button
                 type="button"
                 onClick={() => onStepSelect(item.value)}

@@ -4,37 +4,17 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ChevronDown, MessagesSquare, Pencil, Trash2 } from "lucide-react";
+import { MessagesSquare, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FormDialog, ConfirmDialog } from "@/components/ui/form-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { SelectableList } from "@/components/ui/selectable-list";
-import { ModelSelect } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
-import {
-  createCompletionEndpointAction,
-  deleteCompletionEndpointAction,
-  updateCompletionEndpointAction,
-} from "@/app/actions/completion-endpoints";
-import {
-  CAPABILITIES,
-  isExplicitOnlyCapability,
-  type Capability,
-} from "@/lib/mcp/tools/capabilities";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
+import { deleteCompletionEndpointAction } from "@/app/actions/completion-endpoints";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { EndpointWizard } from "./endpoint-wizard";
 
 export type EndpointView = {
   id: string;
@@ -59,26 +39,6 @@ export type EndpointView = {
 export type ModelView = { id: string; name: string; modelName: string };
 export type CollectionView = { id: string; slug: string; name: string };
 
-type FormState = {
-  name: string;
-  slug: string;
-  completionModelId: string;
-  /** "" ⇒ same as the chat model. */
-  toolCompletionModelId: string;
-  /** "" ⇒ deployment default. */
-  transcriptionModelId: string;
-  collectionIds: string[];
-  capabilities: Capability[];
-  enabled: boolean;
-  sessionTtlSeconds: string;
-  rateLimitPerIp: string;
-  rateLimitWindowSeconds: string;
-  chatMaxPerSession: string;
-  turnstileEnabled: boolean;
-};
-
-const num = (s: string): number | undefined => (s.trim() === "" ? undefined : Number(s));
-
 export function CompletionEndpointsClient({
   endpoints,
   models,
@@ -99,93 +59,19 @@ export function CompletionEndpointsClient({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EndpointView | null>(null);
   const [deleting, setDeleting] = useState<EndpointView | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState(false);
 
   const modelById = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
   const collectionById = useMemo(() => new Map(collections.map((c) => [c.id, c])), [collections]);
 
-  const [form, setForm] = useState<FormState>(emptyForm(models[0]?.id ?? ""));
-  const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
-    setForm((f) => ({ ...f, [k]: v }));
-
   function openNew() {
     setEditing(null);
-    setForm(emptyForm(models[0]?.id ?? ""));
     setDialogOpen(true);
   }
 
   function openEdit(ep: EndpointView) {
     setEditing(ep);
-    setForm({
-      name: ep.name,
-      slug: ep.slug,
-      completionModelId: ep.completionModelId,
-      toolCompletionModelId: ep.toolCompletionModelId ?? "",
-      transcriptionModelId: ep.transcriptionModelId ?? "",
-      collectionIds: [...ep.collectionIds],
-      capabilities: [...(ep.capabilities ?? [])],
-      enabled: ep.enabled,
-      sessionTtlSeconds: String(ep.sessionTtlSeconds),
-      rateLimitPerIp: String(ep.rateLimitPerIp),
-      rateLimitWindowSeconds: String(ep.rateLimitWindowSeconds),
-      chatMaxPerSession: String(ep.chatMaxPerSession),
-      turnstileEnabled: ep.turnstileEnabled,
-    });
     setDialogOpen(true);
-  }
-
-  const canSubmit =
-    form.name.trim() !== "" &&
-    (editing != null || form.slug.trim() !== "") &&
-    form.completionModelId !== "";
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    const access = {
-      enabled: form.enabled,
-      sessionTtlSeconds: num(form.sessionTtlSeconds),
-      rateLimitPerIp: num(form.rateLimitPerIp),
-      rateLimitWindowSeconds: num(form.rateLimitWindowSeconds),
-      chatMaxPerSession: num(form.chatMaxPerSession),
-      turnstileEnabled: form.turnstileEnabled,
-    };
-    try {
-      if (editing) {
-        await updateCompletionEndpointAction(editing.slug, {
-          name: form.name,
-          completionModelId: form.completionModelId,
-          // Full replace: "" ⇒ null clears (same-as-chat / deployment default).
-          toolCompletionModelId: form.toolCompletionModelId || null,
-          transcriptionModelId: form.transcriptionModelId || null,
-          collections: form.collectionIds,
-          ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
-          ...access,
-        });
-        toast.success(t("toast.updated"));
-      } else {
-        await createCompletionEndpointAction({
-          slug: form.slug,
-          name: form.name,
-          completionModelId: form.completionModelId,
-          ...(form.toolCompletionModelId
-            ? { toolCompletionModelId: form.toolCompletionModelId }
-            : {}),
-          ...(form.transcriptionModelId ? { transcriptionModelId: form.transcriptionModelId } : {}),
-          ...(form.collectionIds.length > 0 ? { collections: form.collectionIds } : {}),
-          ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
-          ...access,
-        });
-        toast.success(t("toast.created"));
-      }
-      setDialogOpen(false);
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toast.failed"));
-    } finally {
-      setSubmitting(false);
-    }
   }
 
   async function onDelete() {
@@ -273,196 +159,16 @@ export function CompletionEndpointsClient({
         </div>
       )}
 
-      <FormDialog
+      <EndpointWizard
+        editing={editing}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={editing ? t("form.editTitle") : t("form.newTitle")}
-        onSubmit={onSubmit}
-        submitLabel={submitting ? t("form.saving") : editing ? t("form.save") : t("form.add")}
-        submitting={submitting}
-        submitDisabled={!canSubmit}
-        contentClassName="sm:max-w-lg"
-      >
-        <div className="grid gap-2">
-          <Label htmlFor="ce-name">{t("form.name")}</Label>
-          <Input
-            id="ce-name"
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-            required
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="ce-slug">{t("form.slug")}</Label>
-          <Input
-            id="ce-slug"
-            value={form.slug}
-            onChange={(e) => set("slug", e.target.value)}
-            disabled={editing != null}
-            required={editing == null}
-          />
-          <p className="text-muted-foreground text-xs">{t("form.slugHelp")}</p>
-        </div>
-        <div className="grid gap-2">
-          <Label>{t("form.modelsHeading")}</Label>
-          <p className="text-muted-foreground text-xs">{t("form.modelsHint")}</p>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ce-model" className="text-muted-foreground text-xs">
-              {t("form.model")}
-            </Label>
-            <Select
-              value={form.completionModelId}
-              onValueChange={(v) => v && set("completionModelId", v as string)}
-            >
-              <SelectTrigger id="ce-model" className="w-full">
-                <SelectValue>
-                  {(v: unknown) => {
-                    const m = modelById.get(v as string);
-                    return m ? `${m.name} (${m.modelName})` : "";
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {models.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name} ({m.modelName})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ce-tool-model" className="text-muted-foreground text-xs">
-              {t("form.toolModel")}
-            </Label>
-            <ModelSelect
-              id="ce-tool-model"
-              value={form.toolCompletionModelId}
-              options={models.map((m) => ({ id: m.id, label: `${m.name} (${m.modelName})` }))}
-              placeholder={t("form.toolModelSameAsChat")}
-              clearLabel={t("form.toolModelSameAsChat")}
-              onChange={(id) => set("toolCompletionModelId", id)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ce-transcription-model" className="text-muted-foreground text-xs">
-              {t("form.transcriptionModel")}
-            </Label>
-            <ModelSelect
-              id="ce-transcription-model"
-              value={form.transcriptionModelId}
-              options={transcriptionModels.map((m) => ({
-                id: m.id,
-                label: `${m.name} (${m.modelName})`,
-              }))}
-              placeholder={t("form.transcriptionModelDefault")}
-              clearLabel={t("form.transcriptionModelDefault")}
-              onChange={(id) => set("transcriptionModelId", id)}
-            />
-          </div>
-        </div>
-        <div className="grid gap-2">
-          <Label>{t("form.collections")}</Label>
-          <SelectableList
-            items={collections.map((c) => ({ id: c.id, label: c.name, sublabel: c.slug }))}
-            selected={new Set(form.collectionIds)}
-            onToggle={(id) =>
-              set(
-                "collectionIds",
-                form.collectionIds.includes(id)
-                  ? form.collectionIds.filter((x) => x !== id)
-                  : [...form.collectionIds, id],
-              )
-            }
-            searchPlaceholder={t("form.searchCollections")}
-            emptyText={t("form.noCollections")}
-            countLabel={(n) => t("form.collectionsSelected", { count: n })}
-          />
-          <p className="text-muted-foreground text-xs">{t("form.collectionsHelp")}</p>
-        </div>
-        <div className="grid gap-2">
-          <Label>{t("form.capabilities")}</Label>
-          <SelectableList
-            items={CAPABILITIES.filter((c) => !isExplicitOnlyCapability(c)).map((c) => ({
-              id: c,
-              label: t(`form.capability.${c}`),
-            }))}
-            selected={new Set(form.capabilities)}
-            onToggle={(id) =>
-              set(
-                "capabilities",
-                form.capabilities.includes(id as Capability)
-                  ? form.capabilities.filter((x) => x !== id)
-                  : [...form.capabilities, id as Capability],
-              )
-            }
-            searchPlaceholder=""
-            emptyText=""
-            monoSublabel={false}
-            searchThreshold={Number.POSITIVE_INFINITY}
-          />
-          <p className="text-muted-foreground text-xs">{t("form.capabilitiesHelp")}</p>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="ce-enabled">{t("form.enabled")}</Label>
-          <Switch
-            id="ce-enabled"
-            checked={form.enabled}
-            onCheckedChange={(checked) => set("enabled", checked)}
-          />
-        </div>
-
-        <Collapsible className="rounded-lg border">
-          <CollapsibleTrigger className="group flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13px] font-medium">
-            <ChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform group-aria-expanded:rotate-180" />
-            {t("form.advanced")}
-          </CollapsibleTrigger>
-          <CollapsibleContent className="border-t">
-            <div className="grid gap-3 p-3">
-              <div className="grid grid-cols-2 gap-3">
-                <NumField
-                  id="ce-ttl"
-                  label={t("form.sessionTtl")}
-                  value={form.sessionTtlSeconds}
-                  onChange={(v) => set("sessionTtlSeconds", v)}
-                />
-                <NumField
-                  id="ce-ip"
-                  label={t("form.rateLimitPerIp")}
-                  value={form.rateLimitPerIp}
-                  onChange={(v) => set("rateLimitPerIp", v)}
-                />
-                <NumField
-                  id="ce-win"
-                  label={t("form.rateWindow")}
-                  value={form.rateLimitWindowSeconds}
-                  onChange={(v) => set("rateLimitWindowSeconds", v)}
-                />
-                <NumField
-                  id="ce-max"
-                  label={t("form.chatMax")}
-                  value={form.chatMaxPerSession}
-                  onChange={(v) => set("chatMaxPerSession", v)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="ce-turnstile">{t("form.turnstileEnabled")}</Label>
-                  <Switch
-                    id="ce-turnstile"
-                    checked={form.turnstileEnabled}
-                    onCheckedChange={(checked) => set("turnstileEnabled", checked)}
-                    disabled={!turnstileAvailable}
-                  />
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  {turnstileAvailable ? t("form.turnstileHelp") : t("form.turnstileUnavailable")}
-                </p>
-              </div>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      </FormDialog>
+        onSaved={() => router.refresh()}
+        models={models}
+        transcriptionModels={transcriptionModels}
+        collections={collections}
+        turnstileAvailable={turnstileAvailable}
+      />
 
       <ConfirmDialog
         open={deleting != null}
@@ -473,51 +179,6 @@ export function CompletionEndpointsClient({
         onConfirm={onDelete}
         pending={pending}
         destructive
-      />
-    </div>
-  );
-}
-
-function emptyForm(modelId: string): FormState {
-  return {
-    name: "",
-    slug: "",
-    completionModelId: modelId,
-    toolCompletionModelId: "",
-    transcriptionModelId: "",
-    collectionIds: [],
-    capabilities: [],
-    enabled: true,
-    sessionTtlSeconds: "",
-    rateLimitPerIp: "",
-    rateLimitWindowSeconds: "",
-    chatMaxPerSession: "",
-    turnstileEnabled: false,
-  };
-}
-
-function NumField({
-  id,
-  label,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="grid gap-1">
-      <Label htmlFor={id} className="text-[12px]">
-        {label}
-      </Label>
-      <Input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
       />
     </div>
   );
