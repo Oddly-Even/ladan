@@ -93,7 +93,7 @@ export function RecipesEditor({
         <p className="text-muted-foreground max-w-2xl text-sm">{t("help")}</p>
         <label className="text-muted-foreground flex shrink-0 cursor-pointer items-center gap-2 text-xs">
           <Checkbox checked={on} onCheckedChange={(c) => setOn(c === true)} />
-          {on ? t("customized") : t("usingDefault")}
+          {t("customized")}
         </label>
       </div>
 
