@@ -9,7 +9,6 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
-import { ImportSourcesDialog } from "@/app/[locale]/(app)/crawls/import-sources-dialog";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
@@ -130,17 +129,11 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
         title={t("title")}
         subtitle={t("subtitle")}
         action={
-          <div className="flex items-center gap-2">
-            <ImportSourcesDialog
-              availableCollections={availableCollections}
-              openButtonLabel={t("importSources")}
-            />
-            <AddSourceTypePicker
-              availableCollections={availableCollections}
-              embeddingModels={modelOptions.models}
-              defaultEmbeddingModelId={modelOptions.defaultId}
-            />
-          </div>
+          <AddSourceTypePicker
+            availableCollections={availableCollections}
+            embeddingModels={modelOptions.models}
+            defaultEmbeddingModelId={modelOptions.defaultId}
+          />
         }
       />
 
