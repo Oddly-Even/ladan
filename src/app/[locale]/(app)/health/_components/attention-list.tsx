@@ -38,7 +38,7 @@ export function AttentionList({ entries, total }: { entries: SourceHealthEntry[]
           return (
             <Card
               key={`${e.kind}-${e.id}`}
-              className={cn("flex items-center gap-4 border-l-2 px-4 py-3", tone.bar)}
+              className={cn("flex flex-row items-center gap-4 border-l-2 px-4 py-3", tone.bar)}
             >
               <span
                 className={cn(
@@ -65,6 +65,7 @@ export function AttentionList({ entries, total }: { entries: SourceHealthEntry[]
                   variant="outline"
                   size="sm"
                   className="shrink-0"
+                  nativeButton={false}
                   render={<Link href={e.href} />}
                 >
                   {actionLabel}
