@@ -438,7 +438,7 @@ function SourceStatusCard({
   const Icon = item.type === "dataset" ? Table2 : Globe;
   const collectionSlug =
     item.type === "dataset" ? item.collectionSlug : (item.collection?.slug ?? null);
-  const openHref = item.type === "dataset" ? null : `/crawls/${item.id}`;
+  const openHref = item.type === "dataset" ? `/sources/dataset/${item.id}` : `/crawls/${item.id}`;
   const canReindex = item.type === "dataset" || item.collection !== null;
 
   async function reindex() {
