@@ -7,7 +7,7 @@
  * preserved across edits (merged back on save) so OKF round-trips.
  */
 import * as React from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Check,
@@ -20,6 +20,7 @@ import {
   Link2,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import {
   renameCuratedDocAction,
   upsertCuratedDocAction,
 } from "@/app/actions/sources";
+import { suggestCuratedDocAction } from "@/app/actions/curated-authoring";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +41,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Autocomplete, TagCombobox } from "@/components/ui/creatable-combobox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { AppLocale } from "@/i18n/routing";
+import {
+  getCuratedTemplate,
+  listCuratedTemplates,
+  renderSkeleton,
+} from "@/lib/curated-templates/scaffold";
 import { MarkdownEditor, type ConceptOption } from "./markdown-editor";
 import { MarkdownMark } from "./markdown-mark";
 
@@ -154,12 +169,15 @@ export function CuratedWorkspace({
   collectionName,
   initialDocs,
   initialDoc,
+  helperAvailable,
 }: {
   sourceId: string;
   sourceName: string;
   collectionName: string | null;
   initialDocs: CuratedDocSummary[];
   initialDoc: CuratedInitialDoc | null;
+  /** Whether a deployment helper model is configured (gates the Assist panel). */
+  helperAvailable: boolean;
 }) {
   const t = useTranslations("Curated");
   const format = useFormatter();
@@ -175,6 +193,10 @@ export function CuratedWorkspace({
   // status. Null falls back to the selected doc's stored modified time.
   const [lastSavedAt, setLastSavedAt] = React.useState<string | null>(null);
   const [newOpen, setNewOpen] = React.useState(false);
+  const [assistOpen, setAssistOpen] = React.useState(false);
+  // Required sections the latest assist draft left empty — shown as a callout
+  // over the editor until the operator saves or navigates away.
+  const [assistMissing, setAssistMissing] = React.useState<string[]>([]);
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [collapsedFolders, setCollapsedFolders] = React.useState<Set<string>>(new Set());
@@ -255,9 +277,42 @@ export function CuratedWorkspace({
       syncDocUrl(conceptId, push);
       setSelected(conceptId);
       setLastSavedAt(null);
+      setAssistMissing([]);
       void loadDoc(conceptId);
     },
     [loadDoc],
+  );
+
+  // Load an AI-drafted document into the editor as an unsaved doc. It is not
+  // added to the tree until the operator Saves (which upserts it like any edit).
+  const applyDraft = React.useCallback(
+    (
+      draft: {
+        conceptId: string;
+        frontmatter: { type: string; title: string; description?: string; tags?: string[] };
+        body: string;
+      },
+      missing: string[],
+    ) => {
+      syncDocUrl(draft.conceptId, false);
+      setSelected(draft.conceptId);
+      setLastSavedAt(null);
+      setLoaded({
+        conceptId: draft.conceptId,
+        type: draft.frontmatter.type,
+        title: draft.frontmatter.title,
+        description: draft.frontmatter.description ?? "",
+        resource: "",
+        tags: draft.frontmatter.tags ?? [],
+        body: draft.body,
+        extraFrontmatter: {},
+        brokenLinks: [],
+      });
+      setBody(draft.body);
+      setDirty(true);
+      setAssistMissing(missing);
+    },
+    [],
   );
 
   // Follow an internal OKF link (click in the editor): open the target doc with
@@ -312,6 +367,7 @@ export function CuratedWorkspace({
       await upsertCuratedDocAction(sourceId, { conceptId: loaded.conceptId, frontmatter, body });
       toast.success(t("editor.saved"));
       setDirty(false);
+      setAssistMissing([]);
       await refreshDocs();
       await loadDoc(loaded.conceptId); // refresh broken-link warnings
       setLastSavedAt(new Date().toISOString());
@@ -469,6 +525,15 @@ export function CuratedWorkspace({
         >
           <Plus className="size-4" /> {t("tree.newDoc")}
         </Button>
+        {helperAvailable ? (
+          <Button
+            size="lg"
+            className="w-full gap-2 font-medium"
+            onClick={() => setAssistOpen(true)}
+          >
+            <Sparkles className="size-4" /> {t("assist.action")}
+          </Button>
+        ) : null}
         <div className="text-muted-foreground px-1 pt-2 font-mono text-[10px] tracking-[0.08em] uppercase">
           {t("tree.documentsLabel")}
         </div>
@@ -558,6 +623,14 @@ export function CuratedWorkspace({
             </div>
 
             <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-6 py-6 md:px-10">
+              {assistMissing.length > 0 ? (
+                <div className="border-brand/30 bg-brand-muted text-brand-strong flex items-start gap-2 rounded-md border px-3 py-2 text-xs">
+                  <Sparkles className="mt-px size-4 shrink-0" aria-hidden />
+                  <span>
+                    {t("assist.missing")}: {assistMissing.join(", ")}
+                  </span>
+                </div>
+              ) : null}
               {loaded.brokenLinks.length > 0 ? (
                 <div className="border-warning/30 bg-warning-muted text-warning rounded-md border px-3 py-2 text-xs">
                   {t("editor.brokenLinks")}: {loaded.brokenLinks.join(", ")}
@@ -688,14 +761,21 @@ export function CuratedWorkspace({
         onOpenChange={setNewOpen}
         existing={docs.map((d) => d.conceptId)}
         typeSuggestions={typeSuggestions}
-        onCreate={async (conceptId, type) => {
-          await upsertCuratedDocAction(sourceId, {
-            conceptId,
-            frontmatter: { type },
-            body: "",
-          });
+        onCreate={async (conceptId, type, body, tags) => {
+          const frontmatter: Record<string, unknown> = { type };
+          if (tags.length > 0) frontmatter.tags = tags;
+          await upsertCuratedDocAction(sourceId, { conceptId, frontmatter, body });
           await refreshDocs();
           select(conceptId);
+        }}
+      />
+
+      <AssistDialog
+        open={assistOpen}
+        onOpenChange={setAssistOpen}
+        onApply={(draft, missing) => {
+          applyDraft(draft, missing);
+          setAssistOpen(false);
         }}
       />
 
@@ -722,6 +802,9 @@ export function CuratedWorkspace({
   );
 }
 
+/** Sentinel select value for "no template" (blank document). */
+const BLANK_TEMPLATE = "__blank";
+
 function NewDocDialog({
   open,
   onOpenChange,
@@ -733,9 +816,12 @@ function NewDocDialog({
   onOpenChange: (open: boolean) => void;
   existing: string[];
   typeSuggestions: string[];
-  onCreate: (conceptId: string, type: string) => Promise<void>;
+  onCreate: (conceptId: string, type: string, body: string, tags: string[]) => Promise<void>;
 }) {
   const t = useTranslations("Curated.newDoc");
+  const locale = useLocale() as AppLocale;
+  const templates = React.useMemo(() => listCuratedTemplates(locale), [locale]);
+  const [templateId, setTemplateId] = React.useState(BLANK_TEMPLATE);
   const [conceptId, setConceptId] = React.useState("");
   const [type, setType] = React.useState("document");
   const [submitting, setSubmitting] = React.useState(false);
@@ -743,10 +829,22 @@ function NewDocDialog({
   function close() {
     onOpenChange(false);
     setTimeout(() => {
+      setTemplateId(BLANK_TEMPLATE);
       setConceptId("");
       setType("document");
       setSubmitting(false);
     }, 200);
+  }
+
+  // Picking a template sets the OKF `type` and, when the concept id is still
+  // empty, seeds its prefix (`incidents/`) so the operator just types the leaf.
+  function pickTemplate(id: string) {
+    setTemplateId(id);
+    if (id === BLANK_TEMPLATE) return;
+    const template = getCuratedTemplate(id);
+    if (!template) return;
+    setType(template.type);
+    setConceptId((prev) => (prev.trim() ? prev : `${template.conceptIdPrefix}/`));
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -757,9 +855,12 @@ function NewDocDialog({
       toast.error(t("exists"));
       return;
     }
+    const template = templateId === BLANK_TEMPLATE ? undefined : getCuratedTemplate(templateId);
+    const body = template ? renderSkeleton(template, locale) : "";
+    const tags = template?.suggestedTags ?? [];
     setSubmitting(true);
     try {
-      await onCreate(id, type.trim() || "document");
+      await onCreate(id, type.trim() || "document", body, tags);
       close();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("failed"));
@@ -779,6 +880,33 @@ function NewDocDialog({
       submitDisabled={!conceptId.trim()}
     >
       <div className="grid gap-2">
+        <Label htmlFor="new-template">{t("templateLabel")}</Label>
+        <Select value={templateId} onValueChange={(v) => v && pickTemplate(v as string)}>
+          <SelectTrigger id="new-template" className="w-full">
+            <SelectValue>
+              {(v: unknown) =>
+                v === BLANK_TEMPLATE
+                  ? t("templateBlank")
+                  : (templates.find((x) => x.id === v)?.title ?? "")
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={BLANK_TEMPLATE}>{t("templateBlank")}</SelectItem>
+            {templates.map((tpl) => (
+              <SelectItem key={tpl.id} value={tpl.id}>
+                {tpl.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {templateId !== BLANK_TEMPLATE ? (
+          <p className="text-muted-foreground text-xs">
+            {templates.find((x) => x.id === templateId)?.description}
+          </p>
+        ) : null}
+      </div>
+      <div className="grid gap-2">
         <Label htmlFor="new-concept-id">{t("conceptIdLabel")}</Label>
         <Input
           id="new-concept-id"
@@ -797,6 +925,104 @@ function NewDocDialog({
           items={typeSuggestions}
           ariaLabel={t("typeLabel")}
           maxLength={100}
+        />
+      </div>
+    </FormDialog>
+  );
+}
+
+type AssistDraft = {
+  conceptId: string;
+  frontmatter: { type: string; title: string; description?: string; tags?: string[] };
+  body: string;
+};
+
+/**
+ * AI-assisted drafting: pick a template, describe what to capture in plain
+ * words, and the helper model returns a structured OKF draft (loaded into the
+ * editor unsaved, with any uncovered required sections flagged). Mirrors the
+ * goal-first space-setup assistant; saving is the operator's existing Save.
+ */
+function AssistDialog({
+  open,
+  onOpenChange,
+  onApply,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onApply: (draft: AssistDraft, missing: string[]) => void;
+}) {
+  const t = useTranslations("Curated.assist");
+  const locale = useLocale() as AppLocale;
+  const templates = React.useMemo(() => listCuratedTemplates(locale), [locale]);
+  const [templateId, setTemplateId] = React.useState(templates[0]?.id ?? "note");
+  const [brief, setBrief] = React.useState("");
+  const [submitting, setSubmitting] = React.useState(false);
+
+  function close() {
+    onOpenChange(false);
+    setTimeout(() => {
+      setBrief("");
+      setSubmitting(false);
+    }, 200);
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (brief.trim().length < 20) return;
+    setSubmitting(true);
+    try {
+      const result = await suggestCuratedDocAction({ templateId, brief: brief.trim(), locale });
+      if (!result.ok) {
+        toast.error(t("noHelper"));
+        setSubmitting(false);
+        return;
+      }
+      onApply(result.draft, result.draft.missing);
+      close();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("failed"));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={(next) => (next ? onOpenChange(next) : close())}
+      title={t("title")}
+      description={t("description")}
+      icon={<Sparkles className="text-brand size-5" />}
+      onSubmit={onSubmit}
+      submitLabel={submitting ? t("drafting") : t("draft")}
+      submitting={submitting}
+      submitDisabled={brief.trim().length < 20}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor="assist-template">{t("templateLabel")}</Label>
+        <Select value={templateId} onValueChange={(v) => v && setTemplateId(v as string)}>
+          <SelectTrigger id="assist-template" className="w-full">
+            <SelectValue>
+              {(v: unknown) => templates.find((x) => x.id === v)?.title ?? ""}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {templates.map((tpl) => (
+              <SelectItem key={tpl.id} value={tpl.id}>
+                {tpl.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="assist-brief">{t("briefLabel")}</Label>
+        <Textarea
+          id="assist-brief"
+          rows={6}
+          value={brief}
+          onChange={(e) => setBrief(e.target.value)}
+          placeholder={t("briefPlaceholder")}
         />
       </div>
     </FormDialog>

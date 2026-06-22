@@ -73,6 +73,20 @@ export const RECIPE_DEFAULTS: Recipe[] = [
     },
   },
   {
+    // Operator-facing curated-authoring recipe. Gated on the management op kind
+    // so it surfaces only on the management server (where the curated tools
+    // exist). Drives list_curated_templates → suggest_curated_doc →
+    // upsert_curated_doc so the save confirms under strict mode.
+    id: "document",
+    requiresTools: ["management_op"],
+    title: { en: "Capture knowledge", sv: "Fånga kunskap" },
+    command: { en: "/document", sv: "/dokumentera" },
+    body: {
+      en: "I need to capture this as curated knowledge: {{brief}}. Call list_curated_templates, pick the template that fits, then call suggest_curated_doc with that templateId and my brief. Present the drafted document and anything still missing in my language. Once I confirm (and tell you which curated source to use), save it with upsert_curated_doc.",
+      sv: "Jag vill fånga det här som kurerad kunskap: {{underlag}}. Anropa list_curated_templates, välj mallen som passar och anropa sedan suggest_curated_doc med det templateId:t och mitt underlag. Presentera det utkastna dokumentet och det som saknas på mitt språk. När jag bekräftat (och sagt vilken kurerad källa som ska användas), spara det med upsert_curated_doc.",
+    },
+  },
+  {
     id: "overview",
     requiresTools: ["overview"],
     title: { en: "Knowledge overview", sv: "Lägesbild" },

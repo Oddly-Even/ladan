@@ -56,12 +56,27 @@
     "newDoc": {
       "title": "New document",
       "description": "The concept id is the document's path without the .md suffix.",
+      "templateLabel": "Template",
+      "templateBlank": "Blank document",
       "conceptIdLabel": "Concept id",
       "typeLabel": "Type",
       "create": "Create",
       "creating": "Creating…",
       "exists": "A document with that concept id already exists",
       "failed": "Could not create the document"
+    },
+    "assist": {
+      "action": "Draft with help",
+      "title": "Draft with help",
+      "description": "Pick a template and describe what to capture. A draft is created for you to review before saving.",
+      "templateLabel": "Template",
+      "briefLabel": "Description",
+      "briefPlaceholder": "Describe what happened, who was affected, what was done …",
+      "draft": "Create draft",
+      "drafting": "Drafting…",
+      "missing": "For a complete write-up, add",
+      "noHelper": "No helper model is configured. Set one under /providers (Models) first.",
+      "failed": "Could not create the draft"
     },
     "import": {
       "done": "Imported {upserted} document(s), removed {deleted}",

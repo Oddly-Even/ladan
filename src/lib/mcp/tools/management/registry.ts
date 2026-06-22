@@ -92,6 +92,12 @@ import {
   upsertCuratedDocCommand,
 } from "@/lib/commands/curated";
 import {
+  listCuratedTemplatesCommand,
+  renderCuratedDocSuggestion,
+  suggestCuratedDocCommand,
+} from "@/lib/commands/curated-authoring";
+import { SuggestCuratedDocSchema, SuggestCuratedDocShape } from "@/lib/schemas/curated-authoring";
+import {
   OpenWebUiConnectionCreateSchema,
   OpenWebUiConnectionCreateShape,
   OpenWebUiConnectionTestSchema,
@@ -2228,6 +2234,29 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         "List curated (OKF) sources across collections, with per-source document counts.",
     },
     (authz) => listCuratedSourcesCommand(authz),
+  ),
+  listOp(
+    {
+      name: "list_curated_templates",
+      resource: "sources",
+      title: "List curated templates",
+      description:
+        "List the curated document templates (incident report, FAQ, how-to, routine, decision record, note). Each has an id, OKF type, and section headings. Use an id as the templateId for suggest_curated_doc.",
+    },
+    (authz) => listCuratedTemplatesCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "suggest_curated_doc",
+      resource: "sources",
+      title: "Draft a curated document",
+      description:
+        "Draft a structured curated (OKF) document from a natural-language brief, following a chosen template (templateId from list_curated_templates). Returns a draft (concept id, frontmatter, markdown body) plus any required sections the brief did not cover. Read-only; nothing is created. To save the draft, call upsert_curated_doc with a curated source id and these fields.",
+    },
+    SuggestCuratedDocSchema,
+    SuggestCuratedDocShape,
+    { readOnly: true, present: renderCuratedDocSuggestion },
+    (authz, input) => suggestCuratedDocCommand(authz, input),
   ),
   listOp(
     {

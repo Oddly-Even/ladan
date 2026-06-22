@@ -21,6 +21,7 @@ export type CallPhase =
   | "space-setup"
   | "gap-remediation"
   | "source-type-advisor"
+  | "curated-authoring"
   // Insights gap-mining (background): clustering embeddings + the cluster
   // theme/action labeling. Previously unrecorded.
   | "insights-embed"

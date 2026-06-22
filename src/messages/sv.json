@@ -56,12 +56,27 @@
     "newDoc": {
       "title": "Nytt dokument",
       "description": "Koncept-id är dokumentets sökväg utan .md-suffix.",
+      "templateLabel": "Mall",
+      "templateBlank": "Tomt dokument",
       "conceptIdLabel": "Koncept-id",
       "typeLabel": "Typ",
       "create": "Skapa",
       "creating": "Skapar…",
       "exists": "Ett dokument med det koncept-id:t finns redan",
       "failed": "Kunde inte skapa dokumentet"
+    },
+    "assist": {
+      "action": "Skriv med hjälp",
+      "title": "Skriv med hjälp",
+      "description": "Välj en mall och beskriv vad som ska dokumenteras. Ett utkast skapas som du granskar innan du sparar.",
+      "templateLabel": "Mall",
+      "briefLabel": "Beskrivning",
+      "briefPlaceholder": "Beskriv vad som hände, vilka som berördes, vad som gjordes …",
+      "draft": "Skapa utkast",
+      "drafting": "Skapar utkast…",
+      "missing": "För ett komplett underlag, lägg till",
+      "noHelper": "Ingen hjälpmodell är konfigurerad. Ställ in en under /providers (Modeller) först.",
+      "failed": "Kunde inte skapa utkastet"
     },
     "import": {
       "done": "Importerade {upserted} dokument, tog bort {deleted}",

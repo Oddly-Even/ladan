@@ -55,6 +55,18 @@ The add-source picker exposes a **source-type advisor** to steer operators who a
 
 Source: `src/lib/commands/source-type-advisor.ts`, `src/app/[locale]/(app)/_components/source-type-advisor.tsx`.
 
+## Authoring aid
+
+Curated authoring starts from a structure, not a blank page. A fixed catalog of document templates (incident report, FAQ, how-to, routine, decision record, and a plain note) seeds both the manual and the assisted flows. Each template carries an OKF `type`, a concept-id prefix, suggested tags, and an ordered section skeleton (a heading plus a one-line guidance prompt per section). Templates are bilingual code defaults, like the prompt recipes, so they are not part of the next-intl operator catalogs.
+
+Source: `src/lib/curated-templates/**`, `src/lib/commands/curated-authoring.ts`.
+
+**Scaffold.** In "New document" the operator picks a template. The dialog sets the OKF `type`, seeds the concept-id prefix, and pre-fills the body with the section skeleton. Choosing the blank document keeps the old free-form behaviour.
+
+**Assisted draft.** "Draft with help" takes a template and a natural-language brief (for example a short incident write-up) and returns a structured draft loaded into the editor unsaved. The deployment helper completion model fills each section from the brief and never invents facts, so a section the brief does not cover stays empty. The required sections that ended up empty are flagged as a callout ("For a complete write-up, add ..."), which is the "gather enough information" signal. The operator augments the brief and re-drafts, or edits inline and saves. The button is hidden when no helper model is configured. Drafting is read-only and never writes on its own; saving goes through the normal Save (the existing `upsert_curated_doc` path). Its spend is billed under the `operator-assist` feature.
+
+The same assistant is on the management MCP server: `list_curated_templates` returns the catalog, and `suggest_curated_doc` (read-only) drafts from a `templateId` and a brief, returning the draft plus the still-missing required sections. The operator confirms and saves with `upsert_curated_doc`. The `/document` prompt recipe drives this sequence in a chat client.
+
 ## Operating
 
-Open a collection, add a Curated source, and edit in the workspace at `/sources/curated/<source-id>`. The same operations are available over the management MCP server: `create_curated_source`, `upsert_curated_doc`, `rename_curated_doc`, `delete_curated_doc`, `delete_curated_source`, `list_curated_sources`.
+Open a collection, add a Curated source, and edit in the workspace at `/sources/curated/<source-id>`. The same operations are available over the management MCP server: `create_curated_source`, `upsert_curated_doc`, `rename_curated_doc`, `delete_curated_doc`, `delete_curated_source`, `list_curated_sources`, `list_curated_templates`, `suggest_curated_doc`.

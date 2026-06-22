@@ -9,6 +9,7 @@ import {
   loadCuratedSourceCommand,
 } from "@/lib/commands/curated";
 import { loadCollectionById } from "@/lib/providers/collections";
+import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { CuratedWorkspace } from "../_components/curated-workspace";
 
 export const dynamic = "force-dynamic";
@@ -37,9 +38,10 @@ export default async function CuratedSourcePage({
   const authz = await authzFromSession();
   const source = await loadCuratedSourceCommand(authz, id);
   if (!source) notFound();
-  const [docs, collection] = await Promise.all([
+  const [docs, collection, helper] = await Promise.all([
     listCuratedDocsCommand(authz, id),
     loadCollectionById(source.collectionId),
+    loadDefaultHelperCompletionModel(),
   ]);
 
   // Deep link (?doc=<conceptId>): load that doc server-side so it is preselected
@@ -52,6 +54,7 @@ export default async function CuratedSourcePage({
         sourceId={id}
         sourceName={source.name}
         collectionName={collection?.name ?? null}
+        helperAvailable={helper !== null}
         initialDocs={docs.map((d) => ({
           conceptId: d.conceptId,
           title: d.title,

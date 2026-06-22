@@ -33,6 +33,7 @@ const ALL_PHASES = [
   "space-setup",
   "gap-remediation",
   "source-type-advisor",
+  "curated-authoring",
   "insights-embed",
   "insights-label",
   "qa-embed",

@@ -143,6 +143,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   delete_curated_doc: "Ta bort kurerat dokument",
   delete_curated_source: "Ta bort kurerad källa",
   list_curated_sources: "Lista kurerade källor",
+  list_curated_templates: "Lista dokumentmallar",
+  suggest_curated_doc: "Skapa utkast till dokument",
   list_dataset_sources: "Lista datasetkällor",
   trigger_dataset_pull: "Starta datasethämtning",
   set_dataset_cadence: "Ställ in datasetkällans intervall",
