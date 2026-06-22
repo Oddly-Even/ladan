@@ -13,8 +13,7 @@ import { hasBrowsableContent } from "@/lib/sources/page-browse";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { collectionDerivedClassification } from "@/lib/sources/classification-rollup";
 import { ClearanceWarning } from "@/components/confidentiality/clearance-warning";
-import { AuthorityTierBadge } from "@/components/authority/tier-badge";
-import { SensitivityBadge } from "@/components/confidentiality/sensitivity-badge";
+import { DerivedClassificationSummary } from "@/components/sources/derived-classification-summary";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
@@ -120,15 +119,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <span>{t("dim", { dim: model.dim })}</span>
             </span>
             <ResourceTagBadges tags={tags} />
-            {derived.authority || derived.sensitivity ? (
-              <span
-                className="flex flex-wrap items-center gap-1.5"
-                title={t("derivedClassificationHint")}
-              >
-                {derived.authority ? <AuthorityTierBadge tier={derived.authority} /> : null}
-                {derived.sensitivity ? <SensitivityBadge level={derived.sensitivity} /> : null}
-              </span>
-            ) : null}
+            <DerivedClassificationSummary
+              authority={derived.authority}
+              sensitivity={derived.sensitivity}
+              label={t("derivedClassificationLabel")}
+              title={t("derivedClassificationHint")}
+            />
           </span>
         }
         action={

@@ -54,7 +54,7 @@ import {
   listCuratedTemplates,
   renderSkeleton,
 } from "@/lib/curated-templates/scaffold";
-import { SourceClassificationPopover } from "@/components/sources/source-classification";
+import { SourceClassificationEditor } from "@/components/sources/source-classification";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import { MarkdownEditor, type ConceptOption } from "./markdown-editor";
@@ -548,7 +548,8 @@ export function CuratedWorkspace({
           <div className="text-muted-foreground px-1 font-mono text-[10px] tracking-[0.08em] uppercase">
             {tClass("title")}
           </div>
-          <SourceClassificationPopover
+          <SourceClassificationEditor
+            orientation="vertical"
             sourceId={sourceId}
             collectionSlug={collectionSlug}
             authorityTier={authorityTier}

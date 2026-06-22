@@ -33,11 +33,14 @@ export type AuthorityTier = (typeof AUTHORITY_TIERS)[number];
 export const AUTHORITY_TIER_VALUES = AUTHORITY_TIERS;
 
 /**
- * Column-level default and NULL-coalesce target. The lowest tier above the
- * floor of "nothing": untiered content is treated as `draft`, never as trusted,
- * so a floor is meaningful from day one.
+ * Column-level default and NULL-coalesce target. The bottom "no claim" rung:
+ * unclassified content asserts nothing about its provenance rather than the
+ * misleading positive claim of `draft` ("working material"). It is the safest
+ * floor (never trusted) and — paired with the provenance line suppressing an
+ * all-`unverified` corpus — keeps the authority axis inert for deployments that
+ * never classify, switching on only once an operator raises a source above it.
  */
-export const DEFAULT_AUTHORITY_TIER: AuthorityTier = "draft";
+export const DEFAULT_AUTHORITY_TIER: AuthorityTier = "unverified";
 
 const ladder = makeOrderedLabel(AUTHORITY_TIERS);
 
@@ -54,17 +57,6 @@ export function compareTier(a: AuthorityTier, b: AuthorityTier): number {
 /** The higher-integrity of two tiers — used for the "caller may only raise" floor. */
 export function maxTier(a: AuthorityTier, b: AuthorityTier): AuthorityTier {
   return ladder.max(a, b);
-}
-
-/**
- * Starting tier for a `data_source.kind`. A starting value, never a ceiling —
- * operators elevate any source (and first-party uploads/curated docs) higher.
- * Curated drafts start at the very bottom; everything else at `draft`.
- */
-export function defaultTierForSourceKind(
-  kind: "web" | "manual_upload" | "push" | "dataset" | "curated",
-): AuthorityTier {
-  return kind === "curated" ? "unverified" : "draft";
 }
 
 export type ProvenanceEnvelope = {

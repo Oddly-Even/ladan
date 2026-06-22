@@ -18,7 +18,8 @@ export const SENSITIVITY_TONES: Record<SensitivityLevel, LabelTone> = {
     variant: "outline",
     activeClassName: "",
     activeRowClass: "bg-surface-2 text-foreground",
-    dotClass: "bg-muted-foreground/40",
+    // Green dot: open content is the safe, freely-shareable end of the ramp.
+    dotClass: "bg-success",
   },
   internal: {
     variant: "secondary",

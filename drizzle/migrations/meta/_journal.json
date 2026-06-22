@@ -953,6 +953,13 @@
       "when": 1782156803875,
       "tag": "0135_superb_slipstream",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1782164755672,
+      "tag": "0136_giant_susan_delgado",
+      "breakpoints": true
     }
   ]
 }

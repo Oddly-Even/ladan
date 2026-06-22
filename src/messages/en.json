@@ -3,6 +3,7 @@
     "column": "Authority",
     "setTier": "Set authority tier",
     "label": "Authority tier",
+    "subtitle": "reliability",
     "uploadHint": "How authoritative is this content? You can change it later.",
     "mixedWarning": "This answer mixes sources of different authority. Effective integrity: {tier}.",
     "effectiveIntegrity": "Effective integrity",
@@ -12,12 +13,27 @@
       "reviewed": "Reviewed",
       "draft": "Draft",
       "unverified": "Unverified"
+    },
+    "desc": {
+      "contractual_or_legal": "Binding: law, regulation or contract.",
+      "approved": "Reviewed and approved by the owner.",
+      "reviewed": "Fact-checked, not formally approved.",
+      "draft": "Working material, not yet reviewed.",
+      "unverified": "Unknown origin, no review."
+    },
+    "citation": {
+      "contractual_or_legal": "is cited as a binding source",
+      "approved": "is cited as an approved source",
+      "reviewed": "is cited as a reviewed source",
+      "draft": "is cited as working material",
+      "unverified": "is cited as an unverified source"
     }
   },
   "Confidentiality": {
     "column": "Sensitivity",
     "setLevel": "Set sensitivity",
     "label": "Sensitivity",
+    "subtitle": "permitted distribution",
     "uploadHint": "How sensitive is this content? Controls which models may process it.",
     "localityColumn": "Data locality",
     "localityLabel": "Data locality",
@@ -31,6 +47,18 @@
       "confidential": "Confidential",
       "restricted": "Restricted"
     },
+    "desc": {
+      "restricted": "Named individuals only.",
+      "confidential": "Access-controlled, internal circle.",
+      "internal": "The whole organization.",
+      "public": "May be shared and cited freely."
+    },
+    "visibility": {
+      "restricted": "is visible only to named individuals",
+      "confidential": "is visible to an access-controlled circle",
+      "internal": "is visible to the whole organization",
+      "public": "may be shared freely"
+    },
     "locality": {
       "external": "External",
       "eu_sovereign": "EU sovereign",
@@ -39,7 +67,11 @@
   },
   "Classification": {
     "title": "Classification",
-    "edit": "Edit classification"
+    "edit": "Edit classification",
+    "effect": {
+      "label": "Effect · combined handling",
+      "template": "The source {visibility}, and {citation}."
+    }
   },
   "Curated": {
     "subtitle": "Hand-authored markdown documents (Open Knowledge Format)",
@@ -2094,6 +2126,7 @@
       "metaTitle": "Knowledge space",
       "backLabel": "Knowledge spaces",
       "clearanceScope": "knowledge space",
+      "derivedClassificationLabel": "Combined classification",
       "derivedClassificationHint": "Derived from this space's content: authority is the lowest tier among its sources, sensitivity the highest. Set classification on each source.",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",

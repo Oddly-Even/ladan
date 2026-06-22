@@ -1,14 +1,11 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Check, Pencil } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useRouter } from "@/i18n/navigation";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SegmentedToggle, type SegmentedOption } from "@/components/ui/segmented-toggle";
 import type { LabelTone } from "@/components/lattice/label-badge";
 import {
   AUTHORITY_TIERS,
@@ -51,62 +48,204 @@ export function SourceClassificationBadges({
   );
 }
 
-/** A colour dot + label, the segment content for the horizontal toggle. */
-function dotLabel(text: string, dotClass: string) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={cn("size-1.5 shrink-0 rounded-full", dotClass)} aria-hidden />
-      {text}
-    </span>
-  );
+/** Leading colour dot for a level, sized per surface. */
+function Dot({ tone, className }: { tone: string; className?: string }) {
+  return <span className={cn("shrink-0 rounded-full", tone, className)} aria-hidden />;
 }
 
-type Axis<T extends string> = {
+/** Two-digit rank, highest rung first (`01` = top of the ladder). */
+function displayNum(reversedIndex: number): string {
+  return String(reversedIndex + 1).padStart(2, "0");
+}
+
+/** One axis, fully described — shared by the wide grid and the compact rail. */
+type AxisConfig<T extends string> = {
   value: T;
   onChange: (next: T) => void;
+  /** Ascending ladder; both surfaces render it highest-first (reversed). */
   values: readonly T[];
   tones: Record<T, LabelTone>;
   labelOf: (v: T) => string;
+  descOf: (v: T) => string;
   axisLabel: string;
+  subtitle: string;
 };
 
 /**
- * Compact vertical option list for narrow rails: full-width rows, a colour dot,
- * and the selected row tinted with its tone (no heavy segmented track). Highest
- * rung first, matching the read-only badges.
+ * Wide variant: a horizontal card per rung. The selected card carries a brand
+ * top-stripe + box + check; the rest show their rank number. Highest rung first.
  */
-function VerticalAxis<T extends string>({
+function WideAxis<T extends string>({
+  value,
+  onChange,
+  values,
+  tones,
+  labelOf,
+  descOf,
+  axisLabel,
+  subtitle,
+}: AxisConfig<T>) {
+  const ordered = [...values].reverse();
+  return (
+    <div className="grid gap-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-foreground text-sm font-semibold">
+          {axisLabel} <span className="text-muted-foreground text-xs font-normal">{subtitle}</span>
+        </h3>
+        <span className="text-foreground flex items-center gap-1.5 text-sm font-medium">
+          <Dot tone={tones[value].dotClass} className="size-2" />
+          {labelOf(value)}
+        </span>
+      </div>
+      <div className="border-border-subtle border-t" />
+      <div
+        role="radiogroup"
+        aria-label={axisLabel}
+        className="grid gap-2.5"
+        style={{ gridTemplateColumns: `repeat(${ordered.length}, minmax(0, 1fr))` }}
+      >
+        {ordered.map((v, i) => {
+          const active = v === value;
+          return (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(v)}
+              className={cn(
+                "rounded-lg border border-t-2 px-3 py-3 text-left transition-colors",
+                active
+                  ? "border-border border-t-brand bg-card shadow-sm"
+                  : "border-border-subtle bg-surface-1 hover:bg-surface-2 border-t-transparent",
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <Dot tone={tones[v].dotClass} className="size-2" />
+                {active ? (
+                  <Check className="text-brand size-4 shrink-0" strokeWidth={2} />
+                ) : (
+                  <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                    {displayNum(i)}
+                  </span>
+                )}
+              </div>
+              <div className="text-foreground mt-2 text-sm font-semibold">{labelOf(v)}</div>
+              <p className="text-muted-foreground mt-1 text-xs leading-snug">{descOf(v)}</p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The combined-handling card (wide only): a plain-language restatement of how a
+ * source is treated under the chosen authority × sensitivity pair.
+ */
+function EffectCard({
+  label,
+  values,
+  sentence,
+}: {
+  label: string;
+  values: React.ReactNode;
+  sentence: string;
+}) {
+  return (
+    <div className="bg-surface-1 border-border-subtle flex items-start gap-3 rounded-xl border p-4">
+      <span className="bg-warning-muted text-warning grid size-9 shrink-0 place-items-center rounded-lg">
+        <AlertTriangle className="size-4" strokeWidth={1.75} aria-hidden />
+      </span>
+      <div className="min-w-0">
+        <div className="text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase">
+          {label}
+        </div>
+        <div className="text-foreground mt-1 flex items-center gap-2 text-base font-semibold">
+          {values}
+        </div>
+        <p className="text-muted-foreground mt-1 text-sm">{sentence}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Compact rail variant: each axis rests collapsed, showing only the selected
+ * level. Expanding reveals the vertical scale (rang-prick → namn → bock/rank);
+ * the selected row carries the brand left-stripe. A pick collapses it again.
+ */
+function CollapsibleAxis<T extends string>({
   value,
   onChange,
   values,
   tones,
   labelOf,
   axisLabel,
-}: Axis<T>) {
+}: AxisConfig<T>) {
+  const [open, setOpen] = useState(false);
+  const ordered = [...values].reverse();
   return (
-    <div role="radiogroup" aria-label={axisLabel} className="grid gap-0.5">
-      {[...values].reverse().map((v) => {
-        const active = v === value;
-        return (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(v)}
+    <div className="grid gap-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="hover:bg-surface-2 flex w-full items-center justify-between gap-2 rounded-md px-1 py-1.5 text-left transition-colors"
+      >
+        <span className="text-foreground text-[13px] font-medium">{axisLabel}</span>
+        <span className="text-foreground flex items-center gap-1.5 text-[13px] font-medium">
+          <Dot tone={tones[value].dotClass} className="size-1.5" />
+          {labelOf(value)}
+          <ChevronDown
             className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors",
-              active
-                ? cn(tones[v].activeRowClass, "font-semibold")
-                : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+              "text-muted-foreground size-3.5 transition-transform",
+              open && "rotate-180",
             )}
-          >
-            <span className={cn("size-1.5 shrink-0 rounded-full", tones[v].dotClass)} aria-hidden />
-            <span className="flex-1">{labelOf(v)}</span>
-            {active ? <Check className="size-3.5 shrink-0" strokeWidth={2} /> : null}
-          </button>
-        );
-      })}
+            aria-hidden
+          />
+        </span>
+      </button>
+      {open ? (
+        <div
+          role="radiogroup"
+          aria-label={axisLabel}
+          className="border-border-subtle grid gap-0.5 rounded-lg border p-1"
+        >
+          {ordered.map((v, i) => {
+            const active = v === value;
+            return (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => {
+                  onChange(v);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex items-center gap-2 rounded-md border border-l-2 px-2 py-1.5 text-left text-[13px] transition-colors",
+                  active
+                    ? "border-border border-l-brand bg-card text-foreground font-semibold"
+                    : "text-muted-foreground hover:bg-surface-2 hover:text-foreground border-transparent border-l-transparent",
+                )}
+              >
+                <Dot tone={tones[v].dotClass} className="size-1.5" />
+                <span className="flex-1">{labelOf(v)}</span>
+                {active ? (
+                  <Check className="text-brand size-3.5 shrink-0" strokeWidth={2} />
+                ) : (
+                  <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
+                    {displayNum(i)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -117,19 +256,19 @@ export type SourceClassificationEditorProps = SourceClassification & {
   /** Collection slug for path revalidation after a change. */
   collectionSlug: string;
   /**
-   * `horizontal` (default) is the colour-coded segmented toggle for wide pages.
-   * `vertical` is the compact option list for narrow rails / popovers.
+   * `horizontal` (default) is the wide card grid + effect card for detail pages.
+   * `vertical` is the collapsible rail control for narrow sidebars.
    */
   orientation?: "horizontal" | "vertical";
   className?: string;
 };
 
 /**
- * The source-level classification editor: a colour-coded control per axis
- * (authority ramp grey→green→oxide, sensitivity ramp grey→amber→red). Each
- * change writes through the shared command layer (`set_source_authority_tier` /
- * `set_source_sensitivity`, which fan out across the source's space-links) and
- * refreshes.
+ * The source-level classification editor: one colour-coded control per axis
+ * (authority ramp grey→blue→green→oxide, sensitivity ramp green→grey→amber→red).
+ * Each change writes through the shared command layer
+ * (`set_source_authority_tier` / `set_source_sensitivity`, which fan out across
+ * the source's space-links) and refreshes.
  */
 export function SourceClassificationEditor({
   sourceId,
@@ -141,6 +280,7 @@ export function SourceClassificationEditor({
 }: SourceClassificationEditorProps) {
   const tAuthority = useTranslations("Authority");
   const tConfidentiality = useTranslations("Confidentiality");
+  const tClass = useTranslations("Classification");
   const tierLabel = useTierLabel();
   const sensitivityLabel = useSensitivityLabel();
   const router = useRouter();
@@ -161,99 +301,63 @@ export function SourceClassificationEditor({
     });
   };
 
+  const authorityAxis: AxisConfig<AuthorityTier> = {
+    value: authorityTier,
+    onChange: setTier,
+    values: AUTHORITY_TIERS,
+    tones: AUTHORITY_TONES,
+    labelOf: tierLabel,
+    descOf: (v) => tAuthority(`desc.${v}`),
+    axisLabel: tAuthority("label"),
+    subtitle: tAuthority("subtitle"),
+  };
+  const sensitivityAxis: AxisConfig<SensitivityLevel> = {
+    value: sensitivity,
+    onChange: setLevel,
+    values: SENSITIVITY_LEVELS,
+    tones: SENSITIVITY_TONES,
+    labelOf: sensitivityLabel,
+    descOf: (v) => tConfidentiality(`desc.${v}`),
+    axisLabel: tConfidentiality("label"),
+    subtitle: tConfidentiality("subtitle"),
+  };
+
   if (orientation === "vertical") {
     return (
-      <div className={cn("grid gap-4", className)} aria-busy={pending}>
-        <div className="grid gap-1.5">
-          <Label className="text-[11px]">{tAuthority("label")}</Label>
-          <VerticalAxis
-            value={authorityTier}
-            onChange={setTier}
-            values={AUTHORITY_TIERS}
-            tones={AUTHORITY_TONES}
-            labelOf={tierLabel}
-            axisLabel={tAuthority("label")}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label className="text-[11px]">{tConfidentiality("label")}</Label>
-          <VerticalAxis
-            value={sensitivity}
-            onChange={setLevel}
-            values={SENSITIVITY_LEVELS}
-            tones={SENSITIVITY_TONES}
-            labelOf={sensitivityLabel}
-            axisLabel={tConfidentiality("label")}
-          />
-        </div>
+      <div className={cn("grid gap-2", className)} aria-busy={pending}>
+        <CollapsibleAxis {...authorityAxis} />
+        <CollapsibleAxis {...sensitivityAxis} />
       </div>
     );
   }
 
-  // Highest rung first, matching the read-only badges and the ladder docs.
-  const authorityOptions: SegmentedOption<AuthorityTier>[] = [...AUTHORITY_TIERS]
-    .reverse()
-    .map((tier) => ({
-      value: tier,
-      label: dotLabel(tierLabel(tier), AUTHORITY_TONES[tier].dotClass),
-      className: AUTHORITY_TONES[tier].activeClassName,
-    }));
-  const sensitivityOptions: SegmentedOption<SensitivityLevel>[] = [...SENSITIVITY_LEVELS]
-    .reverse()
-    .map((level) => ({
-      value: level,
-      label: dotLabel(sensitivityLabel(level), SENSITIVITY_TONES[level].dotClass),
-      className: SENSITIVITY_TONES[level].activeClassName,
-    }));
+  // "Källan {visibility}, och {citation}." — one clause per axis, composed.
+  const effectSentence = tClass("effect.template", {
+    visibility: tConfidentiality(`visibility.${sensitivity}`),
+    citation: tAuthority(`citation.${authorityTier}`),
+  });
 
   return (
-    <div className={cn("grid gap-4", className)} aria-busy={pending}>
-      <div className="grid gap-1.5">
-        <Label>{tAuthority("label")}</Label>
-        <SegmentedToggle
-          value={authorityTier}
-          onValueChange={setTier}
-          options={authorityOptions}
-          listClassName="w-full"
-          aria-label={tAuthority("label")}
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label>{tConfidentiality("label")}</Label>
-        <SegmentedToggle
-          value={sensitivity}
-          onValueChange={setLevel}
-          options={sensitivityOptions}
-          listClassName="w-full"
-          aria-label={tConfidentiality("label")}
-        />
-      </div>
+    <div className={cn("grid gap-6", className)} aria-busy={pending}>
+      <WideAxis {...authorityAxis} />
+      <WideAxis {...sensitivityAxis} />
+      <EffectCard
+        label={tClass("effect.label")}
+        sentence={effectSentence}
+        values={
+          <>
+            <span className="flex items-center gap-1.5">
+              <Dot tone={AUTHORITY_TONES[authorityTier].dotClass} className="size-2" />
+              {tierLabel(authorityTier)}
+            </span>
+            <span className="text-muted-foreground font-normal">·</span>
+            <span className="flex items-center gap-1.5">
+              <Dot tone={SENSITIVITY_TONES[sensitivity].dotClass} className="size-2" />
+              {sensitivityLabel(sensitivity)}
+            </span>
+          </>
+        }
+      />
     </div>
-  );
-}
-
-/**
- * Compact control for tight rails (e.g. the curated sidebar): the colour-coded
- * badges with a pencil, opening the vertical editor in a popover so the rail
- * stays short.
- */
-export function SourceClassificationPopover(props: SourceClassificationEditorProps) {
-  const t = useTranslations("Classification");
-  return (
-    <Popover>
-      <PopoverTrigger
-        aria-label={t("edit")}
-        className="border-border bg-card hover:bg-surface-2 flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors"
-      >
-        <SourceClassificationBadges
-          authorityTier={props.authorityTier}
-          sensitivity={props.sensitivity}
-        />
-        <Pencil className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-60">
-        <SourceClassificationEditor {...props} orientation="vertical" />
-      </PopoverContent>
-    </Popover>
   );
 }

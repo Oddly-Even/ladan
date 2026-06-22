@@ -4,7 +4,6 @@ import {
   AUTHORITY_TIERS,
   DEFAULT_AUTHORITY_TIER,
   compareTier,
-  defaultTierForSourceKind,
   maxTier,
   provenanceEnvelope,
   tierRank,
@@ -30,11 +29,9 @@ describe("authority tier ladder", () => {
     expect(maxTier("unverified", "unverified")).toBe("unverified");
   });
 
-  it("defaults curated to the bottom, everything else to draft", () => {
-    expect(defaultTierForSourceKind("curated")).toBe("unverified");
-    expect(defaultTierForSourceKind("web")).toBe(DEFAULT_AUTHORITY_TIER);
-    expect(defaultTierForSourceKind("push")).toBe("draft");
-    expect(defaultTierForSourceKind("dataset")).toBe("draft");
+  it("defaults to the unverified no-claim baseline", () => {
+    expect(DEFAULT_AUTHORITY_TIER).toBe("unverified");
+    expect(tierRank(DEFAULT_AUTHORITY_TIER)).toBe(1);
   });
 });
 

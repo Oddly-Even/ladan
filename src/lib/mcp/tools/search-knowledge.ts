@@ -582,12 +582,12 @@ function structuredContentFor(
       scope_documents: options.coverage.scopeDocuments,
     };
   }
-  if (hits.length > 0) {
-    const env = provenanceEnvelope(hits.map((h) => h.authorityTier));
+  const provenanceEnv = provenanceEnvelope(hits.map((h) => h.authorityTier));
+  if (hasProvenanceSignal(provenanceEnv)) {
     structured.provenance = {
-      tiers: env.histogram,
-      effective_integrity: env.effectiveIntegrity,
-      mixed: env.mixed,
+      tiers: provenanceEnv.histogram,
+      effective_integrity: provenanceEnv.effectiveIntegrity,
+      mixed: provenanceEnv.mixed,
     };
   }
   // The interactive search-results MCP App additionally reads `query` + `hits`
@@ -621,12 +621,23 @@ function collapseToTopTier(hits: SearchHit[]): SearchHit[] {
 }
 
 /**
+ * True once the corpus carries an actual classification signal: at least one
+ * hit and something raised above the `unverified` no-claim baseline. An
+ * all-`unverified` set (the default for deployments that never classify) has no
+ * provenance worth reporting, so the line/structured/_meta provenance are all
+ * suppressed — keeping the authority axis inert until an operator adopts it.
+ */
+function hasProvenanceSignal(env: ReturnType<typeof provenanceEnvelope>): boolean {
+  return env.effectiveIntegrity !== null && env.topTier !== "unverified";
+}
+
+/**
  * Model-visible provenance line: the tier histogram (highest first) plus the
  * Biba low-water-mark (`effective integrity`) and a `mixed` marker. English on
  * purpose, like the Coverage line — a machine-readable marker, not UI chrome.
  */
 function provenanceLine(env: ReturnType<typeof provenanceEnvelope>): string | null {
-  if (!env.effectiveIntegrity) return null;
+  if (!hasProvenanceSignal(env)) return null;
   const parts = [...AUTHORITY_TIERS]
     .reverse()
     .filter((t) => env.histogram[t])
@@ -697,11 +708,15 @@ function buildResult(
   result.structuredContent = structuredContentFor(hits, options);
   result._meta = {
     ...(truncated ? { "ladan.truncated": true } : {}),
-    "ladan.provenance": {
-      tiers: env.histogram,
-      effectiveIntegrity: env.effectiveIntegrity,
-      mixed: env.mixed,
-    },
+    ...(hasProvenanceSignal(env)
+      ? {
+          "ladan.provenance": {
+            tiers: env.histogram,
+            effectiveIntegrity: env.effectiveIntegrity,
+            mixed: env.mixed,
+          },
+        }
+      : {}),
   };
   return result;
 }

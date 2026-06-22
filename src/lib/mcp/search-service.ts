@@ -191,7 +191,7 @@ export type SearchKnowledgeOptions = {
   /**
    * Minimum provenance/integrity tier (the Biba "no read down" floor — see
    * `src/lib/authority/tiers.ts`). Only documents whose `authority_tier` is at
-   * or above this tier are returned; untiered rows coalesce to `draft`.
+   * or above this tier are returned; untiered rows coalesce to `unverified`.
    * Session-file hits carry no tier and are excluded when a floor is set. Omit
    * for no floor.
    */

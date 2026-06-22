@@ -3,6 +3,7 @@
     "column": "Auktoritet",
     "setTier": "Ange auktoritetsnivå",
     "label": "Auktoritetsnivå",
+    "subtitle": "tillförlitlighet",
     "uploadHint": "Hur auktoritativt är innehållet? Du kan ändra det senare.",
     "mixedWarning": "Det här svaret blandar källor med olika auktoritet. Effektiv tillit: {tier}.",
     "effectiveIntegrity": "Effektiv tillit",
@@ -12,12 +13,27 @@
       "reviewed": "Granskad",
       "draft": "Utkast",
       "unverified": "Overifierad"
+    },
+    "desc": {
+      "contractual_or_legal": "Bindande: lag, föreskrift eller avtal.",
+      "approved": "Granskad och godkänd av ägaren.",
+      "reviewed": "Sakgranskad, ej formellt godkänd.",
+      "draft": "Arbetsmaterial, ännu ej granskat.",
+      "unverified": "Okänt ursprung, ingen granskning."
+    },
+    "citation": {
+      "contractual_or_legal": "citeras som bindande källa",
+      "approved": "citeras som godkänd källa",
+      "reviewed": "citeras som granskad källa",
+      "draft": "citeras som arbetsmaterial",
+      "unverified": "citeras som overifierad källa"
     }
   },
   "Confidentiality": {
     "column": "Känslighet",
     "setLevel": "Ange känslighet",
     "label": "Känslighet",
+    "subtitle": "tillåten spridning",
     "uploadHint": "Hur känsligt är innehållet? Styr vilka modeller som får bearbeta det.",
     "localityColumn": "Datahemvist",
     "localityLabel": "Datahemvist",
@@ -31,6 +47,18 @@
       "confidential": "Konfidentiell",
       "restricted": "Begränsad"
     },
+    "desc": {
+      "restricted": "Endast namngivna personer.",
+      "confidential": "Behörighetsstyrd, intern krets.",
+      "internal": "Hela organisationen.",
+      "public": "Får delas och citeras fritt."
+    },
+    "visibility": {
+      "restricted": "syns endast för namngivna personer",
+      "confidential": "syns för en behörighetsstyrd krets",
+      "internal": "syns för hela organisationen",
+      "public": "får delas fritt"
+    },
     "locality": {
       "external": "Extern",
       "eu_sovereign": "EU-suverän",
@@ -39,7 +67,11 @@
   },
   "Classification": {
     "title": "Klassificering",
-    "edit": "Redigera klassificering"
+    "edit": "Redigera klassificering",
+    "effect": {
+      "label": "Effekt · sammanvägd hantering",
+      "template": "Källan {visibility}, och {citation}."
+    }
   },
   "Curated": {
     "subtitle": "Handskrivna markdown-dokument (Open Knowledge Format)",
@@ -2069,6 +2101,7 @@
       "metaTitle": "Kunskapsyta",
       "backLabel": "Kunskapsytor",
       "clearanceScope": "kunskapsytan",
+      "derivedClassificationLabel": "Sammanvägd klassificering",
       "derivedClassificationHint": "Härledd från ytans innehåll: auktoriteten är den lägsta nivån bland källorna, känsligheten den högsta. Ange klassificering på respektive källa.",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",

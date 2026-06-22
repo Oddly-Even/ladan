@@ -212,8 +212,10 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
     );
     const blocks = (result as CallToolPayload).content;
-    // Resource blocks lead; the trailing text blocks are the envelope lines
-    // (Coverage + Provenance), each a model-visible marker.
+    // Resource blocks lead; the trailing text block is the Coverage marker. This
+    // crawl corpus is unclassified (every hit at the `unverified` default), so the
+    // Provenance line is suppressed — the authority axis stays inert until an
+    // operator raises a source above the no-claim baseline.
     const textBlocks = blocks.filter((b) => b.type === "text") as { text?: string }[];
     expect(blocks.filter((b) => b.type === "resource").length).toBeGreaterThanOrEqual(1);
     expect(
@@ -221,7 +223,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
         /^Coverage: \d+ hits from \d+ distinct sources, out of \d+/.test(b.text ?? ""),
       ),
     ).toBe(true);
-    expect(textBlocks.some((b) => /^Provenance: /.test(b.text ?? ""))).toBe(true);
+    expect(textBlocks.some((b) => /^Provenance: /.test(b.text ?? ""))).toBe(false);
 
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);

@@ -24,7 +24,8 @@ export const AUTHORITY_TONES: Record<AuthorityTier, LabelTone> = {
     variant: "outline",
     activeClassName: "",
     activeRowClass: "bg-surface-2 text-foreground",
-    dotClass: "bg-muted-foreground/40",
+    // A shade darker than `unverified` so working-material reads apart from no-claim.
+    dotClass: "bg-muted-foreground/60",
   },
   reviewed: {
     variant: "tag",

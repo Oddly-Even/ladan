@@ -1220,7 +1220,7 @@ export const dataSource = pgTable(
      */
     authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
       .notNull()
-      .default("draft"),
+      .default("unverified"),
     /**
      * Confidentiality / sensitivity tier — the source of truth for how secret
      * this source's content is, denormalized onto every `source_document` it
@@ -1311,7 +1311,7 @@ export const sourceDocument = pgTable(
      */
     authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
       .notNull()
-      .default("draft"),
+      .default("unverified"),
     /**
      * Denormalized confidentiality tier (see
      * `src/lib/confidentiality/levels.ts`). Inherits the owning
@@ -1847,11 +1847,11 @@ export const uploadedFile = pgTable(
      * `src/lib/authority/tiers.ts`), chosen at upload time. Copied onto the
      * file's `source_document.authority_tier` at ingest so first-party uploads
      * can be elevated per-file (manual uploads share one data source, so the
-     * tier can't live on the source). Defaults to the lowest web tier.
+     * tier can't live on the source). Defaults to the `unverified` no-claim baseline.
      */
     authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
       .notNull()
-      .default("draft"),
+      .default("unverified"),
     /**
      * Operator-assigned confidentiality tier for this upload (see
      * `src/lib/confidentiality/levels.ts`), chosen at upload time and copied
