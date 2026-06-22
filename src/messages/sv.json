@@ -432,6 +432,7 @@
       "observability": "Telemetri",
       "systemStatus": "Systemstatus",
       "audit": "Loggar",
+      "sessions": "Sessioner",
       "usage": "Lagring",
       "openData": "Öppna data",
       "costs": "Kostnader",
@@ -498,7 +499,68 @@
       "openData": "Öppna data",
       "insights": "Insikter",
       "queries": "Frågelogg",
+      "sessions": "Sessioner",
       "settings": "Inställningar"
+    }
+  },
+  "Sessions": {
+    "metaTitle": "Sessioner",
+    "title": "Sessioner",
+    "subtitle": "Följ vad varje åtkomst gjort, session för session: frågorna som ställts, källorna som hämtats och resultatet. Modellens svarstext finns i Langfuse — öppna ett anrops spår för hela kedjan.",
+    "emptyTitle": "Inga sessioner matchar",
+    "emptyDescription": "Justera filtren, eller vänta tills en klient använder en åtkomst mot ett kunskapsverktyg.",
+    "noGrant": "Ingen åtkomst",
+    "allOk": "OK",
+    "open": "Öppna session",
+    "errorCount": "{count, plural, one {# fel} other {# fel}}",
+    "retrievedHeading": "Hämtade källor",
+    "openTrace": "Fullständigt spår",
+    "columns": {
+      "started": "Senaste aktivitet",
+      "grant": "Åtkomst",
+      "calls": "Anrop",
+      "collections": "Kunskapsytor",
+      "result": "Resultat",
+      "cost": "Kostnad"
+    },
+    "filters": {
+      "searchLabel": "Sök",
+      "searchPlaceholder": "Sök frågor…",
+      "reset": "Återställ",
+      "results": "{count, plural, one {# session} other {# sessioner}}",
+      "grantLabel": "Åtkomst",
+      "allGrants": "Alla åtkomster",
+      "periodLabel": "Period",
+      "allPeriods": "All tid",
+      "period24h": "Senaste 24h",
+      "period7d": "Senaste 7 dagarna",
+      "period30d": "Senaste 30 dagarna"
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Sida {page}"
+    },
+    "toolKind": {
+      "search_knowledge": "Sök",
+      "overview": "Översikt",
+      "deep_research": "Djupanalys",
+      "file_workbench_qa": "Fil-fråga"
+    },
+    "result": {
+      "error": "Fel"
+    },
+    "meta": {
+      "collection": "Kunskapsyta: {name}",
+      "hits": "{count, plural, one {# träff} other {# träffar}}",
+      "topScore": "Toppoäng {score}",
+      "groundedness": "Grundning {score}"
+    },
+    "detail": {
+      "metaTitle": "Session",
+      "backLabel": "Sessioner",
+      "title": "Session",
+      "callCount": "{count, plural, one {# anrop} other {# anrop}}"
     }
   },
   "CompletionEndpoints": {
@@ -3069,6 +3131,7 @@
       "connect": "Anslut",
       "access": "Behörighet",
       "tools": "Verktyg",
+      "sessions": "Sessioner",
       "settings": "Inställningar"
     },
     "access": {
@@ -3338,6 +3401,10 @@
     },
     "detail": {
       "backLabel": "Åtkomst",
+      "sessions": {
+        "emptyTitle": "Inga sessioner än",
+        "emptyDescription": "Sessioner visas här när en klient använder den här åtkomsten för att fråga ett kunskapsverktyg."
+      },
       "scopeSectionTitle": "Behörighet",
       "scopeSectionSubtitle": "Välj vilka endpoints den här åtkomsten får nå.",
       "renameSectionTitle": "Namn",

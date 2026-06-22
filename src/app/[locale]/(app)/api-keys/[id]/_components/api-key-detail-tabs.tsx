@@ -17,12 +17,15 @@ export function ApiKeyDetailTabs({
   connect,
   access,
   tools,
+  sessions,
   settings,
 }: {
   initialTab: ApiKeyDetailTab;
   connect: ReactNode;
   access: ReactNode;
   tools: ReactNode;
+  /** Null when the session viewer is disabled or the operator can't read the audit log. */
+  sessions: ReactNode | null;
   settings: ReactNode;
 }) {
   const t = useTranslations("ApiKeys.tabs");
@@ -33,6 +36,9 @@ export function ApiKeyDetailTabs({
         { value: "connect", label: t("connect"), panel: connect },
         { value: "access", label: t("access"), panel: access },
         { value: "tools", label: t("tools"), panel: tools },
+        ...(sessions !== null
+          ? [{ value: "sessions", label: t("sessions"), panel: sessions }]
+          : []),
         { value: "settings", label: t("settings"), panel: settings },
       ]}
     />

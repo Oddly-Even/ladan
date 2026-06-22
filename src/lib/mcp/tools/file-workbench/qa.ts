@@ -182,6 +182,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               query: input.question,
               mcpServerId: args.ctx.mcpServerId,
               mcpSessionId,
+              apiKeyId: args.ctx.apiKeyId ?? null,
               collectionId: args.config.pinnedCollectionIds[0] ?? null,
               hitCount,
               groundedness: groundednessScore,

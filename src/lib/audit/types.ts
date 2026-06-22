@@ -140,7 +140,8 @@ export type AuditAction =
   | "admin.eneo_connection.delete"
   | "admin.eneo_connection.pair"
   | "admin.eneo_connection.unpair"
-  | "admin.audit.view";
+  | "admin.audit.view"
+  | "admin.sessions.view";
 
 export type AuditResult = "ok" | "error";
 

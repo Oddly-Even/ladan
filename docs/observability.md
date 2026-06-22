@@ -274,6 +274,27 @@ This is a deliberate choice for v1: compliance teams get _durable_ records under
 
 ---
 
+## Session viewer
+
+The session viewer walks what a grant did, session by session, for governance. It is the lightweight in-app tier. The deep prompt-to-chunks-to-answer trace stays in Langfuse, reached per call.
+
+A session is the set of `query_signal` rows that share one `mcp_session_id`. Each row is the per-query input-to-output record a knowledge tool wrote: the redacted question, which tool ran, the collection searched, the hit count, the top score, the answer groundedness, the sources returned, and the result. The `query_signal` row carries `api_key_id` (the authenticating grant) and `trace_id` (the originating span), so the viewer filters by grant directly and deep-links a call to its Langfuse trace.
+
+Two surfaces, both gated by `read AuditLog`:
+
+- **`/sessions`** lists sessions across all grants, filterable by grant and time window, searchable on the question text. Each row links to the session detail.
+- **A "Sessions" tab on `/api-keys/<id>`** shows the same list scoped to one grant.
+
+The session detail is a call timeline. Each call shows the question, the retrieved sources (title plus link plus score), the groundedness, the result, and a "Full trace" link when Langfuse is configured. Per-session serving cost folds in from `usage_event` (joined on `mcp_session_id`). The model's answer prose is not copied into SQL. It lives only in the Langfuse trace.
+
+Viewing a session is itself audited (`admin.sessions.view`, attributed to the operator), hidden from the default audit list like `admin.audit.view`.
+
+Set `SESSION_VIEWER_ENABLED=false` to hide both surfaces. The flag gates the UI only. `query_signal` keeps recording either way, since it also backs Insikter gap-mining and the personal-data explainability duty. Operators with Langfuse configured still reach the full traces there.
+
+Source: `src/lib/sessions/queries.ts`, `src/app/[locale]/(app)/sessions/`, `src/app/[locale]/(app)/api-keys/[id]/`, `src/lib/analytics/query-signal.ts`.
+
+---
+
 ## What's not (yet) instrumented
 
 - **Federated/OIDC identity** on operator-side audit rows. Operator rows already carry `actor_ref = user.id` from the local user table; mapping a federated OIDC subject onto that is the remaining gap (no schema change needed).

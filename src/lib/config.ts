@@ -184,6 +184,14 @@ const ConfigSchema = z
     // internally, so the default covers what shaped the answer.
     QUERY_SIGNAL_RETRIEVED_CAP: z.coerce.number().int().min(1).max(100).default(20),
 
+    // Show the in-app grant session viewer (top-level /sessions browser + the
+    // grant detail tab) that walks a grant's sessions and their retrieval chain.
+    // Gates the UI only — `query_signal` keeps recording regardless, since it
+    // also backs Insikter gap-mining and the personal-data explainability duty.
+    // Turn off to keep that activity out of the operator console (operators with
+    // Langfuse configured can still reach the full traces there).
+    SESSION_VIEWER_ENABLED: z.coerce.boolean().default(true),
+
     // Which detected personal-data kinds the ingest pipelines MASK in indexed
     // text (docs/personal-data.md). Masked matches are replaced with a
     // placeholder before chunking/embedding, so the value never reaches chunks,

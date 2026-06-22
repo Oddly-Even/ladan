@@ -20,7 +20,7 @@ export type AuditPeriod = "all" | "24h" | "7d" | "30d";
  * the events an auditor actually cares about. Still reachable — pick the action
  * explicitly from the facet and the exclusion lifts.
  */
-const DEFAULT_HIDDEN_ACTIONS = ["admin.audit.view"];
+const DEFAULT_HIDDEN_ACTIONS = ["admin.audit.view", "admin.sessions.view"];
 
 export type AuditListFilter = {
   /** Free text matched (case-insensitive) against action/actorRef/sessionRef/traceId/toolName. */

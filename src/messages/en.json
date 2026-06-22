@@ -432,6 +432,7 @@
       "observability": "Telemetry",
       "systemStatus": "System status",
       "audit": "Logs",
+      "sessions": "Sessions",
       "usage": "Storage",
       "openData": "Open data",
       "costs": "Costs",
@@ -498,7 +499,68 @@
       "openData": "Open data",
       "insights": "Insights",
       "queries": "Query log",
+      "sessions": "Sessions",
       "settings": "Settings"
+    }
+  },
+  "Sessions": {
+    "metaTitle": "Sessions",
+    "title": "Sessions",
+    "subtitle": "Walk what each grant did, session by session: the questions asked, the sources retrieved, and the result. The model's answer text lives in Langfuse — open a call's trace for the full chain.",
+    "emptyTitle": "No sessions match",
+    "emptyDescription": "Adjust the filters, or wait for a client to use a grant against a knowledge tool.",
+    "noGrant": "No grant",
+    "allOk": "OK",
+    "open": "Open session",
+    "errorCount": "{count, plural, one {# error} other {# errors}}",
+    "retrievedHeading": "Retrieved sources",
+    "openTrace": "Full trace",
+    "columns": {
+      "started": "Last activity",
+      "grant": "Grant",
+      "calls": "Calls",
+      "collections": "Spaces",
+      "result": "Result",
+      "cost": "Cost"
+    },
+    "filters": {
+      "searchLabel": "Search",
+      "searchPlaceholder": "Search questions…",
+      "reset": "Reset",
+      "results": "{count, plural, one {# session} other {# sessions}}",
+      "grantLabel": "Grant",
+      "allGrants": "All grants",
+      "periodLabel": "Period",
+      "allPeriods": "All time",
+      "period24h": "Last 24h",
+      "period7d": "Last 7 days",
+      "period30d": "Last 30 days"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
+    },
+    "toolKind": {
+      "search_knowledge": "Search",
+      "overview": "Overview",
+      "deep_research": "Deep research",
+      "file_workbench_qa": "File Q&A"
+    },
+    "result": {
+      "error": "Error"
+    },
+    "meta": {
+      "collection": "Space: {name}",
+      "hits": "{count, plural, one {# hit} other {# hits}}",
+      "topScore": "Top score {score}",
+      "groundedness": "Groundedness {score}"
+    },
+    "detail": {
+      "metaTitle": "Session",
+      "backLabel": "Sessions",
+      "title": "Session",
+      "callCount": "{count, plural, one {# call} other {# calls}}"
     }
   },
   "CompletionEndpoints": {
@@ -3094,6 +3156,7 @@
       "connect": "Connect",
       "access": "Access",
       "tools": "Tools",
+      "sessions": "Sessions",
       "settings": "Settings"
     },
     "access": {
@@ -3363,6 +3426,10 @@
     },
     "detail": {
       "backLabel": "Access",
+      "sessions": {
+        "emptyTitle": "No sessions yet",
+        "emptyDescription": "Sessions appear here once a client uses this grant to ask a knowledge tool."
+      },
       "scopeSectionTitle": "Scope",
       "scopeSectionSubtitle": "Decide which endpoints this grant may reach.",
       "renameSectionTitle": "Name",

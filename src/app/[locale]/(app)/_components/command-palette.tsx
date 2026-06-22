@@ -29,7 +29,9 @@ import {
   REFERENCE,
   SERVING,
   TOP_LEVEL,
+  navFlagOn,
   type NavEntry,
+  type NavFeatureFlags,
 } from "./nav";
 
 /**
@@ -52,7 +54,7 @@ const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
  * Global shortcut ⌘K / Ctrl+K toggles open. Entries and grouping come from
  * the same nav config as the sidebar, filtered by the same capabilities.
  */
-export function CommandPalette() {
+export function CommandPalette({ featureFlags }: { featureFlags: NavFeatureFlags }) {
   const router = useRouter();
   const tSidebar = useTranslations("Sidebar");
   const t = useTranslations("CommandPalette");
@@ -86,7 +88,8 @@ export function CommandPalette() {
     }
   }
 
-  const visible = (entry: NavEntry) => !entry.can || ability.can(entry.can[0], entry.can[1]);
+  const visible = (entry: NavEntry) =>
+    (!entry.can || ability.can(entry.can[0], entry.can[1])) && navFlagOn(entry, featureFlags);
   const sections = SECTIONS.map((section) => ({
     ...section,
     entries: section.entries.filter(visible),

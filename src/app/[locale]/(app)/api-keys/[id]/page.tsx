@@ -9,7 +9,9 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { requireCan } from "@/lib/auth/authz";
+import { authorize, requireCan } from "@/lib/auth/authz";
+import { loadConfig } from "@/lib/config";
+import { listSessions } from "@/lib/sessions/queries";
 import {
   loadApiKeyWithScope,
   listApiKeyGroupLabels,
@@ -45,6 +47,9 @@ import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
 import { ApiKeyPushSourcesCard } from "./_components/api-key-push-sources-card";
 import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 import { ApiKeyProvisionPanel } from "../_components/api-key-provision-panel";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Footprints } from "lucide-react";
+import { SessionList } from "../../sessions/_components/session-list";
 
 export const dynamic = "force-dynamic";
 
@@ -69,9 +74,14 @@ export default async function ApiKeyDetailPage({
   await requireCan("manage", "ApiKey");
   const { id } = await params;
   const { tab } = await searchParams;
-  const initialTab: ApiKeyDetailTab = (API_KEY_DETAIL_TABS as readonly string[]).includes(tab ?? "")
+  // The session viewer tab needs the deployment flag on AND audit-log read.
+  const { ability } = await authorize();
+  const showSessions = loadConfig().SESSION_VIEWER_ENABLED && ability.can("read", "AuditLog");
+  const requestedTab = (API_KEY_DETAIL_TABS as readonly string[]).includes(tab ?? "")
     ? (tab as ApiKeyDetailTab)
     : "connect";
+  const initialTab: ApiKeyDetailTab =
+    requestedTab === "sessions" && !showSessions ? "connect" : requestedTab;
   const [
     key,
     servers,
@@ -141,6 +151,12 @@ export default async function ApiKeyDetailPage({
 
   // Trailing-30-day serving cost attributed to this grant (per currency).
   const grantCost = await grantCostFor(id);
+
+  // Recent sessions for this grant (governance), newest-first. Only when the
+  // viewer is enabled and the operator can read the audit log.
+  const grantSessions = showSessions
+    ? (await listSessions({ grantId: id }, { page: 1, pageSize: 25 })).rows
+    : [];
 
   // A chat-surface grant is owned by a completion endpoint: its bearer is
   // unusable on every wire and its scope is edited from the endpoint form, so
@@ -309,6 +325,21 @@ export default async function ApiKeyDetailPage({
             ) : (
               <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
             )
+          }
+          sessions={
+            showSessions ? (
+              grantSessions.length > 0 ? (
+                <div className="mt-5">
+                  <SessionList rows={grantSessions} showGrant={false} />
+                </div>
+              ) : (
+                <EmptyState
+                  icon={<Footprints className="size-5" strokeWidth={1.5} />}
+                  title={t("sessions.emptyTitle")}
+                  description={t("sessions.emptyDescription")}
+                />
+              )
+            ) : null
           }
           settings={
             <div className="grid gap-4">

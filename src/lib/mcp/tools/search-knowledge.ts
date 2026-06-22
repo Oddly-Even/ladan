@@ -464,6 +464,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               query,
               mcpServerId,
               mcpSessionId,
+              apiKeyId: args.ctx?.apiKeyId ?? null,
               collectionId: args.config.collectionIds[0] ?? null,
               hitCount,
               topScore,

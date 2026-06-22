@@ -30,7 +30,9 @@ import {
   SERVING,
   TOP_LEVEL,
   isHrefActive,
+  navFlagOn,
   type NavEntry,
+  type NavFeatureFlags,
 } from "./nav";
 import { cn, initialsOf } from "@/lib/utils";
 import { LadanLogo } from "@/components/ladan-logo";
@@ -154,13 +156,20 @@ function useCollapsedGroups() {
   return { isGroupOpen, setGroupOpen };
 }
 
-export function AppSidebar({ user }: { user: AppSidebarUser }) {
+export function AppSidebar({
+  user,
+  featureFlags,
+}: {
+  user: AppSidebarUser;
+  featureFlags: NavFeatureFlags;
+}) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const ability = useAbility<AppAbility>();
   const { state: sidebarState } = useSidebar();
   const { isGroupOpen, setGroupOpen } = useCollapsedGroups();
-  const visible = (entry: NavEntry) => !entry.can || ability.can(entry.can[0], entry.can[1]);
+  const visible = (entry: NavEntry) =>
+    (!entry.can || ability.can(entry.can[0], entry.can[1])) && navFlagOn(entry, featureFlags);
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
   const knowledge = KNOWLEDGE.filter(visible);

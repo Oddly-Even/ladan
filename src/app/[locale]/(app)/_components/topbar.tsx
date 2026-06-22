@@ -41,6 +41,7 @@ const SECTION_HREF: Record<string, string> = {
   costs: "/costs",
   usage: "/usage",
   systemstatus: "/systemstatus",
+  sessions: "/sessions",
 };
 
 // UUID-shaped segments are noise in breadcrumbs — the page header already
@@ -69,6 +70,7 @@ const SECTION_NAV_KEY: Record<string, string> = {
   usage: "usage",
   systemstatus: "systemStatus",
   audit: "audit",
+  sessions: "sessions",
   // Parent of /integrations/{openwebui,eneo}. No SECTION_HREF entry on purpose —
   // there is no /integrations index page, so the crumb is a plain label.
   integrations: "integrations",

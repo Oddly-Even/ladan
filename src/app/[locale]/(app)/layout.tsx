@@ -4,6 +4,8 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireSession } from "@/lib/auth/session";
 import { loadUserById } from "@/lib/auth/users";
+import { loadConfig } from "@/lib/config";
+import type { NavFeatureFlags } from "./_components/nav";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { AppSidebar } from "./_components/app-sidebar";
@@ -42,6 +44,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const goalFunnelInputs = await loadGoalFunnelInputs();
 
+  // Deployment flags that gate nav entries (sidebar + ⌘K palette stay in sync).
+  const featureFlags: NavFeatureFlags = {
+    sessionViewer: loadConfig().SESSION_VIEWER_ENABLED,
+  };
+
   return (
     <TooltipProvider delay={150}>
       <OperatorAbilityProvider role={user.role}>
@@ -56,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   email: user.email,
                   role: user.role,
                 }}
+                featureFlags={featureFlags}
               />
               {/* Per the ladan-design skill the main panel
                   shares `--background` with the sidebar — one continuous warm surface
@@ -77,7 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             extra rows that compress the aside's height. The palette stays inside
             OperatorAbilityProvider (context only, no DOM) for capability checks.
           */}
-            <CommandPalette />
+            <CommandPalette featureFlags={featureFlags} />
             {isAdmin && managementSlug ? (
               <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
             ) : null}

@@ -17,6 +17,7 @@
  * land in `logger.error` so they surface in monitoring.
  */
 import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { trace } from "@opentelemetry/api";
 import { db } from "@/lib/db/client";
 import { querySignal } from "@/lib/db/schema";
 import { redactAuditParams } from "@/lib/audit/redact";
@@ -78,6 +79,8 @@ export type RecordQuerySignalInput = {
   query: string;
   mcpServerId?: string | null;
   mcpSessionId?: string | null;
+  /** Authenticating grant (`api_key.id`), anchors the per-grant session viewer. */
+  apiKeyId?: string | null;
   /** First collection the tool searched, a grouping hint. */
   collectionId?: string | null;
   hitCount: number;
@@ -157,12 +160,19 @@ export async function recordQuerySignal(input: RecordQuerySignalInput): Promise<
     // Reuse the audit redactor so the scrubbing rules can never drift between
     // the two stores. The redactor walks strings the same way for a bare value.
     const redacted = redactAuditParams({ query: input.query }) as { query: string };
+    // Pull the trace id off the active span (same source as recordLlmUsage) so
+    // the session viewer can deep-link a row to its full Langfuse trace. NULL
+    // when no real span is active (OTel not registered).
+    const spanCtx = trace.getActiveSpan()?.spanContext();
+    const traceId = spanCtx?.traceId && spanCtx.traceId !== "0".repeat(32) ? spanCtx.traceId : null;
     await db.insert(querySignal).values({
       toolKind: input.toolKind,
       toolName: input.toolName,
       queryText: redacted.query,
       mcpServerId: input.mcpServerId ?? null,
       mcpSessionId: input.mcpSessionId ?? null,
+      apiKeyId: input.apiKeyId ?? null,
+      traceId,
       collectionId: input.collectionId ?? null,
       hitCount: input.hitCount,
       topScore: input.topScore ?? null,

@@ -6,6 +6,7 @@ import {
   Cpu,
   Database,
   FlaskConical,
+  Footprints,
   Globe,
   HardDrive,
   HeartPulse,
@@ -29,6 +30,10 @@ import {
 
 import type { Action, Subject } from "@/lib/auth/rbac";
 
+/** Deployment feature flags that gate a nav entry. Resolved server-side from config. */
+export type NavFeatureFlag = "sessionViewer";
+export type NavFeatureFlags = Record<NavFeatureFlag, boolean>;
+
 export type NavEntry = {
   href: string;
   /** Translation key under `Sidebar.nav`. */
@@ -38,7 +43,14 @@ export type NavEntry = {
   exact?: boolean;
   /** Capability required to see this entry. Omitted = visible to any operator. */
   can?: [Action, Subject];
+  /** Deployment flag that must be on for this entry. Omitted = always shown. */
+  flag?: NavFeatureFlag;
 };
+
+/** True when a deployment flag gate is satisfied (or the entry has no flag). */
+export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
+  return !entry.flag || flags[entry.flag];
+}
 
 // Single source of truth for operator navigation. Consumed by BOTH the
 // sidebar (app-sidebar.tsx) and the ⌘K command palette (command-palette.tsx)
@@ -112,6 +124,13 @@ export const OPERATIONS: NavEntry[] = [
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
+  {
+    href: "/sessions",
+    labelKey: "nav.sessions",
+    icon: Footprints,
+    can: ["read", "AuditLog"],
+    flag: "sessionViewer",
+  },
 ];
 
 export const COMPLIANCE: NavEntry[] = [

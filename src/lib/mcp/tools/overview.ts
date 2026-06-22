@@ -292,6 +292,7 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
               query,
               mcpServerId: args.ctx.mcpServerId,
               mcpSessionId,
+              apiKeyId: args.ctx.apiKeyId ?? null,
               collectionId: args.config.collectionIds[0] ?? null,
               hitCount,
               groundedness: groundednessScore,

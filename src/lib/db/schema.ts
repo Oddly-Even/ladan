@@ -2404,6 +2404,19 @@ export const querySignal = pgTable(
     /** Soft ref to mcp_server.id. No FK so deleting a server keeps the history. */
     mcpServerId: uuid("mcp_server_id"),
     mcpSessionId: text("mcp_session_id"),
+    /**
+     * Authenticating grant (`api_key.id`) that made the call. No FK so deleting
+     * a grant keeps the history. NULL for non-serving paths (eval, operator
+     * playground) and rows predating the column. Anchors the per-grant session
+     * viewer so it filters by grant directly instead of joining on session id.
+     */
+    apiKeyId: uuid("api_key_id"),
+    /**
+     * W3C trace id of the originating span, when the OTel SDK is registered.
+     * Lets the session viewer deep-link a row to its full Langfuse trace (the
+     * only store of the answer prose). NULL when tracing is off.
+     */
+    traceId: text("trace_id"),
     /** First collection the tool searched, a grouping hint. No FK. */
     collectionId: uuid("collection_id"),
     /** Results / sources retrieved. 0 means nothing was found. */
@@ -2433,6 +2446,7 @@ export const querySignal = pgTable(
     index("query_signal_tool_ts_idx").on(t.toolKind, t.ts),
     index("query_signal_server_ts_idx").on(t.mcpServerId, t.ts),
     index("query_signal_coll_ts_idx").on(t.collectionId, t.ts),
+    index("query_signal_apikey_ts_idx").on(t.apiKeyId, t.ts),
   ],
 );
 
