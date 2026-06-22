@@ -686,12 +686,13 @@ function buildResult(
       type: "text",
       text: `Coverage: ${hits.length} hits from ${distinctSourceCount(hits)} distinct sources, out of ${options.coverage.scopeDocuments} indexed documents in scope.`,
     });
-    // Provenance envelope rides next to Coverage (same envelope class): which
-    // tiers fed the answer + the low-water-mark, so the model sees when
-    // authoritative content got mixed with weaker sources.
-    const line = provenanceLine(env);
-    if (line) result.content.push({ type: "text", text: line });
   }
+  // Provenance envelope: which tiers fed the answer + the low-water-mark, so the
+  // model sees when authoritative content got mixed with weaker sources. Emitted
+  // on every hit-bearing result (not gated on coverage) so it stays consistent
+  // across search_knowledge, expand_context, and deep_retrieve.
+  const line = provenanceLine(env);
+  if (line) result.content.push({ type: "text", text: line });
   result.structuredContent = structuredContentFor(hits, options);
   result._meta = {
     ...(truncated ? { "ladan.truncated": true } : {}),

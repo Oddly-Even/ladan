@@ -67,10 +67,13 @@ describe("formatSearchKnowledgeResponse — structuredContent.citations", () => 
     // The search-results MCP App's cards stay gated behind resultUi.
     expect(sc.hits).toBeUndefined();
     expect(sc.query).toBeUndefined();
-    // With hits there is no separate text/index block — every content block is
-    // a resource, and the source title lives in the model-visible header.
-    expect(result.content.every((b) => b.type === "resource")).toBe(true);
-    const block = result.content[0] as { resource: { text: string } };
+    // Resource blocks lead; the only trailing text block is the Provenance
+    // envelope line (Coverage rides only when scope info is passed).
+    const resourceBlocks = result.content.filter((b) => b.type === "resource");
+    const textBlocks = result.content.filter((b) => b.type === "text") as { text?: string }[];
+    expect(resourceBlocks).toHaveLength(1);
+    expect(textBlocks.every((b) => /^Provenance: /.test(b.text ?? ""))).toBe(true);
+    const block = resourceBlocks[0] as { resource: { text: string } };
     expect(block.resource.text).toMatch(/^\*\*Öppettider\*\*/);
     expect(block.resource.text).toContain("Stadshuset har öppet");
   });
