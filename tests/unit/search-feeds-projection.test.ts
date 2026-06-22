@@ -8,7 +8,7 @@ function rawHit(over: Partial<RawSearchHit> & { url: string }): RawSearchHit {
     text: over.text ?? "body",
     source_url: over.url,
     title: over.title ?? "Title",
-    authority_tier: over.authority_tier ?? "general_web",
+    authority_tier: over.authority_tier ?? "draft",
     score: over.score ?? 0,
     page_metadata: over.page_metadata ?? {
       provider: FEED_PROVIDER,
@@ -77,7 +77,7 @@ describe("search_feeds projection", () => {
       categories: ["sfs", "lag"],
       source: null,
       snippet: "",
-      authority_tier: "general_web",
+      authority_tier: "draft",
       score: null,
     };
     expect(withinFilters(h, { since: "2025-06-01" })).toBe(true);

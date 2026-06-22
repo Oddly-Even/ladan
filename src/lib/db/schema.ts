@@ -20,6 +20,7 @@ import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
+import { DATA_LOCALITY_VALUES, SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
 import {
   type AnyPgColumn,
   bigint,
@@ -91,6 +92,15 @@ export const providerCredential = pgTable(
     }).notNull(),
     label: text("label").notNull(),
     baseUrl: text("base_url"),
+    /**
+     * Data-locality / trust axis — where this credential's models egress data
+     * (see `src/lib/confidentiality/levels.ts`). Auto-defaulted from `kind` at
+     * create (`external`) and operator-confirmable. Drives the confidentiality
+     * gate: a model may only process data up to its locality's clearance.
+     */
+    dataLocality: text("data_locality", { enum: DATA_LOCALITY_VALUES })
+      .notNull()
+      .default("external"),
     apiKeyEncrypted: bytea("api_key_encrypted").notNull(),
     apiKeyPreview: text("api_key_preview").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1205,12 +1215,23 @@ export const dataSource = pgTable(
      * Provenance / integrity tier — the source of truth for how trustworthy
      * this source's content is, denormalized onto every `source_document` it
      * owns (see `src/lib/authority/tiers.ts`). Operator-settable; catalog
-     * connectors seed their declared tier on install. Defaults to the lowest
-     * web tier so nothing is trusted until elevated.
+     * connectors seed their declared tier on install. Defaults to `draft` so
+     * nothing is trusted until elevated.
      */
     authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
       .notNull()
-      .default("general_web"),
+      .default("draft"),
+    /**
+     * Confidentiality / sensitivity tier — the source of truth for how secret
+     * this source's content is, denormalized onto every `source_document` it
+     * owns (see `src/lib/confidentiality/levels.ts`). The Bell-LaPadula dual of
+     * `authority_tier`: it gates which models may process the content, not what
+     * surfaces. Operator-settable; seeded by source kind on create. Defaults to
+     * `public` so an unlabelled source never blocks a model on its own.
+     */
+    sensitivity: text("sensitivity", { enum: SENSITIVITY_LEVEL_VALUES })
+      .notNull()
+      .default("public"),
     name: text("name").notNull(),
     /**
      * Stable identifier within the collection, set at create for every kind
@@ -1290,7 +1311,18 @@ export const sourceDocument = pgTable(
      */
     authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
       .notNull()
-      .default("general_web"),
+      .default("draft"),
+    /**
+     * Denormalized confidentiality tier (see
+     * `src/lib/confidentiality/levels.ts`). Inherits the owning
+     * `data_source.sensitivity` at write time; uploads carry their own per-file
+     * value. Gates which models may process this document (the egress ceiling),
+     * the Bell-LaPadula dual of `authority_tier`. NOT part of
+     * `index_hash`/`content_hash`, so re-labelling never re-embeds.
+     */
+    sensitivity: text("sensitivity", { enum: SENSITIVITY_LEVEL_VALUES })
+      .notNull()
+      .default("public"),
     externalId: text("external_id").notNull(),
     title: text("title"),
     uri: text("uri"),
@@ -1437,6 +1469,7 @@ export const sourceDocument = pgTable(
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
     index("source_document_effective_date_idx").on(t.collectionId, t.effectiveDate),
     index("source_document_authority_tier_idx").on(t.collectionId, t.authorityTier),
+    index("source_document_sensitivity_idx").on(t.collectionId, t.sensitivity),
     // Hot path for the push drain job's claim query. Partial predicate keeps it
     // tiny even with hundreds of thousands of `ready` rows; `createdAt` gives
     // FIFO drain order.
@@ -1818,7 +1851,17 @@ export const uploadedFile = pgTable(
      */
     authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
       .notNull()
-      .default("general_web"),
+      .default("draft"),
+    /**
+     * Operator-assigned confidentiality tier for this upload (see
+     * `src/lib/confidentiality/levels.ts`), chosen at upload time and copied
+     * onto the file's `source_document.sensitivity` at ingest. Defaults to
+     * `internal`: an operator-provided file is private-by-default, raised to
+     * `confidential`/`restricted` deliberately.
+     */
+    sensitivity: text("sensitivity", { enum: SENSITIVITY_LEVEL_VALUES })
+      .notNull()
+      .default("internal"),
     /**
      * Resolved from collection.embedding_model_id at upload time. Stored
      * explicitly so a later Collection-level swap doesn't make existing files

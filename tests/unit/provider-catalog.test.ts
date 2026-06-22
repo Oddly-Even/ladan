@@ -81,6 +81,7 @@ function cred(overrides: Partial<ProviderCredentialRow> = {}): ProviderCredentia
     baseUrl: "https://models.example/v1",
     apiKeyEncrypted: encryptString("sk-test"),
     apiKeyPreview: "test",
+    dataLocality: "external",
     createdAt: new Date(0),
     ...overrides,
   };

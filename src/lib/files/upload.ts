@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import type { AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import { loadConfig } from "@/lib/config";
 import { s3Storage, storageKeyForFile } from "./storage";
 import {
@@ -68,6 +69,7 @@ export async function performUpload(
     externalId?: string;
     linkedFromUrl?: string;
     authorityTier?: AuthorityTier;
+    sensitivity?: SensitivityLevel;
   } = {},
 ): Promise<UploadResult> {
   const [col] = await db
@@ -155,6 +157,7 @@ export async function performUpload(
       storageKey,
       contentHash,
       authorityTier: opts.authorityTier,
+      sensitivity: opts.sensitivity,
     });
   } catch (err) {
     try {

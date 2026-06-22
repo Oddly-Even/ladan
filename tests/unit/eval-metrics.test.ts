@@ -36,7 +36,7 @@ function hit(opts: {
     publishedAt: null,
     modifiedAt: null,
     effectiveDate: null,
-    authorityTier: "general_web",
+    authorityTier: "draft",
     collectionSlug: null,
   };
 }

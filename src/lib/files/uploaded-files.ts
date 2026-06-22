@@ -8,6 +8,7 @@ import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from 
 import { db } from "@/lib/db/client";
 import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import type { AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import { recordDcatFileChanges } from "@/lib/dcat/changelog";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
@@ -76,6 +77,8 @@ export type CreateUploadedFileInput = {
   linkedFromUrl?: string;
   /** Operator-assigned provenance tier; defaults to the column default when omitted. */
   authorityTier?: AuthorityTier;
+  /** Operator-assigned confidentiality tier; defaults to the column default when omitted. */
+  sensitivity?: SensitivityLevel;
 };
 
 export async function createUploadedFile(input: CreateUploadedFileInput): Promise<UploadedFileRow> {
@@ -95,6 +98,7 @@ export async function createUploadedFile(input: CreateUploadedFileInput): Promis
       storageKey: input.storageKey,
       contentHash: input.contentHash,
       ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
+      ...(input.sensitivity ? { sensitivity: input.sensitivity } : {}),
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
@@ -198,6 +202,7 @@ export async function listUploadedFilesForCollection(
       status: uploadedFile.status,
       error: uploadedFile.error,
       authorityTier: uploadedFile.authorityTier,
+      sensitivity: uploadedFile.sensitivity,
       embeddingModelId: uploadedFile.embeddingModelId,
       pageCount: uploadedFile.pageCount,
       createdAt: uploadedFile.createdAt,
@@ -255,6 +260,7 @@ export async function loadUploadedFilePreview(
       status: uploadedFile.status,
       error: uploadedFile.error,
       authorityTier: uploadedFile.authorityTier,
+      sensitivity: uploadedFile.sensitivity,
       embeddingModelId: uploadedFile.embeddingModelId,
       pageCount: uploadedFile.pageCount,
       createdAt: uploadedFile.createdAt,

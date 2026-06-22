@@ -16,6 +16,7 @@ import {
   transcriptionModel,
 } from "@/lib/db/schema";
 import { encryptString, preview } from "@/lib/crypto/encryption";
+import { defaultLocalityForCredentialKind, type DataLocality } from "@/lib/confidentiality/levels";
 import type { ProviderCredentialRow, ProviderKind } from "./types";
 
 export type ProviderCredentialPublic = Omit<ProviderCredentialRow, "apiKeyEncrypted">;
@@ -25,6 +26,8 @@ export type CreateProviderCredentialInput = {
   label: string;
   baseUrl?: string | null;
   apiKey: string;
+  /** Data-locality / trust. Defaults from `kind` (always `external`) when omitted. */
+  dataLocality?: DataLocality;
 };
 
 function toPublic(row: ProviderCredentialRow): ProviderCredentialPublic {
@@ -48,6 +51,7 @@ export async function createProviderCredential(
       kind: input.kind,
       label: input.label,
       baseUrl: input.baseUrl ?? null,
+      dataLocality: input.dataLocality ?? defaultLocalityForCredentialKind(input.kind),
       apiKeyEncrypted,
       apiKeyPreview,
     })
@@ -63,6 +67,8 @@ export type UpdateProviderCredentialInput = {
   baseUrl?: string | null;
   /** Cleartext replacement key (rotation) — re-encrypted, preview recomputed. */
   apiKey?: string;
+  /** Operator-confirmed data-locality / trust for this credential's models. */
+  dataLocality?: DataLocality;
 };
 
 export async function updateProviderCredential(
@@ -77,6 +83,7 @@ export async function updateProviderCredential(
   const set: Partial<typeof providerCredential.$inferInsert> = {};
   if (input.label !== undefined) set.label = input.label;
   if (input.baseUrl !== undefined) set.baseUrl = input.baseUrl;
+  if (input.dataLocality !== undefined) set.dataLocality = input.dataLocality;
   if (input.apiKey !== undefined) {
     set.apiKeyEncrypted = encryptString(input.apiKey);
     set.apiKeyPreview = preview(input.apiKey);

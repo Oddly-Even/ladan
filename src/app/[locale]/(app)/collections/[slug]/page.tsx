@@ -10,6 +10,8 @@ import { listCollections } from "@/lib/providers/collections";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { listSourceCatalog } from "@/lib/sources/source-catalog";
 import { hasBrowsableContent } from "@/lib/sources/page-browse";
+import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
+import { ClearanceWarning } from "@/components/confidentiality/clearance-warning";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
@@ -47,7 +49,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [catalog, mcpServers, usage, tags, scopedKeys, allCollections, browsable] =
+  const [catalog, mcpServers, usage, tags, scopedKeys, allCollections, browsable, clearance] =
     await Promise.all([
       listSourceCatalog(c.slug, model.id),
       listMcpServersForCollection(c.slug),
@@ -56,6 +58,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       listApiKeysForCollection(c.id),
       listCollections(),
       hasBrowsableContent(c.id),
+      collectionEmbeddingClearance(c.id),
     ]);
 
   // Wizard inputs for "Skapa API-nyckel" from the Endpoints tab — mirrors the
@@ -122,6 +125,15 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </div>
         }
       />
+
+      {clearance && !clearance.ok ? (
+        <ClearanceWarning
+          className="mt-6"
+          verdict={clearance}
+          modelName={clearance.modelName}
+          scope={t("clearanceScope")}
+        />
+      ) : null}
 
       <Tabs defaultValue="overview" className="mt-8">
         <TabsList variant="line">

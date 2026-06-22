@@ -43,8 +43,8 @@ export default defineMcpTemplate({
       type: "string",
       label: "Authority floor",
       description:
-        "Minimum provenance tier this grant may read (Biba 'no read down'). One of: user_generated, general_web, official_site, authority_guidance, primary_law. Leave empty for no floor. Callers may raise it per query but never go below it.",
-      pattern: "^(user_generated|general_web|official_site|authority_guidance|primary_law)$",
+        "Minimum provenance tier this grant may read (Biba 'no read down'). One of: unverified, draft, reviewed, approved, contractual_or_legal. Leave empty for no floor. Callers may raise it per query but never go below it.",
+      pattern: "^(unverified|draft|reviewed|approved|contractual_or_legal)$",
       required: false,
     },
     no_mix: {

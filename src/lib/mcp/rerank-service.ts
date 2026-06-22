@@ -11,7 +11,9 @@
  * Billing: one rerank call = one search. A `usage_event` (kind/modelKind
  * `rerank`, phase `rerank`) is recorded per successful call.
  */
+import { trace } from "@opentelemetry/api";
 import { logger } from "@/lib/logger";
+import { localityClearance } from "@/lib/confidentiality/levels";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { resolveRerankModel } from "@/lib/providers/rerank-models";
 import { rerankerForCredential, type RerankClient } from "@/lib/providers/reranker";
@@ -94,6 +96,13 @@ export async function rerankHits(
         const cred = await loadProviderCredential(resolved.providerCredentialId);
         if (!cred)
           throw new Error(`provider_credential ${resolved.providerCredentialId} not found`);
+        // Egress-trust observability: every rerank ships candidate text to this
+        // model, so record where it goes. A trace query for
+        // `ladan.model.data_locality = external` surfaces reranks that left the
+        // operator's infrastructure (the confidentiality gate's runtime signal).
+        const span = trace.getActiveSpan();
+        span?.setAttribute("ladan.model.data_locality", cred.dataLocality);
+        span?.setAttribute("ladan.model.clearance", localityClearance(cred.dataLocality));
         client = rerankerForCredential(cred, resolved.modelName);
       }
 

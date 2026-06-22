@@ -10,6 +10,15 @@ import { FormDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DATA_LOCALITIES, useLocalityLabel } from "@/components/confidentiality/locality-badge";
+import type { DataLocality } from "@/lib/confidentiality/levels";
 import { updateProviderCredentialAction } from "@/app/actions/providers";
 
 /**
@@ -23,18 +32,23 @@ export function EditCredentialButton({
   label,
   kind,
   baseUrl,
+  dataLocality,
 }: {
   id: string;
   label: string;
   kind: string;
   baseUrl: string | null;
+  dataLocality: DataLocality;
 }) {
   const t = useTranslations("Providers.credential");
   const tCommon = useTranslations("Common");
+  const tConfidentiality = useTranslations("Confidentiality");
+  const localityLabel = useLocalityLabel();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [nextLabel, setNextLabel] = useState(label);
   const [nextBaseUrl, setNextBaseUrl] = useState(baseUrl ?? "");
+  const [nextLocality, setNextLocality] = useState<DataLocality>(dataLocality);
   const [apiKey, setApiKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -45,6 +59,7 @@ export function EditCredentialButton({
     setTimeout(() => {
       setNextLabel(label);
       setNextBaseUrl(baseUrl ?? "");
+      setNextLocality(dataLocality);
       setApiKey("");
     }, 200);
   }
@@ -53,10 +68,16 @@ export function EditCredentialButton({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const patch: { label?: string; baseUrl?: string | null; apiKey?: string } = {};
+      const patch: {
+        label?: string;
+        baseUrl?: string | null;
+        apiKey?: string;
+        dataLocality?: DataLocality;
+      } = {};
       if (nextLabel !== label) patch.label = nextLabel;
       const trimmedUrl = nextBaseUrl.trim() || null;
       if (trimmedUrl !== baseUrl) patch.baseUrl = trimmedUrl;
+      if (nextLocality !== dataLocality) patch.dataLocality = nextLocality;
       if (apiKey) patch.apiKey = apiKey;
 
       if (Object.keys(patch).length === 0) {
@@ -130,6 +151,25 @@ export function EditCredentialButton({
             onChange={(e) => setApiKey(e.target.value)}
           />
           <p className="text-muted-foreground text-xs">{t("apiKeyEditHelp")}</p>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="edit-dataLocality">{tConfidentiality("localityLabel")}</Label>
+          <Select
+            value={nextLocality}
+            onValueChange={(v) => v && setNextLocality(v as DataLocality)}
+          >
+            <SelectTrigger id="edit-dataLocality" className="w-full">
+              <SelectValue>{(v: unknown) => localityLabel(v as DataLocality)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {DATA_LOCALITIES.map((loc) => (
+                <SelectItem key={loc} value={loc}>
+                  {localityLabel(loc)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">{tConfidentiality("localityHint")}</p>
         </div>
       </FormDialog>
     </>

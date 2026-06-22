@@ -24,6 +24,7 @@ import { RerankModelRow } from "./rerank-model-row";
 import { TranscriptionModelRow } from "./transcription-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
 import { EditCredentialButton } from "./edit-credential-button";
+import { LocalityBadge } from "@/components/confidentiality/locality-badge";
 import { ModelMigrationsPanel } from "./model-migrations-panel";
 
 export const dynamic = "force-dynamic";
@@ -417,6 +418,7 @@ export default async function ProvidersPage() {
                           >
                             {c.kind}
                           </Badge>
+                          <LocalityBadge locality={c.dataLocality} />
                         </div>
                         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
                           <span>{t("keyPreview", { preview: c.apiKeyPreview })}</span>
@@ -434,6 +436,7 @@ export default async function ProvidersPage() {
                           label={c.label}
                           kind={c.kind}
                           baseUrl={c.baseUrl}
+                          dataLocality={c.dataLocality}
                         />
                         <DeleteProviderButton
                           id={c.id}

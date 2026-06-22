@@ -233,7 +233,7 @@ export const SearchKnowledgeInputSchema = z.object({
         .enum(AUTHORITY_TIER_VALUES)
         .optional()
         .describe(
-          "Minimum provenance/authority tier to return (primary_law > authority_guidance > official_site > general_web > user_generated). Raises the grant's configured floor for this call; it can never go below it. Use when an answer must rest on authoritative sources only.",
+          "Minimum provenance/authority tier to return (contractual_or_legal > approved > reviewed > draft > unverified). Raises the grant's configured floor for this call; it can never go below it. Use when an answer must rest on authoritative sources only.",
         ),
     })
     .optional()

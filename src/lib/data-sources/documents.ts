@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { inheritedAuthorityTier } from "@/lib/authority/sql";
+import { inheritedSensitivity } from "@/lib/confidentiality/sql";
 import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
   collection,
   dataSource,
@@ -221,7 +223,7 @@ async function writeSourceDocumentRow(
   kind: WriteDocKind,
   input: UpsertSourceDocumentInput,
   resolvedCtx: WriteCtx,
-  opts?: { dates?: PageDates; authorityTier?: AuthorityTier },
+  opts?: { dates?: PageDates; authorityTier?: AuthorityTier; sensitivity?: SensitivityLevel },
 ): Promise<UpsertRawOutcome> {
   const resolved = contentFromInput(input);
   const rawText = resolved.text.trim();
@@ -301,6 +303,7 @@ async function writeSourceDocumentRow(
       // Operator-provided content (curated OKF `integrity`) sets its own
       // per-document tier; bulk push inherits the owning source's tier.
       authorityTier: opts?.authorityTier ?? inheritedAuthorityTier(dataSourceId),
+      sensitivity: opts?.sensitivity ?? inheritedSensitivity(dataSourceId),
       ...pii,
     })
     .onConflictDoUpdate({
@@ -330,6 +333,7 @@ async function writeSourceDocumentRow(
         // Only an explicit per-document tier is rewritten on update; an inherited
         // tier is left untouched so an operator's source-level re-tiering survives.
         ...(opts?.authorityTier ? { authorityTier: opts.authorityTier } : {}),
+        ...(opts?.sensitivity ? { sensitivity: opts.sensitivity } : {}),
         ...pii,
       },
       // Dedup short-circuit: only (re)write when SOMETHING changed (content,

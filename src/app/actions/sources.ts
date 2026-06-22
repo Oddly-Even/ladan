@@ -20,6 +20,7 @@ import {
   DatasetSourceCreateSchema,
   PushSourceCreateSchema,
   SetSourceAuthorityTierSchema,
+  SetSourceSensitivitySchema,
   UpdateDatasetSourceSchema,
 } from "@/lib/schemas/data-source";
 import {
@@ -90,6 +91,7 @@ import {
   retryFailedPushDocumentsCommand,
   setPushSourcePausedCommand,
   setSourceAuthorityTierCommand,
+  setSourceSensitivityCommand,
   setSourceTagsCommand,
   syncRobotsCommand,
   triggerRunCommand,
@@ -331,6 +333,20 @@ export async function setSourceAuthorityTierAction(
   const result = await setSourceAuthorityTierCommand(
     await authzFromSession(),
     SetSourceAuthorityTierSchema.parse({ id, authorityTier }),
+  );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources");
+  return result;
+}
+
+export async function setSourceSensitivityAction(
+  id: string,
+  sensitivity: string,
+  collectionSlug: string,
+) {
+  const result = await setSourceSensitivityCommand(
+    await authzFromSession(),
+    SetSourceSensitivitySchema.parse({ id, sensitivity }),
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");

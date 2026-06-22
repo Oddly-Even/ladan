@@ -12,29 +12,29 @@ import {
 import { resolveSearchParams } from "@/lib/mcp/tools/search-knowledge";
 
 describe("authority tier ladder", () => {
-  it("ranks ascending with primary_law highest", () => {
-    expect(tierRank("user_generated")).toBe(1);
-    expect(tierRank("primary_law")).toBe(AUTHORITY_TIERS.length);
-    expect(tierRank("primary_law")).toBeGreaterThan(tierRank("general_web"));
+  it("ranks ascending with contractual_or_legal highest", () => {
+    expect(tierRank("unverified")).toBe(1);
+    expect(tierRank("contractual_or_legal")).toBe(AUTHORITY_TIERS.length);
+    expect(tierRank("contractual_or_legal")).toBeGreaterThan(tierRank("draft"));
   });
 
   it("compareTier orders by rank", () => {
-    expect(compareTier("primary_law", "general_web")).toBeGreaterThan(0);
-    expect(compareTier("general_web", "primary_law")).toBeLessThan(0);
-    expect(compareTier("official_site", "official_site")).toBe(0);
+    expect(compareTier("contractual_or_legal", "draft")).toBeGreaterThan(0);
+    expect(compareTier("draft", "contractual_or_legal")).toBeLessThan(0);
+    expect(compareTier("reviewed", "reviewed")).toBe(0);
   });
 
   it("maxTier picks the higher-integrity tier (used for the caller floor raise)", () => {
-    expect(maxTier("general_web", "primary_law")).toBe("primary_law");
-    expect(maxTier("authority_guidance", "official_site")).toBe("authority_guidance");
-    expect(maxTier("user_generated", "user_generated")).toBe("user_generated");
+    expect(maxTier("draft", "contractual_or_legal")).toBe("contractual_or_legal");
+    expect(maxTier("approved", "reviewed")).toBe("approved");
+    expect(maxTier("unverified", "unverified")).toBe("unverified");
   });
 
-  it("defaults curated to the bottom, everything else to general_web", () => {
-    expect(defaultTierForSourceKind("curated")).toBe("user_generated");
+  it("defaults curated to the bottom, everything else to draft", () => {
+    expect(defaultTierForSourceKind("curated")).toBe("unverified");
     expect(defaultTierForSourceKind("web")).toBe(DEFAULT_AUTHORITY_TIER);
-    expect(defaultTierForSourceKind("push")).toBe("general_web");
-    expect(defaultTierForSourceKind("dataset")).toBe("general_web");
+    expect(defaultTierForSourceKind("push")).toBe("draft");
+    expect(defaultTierForSourceKind("dataset")).toBe("draft");
   });
 });
 
@@ -47,17 +47,17 @@ describe("provenanceEnvelope (Biba low-water-mark)", () => {
   });
 
   it("effective integrity is the minimum tier; topTier the maximum", () => {
-    const env = provenanceEnvelope(["primary_law", "primary_law", "general_web"]);
-    expect(env.effectiveIntegrity).toBe("general_web");
-    expect(env.topTier).toBe("primary_law");
+    const env = provenanceEnvelope(["contractual_or_legal", "contractual_or_legal", "draft"]);
+    expect(env.effectiveIntegrity).toBe("draft");
+    expect(env.topTier).toBe("contractual_or_legal");
     expect(env.mixed).toBe(true);
-    expect(env.histogram).toEqual({ primary_law: 2, general_web: 1 });
+    expect(env.histogram).toEqual({ contractual_or_legal: 2, draft: 1 });
   });
 
   it("is not mixed when every hit shares one tier", () => {
-    const env = provenanceEnvelope(["official_site", "official_site"]);
+    const env = provenanceEnvelope(["reviewed", "reviewed"]);
     expect(env.mixed).toBe(false);
-    expect(env.effectiveIntegrity).toBe("official_site");
+    expect(env.effectiveIntegrity).toBe("reviewed");
   });
 });
 
@@ -65,29 +65,32 @@ describe("resolveSearchParams authority floor (caller may only raise)", () => {
   const base = { mode: "broad" as const };
 
   it("uses the operator floor when the caller asks for none", () => {
-    const r = resolveSearchParams(base, { authorityFloor: "official_site" });
-    expect(r.authorityFloor).toBe("official_site");
+    const r = resolveSearchParams(base, { authorityFloor: "reviewed" });
+    expect(r.authorityFloor).toBe("reviewed");
   });
 
   it("lets the caller raise the floor", () => {
     const r = resolveSearchParams(
-      { ...base, filters: { authority_floor: "primary_law" } },
-      { authorityFloor: "official_site" },
+      { ...base, filters: { authority_floor: "contractual_or_legal" } },
+      { authorityFloor: "reviewed" },
     );
-    expect(r.authorityFloor).toBe("primary_law");
+    expect(r.authorityFloor).toBe("contractual_or_legal");
   });
 
   it("never lets the caller lower below the operator floor", () => {
     const r = resolveSearchParams(
-      { ...base, filters: { authority_floor: "general_web" } },
-      { authorityFloor: "authority_guidance" },
+      { ...base, filters: { authority_floor: "draft" } },
+      { authorityFloor: "approved" },
     );
-    expect(r.authorityFloor).toBe("authority_guidance");
+    expect(r.authorityFloor).toBe("approved");
   });
 
   it("falls back to the caller's floor when the operator set none", () => {
-    const r = resolveSearchParams({ ...base, filters: { authority_floor: "primary_law" } }, {});
-    expect(r.authorityFloor).toBe("primary_law");
+    const r = resolveSearchParams(
+      { ...base, filters: { authority_floor: "contractual_or_legal" } },
+      {},
+    );
+    expect(r.authorityFloor).toBe("contractual_or_legal");
   });
 
   it("passes through noMix from config", () => {

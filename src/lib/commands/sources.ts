@@ -27,6 +27,7 @@ import type {
   DatasetSourceCreate,
   PushSourceCreate,
   SetSourceAuthorityTier,
+  SetSourceSensitivity,
 } from "@/lib/schemas/data-source";
 import {
   createCrawlSourceForCollection,
@@ -52,6 +53,7 @@ import {
   listAllDataSources,
   loadDataSource,
   setDataSourceAuthorityTier,
+  setDataSourceSensitivity,
   setDataSourcePaused,
   updateDatasetSourceCadence,
   type DataSourceOverviewItem,
@@ -323,6 +325,32 @@ export async function setSourceAuthorityTierCommand(
       const res = await setDataSourceAuthorityTier(input.id, input.authorityTier);
       if (!res) throw new Error(`data source ${input.id} not found`);
       return { sourceId: input.id, authorityTier: input.authorityTier };
+    },
+  );
+}
+
+/**
+ * Set a source's confidentiality tier (see `src/lib/confidentiality/levels.ts`)
+ * and re-label all its documents. Works for any data source kind. No re-embed —
+ * the gate reads sensitivity live from `source_document`.
+ */
+export async function setSourceSensitivityCommand(
+  authz: AuthzContext,
+  input: SetSourceSensitivity,
+): Promise<{ sourceId: string; sensitivity: SetSourceSensitivity["sensitivity"] }> {
+  await requireWritableDataSource(authz);
+  return withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: input.id,
+      params: { subtype: "sensitivity", sensitivity: input.sensitivity },
+    },
+    async () => {
+      const res = await setDataSourceSensitivity(input.id, input.sensitivity);
+      if (!res) throw new Error(`data source ${input.id} not found`);
+      return { sourceId: input.id, sensitivity: input.sensitivity };
     },
   );
 }

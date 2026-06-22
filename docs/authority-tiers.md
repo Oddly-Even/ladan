@@ -1,24 +1,31 @@
 # Authority tiers (provenance-aware retrieval)
 
 Ladan tags every source with a provenance tier and filters retrieval by it. A grant
-that must ground answers in law and official guidance refuses to read forum posts or
-stale crawl. This is the integrity half of a Biba model applied to RAG.
+that must ground answers in approved policy and signed contracts refuses to read drafts
+or stale crawl. This is the integrity half of a Biba model applied to RAG.
+
+The tier ranks a source's verification state as a citable reference, not the seniority
+of its author. An unratified draft is low-integrity even when a senior person wrote it.
+It earns rank as it is reviewed, approved, and finally codified in a contract or in law.
+Confidentiality (how sensitive the content is) is a separate axis. See
+[Data sensitivity](data-sensitivity.md).
 
 ## The ladder
 
 Five ordered tiers, highest authority first:
 
-| Tier                 | Rank | Meaning                                             |
-| -------------------- | ---- | --------------------------------------------------- |
-| `primary_law`        | 5    | Statutes and regulations (SFS)                      |
-| `authority_guidance` | 4    | Official agency guidance, vetted operator knowledge |
-| `official_site`      | 3    | An authority's own website, e-services, datasets    |
-| `general_web`        | 2    | Generic crawled web                                 |
-| `user_generated`     | 1    | Forums, unverified content                          |
+| Tier                   | Rank | Meaning                                          |
+| ---------------------- | ---- | ------------------------------------------------ |
+| `contractual_or_legal` | 5    | Contracts, statutes, regulations. Codified.      |
+| `approved`             | 4    | Approved or published guidance, vetted knowledge |
+| `reviewed`             | 3    | Reviewed but not formally approved               |
+| `draft`                | 2    | Generic crawled web, unreviewed working material |
+| `unverified`           | 1    | Raw user-generated or unattributed content       |
 
 The order is data, not code. `AUTHORITY_TIERS` is an ascending array and a tier's
 1-based index is its rank. The SQL rank (`array_position` over the same list) and the
-TypeScript rank cannot drift.
+TypeScript rank cannot drift. Both axes build on one ordered-label primitive in
+`src/lib/lattice/`.
 
 ## Where the tier lives
 
@@ -33,26 +40,26 @@ Operator-provided content sets its own per-document tier:
 - File uploads carry an `authority_tier` chosen at upload time on `uploaded_file`. The
   ingest worker copies it onto the file's `source_document`.
 - Curated (OKF) documents read an optional `integrity` frontmatter key. It maps to that
-  one document's tier. A vetted statute summary reads `authority_guidance` while a draft
-  note in the same source stays `user_generated`.
+  one document's tier. A vetted policy summary reads `approved` while a draft note in
+  the same source stays `unverified`.
 
 ## Defaults
 
-New and backfilled content starts at the bottom. Generic web, push, dataset, and file
-sources default to `general_web`. Curated sources default to `user_generated`. Nothing
-is trusted until an operator elevates it, so a floor is meaningful from day one. The
-per-kind default is a starting value, never a ceiling. The operator raises any source
-or first-party upload to any tier.
+New and backfilled content starts low. Generic web, push, dataset, and file sources
+default to `draft`. Curated sources default to `unverified`. Nothing is trusted until an
+operator elevates it, so a floor is meaningful from day one. The per-kind default is a
+starting value, never a ceiling. The operator raises any source or first-party upload to
+any tier.
 
 Catalog connectors are the exception. They seed their declared tier on install. The
-Riksdagen SFS feed installs as `primary_law`. Riksdagen preparatory works (propositioner,
-betänkanden, SOU, Ds) install as `authority_guidance`.
+Riksdagen SFS feed installs as `contractual_or_legal`. Riksdagen preparatory works
+(propositioner, betänkanden, SOU, Ds) install as `approved`.
 
 ## The retrieval floor (Biba "no read down")
 
 A grant has an integrity level, its `authority_floor`. `search_knowledge` returns only
-content at or above it. Untiered rows coalesce to `general_web` so a floor admits or
-rejects them deterministically.
+content at or above it. Untiered rows coalesce to `draft` so a floor admits or rejects
+them deterministically.
 
 Set the floor on the `search_knowledge` tool config (the `authority_floor` template
 parameter). The LLM caller raises the floor per query through `filters.authority_floor`
@@ -62,8 +69,8 @@ is set.
 
 ## Answer integrity (low-water-mark) and mixing
 
-A synthesized answer is only as trustworthy as its lowest-tier cited source. `search_knowledge`
-reports a provenance envelope on every result:
+A synthesized answer is only as trustworthy as its lowest-tier cited source.
+`search_knowledge` reports a provenance envelope on every result:
 
 - A per-tier histogram of the returned hits.
 - The effective integrity, the minimum tier present (the Biba low-water-mark).
@@ -72,7 +79,7 @@ reports a provenance envelope on every result:
 The envelope rides in three places. A model-visible `Provenance:` line sits next to the
 Coverage line. `structuredContent.provenance` and `_meta.ladan.provenance` mirror it for
 structured hosts. Each hit's attribution header and `_meta.ladan.authorityTier` carry the
-hit's own tier, so the model cites "per SFS" against "a forum post".
+hit's own tier, so the model cites "per the signed contract" against "a working draft".
 
 Set `no_mix` on the tool config to collapse a tier-spanning result set to its highest tier
 present. Lower-tier hits drop before rendering. Default off, because keeping every hit
@@ -95,13 +102,16 @@ The operator sets a tier from the Sources table (Set authority tier) or over MCP
 and re-tiers every `source_document` the source owns in one transaction. No re-embed and
 no reconcile run, because search reads the tier live.
 
-## Worked connector: Riksdagen SFS
+## Worked example: a policy through its lifecycle
 
-Install the `riksdagen-sfs` catalog entry. The created source carries `authority_tier =
-primary_law`. A `search_knowledge` grant with `authority_floor = official_site` returns the
-statutes and excludes general web content in the same collection. Each citation shows
-`primary law`, and the envelope reports `effective integrity: primary_law`.
+A draft HR policy lands as a file upload at `draft`. A reviewer checks it and the operator
+raises the source to `reviewed`. The board approves it and it becomes `approved`. The
+signed version of the underlying agreement installs as `contractual_or_legal`. A
+`search_knowledge` grant with `authority_floor = approved` returns the approved policy and
+the contract, and excludes the earlier drafts in the same collection. Each citation shows
+its tier, and the envelope reports the effective integrity of the answer.
 
-Source: `src/lib/authority/tiers.ts`, `src/lib/authority/sql.ts`, `src/lib/mcp/search-service.ts`,
+Source: `src/lib/lattice/ordered-label.ts`, `src/lib/authority/tiers.ts`,
+`src/lib/authority/sql.ts`, `src/lib/mcp/search-service.ts`,
 `src/lib/mcp/tools/search-knowledge.ts`, `src/lib/source-catalog/feeds.ts`,
 `src/lib/commands/sources.ts`.

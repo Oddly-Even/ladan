@@ -1,5 +1,9 @@
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import type { AuthorityTier } from "@/lib/authority/tiers";
+import {
+  defaultSensitivityForSourceKind,
+  type SensitivityLevel,
+} from "@/lib/confidentiality/levels";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -109,7 +113,13 @@ export async function createPushDataSourceForCollection(
   const slug = await uniquePushSlug(col.id, input.name);
   const [row] = await db
     .insert(dataSource)
-    .values({ collectionId: col.id, kind: "push", name: input.name, slug })
+    .values({
+      collectionId: col.id,
+      kind: "push",
+      name: input.name,
+      slug,
+      sensitivity: defaultSensitivityForSourceKind("push"),
+    })
     .returning();
   if (!row) throw new Error("insert returned no row");
   return publicShape(row);
@@ -168,6 +178,31 @@ export async function setDataSourceAuthorityTier(
     await tx
       .update(sourceDocument)
       .set({ authorityTier: tier })
+      .where(eq(sourceDocument.dataSourceId, dataSourceId));
+    return { collectionId: ds.collectionId };
+  });
+}
+
+/**
+ * Set a source's confidentiality tier and re-label all of its documents in one
+ * transaction (see `src/lib/confidentiality/levels.ts`). No re-embed / reconcile
+ * — `sensitivity` is not part of any content hash and the gate reads it live.
+ * Returns null when the id is unknown.
+ */
+export async function setDataSourceSensitivity(
+  dataSourceId: string,
+  level: SensitivityLevel,
+): Promise<{ collectionId: string } | null> {
+  return db.transaction(async (tx) => {
+    const [ds] = await tx
+      .update(dataSource)
+      .set({ sensitivity: level })
+      .where(eq(dataSource.id, dataSourceId))
+      .returning({ collectionId: dataSource.collectionId });
+    if (!ds) return null;
+    await tx
+      .update(sourceDocument)
+      .set({ sensitivity: level })
       .where(eq(sourceDocument.dataSourceId, dataSourceId));
     return { collectionId: ds.collectionId };
   });
@@ -247,7 +282,13 @@ export async function ensurePushDataSourceForCollection(
 
   const [row] = await db
     .insert(dataSource)
-    .values({ collectionId: col.id, kind: "push", name: input.name, slug: input.slug })
+    .values({
+      collectionId: col.id,
+      kind: "push",
+      name: input.name,
+      slug: input.slug,
+      sensitivity: defaultSensitivityForSourceKind("push"),
+    })
     .returning();
   if (!row) throw new Error("insert returned no row");
   return publicShape(row);
@@ -433,6 +474,7 @@ export async function ensureManualUploadDataSourceForCollection(input: {
       name: "Manual uploads",
       slug,
       config: {},
+      sensitivity: defaultSensitivityForSourceKind("manual_upload"),
     })
     .returning();
   if (!row) throw new Error("data_source upsert returned no row");
@@ -473,7 +515,13 @@ export async function createCuratedDataSourceForCollection(
   const slug = await uniqueDataSourceSlug(db, col.id, slugify(input.name, "curated-source"));
   const [row] = await db
     .insert(dataSource)
-    .values({ collectionId: col.id, kind: "curated", name: input.name, slug })
+    .values({
+      collectionId: col.id,
+      kind: "curated",
+      name: input.name,
+      slug,
+      sensitivity: defaultSensitivityForSourceKind("curated"),
+    })
     .returning();
   if (!row) throw new Error("insert returned no row");
   return publicShape(row);

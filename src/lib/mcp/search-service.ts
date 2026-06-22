@@ -62,6 +62,7 @@ import {
   tierRank,
   type AuthorityTier,
 } from "@/lib/authority/tiers";
+import { ladderRankFilter } from "@/lib/lattice/sql";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -120,7 +121,7 @@ export type SearchHit = {
   effectiveDate: string | null;
   /**
    * `source_document.authority_tier` — the provenance/integrity tier of this
-   * hit (see `src/lib/authority/tiers.ts`). `general_web` for session-file hits
+   * hit (see `src/lib/authority/tiers.ts`). `draft` for session-file hits
    * (Tier-1 cache rows have no source document). Surfaced in citations and the
    * provenance envelope; never used for ranking.
    */
@@ -190,7 +191,7 @@ export type SearchKnowledgeOptions = {
   /**
    * Minimum provenance/integrity tier (the Biba "no read down" floor — see
    * `src/lib/authority/tiers.ts`). Only documents whose `authority_tier` is at
-   * or above this tier are returned; untiered rows coalesce to `general_web`.
+   * or above this tier are returned; untiered rows coalesce to `draft`.
    * Session-file hits carry no tier and are excluded when a floor is set. Omit
    * for no floor.
    */
@@ -658,11 +659,12 @@ function pathPrefixFilter(pathPrefix?: string[]): SQL {
  */
 function authorityFloorFilter(floor?: AuthorityTier): SQL {
   if (!floor) return sql.empty();
-  const ladder = sql`ARRAY[${sql.join(
-    AUTHORITY_TIERS.map((t) => sql`${t}`),
-    sql`, `,
-  )}]::text[]`;
-  return sql` AND array_position(${ladder}, COALESCE(sd.authority_tier, ${DEFAULT_AUTHORITY_TIER})) >= ${tierRank(floor)}`;
+  return ladderRankFilter(
+    sql`sd.authority_tier`,
+    AUTHORITY_TIERS,
+    { atLeast: tierRank(floor) },
+    DEFAULT_AUTHORITY_TIER,
+  );
 }
 
 /**

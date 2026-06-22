@@ -7,11 +7,33 @@
     "mixedWarning": "This answer mixes sources of different authority. Effective integrity: {tier}.",
     "effectiveIntegrity": "Effective integrity",
     "tier": {
-      "primary_law": "Primary law",
-      "authority_guidance": "Authority guidance",
-      "official_site": "Official site",
-      "general_web": "General web",
-      "user_generated": "User generated"
+      "contractual_or_legal": "Contractual or legal",
+      "approved": "Approved",
+      "reviewed": "Reviewed",
+      "draft": "Draft",
+      "unverified": "Unverified"
+    }
+  },
+  "Confidentiality": {
+    "column": "Sensitivity",
+    "setLevel": "Set sensitivity",
+    "label": "Sensitivity",
+    "uploadHint": "How sensitive is this content? Controls which models may process it.",
+    "localityColumn": "Data locality",
+    "localityLabel": "Data locality",
+    "localityHint": "Where this provider's models send data. Used to gate which content they may process.",
+    "clearanceWarning": "{model} can process up to {clearance} data, but this {scope} holds {sensitivity}. Using it would send {sensitivity} content to a model that is not cleared for it.",
+    "clearanceOk": "Cleared for {sensitivity}.",
+    "level": {
+      "public": "Public",
+      "internal": "Internal",
+      "confidential": "Confidential",
+      "restricted": "Restricted"
+    },
+    "locality": {
+      "external": "External",
+      "eu_sovereign": "EU sovereign",
+      "self_hosted": "Self-hosted"
     }
   },
   "Curated": {
@@ -1656,7 +1678,7 @@
             },
             "authority_floor": {
               "label": "Authority floor",
-              "description": "Minimum provenance tier this grant may read (no read down). One of: user_generated, general_web, official_site, authority_guidance, primary_law. Leave empty for no floor. Callers may raise it per query but never go below it."
+              "description": "Minimum provenance tier this grant may read (no read down). One of: unverified, draft, reviewed, approved, contractual_or_legal. Leave empty for no floor. Callers may raise it per query but never go below it."
             },
             "no_mix": {
               "label": "No mixed-tier answers",
@@ -2066,6 +2088,7 @@
     "detail": {
       "metaTitle": "Knowledge space",
       "backLabel": "Knowledge spaces",
+      "clearanceScope": "knowledge space",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
       "tabs": {

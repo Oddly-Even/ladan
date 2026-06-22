@@ -1,4 +1,5 @@
 import { z } from "@/lib/openapi/zod";
+import { DATA_LOCALITY_VALUES } from "@/lib/confidentiality/levels";
 
 export const ProviderKindSchema = z
   .enum(["openai", "anthropic", "openai-compatible"])
@@ -6,11 +7,17 @@ export const ProviderKindSchema = z
     description: "Which API surface to use when decrypting the credential into an AI SDK client.",
   });
 
+export const DataLocalitySchema = z.enum(DATA_LOCALITY_VALUES).openapi("DataLocality", {
+  description:
+    "Where this credential's models egress data. Gates which content sensitivity they may process (external < eu_sovereign < self_hosted).",
+});
+
 export const ProviderCredentialCreateShape = {
   kind: ProviderKindSchema,
   label: z.string().min(1).max(120),
   baseUrl: z.string().url().nullish(),
   apiKey: z.string().min(1),
+  dataLocality: DataLocalitySchema.optional(),
 };
 
 export const ProviderCredentialCreateSchema = z
@@ -31,6 +38,7 @@ export const ProviderCredentialUpdateShape = {
   label: z.string().min(1).max(120).optional(),
   baseUrl: z.string().url().nullish(),
   apiKey: z.string().min(1).optional(),
+  dataLocality: DataLocalitySchema.optional(),
 };
 
 export const ProviderCredentialUpdateSchema = z
@@ -43,6 +51,7 @@ export const ProviderCredentialPublicSchema = z
     kind: ProviderKindSchema,
     label: z.string(),
     baseUrl: z.string().nullable(),
+    dataLocality: DataLocalitySchema,
     apiKeyPreview: z.string(),
     createdAt: z.iso.datetime(),
   })

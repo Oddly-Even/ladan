@@ -1,6 +1,7 @@
 import { z } from "@/lib/openapi/zod";
 import { MAX_CONCEPT_ID_LENGTH, validateConceptId } from "@/lib/curated/concept-id";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
+import { SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
 
 export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push", "dataset", "curated"]);
 
@@ -391,11 +392,23 @@ export const SetSourceAuthorityTierShape = {
   authorityTier: z
     .enum(AUTHORITY_TIER_VALUES)
     .describe(
-      "Provenance tier to assign to this source and every document it owns (primary_law > authority_guidance > official_site > general_web > user_generated).",
+      "Provenance tier to assign to this source and every document it owns (contractual_or_legal > approved > reviewed > draft > unverified).",
     ),
 };
 export const SetSourceAuthorityTierSchema = z.object(SetSourceAuthorityTierShape);
 export type SetSourceAuthorityTier = z.infer<typeof SetSourceAuthorityTierSchema>;
+
+/** Set a source's confidentiality tier (and re-label its documents). */
+export const SetSourceSensitivityShape = {
+  id: z.uuid().describe("Data source id (UUID)."),
+  sensitivity: z
+    .enum(SENSITIVITY_LEVEL_VALUES)
+    .describe(
+      "Confidentiality tier to assign to this source and every document it owns (restricted > confidential > internal > public). Gates which models may process the content.",
+    ),
+};
+export const SetSourceSensitivitySchema = z.object(SetSourceSensitivityShape);
+export type SetSourceSensitivity = z.infer<typeof SetSourceSensitivitySchema>;
 
 /** Delete a curated doc by its concept id (web action: source id passed separately). */
 export const CuratedDocDeleteShape = {

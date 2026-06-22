@@ -7,11 +7,33 @@
     "mixedWarning": "Det här svaret blandar källor med olika auktoritet. Effektiv tillit: {tier}.",
     "effectiveIntegrity": "Effektiv tillit",
     "tier": {
-      "primary_law": "Författning (lag)",
-      "authority_guidance": "Myndighetsvägledning",
-      "official_site": "Officiell webbplats",
-      "general_web": "Allmänt webbinnehåll",
-      "user_generated": "Användargenererat"
+      "contractual_or_legal": "Avtal eller lag",
+      "approved": "Godkänd",
+      "reviewed": "Granskad",
+      "draft": "Utkast",
+      "unverified": "Overifierad"
+    }
+  },
+  "Confidentiality": {
+    "column": "Känslighet",
+    "setLevel": "Ange känslighet",
+    "label": "Känslighet",
+    "uploadHint": "Hur känsligt är innehållet? Styr vilka modeller som får bearbeta det.",
+    "localityColumn": "Datahemvist",
+    "localityLabel": "Datahemvist",
+    "localityHint": "Var den här leverantörens modeller skickar data. Styr vilket innehåll de får bearbeta.",
+    "clearanceWarning": "{model} får bearbeta data upp till {clearance}, men {scope} innehåller {sensitivity}. Att använda den skulle skicka {sensitivity}-innehåll till en modell som inte är behörig för det.",
+    "clearanceOk": "Behörig för {sensitivity}.",
+    "level": {
+      "public": "Öppen",
+      "internal": "Intern",
+      "confidential": "Konfidentiell",
+      "restricted": "Begränsad"
+    },
+    "locality": {
+      "external": "Extern",
+      "eu_sovereign": "EU-suverän",
+      "self_hosted": "Egen drift"
     }
   },
   "Curated": {
@@ -1656,7 +1678,7 @@
             },
             "authority_floor": {
               "label": "Auktoritetsgolv",
-              "description": "Lägsta källtillit den här åtkomsten får läsa. Ett av: user_generated, general_web, official_site, authority_guidance, primary_law. Lämna tomt för inget golv. Anropande klient kan höja golvet per fråga men aldrig sänka det."
+              "description": "Lägsta källtillit den här åtkomsten får läsa. Ett av: unverified, draft, reviewed, approved, contractual_or_legal. Lämna tomt för inget golv. Anropande klient kan höja golvet per fråga men aldrig sänka det."
             },
             "no_mix": {
               "label": "Inga blandade tillitsnivåer",
@@ -2041,6 +2063,7 @@
     "detail": {
       "metaTitle": "Kunskapsyta",
       "backLabel": "Kunskapsytor",
+      "clearanceScope": "kunskapsyta",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
       "tabs": {

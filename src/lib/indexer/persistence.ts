@@ -17,6 +17,7 @@ import {
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
 import { inheritedAuthorityTier } from "@/lib/authority/sql";
+import { inheritedSensitivity } from "@/lib/confidentiality/sql";
 import { recordDcatDocumentChanges } from "@/lib/dcat/changelog";
 import { isDcatMetadata } from "@/lib/dcat/consumer/types";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
@@ -157,6 +158,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         indexedAt: now,
         effectiveDate,
         authorityTier: inheritedAuthorityTier(input.dataSourceId),
+        sensitivity: inheritedSensitivity(input.dataSourceId),
         ...pii,
       })
       .onConflictDoUpdate({
@@ -354,6 +356,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
         indexedAt: now,
         effectiveDate,
         authorityTier: inheritedAuthorityTier(input.dataSourceId),
+        sensitivity: inheritedSensitivity(input.dataSourceId),
         ...pii,
       })
       .onConflictDoUpdate({

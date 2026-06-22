@@ -92,7 +92,7 @@ export type CreateCrawlSourceInput = {
   /**
    * Provenance tier for the created `data_source` (see
    * `src/lib/authority/tiers.ts`). Omit to take the column default
-   * (`general_web`); catalog connectors pass their declared tier.
+   * (`draft`); catalog connectors pass their declared tier.
    */
   authorityTier?: AuthorityTier;
 };
@@ -1136,6 +1136,7 @@ export async function listPagesForSource(
       indexedAt: sourceDocument.indexedAt,
       effectiveDate: sourceDocument.effectiveDate,
       authorityTier: sourceDocument.authorityTier,
+      sensitivity: sourceDocument.sensitivity,
       piiCounts: sourceDocument.piiCounts,
       piiMatches: sourceDocument.piiMatches,
       piiScannedAt: sourceDocument.piiScannedAt,

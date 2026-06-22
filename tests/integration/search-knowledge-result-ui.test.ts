@@ -43,7 +43,7 @@ function hit(over: Partial<SearchHit> = {}): SearchHit {
     sourceDocumentId: "source-document-1",
     mimeType: "text/html",
     crawledAt: null,
-    authorityTier: "general_web",
+    authorityTier: "draft",
     ...over,
   } as SearchHit;
 }

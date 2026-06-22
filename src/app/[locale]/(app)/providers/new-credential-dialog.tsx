@@ -9,6 +9,15 @@ import { FormDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DATA_LOCALITIES, useLocalityLabel } from "@/components/confidentiality/locality-badge";
+import type { DataLocality } from "@/lib/confidentiality/levels";
 import { createProviderCredentialAction } from "@/app/actions/providers";
 
 export function NewCredentialDialog({
@@ -18,11 +27,14 @@ export function NewCredentialDialog({
   variant?: "default" | "outline";
 }) {
   const t = useTranslations("Providers.credential");
+  const tConfidentiality = useTranslations("Confidentiality");
+  const localityLabel = useLocalityLabel();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [dataLocality, setDataLocality] = useState<DataLocality>("external");
   const [submitting, setSubmitting] = useState(false);
 
   function close() {
@@ -31,6 +43,7 @@ export function NewCredentialDialog({
       setLabel("");
       setBaseUrl("");
       setApiKey("");
+      setDataLocality("external");
     }, 200);
   }
 
@@ -43,6 +56,7 @@ export function NewCredentialDialog({
         label,
         baseUrl,
         apiKey,
+        dataLocality,
       });
       toast.success(t("toastAdded"));
       router.refresh();
@@ -101,6 +115,25 @@ export function NewCredentialDialog({
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="dataLocality">{tConfidentiality("localityLabel")}</Label>
+          <Select
+            value={dataLocality}
+            onValueChange={(v) => v && setDataLocality(v as DataLocality)}
+          >
+            <SelectTrigger id="dataLocality" className="w-full">
+              <SelectValue>{(v: unknown) => localityLabel(v as DataLocality)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {DATA_LOCALITIES.map((loc) => (
+                <SelectItem key={loc} value={loc}>
+                  {localityLabel(loc)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">{tConfidentiality("localityHint")}</p>
         </div>
       </FormDialog>
     </>

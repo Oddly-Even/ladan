@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   FileUp,
   Globe,
+  Lock,
   MoreHorizontal,
   NotebookPen,
   ShieldCheck,
@@ -35,7 +36,13 @@ import {
   useTierLabel,
   type AuthorityTier,
 } from "@/components/authority/tier-badge";
-import { setSourceAuthorityTierAction } from "@/app/actions/sources";
+import {
+  SENSITIVITY_LEVELS,
+  SensitivityBadge,
+  useSensitivityLabel,
+  type SensitivityLevel,
+} from "@/components/confidentiality/sensitivity-badge";
+import { setSourceAuthorityTierAction, setSourceSensitivityAction } from "@/app/actions/sources";
 
 export type SourceRow = {
   id: string;
@@ -43,6 +50,7 @@ export type SourceRow = {
   slug: string;
   kind: "web" | "manual_upload" | "push" | "dataset" | "curated";
   authorityTier: AuthorityTier;
+  sensitivity: SensitivityLevel;
   collectionSlug: string;
   collectionName: string;
   crawlSourceId: string | null;
@@ -85,7 +93,9 @@ export function SourcesTable({
 }) {
   const t = useTranslations("Sources.overview");
   const tAuthority = useTranslations("Authority");
+  const tConfidentiality = useTranslations("Confidentiality");
   const tierLabel = useTierLabel();
+  const sensitivityLabel = useSensitivityLabel();
   const format = useFormatter();
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -94,6 +104,14 @@ export function SourcesTable({
     if (tier === source.authorityTier) return;
     startTransition(async () => {
       await setSourceAuthorityTierAction(source.id, tier, source.collectionSlug);
+      router.refresh();
+    });
+  };
+
+  const setSensitivity = (source: SourceRow, level: SensitivityLevel) => {
+    if (level === source.sensitivity) return;
+    startTransition(async () => {
+      await setSourceSensitivityAction(source.id, level, source.collectionSlug);
       router.refresh();
     });
   };
@@ -133,6 +151,12 @@ export function SourcesTable({
       id: "authority",
       header: tAuthority("column"),
       cell: ({ row }) => <AuthorityTierBadge tier={row.original.authorityTier} />,
+      meta: { width: "w-44", hideBelow: "lg" },
+    },
+    {
+      id: "sensitivity",
+      header: tConfidentiality("column"),
+      cell: ({ row }) => <SensitivityBadge level={row.original.sensitivity} />,
       meta: { width: "w-44", hideBelow: "lg" },
     },
     {
@@ -204,6 +228,24 @@ export function SourcesTable({
                   {[...AUTHORITY_TIERS].reverse().map((tier) => (
                     <DropdownMenuRadioItem key={tier} value={tier}>
                       {tierLabel(tier)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Lock />
+                {tConfidentiality("setLevel")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup
+                  value={row.original.sensitivity}
+                  onValueChange={(v) => setSensitivity(row.original, v as SensitivityLevel)}
+                >
+                  {[...SENSITIVITY_LEVELS].reverse().map((level) => (
+                    <DropdownMenuRadioItem key={level} value={level}>
+                      {sensitivityLabel(level)}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>

@@ -18,6 +18,7 @@ import {
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { performUpload } from "@/lib/files/upload";
 import type { AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import { actorFields } from "./audit";
 
 /** Array form — used by the management MCP `list_files` tool (output schema). */
@@ -82,6 +83,7 @@ export function uploadFileCommand(
   slug: string,
   file: File,
   authorityTier?: AuthorityTier,
+  sensitivity?: SensitivityLevel,
 ) {
   authz.require("update", "Collection");
   return withAudit(
@@ -95,9 +97,10 @@ export function uploadFileCommand(
         size: file.size,
         mimeType: file.type,
         ...(authorityTier ? { authorityTier } : {}),
+        ...(sensitivity ? { sensitivity } : {}),
       },
     },
-    () => performUpload(slug, file, { authorityTier }),
+    () => performUpload(slug, file, { authorityTier, sensitivity }),
   );
 }
 

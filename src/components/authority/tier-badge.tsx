@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { LabelBadge } from "@/components/lattice/label-badge";
 import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
 
 export { AUTHORITY_TIERS, type AuthorityTier };
@@ -14,9 +14,9 @@ export function useTierLabel(): (tier: AuthorityTier) => string {
 }
 
 /**
- * Provenance/integrity tier badge. The highest tier (`primary_law`) carries the
- * Falu-oxide wayfinding accent via the outline border; all tiers read as quiet
- * chrome so a list of mostly-general_web sources doesn't shout.
+ * Provenance/integrity tier badge. The formally-vetted tiers (`approved`,
+ * `contractual_or_legal`) carry a shield; all tiers read as quiet chrome so a
+ * list of mostly-`draft` sources doesn't shout.
  */
 export function AuthorityTierBadge({
   tier,
@@ -26,11 +26,12 @@ export function AuthorityTierBadge({
   className?: string;
 }) {
   const label = useTierLabel();
-  const high = tier === "primary_law" || tier === "authority_guidance";
+  const high = tier === "contractual_or_legal" || tier === "approved";
   return (
-    <Badge variant="outline" className={className}>
-      {high ? <ShieldCheck className="size-3" strokeWidth={1.75} /> : null}
-      {label(tier)}
-    </Badge>
+    <LabelBadge
+      label={label(tier)}
+      className={className}
+      icon={high ? <ShieldCheck className="size-3" strokeWidth={1.75} /> : null}
+    />
   );
 }

@@ -15,6 +15,7 @@ import {
   type BulkDeleteFilesSelector,
 } from "@/lib/schemas/uploaded-file";
 import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
+import { SENSITIVITY_LEVELS, type SensitivityLevel } from "@/lib/confidentiality/levels";
 
 /** Returns one page of files plus the collection's total count for pagination. */
 export async function listFilesForCollectionAction(
@@ -44,7 +45,19 @@ export async function uploadFileAction(slug: string, formData: FormData) {
     typeof tierRaw === "string" && (AUTHORITY_TIERS as readonly string[]).includes(tierRaw)
       ? (tierRaw as AuthorityTier)
       : undefined;
-  const result = await uploadFileCommand(await authzFromSession(), slug, file, authorityTier);
+  const sensitivityRaw = formData.get("sensitivity");
+  const sensitivity =
+    typeof sensitivityRaw === "string" &&
+    (SENSITIVITY_LEVELS as readonly string[]).includes(sensitivityRaw)
+      ? (sensitivityRaw as SensitivityLevel)
+      : undefined;
+  const result = await uploadFileCommand(
+    await authzFromSession(),
+    slug,
+    file,
+    authorityTier,
+    sensitivity,
+  );
   revalidatePath(`/collections/${slug}`);
   return result;
 }

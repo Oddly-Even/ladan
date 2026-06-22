@@ -99,8 +99,8 @@ beforeAll(async () => {
     embeddingModelId: model.id,
   });
   collectionId = col.id;
-  lawSourceId = await ingestSource(col.slug, "/law", "primary_law");
-  webSourceId = await ingestSource(col.slug, "/forum", "general_web");
+  lawSourceId = await ingestSource(col.slug, "/law", "contractual_or_legal");
+  webSourceId = await ingestSource(col.slug, "/forum", "draft");
   await reconcileCollection(col.id);
 });
 
@@ -113,8 +113,10 @@ describe("authority floor retrieval", () => {
     const byUrl = new Map(hits.map((h) => [h.source_url, h.authorityTier]));
     expect([...byUrl.keys()].some((u) => u.endsWith("/law"))).toBe(true);
     expect([...byUrl.keys()].some((u) => u.endsWith("/forum"))).toBe(true);
-    expect([...byUrl.entries()].find(([u]) => u.endsWith("/law"))?.[1]).toBe("primary_law");
-    expect([...byUrl.entries()].find(([u]) => u.endsWith("/forum"))?.[1]).toBe("general_web");
+    expect([...byUrl.entries()].find(([u]) => u.endsWith("/law"))?.[1]).toBe(
+      "contractual_or_legal",
+    );
+    expect([...byUrl.entries()].find(([u]) => u.endsWith("/forum"))?.[1]).toBe("draft");
   });
 
   it("excludes content below the floor (no read down)", async () => {
@@ -123,12 +125,12 @@ describe("authority floor retrieval", () => {
         collectionIds: [collectionId],
         query: "återkrav",
         topK: 10,
-        authorityFloor: "official_site",
+        authorityFloor: "reviewed",
       },
       deps,
     );
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits.every((h) => h.authorityTier === "primary_law")).toBe(true);
+    expect(hits.every((h) => h.authorityTier === "contractual_or_legal")).toBe(true);
     expect(hits.every((h) => h.source_url.endsWith("/law"))).toBe(true);
   });
 
@@ -138,29 +140,29 @@ describe("authority floor retrieval", () => {
         collectionIds: [collectionId],
         query: "återkrav",
         topK: 10,
-        authorityFloor: "primary_law",
+        authorityFloor: "contractual_or_legal",
       },
       deps,
     );
-    expect(hits.every((h) => h.authorityTier === "primary_law")).toBe(true);
+    expect(hits.every((h) => h.authorityTier === "contractual_or_legal")).toBe(true);
   });
 
   it("re-tiering a source rewrites its documents' tier (no re-embed)", async () => {
-    await setDataSourceAuthorityTier(webSourceId, "official_site");
+    await setDataSourceAuthorityTier(webSourceId, "reviewed");
     const hits = await searchKnowledge(
       {
         collectionIds: [collectionId],
         query: "återkrav",
         topK: 10,
-        authorityFloor: "official_site",
+        authorityFloor: "reviewed",
       },
       deps,
     );
-    // The forum source now clears the official_site floor.
+    // The forum source now clears the reviewed floor.
     expect(hits.some((h) => h.source_url.endsWith("/forum"))).toBe(true);
-    expect(hits.find((h) => h.source_url.endsWith("/forum"))?.authorityTier).toBe("official_site");
+    expect(hits.find((h) => h.source_url.endsWith("/forum"))?.authorityTier).toBe("reviewed");
     // Restore so independent test ordering is unaffected.
-    await setDataSourceAuthorityTier(webSourceId, "general_web");
+    await setDataSourceAuthorityTier(webSourceId, "draft");
     expect(lawSourceId).toBeTruthy();
   });
 });

@@ -82,6 +82,8 @@ import {
   PushSourceCreateSchema,
   SetSourceAuthorityTierSchema,
   SetSourceAuthorityTierShape,
+  SetSourceSensitivitySchema,
+  SetSourceSensitivityShape,
   UpdateDatasetSourceSchema,
   UpdateDatasetSourceShape,
 } from "@/lib/schemas/data-source";
@@ -244,6 +246,7 @@ import {
   listDatasetSourcesCommand,
   setDatasetSourceCadenceCommand,
   setSourceAuthorityTierCommand,
+  setSourceSensitivityCommand,
   triggerDatasetPullCommand,
   createSourceCommand,
   createSubScopeCommand,
@@ -2304,12 +2307,25 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "sources",
       title: "Set source authority tier",
       description:
-        "Set a source's provenance/authority tier (primary_law > authority_guidance > official_site > general_web > user_generated) and re-tier all its documents. Controls the retrieval authority floor; no re-embed.",
+        "Set a source's provenance/authority tier (contractual_or_legal > approved > reviewed > draft > unverified) and re-tier all its documents. Controls the retrieval authority floor; no re-embed.",
     },
     SetSourceAuthorityTierSchema,
     SetSourceAuthorityTierShape,
     {},
     (authz, input) => setSourceAuthorityTierCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "set_source_sensitivity",
+      resource: "sources",
+      title: "Set source sensitivity",
+      description:
+        "Set a source's confidentiality tier (restricted > confidential > internal > public) and re-label all its documents. Controls which models may process the content (the egress ceiling); no re-embed.",
+    },
+    SetSourceSensitivitySchema,
+    SetSourceSensitivityShape,
+    {},
+    (authz, input) => setSourceSensitivityCommand(authz, input),
   ),
   defineOp<{ id: string; paused: boolean }>({
     name: "set_dataset_source_paused",

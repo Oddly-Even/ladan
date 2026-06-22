@@ -296,6 +296,7 @@ export async function indexExtractionForFile(
     chunks,
     embeddingModelId: model.id,
     authorityTier: file.authorityTier,
+    sensitivity: file.sensitivity,
   });
 
   // ---- Finalize -------------------------------------------------------
