@@ -72,15 +72,19 @@ export function CuratedSourcesList({ sources }: { sources: CuratedSourceCard[] }
                 <span className="text-muted-foreground text-[13px] tabular-nums">
                   {t("docCount", { count: s.documentCount })}
                 </span>
-                {s.types.map((ty) => (
-                  <span
-                    key={ty.type}
-                    className="border-border-soft bg-surface-2 text-muted-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px]"
-                  >
-                    {ty.type}
-                    <b className="text-foreground tabular-nums">{ty.count}</b>
-                  </span>
-                ))}
+                {/* Hide the type breakdown when it carries no extra info: a single
+                    bucket that's the default "document" fallback just restates the
+                    total count above (see curatedTypeCountsBySource). */}
+                {(s.types.length > 1 || s.types[0]?.type !== "document") &&
+                  s.types.map((ty) => (
+                    <span
+                      key={ty.type}
+                      className="border-border-soft bg-surface-2 text-muted-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                    >
+                      {ty.type}
+                      <b className="text-foreground tabular-nums">{ty.count}</b>
+                    </span>
+                  ))}
               </div>
             </div>
           </Link>
