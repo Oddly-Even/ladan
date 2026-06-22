@@ -43,10 +43,10 @@ export function SectionFooter({
       <div className="bg-card/95 pointer-events-auto flex items-center gap-3 rounded-full border py-2 pr-5 pl-5 shadow-lg backdrop-blur">
         <p className="text-muted-foreground text-[13px]">{t("dirty")}</p>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onReset} disabled={saving}>
+          <Button type="button" variant="ghost" onClick={onReset} disabled={saving}>
             {resetLabel ?? t("reset")}
           </Button>
-          <Button type="button" size="sm" onClick={onSave} disabled={saving}>
+          <Button type="button" onClick={onSave} disabled={saving}>
             {saving ? t("saving") : (saveLabel ?? t("save"))}
           </Button>
         </div>

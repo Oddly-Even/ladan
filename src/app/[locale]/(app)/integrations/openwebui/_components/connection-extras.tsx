@@ -92,7 +92,7 @@ function ConnectionExtrasRowEditor({ connection }: { connection: ConnectionExtra
         onBannerChange={setBanner}
       />
       <div className="flex justify-end">
-        <Button size="sm" onClick={onSave} disabled={!dirty || saving}>
+        <Button onClick={onSave} disabled={!dirty || saving}>
           {saving ? t("saving") : t("saveButton")}
         </Button>
       </div>

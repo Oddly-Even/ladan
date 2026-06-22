@@ -101,7 +101,7 @@ export function ApiKeyPushSourcesCard({ apiKeyId }: { apiKeyId: string }) {
         )}
       </CardContent>
       <CardFooter>
-        <Button size="sm" onClick={onSave} disabled={isSaving || loading}>
+        <Button onClick={onSave} disabled={isSaving || loading}>
           {t("save")}
         </Button>
       </CardFooter>

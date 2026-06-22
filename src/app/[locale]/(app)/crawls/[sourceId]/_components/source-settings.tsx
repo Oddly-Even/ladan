@@ -299,7 +299,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
         </div>
 
         <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={pending || !dirty || !collectionSlug}>
+          <Button type="submit" disabled={pending || !dirty || !collectionSlug}>
             {pending ? t("saving") : t("save")}
           </Button>
         </div>

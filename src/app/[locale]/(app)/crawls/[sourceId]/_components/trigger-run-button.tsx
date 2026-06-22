@@ -304,7 +304,6 @@ export function SourceRunActions({
         <Loader2 className="text-muted-foreground size-3.5 animate-spin" aria-hidden />
         <Button
           variant="outline"
-          size="sm"
           disabled={pending}
           onClick={() => handleCancel(currentActiveRunId)}
         >
@@ -317,7 +316,7 @@ export function SourceRunActions({
 
   if (isPaused) {
     return (
-      <Button variant="default" size="sm" disabled={pending} onClick={handleResume}>
+      <Button variant="default" disabled={pending} onClick={handleResume}>
         <Play className="size-3" />
         {t("resumeSource")}
       </Button>
@@ -328,7 +327,6 @@ export function SourceRunActions({
     <ButtonGroup className="bg-primary [&:has(:focus-visible)]:ring-brand-ring overflow-hidden rounded-lg [&:has(:focus-visible)]:ring-[3px]">
       <Button
         variant="default"
-        size="sm"
         className="border-0 focus-visible:border-transparent focus-visible:ring-0"
         disabled={runDisabled}
         onClick={() => trigger(false)}
@@ -343,7 +341,7 @@ export function SourceRunActions({
           render={
             <Button
               variant="default"
-              size="icon-sm"
+              size="icon"
               // Ring intentionally on the ButtonGroup wrapper ([&:has(:focus-visible)]).
               className="border-0 focus-visible:border-transparent focus-visible:ring-0"
               disabled={pending}
