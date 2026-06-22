@@ -163,23 +163,49 @@ const uniquePushSlug = (collectionId: string, name: string): Promise<string> =>
  * transaction (see `src/lib/authority/tiers.ts`). No re-embed / reconcile —
  * `authority_tier` is not part of any content hash and search reads it live
  * from `source_document`. Returns null when the id is unknown.
+ *
+ * Classification is a property of the SOURCE, not of a space-link. A web crawl
+ * source has one `data_source` per linked space, so the change fans out to every
+ * sibling link (same `crawl_source_id`) and their documents. A space's own
+ * classification is then derived (low-water authority, high-water sensitivity).
  */
+type SourceLinkSet = { ids: string[]; collectionId: string };
+
+async function sourceLinkSet(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  dataSourceId: string,
+): Promise<SourceLinkSet | null> {
+  const [ds] = await tx
+    .select({
+      id: dataSource.id,
+      collectionId: dataSource.collectionId,
+      crawlSourceId: dataSource.crawlSourceId,
+    })
+    .from(dataSource)
+    .where(eq(dataSource.id, dataSourceId));
+  if (!ds) return null;
+  // Non-crawl sources are 1:1 with their data_source; crawl sources fan out.
+  if (!ds.crawlSourceId) return { ids: [ds.id], collectionId: ds.collectionId };
+  const siblings = await tx
+    .select({ id: dataSource.id })
+    .from(dataSource)
+    .where(eq(dataSource.crawlSourceId, ds.crawlSourceId));
+  return { ids: siblings.map((s) => s.id), collectionId: ds.collectionId };
+}
+
 export async function setDataSourceAuthorityTier(
   dataSourceId: string,
   tier: AuthorityTier,
 ): Promise<{ collectionId: string } | null> {
   return db.transaction(async (tx) => {
-    const [ds] = await tx
-      .update(dataSource)
-      .set({ authorityTier: tier })
-      .where(eq(dataSource.id, dataSourceId))
-      .returning({ collectionId: dataSource.collectionId });
-    if (!ds) return null;
+    const set = await sourceLinkSet(tx, dataSourceId);
+    if (!set) return null;
+    await tx.update(dataSource).set({ authorityTier: tier }).where(inArray(dataSource.id, set.ids));
     await tx
       .update(sourceDocument)
       .set({ authorityTier: tier })
-      .where(eq(sourceDocument.dataSourceId, dataSourceId));
-    return { collectionId: ds.collectionId };
+      .where(inArray(sourceDocument.dataSourceId, set.ids));
+    return { collectionId: set.collectionId };
   });
 }
 
@@ -187,6 +213,7 @@ export async function setDataSourceAuthorityTier(
  * Set a source's confidentiality tier and re-label all of its documents in one
  * transaction (see `src/lib/confidentiality/levels.ts`). No re-embed / reconcile
  * — `sensitivity` is not part of any content hash and the gate reads it live.
+ * Fans out across the source's space-links exactly like the authority setter.
  * Returns null when the id is unknown.
  */
 export async function setDataSourceSensitivity(
@@ -194,17 +221,14 @@ export async function setDataSourceSensitivity(
   level: SensitivityLevel,
 ): Promise<{ collectionId: string } | null> {
   return db.transaction(async (tx) => {
-    const [ds] = await tx
-      .update(dataSource)
-      .set({ sensitivity: level })
-      .where(eq(dataSource.id, dataSourceId))
-      .returning({ collectionId: dataSource.collectionId });
-    if (!ds) return null;
+    const set = await sourceLinkSet(tx, dataSourceId);
+    if (!set) return null;
+    await tx.update(dataSource).set({ sensitivity: level }).where(inArray(dataSource.id, set.ids));
     await tx
       .update(sourceDocument)
       .set({ sensitivity: level })
-      .where(eq(sourceDocument.dataSourceId, dataSourceId));
-    return { collectionId: ds.collectionId };
+      .where(inArray(sourceDocument.dataSourceId, set.ids));
+    return { collectionId: set.collectionId };
   });
 }
 

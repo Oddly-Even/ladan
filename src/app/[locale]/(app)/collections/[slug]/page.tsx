@@ -11,7 +11,10 @@ import { listResourceTagsById } from "@/lib/resource-tags";
 import { listSourceCatalog } from "@/lib/sources/source-catalog";
 import { hasBrowsableContent } from "@/lib/sources/page-browse";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
+import { collectionDerivedClassification } from "@/lib/sources/classification-rollup";
 import { ClearanceWarning } from "@/components/confidentiality/clearance-warning";
+import { AuthorityTierBadge } from "@/components/authority/tier-badge";
+import { SensitivityBadge } from "@/components/confidentiality/sensitivity-badge";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
@@ -49,17 +52,27 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [catalog, mcpServers, usage, tags, scopedKeys, allCollections, browsable, clearance] =
-    await Promise.all([
-      listSourceCatalog(c.slug, model.id),
-      listMcpServersForCollection(c.slug),
-      collectionUsageSummary(c.id),
-      listResourceTagsById("collection", c.id),
-      listApiKeysForCollection(c.id),
-      listCollections(),
-      hasBrowsableContent(c.id),
-      collectionEmbeddingClearance(c.id),
-    ]);
+  const [
+    catalog,
+    mcpServers,
+    usage,
+    tags,
+    scopedKeys,
+    allCollections,
+    browsable,
+    clearance,
+    derived,
+  ] = await Promise.all([
+    listSourceCatalog(c.slug, model.id),
+    listMcpServersForCollection(c.slug),
+    collectionUsageSummary(c.id),
+    listResourceTagsById("collection", c.id),
+    listApiKeysForCollection(c.id),
+    listCollections(),
+    hasBrowsableContent(c.id),
+    collectionEmbeddingClearance(c.id),
+    collectionDerivedClassification(c.id),
+  ]);
 
   // Wizard inputs for "Skapa API-nyckel" from the Endpoints tab — mirrors the
   // /api-keys page: the collection picker offers every collection (this one
@@ -107,22 +120,28 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <span>{t("dim", { dim: model.dim })}</span>
             </span>
             <ResourceTagBadges tags={tags} />
+            {derived.authority || derived.sensitivity ? (
+              <span
+                className="flex flex-wrap items-center gap-1.5"
+                title={t("derivedClassificationHint")}
+              >
+                {derived.authority ? <AuthorityTierBadge tier={derived.authority} /> : null}
+                {derived.sensitivity ? <SensitivityBadge level={derived.sensitivity} /> : null}
+              </span>
+            ) : null}
           </span>
         }
         action={
-          <div className="flex items-center gap-2">
-            {browsable ? (
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={<Link href={`/collections/${c.slug}/browse`} />}
-              >
-                <FolderTree data-icon="inline-start" strokeWidth={1.5} aria-hidden />
-                {t("browseButton")}
-              </Button>
-            ) : null}
-            <CollectionActions slug={c.slug} />
-          </div>
+          browsable ? (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={`/collections/${c.slug}/browse`} />}
+            >
+              <FolderTree data-icon="inline-start" strokeWidth={1.5} aria-hidden />
+              {t("browseButton")}
+            </Button>
+          ) : null
         }
       />
 
@@ -200,6 +219,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </section>
 
           <UsageSummarySection summary={usage} />
+
+          <section className="mt-8">
+            <CollectionActions slug={c.slug} />
+          </section>
         </TabsContent>
 
         <TabsContent value="crawls">

@@ -1,21 +1,18 @@
 "use client";
 
-import { useTransition } from "react";
 import {
   ArrowUpRight,
   FileUp,
   Globe,
-  Lock,
   MoreHorizontal,
   NotebookPen,
-  ShieldCheck,
   Table2,
   Webhook,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
@@ -23,26 +20,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  AUTHORITY_TIERS,
-  AuthorityTierBadge,
-  useTierLabel,
-  type AuthorityTier,
-} from "@/components/authority/tier-badge";
-import {
-  SENSITIVITY_LEVELS,
-  SensitivityBadge,
-  useSensitivityLabel,
-  type SensitivityLevel,
-} from "@/components/confidentiality/sensitivity-badge";
-import { setSourceAuthorityTierAction, setSourceSensitivityAction } from "@/app/actions/sources";
+import { SourceClassificationBadges } from "@/components/sources/source-classification";
+import type { AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 
 export type SourceRow = {
   id: string;
@@ -92,29 +74,8 @@ export function SourcesTable({
   selection?: DataTableSelection<SourceRow>;
 }) {
   const t = useTranslations("Sources.overview");
-  const tAuthority = useTranslations("Authority");
-  const tConfidentiality = useTranslations("Confidentiality");
-  const tierLabel = useTierLabel();
-  const sensitivityLabel = useSensitivityLabel();
+  const tClassification = useTranslations("Classification");
   const format = useFormatter();
-  const router = useRouter();
-  const [, startTransition] = useTransition();
-
-  const setTier = (source: SourceRow, tier: AuthorityTier) => {
-    if (tier === source.authorityTier) return;
-    startTransition(async () => {
-      await setSourceAuthorityTierAction(source.id, tier, source.collectionSlug);
-      router.refresh();
-    });
-  };
-
-  const setSensitivity = (source: SourceRow, level: SensitivityLevel) => {
-    if (level === source.sensitivity) return;
-    startTransition(async () => {
-      await setSourceSensitivityAction(source.id, level, source.collectionSlug);
-      router.refresh();
-    });
-  };
 
   const columns: ColumnDef<SourceRow>[] = [
     {
@@ -148,16 +109,15 @@ export function SourcesTable({
       meta: { width: "w-44", hideBelow: "md" },
     },
     {
-      id: "authority",
-      header: tAuthority("column"),
-      cell: ({ row }) => <AuthorityTierBadge tier={row.original.authorityTier} />,
-      meta: { width: "w-44", hideBelow: "lg" },
-    },
-    {
-      id: "sensitivity",
-      header: tConfidentiality("column"),
-      cell: ({ row }) => <SensitivityBadge level={row.original.sensitivity} />,
-      meta: { width: "w-44", hideBelow: "lg" },
+      id: "classification",
+      header: tClassification("title"),
+      cell: ({ row }) => (
+        <SourceClassificationBadges
+          authorityTier={row.original.authorityTier}
+          sensitivity={row.original.sensitivity}
+        />
+      ),
+      meta: { width: "w-56", hideBelow: "lg" },
     },
     {
       id: "collection",
@@ -215,42 +175,6 @@ export function SourcesTable({
               <ArrowUpRight />
               {t("goToSource")}
             </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <ShieldCheck />
-                {tAuthority("setTier")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup
-                  value={row.original.authorityTier}
-                  onValueChange={(v) => setTier(row.original, v as AuthorityTier)}
-                >
-                  {[...AUTHORITY_TIERS].reverse().map((tier) => (
-                    <DropdownMenuRadioItem key={tier} value={tier}>
-                      {tierLabel(tier)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <Lock />
-                {tConfidentiality("setLevel")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup
-                  value={row.original.sensitivity}
-                  onValueChange={(v) => setSensitivity(row.original, v as SensitivityLevel)}
-                >
-                  {[...SENSITIVITY_LEVELS].reverse().map((level) => (
-                    <DropdownMenuRadioItem key={level} value={level}>
-                      {sensitivityLabel(level)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
           </DropdownMenuContent>
         </DropdownMenu>
       ),

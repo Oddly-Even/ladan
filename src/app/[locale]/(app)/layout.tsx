@@ -74,7 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 {/* `data-fullbleed` (set by workbench pages like the curated editor)
                     drops the centered max-width + padding and lets the page fill the
                     inset full-height, so it can render its own second-level sidebar. */}
-                <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-[34px] pt-[30px] pb-10 duration-300 ease-[var(--ease-out-quart)] has-[[data-fullbleed]]:min-h-0 has-[[data-fullbleed]]:max-w-none has-[[data-fullbleed]]:flex-1 has-[[data-fullbleed]]:p-0">
+                <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-6xl px-[34px] pt-[30px] pb-10 duration-300 ease-[var(--ease-out-quart)] has-[[data-fullbleed]]:min-h-0 has-[[data-fullbleed]]:max-w-none has-[[data-fullbleed]]:flex-1 has-[[data-fullbleed]]:p-0">
                   {children}
                 </main>
               </SidebarInset>

@@ -54,6 +54,9 @@ import {
   listCuratedTemplates,
   renderSkeleton,
 } from "@/lib/curated-templates/scaffold";
+import { SourceClassificationPopover } from "@/components/sources/source-classification";
+import type { AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import { MarkdownEditor, type ConceptOption } from "./markdown-editor";
 import { MarkdownMark } from "./markdown-mark";
 
@@ -167,6 +170,9 @@ export function CuratedWorkspace({
   sourceId,
   sourceName,
   collectionName,
+  collectionSlug,
+  authorityTier,
+  sensitivity,
   initialDocs,
   initialDoc,
   helperAvailable,
@@ -174,12 +180,16 @@ export function CuratedWorkspace({
   sourceId: string;
   sourceName: string;
   collectionName: string | null;
+  collectionSlug: string;
+  authorityTier: AuthorityTier;
+  sensitivity: SensitivityLevel;
   initialDocs: CuratedDocSummary[];
   initialDoc: CuratedInitialDoc | null;
   /** Whether a deployment helper model is configured (gates the Assist panel). */
   helperAvailable: boolean;
 }) {
   const t = useTranslations("Curated");
+  const tClass = useTranslations("Classification");
   const format = useFormatter();
   const router = useRouter();
   const initialLoaded = initialDoc ? toLoadedDoc(initialDoc) : null;
@@ -534,6 +544,17 @@ export function CuratedWorkspace({
             <Sparkles className="size-4" /> {t("assist.action")}
           </Button>
         ) : null}
+        <div className="border-border-subtle grid gap-2 border-t pt-3">
+          <div className="text-muted-foreground px-1 font-mono text-[10px] tracking-[0.08em] uppercase">
+            {tClass("title")}
+          </div>
+          <SourceClassificationPopover
+            sourceId={sourceId}
+            collectionSlug={collectionSlug}
+            authorityTier={authorityTier}
+            sensitivity={sensitivity}
+          />
+        </div>
         <div className="text-muted-foreground px-1 pt-2 font-mono text-[10px] tracking-[0.08em] uppercase">
           {t("tree.documentsLabel")}
         </div>

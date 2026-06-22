@@ -24,7 +24,8 @@ import {
   sourceDocument,
   usageEvent,
 } from "@/lib/db/schema";
-import type { AuthorityTier } from "@/lib/authority/tiers";
+import { DEFAULT_AUTHORITY_TIER, type AuthorityTier } from "@/lib/authority/tiers";
+import { DEFAULT_SENSITIVITY, type SensitivityLevel } from "@/lib/confidentiality/levels";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
   ensureWebDataSourceForCollection,
@@ -169,6 +170,17 @@ export async function createCrawlSourceForCollection(
         .values({ collectionId: c.id, crawlSourceId: existing.id })
         .onConflictDoNothing();
       const existingName = input.name ?? existing.url;
+      // Classification is per-source. Inherit it from a sibling link so the new
+      // space-link matches the rest of the source rather than resetting to the
+      // column defaults (an explicit `authorityTier` input still wins).
+      const [sibling] = await tx
+        .select({
+          authorityTier: dataSource.authorityTier,
+          sensitivity: dataSource.sensitivity,
+        })
+        .from(dataSource)
+        .where(eq(dataSource.crawlSourceId, existing.id))
+        .limit(1);
       await tx
         .insert(dataSource)
         .values({
@@ -177,6 +189,9 @@ export async function createCrawlSourceForCollection(
           name: existingName,
           slug: await uniqueDataSourceSlug(tx, c.id, webSourceSlug(existingName)),
           crawlSourceId: existing.id,
+          ...(sibling
+            ? { authorityTier: sibling.authorityTier, sensitivity: sibling.sensitivity }
+            : {}),
           ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
         })
         .onConflictDoNothing();
@@ -1007,25 +1022,55 @@ export async function deleteCrawledPage(
  * page needs both for the back-link affordance and the "in N Collections"
  * badge.
  */
+export type CrawlSourceCollectionLink = {
+  id: string;
+  slug: string;
+  name: string;
+  /** The per-(source, collection) `data_source` that owns this link's classification. */
+  dataSourceId: string | null;
+  authorityTier: AuthorityTier;
+  sensitivity: SensitivityLevel;
+};
+
 export type CrawlSourceWithCollections = CrawlSourcePublic & {
-  collections: { id: string; slug: string; name: string }[];
+  collections: CrawlSourceCollectionLink[];
 };
 
 export async function loadCrawlSource(id: string): Promise<CrawlSourceWithCollections | null> {
   const [row] = await db.select().from(crawlSource).where(eq(crawlSource.id, id)).limit(1);
   if (!row) return null;
 
+  // Classification lives on the per-collection `data_source` (one per link), so
+  // join it in. LEFT join: a link with no data_source row yet falls back to the
+  // column defaults rather than dropping the collection from the list.
   const linkedRows = await db
     .select({
       id: collection.id,
       slug: collection.slug,
       name: collection.name,
+      dataSourceId: dataSource.id,
+      authorityTier: dataSource.authorityTier,
+      sensitivity: dataSource.sensitivity,
     })
     .from(collectionSource)
     .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
+    .leftJoin(
+      dataSource,
+      and(eq(dataSource.crawlSourceId, id), eq(dataSource.collectionId, collection.id)),
+    )
     .where(eq(collectionSource.crawlSourceId, id));
 
-  return { ...toPublic(row), collections: linkedRows };
+  return {
+    ...toPublic(row),
+    collections: linkedRows.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      name: r.name,
+      dataSourceId: r.dataSourceId,
+      authorityTier: r.authorityTier ?? DEFAULT_AUTHORITY_TIER,
+      sensitivity: r.sensitivity ?? DEFAULT_SENSITIVITY,
+    })),
+  };
 }
 
 /**

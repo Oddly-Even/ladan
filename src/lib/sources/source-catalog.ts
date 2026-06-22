@@ -200,7 +200,7 @@ export async function listSourceCatalog(
       title: d.name,
       status: d.paused ? "draft" : rows > 0 ? "indexed" : "queued",
       updatedAt: d.createdAt?.toISOString() ?? null,
-      detailHref: null,
+      detailHref: `/sources/dataset/${d.id}`,
       descriptor: {
         kind: "dataset",
         provider: providerOf(d.name),

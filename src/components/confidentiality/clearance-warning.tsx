@@ -2,8 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { ShieldAlert } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useSensitivityLabel } from "@/components/confidentiality/sensitivity-badge";
+import { useLocalityLabel } from "@/components/confidentiality/locality-badge";
 import type { ClearanceVerdict } from "@/lib/confidentiality/gate";
 
 /**
@@ -27,13 +28,16 @@ export function ClearanceWarning({
 }) {
   const t = useTranslations("Confidentiality");
   const label = useSensitivityLabel();
+  const localityLabel = useLocalityLabel();
   if (verdict.ok) return null;
   return (
     <Alert variant="destructive" className={className}>
       <ShieldAlert className="size-4" />
+      <AlertTitle>{t("clearanceTitle")}</AlertTitle>
       <AlertDescription>
         {t("clearanceWarning", {
           model: modelName,
+          locality: localityLabel(verdict.locality),
           clearance: label(verdict.clearance),
           sensitivity: label(verdict.sensitivity),
           scope,

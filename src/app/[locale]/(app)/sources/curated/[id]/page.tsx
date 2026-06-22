@@ -54,6 +54,9 @@ export default async function CuratedSourcePage({
         sourceId={id}
         sourceName={source.name}
         collectionName={collection?.name ?? null}
+        collectionSlug={collection?.slug ?? ""}
+        authorityTier={source.authorityTier}
+        sensitivity={source.sensitivity}
         helperAvailable={helper !== null}
         initialDocs={docs.map((d) => ({
           conceptId: d.conceptId,

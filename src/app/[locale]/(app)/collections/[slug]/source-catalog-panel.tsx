@@ -16,7 +16,7 @@ import {
   Trash2,
   Webhook,
 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -607,6 +607,7 @@ function SourceCatalogRow({
 }) {
   const t = useTranslations("Collections.sourceCatalog");
   const format = useFormatter();
+  const now = useNow();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -675,7 +676,7 @@ function SourceCatalogRow({
                 hour: "2-digit",
                 minute: "2-digit",
               })
-            : format.relativeTime(new Date(entry.updatedAt))
+            : format.relativeTime(new Date(entry.updatedAt), now)
           : "—"}
       </span>
       <DropdownMenu>

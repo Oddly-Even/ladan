@@ -22,7 +22,8 @@
     "localityColumn": "Data locality",
     "localityLabel": "Data locality",
     "localityHint": "Where this provider's models send data. Used to gate which content they may process.",
-    "clearanceWarning": "{model} can process up to {clearance} data, but this {scope} holds {sensitivity}. Using it would send {sensitivity} content to a model that is not cleared for it.",
+    "clearanceTitle": "Model not cleared for this content",
+    "clearanceWarning": "{model} runs as {locality} infrastructure, so it may only process content classified up to {clearance}. This {scope} contains {sensitivity} content. Using it would send {sensitivity} content to a model that is not cleared for it.",
     "clearanceOk": "Cleared for {sensitivity}.",
     "level": {
       "public": "Public",
@@ -35,6 +36,10 @@
       "eu_sovereign": "EU sovereign",
       "self_hosted": "Self-hosted"
     }
+  },
+  "Classification": {
+    "title": "Classification",
+    "edit": "Edit classification"
   },
   "Curated": {
     "subtitle": "Hand-authored markdown documents (Open Knowledge Format)",
@@ -2089,6 +2094,7 @@
       "metaTitle": "Knowledge space",
       "backLabel": "Knowledge spaces",
       "clearanceScope": "knowledge space",
+      "derivedClassificationHint": "Derived from this space's content: authority is the lowest tier among its sources, sensitivity the highest. Set classification on each source.",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
       "tabs": {
@@ -2218,8 +2224,11 @@
       }
     },
     "actions": {
-      "ariaLabel": "Knowledge space actions",
-      "delete": "Delete",
+      "dangerZoneTitle": "Danger zone",
+      "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
+      "deleteSectionTitle": "Delete",
+      "deleteSubtitle": "Remove this knowledge space entirely. Linked sources are not deleted — they stay for other knowledge spaces.",
+      "deleteButton": "Delete knowledge space",
       "toastAlreadyGone": "Knowledge space was already gone.",
       "toastDeleted": "Knowledge space deleted.",
       "toastDeleteFailed": "Failed to delete knowledge space",
@@ -4040,6 +4049,13 @@
       "emptyTitle": "No curated sources yet",
       "emptyDescription": "Add a curated source to a knowledge space, then write documents in the editor.",
       "docCount": "{count, plural, one {# document} other {# documents}}"
+    },
+    "dataset": {
+      "metaTitle": "Dataset source",
+      "backToList": "Sources",
+      "notFound": "Dataset source not found",
+      "notFoundDetail": "This source does not exist or is not a dataset source.",
+      "subtitle": "{collection} · {count, plural, one {# document} other {# documents}}"
     },
     "push": {
       "metaTitle": "Push API",

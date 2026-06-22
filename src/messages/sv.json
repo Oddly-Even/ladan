@@ -22,7 +22,8 @@
     "localityColumn": "Datahemvist",
     "localityLabel": "Datahemvist",
     "localityHint": "Var den här leverantörens modeller skickar data. Styr vilket innehåll de får bearbeta.",
-    "clearanceWarning": "{model} får bearbeta data upp till {clearance}, men {scope} innehåller {sensitivity}. Att använda den skulle skicka {sensitivity}-innehåll till en modell som inte är behörig för det.",
+    "clearanceTitle": "Modellen saknar behörighet för innehållet",
+    "clearanceWarning": "{model} körs som {locality} och får därför bara bearbeta innehåll klassat upp till {clearance}. Den här {scope} innehåller {sensitivity}-klassat innehåll. Att använda modellen skulle skicka {sensitivity}-innehåll till en modell som inte är behörig för det.",
     "clearanceOk": "Behörig för {sensitivity}.",
     "level": {
       "public": "Öppen",
@@ -35,6 +36,10 @@
       "eu_sovereign": "EU-suverän",
       "self_hosted": "Egen drift"
     }
+  },
+  "Classification": {
+    "title": "Klassificering",
+    "edit": "Redigera klassificering"
   },
   "Curated": {
     "subtitle": "Handskrivna markdown-dokument (Open Knowledge Format)",
@@ -2063,7 +2068,8 @@
     "detail": {
       "metaTitle": "Kunskapsyta",
       "backLabel": "Kunskapsytor",
-      "clearanceScope": "kunskapsyta",
+      "clearanceScope": "kunskapsytan",
+      "derivedClassificationHint": "Härledd från ytans innehåll: auktoriteten är den lägsta nivån bland källorna, känsligheten den högsta. Ange klassificering på respektive källa.",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
       "tabs": {
@@ -2193,8 +2199,11 @@
       }
     },
     "actions": {
-      "ariaLabel": "Åtgärder för kunskapsyta",
-      "delete": "Ta bort",
+      "dangerZoneTitle": "Farozon",
+      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
+      "deleteSectionTitle": "Ta bort",
+      "deleteSubtitle": "Ta bort den här kunskapsytan helt. Kopplade källor raderas inte — de finns kvar för andra kunskapsytor.",
+      "deleteButton": "Ta bort kunskapsyta",
       "toastAlreadyGone": "Kunskapsytan var redan borttagen.",
       "toastDeleted": "Kunskapsyta borttagen.",
       "toastDeleteFailed": "Kunde inte ta bort kunskapsyta",
@@ -4015,6 +4024,13 @@
       "emptyTitle": "Inga kurerade källor ännu",
       "emptyDescription": "Lägg till en kurerad källa i en kunskapsyta och skriv dokument i redigeraren.",
       "docCount": "{count, plural, one {# dokument} other {# dokument}}"
+    },
+    "dataset": {
+      "metaTitle": "Datasetkälla",
+      "backToList": "Datakällor",
+      "notFound": "Datasetkällan hittades inte",
+      "notFoundDetail": "Den här källan finns inte eller är inte en datasetkälla.",
+      "subtitle": "{collection} · {count, plural, one {# dokument} other {# dokument}}"
     },
     "push": {
       "metaTitle": "Push-API",

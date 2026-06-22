@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listCollections } from "@/lib/providers/collections";
 import { loadPushSourceAction } from "@/app/actions/sources";
+import { SourceClassificationEditor } from "@/components/sources/source-classification";
 import { PushSourceDetail } from "./push-source-detail";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +27,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function PushSourceDetailPage({ params }: { params: Params }) {
   const { id } = await params;
-  const [t, loaded, allCollections] = await Promise.all([
+  const [t, tClass, loaded, allCollections] = await Promise.all([
     getTranslations("Sources.push"),
+    getTranslations("Classification"),
     loadPushSourceAction(id),
     listCollections(),
   ]);
@@ -76,6 +78,20 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
         </Button>
         <PageHeader title={loaded.source.name} />
       </div>
+
+      <section className="grid gap-3">
+        <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+          {tClass("title")}
+        </h2>
+        <SourceClassificationEditor
+          sourceId={id}
+          collectionSlug={
+            allCollections.find((c) => c.id === loaded.source.collectionId)?.slug ?? ""
+          }
+          authorityTier={loaded.source.authorityTier}
+          sensitivity={loaded.source.sensitivity}
+        />
+      </section>
 
       <PushSourceDetail
         id={id}

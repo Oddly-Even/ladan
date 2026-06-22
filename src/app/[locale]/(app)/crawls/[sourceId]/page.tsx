@@ -21,6 +21,7 @@ import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
 import { CollectionChip } from "./_components/collection-chip";
+import { SourceClassificationEditor } from "@/components/sources/source-classification";
 import { SourceSettings } from "./_components/source-settings";
 import { TechSchemaTiles } from "./_components/tech-schema-tiles";
 import { AbortedRunBanner } from "./_components/aborted-run-banner";
@@ -112,6 +113,7 @@ export default async function SourceDetailPage({
     t,
     tSidebar,
     tKind,
+    tClass,
     format,
   ] = await Promise.all([
     sourceStats(sourceId),
@@ -136,6 +138,7 @@ export default async function SourceDetailPage({
     getTranslations("Sources.detail"),
     getTranslations("Sidebar.nav"),
     getTranslations("Sources.crawlKind"),
+    getTranslations("Classification"),
     getFormatter(),
   ]);
 
@@ -204,6 +207,11 @@ export default async function SourceDetailPage({
   // disables itself via collectionSlug=null.
   const actionCollectionSlug = fromCollection?.slug ?? source.collections[0]?.slug ?? null;
 
+  // Classification is a property of the whole source; every space-link shares
+  // one value (the setter fans out). Pick any link that has a data_source to
+  // anchor the single source-level editor.
+  const classificationLink = source.collections.find((c) => c.dataSourceId) ?? null;
+
   return (
     <RunPollProvider sourceId={sourceId}>
       <PageHeader
@@ -263,6 +271,19 @@ export default async function SourceDetailPage({
         pagesCount={format.number(stats.totalPagesIndexed)}
         overview={
           <div className="grid gap-6">
+            {classificationLink?.dataSourceId ? (
+              <section className="grid gap-3">
+                <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+                  {tClass("title")}
+                </h2>
+                <SourceClassificationEditor
+                  sourceId={classificationLink.dataSourceId}
+                  collectionSlug={classificationLink.slug}
+                  authorityTier={classificationLink.authorityTier}
+                  sensitivity={classificationLink.sensitivity}
+                />
+              </section>
+            ) : null}
             <section className="grid gap-3">
               <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
                 {t("linkedCollections")}

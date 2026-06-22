@@ -4,15 +4,10 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { deleteCollectionAction } from "@/app/actions/collections";
 
 type Props = { slug: string };
@@ -45,21 +40,18 @@ export function CollectionActions({ slug }: Props) {
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button size="icon" variant="outline" aria-label={t("ariaLabel")}>
-              <MoreHorizontal />
+      <DangerZone title={t("dangerZoneTitle")} description={t("dangerZoneSubtitle")}>
+        <DangerZoneRow
+          title={t("deleteSectionTitle")}
+          description={t("deleteSubtitle")}
+          action={
+            <Button variant="destructive" onClick={() => setConfirmingDelete(true)}>
+              <Trash2 data-icon="inline-start" aria-hidden />
+              {t("deleteButton")}
             </Button>
           }
         />
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
-            <Trash2 />
-            {t("delete")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </DangerZone>
 
       <ConfirmDialog
         open={confirmingDelete}
