@@ -22,6 +22,7 @@ import {
   type SearchDeps,
 } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { FeedEntryMetadataSchema, isFeedMetadata } from "@oddly-even/kravla";
 
@@ -93,6 +94,8 @@ export type FeedHit = {
   categories: string[];
   source: string | null;
   snippet: string;
+  /** Provenance/integrity tier of the feed source (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   /** Relevance score for semantic results; null for recency listings. */
   score: number | null;
 };
@@ -195,6 +198,7 @@ export function projectToFeeds(raw: RawSearchHit[], opts: { withScore: boolean }
       categories: meta.categories,
       source: meta.feedTitle,
       snippet: snippet(r.text),
+      authority_tier: r.authority_tier,
       score: opts.withScore ? r.score : null,
     });
   }

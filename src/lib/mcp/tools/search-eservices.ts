@@ -19,6 +19,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { kNNOverCollections, type RawSearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   OPEN_EPLATFORM_PROVIDER,
@@ -81,6 +82,8 @@ export type EserviceHit = {
   is_external: boolean;
   service_url: string | null;
   municipality_name: string | null;
+  /** Provenance/integrity tier of the e-service source (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   score: number;
 };
 
@@ -167,6 +170,7 @@ function projectToEservices(raw: RawSearchHit[]): Projection {
       is_external: meta.isExternal,
       service_url: meta.serviceUrl,
       municipality_name: meta.municipalityName,
+      authority_tier: r.authority_tier,
       score: r.score,
     });
   }

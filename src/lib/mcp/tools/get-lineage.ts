@@ -35,6 +35,7 @@ import {
   uploadedFile,
 } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
@@ -93,6 +94,8 @@ export type LineageDocument = {
   title: string | null;
   url: string | null;
   type: PageType;
+  /** Provenance/integrity tier of the document (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   /** sha256 of the indexed content, hex — changes ⇔ the content changed. */
   content_sha256: string;
   /** When the content was last fetched from its origin (ISO-8601), or null. */
@@ -272,6 +275,7 @@ export async function getLineage(q: GetLineageQuery): Promise<LineageReport | nu
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       kind: sourceDocument.kind,
+      authorityTier: sourceDocument.authorityTier,
       contentHash: sourceDocument.contentHash,
       fetchedAt: sourceDocument.fetchedAt,
       indexedAt: sourceDocument.indexedAt,
@@ -306,6 +310,7 @@ export async function getLineage(q: GetLineageQuery): Promise<LineageReport | nu
       title: row.title,
       url: row.uri,
       type: pageTypeForKind(row.kind),
+      authority_tier: row.authorityTier,
       content_sha256: Buffer.from(row.contentHash).toString("hex"),
       fetched_at: row.fetchedAt?.toISOString() ?? null,
       indexed_at: row.indexedAt?.toISOString() ?? null,

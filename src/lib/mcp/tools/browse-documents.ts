@@ -26,6 +26,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
 import { renderResultText } from "@/lib/mcp/render-text";
@@ -110,6 +111,8 @@ export type BrowseDocumentRecord = {
   /** Canonical URL for crawled content; null for uploads (no web URL). */
   url: string | null;
   type: PageType;
+  /** Provenance/integrity tier of the document (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   /** The document's publish/modify date (ISO-8601), or null when it carried no date signal. */
   effective_date: string | null;
   /** When Ladan last (re)indexed the document's content (ISO-8601). */
@@ -303,6 +306,7 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       kind: sourceDocument.kind,
+      authorityTier: sourceDocument.authorityTier,
       path: sourceDocument.path,
       effectiveDate: sourceDocument.effectiveDate,
       changedAt,
@@ -318,6 +322,7 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
     title: r.title,
     url: r.uri,
     type: pageTypeForKind(r.kind),
+    authority_tier: r.authorityTier,
     effective_date: r.effectiveDate ? r.effectiveDate.toISOString() : null,
     changed_at: toIso(r.changedAt),
     folder_path: r.path ?? null,

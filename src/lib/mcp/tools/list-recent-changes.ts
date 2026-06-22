@@ -27,6 +27,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
@@ -84,6 +85,8 @@ export type RecentChangeRecord = {
   url: string | null;
   /** The `PageType` the document maps to (`e_service` | `web_page` | `file` | `document` | `feed_entry`). */
   type: PageType;
+  /** Provenance/integrity tier of the document (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   change_type: "new" | "updated";
   /** When Ladan observed the change (ISO-8601) — the feed's sort key. */
   changed_at: string;
@@ -205,6 +208,7 @@ export async function listRecentChanges(q: ListRecentChangesQuery): Promise<Rece
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       kind: sourceDocument.kind,
+      authorityTier: sourceDocument.authorityTier,
       createdAt: sourceDocument.createdAt,
       changedAt,
       effectiveDate: sourceDocument.effectiveDate,
@@ -220,6 +224,7 @@ export async function listRecentChanges(q: ListRecentChangesQuery): Promise<Rece
     title: r.title,
     url: r.uri,
     type: pageTypeForKind(r.kind),
+    authority_tier: r.authorityTier,
     change_type: r.createdAt >= windowStart ? "new" : "updated",
     changed_at: toIso(r.changedAt),
     content_date: r.effectiveDate ? r.effectiveDate.toISOString() : null,

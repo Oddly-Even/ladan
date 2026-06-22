@@ -78,6 +78,16 @@ Set `no_mix` on the tool config to collapse a tier-spanning result set to its hi
 present. Lower-tier hits drop before rendering. Default off, because keeping every hit
 above the floor and reporting the low-water-mark preserves recall.
 
+## Tier on every source-returning tool
+
+Each tool that returns a source or document carries its tier, so a client never has to
+guess. `search_knowledge`, `expand_context`, and `deep_retrieve` render through one
+formatter, so they share the per-hit tier and the provenance envelope. `overview`,
+`deep_research`, and `file_workbench_qa` carry `authority_tier` on each citation.
+`get_document`, `browse_documents`, `list_recent_changes`, `search_eservices`,
+`search_feeds`, and `get_lineage` each include `authority_tier` on the document or hit
+they return. `get_lineage` reports it as part of the provenance chain.
+
 ## Setting a source's tier
 
 The operator sets a tier from the Sources table (Set authority tier) or over MCP with

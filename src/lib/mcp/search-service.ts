@@ -153,6 +153,8 @@ export type RawSearchHit = {
   text: string;
   source_url: string;
   title: string | null;
+  /** Provenance/integrity tier of the owning document (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   page_metadata: Record<string, unknown> | null;
   score: number;
 };
@@ -1253,6 +1255,7 @@ export async function kNNOverCollections(
             c.text AS text,
             COALESCE(sd.uri, sd.external_id) AS source_url,
             sd.title AS title,
+            sd.authority_tier AS authority_tier,
             sd.metadata AS page_metadata,
             (1 - (${dist}))::float8 AS score,
             c.id::text AS chunk_id
@@ -1306,6 +1309,7 @@ export async function kNNOverCollections(
     text: row.text,
     source_url: row.source_url,
     title: row.title,
+    authority_tier: row.authority_tier ?? DEFAULT_AUTHORITY_TIER,
     page_metadata: row.page_metadata ?? null,
     score,
   }));
@@ -1345,6 +1349,7 @@ export async function listRecentFeedEntries(
       left(sd.raw_text, 2000) AS text,
       COALESCE(sd.uri, sd.external_id) AS source_url,
       sd.title AS title,
+      sd.authority_tier AS authority_tier,
       sd.metadata AS page_metadata,
       0::float8 AS score
     FROM source_document sd
@@ -1357,6 +1362,7 @@ export async function listRecentFeedEntries(
     text: r.text,
     source_url: r.source_url,
     title: r.title,
+    authority_tier: r.authority_tier ?? DEFAULT_AUTHORITY_TIER,
     page_metadata: r.page_metadata ?? null,
     score: r.score,
   }));

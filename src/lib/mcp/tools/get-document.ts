@@ -21,6 +21,7 @@ import { db } from "@/lib/db/client";
 import { sourceDocument } from "@/lib/db/schema";
 import { indexedTextSql } from "@/lib/pii/list";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
@@ -59,6 +60,8 @@ export type DocumentDetail = {
   /** Canonical URL for crawled content; null for uploads (no web URL). */
   url: string | null;
   type: PageType;
+  /** Provenance/integrity tier of the document (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
   /** The document's publish/modify date (ISO-8601), or null when it carried no date signal. */
   effective_date: string | null;
   /** When the document was first indexed (ISO-8601). */
@@ -120,7 +123,7 @@ export function buildGetDocumentTool(args: BuildGetDocumentArgs): ToolDefinition
           // the lossless payload rides structuredContent for machine callers.
           const header = [
             `# ${document.title ?? "(untitled)"}`,
-            `type: ${document.type}`,
+            `type: ${document.type} · authority: ${document.authority_tier}`,
             ...(document.url ? [`url: ${document.url}`] : []),
             `effective_date: ${document.effective_date ?? "—"} · indexed_at: ${document.indexed_at ?? "—"}`,
             ...(document.truncated ? ["Note: text truncated at the size ceiling."] : []),
@@ -154,6 +157,7 @@ export async function getDocument(q: GetDocumentQuery): Promise<DocumentDetail |
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       kind: sourceDocument.kind,
+      authorityTier: sourceDocument.authorityTier,
       // LLM-facing: serve the masked variant (docs/personal-data.md).
       rawText: indexedTextSql(),
       effectiveDate: sourceDocument.effectiveDate,
@@ -181,6 +185,7 @@ export async function getDocument(q: GetDocumentQuery): Promise<DocumentDetail |
     title: row.title,
     url: row.uri,
     type: pageTypeForKind(row.kind),
+    authority_tier: row.authorityTier,
     effective_date: row.effectiveDate ? row.effectiveDate.toISOString() : null,
     created_at: row.createdAt.toISOString(),
     indexed_at: row.indexedAt ? row.indexedAt.toISOString() : null,
