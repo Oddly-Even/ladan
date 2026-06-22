@@ -11,6 +11,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { loadConfig } from "@/lib/config";
 import { s3Storage, storageKeyForFile } from "./storage";
 import {
@@ -62,7 +63,12 @@ export type UploadResult = Pick<
 export async function performUpload(
   collectionSlug: string,
   file: File,
-  opts: { dataSourceId?: string; externalId?: string; linkedFromUrl?: string } = {},
+  opts: {
+    dataSourceId?: string;
+    externalId?: string;
+    linkedFromUrl?: string;
+    authorityTier?: AuthorityTier;
+  } = {},
 ): Promise<UploadResult> {
   const [col] = await db
     .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
@@ -148,6 +154,7 @@ export async function performUpload(
       embeddingModelId: col.embeddingModelId,
       storageKey,
       contentHash,
+      authorityTier: opts.authorityTier,
     });
   } catch (err) {
     try {

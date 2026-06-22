@@ -17,6 +17,7 @@ import {
 } from "@/lib/files/uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { performUpload } from "@/lib/files/upload";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { actorFields } from "./audit";
 
 /** Array form — used by the management MCP `list_files` tool (output schema). */
@@ -76,16 +77,27 @@ export async function getFilePreviewCommand(authz: AuthzContext, slug: string, f
   return preview;
 }
 
-export function uploadFileCommand(authz: AuthzContext, slug: string, file: File) {
+export function uploadFileCommand(
+  authz: AuthzContext,
+  slug: string,
+  file: File,
+  authorityTier?: AuthorityTier,
+) {
   authz.require("update", "Collection");
   return withAudit(
     {
       action: "file.upload.accept",
       ...actorFields(authz),
       targetType: "uploaded_file",
-      params: { collectionSlug: slug, fileName: file.name, size: file.size, mimeType: file.type },
+      params: {
+        collectionSlug: slug,
+        fileName: file.name,
+        size: file.size,
+        mimeType: file.type,
+        ...(authorityTier ? { authorityTier } : {}),
+      },
     },
-    () => performUpload(slug, file),
+    () => performUpload(slug, file, { authorityTier }),
   );
 }
 

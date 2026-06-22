@@ -149,6 +149,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   trigger_dataset_pull: "Starta datasethämtning",
   set_dataset_cadence: "Ställ in datasetkällans intervall",
   set_dataset_source_paused: "Pausa eller återuppta datasetkälla",
+  set_source_authority_tier: "Ange källans auktoritetsnivå",
   delete_dataset_source: "Ta bort datasetkälla",
   capture_document: "Fånga in dokument",
   link_existing_source: "Länka befintlig källa",

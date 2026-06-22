@@ -721,6 +721,8 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         config: SearchKnowledgeConfigSchema.parse({
           collectionIds: toolDef.collections,
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
+          ...(toolDef.authorityFloor ? { authorityFloor: toolDef.authorityFloor } : {}),
+          ...(toolDef.noMix ? { noMix: true } : {}),
         }),
         description: toolDef.description,
         resultUi: toolDef.resultUi ?? false,

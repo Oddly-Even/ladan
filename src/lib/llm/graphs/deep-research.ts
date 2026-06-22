@@ -335,6 +335,7 @@ async function synthesizeNode(
     source_url: hit.source_url,
     section: hit.section,
     score: hit.score,
+    authority_tier: hit.authorityTier,
   }));
   const synthSources: SynthesisSource[] = sources.map((hit, i) => ({
     n: i + 1,

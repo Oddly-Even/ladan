@@ -212,10 +212,16 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
     );
     const blocks = (result as CallToolPayload).content;
-    expect(blocks.slice(0, -1).every((b) => b.type === "resource")).toBe(true);
-    const coverage = blocks[blocks.length - 1] as { type: string; text?: string };
-    expect(coverage.type).toBe("text");
-    expect(coverage.text).toMatch(/^Coverage: \d+ hits from \d+ distinct sources, out of \d+/);
+    // Resource blocks lead; the trailing text blocks are the envelope lines
+    // (Coverage + Provenance), each a model-visible marker.
+    const textBlocks = blocks.filter((b) => b.type === "text") as { text?: string }[];
+    expect(blocks.filter((b) => b.type === "resource").length).toBeGreaterThanOrEqual(1);
+    expect(
+      textBlocks.some((b) =>
+        /^Coverage: \d+ hits from \d+ distinct sources, out of \d+/.test(b.text ?? ""),
+      ),
+    ).toBe(true);
+    expect(textBlocks.some((b) => /^Provenance: /.test(b.text ?? ""))).toBe(true);
 
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
@@ -290,11 +296,13 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       arguments: { query: "Stadshuset öppettider telefonväxel", top_k: 5 },
     });
 
-    // No separate index block — every content block is a resource, save the
-    // trailing coverage line.
-    expect(
-      (result as CallToolPayload).content.slice(0, -1).every((b) => b.type === "resource"),
-    ).toBe(true);
+    // No separate index block — content blocks are resources, save the
+    // trailing envelope lines (Coverage + Provenance).
+    const truncBlocks = (result as CallToolPayload).content;
+    const truncResources = truncBlocks.filter((b) => b.type === "resource");
+    const truncText = truncBlocks.filter((b) => b.type === "text") as { text?: string }[];
+    expect(truncResources.length).toBeGreaterThanOrEqual(1);
+    expect(truncText.every((b) => /^(Coverage: |Provenance: )/.test(b.text ?? ""))).toBe(true);
 
     // Response fits within the wire-format cap.
     const responseBytes = Buffer.byteLength(JSON.stringify(result), "utf8");

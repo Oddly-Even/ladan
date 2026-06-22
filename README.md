@@ -65,7 +65,7 @@ Point Ladan at a URL and it crawls, chunks at semantic boundaries, embeds, and r
 
 Every collection publishes as an MCP tool endpoint. Clients call `search_knowledge` and receive ranked passages with **citation metadata** — source URL, page title, section heading, file page. Retrieval is a ladder, not one mode: `precise` chunk lookups, `broad` full-page context, a multi-hop `deep_retrieve`, an `overview` that returns cited synthesis, and a `research` tool that plans sub-questions into a sectioned, citation-backed report. Hybrid dense + Swedish-keyword fusion and optional reranking sharpen results; `expand_context`, `browse_documents`, `get_document`, `get_lineage`, and `estimate_cost` let clients navigate, verify provenance, and price a strategy before running it. The strategy set grows behind a **stable tool surface**, so clients keep working as retrieval improves.
 
-<sub>📄 [RAG retrieval modes](docs/rag-retrieval-modes.md) · [File workbench](docs/file-workbench.md)</sub>
+<sub>📄 [RAG retrieval modes](docs/rag-retrieval-modes.md) · [Authority tiers](docs/authority-tiers.md) · [File workbench](docs/file-workbench.md)</sub>
 
 ### 📡 Watch and close gaps
 

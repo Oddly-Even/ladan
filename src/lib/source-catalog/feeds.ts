@@ -35,6 +35,8 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Författningar (SFS)",
     description: "Lagar och förordningar i Svensk författningssamling, senaste först.",
     sectors: ["nationell"],
+    // The actual statutes and regulations — the highest-authority source.
+    authority: "primary_law",
     feedUrl: riksdagen("sfs"),
   },
   {
@@ -44,6 +46,8 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Propositioner",
     description: "Regeringens propositioner till riksdagen.",
     sectors: ["nationell"],
+    // Förarbeten — official preparatory works used to interpret law.
+    authority: "authority_guidance",
     feedUrl: riksdagen("prop"),
   },
   {
@@ -53,6 +57,7 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Betänkanden",
     description: "Utskottens betänkanden.",
     sectors: ["nationell"],
+    authority: "authority_guidance",
     feedUrl: riksdagen("bet"),
   },
   {
@@ -62,6 +67,8 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Motioner",
     description: "Motioner från riksdagens ledamöter.",
     sectors: ["nationell"],
+    // Members' proposals — official documents, but not authoritative guidance.
+    authority: "official_site",
     feedUrl: riksdagen("mot"),
   },
   {
@@ -71,6 +78,7 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Riksdagsskrivelser",
     description: "Riksdagens skrivelser till regeringen.",
     sectors: ["nationell"],
+    authority: "authority_guidance",
     feedUrl: riksdagen("rskr"),
   },
   {
@@ -80,6 +88,7 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Statens offentliga utredningar (SOU)",
     description: "Betänkanden i serien Statens offentliga utredningar.",
     sectors: ["nationell"],
+    authority: "authority_guidance",
     feedUrl: riksdagen("sou"),
   },
   {
@@ -89,6 +98,7 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – Departementsserien (Ds)",
     description: "Utredningar och förslag i departementsserien.",
     sectors: ["nationell"],
+    authority: "authority_guidance",
     feedUrl: riksdagen("ds"),
   },
   {
@@ -98,6 +108,8 @@ export const FEED_CATALOG: readonly FeedCatalogEntry[] = [
     label: "Riksdagen – EU-förslag (KOM)",
     description: "EU-kommissionens förslag (KOM-dokument).",
     sectors: ["nationell"],
+    // EU Commission proposals — official, but proposals rather than guidance.
+    authority: "official_site",
     feedUrl: riksdagen("kom"),
   },
   {

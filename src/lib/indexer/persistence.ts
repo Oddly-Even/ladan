@@ -16,6 +16,7 @@ import {
 } from "@oddly-even/kravla";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
+import { inheritedAuthorityTier } from "@/lib/authority/sql";
 import { recordDcatDocumentChanges } from "@/lib/dcat/changelog";
 import { isDcatMetadata } from "@/lib/dcat/consumer/types";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
@@ -155,6 +156,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         updatedAt: now,
         indexedAt: now,
         effectiveDate,
+        authorityTier: inheritedAuthorityTier(input.dataSourceId),
         ...pii,
       })
       .onConflictDoUpdate({
@@ -351,6 +353,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
         updatedAt: now,
         indexedAt: now,
         effectiveDate,
+        authorityTier: inheritedAuthorityTier(input.dataSourceId),
         ...pii,
       })
       .onConflictDoUpdate({

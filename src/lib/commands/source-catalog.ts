@@ -185,6 +185,7 @@ export async function installCatalogSourceCommand(
                 depth: 0,
                 crawlScope: "depth_limited",
                 indexLinkedFiles: true,
+                authorityTier: entry.authority,
               })
             : await createCrawlSourceForCollection(target.slug, {
                 url: entry.seedUrl,
@@ -192,6 +193,7 @@ export async function installCatalogSourceCommand(
                 name: entry.label,
                 depth: entry.depth,
                 crawlScope: entry.crawlScope,
+                authorityTier: entry.authority,
               });
         // Tag on the dedup-reuse path too: a manual source matching the
         // entry's URL IS that catalog source — it becomes catalog-recognized.
@@ -276,6 +278,7 @@ export async function installCatalogSourceCommand(
         const source = await createDatasetSourceForCollection(target.slug, {
           name: input.name!,
           config,
+          authorityTier: entry.authority,
         });
         // First pull right away — the sweep would also catch it within a minute.
         await enqueueDatasetPull(source.id);

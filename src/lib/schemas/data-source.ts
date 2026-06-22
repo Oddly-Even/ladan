@@ -1,5 +1,6 @@
 import { z } from "@/lib/openapi/zod";
 import { MAX_CONCEPT_ID_LENGTH, validateConceptId } from "@/lib/curated/concept-id";
+import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
 
 export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push", "dataset", "curated"]);
 
@@ -363,6 +364,12 @@ export const OkfFrontmatterSchema = z
       .describe("URI of the underlying asset (OKF resource)."),
     tags: z.array(z.string().min(1).max(100)).max(64).optional(),
     timestamp: z.string().max(64).optional().describe("ISO 8601 datetime of last change."),
+    integrity: z
+      .enum(AUTHORITY_TIER_VALUES)
+      .optional()
+      .describe(
+        "Provenance/integrity tier for this concept (see authority tiers). Omit to inherit the source's tier.",
+      ),
   })
   .catchall(z.unknown());
 export type OkfFrontmatter = z.infer<typeof OkfFrontmatterSchema>;
@@ -377,6 +384,18 @@ export const CuratedDocUpsertShape = {
 };
 export const CuratedDocUpsertSchema = z.object(CuratedDocUpsertShape).openapi("CuratedDocUpsert");
 export type CuratedDocUpsert = z.infer<typeof CuratedDocUpsertSchema>;
+
+/** Set a source's provenance/authority tier (and re-tier its documents). */
+export const SetSourceAuthorityTierShape = {
+  id: z.uuid().describe("Data source id (UUID)."),
+  authorityTier: z
+    .enum(AUTHORITY_TIER_VALUES)
+    .describe(
+      "Provenance tier to assign to this source and every document it owns (primary_law > authority_guidance > official_site > general_web > user_generated).",
+    ),
+};
+export const SetSourceAuthorityTierSchema = z.object(SetSourceAuthorityTierShape);
+export type SetSourceAuthorityTier = z.infer<typeof SetSourceAuthorityTierSchema>;
 
 /** Delete a curated doc by its concept id (web action: source id passed separately). */
 export const CuratedDocDeleteShape = {

@@ -56,6 +56,12 @@ import {
   type PageType,
 } from "@/lib/db/chunk-embedding-tables";
 import { embedderForModelRow, type EmbedderModelRef } from "@/lib/providers/resilient-embedder";
+import {
+  AUTHORITY_TIERS,
+  DEFAULT_AUTHORITY_TIER,
+  tierRank,
+  type AuthorityTier,
+} from "@/lib/authority/tiers";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { assertCostCapAllows } from "@/lib/usage/cost-caps";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -112,6 +118,13 @@ export type SearchHit = {
    * have no source document).
    */
   effectiveDate: string | null;
+  /**
+   * `source_document.authority_tier` — the provenance/integrity tier of this
+   * hit (see `src/lib/authority/tiers.ts`). `general_web` for session-file hits
+   * (Tier-1 cache rows have no source document). Surfaced in citations and the
+   * provenance envelope; never used for ranking.
+   */
+  authorityTier: AuthorityTier;
   /** `collection.slug` for file hits (used to build the citation URI), null for crawl-page hits. */
   collectionSlug: string | null;
   /** Page URL where a crawled file was discovered. Set for crawl-file hits only. */
@@ -172,6 +185,14 @@ export type SearchKnowledgeOptions = {
    * query). Omit to search every type present in the collection(s).
    */
   types?: PageType[];
+  /**
+   * Minimum provenance/integrity tier (the Biba "no read down" floor — see
+   * `src/lib/authority/tiers.ts`). Only documents whose `authority_tier` is at
+   * or above this tier are returned; untiered rows coalesce to `general_web`.
+   * Session-file hits carry no tier and are excluded when a floor is set. Omit
+   * for no floor.
+   */
+  authorityFloor?: AuthorityTier;
   /**
    * ISO-8601 inclusive bounds on `source_document.effective_date`. Filters
    * collection content (crawled pages, crawled files, manual uploads);
@@ -436,7 +457,10 @@ export async function searchKnowledge(
   // Folder-subtree predicate on `sd.path_text`, concatenated with the date
   // predicate into one fragment the per-table SELECTs splice after their WHERE.
   const pathFilter = pathPrefixFilter(options.pathPrefix);
-  const sdFilter = sql`${dateFilter}${pathFilter}`;
+  // Authority floor (Biba "no read down") on `sd.authority_tier`, concatenated
+  // into the same fragment. Untiered rows coalesce to the default tier.
+  const authorityFilter = authorityFloorFilter(options.authorityFloor);
+  const sdFilter = sql`${dateFilter}${pathFilter}${authorityFilter}`;
   const sort = options.sort ?? "relevance";
 
   // Resolve which Tier-2 derived tables exist for (collection × type), keeping
@@ -498,12 +522,22 @@ export async function searchKnowledge(
   // that can't apply to them, so drop them from the union when either is set.
   const dateFilterActive = !!(options.dateFrom || options.dateTo);
   const pathFilterActive = normalizePath(options.pathPrefix).length > 0;
+  // Session/host cache files have no source_document and thus no authority_tier;
+  // an integrity floor is a source-document query that can't apply to them, so
+  // drop them from the union when a floor is set (the Biba-safe default — the
+  // model's own session uploads are not auto-trusted above the floor).
+  const authorityFloorActive = !!options.authorityFloor;
   const denseListByGroup: SearchRow[][] = [];
   for (const group of groupList) {
     const parts = derivedTables
       .filter((t) => t.group === group)
       .map((t) => tablePart(t, { mode: "dense", literal: group.literal }));
-    if (group.uploadedFileIds.length > 0 && !dateFilterActive && !pathFilterActive) {
+    if (
+      group.uploadedFileIds.length > 0 &&
+      !dateFilterActive &&
+      !pathFilterActive &&
+      !authorityFloorActive
+    ) {
       parts.push(
         cacheFileSelect(
           group.uploadedFileIds,
@@ -613,6 +647,23 @@ function pathPrefixFilter(pathPrefix?: string[]): SQL {
 }
 
 /**
+ * Provenance floor (Biba simple-integrity / "no read down") on
+ * `sd.authority_tier`, threaded into each per-table SELECT next to the date and
+ * path filters. Ordering lives in `AUTHORITY_TIERS` (ascending); `array_position`
+ * turns a tier into its rank so a row passes iff its rank is at or above the
+ * floor's. A NULL tier coalesces to the default so it is ranked, not dropped on
+ * a NULL comparison. Empty fragment when no floor is set.
+ */
+function authorityFloorFilter(floor?: AuthorityTier): SQL {
+  if (!floor) return sql.empty();
+  const ladder = sql`ARRAY[${sql.join(
+    AUTHORITY_TIERS.map((t) => sql`${t}`),
+    sql`, `,
+  )}]::text[]`;
+  return sql` AND array_position(${ladder}, COALESCE(sd.authority_tier, ${DEFAULT_AUTHORITY_TIER})) >= ${tierRank(floor)}`;
+}
+
+/**
  * Comparator for `sort: "recency"` — newest `effectiveDate` first, rows without
  * a date sorted last, ties broken by the existing relevance score. Used to
  * reorder the retrieved candidate set before trimming to topK.
@@ -670,6 +721,7 @@ function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
     publishedAt: normalizeIsoTimestamp(r.published_at),
     modifiedAt: normalizeIsoTimestamp(r.modified_at),
     effectiveDate: normalizeIsoTimestamp(r.effective_date),
+    authorityTier: r.authority_tier ?? DEFAULT_AUTHORITY_TIER,
     collectionSlug: r.collection_slug,
     linkedFromUrl: r.linked_from_url,
     linkedFromTitle: r.linked_from_title,
@@ -728,6 +780,7 @@ type SearchRow = {
   published_at: string | null;
   modified_at: string | null;
   effective_date: string | null;
+  authority_tier: AuthorityTier;
   page_metadata: Record<string, unknown> | null;
   collection_slug: string | null;
   linked_from_url: string | null;
@@ -767,6 +820,7 @@ function pageTableSelect(
       sd.published_at AS published_at,
       sd.modified_at AS modified_at,
       sd.effective_date AS effective_date,
+      sd.authority_tier AS authority_tier,
       sd.metadata AS page_metadata,
       NULL::text AS collection_slug,
       NULL::text AS linked_from_url,
@@ -822,6 +876,7 @@ function documentTableSelect(
       sd.published_at AS published_at,
       sd.modified_at AS modified_at,
       sd.effective_date AS effective_date,
+      sd.authority_tier AS authority_tier,
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
       sd.metadata->>'linkedFromUrl' AS linked_from_url,
@@ -876,6 +931,7 @@ function fileTableSelect(
       sd.published_at AS published_at,
       sd.modified_at AS modified_at,
       sd.effective_date AS effective_date,
+      COALESCE(sd.authority_tier, ${DEFAULT_AUTHORITY_TIER}) AS authority_tier,
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
       sd.metadata->>'linkedFromUrl' AS linked_from_url,
@@ -928,6 +984,7 @@ function cacheFileSelect(
       NULL::timestamptz AS published_at,
       NULL::timestamptz AS modified_at,
       NULL::timestamptz AS effective_date,
+      ${DEFAULT_AUTHORITY_TIER}::text AS authority_tier,
       NULL::jsonb AS page_metadata,
       col.slug AS collection_slug,
       NULL::text AS linked_from_url,

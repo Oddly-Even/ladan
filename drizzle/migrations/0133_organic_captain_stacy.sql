@@ -1,0 +1,1 @@
+ALTER TABLE "uploaded_file" ADD COLUMN "authority_tier" text DEFAULT 'general_web' NOT NULL;

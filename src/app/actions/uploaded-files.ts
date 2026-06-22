@@ -14,6 +14,7 @@ import {
   BulkDeleteFilesSelectorSchema,
   type BulkDeleteFilesSelector,
 } from "@/lib/schemas/uploaded-file";
+import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
 
 /** Returns one page of files plus the collection's total count for pagination. */
 export async function listFilesForCollectionAction(
@@ -38,7 +39,12 @@ export async function uploadFileAction(slug: string, formData: FormData) {
   if (!(file instanceof File)) {
     throw new Error("missing `file` form field");
   }
-  const result = await uploadFileCommand(await authzFromSession(), slug, file);
+  const tierRaw = formData.get("authorityTier");
+  const authorityTier =
+    typeof tierRaw === "string" && (AUTHORITY_TIERS as readonly string[]).includes(tierRaw)
+      ? (tierRaw as AuthorityTier)
+      : undefined;
+  const result = await uploadFileCommand(await authzFromSession(), slug, file, authorityTier);
   revalidatePath(`/collections/${slug}`);
   return result;
 }

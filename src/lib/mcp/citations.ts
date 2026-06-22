@@ -12,6 +12,7 @@
  * in the prose (synthesis); `citations` is the machine-readable mirror.
  */
 import type { SearchHit } from "@/lib/mcp/search-service";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 
 export type RetrievalCitation = {
   /** 1-based index, matching the source's position in the result/answer. */
@@ -21,6 +22,8 @@ export type RetrievalCitation = {
   source_url: string;
   section: string | null | undefined;
   score: number;
+  /** Provenance/integrity tier of the cited source (see `src/lib/authority/tiers.ts`). */
+  authority_tier: AuthorityTier;
 };
 
 /**
@@ -36,5 +39,6 @@ export function hitsToCitations(hits: SearchHit[]): RetrievalCitation[] {
     source_url: hit.source_url,
     section: hit.section,
     score: hit.score,
+    authority_tier: hit.authorityTier,
   }));
 }

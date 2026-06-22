@@ -80,6 +80,8 @@ import {
   DatasetSourceCreateSchema,
   DatasetSourceCreateShape,
   PushSourceCreateSchema,
+  SetSourceAuthorityTierSchema,
+  SetSourceAuthorityTierShape,
   UpdateDatasetSourceSchema,
   UpdateDatasetSourceShape,
 } from "@/lib/schemas/data-source";
@@ -241,6 +243,7 @@ import {
   deleteDatasetSourceCommand,
   listDatasetSourcesCommand,
   setDatasetSourceCadenceCommand,
+  setSourceAuthorityTierCommand,
   triggerDatasetPullCommand,
   createSourceCommand,
   createSubScopeCommand,
@@ -2294,6 +2297,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     DatasetCadenceUpdateShape,
     {},
     (authz, id, body) => setDatasetSourceCadenceCommand(authz, id, body),
+  ),
+  bodyOp(
+    {
+      name: "set_source_authority_tier",
+      resource: "sources",
+      title: "Set source authority tier",
+      description:
+        "Set a source's provenance/authority tier (primary_law > authority_guidance > official_site > general_web > user_generated) and re-tier all its documents. Controls the retrieval authority floor; no re-embed.",
+    },
+    SetSourceAuthorityTierSchema,
+    SetSourceAuthorityTierShape,
+    {},
+    (authz, input) => setSourceAuthorityTierCommand(authz, input),
   ),
   defineOp<{ id: string; paused: boolean }>({
     name: "set_dataset_source_paused",

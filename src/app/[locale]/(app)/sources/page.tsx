@@ -88,6 +88,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     name: source.name,
     slug: source.slug,
     kind: source.kind,
+    authorityTier: source.authorityTier,
     collectionSlug: source.collectionSlug,
     collectionName: source.collectionName,
     crawlSourceId: source.crawlSourceId,

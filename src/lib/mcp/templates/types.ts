@@ -12,6 +12,7 @@
 import type { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { EndpointFilesProvider } from "@/lib/dcat/files/types";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 
 // ---------------------------------------------------------------------------
 // Parameter declarations
@@ -268,6 +269,13 @@ export type SearchKnowledgeToolDef = {
   resultUi?: boolean;
   /** Optional rerank_model.id — when set, `precise` mode reranks results. */
   rerankModelId?: string;
+  /**
+   * Operator-fixed provenance floor (the grant's Biba integrity level, see
+   * `src/lib/authority/tiers.ts`). Callers may raise it per query, never lower.
+   */
+  authorityFloor?: AuthorityTier;
+  /** Collapse a tier-spanning result set to its highest tier present. */
+  noMix?: boolean;
 };
 
 /**

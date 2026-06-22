@@ -16,6 +16,7 @@
  * municipalities), so a school authority never wades through byggregler.
  */
 import type { z } from "zod";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { CrawlScopeSchema, CrawlTypeSchema } from "@/lib/schemas/crawl-source";
 
 export const CATALOG_SECTORS = ["nationell", "kommun", "utbildning", "bygg"] as const;
@@ -35,6 +36,13 @@ type CatalogEntryBase = {
    * the sector display names live in the message catalogs.
    */
   sectors: readonly CatalogSector[];
+  /**
+   * Provenance / integrity tier seeded onto the installed source's
+   * `data_source.authority_tier` (see `src/lib/authority/tiers.ts`). Omit for
+   * sources whose authority is not inherently elevated — they fall through to
+   * the per-kind default and the operator can raise them later.
+   */
+  authority?: AuthorityTier;
 };
 
 export type FeedCatalogEntry = CatalogEntryBase & {

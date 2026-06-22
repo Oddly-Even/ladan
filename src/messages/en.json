@@ -1,4 +1,19 @@
 {
+  "Authority": {
+    "column": "Authority",
+    "setTier": "Set authority tier",
+    "label": "Authority tier",
+    "uploadHint": "How authoritative is this content? You can change it later.",
+    "mixedWarning": "This answer mixes sources of different authority. Effective integrity: {tier}.",
+    "effectiveIntegrity": "Effective integrity",
+    "tier": {
+      "primary_law": "Primary law",
+      "authority_guidance": "Authority guidance",
+      "official_site": "Official site",
+      "general_web": "General web",
+      "user_generated": "User generated"
+    }
+  },
   "Curated": {
     "subtitle": "Hand-authored markdown documents (Open Knowledge Format)",
     "backToCollection": "Back to knowledge space",
@@ -1576,6 +1591,14 @@
             "rerank_model_id": {
               "label": "Rerank model",
               "description": "Optional reranker for search_knowledge's precise mode. When set, precise-mode results are reordered by relevance. Leave empty for plain dense ranking."
+            },
+            "authority_floor": {
+              "label": "Authority floor",
+              "description": "Minimum provenance tier this grant may read (no read down). One of: user_generated, general_web, official_site, authority_guidance, primary_law. Leave empty for no floor. Callers may raise it per query but never go below it."
+            },
+            "no_mix": {
+              "label": "No mixed-tier answers",
+              "description": "When on, a result set that spans tiers is collapsed to its highest tier present (lower-tier hits dropped). Off by default: keep every hit above the floor and report the effective integrity instead."
             },
             "enable_deep_retrieve": {
               "label": "Expose deep_retrieve",

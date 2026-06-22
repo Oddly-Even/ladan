@@ -160,6 +160,7 @@ async function synthesizeNode(
     page_range: h.pageRange,
     section: h.section,
     score: h.score,
+    authority_tier: h.authorityTier,
     images: extractImageRefs(h.text),
   }));
 

@@ -10,6 +10,8 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
+import { inheritedAuthorityTier } from "@/lib/authority/sql";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
 import { getPiiSafeSet } from "@/lib/pii/safe-list";
 import type { LocatedChunk } from "./chunk-with-locators";
@@ -27,6 +29,11 @@ export type PersistFileChunksInput = {
   contentHash?: Buffer;
   chunks: LocatedChunk[];
   embeddingModelId: string;
+  /**
+   * Operator-assigned provenance tier for this upload (see
+   * `src/lib/authority/tiers.ts`). Omit to inherit the owning data source's tier.
+   */
+  authorityTier?: AuthorityTier;
 };
 
 export type PersistFileChunksResult = {
@@ -76,6 +83,7 @@ export async function persistFileChunks(
           updatedAt: now,
           indexedAt: now,
           effectiveDate,
+          authorityTier: input.authorityTier ?? inheritedAuthorityTier(input.dataSourceId),
           ...pii,
         })
         .onConflictDoUpdate({
@@ -96,6 +104,9 @@ export async function persistFileChunks(
             updatedAt: now,
             indexedAt: now,
             effectiveDate,
+            // Only an explicit per-upload tier is rewritten on re-ingest; an
+            // inherited tier is left to the source-level re-tier path.
+            ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
             ...pii,
           },
         })

@@ -26,6 +26,7 @@ import type {
   DatasetCadenceUpdate,
   DatasetSourceCreate,
   PushSourceCreate,
+  SetSourceAuthorityTier,
 } from "@/lib/schemas/data-source";
 import {
   createCrawlSourceForCollection,
@@ -50,6 +51,7 @@ import {
   deletePushDataSource,
   listAllDataSources,
   loadDataSource,
+  setDataSourceAuthorityTier,
   setDataSourcePaused,
   updateDatasetSourceCadence,
   type DataSourceOverviewItem,
@@ -295,6 +297,32 @@ export async function setDatasetSourceCadenceCommand(
       const updated = await updateDatasetSourceCadence(id, input.refreshIntervalMinutes);
       if (!updated) throw new Error("Dataset source not found");
       return updated;
+    },
+  );
+}
+
+/**
+ * Set a source's provenance/authority tier (see `src/lib/authority/tiers.ts`)
+ * and re-tier all its documents. Works for any data source kind. No re-embed —
+ * search reads the tier live from `source_document`.
+ */
+export async function setSourceAuthorityTierCommand(
+  authz: AuthzContext,
+  input: SetSourceAuthorityTier,
+): Promise<{ sourceId: string; authorityTier: SetSourceAuthorityTier["authorityTier"] }> {
+  await requireWritableDataSource(authz);
+  return withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: input.id,
+      params: { subtype: "authority-tier", authorityTier: input.authorityTier },
+    },
+    async () => {
+      const res = await setDataSourceAuthorityTier(input.id, input.authorityTier);
+      if (!res) throw new Error(`data source ${input.id} not found`);
+      return { sourceId: input.id, authorityTier: input.authorityTier };
     },
   );
 }

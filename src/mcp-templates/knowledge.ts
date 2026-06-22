@@ -8,6 +8,7 @@
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
+import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
 import { fileToolDefs } from "@/mcp-templates/shared/file-tools";
 import { collectionFilesProvider } from "@/lib/dcat/files/collection-files";
 
@@ -37,6 +38,21 @@ export default defineMcpTemplate({
       description:
         "Optional reranker for search_knowledge's precise mode. When set, precise-mode results are reordered by relevance. Leave empty for plain dense ranking.",
       required: false,
+    },
+    authority_floor: {
+      type: "string",
+      label: "Authority floor",
+      description:
+        "Minimum provenance tier this grant may read (Biba 'no read down'). One of: user_generated, general_web, official_site, authority_guidance, primary_law. Leave empty for no floor. Callers may raise it per query but never go below it.",
+      pattern: "^(user_generated|general_web|official_site|authority_guidance|primary_law)$",
+      required: false,
+    },
+    no_mix: {
+      type: "boolean",
+      label: "No mixed-tier answers",
+      description:
+        "When on, a result set that spans tiers is collapsed to its highest tier present (lower-tier hits dropped). Off by default: keep every hit above the floor and report the effective integrity (low-water-mark) instead.",
+      defaultValue: false,
     },
     enable_deep_retrieve: {
       type: "boolean",
@@ -243,6 +259,13 @@ export default defineMcpTemplate({
     // Rerank is per-tool: search_knowledge and deep_retrieve each carry their
     // own optional reranker so each tool's settings stay self-contained.
     const searchRerankModelId = asModelId(params.rerank_model_id);
+    // Provenance floor — validated against the ladder; an empty/invalid value
+    // means "no floor". The caller may raise it per query (see resolveSearchParams).
+    const authorityFloor =
+      typeof params.authority_floor === "string" &&
+      (AUTHORITY_TIERS as readonly string[]).includes(params.authority_floor)
+        ? (params.authority_floor as AuthorityTier)
+        : undefined;
     const deepRerankModelId = asModelId(params.deep_retrieve_rerank_model_id);
     const overviewRerankModelId = asModelId(params.overview_rerank_model_id);
     const overviewGroundednessModelId = asModelId(params.overview_groundedness_model_id);
@@ -261,6 +284,8 @@ export default defineMcpTemplate({
         collections,
         resultUi: params.result_ui === true,
         ...(searchRerankModelId ? { rerankModelId: searchRerankModelId } : {}),
+        ...(authorityFloor ? { authorityFloor } : {}),
+        ...(params.no_mix === true ? { noMix: true } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       },
       // Always emitted, like search_knowledge: the self-description ("what can

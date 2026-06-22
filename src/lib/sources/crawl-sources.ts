@@ -24,6 +24,7 @@ import {
   sourceDocument,
   usageEvent,
 } from "@/lib/db/schema";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
   ensureWebDataSourceForCollection,
@@ -88,6 +89,12 @@ export type CreateCrawlSourceInput = {
   excludeUrlPatterns?: string[];
   maxRequestsPerMinute?: number | null;
   requestDelaySeconds?: number | null;
+  /**
+   * Provenance tier for the created `data_source` (see
+   * `src/lib/authority/tiers.ts`). Omit to take the column default
+   * (`general_web`); catalog connectors pass their declared tier.
+   */
+  authorityTier?: AuthorityTier;
 };
 
 /**
@@ -170,6 +177,7 @@ export async function createCrawlSourceForCollection(
           name: existingName,
           slug: await uniqueDataSourceSlug(tx, c.id, webSourceSlug(existingName)),
           crawlSourceId: existing.id,
+          ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
         })
         .onConflictDoNothing();
       return { row: existing, reused: true, collectionId: c.id };
@@ -209,6 +217,7 @@ export async function createCrawlSourceForCollection(
       name,
       slug: await uniqueDataSourceSlug(tx, c.id, webSourceSlug(name)),
       crawlSourceId: inserted.id,
+      ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
     });
 
     return { row: inserted, reused: false, collectionId: c.id };
@@ -1126,6 +1135,7 @@ export async function listPagesForSource(
       updatedAt: sourceDocument.updatedAt,
       indexedAt: sourceDocument.indexedAt,
       effectiveDate: sourceDocument.effectiveDate,
+      authorityTier: sourceDocument.authorityTier,
       piiCounts: sourceDocument.piiCounts,
       piiMatches: sourceDocument.piiMatches,
       piiScannedAt: sourceDocument.piiScannedAt,

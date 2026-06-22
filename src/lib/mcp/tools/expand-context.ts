@@ -174,6 +174,7 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
         publishedAt: sourceDocument.publishedAt,
         modifiedAt: sourceDocument.modifiedAt,
         effectiveDate: sourceDocument.effectiveDate,
+        authorityTier: sourceDocument.authorityTier,
         collectionId: sourceDocument.collectionId,
         collectionSlug: collection.slug,
       })
@@ -210,6 +211,7 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
         publishedAt: r.publishedAt?.toISOString() ?? null,
         modifiedAt: r.modifiedAt?.toISOString() ?? null,
         effectiveDate: r.effectiveDate.toISOString(),
+        authorityTier: r.authorityTier,
         collectionSlug: r.collectionSlug,
       } satisfies SearchHit;
     });
@@ -226,6 +228,7 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
         ufId: uploadedFile.id,
         name: uploadedFile.name,
         mimeType: uploadedFile.mimeType,
+        authorityTier: uploadedFile.authorityTier,
         collectionId: uploadedFile.collectionId,
         collectionSlug: collection.slug,
       })
@@ -266,6 +269,7 @@ export async function expandContext(q: ExpandContextQuery): Promise<SearchHit[]>
           publishedAt: null,
           modifiedAt: null,
           effectiveDate: null,
+          authorityTier: r.authorityTier,
           collectionSlug: r.collectionSlug,
         }) satisfies SearchHit,
     );

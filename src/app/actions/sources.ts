@@ -19,6 +19,7 @@ import {
   DatasetCadenceUpdateSchema,
   DatasetSourceCreateSchema,
   PushSourceCreateSchema,
+  SetSourceAuthorityTierSchema,
   UpdateDatasetSourceSchema,
 } from "@/lib/schemas/data-source";
 import {
@@ -88,6 +89,7 @@ import {
   resumeSourceCommand,
   retryFailedPushDocumentsCommand,
   setPushSourcePausedCommand,
+  setSourceAuthorityTierCommand,
   setSourceTagsCommand,
   syncRobotsCommand,
   triggerRunCommand,
@@ -318,6 +320,20 @@ export async function setDatasetSourceCadenceAction(
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/open-data");
+  return result;
+}
+
+export async function setSourceAuthorityTierAction(
+  id: string,
+  authorityTier: string,
+  collectionSlug: string,
+) {
+  const result = await setSourceAuthorityTierCommand(
+    await authzFromSession(),
+    SetSourceAuthorityTierSchema.parse({ id, authorityTier }),
+  );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources");
   return result;
 }
 

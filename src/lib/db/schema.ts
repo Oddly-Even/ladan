@@ -19,6 +19,7 @@ import type { GoalExample } from "@/lib/goal-settings/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
 import { USER_ROLES } from "@/lib/auth/rbac";
+import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
 import {
   type AnyPgColumn,
   bigint,
@@ -1200,6 +1201,16 @@ export const dataSource = pgTable(
     kind: text("kind", {
       enum: ["web", "manual_upload", "push", "dataset", "curated"],
     }).notNull(),
+    /**
+     * Provenance / integrity tier — the source of truth for how trustworthy
+     * this source's content is, denormalized onto every `source_document` it
+     * owns (see `src/lib/authority/tiers.ts`). Operator-settable; catalog
+     * connectors seed their declared tier on install. Defaults to the lowest
+     * web tier so nothing is trusted until elevated.
+     */
+    authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
+      .notNull()
+      .default("general_web"),
     name: text("name").notNull(),
     /**
      * Stable identifier within the collection, set at create for every kind
@@ -1269,6 +1280,17 @@ export const sourceDocument = pgTable(
     })
       .notNull()
       .default("push"),
+    /**
+     * Denormalized provenance tier (see `src/lib/authority/tiers.ts`). Inherits
+     * the owning `data_source.authority_tier` at write time, but operator-
+     * provided content (file uploads, curated docs via OKF `integrity`) may set
+     * a per-document value. Filtered by the retrieval floor on the `sd` alias,
+     * exactly like `effective_date`/`path_text`. NOT part of `index_hash`/
+     * `content_hash`, so re-tiering never triggers a re-embed.
+     */
+    authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
+      .notNull()
+      .default("general_web"),
     externalId: text("external_id").notNull(),
     title: text("title"),
     uri: text("uri"),
@@ -1414,6 +1436,7 @@ export const sourceDocument = pgTable(
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
     index("source_document_effective_date_idx").on(t.collectionId, t.effectiveDate),
+    index("source_document_authority_tier_idx").on(t.collectionId, t.authorityTier),
     // Hot path for the push drain job's claim query. Partial predicate keeps it
     // tiny even with hundreds of thousands of `ready` rows; `createdAt` gives
     // FIFO drain order.
@@ -1786,6 +1809,16 @@ export const uploadedFile = pgTable(
     sizeBytes: integer("size_bytes").notNull(),
     status: text("status", { enum: ["queued", "processing", "ready", "failed"] }).notNull(),
     error: text("error"),
+    /**
+     * Operator-assigned provenance tier for this upload (see
+     * `src/lib/authority/tiers.ts`), chosen at upload time. Copied onto the
+     * file's `source_document.authority_tier` at ingest so first-party uploads
+     * can be elevated per-file (manual uploads share one data source, so the
+     * tier can't live on the source). Defaults to the lowest web tier.
+     */
+    authorityTier: text("authority_tier", { enum: AUTHORITY_TIER_VALUES })
+      .notNull()
+      .default("general_web"),
     /**
      * Resolved from collection.embedding_model_id at upload time. Stored
      * explicitly so a later Collection-level swap doesn't make existing files

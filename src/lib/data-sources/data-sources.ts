@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -147,9 +148,34 @@ const uniquePushSlug = (collectionId: string, name: string): Promise<string> =>
  * config lives in `config`; `next_refresh_at = now()` so the next sweep tick
  * (≤1 min) runs the first pull — the caller may also enqueue one immediately.
  */
+/**
+ * Set a source's provenance tier and re-tier all of its documents in one
+ * transaction (see `src/lib/authority/tiers.ts`). No re-embed / reconcile —
+ * `authority_tier` is not part of any content hash and search reads it live
+ * from `source_document`. Returns null when the id is unknown.
+ */
+export async function setDataSourceAuthorityTier(
+  dataSourceId: string,
+  tier: AuthorityTier,
+): Promise<{ collectionId: string } | null> {
+  return db.transaction(async (tx) => {
+    const [ds] = await tx
+      .update(dataSource)
+      .set({ authorityTier: tier })
+      .where(eq(dataSource.id, dataSourceId))
+      .returning({ collectionId: dataSource.collectionId });
+    if (!ds) return null;
+    await tx
+      .update(sourceDocument)
+      .set({ authorityTier: tier })
+      .where(eq(sourceDocument.dataSourceId, dataSourceId));
+    return { collectionId: ds.collectionId };
+  });
+}
+
 export async function createDatasetSourceForCollection(
   collectionSlug: string,
-  input: { name: string; config: Record<string, unknown> },
+  input: { name: string; config: Record<string, unknown>; authorityTier?: AuthorityTier },
 ): Promise<DataSourcePublic> {
   const col = await loadCollectionBySlug(collectionSlug);
   if (!col) throw new Error(`collection ${collectionSlug} not found`);
@@ -164,6 +190,7 @@ export async function createDatasetSourceForCollection(
       slug,
       config: input.config,
       nextRefreshAt: new Date(),
+      ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
     })
     .returning();
   if (!row) throw new Error("insert returned no row");

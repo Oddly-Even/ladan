@@ -13,7 +13,7 @@ A curated source is a `data_source` of kind `curated`, owned 1:1 by a collection
 Each OKF concept is one `source_document` of kind `curated`:
 
 - **Concept id** is the document's bundle path without the `.md` suffix, for example `services/permits/building`. It is the `external_id` (the per-source unique key). Its directory segments become the browse `path[]`, and its leaf is the title fallback.
-- **Frontmatter** is YAML metadata. `type` is required. The recommended keys are `title`, `description`, `resource` (a URI for the underlying asset), `tags`, and `timestamp` (ISO 8601, mapped to the document's modified date). Unknown keys are preserved verbatim in `metadata` so an export round-trips.
+- **Frontmatter** is YAML metadata. `type` is required. The recommended keys are `title`, `description`, `resource` (a URI for the underlying asset), `tags`, `timestamp` (ISO 8601, mapped to the document's modified date), and `integrity` (the document's [authority tier](authority-tiers.md)). Unknown keys are preserved verbatim in `metadata` so an export round-trips.
 - **Body** is markdown.
 
 Concept ids are validated (`src/lib/curated/concept-id.ts`): no `.md` suffix, no leading slash, no `.`/`..` segments, no backslashes or control characters, and the reserved OKF filenames `index` and `log` are rejected as leaves.
@@ -23,6 +23,8 @@ Concept ids are validated (`src/lib/curated/concept-id.ts`): no `.md` suffix, no
 Curated writes reuse the push pipeline. A save writes the `source_document` row, a drain job chunks and embeds it, and a reconcile copies the vectors into the collection's Tier-2 search tables. The REST push routes stay push-only (`resolvePushCtx` asserts kind `push`); curated writes go through the command layer and a separate `resolveCuratedCtx`.
 
 Curated documents get their own Tier-2 partition (`PageType` `curated`). `search_knowledge` returns them by default and accepts `types: ["curated"]` to retrieve only authoritative curated content.
+
+A curated source defaults to the `user_generated` [authority tier](authority-tiers.md) until an operator elevates it. Set a document's tier with the OKF `integrity` frontmatter key (one of the ladder values). It maps to that one document's `source_document.authority_tier` and overrides the source default. Omit it to inherit the source's tier.
 
 ## Internal links
 

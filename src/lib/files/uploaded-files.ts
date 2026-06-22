@@ -7,6 +7,7 @@
 import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
+import type { AuthorityTier } from "@/lib/authority/tiers";
 import { recordDcatFileChanges } from "@/lib/dcat/changelog";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
@@ -73,6 +74,8 @@ export type CreateUploadedFileInput = {
   externalId?: string;
   /** Crawled dataset files: the page the tabular link was found on. */
   linkedFromUrl?: string;
+  /** Operator-assigned provenance tier; defaults to the column default when omitted. */
+  authorityTier?: AuthorityTier;
 };
 
 export async function createUploadedFile(input: CreateUploadedFileInput): Promise<UploadedFileRow> {
@@ -91,6 +94,7 @@ export async function createUploadedFile(input: CreateUploadedFileInput): Promis
       embeddingModelId: input.embeddingModelId,
       storageKey: input.storageKey,
       contentHash: input.contentHash,
+      ...(input.authorityTier ? { authorityTier: input.authorityTier } : {}),
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
@@ -193,6 +197,7 @@ export async function listUploadedFilesForCollection(
       sizeBytes: uploadedFile.sizeBytes,
       status: uploadedFile.status,
       error: uploadedFile.error,
+      authorityTier: uploadedFile.authorityTier,
       embeddingModelId: uploadedFile.embeddingModelId,
       pageCount: uploadedFile.pageCount,
       createdAt: uploadedFile.createdAt,
@@ -249,6 +254,7 @@ export async function loadUploadedFilePreview(
       sizeBytes: uploadedFile.sizeBytes,
       status: uploadedFile.status,
       error: uploadedFile.error,
+      authorityTier: uploadedFile.authorityTier,
       embeddingModelId: uploadedFile.embeddingModelId,
       pageCount: uploadedFile.pageCount,
       createdAt: uploadedFile.createdAt,

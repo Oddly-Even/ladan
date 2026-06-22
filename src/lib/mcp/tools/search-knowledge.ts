@@ -42,6 +42,13 @@ import { extractImageRefs } from "@/lib/files/image-rewrite";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { hitsToCitations } from "@/lib/mcp/citations";
 import {
+  AUTHORITY_TIERS,
+  AUTHORITY_TIER_VALUES,
+  maxTier,
+  provenanceEnvelope,
+  type AuthorityTier,
+} from "@/lib/authority/tiers";
+import {
   recordQuerySignal,
   toRetrievedSources,
   type RetrievedSource,
@@ -116,6 +123,19 @@ export const SearchKnowledgeConfigSchema = z.object({
    * reach (see `resolveSearchParams`), so it lives in config.
    */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /**
+   * Operator-fixed provenance floor — the grant's Biba integrity level (see
+   * `src/lib/authority/tiers.ts`). Only content at or above this tier is
+   * returned; the caller may RAISE it per call but never lower it. Omit for no
+   * floor. A deployment decision, so it lives in config.
+   */
+  authorityFloor: z.enum(AUTHORITY_TIER_VALUES).optional(),
+  /**
+   * When true, a result set that spans tiers is collapsed to its highest tier
+   * present (drop lower-tier hits) — a hard isolation switch. Default off:
+   * keep every hit above the floor and report the low-water-mark instead.
+   */
+  noMix: z.boolean().optional(),
   /**
    * Optional rerank model. When set, `precise` mode over-fetches candidates
    * and reranks them down to top_k. Unset → dense kNN order (current behavior).
@@ -209,6 +229,12 @@ export const SearchKnowledgeInputSchema = z.object({
         .describe(
           'Restrict to documents under this folder subtree (ancestor chain, root-first), e.g. ["Shared Documents","HR"] returns everything in HR and below. Only documents pushed with a folder path match; crawled pages and uploaded files are excluded when set.',
         ),
+      authority_floor: z
+        .enum(AUTHORITY_TIER_VALUES)
+        .optional()
+        .describe(
+          "Minimum provenance/authority tier to return (primary_law > authority_guidance > official_site > general_web > user_generated). Raises the grant's configured floor for this call; it can never go below it. Use when an answer must rest on authoritative sources only.",
+        ),
     })
     .optional()
     .describe("Optional metadata filters applied before ranking."),
@@ -236,9 +262,10 @@ export function resolveSearchParams(
       date_from?: string;
       date_to?: string;
       path_prefix?: string[];
+      authority_floor?: AuthorityTier;
     };
   },
-  config: { types?: PageType[] },
+  config: { types?: PageType[]; authorityFloor?: AuthorityTier; noMix?: boolean },
 ): {
   topK: number;
   expand: boolean;
@@ -247,6 +274,8 @@ export function resolveSearchParams(
   dateFrom: string | undefined;
   dateTo: string | undefined;
   pathPrefix: string[] | undefined;
+  authorityFloor: AuthorityTier | undefined;
+  noMix: boolean;
 } {
   const mode = params.mode ?? "broad";
   const topK = params.top_k ?? TOP_K_DEFAULT_BY_MODE[mode];
@@ -264,6 +293,16 @@ export function resolveSearchParams(
     const narrowed = requested.filter((t) => ceiling.includes(t));
     types = narrowed.length > 0 ? narrowed : ceiling;
   }
+
+  // Authority floor: the caller may only RAISE the operator's floor, never go
+  // below it (Biba — a subject can raise its own integrity level, not lower it).
+  const configFloor = config.authorityFloor;
+  const requestedFloor = params.filters?.authority_floor;
+  const authorityFloor =
+    configFloor && requestedFloor
+      ? maxTier(configFloor, requestedFloor)
+      : (configFloor ?? requestedFloor);
+
   return {
     topK,
     expand,
@@ -272,6 +311,8 @@ export function resolveSearchParams(
     dateFrom: params.filters?.date_from,
     dateTo: params.filters?.date_to,
     pathPrefix: params.filters?.path_prefix,
+    authorityFloor,
+    noMix: config.noMix ?? false,
   };
 }
 
@@ -350,6 +391,8 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               dateFrom,
               dateTo,
               pathPrefix,
+              authorityFloor,
+              noMix,
             } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
             const attribution = {
               mcpServerId,
@@ -377,12 +420,13 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
                 dateFrom,
                 dateTo,
                 pathPrefix,
+                authorityFloor,
                 sort: resolvedSort,
                 attribution,
               },
               args.searchDeps,
             );
-            const finalHits = reranking
+            const reranked = reranking
               ? await rerankHits(
                   {
                     rerankModelId: args.config.rerankModelId!,
@@ -394,6 +438,9 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
                   args.rerankDeps,
                 )
               : hits;
+            // No-mix isolation: collapse a tier-spanning set to its highest tier
+            // present (a set-level low-water-mark raise, distinct from the floor).
+            const finalHits = noMix ? collapseToTopTier(reranked) : reranked;
             hitCount = finalHits.length;
             // Hits arrive sorted by score desc, so the first hit's score is the top.
             topScore = finalHits[0]?.score ?? null;
@@ -534,6 +581,14 @@ function structuredContentFor(
       scope_documents: options.coverage.scopeDocuments,
     };
   }
+  if (hits.length > 0) {
+    const env = provenanceEnvelope(hits.map((h) => h.authorityTier));
+    structured.provenance = {
+      tiers: env.histogram,
+      effective_integrity: env.effectiveIntegrity,
+      mixed: env.mixed,
+    };
+  }
   // The interactive search-results MCP App additionally reads `query` + `hits`
   // (title/uri/score/snippet cards); emit those only when the UI is opted in.
   if (options?.resultUi) {
@@ -551,6 +606,32 @@ function structuredContentFor(
 /** Distinct owning documents/files among the hits (a page and its chunks count once). */
 function distinctSourceCount(hits: SearchHit[]): number {
   return new Set(hits.map((h) => h.sourceId)).size;
+}
+
+/**
+ * Drop every hit below the highest tier present (no-mix isolation). A pure
+ * set-level low-water-mark raise: when a higher tier matched, lower-tier hits
+ * are discarded so the answer rests only on its most authoritative sources.
+ */
+function collapseToTopTier(hits: SearchHit[]): SearchHit[] {
+  const top = provenanceEnvelope(hits.map((h) => h.authorityTier)).topTier;
+  if (!top) return hits;
+  return hits.filter((h) => h.authorityTier === top);
+}
+
+/**
+ * Model-visible provenance line: the tier histogram (highest first) plus the
+ * Biba low-water-mark (`effective integrity`) and a `mixed` marker. English on
+ * purpose, like the Coverage line — a machine-readable marker, not UI chrome.
+ */
+function provenanceLine(env: ReturnType<typeof provenanceEnvelope>): string | null {
+  if (!env.effectiveIntegrity) return null;
+  const parts = [...AUTHORITY_TIERS]
+    .reverse()
+    .filter((t) => env.histogram[t])
+    .map((t) => `${t} ×${env.histogram[t]}`);
+  const mixed = env.mixed ? " (mixed)" : "";
+  return `Provenance: ${parts.join(", ")} — effective integrity: ${env.effectiveIntegrity}${mixed}.`;
 }
 
 /**
@@ -596,6 +677,7 @@ function buildResult(
     ]),
     isError: false,
   };
+  const env = provenanceEnvelope(hits.map((h) => h.authorityTier));
   if (options?.coverage) {
     // Model-visible coverage line (hosts are not required to surface
     // structuredContent / _meta to the model). English on purpose, like the
@@ -604,11 +686,21 @@ function buildResult(
       type: "text",
       text: `Coverage: ${hits.length} hits from ${distinctSourceCount(hits)} distinct sources, out of ${options.coverage.scopeDocuments} indexed documents in scope.`,
     });
+    // Provenance envelope rides next to Coverage (same envelope class): which
+    // tiers fed the answer + the low-water-mark, so the model sees when
+    // authoritative content got mixed with weaker sources.
+    const line = provenanceLine(env);
+    if (line) result.content.push({ type: "text", text: line });
   }
   result.structuredContent = structuredContentFor(hits, options);
-  if (truncated) {
-    result._meta = { "ladan.truncated": true };
-  }
+  result._meta = {
+    ...(truncated ? { "ladan.truncated": true } : {}),
+    "ladan.provenance": {
+      tiers: env.histogram,
+      effectiveIntegrity: env.effectiveIntegrity,
+      mixed: env.mixed,
+    },
+  };
   return result;
 }
 
@@ -629,6 +721,10 @@ function attributionHeader(hit: SearchHit): string {
   if (hit.folderPath && hit.folderPath.length > 0) {
     head += ` [${hit.folderPath.join(" / ")}]`;
   }
+  // Provenance marker so the model can weigh each source's authority and cite
+  // "per SFS …" vs "a forum post". English token by design — like the Coverage
+  // / Provenance lines, a machine-readable marker, not localized chrome.
+  head += ` {${hit.authorityTier.replace(/_/g, " ")}}`;
   return head;
 }
 
@@ -677,6 +773,7 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
     "ladan.sourceType": hit.sourceType,
     "ladan.sourceId": hit.sourceId,
     "ladan.score": hit.score,
+    "ladan.authorityTier": hit.authorityTier,
     // The original source's MIME type (text/html, application/pdf, …). The
     // resource block's own `mimeType` describes the payload we embed — which is
     // always Markdown — so the source type lives here instead.

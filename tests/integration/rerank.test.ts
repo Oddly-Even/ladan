@@ -42,6 +42,7 @@ function hit(id: string, text: string, score: number): SearchHit {
     publishedAt: null,
     modifiedAt: null,
     effectiveDate: null,
+    authorityTier: "general_web",
     collectionSlug: null,
   };
 }

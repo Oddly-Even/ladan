@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { inheritedAuthorityTier } from "@/lib/authority/sql";
+import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
 import {
   collection,
   dataSource,
@@ -219,7 +221,7 @@ async function writeSourceDocumentRow(
   kind: WriteDocKind,
   input: UpsertSourceDocumentInput,
   resolvedCtx: WriteCtx,
-  opts?: { dates?: PageDates },
+  opts?: { dates?: PageDates; authorityTier?: AuthorityTier },
 ): Promise<UpsertRawOutcome> {
   const resolved = contentFromInput(input);
   const rawText = resolved.text.trim();
@@ -296,6 +298,9 @@ async function writeSourceDocumentRow(
       modifiedAt,
       dateSources: dates.dateSources,
       effectiveDate,
+      // Operator-provided content (curated OKF `integrity`) sets its own
+      // per-document tier; bulk push inherits the owning source's tier.
+      authorityTier: opts?.authorityTier ?? inheritedAuthorityTier(dataSourceId),
       ...pii,
     })
     .onConflictDoUpdate({
@@ -322,6 +327,9 @@ async function writeSourceDocumentRow(
         modifiedAt,
         dateSources: dates.dateSources,
         effectiveDate,
+        // Only an explicit per-document tier is rewritten on update; an inherited
+        // tier is left untouched so an operator's source-level re-tiering survives.
+        ...(opts?.authorityTier ? { authorityTier: opts.authorityTier } : {}),
         ...pii,
       },
       // Dedup short-circuit: only (re)write when SOMETHING changed (content,
@@ -706,8 +714,22 @@ export async function upsertCuratedDoc(
       metadata: input.frontmatter,
     },
     resolvedCtx,
-    { dates: curatedDates(input.frontmatter) },
+    {
+      dates: curatedDates(input.frontmatter),
+      // OKF `integrity` is a per-document provenance tier the operator assigns
+      // (see docs/curated-knowledge.md). Stored verbatim in `metadata` too, so a
+      // change to it shifts the row hash and the update fires.
+      authorityTier: curatedIntegrity(input.frontmatter),
+    },
   );
+}
+
+/** Read + validate the optional OKF `integrity` frontmatter key as a tier. */
+function curatedIntegrity(frontmatter: CuratedDocUpsert["frontmatter"]): AuthorityTier | undefined {
+  const raw = frontmatter.integrity;
+  return typeof raw === "string" && (AUTHORITY_TIERS as readonly string[]).includes(raw)
+    ? (raw as AuthorityTier)
+    : undefined;
 }
 
 export type CuratedDocRow = {

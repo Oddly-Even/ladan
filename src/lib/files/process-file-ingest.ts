@@ -295,6 +295,7 @@ export async function indexExtractionForFile(
     contentHash: createHash("sha256").update(extraction.fullMarkdown).digest(),
     chunks,
     embeddingModelId: model.id,
+    authorityTier: file.authorityTier,
   });
 
   // ---- Finalize -------------------------------------------------------
