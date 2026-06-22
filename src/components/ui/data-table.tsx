@@ -6,10 +6,18 @@
  * one column contract instead of re-implementing `<Card><Table>…` markup.
  *
  * Column conventions live in `column.meta` (see `DataTableColumnMeta`):
- *   - `width`    — Tailwind width class (`w-36`, `w-[12rem]`); the table is
- *                  always `table-fixed`, so widthless columns share the rest.
- *   - `align`    — header + cell text alignment.
- *   - `truncate` — ellipsize the cell (pairs with a `title` on the content).
+ *   - `width`     — Tailwind width class (`w-36`, `w-[12rem]`); the table is
+ *                   always `table-fixed`, so widthless columns share the rest.
+ *   - `minWidth`  — Tailwind `min-w-*` floor. Put it on the flexible title
+ *                   column so it can never be crushed to nothing by the fixed
+ *                   columns; when the floor exceeds the column's share the table
+ *                   scrolls horizontally (the container is `overflow-x-auto`)
+ *                   instead of starving the title.
+ *   - `hideBelow` — responsive breakpoint below which the whole column drops
+ *                   (`"md"` → `hidden md:table-cell`). Put it on secondary
+ *                   numeric/date columns so the title keeps room on narrow widths.
+ *   - `align`     — header + cell text alignment.
+ *   - `truncate`  — ellipsize the cell (pairs with a `title` on the content).
  *
  * Sorting is client-side by default (enable per column with `enableSorting`).
  * Server-paginated lists keep their href-driven `ListPagination` *below* this
@@ -63,6 +71,18 @@ declare module "@tanstack/react-table" {
   interface ColumnMeta<TData extends RowData, TValue> {
     /** Tailwind width class for the column, e.g. `w-36` or `w-[12rem]`. */
     width?: string;
+    /**
+     * Tailwind `min-w-*` floor applied to the head + cell. Use on the flexible
+     * title column so it can never collapse below a readable width — the table
+     * scrolls horizontally rather than crushing it.
+     */
+    minWidth?: string;
+    /**
+     * Responsive breakpoint below which the whole column (head + cell) is
+     * hidden. Use on secondary numeric/date columns so the title keeps room on
+     * narrow viewports.
+     */
+    hideBelow?: "sm" | "md" | "lg" | "xl";
     /** Header + cell horizontal alignment. */
     align?: Align;
     /** Ellipsize the cell (applies `max-w-0 truncate`). */
@@ -78,6 +98,15 @@ const alignClass: Record<Align, string> = {
   left: "text-left",
   right: "text-right",
   center: "text-center",
+};
+
+// Static map so Tailwind sees the literal class strings (no runtime interpolation
+// that the JIT scanner would miss). Applied to head + cell so a column drops as a unit.
+const hideBelowClass: Record<"sm" | "md" | "lg" | "xl", string> = {
+  sm: "hidden sm:table-cell",
+  md: "hidden md:table-cell",
+  lg: "hidden lg:table-cell",
+  xl: "hidden xl:table-cell",
 };
 
 export function DataTable<TData, TValue>({
@@ -177,6 +206,8 @@ export function DataTable<TData, TValue>({
                     className={cn(
                       "text-muted-foreground font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase",
                       meta?.width,
+                      meta?.minWidth,
+                      meta?.hideBelow && hideBelowClass[meta.hideBelow],
                       meta?.align && alignClass[meta.align],
                       meta?.headerClassName,
                     )}
@@ -224,7 +255,12 @@ export function DataTable<TData, TValue>({
                         <TableCell
                           key={cell.id}
                           truncate={meta?.truncate}
-                          className={cn(meta?.align && alignClass[meta.align], meta?.cellClassName)}
+                          className={cn(
+                            meta?.minWidth,
+                            meta?.hideBelow && hideBelowClass[meta.hideBelow],
+                            meta?.align && alignClass[meta.align],
+                            meta?.cellClassName,
+                          )}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>

@@ -86,6 +86,9 @@ export function CollectionsTable({
                   {format.number(c.needAttention)}
                 </Badge>
               ) : null}
+            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-muted-foreground truncate font-mono text-[11px]">{c.slug}</span>
               {c.tags.map((tag) => (
                 <Badge
                   key={tag.id}
@@ -96,11 +99,10 @@ export function CollectionsTable({
                 </Badge>
               ))}
             </span>
-            <span className="text-muted-foreground truncate font-mono text-[11px]">{c.slug}</span>
           </div>
         );
       },
-      meta: { truncate: true },
+      meta: { truncate: true, minWidth: "min-w-[14rem]" },
     },
     {
       id: "model",
@@ -114,7 +116,7 @@ export function CollectionsTable({
         ) : (
           <span className="text-muted-foreground text-[12px]">—</span>
         ),
-      meta: { width: "w-48", truncate: true },
+      meta: { width: "w-48", truncate: true, hideBelow: "xl" },
     },
     {
       id: "sources",
@@ -132,7 +134,7 @@ export function CollectionsTable({
           {row.original.fileCount > 0 ? format.number(row.original.fileCount) : "—"}
         </span>
       ),
-      meta: { width: "w-20", align: "right" },
+      meta: { width: "w-20", align: "right", hideBelow: "lg" },
     },
     {
       id: "endpoints",
@@ -142,7 +144,7 @@ export function CollectionsTable({
           {row.original.mcpServerCount > 0 ? format.number(row.original.mcpServerCount) : "—"}
         </span>
       ),
-      meta: { width: "w-28", align: "right" },
+      meta: { width: "w-28", align: "right", hideBelow: "lg" },
     },
     {
       id: "lastCrawl",
@@ -154,7 +156,7 @@ export function CollectionsTable({
             : tCard("neverCrawled")}
         </span>
       ),
-      meta: { width: "w-40" },
+      meta: { width: "w-40", hideBelow: "md" },
     },
     {
       id: "created",
@@ -164,7 +166,7 @@ export function CollectionsTable({
           {format.dateTime(new Date(row.original.createdAt), { day: "numeric", month: "short" })}
         </span>
       ),
-      meta: { width: "w-24" },
+      meta: { width: "w-24", hideBelow: "lg" },
     },
   ];
 

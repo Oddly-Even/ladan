@@ -11,6 +11,13 @@ import { cn } from "@/lib/utils";
  * content is unbounded (URLs, names, descriptions). The `truncate` prop bundles
  * the `max-w-0 truncate` combo that actually ellipsizes — plain `truncate` is a
  * no-op without a bounded width. See `crawls/page.tsx` for the canonical layout.
+ *
+ * Most list tables go through `DataTable` (src/components/ui/data-table.tsx)
+ * instead of these primitives directly; it owns the convention and adds the
+ * `minWidth` (floor on the flexible title column) and `hideBelow` (drop a
+ * secondary column on narrow viewports) `column.meta` knobs. Reach for those
+ * before hand-tuning widths — they are how a title column stops getting starved
+ * on smaller screens.
  */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (

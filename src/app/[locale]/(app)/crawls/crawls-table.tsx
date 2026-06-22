@@ -71,10 +71,11 @@ export function CrawlsTable({
         </div>
       ),
       // The source URL is the row's clickable title and the only flexible
-      // column: with `table-fixed` it absorbs the space the fixed columns leave,
-      // so the kind/health/status columns are kept narrow enough that this one
-      // always has real width (a zero-width title can't be read or clicked).
-      meta: { truncate: true },
+      // column: with `table-fixed` it absorbs the space the fixed columns leave.
+      // `minWidth` is its floor — once the fixed columns would crush it below
+      // that, the table scrolls horizontally instead (a zero-width title can't be
+      // read or clicked). `hideBelow` on the others drops them first on narrow widths.
+      meta: { truncate: true, minWidth: "min-w-[16rem]" },
     },
     {
       id: "kind",
@@ -94,7 +95,7 @@ export function CrawlsTable({
         ) : (
           <HealthBadge kind={row.original.healthKind} reason={row.original.healthReason} />
         ),
-      meta: { width: "w-24" },
+      meta: { width: "w-24", hideBelow: "md" },
     },
     {
       id: "lastStatus",
@@ -115,7 +116,7 @@ export function CrawlsTable({
         ) : (
           <span className="text-muted-foreground text-[12px]">—</span>
         ),
-      meta: { width: "w-36" },
+      meta: { width: "w-36", hideBelow: "sm" },
     },
     {
       id: "lastRun",
@@ -129,7 +130,7 @@ export function CrawlsTable({
               : "—"}
         </span>
       ),
-      meta: { width: "w-40" },
+      meta: { width: "w-40", hideBelow: "lg" },
     },
     {
       id: "actions",

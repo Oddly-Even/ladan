@@ -92,7 +92,7 @@ export function SourcesTable({
           </div>
         );
       },
-      meta: { truncate: true },
+      meta: { truncate: true, minWidth: "min-w-[14rem]" },
     },
     {
       id: "kind",
@@ -100,7 +100,7 @@ export function SourcesTable({
       cell: ({ row }) => (
         <KindBadge kind={row.original.kind} label={t(`kind.${row.original.kind}`)} />
       ),
-      meta: { width: "w-44" },
+      meta: { width: "w-44", hideBelow: "md" },
     },
     {
       id: "collection",
@@ -114,7 +114,7 @@ export function SourcesTable({
           {row.original.collectionName}
         </Link>
       ),
-      meta: { width: "w-52", truncate: true },
+      meta: { width: "w-52", truncate: true, hideBelow: "lg" },
     },
     {
       id: "documents",
@@ -129,7 +129,7 @@ export function SourcesTable({
           ) : null}
         </span>
       ),
-      meta: { width: "w-28" },
+      meta: { width: "w-28", hideBelow: "sm" },
     },
     {
       id: "created",
@@ -139,7 +139,7 @@ export function SourcesTable({
           {format.dateTime(new Date(row.original.createdAt), { dateStyle: "medium" })}
         </span>
       ),
-      meta: { width: "w-36" },
+      meta: { width: "w-36", hideBelow: "lg" },
     },
     {
       id: "actions",
