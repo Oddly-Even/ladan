@@ -3,12 +3,11 @@ import { Building2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { ResourceTagRow } from "@/lib/resource-tags";
 
-// Domain tags (`dept:*`) are operator org-structure, not free-form labels — they
-// get a distinct treatment (icon + soft variant) so they stand out from regular
-// tags. `dept:` mirrors DOMAIN_KEY_PREFIX in src/lib/auth/domain-scope.ts.
-const isDomainTag = (key: string) => key.startsWith("dept:");
-const domainTagName = (tag: Pick<ResourceTagRow, "key" | "label">) =>
-  tag.label || tag.key.slice("dept:".length);
+// Domain tags (`scope='domain'`) are operator org-structure for ABAC access
+// scoping, not free-form content labels — they get a distinct treatment (icon +
+// soft variant) so they stand out from regular tags.
+const isDomainTag = (tag: Pick<ResourceTagRow, "scope">) => tag.scope === "domain";
+const domainTagName = (tag: Pick<ResourceTagRow, "key" | "label">) => tag.label || tag.key;
 
 type ResourceTagTranslationKey =
   | "mcpGenerated"
@@ -37,7 +36,7 @@ export async function ResourceTagBadges({
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1">
       {tags.map((tag) =>
-        isDomainTag(tag.key) ? (
+        isDomainTag(tag) ? (
           <Badge
             key={tag.id}
             variant="soft"

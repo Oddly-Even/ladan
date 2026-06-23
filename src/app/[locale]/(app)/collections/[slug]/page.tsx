@@ -30,6 +30,7 @@ import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { SourceCatalogPanel } from "./source-catalog-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,11 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     collectionEmbeddingClearance(c.id),
     collectionDerivedClassification(c.id),
   ]);
+
+  // The resource's current user content tags — the editor's starting set.
+  const contentTags = tags
+    .filter((t) => t.kind === "user" && t.scope === "content")
+    .map((t) => ({ key: t.key, label: t.label }));
 
   // Wizard inputs for "Skapa API-nyckel" from the Endpoints tab — mirrors the
   // /api-keys page: the collection picker offers every collection (this one
@@ -118,7 +124,16 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <span aria-hidden>·</span>
               <span>{t("dim", { dim: model.dim })}</span>
             </span>
-            <ResourceTagBadges tags={tags} />
+            <span className="flex flex-wrap items-center gap-2">
+              <ResourceTagBadges tags={tags} />
+              {c.externallyManaged ? null : (
+                <ResourceTagEditor
+                  target={{ kind: "collection", slug: c.slug }}
+                  aiSuggest={{ type: "collection", resourceId: c.id }}
+                  initialTags={contentTags}
+                />
+              )}
+            </span>
             <DerivedClassificationSummary
               authority={derived.authority}
               sensitivity={derived.sensitivity}

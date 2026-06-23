@@ -1713,12 +1713,60 @@ export const resourceTag = pgTable(
     kind: text("kind", { enum: ["system", "user"] })
       .notNull()
       .default("user"),
+    /**
+     * What the tag is FOR, orthogonal to `kind` (who applied it). `content` tags
+     * organize/filter the corpus and are governed by the controlled vocabulary
+     * (`tag_vocabulary`). `domain` tags group collections for end-user ABAC
+     * access scoping (`api_key_user_binding.tagKey`) and are kept out of every
+     * content-tagging surface. Replaces the old `dept:` key-prefix convention.
+     */
+    scope: text("scope", { enum: ["content", "domain"] })
+      .notNull()
+      .default("content"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("resource_tag_resource_key_uq").on(t.resourceType, t.resourceId, t.key),
+    // Scope is part of identity so a key can exist as both a content and a domain
+    // tag on one resource without colliding.
+    uniqueIndex("resource_tag_resource_key_uq").on(t.resourceType, t.resourceId, t.key, t.scope),
     index("resource_tag_resource_idx").on(t.resourceType, t.resourceId),
     index("resource_tag_key_idx").on(t.key),
+  ],
+);
+
+/**
+ * Controlled tag vocabulary — the operator-approved, finite set of canonical
+ * tags. `resource_tag` holds the per-resource ASSIGNMENTS; this table holds the
+ * allowed VALUES. AI-assisted tagging classifies resources against the
+ * `approved` rows only, so the unique-tag count is bounded by this table's size
+ * (the answer to free-form tag drift). `candidate` rows are AI suggestions
+ * awaiting operator approval; only `approved` keys may be assigned.
+ */
+export const tagVocabulary = pgTable(
+  "tag_vocabulary",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Canonical key — matches the `resource_tag.key` regex `^[a-z0-9][a-z0-9-]*$`, ≤60. */
+    key: text("key").notNull(),
+    /** Display label (Swedish-facing user content, not i18n chrome). */
+    label: text("label").notNull(),
+    /** One line describing the tag — steers the classifier and informs the operator. */
+    description: text("description"),
+    /** Optional light grouping so the vocabulary stays scannable. */
+    facet: text("facet", { enum: ["topic", "content-type", "audience"] }),
+    status: text("status", { enum: ["candidate", "approved"] })
+      .notNull()
+      .default("candidate"),
+    /** Provenance of the entry: proposed by the helper model or added by hand. */
+    source: text("source", { enum: ["ai", "operator"] })
+      .notNull()
+      .default("operator"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("tag_vocabulary_key_uq").on(t.key),
+    index("tag_vocabulary_status_idx").on(t.status),
   ],
 );
 
@@ -2219,6 +2267,8 @@ export const usageEvent = pgTable(
         "gap-remediation",
         "source-type-advisor",
         "curated-authoring",
+        "tag-vocabulary",
+        "tag-assignment",
         "insights-embed",
         "insights-label",
         "qa-embed",

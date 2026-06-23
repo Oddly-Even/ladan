@@ -393,6 +393,25 @@ import {
   SuggestGapRemediationShape,
 } from "@/lib/schemas/gap-remediation";
 import {
+  applyResourceTagsCommand,
+  applyTagVocabularyCommand,
+  listTagVocabularyCommand,
+  renderResourceTagsSuggestion,
+  renderVocabularySuggestion,
+  suggestResourceTagsCommand,
+  suggestTagVocabularyCommand,
+} from "@/lib/commands/tags";
+import {
+  ApplyResourceTagsSchema,
+  ApplyResourceTagsShape,
+  ApplyVocabularySchema,
+  ApplyVocabularyShape,
+  SuggestResourceTagsSchema,
+  SuggestResourceTagsShape,
+  SuggestVocabularySchema,
+  SuggestVocabularyShape,
+} from "@/lib/schemas/tag-vocabulary";
+import {
   cleanupOrphansCommand,
   enqueuePiiBackfillCommand,
   enqueuePiiRemaskCommand,
@@ -461,6 +480,18 @@ const SetTagsShape = {
     .describe("Tags to add. Add-semantics: existing tags are kept; re-applying is a no-op."),
 };
 const SetTagsSchema = z.object(SetTagsShape);
+
+/** Collections also accept a `scope`: `content` (filtering) or `domain` (ABAC). */
+const SetCollectionTagsShape = {
+  ...SetTagsShape,
+  scope: z
+    .enum(["content", "domain"])
+    .default("content")
+    .describe(
+      "content = organize/filter the corpus (the controlled vocabulary). domain = group collections for end-user ABAC access scoping.",
+    ),
+};
+const SetCollectionTagsSchema = z.object(SetCollectionTagsShape);
 
 /** Wire shapes for the template-server ops (no schemas module export — the web
  * wizard composes these inline too). `toolOverrides` is deliberately not on the
@@ -649,14 +680,14 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "collections",
       title: "Tag collection",
       description:
-        "Add resource tags to a collection (key + label facets used for filtering in lists). Add-semantics: existing tags are kept, re-applying the same tag is a no-op.",
+        "Add resource tags to a collection. `content` tags (default) are filter facets governed by the controlled vocabulary; `domain` tags group collections for end-user ABAC access scoping. Add-semantics: existing tags are kept, re-applying the same tag is a no-op.",
     },
     "slug",
     slug(COLLECTION_SLUG),
-    SetTagsSchema,
-    SetTagsShape,
+    SetCollectionTagsSchema,
+    SetCollectionTagsShape,
     {},
-    (authz, s, body) => setCollectionTagsCommand(authz, s, body.tags),
+    (authz, s, body) => setCollectionTagsCommand(authz, s, body.tags, body.scope),
   ),
   bodyOp(
     {
@@ -3128,6 +3159,82 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Apply ${i.actions.length} remediation action(s) for gap ${i.clusterId}.`,
     },
     (authz, input) => applyGapRemediationCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "list_tag_vocabulary",
+      resource: "tags",
+      title: "List tag vocabulary",
+      description:
+        "The controlled tag vocabulary (canonical approved + candidate tags) plus per-key usage " +
+        "counts across collections and sources. Off-vocabulary keys in use are flagged for consolidation.",
+    },
+    (authz) => listTagVocabularyCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "suggest_tag_vocabulary",
+      resource: "tags",
+      title: "Suggest tag vocabulary",
+      description:
+        "Propose a small, bounded set of canonical tags for the corpus (knowledge spaces + sources + the " +
+        "free-form tags already in use), consolidating near-duplicates. Read-only; nothing is changed. " +
+        "Approve the chosen entries with apply_tag_vocabulary.",
+    },
+    SuggestVocabularySchema,
+    SuggestVocabularyShape,
+    { readOnly: true, present: renderVocabularySuggestion },
+    (authz, input) => suggestTagVocabularyCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "apply_tag_vocabulary",
+      resource: "tags",
+      title: "Apply tag vocabulary",
+      description:
+        "Approve canonical vocabulary entries (upserted as `approved`) and/or merge off-vocabulary tags " +
+        "into canonical ones (rewrites every assignment of `from` to `to`). The approved set is the only " +
+        "vocabulary AI assignment may draw from.",
+    },
+    ApplyVocabularySchema,
+    ApplyVocabularyShape,
+    {
+      destructive: true,
+      confirmSummary: (i) => `Approve ${i.approve.length} tag(s) and merge ${i.merges.length}.`,
+    },
+    (authz, input) => applyTagVocabularyCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "suggest_resource_tags",
+      resource: "tags",
+      title: "Suggest resource tags",
+      description:
+        "Classify one or more collections / sources against the APPROVED tag vocabulary and return the " +
+        "tags that apply (with confidence + reason). Keys not in the approved vocabulary are dropped. " +
+        "Read-only; apply the chosen keys with apply_resource_tags.",
+    },
+    SuggestResourceTagsSchema,
+    SuggestResourceTagsShape,
+    { readOnly: true, present: renderResourceTagsSuggestion },
+    (authz, input) => suggestResourceTagsCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "apply_resource_tags",
+      resource: "tags",
+      title: "Apply resource tags",
+      description:
+        "Add the chosen approved tags to one collection or source (add-semantics; non-approved keys are " +
+        "dropped). Composes the existing audited tag setter for the resource.",
+    },
+    ApplyResourceTagsSchema,
+    ApplyResourceTagsShape,
+    {
+      destructive: true,
+      confirmSummary: (i) => `Tag ${i.resourceType} ${i.resourceId} with ${i.keys.length} tag(s).`,
+    },
+    (authz, input) => applyResourceTagsCommand(authz, input),
   ),
   listOp(
     {

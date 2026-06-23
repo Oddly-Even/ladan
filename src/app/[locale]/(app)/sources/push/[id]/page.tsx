@@ -10,6 +10,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { listCollections } from "@/lib/providers/collections";
 import { loadPushSourceAction } from "@/app/actions/sources";
 import { SourceClassificationEditor } from "@/components/sources/source-classification";
+import { listResourceTagsById } from "@/lib/resource-tags";
+import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { PushSourceDetail } from "./push-source-detail";
 
 export const dynamic = "force-dynamic";
@@ -27,12 +30,17 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function PushSourceDetailPage({ params }: { params: Params }) {
   const { id } = await params;
-  const [t, tClass, loaded, allCollections] = await Promise.all([
+  const [t, tClass, tTags, loaded, allCollections, tagRows] = await Promise.all([
     getTranslations("Sources.push"),
     getTranslations("Classification"),
+    getTranslations("Tags"),
     loadPushSourceAction(id),
     listCollections(),
+    listResourceTagsById("data_source", id),
   ]);
+  const contentTags = tagRows
+    .filter((tg) => tg.kind === "user" && tg.scope === "content")
+    .map((tg) => ({ key: tg.key, label: tg.label }));
 
   // Wizard inputs for "Create API key" from the push source page — mirrors the
   // /api-keys + Collection MCP-tab flow: the collection picker offers every
@@ -91,6 +99,16 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
           authorityTier={loaded.source.authorityTier}
           sensitivity={loaded.source.sensitivity}
         />
+      </section>
+
+      <section className="grid gap-3">
+        <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+          {tTags("title")}
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <ResourceTagBadges tags={tagRows} />
+          <ResourceTagEditor target={{ kind: "data_source", id }} initialTags={contentTags} />
+        </div>
       </section>
 
       <PushSourceDetail

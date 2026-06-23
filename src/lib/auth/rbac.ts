@@ -55,6 +55,11 @@ export type Subject =
   // Readable by every operator role (it surfaces what the knowledge base
   // answers poorly), but only admins change a cluster's triage status.
   | "Insights"
+  // Controlled tag vocabulary (the /tags surface + AI-assisted tagging). A
+  // knowledge-organization concern, so editors curate it alongside collections
+  // and sources; viewers read it. Assignment itself is gated by the tagged
+  // resource's own subject (Collection / Source).
+  | "Tag"
   | "Health"
   | "AuditLog"
   // Platform-storage / hosting-cost meter (the `/usage` page + the
@@ -83,11 +88,11 @@ export function defineAbilityFor(role: UserRole): AppAbility {
       can("manage", "all");
       break;
     case "editor":
-      can(["read", "create", "update", "delete"], ["Collection", "Source"]);
+      can(["read", "create", "update", "delete"], ["Collection", "Source", "Tag"]);
       can("read", ["Health", "AuditLog", "Insights"]);
       break;
     case "viewer":
-      can("read", ["Collection", "Source", "Health", "AuditLog", "Insights"]);
+      can("read", ["Collection", "Source", "Tag", "Health", "AuditLog", "Insights"]);
       break;
   }
 

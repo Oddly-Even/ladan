@@ -13,6 +13,9 @@ import { sourceDocument } from "@/lib/db/schema";
 import { loadDataSource } from "@/lib/data-sources/data-sources";
 import { loadCollectionById } from "@/lib/providers/collections";
 import { SourceClassificationEditor } from "@/components/sources/source-classification";
+import { listResourceTagsById } from "@/lib/resource-tags";
+import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +29,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function DatasetSourcePage({ params }: { params: Params }) {
   const { id } = await params;
-  const [t, tClass, source] = await Promise.all([
+  const [t, tClass, tTags, source] = await Promise.all([
     getTranslations("Sources.dataset"),
     getTranslations("Classification"),
+    getTranslations("Tags"),
     loadDataSource(id),
   ]);
 
@@ -52,10 +56,14 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
     );
   }
 
-  const [collection, [docRow]] = await Promise.all([
+  const [collection, [docRow], tagRows] = await Promise.all([
     loadCollectionById(source.collectionId),
     db.select({ value: count() }).from(sourceDocument).where(eq(sourceDocument.dataSourceId, id)),
+    listResourceTagsById("data_source", id),
   ]);
+  const contentTags = tagRows
+    .filter((tg) => tg.kind === "user" && tg.scope === "content")
+    .map((tg) => ({ key: tg.key, label: tg.label }));
 
   return (
     <div className="grid gap-6">
@@ -89,6 +97,16 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
           authorityTier={source.authorityTier}
           sensitivity={source.sensitivity}
         />
+      </section>
+
+      <section className="grid gap-3">
+        <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+          {tTags("title")}
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <ResourceTagBadges tags={tagRows} />
+          <ResourceTagEditor target={{ kind: "data_source", id }} initialTags={contentTags} />
+        </div>
       </section>
     </div>
   );

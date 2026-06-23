@@ -32,6 +32,9 @@ import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
 import { RunPollProvider } from "./_components/run-poll-context";
 import { LiveRunProgress } from "./_components/live-run-progress";
+import { listResourceTagsById } from "@/lib/resource-tags";
+import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +88,11 @@ export default async function SourceDetailPage({
 
   const source = await loadCrawlSource(sourceId);
   if (!source) notFound();
+
+  const sourceTags = await listResourceTagsById("crawl_source", sourceId);
+  const sourceContentTags = sourceTags
+    .filter((tg) => tg.kind === "user" && tg.scope === "content")
+    .map((tg) => ({ key: tg.key, label: tg.label }));
 
   const showFilePagesOnly = files === "1";
   // `?pii=1`/`?pii=any` filters to any personal data; `?pii=<kind>` narrows
@@ -228,16 +236,26 @@ export default async function SourceDetailPage({
         }
         title={displayTitle}
         subtitle={
-          <a
-            href={source.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-foreground inline-flex max-w-full items-center gap-1.5 font-mono text-[13px] transition-colors"
-            title={source.url}
-          >
-            <Link2 className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{source.url}</span>
-          </a>
+          <span className="grid gap-2">
+            <a
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground inline-flex max-w-full items-center gap-1.5 font-mono text-[13px] transition-colors"
+              title={source.url}
+            >
+              <Link2 className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{source.url}</span>
+            </a>
+            <span className="flex flex-wrap items-center gap-2">
+              <ResourceTagBadges tags={sourceTags} />
+              <ResourceTagEditor
+                target={{ kind: "crawl_source", id: sourceId }}
+                aiSuggest={{ type: "crawl_source", resourceId: sourceId }}
+                initialTags={sourceContentTags}
+              />
+            </span>
+          </span>
         }
         action={
           <SourceRunActions

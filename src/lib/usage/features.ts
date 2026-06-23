@@ -82,6 +82,8 @@ export const PHASE_FEATURE: Record<CallPhase, FeatureGroup> = {
   "gap-remediation": "operator-assist",
   "source-type-advisor": "operator-assist",
   "curated-authoring": "operator-assist",
+  "tag-vocabulary": "operator-assist",
+  "tag-assignment": "operator-assist",
   // Insights gap-mining.
   "insights-embed": "insights",
   "insights-label": "insights",

@@ -238,13 +238,18 @@
     "resume": "Resume",
     "rerun": "Run now",
     "tag": "Tag",
+    "domainTag": "Domain tag",
     "move": "Add to knowledge space",
     "confirmDeleteTitle": "Delete {count, plural, one {# item} other {# items}}?",
     "confirmDeleteBody": "The selected items are removed. This cannot be undone.",
     "tagPickerTitle": "Tag {count, plural, one {# source} other {# sources}}",
     "tagPickerPlaceholder": "Tag name",
     "tagPickerConfirm": "Apply tag",
+    "tagPickerSidebarHint": "Pick a tag to add to every selected row, or type a new one.",
+    "tagSuggestions": "Suggestions",
+    "cancel": "Cancel",
     "movePickerTitle": "Add {count, plural, one {# source} other {# sources}} to a knowledge space",
+    "movePickerPlaceholder": "Select a knowledge space…",
     "movePickerConfirm": "Add",
     "toastSuccess": "{count, plural, one {# item updated} other {# items updated}}",
     "toastPartial": "{succeeded} of {total} succeeded",
@@ -415,6 +420,87 @@
     "feeds": "Feeds",
     "catalog": "Source catalog"
   },
+  "Tags": {
+    "meta": {
+      "title": "Tags",
+      "description": "Curate the controlled tag vocabulary and let AI suggest tags for your knowledge spaces and sources."
+    },
+    "eyebrow": "Organize",
+    "title": "Tags",
+    "subtitle": "A controlled, operator-approved vocabulary keeps tagging consistent. Let AI propose the taxonomy and suggest which tags apply — you approve.",
+    "suggest": {
+      "title": "Suggest a tag vocabulary",
+      "description": "Propose a small, canonical set of tags from your spaces, sources, and the tags already in use.",
+      "action": "Suggest tags",
+      "running": "Suggesting…",
+      "none": "No new canonical tags were proposed.",
+      "reviewTitle": "Review proposed tags",
+      "reviewDescription": "Pick the tags to add to the approved vocabulary. Only approved tags can be assigned.",
+      "merges": "Absorbs: {keys}",
+      "selectedCount": "{count} selected",
+      "approveAction": "Approve selected",
+      "approving": "Approving…",
+      "approved": "Approved {count} tag(s)."
+    },
+    "vocabulary": {
+      "title": "Approved vocabulary",
+      "subtitle": "The canonical tags AI assignment draws from. Candidate tags await approval.",
+      "emptyTitle": "No tags yet",
+      "emptyDescription": "Use Suggest tags to propose a starter vocabulary, then approve the ones that fit.",
+      "deleted": "Tag removed.",
+      "delete": "Delete tag",
+      "columns": {
+        "label": "Tag",
+        "facet": "Facet",
+        "status": "Status",
+        "usage": "Used",
+        "actions": "Actions"
+      }
+    },
+    "consolidate": {
+      "title": "Tags outside the vocabulary",
+      "subtitle": "Content tags in use that aren't approved yet. Merge each into a canonical tag to keep the set small.",
+      "emptyTitle": "No tags outside the vocabulary",
+      "emptyDescription": "Every content tag in use is part of the approved vocabulary. New ad-hoc tags will show up here to consolidate.",
+      "usageCount": "{count} use(s)",
+      "mergeInto": "Merge into…",
+      "mergeAction": "Merge",
+      "merged": "Tags merged."
+    },
+    "status": {
+      "approved": "Approved",
+      "candidate": "Candidate"
+    },
+    "facet": {
+      "topic": "Topic",
+      "content-type": "Content type",
+      "audience": "Audience"
+    },
+    "editor": {
+      "addAction": "Add tags",
+      "title": "Tags",
+      "description": "Tags organize and filter this space. Type a tag or pick one, then save.",
+      "current": "Current tags",
+      "empty": "No tags yet.",
+      "remove": "Remove {label}",
+      "addHeading": "Add a tag",
+      "addPlaceholder": "Type a tag…",
+      "add": "Add",
+      "suggest": "Suggest with AI",
+      "suggesting": "Suggesting…",
+      "suggestHint": "Suggestions added below — click to add.",
+      "suggestAllAdded": "All suggested tags are already added.",
+      "suggestNone": "No approved tag clearly applies.",
+      "count": "{count} tag(s)",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Tags saved."
+    },
+    "errors": {
+      "noHelperModel": "No helper model is configured. Set one under Models first.",
+      "noVocabulary": "No approved tags yet. Build the vocabulary first."
+    }
+  },
   "Auth": {
     "metaTitle": "Sign in",
     "title": "Sign in",
@@ -468,6 +554,7 @@
     "nav": {
       "dashboard": "Dashboard",
       "collections": "Knowledge spaces",
+      "tags": "Tags",
       "evaluations": "Evaluation",
       "insights": "Insights",
       "sources": "All sources",
@@ -4011,7 +4098,9 @@
         "reset": "Clear",
         "results": "Showing {count} of {total}",
         "emptyTitle": "No sources match",
-        "emptyDescription": "Adjust your search to see more sources."
+        "emptyDescription": "Adjust your search to see more sources.",
+        "tagLabel": "Tag",
+        "allTags": "All tags"
       },
       "summary": {
         "total": "Total",

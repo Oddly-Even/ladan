@@ -90,7 +90,10 @@ import {
   resumeSourceCommand,
   retryFailedPushDocumentsCommand,
   setPushSourcePausedCommand,
+  setDataSourceContentTagsCommand,
+  setDataSourceTagsCommand,
   setSourceAuthorityTierCommand,
+  setSourceContentTagsCommand,
   setSourceSensitivityCommand,
   setSourceTagsCommand,
   syncRobotsCommand,
@@ -857,6 +860,67 @@ export async function bulkDeleteSourceRowsAction(
   revalidatePath("/sources");
   revalidatePath("/crawls");
   revalidatePath("/sources/push");
+  return result;
+}
+
+/** Replace one crawl source's content tags (the per-resource "Add tags" editor). */
+export async function setSourceContentTagsAction(
+  sourceId: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  const result = await setSourceContentTagsCommand(await authzFromSession(), sourceId, tags);
+  revalidatePath("/crawls");
+  revalidatePath(`/crawls/${sourceId}`);
+  revalidatePath("/sources");
+  revalidatePath("/tags");
+  return result;
+}
+
+/** Replace one data source's content tags (the per-resource "Add tags" editor). */
+export async function setDataSourceContentTagsAction(
+  dataSourceId: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  const result = await setDataSourceContentTagsCommand(
+    await authzFromSession(),
+    dataSourceId,
+    tags,
+  );
+  revalidatePath("/sources");
+  revalidatePath("/tags");
+  return result;
+}
+
+/**
+ * Tag selected /sources rows. Tags land on the canonical entity so /sources and
+ * /crawls never diverge: web rows tag their backing crawl_source, every other
+ * kind tags its own data_source.
+ */
+export async function bulkTagSourceRowsAction(
+  items: {
+    id: string;
+    kind: "web" | "manual_upload" | "push" | "dataset" | "curated";
+    crawlSourceId: string | null;
+  }[],
+  tag: { key: string; label: string },
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const result = await runBulk(
+    items.map((i) => i.id),
+    (id) => {
+      const item = byId.get(id);
+      if (!item) throw new Error("Unknown source");
+      if (item.kind === "web" && item.crawlSourceId) {
+        return setSourceTagsCommand(authz, item.crawlSourceId, [tag]);
+      }
+      return setDataSourceTagsCommand(authz, id, [tag]);
+    },
+  );
+  revalidatePath("/sources");
+  revalidatePath("/crawls");
+  revalidatePath("/tags");
   return result;
 }
 

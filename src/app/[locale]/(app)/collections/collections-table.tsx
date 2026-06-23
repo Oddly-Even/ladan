@@ -10,6 +10,7 @@ import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
 import type { ResourceTagRow } from "@/lib/resource-tags";
 import { resourceTagLabel } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 
 export type CollectionTableRow = {
   id: string;
@@ -167,6 +168,23 @@ export function CollectionsTable({
         </span>
       ),
       meta: { width: "w-24", hideBelow: "lg" },
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <ResourceTagEditor
+            compact
+            target={{ kind: "collection", slug: row.original.slug }}
+            aiSuggest={{ type: "collection", resourceId: row.original.id }}
+            initialTags={row.original.tags
+              .filter((tg) => tg.kind === "user" && tg.scope === "content")
+              .map((tg) => ({ key: tg.key, label: tg.label }))}
+          />
+        </div>
+      ),
+      meta: { width: "w-12", align: "right" },
     },
   ];
 

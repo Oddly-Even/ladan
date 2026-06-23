@@ -53,10 +53,14 @@ mechanism has two halves:
 1. A **backing grant** on the `oauth`-mode endpoint (`mcp_server.grant_id`,
    chosen in the endpoint's auth section). The grant supplies the collection
    ceiling and the bindings. Its bearer is never presented on the OAuth path.
-2. **Bindings** on that grant: tag collections (`resource_tag`), then map an
-   end-user role or group to a tag. At request time the verified JWT's roles and
-   groups select the matching tags, resolve to collections, and intersect with
-   the grant's own collection ceiling. Bindings only ever narrow, never widen.
+2. **Bindings** on that grant: tag collections with a domain tag
+   (`resource_tag` with `scope='domain'`, the "Domäntagg" action or
+   `set_collection_tags scope: "domain"`), then map an end-user role or group to a
+   tag. At request time the verified JWT's roles and groups select the matching
+   tags, resolve to collections, and intersect with the grant's own collection
+   ceiling. Bindings only ever narrow, never widen. Bindings resolve domain tags
+   only, so a content (filtering) tag sharing a key never grants access. See
+   [Tagging](./tagging.md).
 
 A user whose role or group matches no binding gets either no collections
 (default) or the grant's full ceiling, per the grant's "users without a mapping"

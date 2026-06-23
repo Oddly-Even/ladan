@@ -23,6 +23,7 @@ import {
   ServerCog,
   ShieldCheck,
   SlidersHorizontal,
+  Tags,
   Users,
   Wand2,
   Webhook,
@@ -62,6 +63,7 @@ export const TOP_LEVEL: NavEntry[] = [
 
 export const KNOWLEDGE: NavEntry[] = [
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
+  { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
   { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },
   {
     href: "/evaluations",

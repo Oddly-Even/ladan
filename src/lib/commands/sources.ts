@@ -11,7 +11,7 @@ import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { addResourceTags } from "@/lib/resource-tags";
+import { addResourceTags, replaceResourceTags } from "@/lib/resource-tags";
 import { listDocumentsWithPii } from "@/lib/pii/list";
 import { PII_KINDS } from "@/lib/pii/kinds";
 import type {
@@ -728,6 +728,103 @@ export async function setSourceTagsCommand(
           key: tag.key,
           label: tag.label,
         })),
+      );
+      return { tagged: tags.length };
+    },
+  );
+}
+
+/**
+ * Replace a crawl source's user CONTENT tags wholesale — the per-resource "Add
+ * tags" editor (detail page + list row). System and domain tags are untouched.
+ */
+export async function setSourceContentTagsCommand(
+  authz: AuthzContext,
+  sourceId: string,
+  tags: { key: string; label: string }[],
+) {
+  await requireWritableCrawlSource(authz);
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      ...actorFields(authz),
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { subtype: "set-tags", sourceId, tags },
+    },
+    async () => {
+      await replaceResourceTags(
+        "crawl_source",
+        sourceId,
+        tags.map((tag) => ({ key: tag.key, label: tag.label })),
+        db,
+        "content",
+      );
+      return { tagged: tags.length };
+    },
+  );
+}
+
+/**
+ * Add content tags to a `data_source` (the non-web rows on /sources: push,
+ * upload, dataset, curated). Web rows tag their backing `crawl_source` instead
+ * (`setSourceTagsCommand`) so /sources and /crawls never diverge. Add-semantics,
+ * mirroring `setSourceTagsCommand`.
+ */
+export async function setDataSourceTagsCommand(
+  authz: AuthzContext,
+  dataSourceId: string,
+  tags: { key: string; label: string }[],
+) {
+  await requireWritableDataSource(authz);
+  return withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: dataSourceId,
+      params: { subtype: "set-tags", dataSourceId, tags },
+    },
+    async () => {
+      await addResourceTags(
+        tags.map((tag) => ({
+          resourceType: "data_source" as const,
+          resourceId: dataSourceId,
+          key: tag.key,
+          label: tag.label,
+        })),
+      );
+      return { tagged: tags.length };
+    },
+  );
+}
+
+/**
+ * Replace a data source's user CONTENT tags wholesale — the per-resource "Add
+ * tags" editor for push/upload/dataset/curated rows. System and domain tags are
+ * untouched.
+ */
+export async function setDataSourceContentTagsCommand(
+  authz: AuthzContext,
+  dataSourceId: string,
+  tags: { key: string; label: string }[],
+) {
+  await requireWritableDataSource(authz);
+  return withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: dataSourceId,
+      params: { subtype: "set-tags", dataSourceId, tags },
+    },
+    async () => {
+      await replaceResourceTags(
+        "data_source",
+        dataSourceId,
+        tags.map((tag) => ({ key: tag.key, label: tag.label })),
+        db,
+        "content",
       );
       return { tagged: tags.length };
     },

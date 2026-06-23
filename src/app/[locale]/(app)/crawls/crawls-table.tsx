@@ -11,6 +11,7 @@ import type { SourceHealthKind } from "@/lib/health/source-health";
 import type { ResourceTagRow } from "@/lib/resource-tags";
 import { RunStatusPill, type RunStatus } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { resourceTagLabel } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { SourceRowActions } from "./source-row-actions";
 import { SourceKindBadge, type CrawlKind } from "./_components/source-kind-badge";
 
@@ -136,15 +137,25 @@ export function CrawlsTable({
       id: "actions",
       header: "",
       cell: ({ row }) => (
-        <SourceRowActions
-          sourceId={row.original.id}
-          sourceUrl={row.original.url}
-          paused={row.original.paused}
-          runningRunId={row.original.runningRunId}
-          linkedCollections={row.original.linkedCollections}
-        />
+        <div className="flex items-center justify-end gap-0.5">
+          <ResourceTagEditor
+            compact
+            target={{ kind: "crawl_source", id: row.original.id }}
+            aiSuggest={{ type: "crawl_source", resourceId: row.original.id }}
+            initialTags={row.original.tags
+              .filter((tg) => tg.kind === "user" && tg.scope === "content")
+              .map((tg) => ({ key: tg.key, label: tg.label }))}
+          />
+          <SourceRowActions
+            sourceId={row.original.id}
+            sourceUrl={row.original.url}
+            paused={row.original.paused}
+            runningRunId={row.original.runningRunId}
+            linkedCollections={row.original.linkedCollections}
+          />
+        </div>
       ),
-      meta: { width: "w-12", align: "right" },
+      meta: { width: "w-20", align: "right" },
     },
   ];
 

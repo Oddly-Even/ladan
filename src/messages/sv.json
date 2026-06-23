@@ -238,13 +238,18 @@
     "resume": "Återuppta",
     "rerun": "Kör nu",
     "tag": "Tagga",
+    "domainTag": "Domäntagg",
     "move": "Lägg till i kunskapsyta",
     "confirmDeleteTitle": "Ta bort {count, plural, one {# objekt} other {# objekt}}?",
     "confirmDeleteBody": "De markerade objekten tas bort. Detta kan inte ångras.",
     "tagPickerTitle": "Tagga {count, plural, one {# källa} other {# källor}}",
     "tagPickerPlaceholder": "Taggnamn",
     "tagPickerConfirm": "Använd tagg",
+    "tagPickerSidebarHint": "Välj en tagg att lägga till på alla markerade rader, eller skriv en ny.",
+    "tagSuggestions": "Förslag",
+    "cancel": "Avbryt",
     "movePickerTitle": "Lägg till {count, plural, one {# källa} other {# källor}} i en kunskapsyta",
+    "movePickerPlaceholder": "Välj en kunskapsyta…",
     "movePickerConfirm": "Lägg till",
     "toastSuccess": "{count, plural, one {# objekt uppdaterat} other {# objekt uppdaterade}}",
     "toastPartial": "{succeeded} av {total} lyckades",
@@ -415,6 +420,87 @@
     "feeds": "Flöden",
     "catalog": "Källkatalog"
   },
+  "Tags": {
+    "meta": {
+      "title": "Taggar",
+      "description": "Sköt den styrda taggordlistan och låt AI föreslå taggar för dina kunskapsytor och källor."
+    },
+    "eyebrow": "Organisera",
+    "title": "Taggar",
+    "subtitle": "En styrd, operatörsgodkänd ordlista håller taggningen konsekvent. Låt AI föreslå taxonomin och vilka taggar som passar — du godkänner.",
+    "suggest": {
+      "title": "Föreslå en taggordlista",
+      "description": "Föreslå en liten, kanonisk uppsättning taggar utifrån dina ytor, källor och de taggar som redan används.",
+      "action": "Föreslå taggar",
+      "running": "Föreslår…",
+      "none": "Inga nya kanoniska taggar föreslogs.",
+      "reviewTitle": "Granska föreslagna taggar",
+      "reviewDescription": "Välj de taggar som ska läggas till i den godkända ordlistan. Bara godkända taggar kan tilldelas.",
+      "merges": "Slår ihop: {keys}",
+      "selectedCount": "{count} valda",
+      "approveAction": "Godkänn valda",
+      "approving": "Godkänner…",
+      "approved": "Godkände {count} tagg(ar)."
+    },
+    "vocabulary": {
+      "title": "Godkänd ordlista",
+      "subtitle": "De kanoniska taggar som AI-tilldelning utgår från. Kandidattaggar väntar på godkännande.",
+      "emptyTitle": "Inga taggar än",
+      "emptyDescription": "Använd Föreslå taggar för att ta fram en startordlista och godkänn sedan de som passar.",
+      "deleted": "Tagg borttagen.",
+      "delete": "Ta bort tagg",
+      "columns": {
+        "label": "Tagg",
+        "facet": "Facett",
+        "status": "Status",
+        "usage": "Använd",
+        "actions": "Åtgärder"
+      }
+    },
+    "consolidate": {
+      "title": "Taggar utanför ordlistan",
+      "subtitle": "Innehållstaggar som används men ännu inte är godkända. Slå ihop var och en med en kanonisk tagg för att hålla mängden liten.",
+      "emptyTitle": "Inga taggar utanför ordlistan",
+      "emptyDescription": "Alla innehållstaggar som används ingår i den godkända ordlistan. Nya tillfälliga taggar dyker upp här för att konsolideras.",
+      "usageCount": "{count} användning(ar)",
+      "mergeInto": "Slå ihop med…",
+      "mergeAction": "Slå ihop",
+      "merged": "Taggar sammanslagna."
+    },
+    "status": {
+      "approved": "Godkänd",
+      "candidate": "Kandidat"
+    },
+    "facet": {
+      "topic": "Ämne",
+      "content-type": "Innehållstyp",
+      "audience": "Målgrupp"
+    },
+    "editor": {
+      "addAction": "Lägg till taggar",
+      "title": "Taggar",
+      "description": "Taggar organiserar och filtrerar den här ytan. Skriv en tagg eller välj en, och spara sedan.",
+      "current": "Nuvarande taggar",
+      "empty": "Inga taggar än.",
+      "remove": "Ta bort {label}",
+      "addHeading": "Lägg till en tagg",
+      "addPlaceholder": "Skriv en tagg…",
+      "add": "Lägg till",
+      "suggest": "Föreslå med AI",
+      "suggesting": "Föreslår…",
+      "suggestHint": "Förslag nedan — klicka för att lägga till.",
+      "suggestAllAdded": "Alla föreslagna taggar är redan tillagda.",
+      "suggestNone": "Ingen godkänd tagg passar tydligt.",
+      "count": "{count} tagg(ar)",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "saved": "Taggar sparade."
+    },
+    "errors": {
+      "noHelperModel": "Ingen hjälpmodell är konfigurerad. Ställ in en under Modeller först.",
+      "noVocabulary": "Inga godkända taggar än. Bygg ordlistan först."
+    }
+  },
   "Auth": {
     "metaTitle": "Logga in",
     "title": "Logga in",
@@ -468,6 +554,7 @@
     "nav": {
       "dashboard": "Översikt",
       "collections": "Kunskapsytor",
+      "tags": "Taggar",
       "evaluations": "Utvärdering",
       "insights": "Insikter",
       "sources": "Alla källor",
@@ -3986,7 +4073,9 @@
         "reset": "Rensa",
         "results": "Visar {count} av {total}",
         "emptyTitle": "Inga källor matchar",
-        "emptyDescription": "Justera din sökning för att se fler källor."
+        "emptyDescription": "Justera din sökning för att se fler källor.",
+        "tagLabel": "Tagg",
+        "allTags": "Alla taggar"
       },
       "summary": {
         "total": "Totalt",

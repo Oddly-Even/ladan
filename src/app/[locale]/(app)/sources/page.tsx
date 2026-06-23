@@ -7,9 +7,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
+import { listResourceTags, groupTagsByResourceId } from "@/lib/resource-tags";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
+import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { type SourceRow } from "./sources-table";
@@ -63,15 +65,37 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, modelOptions, t, tSort, tCommon, format] = await Promise.all([
+  const [sources, collections, modelOptions, t, tSort, tCommon, tTags, format] = await Promise.all([
     listAllDataSources(),
     listCollectionsWithStats(),
     listEmbeddingModelOptions(),
     getTranslations("Sources.overview"),
     getTranslations("Sort"),
     getTranslations("Common"),
+    getTranslations("ResourceTags"),
     getFormatter(),
   ]);
+
+  // Tags resolve to the canonical entity: web rows carry their backing
+  // crawl_source's tags (shared with /crawls), every other kind carries its own
+  // data_source's tags.
+  const crawlSourceIds = sources.flatMap((s) =>
+    s.kind === "web" && s.crawlSourceId ? [s.crawlSourceId] : [],
+  );
+  const dataSourceIds = sources.flatMap((s) => (s.kind === "web" ? [] : [s.id]));
+  const [crawlTagRows, dataTagRows] = await Promise.all([
+    listResourceTags("crawl_source", crawlSourceIds),
+    listResourceTags("data_source", dataSourceIds),
+  ]);
+  const crawlTagsById = groupTagsByResourceId(crawlTagRows);
+  const dataTagsById = groupTagsByResourceId(dataTagRows);
+  const tagsForRow = (s: (typeof sources)[number]) => {
+    const rows =
+      s.kind === "web" && s.crawlSourceId
+        ? (crawlTagsById.get(s.crawlSourceId) ?? [])
+        : (dataTagsById.get(s.id) ?? []);
+    return rows.filter((r) => r.scope === "content").map((r) => ({ key: r.key, label: r.label }));
+  };
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
@@ -96,15 +120,26 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     documentCount: source.documentCount,
     failedDocumentCount: source.failedDocumentCount,
     createdAt: new Date(source.createdAt).toISOString(),
+    tags: tagsForRow(source),
   }));
 
   const query = firstParam(params.q);
+  const tagOptions = resourceTagFilterOptions(
+    allRows.flatMap((r) => r.tags),
+    t("filters.allTags"),
+    tTags,
+  );
+  const tagFilter = (() => {
+    const v = firstParam(params.tag);
+    return tagOptions.some((o) => o.value === v) ? v : "all";
+  })();
   const sortValue = SORT_VALUES.has(firstParam(params.sort))
     ? firstParam(params.sort)
     : DEFAULT_SORT;
   const normalizedQuery = query.trim().toLowerCase();
   const rows = sortRows(
     allRows.filter((r) => {
+      if (tagFilter !== "all" && !r.tags.some((tag) => tag.key === tagFilter)) return false;
       if (!normalizedQuery) return true;
       return `${r.name} ${r.slug} ${r.collectionName ?? ""}`
         .toLowerCase()
@@ -120,7 +155,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "sort"] as const) {
+  for (const key of ["q", "sort", "tag"] as const) {
     const value = firstParam(params[key]);
     if (value) paginationParams.set(key, value);
   }
@@ -184,7 +219,14 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             emptyLabel={tCommon("noMatches")}
             facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
-            filters={[]}
+            filters={[
+              {
+                name: "tag",
+                label: t("filters.tagLabel"),
+                value: tagFilter,
+                options: tagOptions,
+              },
+            ]}
             sort={{
               value: sortValue,
               label: tSort("label"),

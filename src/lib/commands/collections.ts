@@ -14,7 +14,8 @@ import {
   loadCollectionBySlug,
   updateCollection,
 } from "@/lib/providers/collections";
-import { addResourceTags } from "@/lib/resource-tags";
+import { addResourceTags, replaceResourceTags, type ResourceTagScope } from "@/lib/resource-tags";
+import { db } from "@/lib/db/client";
 import { actorFields } from "./audit";
 
 /**
@@ -92,6 +93,7 @@ export async function setCollectionTagsCommand(
   authz: AuthzContext,
   slug: string,
   tags: { key: string; label: string }[],
+  scope: ResourceTagScope = "content",
 ) {
   const collectionId = await requireWritableCollection(authz, "update", slug);
   if (!collectionId) throw new Error(`collection ${slug} not found`);
@@ -101,7 +103,7 @@ export async function setCollectionTagsCommand(
       ...actorFields(authz),
       targetType: "collection",
       targetId: collectionId,
-      params: { subtype: "set-tags", slug, tags },
+      params: { subtype: "set-tags", slug, scope, tags },
     },
     async () => {
       await addResourceTags(
@@ -110,7 +112,43 @@ export async function setCollectionTagsCommand(
           resourceId: collectionId,
           key: tag.key,
           label: tag.label,
+          scope,
         })),
+      );
+      return { tagged: tags.length };
+    },
+  );
+}
+
+/**
+ * Replace a collection's user CONTENT tags wholesale — the per-resource tag
+ * editor ("Add tags" sheet). Unlike {@link setCollectionTagsCommand} (add-only,
+ * used by the bulk action), this is the full desired set: tags absent from
+ * `tags` are removed. System tags and domain tags are left untouched
+ * (`replaceResourceTags` only deletes `kind='user' AND scope='content'`).
+ */
+export async function setCollectionContentTagsCommand(
+  authz: AuthzContext,
+  slug: string,
+  tags: { key: string; label: string }[],
+) {
+  const collectionId = await requireWritableCollection(authz, "update", slug);
+  if (!collectionId) throw new Error(`collection ${slug} not found`);
+  return withAudit(
+    {
+      action: "admin.collection.update",
+      ...actorFields(authz),
+      targetType: "collection",
+      targetId: collectionId,
+      params: { subtype: "set-tags", slug, scope: "content", tags },
+    },
+    async () => {
+      await replaceResourceTags(
+        "collection",
+        collectionId,
+        tags.map((tag) => ({ key: tag.key, label: tag.label })),
+        db,
+        "content",
       );
       return { tagged: tags.length };
     },

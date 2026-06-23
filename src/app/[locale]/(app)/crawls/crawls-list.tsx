@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { resourceTagLabel } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { BulkActionBar, type BulkAction } from "@/app/[locale]/(app)/_components/bulk-action-bar";
-import { BulkTagPicker } from "@/app/[locale]/(app)/_components/bulk-tag-picker";
+import { BulkTagSidebar } from "@/app/[locale]/(app)/_components/bulk-tag-sidebar";
 import {
   bulkDeleteSourcesAction,
   bulkLinkSourcesToCollectionAction,
@@ -72,6 +72,12 @@ export function CrawlsList({
     return [...seen.values()];
   }, [selectableRows, tTags]);
 
+  // AI suggest in the bulk sidebar only when exactly one crawl source is selected.
+  const singleAiSuggest =
+    selectedIds.length === 1
+      ? ({ type: "crawl_source", resourceId: selectedIds[0]! } as const)
+      : undefined;
+
   const actions: BulkAction[] = [
     {
       id: "rerun",
@@ -97,10 +103,11 @@ export function CrawlsList({
       label: t("tag"),
       icon: <Tag />,
       picker: ({ open, onCancel, onPick }) => (
-        <BulkTagPicker
+        <BulkTagSidebar
           open={open}
           count={count}
           existingTags={existingTags}
+          aiSuggest={singleAiSuggest}
           onCancel={onCancel}
           onPick={onPick}
         />
@@ -202,9 +209,11 @@ function CollectionPicker({
       submitDisabled={slug.length === 0}
     >
       <Select value={slug} onValueChange={(value) => setSlug(value ?? "")}>
-        <SelectTrigger>
-          <SelectValue>
-            {(value) => collections.find((c) => c.slug === value)?.name ?? ""}
+        <SelectTrigger className="w-full">
+          <SelectValue placeholder={t("movePickerPlaceholder")}>
+            {(value) =>
+              collections.find((c) => c.slug === value)?.name ?? t("movePickerPlaceholder")
+            }
           </SelectValue>
         </SelectTrigger>
         <SelectContent>

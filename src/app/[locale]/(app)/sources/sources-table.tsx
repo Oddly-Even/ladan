@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SourceClassificationBadges } from "@/components/sources/source-classification";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 
@@ -39,6 +40,7 @@ export type SourceRow = {
   documentCount: number;
   failedDocumentCount: number;
   createdAt: string;
+  tags: { key: string; label: string }[];
 };
 
 function hrefFor(source: SourceRow): string {
@@ -95,6 +97,19 @@ export function SourcesTable({
             <span className="text-muted-foreground truncate font-mono text-[11px]">
               {source.slug}
             </span>
+            {source.tags.length > 0 ? (
+              <span className="flex flex-wrap gap-1 pt-0.5">
+                {source.tags.map((tag) => (
+                  <Badge
+                    key={tag.key}
+                    variant="outline"
+                    className="border-tag/25 bg-tag-muted text-tag h-4 px-1.5 font-mono text-[10px] font-medium"
+                  >
+                    {tag.label}
+                  </Badge>
+                ))}
+              </span>
+            ) : null}
           </div>
         );
       },
@@ -161,24 +176,40 @@ export function SourcesTable({
     {
       id: "actions",
       header: "",
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" aria-label={t("rowActions")}>
-                <MoreHorizontal />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem render={<Link href={hrefFor(row.original)} />}>
-              <ArrowUpRight />
-              {t("goToSource")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-      meta: { width: "w-12", align: "right" },
+      cell: ({ row }) => {
+        const s = row.original;
+        const isWeb = s.kind === "web" && s.crawlSourceId;
+        return (
+          <div className="flex items-center justify-end gap-0.5">
+            <ResourceTagEditor
+              compact
+              target={
+                isWeb
+                  ? { kind: "crawl_source", id: s.crawlSourceId! }
+                  : { kind: "data_source", id: s.id }
+              }
+              aiSuggest={isWeb ? { type: "crawl_source", resourceId: s.crawlSourceId! } : undefined}
+              initialTags={s.tags}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" size="icon-sm" aria-label={t("rowActions")}>
+                    <MoreHorizontal />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem render={<Link href={hrefFor(s)} />}>
+                  <ArrowUpRight />
+                  {t("goToSource")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        );
+      },
+      meta: { width: "w-20", align: "right" },
     },
   ];
 

@@ -22,6 +22,10 @@ export type CallPhase =
   | "gap-remediation"
   | "source-type-advisor"
   | "curated-authoring"
+  // Controlled-vocabulary tagging: proposing the taxonomy and classifying
+  // resources against the approved set.
+  | "tag-vocabulary"
+  | "tag-assignment"
   // Insights gap-mining (background): clustering embeddings + the cluster
   // theme/action labeling. Previously unrecorded.
   | "insights-embed"

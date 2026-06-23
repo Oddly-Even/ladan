@@ -7,6 +7,7 @@ import {
   createCollectionCommand,
   deleteCollectionCommand,
   listCollectionsCommand,
+  setCollectionContentTagsCommand,
   setCollectionTagsCommand,
   updateCollectionCommand,
 } from "@/lib/commands/collections";
@@ -60,13 +61,29 @@ export async function bulkDeleteCollectionsAction(slugs: string[]): Promise<Bulk
   return result;
 }
 
+/** Replace one collection's content tags (the per-resource "Add tags" editor). */
+export async function setCollectionContentTagsAction(
+  slug: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  const result = await setCollectionContentTagsCommand(await authzFromSession(), slug, tags);
+  revalidatePath(`/collections/${slug}`);
+  revalidatePath("/collections");
+  revalidatePath("/tags");
+  return result;
+}
+
 export async function bulkTagCollectionsAction(
   slugs: string[],
   tag: { key: string; label: string },
+  scope: "content" | "domain" = "content",
 ): Promise<BulkResult> {
   const authz = await authzFromSession();
   authz.require("update", "Collection");
-  const result = await runBulk(slugs, (slug) => setCollectionTagsCommand(authz, slug, [tag]));
+  const result = await runBulk(slugs, (slug) =>
+    setCollectionTagsCommand(authz, slug, [tag], scope),
+  );
   revalidatePath("/collections");
+  revalidatePath("/tags");
   return result;
 }

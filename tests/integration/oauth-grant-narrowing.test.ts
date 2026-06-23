@@ -83,7 +83,14 @@ async function seed() {
     embeddingModelId: model.id,
   });
   await addResourceTags([
-    { resourceType: "collection", resourceId: hr.collection.id, key: HR_TAG, label: "HR" },
+    // ABAC bindings resolve `scope='domain'` tags only.
+    {
+      resourceType: "collection",
+      resourceId: hr.collection.id,
+      key: HR_TAG,
+      label: "HR",
+      scope: "domain",
+    },
   ]);
   const grant = await createApiKey({
     name: "oauth backing grant",

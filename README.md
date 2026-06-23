@@ -160,6 +160,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Source catalog (källkatalog)](docs/source-catalog.md) · [DCAT publishing & harvesting](docs/dcat.md)
 - [Push ingestion API](docs/push-ingestion.md) · [Curated knowledge spaces (OKF)](docs/curated-knowledge.md) · [File uploads & file-workbench](docs/file-workbench.md) · [Audio transcription](docs/audio-transcription.md)
 - [Omvärldsbevakning](docs/omvarldsbevakning.md) · [Insights (knowledge-gap analytics)](docs/insights.md) · [Space-setup assistant](docs/space-setup.md)
+- [Tagging (controlled vocabulary + AI assist)](docs/tagging.md)
 - [Evaluation harness](docs/evaluation.md)
 
 **MCP & integrations**
