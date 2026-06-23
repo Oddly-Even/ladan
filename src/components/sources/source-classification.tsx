@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Shield } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useRouter } from "@/i18n/navigation";
@@ -53,6 +53,27 @@ function Dot({ tone, className }: { tone: string; className?: string }) {
   return <span className={cn("shrink-0 rounded-full", tone, className)} aria-hidden />;
 }
 
+/**
+ * Decorative spectrum of the axis' rung tones, highest-first (so it reads
+ * oxide → green → teal → grey, matching the card order). Shown under an
+ * expanded wide axis as the divider; reuses each rung's dot tone, no new tokens.
+ */
+function LadderBar<T extends string>({
+  ordered,
+  tones,
+}: {
+  ordered: readonly T[];
+  tones: Record<T, LabelTone>;
+}) {
+  return (
+    <div className="flex h-1.5 overflow-hidden rounded-full" aria-hidden>
+      {ordered.map((v) => (
+        <span key={v} className={cn("flex-1", tones[v].dotClass)} />
+      ))}
+    </div>
+  );
+}
+
 /** Two-digit rank, highest rung first (`01` = top of the ladder). */
 function displayNum(reversedIndex: number): string {
   return String(reversedIndex + 1).padStart(2, "0");
@@ -72,8 +93,11 @@ type AxisConfig<T extends string> = {
 };
 
 /**
- * Wide variant: a horizontal card per rung. The selected card carries a brand
- * top-stripe + box + check; the rest show their rank number. Highest rung first.
+ * Wide variant: rests collapsed as a one-line summary (label + current value +
+ * chevron) to keep the page short, since classification is set rarely. Expanding
+ * reveals the ladder spectrum and a horizontal card per rung; the selected card
+ * carries a brand top-stripe + box + check, the rest show their rank number.
+ * Highest rung first. A pick leaves the axis open (deliberate wide editor).
  */
 function WideAxis<T extends string>({
   value,
@@ -85,57 +109,74 @@ function WideAxis<T extends string>({
   axisLabel,
   subtitle,
 }: AxisConfig<T>) {
+  const [open, setOpen] = useState(false);
   const ordered = [...values].reverse();
   return (
     <div className="grid gap-2.5">
-      <div className="flex items-baseline justify-between gap-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="hover:bg-surface-2 -mx-2 flex items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-left transition-colors"
+      >
         <h3 className="text-foreground text-sm font-semibold">
           {axisLabel} <span className="text-muted-foreground text-xs font-normal">{subtitle}</span>
         </h3>
         <span className="text-foreground flex items-center gap-1.5 text-sm font-medium">
           <Dot tone={tones[value].dotClass} className="size-2" />
           {labelOf(value)}
+          <ChevronDown
+            className={cn(
+              "text-muted-foreground size-4 transition-transform",
+              open && "rotate-180",
+            )}
+            aria-hidden
+          />
         </span>
-      </div>
-      <div className="border-border-subtle border-t" />
-      <div
-        role="radiogroup"
-        aria-label={axisLabel}
-        className="grid gap-2.5"
-        style={{ gridTemplateColumns: `repeat(${ordered.length}, minmax(0, 1fr))` }}
-      >
-        {ordered.map((v, i) => {
-          const active = v === value;
-          return (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => onChange(v)}
-              className={cn(
-                "rounded-lg border border-t-2 px-3 py-3 text-left transition-colors",
-                active
-                  ? "border-border border-t-brand bg-card shadow-sm"
-                  : "border-border-subtle bg-surface-1 hover:bg-surface-2 border-t-transparent",
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <Dot tone={tones[v].dotClass} className="size-2" />
-                {active ? (
-                  <Check className="text-brand size-4 shrink-0" strokeWidth={2} />
-                ) : (
-                  <span className="text-muted-foreground font-mono text-xs tabular-nums">
-                    {displayNum(i)}
-                  </span>
-                )}
-              </div>
-              <div className="text-foreground mt-2 text-sm font-semibold">{labelOf(v)}</div>
-              <p className="text-muted-foreground mt-1 text-xs leading-snug">{descOf(v)}</p>
-            </button>
-          );
-        })}
-      </div>
+      </button>
+      {open ? (
+        <>
+          <LadderBar ordered={ordered} tones={tones} />
+          <div
+            role="radiogroup"
+            aria-label={axisLabel}
+            className="grid gap-2.5"
+            style={{ gridTemplateColumns: `repeat(${ordered.length}, minmax(0, 1fr))` }}
+          >
+            {ordered.map((v, i) => {
+              const active = v === value;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onChange(v)}
+                  className={cn(
+                    "rounded-lg border border-t-2 px-3 py-3 text-left transition-colors",
+                    active
+                      ? "border-border border-t-brand bg-card shadow-sm"
+                      : "border-border-subtle bg-surface-1 hover:bg-surface-2 border-t-transparent",
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <Dot tone={tones[v].dotClass} className="size-2" />
+                    {active ? (
+                      <Check className="text-brand size-4 shrink-0" strokeWidth={2} />
+                    ) : (
+                      <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                        {displayNum(i)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-foreground mt-2 text-sm font-semibold">{labelOf(v)}</div>
+                  <p className="text-muted-foreground mt-1 text-xs leading-snug">{descOf(v)}</p>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -154,9 +195,9 @@ function EffectCard({
   sentence: string;
 }) {
   return (
-    <div className="bg-surface-1 border-border-subtle flex items-start gap-3 rounded-xl border p-4">
-      <span className="bg-warning-muted text-warning grid size-9 shrink-0 place-items-center rounded-lg">
-        <AlertTriangle className="size-4" strokeWidth={1.75} aria-hidden />
+    <div className="bg-surface-1 border-border-subtle border-l-brand flex items-start gap-3 rounded-xl border border-l-2 p-4">
+      <span className="bg-surface-2 text-muted-foreground grid size-9 shrink-0 place-items-center rounded-lg">
+        <Shield className="size-4" strokeWidth={1.75} aria-hidden />
       </span>
       <div className="min-w-0">
         <div className="text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase">
