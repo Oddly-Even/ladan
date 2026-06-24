@@ -4,24 +4,32 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import type { ProvisionLoad, ProvisionLoadFailure } from "@/lib/net/integration-fetch";
 
 export type BaseModel = { id: string; name: string };
 
 /**
- * Lazy base-model loader shared by the pair dialog and the setup wizard. The
- * caller supplies *how* to fetch — by stored connection id (pair button) or by
- * cleartext credentials (wizard, where the connection isn't persisted yet). The
- * list is fetched once, on first demand, and cached for the dialog's lifetime.
+ * Lazy base-model loader for the provisioning picker. The list is fetched once,
+ * on first demand, and cached for the dialog's lifetime. An unreachable-target
+ * load surfaces as a structured `loadError` (inline alert) rather than a toast;
+ * any other thrown error still falls back to a toast.
  */
-export function useBaseModels(load: () => Promise<BaseModel[]>, fallbackError: string) {
+export function useBaseModels(
+  load: () => Promise<ProvisionLoad<BaseModel>>,
+  fallbackError: string,
+) {
   const [baseModels, setBaseModels] = useState<BaseModel[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
+  const [loadError, setLoadError] = useState<ProvisionLoadFailure | null>(null);
 
   async function ensure() {
     if (baseModels.length > 0 || loadingModels) return;
     setLoadingModels(true);
+    setLoadError(null);
     try {
-      setBaseModels(await load());
+      const res = await load();
+      if (res.ok) setBaseModels(res.items);
+      else setLoadError(res);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : fallbackError);
     } finally {
@@ -29,12 +37,13 @@ export function useBaseModels(load: () => Promise<BaseModel[]>, fallbackError: s
     }
   }
 
-  /** Drop the cache so the next `ensure()` re-fetches (creds changed in the wizard). */
+  /** Drop the cache so the next `ensure()` re-fetches (connection changed). */
   function reset() {
     setBaseModels([]);
+    setLoadError(null);
   }
 
-  return { baseModels, loadingModels, ensure, reset };
+  return { baseModels, loadingModels, loadError, ensure, reset };
 }
 
 /**

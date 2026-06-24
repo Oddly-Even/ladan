@@ -302,7 +302,8 @@
       "namePlaceholder": "e.g. Building permits – public",
       "hint": "Mints a new grant and makes the knowledge space reachable in a chat client.",
       "success": "Exposed — the client can now use this knowledge.",
-      "error": "Could not expose to the client. Try again."
+      "error": "Could not expose to the client. Try again.",
+      "errorTitle": "Could not expose"
     },
     "newSpaceHeading": "Proposed new knowledge space",
     "nameLabel": "Name",
@@ -3476,7 +3477,18 @@
         "loadModelsFailed": "Could not load models.",
         "loadSpacesFailed": "Could not load spaces.",
         "loadAssistantsFailed": "Could not load assistants.",
-        "loadGroupsFailed": "Could not load groups."
+        "loadGroupsFailed": "Could not load groups.",
+        "unreachable": {
+          "title": "Could not reach the connection",
+          "refused": "{integration} at {url} is not responding (connection refused). Check that the service is running and the address is reachable from here.",
+          "dns": "{integration} at {url} could not be found (the host name did not resolve). Check the address.",
+          "timeout": "{integration} at {url} did not respond in time (timed out). Check that the service is running and reachable.",
+          "reset": "The connection to {integration} at {url} was reset. Try again, or check the service.",
+          "tls": "{integration} at {url} has a TLS/certificate error. Check the certificate or the address.",
+          "network": "{integration} at {url} could not be reached (network error). Check the address and that the service is reachable from here.",
+          "retry": "Retry",
+          "checkConnection": "Check the connection"
+        }
       },
       "integrationLabel": "Integration",
       "integrationOpenWebUi": "OpenWebUI",

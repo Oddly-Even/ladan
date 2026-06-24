@@ -7,6 +7,7 @@ import {
   ProvisionGrantTargetSchema,
   UnprovisionGrantTargetSchema,
 } from "@/lib/schemas/provisioning";
+import { loadIntegrationList } from "@/lib/net/integration-fetch";
 import {
   getGrantTargetBindingCommand,
   getProvisionBindingDetailCommand,
@@ -76,18 +77,29 @@ export async function getProvisionBindingDetailAction(apiKeyId: string) {
   return getProvisionBindingDetailCommand(await authzFromSession(), apiKeyId);
 }
 
+// The four picker loaders below return a structured `ProvisionLoad` so an
+// unreachable-target failure (ECONNREFUSED, DNS, …) reaches the client as data
+// — Next.js redacts thrown server-action messages in production, which would
+// otherwise erase the reason. The underlying command still throws the readable
+// IntegrationUnreachableError, so the management MCP keeps the named message.
 export async function listProvisionableModelsAction(connectionId: string) {
-  return listProvisionableModelsCommand(await authzFromSession(), connectionId);
+  const authz = await authzFromSession();
+  return loadIntegrationList(() => listProvisionableModelsCommand(authz, connectionId));
 }
 
 export async function listProvisionableGroupsAction(connectionId: string) {
-  return listProvisionableGroupsCommand(await authzFromSession(), connectionId);
+  const authz = await authzFromSession();
+  return loadIntegrationList(() => listProvisionableGroupsCommand(authz, connectionId));
 }
 
 export async function listProvisionableSpacesAction(connectionId: string) {
-  return listProvisionableSpacesCommand(await authzFromSession(), connectionId);
+  const authz = await authzFromSession();
+  return loadIntegrationList(() => listProvisionableSpacesCommand(authz, connectionId));
 }
 
 export async function listProvisionableAssistantsAction(connectionId: string, spaceId: string) {
-  return listProvisionableAssistantsCommand(await authzFromSession(), connectionId, spaceId);
+  const authz = await authzFromSession();
+  return loadIntegrationList(() =>
+    listProvisionableAssistantsCommand(authz, connectionId, spaceId),
+  );
 }

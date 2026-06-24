@@ -18,6 +18,7 @@
  * Source: live Eneo OpenAPI at `/openapi.json` (paths + request/response
  * schemas verified against a running instance).
  */
+import { asIntegrationUnreachable } from "@/lib/net/integration-fetch";
 
 /** A registered MCP server as Eneo returns it (Eneo's `MCPServerPublic`). Loose. */
 export type EneoMcpServer = {
@@ -195,15 +196,24 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
     path: string,
     init: { method: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = { method: "GET" },
   ): Promise<unknown> {
-    const res = await fetch(`${base}/api/v1${path}`, {
-      method: init.method,
-      headers: {
-        "x-api-key": conn.apiKey,
-        accept: "application/json",
-        ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
-      },
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${base}/api/v1${path}`, {
+        method: init.method,
+        headers: {
+          "x-api-key": conn.apiKey,
+          accept: "application/json",
+          ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+        },
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      });
+    } catch (err) {
+      // A bare "fetch failed" (ECONNREFUSED, DNS, …) means the connection URL is
+      // unreachable — surface which integration and why, not the opaque message.
+      const unreachable = asIntegrationUnreachable("Eneo", base, err);
+      if (unreachable) throw unreachable;
+      throw err;
+    }
     const text = await res.text();
     if (!res.ok) throw new EneoApiError(res.status, text, path);
     if (!text) return null;

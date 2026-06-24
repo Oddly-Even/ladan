@@ -38,6 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Select,
   SelectContent,
@@ -963,6 +964,9 @@ function ExposeAndIndexPhase({
   const [grantName, setGrantName] = useState<string>(primary ? primary.name : "");
   const [target, setTarget] = useState<ProvisionTarget | null>(null);
   const [exposeState, setExposeState] = useState<ExposeState>("idle");
+  // The reason an expose/attach failed, surfaced inline by the integration step
+  // (the normalized client message, e.g. "Eneo at http://… is unreachable …").
+  const [exposeError, setExposeError] = useState<string | null>(null);
   const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
 
   useEffect(() => {
@@ -991,19 +995,21 @@ function ExposeAndIndexPhase({
   async function attachToGrant() {
     if (!selectedGrantId || exposeState === "pending") return;
     setExposeState("pending");
+    setExposeError(null);
     try {
       await addApiKeyCollectionsAction(selectedGrantId, { collections: applied.collectionIds });
       setExposeState("done");
       toast.success(t("attach.success"));
     } catch (err) {
       setExposeState("error");
-      toast.error(err instanceof Error ? err.message : t("expose.error"));
+      setExposeError(err instanceof Error ? err.message : null);
     }
   }
 
   async function exposeToTarget() {
     if (!target || exposeState === "pending") return;
     setExposeState("pending");
+    setExposeError(null);
     try {
       const grant = await createApiKeyAction({
         name: grantName.trim() || (primary ? primary.name : "Assistant"),
@@ -1015,7 +1021,7 @@ function ExposeAndIndexPhase({
       toast.success(t("expose.success"));
     } catch (err) {
       setExposeState("error");
-      toast.error(err instanceof Error ? err.message : t("expose.error"));
+      setExposeError(err instanceof Error ? err.message : null);
     }
   }
 
@@ -1154,6 +1160,14 @@ function ExposeAndIndexPhase({
                     {t("reach.connectLink")}
                   </Link>
                 </div>
+              ) : null}
+
+              {exposeState === "error" ? (
+                <Alert variant="destructive">
+                  <CircleAlert />
+                  <AlertTitle>{t("expose.errorTitle")}</AlertTitle>
+                  <AlertDescription>{exposeError ?? t("expose.error")}</AlertDescription>
+                </Alert>
               ) : null}
             </>
           )}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
+import { loadIntegrationList } from "@/lib/net/integration-fetch";
 import {
   OpenWebUiConnectionCreateSchema,
   OpenWebUiConnectionTestSchema,
@@ -32,7 +33,8 @@ export async function listOpenWebUiConnectionsAction() {
 }
 
 export async function listOpenWebUiBaseModelsAction(id: string) {
-  return listOpenWebUiBaseModelsCommand(await authzFromSession(), id);
+  const authz = await authzFromSession();
+  return loadIntegrationList(() => listOpenWebUiBaseModelsCommand(authz, id));
 }
 
 export async function testOpenWebUiConnectionAction(input: unknown) {

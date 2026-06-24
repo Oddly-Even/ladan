@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { TriangleAlert } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import type { ProvisionLoadFailure } from "@/lib/net/integration-fetch";
 import {
   Select,
   SelectContent,
@@ -183,6 +186,9 @@ function OwuiProvisionFields({
   const [models, setModels] = useState<Model[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelId, setModelId] = useState("");
+  // Set when a connection-scoped load (models / groups) finds the OpenWebUI
+  // unreachable — rendered as an inline alert with a retry next to the picker.
+  const [loadError, setLoadError] = useState<LoadError | null>(null);
 
   const [newId, setNewId] = useState("");
   const [newName, setNewName] = useState("");
@@ -258,9 +264,15 @@ function OwuiProvisionFields({
   async function loadGroups(id: string) {
     if (!id) return;
     setLoadingGroups(true);
+    setLoadError(null);
     try {
-      setGroups(await listProvisionableGroupsAction(id));
-      setGroupsLoaded(true);
+      const res = await listProvisionableGroupsAction(id);
+      if (res.ok) {
+        setGroups(res.items);
+        setGroupsLoaded(true);
+      } else {
+        setLoadError({ failure: res, retry: () => void loadGroups(id) });
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.loadGroupsFailed"));
     } finally {
@@ -316,10 +328,21 @@ function OwuiProvisionFields({
     setGroups([]);
     setGroupsLoaded(false);
     setGroupIds(new Set());
+    setLoadError(null);
     if (!id) return;
+    loadModels(id);
+  }
+
+  // Load the connection's existing model presets, routing an unreachable-target
+  // failure to the inline alert (with a retry) instead of a transient toast.
+  function loadModels(id: string) {
     setLoadingModels(true);
+    setLoadError(null);
     listProvisionableModelsAction(id)
-      .then(setModels)
+      .then((res) => {
+        if (res.ok) setModels(res.items);
+        else setLoadError({ failure: res, retry: () => loadModels(id) });
+      })
       .catch((err) =>
         toast.error(err instanceof Error ? err.message : t("errors.loadModelsFailed")),
       )
@@ -388,6 +411,14 @@ function OwuiProvisionFields({
     );
   }
 
+  // A connection-level failure (models / groups) wins; otherwise surface a
+  // failed base-model load (create mode) under the same alert.
+  const activeError: LoadError | null =
+    loadError ??
+    (baseModelsState.loadError
+      ? { failure: baseModelsState.loadError, retry: () => void baseModelsState.ensure() }
+      : null);
+
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
@@ -409,6 +440,14 @@ function OwuiProvisionFields({
           </SelectContent>
         </Select>
       </div>
+
+      {activeError ? (
+        <UnreachableAlert
+          failure={activeError.failure}
+          integration="openwebui"
+          onRetry={activeError.retry}
+        />
+      ) : null}
 
       {connectionId ? (
         <>
@@ -604,6 +643,8 @@ function EneoProvisionFields({
   const [loadingAssistants, setLoadingAssistants] = useState(false);
   const [assistantId, setAssistantId] = useState("");
   const [newAssistantName, setNewAssistantName] = useState("");
+  // Set when a connection-scoped load (spaces / assistants) finds Eneo unreachable.
+  const [loadError, setLoadError] = useState<LoadError | null>(null);
 
   // Existing-assistant only makes sense for an existing space (a created space has
   // no assistants yet). Fall back to "none" if the space mode flips to create.
@@ -636,10 +677,19 @@ function EneoProvisionFields({
     setAssistants([]);
     setAssistantMode("none");
     setAssistantId("");
+    setLoadError(null);
     if (!id) return;
+    loadSpaces(id);
+  }
+
+  function loadSpaces(id: string) {
     setLoadingSpaces(true);
+    setLoadError(null);
     listProvisionableSpacesAction(id)
-      .then(setSpaces)
+      .then((res) => {
+        if (res.ok) setSpaces(res.items);
+        else setLoadError({ failure: res, retry: () => loadSpaces(id) });
+      })
       .catch((err) =>
         toast.error(err instanceof Error ? err.message : t("errors.loadSpacesFailed")),
       )
@@ -655,8 +705,11 @@ function EneoProvisionFields({
 
   async function loadAssistants(sid: string) {
     setLoadingAssistants(true);
+    setLoadError(null);
     try {
-      setAssistants(await listProvisionableAssistantsAction(connectionId, sid));
+      const res = await listProvisionableAssistantsAction(connectionId, sid);
+      if (res.ok) setAssistants(res.items);
+      else setLoadError({ failure: res, retry: () => void loadAssistants(sid) });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.loadAssistantsFailed"));
     } finally {
@@ -739,6 +792,14 @@ function EneoProvisionFields({
           </SelectContent>
         </Select>
       </div>
+
+      {loadError ? (
+        <UnreachableAlert
+          failure={loadError.failure}
+          integration="eneo"
+          onRetry={loadError.retry}
+        />
+      ) : null}
 
       {connectionId ? (
         <>
@@ -866,6 +927,56 @@ function EneoProvisionFields({
         </>
       ) : null}
     </div>
+  );
+}
+
+/** A failed connection-scoped load plus how to retry it. */
+type LoadError = { failure: ProvisionLoadFailure; retry: () => void };
+
+/**
+ * Inline destructive alert shown next to the connection picker when a target is
+ * unreachable: it names the integration + URL and the reason, offers a retry,
+ * and links to the connection settings so the operator can fix the address.
+ */
+function UnreachableAlert({
+  failure,
+  integration,
+  onRetry,
+}: {
+  failure: ProvisionLoadFailure;
+  integration: "openwebui" | "eneo";
+  onRetry: () => void;
+}) {
+  const t = useTranslations("ApiKeys.provision");
+  const integrationName =
+    integration === "openwebui" ? t("integrationOpenWebUi") : t("integrationEneo");
+  const settingsHref =
+    integration === "openwebui" ? "/integrations/openwebui" : "/integrations/eneo";
+  return (
+    <Alert variant="destructive">
+      <TriangleAlert />
+      <AlertTitle>{t("errors.unreachable.title")}</AlertTitle>
+      <AlertDescription className="grid gap-2">
+        <p>
+          {t(`errors.unreachable.${failure.reason}`, {
+            integration: integrationName,
+            url: failure.baseUrl,
+          })}
+        </p>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="text-destructive font-medium underline underline-offset-3"
+          >
+            {t("errors.unreachable.retry")}
+          </button>
+          <Link href={settingsHref} className="font-medium underline underline-offset-3">
+            {t("errors.unreachable.checkConnection")}
+          </Link>
+        </div>
+      </AlertDescription>
+    </Alert>
   );
 }
 

@@ -12,6 +12,7 @@
  * The base URL + token come from a decrypted `openwebui_connection` row
  * (`src/lib/openwebui/connection.ts`), loaded at tool-call time.
  */
+import { asIntegrationUnreachable } from "@/lib/net/integration-fetch";
 
 /** A workspace model preset. Loose by design — see the file header. */
 export type OpenWebUiModel = {
@@ -201,15 +202,24 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
     path: string,
     init: { method: "GET" | "POST" | "DELETE"; body?: unknown } = { method: "GET" },
   ): Promise<unknown> {
-    const res = await fetch(`${base}${path}`, {
-      method: init.method,
-      headers: {
-        authorization: `Bearer ${conn.token}`,
-        accept: "application/json",
-        ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
-      },
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${base}${path}`, {
+        method: init.method,
+        headers: {
+          authorization: `Bearer ${conn.token}`,
+          accept: "application/json",
+          ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+        },
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      });
+    } catch (err) {
+      // A bare "fetch failed" (ECONNREFUSED, DNS, …) means the connection URL is
+      // unreachable — surface which integration and why, not the opaque message.
+      const unreachable = asIntegrationUnreachable("OpenWebUI", base, err);
+      if (unreachable) throw unreachable;
+      throw err;
+    }
     const text = await res.text();
     if (!res.ok) throw new OpenWebUiApiError(res.status, text, path);
     if (!text) return null;

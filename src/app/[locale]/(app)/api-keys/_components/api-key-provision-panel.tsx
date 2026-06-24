@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   getProvisionBindingDetailAction,
   getProvisionChangesAction,
@@ -87,6 +88,10 @@ export function ApiKeyProvisionPanel({
   const [target, setTarget] = useState<ProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  // Reasons a provision / sync failed, surfaced inline (the normalized client
+  // message, e.g. "Eneo at http://… is unreachable (connection refused)").
+  const [provisionError, setProvisionError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [reactivating, setReactivating] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<BindingDetail | null>(null);
@@ -145,13 +150,14 @@ export function ApiKeyProvisionPanel({
   async function provision() {
     if (!target) return;
     setSubmitting(true);
+    setProvisionError(null);
     try {
       await provisionGrantToTargetAction({ apiKeyId, target });
       toast.success(t("toast.provisioned"));
       setOpen(false);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("errors.provisionFailed"));
+      setProvisionError(err instanceof Error ? err.message : t("errors.provisionFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -159,6 +165,7 @@ export function ApiKeyProvisionPanel({
 
   async function sync() {
     setSyncing(true);
+    setSyncError(null);
     try {
       await syncGrantProvisioningAction(apiKeyId);
       toast.success(t("toast.synced"));
@@ -167,7 +174,7 @@ export function ApiKeyProvisionPanel({
       setChangesOpen(false);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("errors.syncFailed"));
+      setSyncError(err instanceof Error ? err.message : t("errors.syncFailed"));
     } finally {
       setSyncing(false);
     }
@@ -312,21 +319,50 @@ export function ApiKeyProvisionPanel({
               {t("unprovision")}
             </Button>
           </div>
+          {syncError ? (
+            <Alert variant="destructive">
+              <AlertTriangle />
+              <AlertTitle>{t("errors.syncFailed")}</AlertTitle>
+              <AlertDescription>{syncError}</AlertDescription>
+            </Alert>
+          ) : null}
         </div>
       ) : (
         <div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setProvisionError(null);
+              setOpen(true);
+            }}
+          >
             {t("provisionButton")}
           </Button>
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={(o) => (submitting ? null : setOpen(o))}>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          if (submitting) return;
+          if (!o) setProvisionError(null);
+          setOpen(o);
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("dialogTitle")}</DialogTitle>
           </DialogHeader>
           <ProvisionTargetFields onChange={onTargetChange} apiKeyId={apiKeyId} />
+          {provisionError ? (
+            <Alert variant="destructive">
+              <AlertTriangle />
+              <AlertTitle>{t("errors.provisionFailed")}</AlertTitle>
+              <AlertDescription>{provisionError}</AlertDescription>
+            </Alert>
+          ) : null}
           <DialogFooter>
             <Button
               type="button"
