@@ -3,6 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
+import { ActorLabel } from "@/components/ui/actor-label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -15,6 +16,10 @@ export type AuditTableRow = {
   action: string;
   actorKind: string;
   actorRef: string | null;
+  /** Resolved display name for the actor (operator / api-key), else null. */
+  actorName: string | null;
+  /** True when the actor is the signed-in operator viewing the log. */
+  actorIsSelf: boolean;
   sessionRef: string | null;
   targetType: string | null;
   targetId: string | null;
@@ -73,19 +78,17 @@ export function AuditTable({ rows }: { rows: AuditTableRow[] }) {
       id: "actor",
       header: t("columns.actor"),
       cell: ({ row }) => (
-        <div className="grid min-w-0 gap-1">
-          <Badge variant="secondary" className="w-fit">
-            {t(`actorKind.${row.original.actorKind}`)}
-          </Badge>
-          {row.original.actorRef ? (
-            <span
-              className="text-muted-foreground truncate font-mono text-[11px]"
-              title={row.original.actorRef}
-            >
-              {row.original.actorRef}
-            </span>
-          ) : null}
-        </div>
+        <ActorLabel
+          actor={{
+            kind: row.original.actorKind,
+            ref: row.original.actorRef,
+            name: row.original.actorName,
+            href: row.original.actorHref,
+          }}
+          kindLabel={t(`actorKind.${row.original.actorKind}`)}
+          isSelf={row.original.actorIsSelf}
+          showLink
+        />
       ),
       meta: { width: "w-64", truncate: true },
     },

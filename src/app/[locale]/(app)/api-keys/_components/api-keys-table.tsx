@@ -8,6 +8,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { cn } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
+import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -25,6 +26,9 @@ import type { ApiKeyListRow } from "./api-key-row";
 export type ApiKeyTableRow = ApiKeyListRow & {
   section: { key: string; label: string; count: number } | null;
   cost30d: GrantCostByCurrency;
+  /** Resolved creator (from the audit log), or null when unknown. */
+  createdBy: ActorLabelData | null;
+  createdByIsSelf: boolean;
 };
 
 /**
@@ -41,6 +45,7 @@ export function ApiKeysTable({
   selection?: DataTableSelection<ApiKeyTableRow>;
 }) {
   const t = useTranslations("ApiKeys");
+  const tCommon = useTranslations("Common");
   const fmt = useFormatter();
   // Client components have no request-time "now" — pass one explicitly so
   // relativeTime is deterministic (and doesn't warn about the env fallback).
@@ -121,6 +126,21 @@ export function ApiKeysTable({
         </span>
       ),
       meta: { width: "w-36", align: "right" },
+    },
+    {
+      id: "createdBy",
+      header: tCommon("createdBy"),
+      cell: ({ row }) =>
+        row.original.createdBy ? (
+          <ActorLabel
+            actor={row.original.createdBy}
+            isSelf={row.original.createdByIsSelf}
+            compact
+          />
+        ) : (
+          <span className="text-muted-foreground text-[12px]">—</span>
+        ),
+      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
     },
     {
       id: "cost30d",

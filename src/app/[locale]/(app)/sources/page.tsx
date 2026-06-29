@@ -8,6 +8,8 @@ import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { listResourceTags, groupTagsByResourceId } from "@/lib/resource-tags";
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
@@ -121,6 +123,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     failedDocumentCount: source.failedDocumentCount,
     createdAt: new Date(source.createdAt).toISOString(),
     tags: tagsForRow(source),
+    // Creator attribution is resolved only for the rendered page slice below;
+    // allRows backs filtering/sorting/select-all and needs ids, not display.
+    createdBy: null,
+    createdByIsSelf: false,
   }));
 
   const query = firstParam(params.q);
@@ -153,7 +159,21 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
   const requestedPage = positiveInt(firstParam(params.page));
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
-  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageSlice = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const session = await getSession();
+  const creators = await loadCreators(
+    "data_source",
+    pageSlice.map((r) => r.id),
+  );
+  const pageRows: SourceRow[] = pageSlice.map((r) => {
+    const createdBy = creators.get(r.id) ?? null;
+    return {
+      ...r,
+      createdBy,
+      createdByIsSelf:
+        !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,
+    };
+  });
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "sort", "tag"] as const) {
     const value = firstParam(params[key]);

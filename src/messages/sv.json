@@ -219,7 +219,9 @@
     "showOptions": "Visa alternativ",
     "remove": "Ta bort",
     "actions": "Åtgärder",
-    "status": "Status"
+    "status": "Status",
+    "you": "Du",
+    "createdBy": "Skapad av"
   },
   "DocumentPreview": {
     "empty": "Inget innehåll extraherat.",

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
 import { requireCan } from "@/lib/auth/authz";
 import {
   listApiKeyOrigins,
@@ -158,10 +160,16 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
   // header with the same full count. The NUL-prefixed sentinel can't collide
   // with a real (user-named) group key.
   const pageRows = isFlat ? (flat?.rows ?? []) : (grouped?.rows ?? []);
-  // Serving cost + integration bindings for just this page's grants (one query each).
-  const [costByGrant, bindings] = await Promise.all([
+  // Serving cost + integration bindings + creators for just this page's grants
+  // (one query each). Creators are derived from the audit log by grant UUID.
+  const session = await getSession();
+  const [costByGrant, bindings, creators] = await Promise.all([
     grantCostMap(pageRows.map((r) => r.id)),
     findBindingsForGrants(pageRows.map((r) => r.id)),
+    loadCreators(
+      "api_key",
+      pageRows.map((r) => r.id),
+    ),
   ]);
   const bindingByGrant = new Map(bindings.map((b) => [b.apiKeyId, b]));
   const rowOpts = (id: string) => ({
@@ -169,15 +177,27 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
     connectionLabel: (connId: string) => connectionLabelById.get(connId),
     binding: bindingByGrant.get(id) ?? null,
   });
+  // Resolve "who created this grant" + whether that is the acting operator,
+  // for both the flat and grouped row-build sites.
+  const creatorFields = (id: string) => {
+    const createdBy = creators.get(id) ?? null;
+    return {
+      createdBy,
+      createdByIsSelf:
+        !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,
+    };
+  };
   const tableRows: ApiKeyTableRow[] = isFlat
     ? (flat?.rows ?? []).map((r) => ({
         ...toApiKeyListRow(r, rowOpts(r.id)),
         section: null,
         cost30d: costByGrant.get(r.id) ?? [],
+        ...creatorFields(r.id),
       }))
     : (grouped?.rows ?? []).map((r) => ({
         ...toApiKeyListRow(r, rowOpts(r.id)),
         cost30d: costByGrant.get(r.id) ?? [],
+        ...creatorFields(r.id),
         section: {
           key: r.groupKey ?? "\u0000ungrouped",
           label:

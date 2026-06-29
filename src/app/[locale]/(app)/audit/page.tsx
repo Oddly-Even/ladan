@@ -17,6 +17,7 @@ import {
   type AuditPeriod,
 } from "@/lib/audit/queries";
 import { auditActorHref, auditTargetHref } from "@/lib/audit/resource-links";
+import { resolveActors, actorKey } from "@/lib/audit/actor-resolve";
 import { langfuseTraceUrl } from "@/lib/audit/trace-url";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -177,9 +178,17 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
     resolvedTargets.set(`collection:${c.slug}`, { slug: c.slug, name: c.name });
   }
 
+  // Resolve actor refs (operator user / api-key grant) to display names — the
+  // same primitive that names resource creators — so the ACTOR column reads as
+  // a person/grant, not a bare UUID.
+  const resolvedActors = await resolveActors(
+    rows.map((r) => ({ kind: r.actorKind, ref: r.actorRef })),
+  );
+
   const tableRows: AuditTableRow[] = rows.map((r) => {
     const hit =
       r.targetType && r.targetId ? resolvedTargets.get(`${r.targetType}:${r.targetId}`) : undefined;
+    const actor = resolvedActors.get(actorKey(r.actorKind, r.actorRef)) ?? null;
     return {
       id: r.id,
       seq: r.seq,
@@ -196,6 +205,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
           : r.targetType,
       targetName: hit?.name ?? null,
       targetHref: auditTargetHref(r.targetType, r.targetId, hit?.slug ?? null),
+      actorName: actor?.name ?? null,
+      actorIsSelf: r.actorKind === "operator" && !!session?.userId && r.actorRef === session.userId,
       actorHref: auditActorHref(r.actorKind, r.actorRef),
       toolName: r.toolName,
       result: r.result,

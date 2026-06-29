@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SourceClassificationBadges } from "@/components/sources/source-classification";
+import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
@@ -40,6 +41,9 @@ export type SourceRow = {
   documentCount: number;
   failedDocumentCount: number;
   createdAt: string;
+  /** Resolved creator (from the audit log), or null when unknown. */
+  createdBy: ActorLabelData | null;
+  createdByIsSelf: boolean;
   tags: { key: string; label: string }[];
 };
 
@@ -77,6 +81,7 @@ export function SourcesTable({
 }) {
   const t = useTranslations("Sources.overview");
   const tClassification = useTranslations("Classification");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
 
   const columns: ColumnDef<SourceRow>[] = [
@@ -172,6 +177,21 @@ export function SourcesTable({
         </span>
       ),
       meta: { width: "w-36", hideBelow: "lg" },
+    },
+    {
+      id: "createdBy",
+      header: tCommon("createdBy"),
+      cell: ({ row }) =>
+        row.original.createdBy ? (
+          <ActorLabel
+            actor={row.original.createdBy}
+            isSelf={row.original.createdByIsSelf}
+            compact
+          />
+        ) : (
+          <span className="text-muted-foreground text-[12px]">—</span>
+        ),
+      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
     },
     {
       id: "actions",

@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
+import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import type { ResourceTagRow } from "@/lib/resource-tags";
@@ -22,6 +23,9 @@ export type McpServerTableRow = {
   collectionCount: number;
   toolCount: number;
   isManagement: boolean;
+  /** Resolved creator (from the audit log), or null when unknown. */
+  createdBy: ActorLabelData | null;
+  createdByIsSelf: boolean;
 };
 
 export function McpServersTable({
@@ -35,6 +39,7 @@ export function McpServersTable({
   const tCol = useTranslations("McpServers.columns");
   const tCard = useTranslations("McpServers.card");
   const tTags = useTranslations("ResourceTags");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
 
   const columns: ColumnDef<McpServerTableRow>[] = [
@@ -106,6 +111,21 @@ export function McpServersTable({
         <span className="font-mono text-[12px]">{format.number(row.original.toolCount)}</span>
       ),
       meta: { width: "w-24", align: "right" },
+    },
+    {
+      id: "createdBy",
+      header: tCommon("createdBy"),
+      cell: ({ row }) =>
+        row.original.createdBy ? (
+          <ActorLabel
+            actor={row.original.createdBy}
+            isSelf={row.original.createdByIsSelf}
+            compact
+          />
+        ) : (
+          <span className="text-muted-foreground text-[12px]">—</span>
+        ),
+      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
     },
     {
       id: "actions",

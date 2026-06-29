@@ -8,6 +8,8 @@ import {
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
 import { requireCan } from "@/lib/auth/authz";
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
 import { listCollections } from "@/lib/providers/collections";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { byDate, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
@@ -186,22 +188,33 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const toTableRow = ({
-    server,
-    toolNames,
-    collections,
-    tags,
-  }: (typeof filteredRows)[number]): McpServerTableRow => ({
-    slug: server.slug,
-    name: server.name,
-    templateId: server.templateId,
-    authMode: server.authMode,
-    requiredScopes: server.requiredScopes,
-    tags,
-    collectionCount: collections.length,
-    toolCount: toolNames.length,
-    isManagement: isManagementRow(server),
-  });
+  // Creator attribution, derived from the audit log, only for the visible page
+  // (allRows backs select-all and needs ids, not display).
+  const session = await getSession();
+  const creators = await loadCreators(
+    "mcp_server",
+    pageRows.map(({ server }) => server.id),
+  );
+  const toTableRow = (
+    { server, toolNames, collections, tags }: (typeof filteredRows)[number],
+    withCreator: boolean,
+  ): McpServerTableRow => {
+    const createdBy = withCreator ? (creators.get(server.id) ?? null) : null;
+    return {
+      slug: server.slug,
+      name: server.name,
+      templateId: server.templateId,
+      authMode: server.authMode,
+      requiredScopes: server.requiredScopes,
+      tags,
+      collectionCount: collections.length,
+      toolCount: toolNames.length,
+      isManagement: isManagementRow(server),
+      createdBy,
+      createdByIsSelf:
+        !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,
+    };
+  };
   const paginationParams = new URLSearchParams();
   for (const key of [
     "q",
@@ -336,8 +349,8 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
 
           {pageRows.length > 0 ? (
             <McpServersList
-              rows={pageRows.map(toTableRow)}
-              allRows={filteredRows.map(toTableRow)}
+              rows={pageRows.map((r) => toTableRow(r, true))}
+              allRows={filteredRows.map((r) => toTableRow(r, false))}
             />
           ) : (
             <EmptyState

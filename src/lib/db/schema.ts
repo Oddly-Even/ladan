@@ -2461,6 +2461,9 @@ export const auditLog = pgTable(
     index("audit_log_action_ts_idx").on(t.action, t.ts),
     index("audit_log_actor_ts_idx").on(t.actorKind, t.actorRef, t.ts),
     index("audit_log_trace_idx").on(t.traceId),
+    // Supports deriving a resource's creator: earliest `*.create` event per
+    // (target_type, target_id) — see src/lib/audit/creators.ts.
+    index("audit_log_target_idx").on(t.targetType, t.targetId, t.seq),
   ],
 );
 

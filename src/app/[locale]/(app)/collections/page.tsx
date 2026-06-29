@@ -5,6 +5,8 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -138,26 +140,38 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageSlice = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const toTableRow = ({
-    collection: c,
-    needAttention,
-    mcpServerCount,
-  }: (typeof sortedRows)[number]): CollectionTableRow => ({
-    id: c.id,
-    slug: c.slug,
-    name: c.name,
-    modelName: c.modelName,
-    dim: c.dim,
-    sourceCount: c.sourceCount,
-    fileCount: c.fileCount,
-    mcpServerCount,
-    lastCrawlStartedAt: c.lastCrawlStartedAt ? c.lastCrawlStartedAt.toISOString() : null,
-    createdAt: c.createdAt.toISOString(),
-    tags: c.tags,
-    needAttention,
-  });
-  const pageRows = pageSlice.map(toTableRow);
-  const allRows = sortedRows.map(toTableRow);
+  // Creator attribution, derived from the audit log, only for the visible page
+  // (allRows backs select-all and needs ids, not display).
+  const session = await getSession();
+  const creators = await loadCreators(
+    "collection",
+    pageSlice.map(({ collection }) => collection.id),
+  );
+  const toTableRow = (
+    { collection: c, needAttention, mcpServerCount }: (typeof sortedRows)[number],
+    withCreator: boolean,
+  ): CollectionTableRow => {
+    const createdBy = withCreator ? (creators.get(c.id) ?? null) : null;
+    return {
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      modelName: c.modelName,
+      dim: c.dim,
+      sourceCount: c.sourceCount,
+      fileCount: c.fileCount,
+      mcpServerCount,
+      lastCrawlStartedAt: c.lastCrawlStartedAt ? c.lastCrawlStartedAt.toISOString() : null,
+      createdAt: c.createdAt.toISOString(),
+      createdBy,
+      createdByIsSelf:
+        !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,
+      tags: c.tags,
+      needAttention,
+    };
+  };
+  const pageRows = pageSlice.map((r) => toTableRow(r, true));
+  const allRows = sortedRows.map((r) => toTableRow(r, false));
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "model", "exposure", "status", "owner", "tag", "sort"] as const) {
     const value = firstParam(params[key]);

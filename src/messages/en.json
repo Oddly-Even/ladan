@@ -219,7 +219,9 @@
     "showOptions": "Show options",
     "remove": "Remove",
     "actions": "Actions",
-    "status": "Status"
+    "status": "Status",
+    "you": "You",
+    "createdBy": "Created by"
   },
   "DocumentPreview": {
     "empty": "No content extracted.",

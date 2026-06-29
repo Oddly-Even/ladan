@@ -16,7 +16,7 @@
  * artifact; we don't want to inline a fixed hash that everyone's deploy
  * shares — `ensureBootstrapUser` recomputes per-deployment).
  */
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { user } from "@/lib/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/bearer";
@@ -312,6 +312,21 @@ export async function listUsers(): Promise<UserPublic[]> {
 export async function loadUserById(id: string): Promise<UserPublic | null> {
   const [row] = await db.select().from(user).where(eq(user.id, id)).limit(1);
   return row ? publicShape(row) : null;
+}
+
+/**
+ * Batch-resolve user ids to their public rows, keyed by id. Used by the actor
+ * resolver (`src/lib/audit/actor-resolve.ts`) to name operators in logs and on
+ * the resources they created — one query instead of N. Missing/unknown ids are
+ * simply absent from the map.
+ */
+export async function loadUsersByIds(ids: string[]): Promise<Map<string, UserPublic>> {
+  const map = new Map<string, UserPublic>();
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return map;
+  const rows = await db.select().from(user).where(inArray(user.id, unique));
+  for (const row of rows) map.set(row.id, publicShape(row));
+  return map;
 }
 
 export async function countUsers(): Promise<number> {

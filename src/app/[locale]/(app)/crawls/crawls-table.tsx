@@ -4,6 +4,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
+import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { HealthBadge } from "@/components/health-badge";
@@ -29,6 +30,9 @@ export type CrawlRow = {
   runningRunId: string | null;
   paused: boolean;
   linkedCollections: { slug: string; name: string }[];
+  /** Resolved creator (from the audit log), or null when unknown. */
+  createdBy: ActorLabelData | null;
+  createdByIsSelf: boolean;
 };
 
 export function CrawlsTable({
@@ -40,6 +44,7 @@ export function CrawlsTable({
 }) {
   const t = useTranslations("Sources.index");
   const tTags = useTranslations("ResourceTags");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
   const now = useNow();
 
@@ -132,6 +137,21 @@ export function CrawlsTable({
         </span>
       ),
       meta: { width: "w-40", hideBelow: "lg" },
+    },
+    {
+      id: "createdBy",
+      header: tCommon("createdBy"),
+      cell: ({ row }) =>
+        row.original.createdBy ? (
+          <ActorLabel
+            actor={row.original.createdBy}
+            isSelf={row.original.createdByIsSelf}
+            compact
+          />
+        ) : (
+          <span className="text-muted-foreground text-[12px]">—</span>
+        ),
+      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
     },
     {
       id: "actions",

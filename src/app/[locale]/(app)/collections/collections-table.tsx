@@ -5,6 +5,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
+import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,9 @@ export type CollectionTableRow = {
   mcpServerCount: number;
   lastCrawlStartedAt: string | null;
   createdAt: string;
+  /** Resolved creator (from the audit log), or null when unknown. */
+  createdBy: ActorLabelData | null;
+  createdByIsSelf: boolean;
   tags: ResourceTagRow[];
   needAttention: number;
 };
@@ -56,6 +60,7 @@ export function CollectionsTable({
   const t = useTranslations("Collections");
   const tCol = useTranslations("Collections.columns");
   const tCard = useTranslations("Collections.card");
+  const tCommon = useTranslations("Common");
   const tTags = useTranslations("ResourceTags");
   const format = useFormatter();
   const now = useNow();
@@ -168,6 +173,21 @@ export function CollectionsTable({
         </span>
       ),
       meta: { width: "w-24", hideBelow: "lg" },
+    },
+    {
+      id: "createdBy",
+      header: tCommon("createdBy"),
+      cell: ({ row }) =>
+        row.original.createdBy ? (
+          <ActorLabel
+            actor={row.original.createdBy}
+            isSelf={row.original.createdByIsSelf}
+            compact
+          />
+        ) : (
+          <span className="text-muted-foreground text-[12px]">—</span>
+        ),
+      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
     },
     {
       id: "actions",

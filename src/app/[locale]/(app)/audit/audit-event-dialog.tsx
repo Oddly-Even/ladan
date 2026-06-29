@@ -70,6 +70,7 @@ export function AuditRowActions({ row }: { row: AuditTableRow }) {
 
 function AuditEventDetail({ row }: { row: AuditTableRow }) {
   const t = useTranslations("Audit");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
 
   // Only render fields that actually apply to this event — an admin action has
@@ -100,6 +101,16 @@ function AuditEventDetail({ row }: { row: AuditTableRow }) {
 
         <Field label={t("dialog.actor")}>
           <span className="grid gap-1">
+            {row.actorName ? (
+              <span className="flex items-center gap-1.5">
+                <span className="text-foreground font-medium">{row.actorName}</span>
+                {row.actorIsSelf ? (
+                  <Badge variant="soft" className="h-4 px-1.5 text-[10px]">
+                    {tCommon("you")}
+                  </Badge>
+                ) : null}
+              </span>
+            ) : null}
             <Badge variant="secondary" className="w-fit">
               {t(`actorKind.${row.actorKind}`)}
             </Badge>

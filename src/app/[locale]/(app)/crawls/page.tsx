@@ -5,6 +5,8 @@ import { getFormatter, getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth, isAttentionKind } from "@/lib/health/source-health";
@@ -227,31 +229,41 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const toCrawlRow = ({
-    source: s,
-    last,
-    running,
-    statusRun,
-    health,
-  }: (typeof sortedRows)[number]): CrawlRow => ({
-    id: s.id,
-    url: s.url,
-    crawlType: s.crawlType,
-    tags: s.tags,
-    healthKind: health.kind,
-    healthReason: health.reason,
-    runStatus: statusRun?.status ?? null,
-    runTerminationReason: statusRun?.terminationReason ?? null,
-    lastFinishedAt: last?.finishedAt ? new Date(last.finishedAt).toISOString() : null,
-    running: Boolean(running),
-    runningRunId: running?.id ?? null,
-    paused: s.paused,
-    linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
-  });
-  const crawlRows: CrawlRow[] = pageRows.map(toCrawlRow);
+  // Resolve creators only for the rows actually rendered (the current page),
+  // not the larger select-all set.
+  const session = await getSession();
+  const creators = await loadCreators(
+    "crawl_source",
+    pageRows.map((r) => r.source.id),
+  );
+  const toCrawlRow = (
+    { source: s, last, running, statusRun, health }: (typeof sortedRows)[number],
+    withCreator: boolean,
+  ): CrawlRow => {
+    const createdBy = withCreator ? (creators.get(s.id) ?? null) : null;
+    return {
+      id: s.id,
+      url: s.url,
+      crawlType: s.crawlType,
+      tags: s.tags,
+      healthKind: health.kind,
+      healthReason: health.reason,
+      runStatus: statusRun?.status ?? null,
+      runTerminationReason: statusRun?.terminationReason ?? null,
+      lastFinishedAt: last?.finishedAt ? new Date(last.finishedAt).toISOString() : null,
+      running: Boolean(running),
+      runningRunId: running?.id ?? null,
+      paused: s.paused,
+      linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
+      createdBy,
+      createdByIsSelf:
+        !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,
+    };
+  };
+  const crawlRows: CrawlRow[] = pageRows.map((r) => toCrawlRow(r, true));
   // All rows matching the current filter (across pages) so the bulk bar can
   // offer "select all N", not just the visible page.
-  const allCrawlRows: CrawlRow[] = sortedRows.map(toCrawlRow);
+  const allCrawlRows: CrawlRow[] = sortedRows.map((r) => toCrawlRow(r, false));
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "collection", "status", "cadence", "tag", "sort"] as const) {
     const value = firstParam(params[key]);
