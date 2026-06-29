@@ -5,7 +5,8 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
-import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
+import { type ActorLabelData } from "@/components/ui/actor-label";
+import { CreatedByCell } from "@/components/ui/created-by";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,6 @@ export function CollectionsTable({
   const t = useTranslations("Collections");
   const tCol = useTranslations("Collections.columns");
   const tCard = useTranslations("Collections.card");
-  const tCommon = useTranslations("Common");
   const tTags = useTranslations("ResourceTags");
   const format = useFormatter();
   const now = useNow();
@@ -168,26 +168,13 @@ export function CollectionsTable({
       id: "created",
       header: tCol("created"),
       cell: ({ row }) => (
-        <span className="text-muted-foreground text-[12px]">
-          {format.dateTime(new Date(row.original.createdAt), { day: "numeric", month: "short" })}
-        </span>
+        <CreatedByCell
+          createdAtIso={row.original.createdAt}
+          createdBy={row.original.createdBy}
+          createdByIsSelf={row.original.createdByIsSelf}
+        />
       ),
-      meta: { width: "w-24", hideBelow: "lg" },
-    },
-    {
-      id: "createdBy",
-      header: tCommon("createdBy"),
-      cell: ({ row }) =>
-        row.original.createdBy ? (
-          <ActorLabel
-            actor={row.original.createdBy}
-            isSelf={row.original.createdByIsSelf}
-            compact
-          />
-        ) : (
-          <span className="text-muted-foreground text-[12px]">—</span>
-        ),
-      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
+      meta: { width: "w-40", hideBelow: "lg" },
     },
     {
       id: "actions",

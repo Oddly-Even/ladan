@@ -133,6 +133,7 @@ export async function createSourceCommand(
       action: "admin.crawl_source.create",
       ...actorFields(authz),
       targetType: "crawl_source",
+      resolveTargetId: (source) => source.id,
       params: { collectionSlug, ...input },
     },
     async () => {
@@ -218,6 +219,7 @@ export async function createPushSourceCommand(
       action: "admin.data_source.create",
       ...actorFields(authz),
       targetType: "data_source",
+      resolveTargetId: (s) => s.id,
       params: { collectionSlug, ...input },
     },
     () => createPushDataSourceForCollection(collectionSlug, input),
@@ -239,6 +241,7 @@ export async function createDatasetSourceCommand(
       action: "admin.data_source.create",
       ...actorFields(authz),
       targetType: "data_source",
+      resolveTargetId: (s) => s.id,
       params: {
         collectionSlug,
         name: input.name,

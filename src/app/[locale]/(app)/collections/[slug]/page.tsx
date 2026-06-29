@@ -8,6 +8,9 @@ import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listApiKeysForCollection } from "@/lib/auth/api-keys";
 import { listCollections } from "@/lib/providers/collections";
 import { listResourceTagsById } from "@/lib/resource-tags";
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
+import { CreatedByMeta } from "@/components/ui/created-by";
 import { listSourceCatalog } from "@/lib/sources/source-catalog";
 import { hasBrowsableContent } from "@/lib/sources/page-browse";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
@@ -109,6 +112,9 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
 
   const maxUploadMb = Math.round(loadConfig().MAX_UPLOAD_BYTES / (1024 * 1024));
 
+  const session = await getSession();
+  const createdBy = (await loadCreators("collection", [c.id])).get(c.id) ?? null;
+
   return (
     <div>
       <PageHeader
@@ -139,6 +145,13 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               sensitivity={derived.sensitivity}
               label={t("derivedClassificationLabel")}
               title={t("derivedClassificationHint")}
+            />
+            <CreatedByMeta
+              createdAtIso={new Date(c.createdAt).toISOString()}
+              createdBy={createdBy}
+              createdByIsSelf={
+                !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
+              }
             />
           </span>
         }

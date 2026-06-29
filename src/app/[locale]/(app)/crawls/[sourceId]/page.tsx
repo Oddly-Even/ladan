@@ -33,6 +33,9 @@ import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-b
 import { RunPollProvider } from "./_components/run-poll-context";
 import { LiveRunProgress } from "./_components/live-run-progress";
 import { listResourceTagsById } from "@/lib/resource-tags";
+import { loadCreators } from "@/lib/audit/creators";
+import { getSession } from "@/lib/auth/session";
+import { CreatedByMeta } from "@/components/ui/created-by";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 
@@ -220,6 +223,9 @@ export default async function SourceDetailPage({
   // anchor the single source-level editor.
   const classificationLink = source.collections.find((c) => c.dataSourceId) ?? null;
 
+  const session = await getSession();
+  const createdBy = (await loadCreators("crawl_source", [sourceId])).get(sourceId) ?? null;
+
   return (
     <RunPollProvider sourceId={sourceId}>
       <PageHeader
@@ -255,6 +261,13 @@ export default async function SourceDetailPage({
                 initialTags={sourceContentTags}
               />
             </span>
+            <CreatedByMeta
+              createdAtIso={new Date(source.createdAt).toISOString()}
+              createdBy={createdBy}
+              createdByIsSelf={
+                !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
+              }
+            />
           </span>
         }
         action={

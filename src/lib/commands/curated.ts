@@ -57,6 +57,7 @@ export async function createCuratedSourceCommand(
       action: "admin.data_source.create",
       ...actorFields(authz),
       targetType: "data_source",
+      resolveTargetId: (s) => s.id,
       params: { collectionSlug, ...input },
     },
     () => createCuratedDataSourceForCollection(collectionSlug, input),

@@ -173,6 +173,7 @@ export async function installCatalogSourceCommand(
         action: "admin.crawl_source.create",
         ...actorFields(authz),
         targetType: "crawl_source",
+        resolveTargetId: (id) => id,
         params: { subtype: "catalog-install", entryId: entry.id, collectionSlug: target.slug },
       },
       async () => {
@@ -266,6 +267,7 @@ export async function installCatalogSourceCommand(
         action: "admin.data_source.create",
         ...actorFields(authz),
         targetType: "data_source",
+        resolveTargetId: (id) => id,
         params: {
           subtype: "catalog-install",
           entryId: entry.id,
@@ -310,6 +312,7 @@ export async function installCatalogSourceCommand(
         action: "admin.crawl_source.create",
         ...actorFields(authz),
         targetType: "crawl_source",
+        resolveTargetId: (id) => id,
         params: {
           subtype: "catalog-install",
           entry: "dataportal",
@@ -365,6 +368,7 @@ export async function installCatalogSourceCommand(
       action: "admin.crawl_source.create",
       ...actorFields(authz),
       targetType: "crawl_source",
+      resolveTargetId: (id) => id,
       params: { subtype: "catalog-install", entry: "open-eplatform", collectionSlug: target.slug },
     },
     async () => {

@@ -255,6 +255,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
       runningRunId: running?.id ?? null,
       paused: s.paused,
       linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
+      createdAt: new Date(s.createdAt).toISOString(),
       createdBy,
       createdByIsSelf:
         !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,

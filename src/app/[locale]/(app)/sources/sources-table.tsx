@@ -1,29 +1,16 @@
 "use client";
 
-import {
-  ArrowUpRight,
-  FileUp,
-  Globe,
-  MoreHorizontal,
-  NotebookPen,
-  Table2,
-  Webhook,
-} from "lucide-react";
+import { FileUp, Globe, NotebookPen, Table2, Webhook } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { SourceClassificationBadges } from "@/components/sources/source-classification";
-import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SourceClassificationChip } from "@/components/sources/source-classification";
+import { type ActorLabelData } from "@/components/ui/actor-label";
+import { CreatedByCell } from "@/components/ui/created-by";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
@@ -64,11 +51,19 @@ function KindBadge({ kind, label }: { kind: SourceRow["kind"]; label: string }) 
           : kind === "curated"
             ? NotebookPen
             : FileUp;
+  // Icon-only — the kind word ("Webb"/"Kurerad") moves into the tooltip so the
+  // column stays narrow; `aria-label` keeps it announced.
   return (
-    <Badge variant="secondary" className="gap-1.5">
-      <Icon className="size-3" strokeWidth={1.75} />
-      {label}
-    </Badge>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge variant="secondary" aria-label={label} className="px-1.5">
+            <Icon className="size-3.5" strokeWidth={1.75} />
+          </Badge>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -81,7 +76,6 @@ export function SourcesTable({
 }) {
   const t = useTranslations("Sources.overview");
   const tClassification = useTranslations("Classification");
-  const tCommon = useTranslations("Common");
   const format = useFormatter();
 
   const columns: ColumnDef<SourceRow>[] = [
@@ -118,7 +112,9 @@ export function SourcesTable({
           </div>
         );
       },
-      meta: { truncate: true, minWidth: "min-w-[14rem]" },
+      // Bounded width so the title never balloons on wide viewports; the
+      // content-light collection column below is the flexible slack-absorber.
+      meta: { truncate: true, width: "w-[24rem]" },
     },
     {
       id: "kind",
@@ -126,18 +122,20 @@ export function SourcesTable({
       cell: ({ row }) => (
         <KindBadge kind={row.original.kind} label={t(`kind.${row.original.kind}`)} />
       ),
-      meta: { width: "w-44", hideBelow: "md" },
+      meta: { width: "w-16", hideBelow: "md" },
     },
     {
       id: "classification",
-      header: tClassification("title"),
+      // Short header ("Klass"/"Class") so the icon-tight column doesn't truncate
+      // it; the full term lives on the chip's tooltip and the detail page.
+      header: tClassification("shortTitle"),
       cell: ({ row }) => (
-        <SourceClassificationBadges
+        <SourceClassificationChip
           authorityTier={row.original.authorityTier}
           sensitivity={row.original.sensitivity}
         />
       ),
-      meta: { width: "w-56", hideBelow: "lg" },
+      meta: { width: "w-20", hideBelow: "md" },
     },
     {
       id: "collection",
@@ -151,7 +149,9 @@ export function SourcesTable({
           {row.original.collectionName}
         </Link>
       ),
-      meta: { width: "w-52", truncate: true, hideBelow: "lg" },
+      // Flexible (no fixed width): absorbs the table's leftover space so the
+      // title column stays bounded and the columns don't drift apart.
+      meta: { truncate: true, hideBelow: "lg", minWidth: "min-w-[10rem]" },
     },
     {
       id: "documents",
@@ -172,26 +172,13 @@ export function SourcesTable({
       id: "created",
       header: t("columns.created"),
       cell: ({ row }) => (
-        <span className="text-muted-foreground text-[12px]">
-          {format.dateTime(new Date(row.original.createdAt), { dateStyle: "medium" })}
-        </span>
+        <CreatedByCell
+          createdAtIso={row.original.createdAt}
+          createdBy={row.original.createdBy}
+          createdByIsSelf={row.original.createdByIsSelf}
+        />
       ),
-      meta: { width: "w-36", hideBelow: "lg" },
-    },
-    {
-      id: "createdBy",
-      header: tCommon("createdBy"),
-      cell: ({ row }) =>
-        row.original.createdBy ? (
-          <ActorLabel
-            actor={row.original.createdBy}
-            isSelf={row.original.createdByIsSelf}
-            compact
-          />
-        ) : (
-          <span className="text-muted-foreground text-[12px]">—</span>
-        ),
-      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
+      meta: { width: "w-40", hideBelow: "lg" },
     },
     {
       id: "actions",
@@ -199,8 +186,10 @@ export function SourcesTable({
       cell: ({ row }) => {
         const s = row.original;
         const isWeb = s.kind === "web" && s.crawlSourceId;
+        // Just the tag editor — the source title links to the source, so a
+        // single-item "go to source" overflow menu would be redundant.
         return (
-          <div className="flex items-center justify-end gap-0.5">
+          <div className="flex items-center justify-end">
             <ResourceTagEditor
               compact
               target={
@@ -211,25 +200,10 @@ export function SourcesTable({
               aiSuggest={isWeb ? { type: "crawl_source", resourceId: s.crawlSourceId! } : undefined}
               initialTags={s.tags}
             />
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button variant="ghost" size="icon-sm" aria-label={t("rowActions")}>
-                    <MoreHorizontal />
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem render={<Link href={hrefFor(s)} />}>
-                  <ArrowUpRight />
-                  {t("goToSource")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         );
       },
-      meta: { width: "w-20", align: "right" },
+      meta: { width: "w-12", align: "right" },
     },
   ];
 

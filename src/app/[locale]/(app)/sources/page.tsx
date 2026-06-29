@@ -160,13 +160,25 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageSlice = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  // Creator resolves to the audited entity: a web row's create event is keyed
+  // by its backing crawl_source (shared with /crawls); every other kind is
+  // keyed by its data_source. Mirrors tagsForRow above.
   const session = await getSession();
-  const creators = await loadCreators(
-    "data_source",
-    pageSlice.map((r) => r.id),
-  );
+  const [webCreators, dataCreators] = await Promise.all([
+    loadCreators(
+      "crawl_source",
+      pageSlice.flatMap((r) => (r.kind === "web" && r.crawlSourceId ? [r.crawlSourceId] : [])),
+    ),
+    loadCreators(
+      "data_source",
+      pageSlice.flatMap((r) => (r.kind === "web" ? [] : [r.id])),
+    ),
+  ]);
   const pageRows: SourceRow[] = pageSlice.map((r) => {
-    const createdBy = creators.get(r.id) ?? null;
+    const createdBy =
+      (r.kind === "web" && r.crawlSourceId
+        ? webCreators.get(r.crawlSourceId)
+        : dataCreators.get(r.id)) ?? null;
     return {
       ...r,
       createdBy,

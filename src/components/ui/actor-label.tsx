@@ -31,6 +31,8 @@ export function ActorLabel({
   isSelf = false,
   showLink = false,
   compact = false,
+  inline = false,
+  prefix,
   className,
 }: {
   actor: ActorLabelData | null;
@@ -44,9 +46,48 @@ export function ActorLabel({
   showLink?: boolean;
   /** Hide the secondary kind line when a name is present (resource columns). */
   compact?: boolean;
+  /**
+   * One muted line (no avatar) for stacking under a resource title. Renders
+   * nothing when the actor has no resolved name — so an unknown creator simply
+   * disappears instead of showing a placeholder dash.
+   */
+  inline?: boolean;
+  /** Leading muted label for `inline` mode, e.g. "Created by". */
+  prefix?: string;
   className?: string;
 }) {
   const tCommon = useTranslations("Common");
+
+  if (inline) {
+    if (!actor?.name) return null;
+    const youTag = isSelf ? (
+      <Badge variant="soft" className="h-3.5 shrink-0 px-1 text-[9px]">
+        {tCommon("you")}
+      </Badge>
+    ) : null;
+    const nameEl =
+      showLink && actor.href ? (
+        <Link href={actor.href} className="truncate hover:underline" title={actor.ref ?? undefined}>
+          {actor.name}
+        </Link>
+      ) : (
+        <span className="truncate" title={actor.ref ?? undefined}>
+          {actor.name}
+        </span>
+      );
+    return (
+      <span
+        className={cn(
+          "text-muted-foreground flex min-w-0 items-center gap-1 text-[11px]",
+          className,
+        )}
+      >
+        {prefix ? <span className="shrink-0">{prefix}</span> : null}
+        {nameEl}
+        {youTag}
+      </span>
+    );
+  }
 
   if (!actor || !actor.name) {
     if (!actor) return null;

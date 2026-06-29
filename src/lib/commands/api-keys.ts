@@ -290,6 +290,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
       action: "admin.api_key.create",
       ...actorFields(authz),
       targetType: "api_key",
+      resolveTargetId: (k) => k.id,
       params: {
         name: input.name,
         surfaces: input.surfaces ?? ["mcp", "rest"],

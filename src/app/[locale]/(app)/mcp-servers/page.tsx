@@ -210,6 +210,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       collectionCount: collections.length,
       toolCount: toolNames.length,
       isManagement: isManagementRow(server),
+      createdAt: new Date(server.createdAt).toISOString(),
       createdBy,
       createdByIsSelf:
         !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,

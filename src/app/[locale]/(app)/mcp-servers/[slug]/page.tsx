@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
+import { getSession } from "@/lib/auth/session";
+import { loadCreators } from "@/lib/audit/creators";
+import { CreatedByMeta } from "@/components/ui/created-by";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { enrichToolView } from "@/lib/mcp/templates/tool-view";
@@ -140,6 +143,9 @@ export default async function McpServerDetailPage({
     (await listTemplatesAction()).find((x) => x.id === server.templateId) ?? null;
   const formOptions = templateForUi ? await loadTemplateFormOptions() : null;
 
+  const session = await getSession();
+  const createdBy = (await loadCreators("mcp_server", [server.id])).get(server.id) ?? null;
+
   return (
     <div>
       <PageHeader
@@ -164,6 +170,13 @@ export default async function McpServerDetailPage({
                 tags={isManagement ? tags.filter((tag) => tag.key !== "template:management") : tags}
               />
             </span>
+            <CreatedByMeta
+              createdAtIso={new Date(server.createdAt).toISOString()}
+              createdBy={createdBy}
+              createdByIsSelf={
+                !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
+              }
+            />
           </span>
         }
         action={

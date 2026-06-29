@@ -8,7 +8,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { cn } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
-import { ActorLabel, type ActorLabelData } from "@/components/ui/actor-label";
+import { type ActorLabelData } from "@/components/ui/actor-label";
+import { CreatedByCell } from "@/components/ui/created-by";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -128,19 +129,16 @@ export function ApiKeysTable({
       meta: { width: "w-36", align: "right" },
     },
     {
-      id: "createdBy",
-      header: tCommon("createdBy"),
-      cell: ({ row }) =>
-        row.original.createdBy ? (
-          <ActorLabel
-            actor={row.original.createdBy}
-            isSelf={row.original.createdByIsSelf}
-            compact
-          />
-        ) : (
-          <span className="text-muted-foreground text-[12px]">—</span>
-        ),
-      meta: { width: "w-44", truncate: true, hideBelow: "xl" },
+      id: "created",
+      header: tCommon("created"),
+      cell: ({ row }) => (
+        <CreatedByCell
+          createdAtIso={row.original.createdAt}
+          createdBy={row.original.createdBy}
+          createdByIsSelf={row.original.createdByIsSelf}
+        />
+      ),
+      meta: { width: "w-36", hideBelow: "xl" },
     },
     {
       id: "cost30d",

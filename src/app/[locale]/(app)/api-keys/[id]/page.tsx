@@ -10,6 +10,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { authorize, requireCan } from "@/lib/auth/authz";
+import { getSession } from "@/lib/auth/session";
+import { loadCreators } from "@/lib/audit/creators";
+import { CreatedByMeta } from "@/components/ui/created-by";
 import { loadConfig } from "@/lib/config";
 import { listSessions } from "@/lib/sessions/queries";
 import {
@@ -182,6 +185,9 @@ export default async function ApiKeyDetailPage({
   const connectEndpoints = connections.endpoints.filter((e) => effectiveSlugs.has(e.slug));
   const playgroundEndpoints = connectEndpoints.map((s) => ({ slug: s.slug, name: s.name }));
 
+  const session = await getSession();
+  const createdBy = (await loadCreators("api_key", [key.id])).get(key.id) ?? null;
+
   return (
     <div>
       <PageHeader
@@ -196,47 +202,56 @@ export default async function ApiKeyDetailPage({
           </Avatar>
         }
         subtitle={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
-            <span>{tList("preview", { token: key.tokenPreview })}</span>
-            <span aria-hidden>·</span>
-            {key.surfaces.map((s) => (
-              <Badge key={s} variant="soft" className="font-mono text-[11px]">
-                {tList(`surface.${s}`)}
-              </Badge>
-            ))}
-            {key.capabilities !== null ? (
-              <Badge variant="neutral" className="font-mono text-[11px]">
-                {tScope("capabilitiesCount", { count: key.capabilities.length })}
-              </Badge>
-            ) : null}
-            {key.collectionIds.length > 0 ? (
-              <Badge variant="neutral" className="font-mono text-[11px]">
-                {tScope("collectionsCount", { count: key.collectionIds.length })}
-              </Badge>
-            ) : null}
-            {key.revokedAt ? (
-              <>
-                <span aria-hidden>·</span>
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  {tList("revoked")}
+          <span className="grid gap-2">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
+              <span>{tList("preview", { token: key.tokenPreview })}</span>
+              <span aria-hidden>·</span>
+              {key.surfaces.map((s) => (
+                <Badge key={s} variant="soft" className="font-mono text-[11px]">
+                  {tList(`surface.${s}`)}
                 </Badge>
-              </>
-            ) : null}
-            <span aria-hidden>·</span>
-            <span>
-              {key.lastUsedAt
-                ? tList("lastUsed", { date: fmt.relativeTime(key.lastUsedAt) })
-                : tList("lastUsedNever")}
-            </span>
-            <span aria-hidden>·</span>
-            {grantCost.length > 0 ? (
-              <span className="inline-flex items-baseline gap-1">
-                <CostAmounts amounts={grantCost} formatter={fmt} inline />
-                <span>{tList("per30d")}</span>
+              ))}
+              {key.capabilities !== null ? (
+                <Badge variant="neutral" className="font-mono text-[11px]">
+                  {tScope("capabilitiesCount", { count: key.capabilities.length })}
+                </Badge>
+              ) : null}
+              {key.collectionIds.length > 0 ? (
+                <Badge variant="neutral" className="font-mono text-[11px]">
+                  {tScope("collectionsCount", { count: key.collectionIds.length })}
+                </Badge>
+              ) : null}
+              {key.revokedAt ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <Badge variant="outline" className="font-mono text-[11px]">
+                    {tList("revoked")}
+                  </Badge>
+                </>
+              ) : null}
+              <span aria-hidden>·</span>
+              <span>
+                {key.lastUsedAt
+                  ? tList("lastUsed", { date: fmt.relativeTime(key.lastUsedAt) })
+                  : tList("lastUsedNever")}
               </span>
-            ) : (
-              <span>{tList("cost30dNone")}</span>
-            )}
+              <span aria-hidden>·</span>
+              {grantCost.length > 0 ? (
+                <span className="inline-flex items-baseline gap-1">
+                  <CostAmounts amounts={grantCost} formatter={fmt} inline />
+                  <span>{tList("per30d")}</span>
+                </span>
+              ) : (
+                <span>{tList("cost30dNone")}</span>
+              )}
+            </span>
+            <CreatedByMeta
+              createdAtIso={new Date(key.createdAt).toISOString()}
+              createdBy={createdBy}
+              createdByIsSelf={
+                !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
+              }
+            />
           </span>
         }
       />

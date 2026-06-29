@@ -67,6 +67,7 @@
   },
   "Classification": {
     "title": "Klassificering",
+    "shortTitle": "Klass",
     "edit": "Redigera klassificering",
     "effect": {
       "label": "Effekt · sammanvägd hantering",
@@ -221,7 +222,9 @@
     "actions": "Åtgärder",
     "status": "Status",
     "you": "Du",
-    "createdBy": "Skapad av"
+    "createdBy": "Skapad av",
+    "created": "Skapad",
+    "by": "av"
   },
   "DocumentPreview": {
     "empty": "Inget innehåll extraherat.",

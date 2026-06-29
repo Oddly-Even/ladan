@@ -67,6 +67,7 @@
   },
   "Classification": {
     "title": "Classification",
+    "shortTitle": "Class",
     "edit": "Edit classification",
     "effect": {
       "label": "Effect · combined handling",
@@ -221,7 +222,9 @@
     "actions": "Actions",
     "status": "Status",
     "you": "You",
-    "createdBy": "Created by"
+    "createdBy": "Created by",
+    "created": "Created",
+    "by": "by"
   },
   "DocumentPreview": {
     "empty": "No content extracted.",

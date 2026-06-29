@@ -2,22 +2,21 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Check, ChevronDown, Shield } from "lucide-react";
+import { Check, ChevronDown, Lock, Shield, ShieldCheck } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRouter } from "@/i18n/navigation";
 import type { LabelTone } from "@/components/lattice/label-badge";
 import {
   AUTHORITY_TIERS,
   AUTHORITY_TONES,
-  AuthorityTierBadge,
   useTierLabel,
   type AuthorityTier,
 } from "@/components/authority/tier-badge";
 import {
   SENSITIVITY_LEVELS,
   SENSITIVITY_TONES,
-  SensitivityBadge,
   useSensitivityLabel,
   type SensitivityLevel,
 } from "@/components/confidentiality/sensitivity-badge";
@@ -34,17 +33,75 @@ export type SourceClassification = {
   sensitivity: SensitivityLevel;
 };
 
-/** Read-only pair of colour-coded badges. Use anywhere a source is listed. */
-export function SourceClassificationBadges({
+/**
+ * Compact read-only classification for dense lists: two colour-coded dots
+ * (authority then sensitivity) that reveal both labels on hover/focus. The
+ * dots are decorative — an `sr-only` summary carries the values for AT, so the
+ * classification is announced without relying on the tooltip. Editing happens
+ * on the source detail page (`SourceClassificationEditor`), never here.
+ */
+export function SourceClassificationChip({
   authorityTier,
   sensitivity,
   className,
 }: SourceClassification & { className?: string }) {
+  const tAuthority = useTranslations("Authority");
+  const tConfidentiality = useTranslations("Confidentiality");
+  const tierLabel = useTierLabel();
+  const sensitivityLabel = useSensitivityLabel();
+  const tierHigh = authorityTier === "approved" || authorityTier === "contractual_or_legal";
+  const sensProtected = sensitivity === "confidential" || sensitivity === "restricted";
+
   return (
-    <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      <AuthorityTierBadge tier={authorityTier} />
-      <SensitivityBadge level={sensitivity} />
-    </div>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span className={cn("inline-flex w-fit items-center gap-1", className)}>
+            <Dot tone={AUTHORITY_TONES[authorityTier].dotClass} className="size-2" />
+            <Dot tone={SENSITIVITY_TONES[sensitivity].dotClass} className="size-2" />
+            <span className="sr-only">
+              {tierLabel(authorityTier)}, {sensitivityLabel(sensitivity)}
+            </span>
+          </span>
+        }
+      />
+      <TooltipContent className="flex-col items-stretch gap-1">
+        <ChipRow
+          tone={AUTHORITY_TONES[authorityTier].dotClass}
+          icon={tierHigh ? <ShieldCheck className="size-3" strokeWidth={2} /> : null}
+          value={tierLabel(authorityTier)}
+          axis={tAuthority("label")}
+        />
+        <ChipRow
+          tone={SENSITIVITY_TONES[sensitivity].dotClass}
+          icon={sensProtected ? <Lock className="size-3" strokeWidth={2} /> : null}
+          value={sensitivityLabel(sensitivity)}
+          axis={tConfidentiality("label")}
+        />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** One axis row inside the classification tooltip: dot, value, muted axis name. */
+function ChipRow({
+  tone,
+  icon,
+  value,
+  axis,
+}: {
+  tone: string;
+  icon: React.ReactNode;
+  value: string;
+  axis: string;
+}) {
+  return (
+    <span className="flex items-center gap-1.5 whitespace-nowrap">
+      <Dot tone={tone} className="size-1.5" />
+      {icon}
+      <span className="font-medium">{value}</span>
+      <span className="text-background/55">{axis}</span>
+    </span>
   );
 }
 
