@@ -12,8 +12,8 @@ An eval answers: _"For my golden questions, how good is the answer a given grant
    - a **grant** (`{apiKeyId, mcpServerId}`): collections ∩ the grant's collection ceiling, its capabilities, and the endpoint's model bindings. This is the deployable artifact: "evaluate the assistant's grant."
    - an **endpoint** (`{mcpServerId}`), the raw universe with no grant narrowing: "is this universe good before I mint a grant."
    - Optional per-arm **overrides** (`mode`, `top_k`) tweak one knob without minting a throwaway endpoint.
-2. **Tool: which strategy to drive.** `search_knowledge` (precise/broad), `deep_retrieve`, `overview`, or `deep_research`. The picker only offers tools the arm exposes. You cannot eval a tool a grant's capabilities gate out (it mirrors production). The tool fixes the metric family.
-3. **Metric family: selected automatically by the tool's output shape.** Hit-returning tools (`search_knowledge`, `deep_retrieve`) score positionally. Synthesis tools (`overview`, `deep_research`) score their prose answer + citation grounding.
+2. **Tool: which strategy to drive.** `search_knowledge` (precise/broad), `deep_retrieve`, `overview`, or `deep_research` invoke the named tool directly with the question as the query. `assistant_chat` instead puts a **host LLM in the loop** — see [Assistant (host-LLM) arms](#assistant-host-llm-arms). The picker only offers tools the arm exposes. You cannot eval a tool a grant's capabilities gate out (it mirrors production). The tool fixes the metric family.
+3. **Metric family: selected automatically by the tool's output shape.** Hit-returning tools (`search_knowledge`, `deep_retrieve`) score positionally. Synthesis tools (`overview`, `deep_research`) score their prose answer + citation grounding. Assistant arms score **tool selection** plus the answer family.
 
 The runner reuses the live request-resolution seams (`resolveApiKeyCeiling`, the endpoint's tool-config materializer, the capability gate) rather than reimplementing them, so an eval cannot drift from what a consumer is served.
 
@@ -49,6 +49,24 @@ Each arm is resolved once up front, so a bad arm (tool not exposed, empty collec
 
 Source: `src/lib/eval/run-eval.ts`, `src/workers/eval.ts`.
 
+## Assistant (host-LLM) arms
+
+The direct tool arms test _retrieval quality_, but a downstream integration (an OpenWebUI model, an Eneo assistant) has a host LLM between the user and the tools — and the most important failure mode there is invisible to retrieval metrics: the model answers from its own memory and never calls a tool. An **assistant arm** (`assistant_chat`) simulates that host: a chosen **completion model** gets the grant's **real generated steering prompt** and the grant's **real tool surface** (over the in-process MCP client, same builders as the wire) and decides for itself which tools to call for each question. This is how you test the three prompt surfaces that steer a live integration:
+
+- **the steering prompt** — run the grant's generated prompt as arm A and an edited variant as arm B (the launch dialog prefills the variant textarea with the real baseline),
+- **the tool descriptions** — routing accuracy shows whether the model picks the right rung of the retrieval ladder for each question,
+- **the recipes** — a question can be asked _via a command_: assistant arms then send the recipe's built body (vars substituted) as the user message, so you verify a `/command` actually drives the intended tools.
+
+The launch dialog is purpose-first: the operator picks **"Test the assistant"** (this arm kind) or **"Test search directly"** (the direct tool arms), and only that purpose's fields appear — enabling an A/B copies arm A into arm B so a comparison varies exactly one knob.
+
+An assistant arm is **grant-only** (the steering prompt is per-grant) and configures: the host completion model (per-arm, so A/B across models works; pick the model the integration actually runs), an optional **steering-prompt override**, and — under the dialog's Advanced disclosure — the tool **exposure** (`flat` or `discovery`; under discovery the model must route through `search_tools`/`load_tools` first, and the routing metrics skip those meta-calls) and a step cap (default 12). Questions gain an assistant-only **behavior expectation**: _no particular expectation_ (default), _should look up the answer_ (pick which tools count as the right choice — the picker offers only tools the set's origin grant exposes, with plain-language labels), or _should answer without lookups_ (chit-chat — a knowledge-tool call counts as a miss).
+
+Every result stores the full **conversation transcript** (system prompt, user message, each tool call with its arguments, each tool result, the final answer — long bodies size-capped), opened from the results table, so you can see _why_ a routing metric scored the way it did.
+
+Cost attribution caveat: the host model's own calls are recorded against the run (phase `eval-assistant-chat`), and the judge as always — but LLM/embedding calls _inside_ the tools the host invokes run the live serving path and are attributed to the endpoint, exactly as they would be in production, not to the run.
+
+Source: `src/lib/eval/assistant-chat.ts`, `src/lib/eval/resolve-arm.ts`, `src/lib/eval/tool-categories.ts`.
+
 ## Metrics
 
 The metric family follows the arm's tool.
@@ -77,7 +95,22 @@ Positional metrics don't apply to prose. Synthesis arms score:
 
 Citation grounding is deterministic (URL overlap), so it stands without a judge. The answer score is the optional LLM layer. Each result row stores the prose answer and its citations.
 
-Source: `src/lib/eval/metrics.ts`.
+### Assistant arms (`assistant_chat`)
+
+Tool-selection ("toolflow") metrics are deterministic, computed from the ordered tool-call sequence. Routing scores over tool **kinds** (wire names are mapped back through the arm's resolved surface, so per-endpoint tool renames don't break annotations). Only **knowledge** kinds count: helper tools the steering prompt itself mandates (`grounding`, `describe_scope`, `ask_user`) and the discovery meta-tools (`search_tools`, `load_tools`) are neither routing hits nor extraneous.
+
+| Metric                       | Meaning                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tool-call rate**           | Of the questions that should use tools, the share where the host made ≥1 knowledge-tool call — the headline "did the steering prompt work" number.         |
+| **Routing**                  | Of the routing-scored questions, the share where the **first** knowledge call was an expected tool. The per-row cell also shows "late" (a later call hit). |
+| **No-tool compliance**       | Of the "no tool needed" questions, the share where the host correctly made no knowledge call.                                                              |
+| **Extraneous**               | Mean knowledge calls outside the question's expected tools (failed calls count — the model chose them).                                                    |
+| **Steps**                    | Mean agentic-loop steps used.                                                                                                                              |
+| **Cite P / Cite R / Answer** | The answer family, applied to the host's final text and the citations its tool calls returned (deduped by URL).                                            |
+
+A question with no expected tools and no "no tool" mark still contributes to tool-call rate, steps, citations, and the judge — it just doesn't score routing. A crashed or timed-out loop fails open as a zeroed result ("didn't route"), and the run finishes.
+
+Source: `src/lib/eval/metrics.ts`, `src/lib/eval/tool-categories.ts`.
 
 ## LLM judge (optional)
 
@@ -110,7 +143,8 @@ The whole surface is **admin-only** (the `Evaluation` RBAC subject, editors and 
 
 The `eval` worker (queue `eval`) executes runs. It is part of the `worker-all` role and runs standalone as `worker-eval`. See [Production deployment](./deploy.md) for worker roles and [Scaling](./scaling.md) for the queue profile.
 
-| Variable                  | Default  | Purpose                                                                                                       |
-| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| `EVAL_WORKER_CONCURRENCY` | `1`      | Eval jobs run in parallel per worker. Keep `1`: runs are operator-triggered and LLM/embedding-bound.          |
-| `EVAL_JUDGE_TIMEOUT_MS`   | `120000` | Per-call ceiling on the LLM judge. On timeout that question fails open (no score) and the run still finishes. |
+| Variable                    | Default  | Purpose                                                                                                                          |
+| --------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `EVAL_WORKER_CONCURRENCY`   | `1`      | Eval jobs run in parallel per worker. Keep `1`: runs are operator-triggered and LLM/embedding-bound.                             |
+| `EVAL_JUDGE_TIMEOUT_MS`     | `120000` | Per-call ceiling on the LLM judge. On timeout that question fails open (no score) and the run still finishes.                    |
+| `EVAL_ASSISTANT_TIMEOUT_MS` | `300000` | Per-question ceiling on an assistant arm's whole agentic loop (host model + its tool calls). On timeout the question fails open. |

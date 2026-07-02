@@ -90,6 +90,7 @@ export const PHASE_FEATURE: Record<CallPhase, FeatureGroup> = {
   // Evaluations.
   "eval-score-faithfulness": "evaluations",
   "eval-score-answer": "evaluations",
+  "eval-assistant-chat": "evaluations",
   // Operator playground (MCP-testing sandbox).
   "mcp-chat-plan": "playground",
   "mcp-chat-synth": "playground",

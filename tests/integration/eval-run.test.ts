@@ -35,7 +35,7 @@ import { previewEvalSearch } from "@/lib/eval/preview";
 import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import { recoverOrphanedEvalRuns } from "@/lib/eval/orphans";
 import type { EvalJudge } from "@/lib/eval/judge";
-import type { AnswerRollup, EvalArm, RetrievalRollup } from "@/lib/eval/types";
+import type { AnswerRollup, ArmRollup, EvalArm, RetrievalRollup } from "@/lib/eval/types";
 import { isEvalCancelRequested, requestEvalCancel } from "@/lib/queue/cancel";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { closeEvalQueueConnections } from "@/lib/queue/eval-queue";
@@ -129,11 +129,11 @@ function endpointArm(endpointId: string, arm: Omit<EvalArm, "source">): EvalArm 
   return { source: { kind: "endpoint", mcpServerId: endpointId }, ...arm };
 }
 
-function asRetrieval(r: RetrievalRollup | AnswerRollup): RetrievalRollup {
+function asRetrieval(r: ArmRollup): RetrievalRollup {
   if (r.metricKind !== "retrieval") throw new Error("expected retrieval rollup");
   return r;
 }
-function asAnswer(r: RetrievalRollup | AnswerRollup): AnswerRollup {
+function asAnswer(r: ArmRollup): AnswerRollup {
   if (r.metricKind !== "answer") throw new Error("expected answer rollup");
   return r;
 }

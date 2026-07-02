@@ -23,7 +23,13 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import type { EvalCitation, ExpectedSource, MetricKind, SearchHit } from "@/lib/eval/types";
+import type {
+  EvalCitation,
+  EvalTranscript,
+  ExpectedSource,
+  MetricKind,
+  SearchHit,
+} from "@/lib/eval/types";
 
 export type ResultRowView = {
   id: string;
@@ -38,12 +44,22 @@ export type ResultRowView = {
   ndcg: number | null;
   judgeScore: number | null;
   judgeReasoning: string | null;
-  // answer family
+  // answer family (toolflow rows fill these too — final-text grounding)
   citationPrecision: number | null;
   citationRecall: number | null;
   answerScore: number | null;
   answerReasoning: string | null;
   answerText: string | null;
+  // toolflow family (assistant arms)
+  calledAnyTool: boolean | null;
+  knowledgeCalls: number | null;
+  routingFirstCorrect: boolean | null;
+  routingAnyCorrect: boolean | null;
+  extraneousCalls: number | null;
+  stepsUsed: number | null;
+  transcript: EvalTranscript | null;
+  expectedTools: string[];
+  noToolExpected: boolean;
   latencyMs: number;
   // raw trace artifacts — surfaced in the detail drawer
   hits: SearchHit[] | null;
@@ -65,7 +81,20 @@ function scoreVariant(score: number): "success" | "warning" | "destructive" {
   return "destructive";
 }
 
-export type MetricKey = "pAt1" | "mrr" | "ndcg" | "judge" | "citePrec" | "citeRec" | "answer";
+export type MetricKey =
+  | "pAt1"
+  | "mrr"
+  | "ndcg"
+  | "judge"
+  | "citePrec"
+  | "citeRec"
+  | "answer"
+  // toolflow (assistant arms)
+  | "toolCallRate"
+  | "routing"
+  | "noToolCompliance"
+  | "extraneous"
+  | "steps";
 
 /** A metric label that opens an info popover explaining what the number means. */
 export function MetricLabel({ metric }: { metric: MetricKey }) {
@@ -91,12 +120,14 @@ export function ResultsTable({
   showVariant,
   showRetrieval,
   showAnswer,
+  showToolflow,
   showJudge,
 }: {
   rows: ResultRowView[];
   showVariant: boolean;
   showRetrieval: boolean;
   showAnswer: boolean;
+  showToolflow: boolean;
   showJudge: boolean;
 }) {
   const t = useTranslations("Evaluations.run");
@@ -165,7 +196,21 @@ export function ResultsTable({
           num("ndcg", t("columns.ndcg"), (r) => r.ndcg, "w-20"),
         ]
       : []),
-    ...(showAnswer
+    ...(showToolflow
+      ? [
+          {
+            id: "routing",
+            header: t("columns.routing"),
+            cell: ({ row }: { row: { original: ResultRowView } }) => (
+              <RoutingCell r={row.original} />
+            ),
+            meta: { width: "w-24", align: "right" as const },
+          } satisfies ColumnDef<ResultRowView>,
+          num("extraneous", t("columns.extraneous"), (r) => r.extraneousCalls, "w-24"),
+          num("steps", t("columns.steps"), (r) => r.stepsUsed, "w-20"),
+        ]
+      : []),
+    ...(showAnswer || showToolflow
       ? [
           num("citePrec", t("columns.citePrec"), (r) => r.citationPrecision, "w-24"),
           num("citeRec", t("columns.citeRec"), (r) => r.citationRecall, "w-24"),
@@ -174,7 +219,7 @@ export function ResultsTable({
     ...(showJudge && showRetrieval
       ? [score("judge", t("columns.judge"), (r) => r.judgeScore, "w-24")]
       : []),
-    ...(showJudge && showAnswer
+    ...(showJudge && (showAnswer || showToolflow)
       ? [score("answer", t("columns.answer"), (r) => r.answerScore, "w-24")]
       : []),
     {
@@ -277,7 +322,10 @@ function VerdictBlock({
  */
 function ResultDetailSheet({ r, showJudge }: { r: ResultRowView; showJudge: boolean }) {
   const t = useTranslations("Evaluations.run");
-  const isAnswer = r.metricKind === "answer";
+  const isToolflow = r.metricKind === "toolflow";
+  // Toolflow rows carry the same answer artifacts (final text, citations,
+  // judge) — they share the answer layout, plus the transcript section.
+  const isAnswer = r.metricKind === "answer" || isToolflow;
   const expected = new Set(r.expectedSourceIds);
   const retrievedIds = new Set(r.hitIds ?? []);
   const missing = r.expectedSources.filter((s) => !retrievedIds.has(s.id));
@@ -323,8 +371,14 @@ function ResultDetailSheet({ r, showJudge }: { r: ResultRowView; showJudge: bool
       </SheetHeader>
 
       <div className="grid min-w-0 gap-5 px-4 pb-6">
+        {isToolflow ? <ToolflowSummary r={r} /> : null}
         {isAnswer ? (
           <>
+            {isToolflow && r.transcript ? (
+              <DetailSection title={t("detail.transcript")}>
+                <TranscriptBlock transcript={r.transcript} />
+              </DetailSection>
+            ) : null}
             <DetailSection title={t("detail.generatedAnswer")}>
               {r.answerText ? (
                 <Markdown className="text-[13px]">{r.answerText}</Markdown>
@@ -438,6 +492,134 @@ function ResultDetailSheet({ r, showJudge }: { r: ResultRowView; showJudge: bool
         )}
       </div>
     </SheetContent>
+  );
+}
+
+/**
+ * Routing verdict for a toolflow row: hit (first knowledge call was an
+ * expected tool), late (a later call was), miss, or the no-tool verdicts for
+ * `noToolExpected` questions. Dash for rows that don't score routing.
+ */
+function RoutingCell({ r }: { r: ResultRowView }) {
+  const t = useTranslations("Evaluations.run");
+  const dash = <span className="text-muted-foreground font-mono text-[12px]">—</span>;
+  if (r.metricKind !== "toolflow") return dash;
+  if (r.noToolExpected) {
+    const ok = (r.knowledgeCalls ?? 0) === 0;
+    return (
+      <Badge variant={ok ? "success" : "destructive"} className="font-mono text-[10px]">
+        {ok ? t("routingCell.noToolOk") : t("routingCell.noToolViolated")}
+      </Badge>
+    );
+  }
+  if (r.routingFirstCorrect == null) return dash;
+  const state = r.routingFirstCorrect ? "hit" : r.routingAnyCorrect ? "late" : "miss";
+  return (
+    <Badge
+      variant={state === "hit" ? "success" : state === "late" ? "warning" : "destructive"}
+      className="font-mono text-[10px]"
+    >
+      {t(`routingCell.${state}`)}
+    </Badge>
+  );
+}
+
+/** Toolflow header block in the drawer: expectation vs the observed call sequence. */
+function ToolflowSummary({ r }: { r: ResultRowView }) {
+  const t = useTranslations("Evaluations.run");
+  const toolCalls = (r.transcript?.items ?? []).filter((i) => i.type === "tool_call");
+  return (
+    <DetailSection title={t("detail.toolflow")}>
+      <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+        <span className="text-muted-foreground">{t("detail.expectedTools")}</span>
+        {r.noToolExpected ? (
+          <Badge variant="outline" className="font-mono text-[10px]">
+            {t("detail.noToolExpected")}
+          </Badge>
+        ) : r.expectedTools.length > 0 ? (
+          r.expectedTools.map((k) => (
+            <Badge key={k} variant="outline" className="font-mono text-[10px]">
+              {k}
+            </Badge>
+          ))
+        ) : (
+          <span className="text-muted-foreground">{t("detail.noExpectation")}</span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+        <span className="text-muted-foreground">{t("detail.calledTools")}</span>
+        {toolCalls.length > 0 ? (
+          toolCalls.map((c, i) => (
+            <Badge
+              key={`${i}-${c.name}`}
+              variant={c.toolKind && r.expectedTools.includes(c.toolKind) ? "success" : "outline"}
+              className="font-mono text-[10px]"
+            >
+              {c.name}
+            </Badge>
+          ))
+        ) : (
+          <span className="text-muted-foreground">{t("detail.noCalls")}</span>
+        )}
+      </div>
+    </DetailSection>
+  );
+}
+
+/**
+ * The persisted assistant-arm conversation. System prompt and tool results are
+ * collapsed (they're long); the call sequence and the model's own text read
+ * top-to-bottom so an operator can see WHY a routing metric scored as it did.
+ */
+function TranscriptBlock({ transcript }: { transcript: EvalTranscript }) {
+  const t = useTranslations("Evaluations.run");
+  return (
+    <div className="grid gap-2">
+      {transcript.truncated ? (
+        <p className="text-warning text-[11px]">{t("detail.transcriptTruncated")}</p>
+      ) : null}
+      <ol className="grid gap-2">
+        {transcript.items.map((item, i) => (
+          <li key={i} className="grid min-w-0 gap-1">
+            {item.type === "system" || item.type === "tool_result" ? (
+              <details className="border-border-subtle min-w-0 rounded-md border">
+                <summary className="text-muted-foreground cursor-pointer px-2.5 py-1.5 font-mono text-[11px]">
+                  {item.type === "system"
+                    ? t("detail.transcriptSystem")
+                    : t("detail.transcriptResult", { tool: item.name })}
+                  {item.type === "tool_result" && item.isError ? (
+                    <Badge variant="destructive" className="ml-2 text-[10px]">
+                      {t("detail.toolError")}
+                    </Badge>
+                  ) : null}
+                </summary>
+                <pre className="text-muted-foreground max-h-64 overflow-auto px-2.5 pb-2 text-[11px] leading-relaxed whitespace-pre-wrap">
+                  {item.text}
+                </pre>
+              </details>
+            ) : item.type === "user" ? (
+              <div className="border-border-subtle bg-surface-muted min-w-0 rounded-md border p-2.5 text-[12px]">
+                <span className="text-muted-foreground mr-2 font-mono text-[10px] uppercase">
+                  {t("detail.transcriptUser")}
+                </span>
+                <span className="break-words whitespace-pre-wrap">{item.text}</span>
+              </div>
+            ) : item.type === "tool_call" ? (
+              <div className="flex min-w-0 items-baseline gap-2 px-1 font-mono text-[11px]">
+                <Badge variant="outline" className="shrink-0 text-[10px]">
+                  {item.name}
+                </Badge>
+                <span className="text-muted-foreground min-w-0 truncate">{item.args}</span>
+              </div>
+            ) : (
+              <div className="min-w-0 px-1">
+                <Markdown className="text-[13px]">{item.text}</Markdown>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

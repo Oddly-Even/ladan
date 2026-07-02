@@ -23,6 +23,26 @@ function pick(arr: number[] | null | undefined, i: number): number | null {
 
 /** The metric rows for a rollup, by its family — drives summary + comparison. */
 function familyMetrics(rollup: ArmRollup): { metric: MetricKey; value: number | undefined }[] {
+  if (rollup.metricKind === "toolflow") {
+    return [
+      { metric: "toolCallRate", value: rollup.toolCallRate },
+      ...(rollup.routingAccuracy != null
+        ? [{ metric: "routing" as const, value: rollup.routingAccuracy }]
+        : []),
+      ...(rollup.noToolCompliance != null
+        ? [{ metric: "noToolCompliance" as const, value: rollup.noToolCompliance }]
+        : []),
+      ...(rollup.meanExtraneousCalls != null
+        ? [{ metric: "extraneous" as const, value: rollup.meanExtraneousCalls }]
+        : []),
+      { metric: "steps", value: rollup.meanStepsUsed },
+      { metric: "citePrec", value: rollup.meanCitationPrecision },
+      { metric: "citeRec", value: rollup.meanCitationRecall },
+      ...(rollup.meanAnswerScore != null
+        ? [{ metric: "answer" as const, value: rollup.meanAnswerScore }]
+        : []),
+    ];
+  }
   if (rollup.metricKind === "answer") {
     return [
       { metric: "citePrec", value: rollup.meanCitationPrecision },
@@ -61,7 +81,15 @@ export default async function EvalRunPage({
 
   const hasJudge = run.judgeCompletionModelId != null;
   const rows: ResultRowView[] = results.map(
-    ({ result, query, expectedSourceIds, expectedSources, referenceAnswer }) => ({
+    ({
+      result,
+      query,
+      expectedSourceIds,
+      expectedSources,
+      referenceAnswer,
+      expectedTools,
+      noToolExpected,
+    }) => ({
       id: result.id,
       query,
       variant: result.variant,
@@ -78,6 +106,15 @@ export default async function EvalRunPage({
       answerScore: result.answerScore,
       answerReasoning: result.answerReasoning,
       answerText: result.answerText,
+      calledAnyTool: result.calledAnyTool,
+      knowledgeCalls: result.knowledgeCalls,
+      routingFirstCorrect: result.routingFirstCorrect,
+      routingAnyCorrect: result.routingAnyCorrect,
+      extraneousCalls: result.extraneousCalls,
+      stepsUsed: result.stepsUsed,
+      transcript: result.transcript,
+      expectedTools,
+      noToolExpected,
       latencyMs: result.latencyMs,
       hits: result.hits,
       hitIds: result.hitIds,
@@ -90,6 +127,7 @@ export default async function EvalRunPage({
 
   const showRetrieval = rows.some((r) => r.metricKind === "retrieval");
   const showAnswer = rows.some((r) => r.metricKind === "answer");
+  const showToolflow = rows.some((r) => r.metricKind === "toolflow");
   const summary = run.summary;
   const sameFamily = summary?.b != null && summary.a.metricKind === summary.b.metricKind;
 
@@ -150,6 +188,7 @@ export default async function EvalRunPage({
         showVariant={summary?.b != null}
         showRetrieval={showRetrieval}
         showAnswer={showAnswer}
+        showToolflow={showToolflow}
         showJudge={hasJudge}
       />
     </div>

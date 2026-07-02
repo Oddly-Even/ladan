@@ -8,7 +8,9 @@
  * The metric family follows the tool: retrieval tools score positionally
  * (P@k / MRR / nDCG + optional faithfulness judge); synthesis tools score
  * citation grounding (precision/recall by URL) + an optional answer-quality
- * judge. Each (question, variant) is written as one `eval_result` row; the run's
+ * judge; `assistant_chat` arms put a host LLM in the loop (`assistant-chat.ts`)
+ * and score tool selection (toolflow) + the same answer family on the final
+ * text. Each (question, variant) is written as one `eval_result` row; the run's
  * aggregate lands on `eval_run.summary`.
  *
  * Callable from the BullMQ `eval` worker and from integration tests (inject
@@ -29,18 +31,27 @@ import { runDeepResearch } from "@/lib/llm/graphs/deep-research";
 import { tracer } from "@/lib/otel";
 import { logger } from "@/lib/logger";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
+import { loadConfig } from "@/lib/config";
+import { resolveStoredRecipes } from "@/lib/recipes/resolve";
+import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { substituteVars } from "@/lib/recipes/args";
 import { citationMetrics, scoreArm } from "./metrics";
 import { createEvalJudge, type EvalJudge } from "./judge";
 import { createAnswerJudge, type AnswerJudge } from "./answer-judge";
 import { resolveArm } from "./resolve-arm";
+import { runAssistantChat } from "./assistant-chat";
+import { computeToolflowScore } from "./tool-categories";
 import type {
+  AnyResolvedArm,
   ArmRollup,
   EvalArm,
   EvalCitation,
   EvalRunSummary,
   MatchGrain,
+  MetricKind,
   ResolvedArm,
   ScoredArm,
+  ToolflowScore,
 } from "./types";
 
 type BuildChatModel = (
@@ -191,35 +202,67 @@ async function runTool(
 
 /** Per-variant accumulator — carries whichever metric family the arm uses. */
 type ArmAccumulator = {
-  metricKind: "retrieval" | "answer";
+  metricKind: MetricKind;
   topK: number;
   latencies: number[];
   // retrieval
   retMetrics: ScoredArm[];
   judgeScores: number[];
-  // answer
+  // answer (also filled by toolflow arms — final-text citation grounding + judge)
   citationPrecisions: number[];
   citationRecalls: number[];
   answerScores: number[];
+  // toolflow — noToolExpected rides along so the rollup can split sub-populations
+  toolflow: { score: ToolflowScore; noToolExpected: boolean }[];
 };
 
-function newAccumulator(resolved: ResolvedArm): ArmAccumulator {
+function newAccumulator(resolved: AnyResolvedArm): ArmAccumulator {
   return {
     metricKind: resolved.metricKind,
-    topK: resolved.topK,
+    topK: resolved.tool === "assistant_chat" ? 0 : resolved.topK,
     latencies: [],
     retMetrics: [],
     judgeScores: [],
     citationPrecisions: [],
     citationRecalls: [],
     answerScores: [],
+    toolflow: [],
   };
 }
 
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0);
+const rate = (xs: boolean[]): number => mean(xs.map((x) => (x ? 1 : 0)));
 
 function rollup(acc: ArmAccumulator): ArmRollup {
   const meanLatencyMs = mean(acc.latencies);
+  if (acc.metricKind === "toolflow") {
+    const scores = acc.toolflow;
+    // Sub-populations (see ToolflowRollup): routing metrics over routing-scored
+    // questions, no-tool compliance over noToolExpected ones, tool-call rate
+    // over everything that SHOULD use tools.
+    const toolExpected = scores.filter((s) => !s.noToolExpected);
+    const routed = scores.filter((s) => s.score.routingFirstCorrect !== null);
+    const noTool = scores.filter((s) => s.noToolExpected);
+    return {
+      metricKind: "toolflow",
+      toolCallRate: rate(toolExpected.map((s) => s.score.knowledgeCalls > 0)),
+      ...(routed.length > 0
+        ? {
+            routingAccuracy: rate(routed.map((s) => s.score.routingFirstCorrect === true)),
+            routingAnyRate: rate(routed.map((s) => s.score.routingAnyCorrect === true)),
+            meanExtraneousCalls: mean(routed.map((s) => s.score.extraneousCalls ?? 0)),
+          }
+        : {}),
+      ...(noTool.length > 0
+        ? { noToolCompliance: rate(noTool.map((s) => s.score.knowledgeCalls === 0)) }
+        : {}),
+      meanStepsUsed: mean(scores.map((s) => s.score.stepsUsed)),
+      meanCitationPrecision: mean(acc.citationPrecisions),
+      meanCitationRecall: mean(acc.citationRecalls),
+      ...(acc.answerScores.length > 0 ? { meanAnswerScore: mean(acc.answerScores) } : {}),
+      meanLatencyMs,
+    };
+  }
   if (acc.metricKind === "answer") {
     return {
       metricKind: "answer",
@@ -284,9 +327,33 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
       arms.map((a) => [a.variant, newAccumulator(a.resolved)]),
     );
 
-    // Opt-in judges, resolved once per family actually used.
+    // Recipe-backed questions (assistant arms send the built recipe body as the
+    // user message) resolve once up front — an unknown recipe id fails the run
+    // cleanly instead of mid-question. Resolved at the wire default locale,
+    // matching what a downstream client gets.
+    const hasAssistant = arms.some((a) => a.resolved.tool === "assistant_chat");
+    let recipeBodies: Map<string, string> | null = null;
+    if (hasAssistant && questions.some((q) => q.recipeId)) {
+      const recipes = resolveStoredRecipes(
+        loadConfig().MCP_DEFAULT_LOCALE,
+        await loadRecipeOverrides(),
+      );
+      recipeBodies = new Map(recipes.map((r) => [r.id, r.body]));
+      for (const q of questions) {
+        if (q.recipeId && !recipeBodies.has(q.recipeId)) {
+          throw new Error(
+            `a question references unknown recipe "${q.recipeId}" — edit the question or restore the recipe`,
+          );
+        }
+      }
+    }
+
+    // Opt-in judges, resolved once per family actually used. Toolflow arms
+    // produce a final answer too, so they share the answer judge.
     const hasRetrieval = arms.some((a) => a.resolved.metricKind === "retrieval");
-    const hasAnswer = arms.some((a) => a.resolved.metricKind === "answer");
+    const hasAnswer = arms.some(
+      (a) => a.resolved.metricKind === "answer" || a.resolved.metricKind === "toolflow",
+    );
     const attribution = { toolName: "eval", evalRunId: runId };
     const faithfulnessJudge: EvalJudge | null =
       run.judgeCompletionModelId && hasRetrieval
@@ -316,6 +383,123 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
       }
       for (const { variant, resolved } of arms) {
         const acc = accumulators.get(variant)!;
+        if (resolved.tool === "assistant_chat") {
+          // Assistant arms: the host model chooses tools. The user message is
+          // the question — or the built recipe body for recipe-backed questions
+          // (pre-flight guaranteed the id resolves).
+          const userMessage = question.recipeId
+            ? substituteVars(recipeBodies!.get(question.recipeId)!, question.recipeArgs ?? {})
+            : question.query;
+          try {
+            const { outcome, traceId, latencyMs } = await runAssistantChat(
+              resolved,
+              {
+                id: question.id,
+                userMessage,
+                expectedTools: question.expectedTools,
+                noToolExpected: question.noToolExpected,
+              },
+              runId,
+              variant,
+              { buildChatModel: deps.buildChatModel, searchDeps: deps.searchDeps },
+            );
+            acc.latencies.push(latencyMs);
+            acc.toolflow.push({
+              score: outcome.toolflow,
+              noToolExpected: question.noToolExpected,
+            });
+            const { precision, recall } = citationMetrics(
+              outcome.citations,
+              question.expectedSources,
+            );
+            acc.citationPrecisions.push(precision);
+            acc.citationRecalls.push(recall);
+            let answerScore: number | null = null;
+            let answerReasoning: string | null = null;
+            if (answerJudge) {
+              try {
+                // Graded against the underlying question, not the recipe body.
+                const v = await answerJudge.scoreAnswer(
+                  question.query,
+                  outcome.answer,
+                  outcome.citations,
+                  question.referenceAnswer,
+                );
+                answerScore = v.score;
+                answerReasoning = v.reasoning;
+                acc.answerScores.push(v.score);
+              } catch (e) {
+                judgeFailures += 1;
+                answerReasoning = judgeFailureReason(e);
+                log.warn(
+                  { questionId: question.id, variant, err: String(e) },
+                  "eval answer judge failed",
+                );
+              }
+            }
+            await db.insert(evalResult).values({
+              evalRunId: runId,
+              evalQuestionId: question.id,
+              variant,
+              metricKind: "toolflow",
+              resolvedCollectionIds: resolved.collectionIds,
+              answerText: outcome.answer,
+              citations: outcome.citations,
+              citationPrecision: precision,
+              citationRecall: recall,
+              answerScore,
+              answerReasoning,
+              transcript: outcome.transcript,
+              calledAnyTool: outcome.toolflow.calledAnyTool,
+              knowledgeCalls: outcome.toolflow.knowledgeCalls,
+              routingFirstCorrect: outcome.toolflow.routingFirstCorrect,
+              routingAnyCorrect: outcome.toolflow.routingAnyCorrect,
+              extraneousCalls: outcome.toolflow.extraneousCalls,
+              stepsUsed: outcome.toolflow.stepsUsed,
+              traceId,
+              latencyMs,
+            });
+          } catch (err) {
+            // Fail-open: a zeroed toolflow result — a crashed/timed-out loop
+            // still shows as "didn't route" and the run finishes.
+            const message = err instanceof Error ? err.message : String(err);
+            log.warn({ questionId: question.id, variant, err: message }, "eval question failed");
+            const zero = computeToolflowScore(
+              [],
+              question.expectedTools,
+              question.noToolExpected,
+              0,
+            );
+            acc.toolflow.push({ score: zero, noToolExpected: question.noToolExpected });
+            acc.citationPrecisions.push(0);
+            acc.citationRecalls.push(0);
+            acc.latencies.push(0);
+            await db.insert(evalResult).values({
+              evalRunId: runId,
+              evalQuestionId: question.id,
+              variant,
+              metricKind: "toolflow",
+              resolvedCollectionIds: resolved.collectionIds,
+              answerText: "",
+              citations: [],
+              citationPrecision: 0,
+              citationRecall: 0,
+              transcript: {
+                items: [{ type: "assistant", text: `Run failed: ${message.slice(0, 500)}` }],
+                truncated: false,
+              },
+              calledAnyTool: zero.calledAnyTool,
+              knowledgeCalls: zero.knowledgeCalls,
+              routingFirstCorrect: zero.routingFirstCorrect,
+              routingAnyCorrect: zero.routingAnyCorrect,
+              extraneousCalls: zero.extraneousCalls,
+              stepsUsed: zero.stepsUsed,
+              traceId: null,
+              latencyMs: 0,
+            });
+          }
+          continue;
+        }
         try {
           const { outcome, traceId, latencyMs } = await runTool(
             resolved,

@@ -2,17 +2,19 @@
 
 import { useMemo, useState } from "react";
 import { useRouter, Link } from "@/i18n/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Play } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
@@ -20,11 +22,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type { EvalArmOptions, EvalEndpointOption } from "@/lib/eval/arm-options";
 import type { ArmRollup, EvalArm, EvalRunSummary, EvalToolKind } from "@/lib/eval/types";
+// Pure locale-keyed data (no server imports) — safe in a client component.
+import { operatorToolDescription } from "@/lib/mcp/i18n/tool-descriptions";
 import { formatCost } from "@/lib/format";
-import { startEvalRunAction } from "@/app/actions/evaluations";
+import { getGrantSteeringPromptAction, startEvalRunAction } from "@/app/actions/evaluations";
 import { LiveEvalRun } from "./live-eval-run";
+import type { AppLocale } from "@/i18n/routing";
 
 type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 
@@ -50,14 +56,41 @@ const STATUS_VARIANT: Record<
   cancelled: "warning",
 };
 
-/** Flattened arm source — a grant (with its reachable endpoints) or a raw endpoint. */
-type SourceOption = {
+/**
+ * One runnable target — a (grant, endpoint) pair or a raw endpoint — flattened
+ * so the operator picks in ONE select instead of grant→endpoint. The endpoint
+ * name only appears in the label when a grant reaches more than one endpoint
+ * (the disambiguation case); normally the operator just sees the access name.
+ */
+type TargetOption = {
+  /** `grant:<grantId>:<endpointId>` or `endpoint:<endpointId>` — `buildArm` reads parts [0]/[1]. */
   key: string;
   kind: "grant" | "endpoint";
-  id: string;
+  grantId: string | null;
+  /** Display label (kind prefix added at render time in direct mode). */
   name: string;
-  endpoints: EvalEndpointOption[];
+  endpoint: EvalEndpointOption;
 };
+
+/**
+ * The tool kinds `Evaluations.tools` has labels for. Label lookups fall back
+ * to the raw value for anything else — a stray value must render as text, not
+ * crash the page with MISSING_MESSAGE.
+ */
+const EVAL_TOOL_LABEL_KINDS: ReadonlySet<string> = new Set([
+  "search_knowledge",
+  "deep_retrieve",
+  "overview",
+  "deep_research",
+  "assistant_chat",
+]);
+
+/**
+ * What the operator wants to test — the outcome-first choice that opens the
+ * dialog. `assistant` simulates the chat host over a grant (assistant_chat);
+ * `direct` drives one retrieval tool with the question as the query.
+ */
+type RunPurpose = "assistant" | "direct";
 
 /** Per-arm builder state; the EvalArm is assembled from this at submit. */
 type ArmState = {
@@ -66,6 +99,12 @@ type ArmState = {
   tool: EvalToolKind | "";
   mode: "precise" | "broad";
   topK: number;
+  // assistant_chat fields
+  hostModelId: string;
+  exposure: "flat" | "discovery";
+  promptMode: "real" | "custom";
+  promptOverride: string;
+  maxSteps: number;
 };
 
 const emptyArm = (mode: "precise" | "broad"): ArmState => ({
@@ -74,6 +113,11 @@ const emptyArm = (mode: "precise" | "broad"): ArmState => ({
   tool: "",
   mode,
   topK: 10,
+  hostModelId: "",
+  exposure: "flat",
+  promptMode: "real",
+  promptOverride: "",
+  maxSteps: 12,
 });
 
 function buildArm(state: ArmState): EvalArm | null {
@@ -83,6 +127,21 @@ function buildArm(state: ArmState): EvalArm | null {
     kind === "grant"
       ? { kind: "grant", apiKeyId: id, mcpServerId: state.endpointId }
       : { kind: "endpoint", mcpServerId: state.endpointId };
+  if (state.tool === "assistant_chat") {
+    // Grant-only (arm-options offers the tool on grant sources only) + a host model.
+    if (source.kind !== "grant" || !state.hostModelId) return null;
+    if (state.promptMode === "custom" && !state.promptOverride.trim()) return null;
+    return {
+      source,
+      tool: state.tool,
+      assistant: {
+        hostCompletionModelId: state.hostModelId,
+        exposure: state.exposure,
+        steeringPromptOverride: state.promptMode === "custom" ? state.promptOverride : null,
+        maxSteps: state.maxSteps,
+      },
+    };
+  }
   return {
     source,
     tool: state.tool,
@@ -101,6 +160,11 @@ function headlineMetric(
 ): string {
   const fmt = (v: number | undefined) =>
     v != null ? format.number(v, { maximumFractionDigits: 2 }) : "—";
+  if (rollup.metricKind === "toolflow") {
+    return rollup.routingAccuracy != null
+      ? `${t("metric.routing")} ${fmt(rollup.routingAccuracy)}`
+      : `${t("metric.toolCallRate")} ${fmt(rollup.toolCallRate)}`;
+  }
   if (rollup.metricKind === "answer") {
     return rollup.meanAnswerScore != null
       ? `${t("metric.answer")} ${fmt(rollup.meanAnswerScore)}`
@@ -109,16 +173,38 @@ function headlineMetric(
   return `${t("pAt1")} ${fmt(rollup.meanPrecisionAtK[0])}`;
 }
 
-/** Initial arm A — defaulted to the set's origin grant (auto-picking its single endpoint). */
-function initialArmA(grants: EvalArmOptions["grants"], defaultGrantId: string | null): ArmState {
+/**
+ * Initial arm A for a purpose — defaulted to the set's origin grant (falling
+ * back to the first grant for assistant runs, which are grant-only), with the
+ * single endpoint auto-picked and, for assistant runs, the tool pre-fixed and
+ * a lone completion model preselected.
+ */
+function initialArmA(
+  purpose: RunPurpose,
+  grants: EvalArmOptions["grants"],
+  defaultGrantId: string | null,
+  completionModels: { id: string }[],
+): ArmState {
   const base = emptyArm("broad");
-  if (!defaultGrantId) return base;
-  const grant = grants.find((g) => g.id === defaultGrantId);
-  if (!grant || grant.endpoints.length === 0) return base;
+  const grant =
+    grants.find((g) => g.id === defaultGrantId) ??
+    (purpose === "assistant" ? grants[0] : undefined);
+  // Only preselect when the grant reaches exactly one endpoint — with several,
+  // the operator picks the flattened "grant — endpoint" option explicitly.
+  const soleEndpoint = grant && grant.endpoints.length === 1 ? grant.endpoints[0]! : null;
+  const withGrant =
+    grant && soleEndpoint
+      ? {
+          ...base,
+          sourceKey: `grant:${grant.id}:${soleEndpoint.id}`,
+          endpointId: soleEndpoint.id,
+        }
+      : base;
+  if (purpose !== "assistant") return withGrant;
   return {
-    ...base,
-    sourceKey: `grant:${grant.id}`,
-    endpointId: grant.endpoints.length === 1 ? grant.endpoints[0]!.id : "",
+    ...withGrant,
+    tool: "assistant_chat",
+    hostModelId: completionModels.length === 1 ? completionModels[0]!.id : "",
   };
 }
 
@@ -144,9 +230,19 @@ export function RunsPanel({
   const router = useRouter();
   const t = useTranslations("Evaluations.detail.runs");
   const tTool = useTranslations("Evaluations.tools");
+  // Total label lookup — a stray/legacy value renders as text instead of
+  // crashing the page with MISSING_MESSAGE.
+  const toolLabel = (kind: string) => (EVAL_TOOL_LABEL_KINDS.has(kind) ? tTool(kind) : kind);
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const [armA, setArmA] = useState<ArmState>(() => initialArmA(armOptions.grants, defaultGrantId));
+  // Assistant runs need a grant; default to the outcome most operators come
+  // for (test the integration) whenever one exists.
+  const canAssistant = armOptions.grants.length > 0;
+  const initialPurpose: RunPurpose = canAssistant ? "assistant" : "direct";
+  const [purpose, setPurpose] = useState<RunPurpose>(initialPurpose);
+  const [armA, setArmA] = useState<ArmState>(() =>
+    initialArmA(initialPurpose, armOptions.grants, defaultGrantId, judgeModels),
+  );
   const [enableB, setEnableB] = useState(false);
   const [armB, setArmB] = useState<ArmState>(emptyArm("precise"));
   // "" = no judge.
@@ -155,28 +251,51 @@ export function RunsPanel({
   // Bumped on a new run so the live banner polls immediately.
   const [runSignal, setRunSignal] = useState(0);
 
-  const sources: SourceOption[] = useMemo(() => {
-    const grants = armOptions.grants.map((g) => ({
-      key: `grant:${g.id}`,
-      kind: "grant" as const,
-      id: g.id,
-      name: g.name,
-      endpoints: g.endpoints,
-    }));
+  const allTargets: TargetOption[] = useMemo(() => {
+    const grantPairs = armOptions.grants.flatMap((g) =>
+      g.endpoints.map((e) => ({
+        key: `grant:${g.id}:${e.id}`,
+        kind: "grant" as const,
+        grantId: g.id,
+        // Endpoint suffix only when the grant reaches several — the usual
+        // single-endpoint case reads as just the access name.
+        name: g.endpoints.length > 1 ? `${g.name} — ${e.name}` : g.name,
+        endpoint: e,
+      })),
+    );
     const endpoints = armOptions.endpoints.map((e) => ({
       key: `endpoint:${e.id}`,
       kind: "endpoint" as const,
-      id: e.id,
+      grantId: null,
       name: e.name,
-      endpoints: [e],
+      endpoint: e,
     }));
-    return [...grants, ...endpoints];
+    return [...grantPairs, ...endpoints];
   }, [armOptions]);
+  // Assistant runs are grant-only (the steering prompt under test is per-grant).
+  const targets =
+    purpose === "assistant" ? allTargets.filter((o) => o.kind === "grant") : allTargets;
 
-  const hasSources = sources.length > 0;
+  const hasSources = allTargets.length > 0;
+
+  function selectPurpose(next: RunPurpose) {
+    setPurpose(next);
+    // Purposes render different fields — restart both arms from that purpose's defaults.
+    setArmA(initialArmA(next, armOptions.grants, defaultGrantId, judgeModels));
+    setEnableB(false);
+    setArmB(emptyArm("precise"));
+  }
+
+  function toggleArmB(on: boolean) {
+    setEnableB(on);
+    // Start the variant FROM arm A so the operator only changes the one knob
+    // under comparison (a fresh empty form invites accidental multi-variable A/Bs).
+    if (on) setArmB({ ...armA });
+  }
 
   function resetForm() {
-    setArmA(initialArmA(armOptions.grants, defaultGrantId));
+    setPurpose(initialPurpose);
+    setArmA(initialArmA(initialPurpose, armOptions.grants, defaultGrantId, judgeModels));
     setEnableB(false);
     setArmB(emptyArm("precise"));
     setJudgeModelId("");
@@ -276,8 +395,8 @@ export function RunsPanel({
                       {t(`status.${run.status}`)}
                     </Badge>
                     <Badge variant="outline" className="font-mono text-[10px]">
-                      {tTool(run.toolA)}
-                      {run.toolB ? ` · ${tTool(run.toolB)}` : ""}
+                      {toolLabel(run.toolA)}
+                      {run.toolB ? ` · ${toolLabel(run.toolB)}` : ""}
                     </Badge>
                     {run.summary?.judgeFailures ? (
                       <Badge variant="warning" className="text-[10px]">
@@ -308,30 +427,63 @@ export function RunsPanel({
         open={open}
         onOpenChange={setOpen}
         title={t("dialogTitle")}
-        description={t("dialogDescription")}
+        description={t(`purposeDescription.${purpose}`)}
+        contentClassName="sm:max-w-xl"
         onSubmit={onSubmit}
         submitLabel={submitting ? t("starting") : t("start")}
         submitting={submitting}
         submitDisabled={!formValid}
       >
+        <div className="grid gap-2">
+          <span className="text-sm font-medium">{t("purposeLabel")}</span>
+          <RadioGroup
+            className="sm:grid-cols-2"
+            value={purpose}
+            onValueChange={(v) => v && selectPurpose(v as RunPurpose)}
+          >
+            <RadioGroupCard
+              value="assistant"
+              disabled={!canAssistant}
+              title={t("purpose.assistant.title")}
+              description={
+                canAssistant
+                  ? t("purpose.assistant.description")
+                  : t("purpose.assistant.needsGrant")
+              }
+            />
+            <RadioGroupCard
+              value="direct"
+              title={t("purpose.direct.title")}
+              description={t("purpose.direct.description")}
+            />
+          </RadioGroup>
+        </div>
+
         <ArmBuilder
           idPrefix="arm-a"
+          purpose={purpose}
           heading={enableB ? t("armA") : undefined}
-          sources={sources}
+          targets={targets}
+          completionModels={judgeModels}
           state={armA}
           onChange={setArmA}
         />
 
-        <label className="flex items-center gap-2">
-          <Checkbox checked={enableB} onCheckedChange={(c) => setEnableB(c === true)} />
-          <span className="text-sm font-medium">{t("enableBLabel")}</span>
-        </label>
+        <div className="grid gap-1.5">
+          <label className="flex items-center gap-2">
+            <Checkbox checked={enableB} onCheckedChange={(c) => toggleArmB(c === true)} />
+            <span className="text-sm font-medium">{t("enableBLabel")}</span>
+          </label>
+          <p className="text-muted-foreground pl-6 text-[11px]">{t(`abHint.${purpose}`)}</p>
+        </div>
 
         {enableB ? (
           <ArmBuilder
             idPrefix="arm-b"
+            purpose={purpose}
             heading={t("armB")}
-            sources={sources}
+            targets={targets}
+            completionModels={judgeModels}
             state={armB}
             onChange={setArmB}
           />
@@ -363,32 +515,72 @@ export function RunsPanel({
   );
 }
 
-/** One arm: pick a source (grant/endpoint) → endpoint → tool, plus mode + top_k. */
+/**
+ * One arm, laid out by purpose. Assistant: grant → model → steering prompt,
+ * with exposure + max steps under "Avancerat". Direct: source → tool (with a
+ * plain-language blurb for the picked tool), mode + top-K under "Avancerat".
+ * The steering prompt stays top-level — it's the flagship A/B knob.
+ */
 function ArmBuilder({
   idPrefix,
+  purpose,
   heading,
-  sources,
+  targets,
+  completionModels,
   state,
   onChange,
 }: {
   idPrefix: string;
+  purpose: RunPurpose;
   heading?: string;
-  sources: SourceOption[];
+  targets: TargetOption[];
+  completionModels: { id: string; name: string }[];
   state: ArmState;
   onChange: (s: ArmState) => void;
 }) {
   const t = useTranslations("Evaluations.detail.runs");
   const tTool = useTranslations("Evaluations.tools");
-  const source = sources.find((s) => s.key === state.sourceKey);
-  const endpoints = source?.endpoints ?? [];
-  const tools = endpoints.find((e) => e.id === state.endpointId)?.tools ?? [];
+  const toolLabel = (kind: string) => (EVAL_TOOL_LABEL_KINDS.has(kind) ? tTool(kind) : kind);
+  const locale = useLocale() as AppLocale;
+  const isAssistant = purpose === "assistant";
+  const target = targets.find((o) => o.key === state.sourceKey);
+  const tools = (target?.endpoint.tools ?? []).filter((tool) => tool !== "assistant_chat");
+  const targetLabel = (o: TargetOption) =>
+    isAssistant ? o.name : `${t(`sourceKind.${o.kind}`)} · ${o.name}`;
 
-  function selectSource(key: string) {
-    const next = sources.find((s) => s.key === key);
-    // Auto-pick the endpoint when there's exactly one (always true for endpoint sources).
-    const endpointId = next && next.endpoints.length === 1 ? next.endpoints[0]!.id : "";
-    onChange({ ...state, sourceKey: key, endpointId, tool: "" });
+  function selectTarget(key: string) {
+    const next = targets.find((o) => o.key === key);
+    if (!next) return;
+    onChange({
+      ...state,
+      sourceKey: key,
+      endpointId: next.endpoint.id,
+      tool: isAssistant ? "assistant_chat" : "",
+    });
   }
+
+  // Switching to "custom variant" prefills the textarea with the grant's REAL
+  // generated prompt, so the operator edits from the actual baseline.
+  async function selectPromptMode(mode: "real" | "custom") {
+    if (mode === "custom" && !state.promptOverride && target?.grantId && state.endpointId) {
+      try {
+        const { prompt } = await getGrantSteeringPromptAction({
+          apiKeyId: target.grantId,
+          mcpServerId: state.endpointId,
+          exposure: state.exposure,
+        });
+        onChange({ ...state, promptMode: mode, promptOverride: prompt });
+        return;
+      } catch {
+        // Prefill is best-effort; fall through to an empty textarea.
+      }
+    }
+    onChange({ ...state, promptMode: mode });
+  }
+
+  // Plain-language blurb for the picked direct tool (client-safe pure data).
+  const toolBlurb =
+    !isAssistant && state.tool ? operatorToolDescription(state.tool, locale) : undefined;
 
   return (
     <div className="grid gap-3">
@@ -399,108 +591,213 @@ function ArmBuilder({
       ) : null}
 
       <div className="grid gap-2">
-        <Label htmlFor={`${idPrefix}-source`}>{t("sourceLabel")}</Label>
-        <Select value={state.sourceKey} onValueChange={(v) => v && selectSource(v)}>
+        <Label htmlFor={`${idPrefix}-source`}>
+          {isAssistant ? t("sourceGrantLabel") : t("sourceLabel")}
+        </Label>
+        <Select value={state.sourceKey} onValueChange={(v) => v && selectTarget(v)}>
           <SelectTrigger id={`${idPrefix}-source`} className="w-full">
             <SelectValue placeholder={t("sourcePlaceholder")}>
               {(value: unknown) => {
-                const s = sources.find((o) => o.key === value);
-                return s ? `${t(`sourceKind.${s.kind}`)} · ${s.name}` : t("sourcePlaceholder");
+                const o = targets.find((x) => x.key === value);
+                return o ? targetLabel(o) : t("sourcePlaceholder");
               }}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {sources.map((s) => (
-              <SelectItem key={s.key} value={s.key}>
-                {t(`sourceKind.${s.kind}`)} · {s.name}
+            {targets.map((o) => (
+              <SelectItem key={o.key} value={o.key}>
+                {targetLabel(o)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        {isAssistant ? (
+          <p className="text-muted-foreground text-[11px]">{t("sourceGrantHint")}</p>
+        ) : null}
       </div>
 
-      {source && endpoints.length > 1 ? (
-        <div className="grid gap-2">
-          <Label htmlFor={`${idPrefix}-endpoint`}>{t("endpointLabel")}</Label>
-          <Select
-            value={state.endpointId}
-            onValueChange={(v) => v && onChange({ ...state, endpointId: v, tool: "" })}
-          >
-            <SelectTrigger id={`${idPrefix}-endpoint`} className="w-full">
-              <SelectValue placeholder={t("endpointPlaceholder")}>
-                {(value: unknown) =>
-                  endpoints.find((e) => e.id === value)?.name ?? t("endpointPlaceholder")
+      {isAssistant ? (
+        <>
+          <div className="grid gap-2">
+            <Label htmlFor={`${idPrefix}-host-model`}>{t("hostModelLabel")}</Label>
+            <Select
+              value={state.hostModelId}
+              onValueChange={(v) => v && onChange({ ...state, hostModelId: v as string })}
+            >
+              <SelectTrigger id={`${idPrefix}-host-model`} className="w-full">
+                <SelectValue placeholder={t("hostModelPlaceholder")}>
+                  {(value: unknown) =>
+                    completionModels.find((m) => m.id === value)?.name ?? t("hostModelPlaceholder")
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {completionModels.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-muted-foreground text-[11px]">{t("hostModelHint")}</p>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor={`${idPrefix}-prompt-mode`}>{t("promptLabel")}</Label>
+            <Select
+              value={state.promptMode}
+              onValueChange={(v) => v && selectPromptMode(v as "real" | "custom")}
+            >
+              <SelectTrigger id={`${idPrefix}-prompt-mode`} className="w-full">
+                <SelectValue>
+                  {(value: unknown) => t(`promptMode.${value as "real" | "custom"}`)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="real">{t("promptMode.real")}</SelectItem>
+                <SelectItem value="custom">{t("promptMode.custom")}</SelectItem>
+              </SelectContent>
+            </Select>
+            {state.promptMode === "custom" ? (
+              <Textarea
+                aria-label={t("promptTextareaAria")}
+                rows={8}
+                className="font-mono text-[12px]"
+                value={state.promptOverride}
+                onChange={(e) => onChange({ ...state, promptOverride: e.target.value })}
+              />
+            ) : (
+              <p className="text-muted-foreground text-[11px]">{t("promptRealHint")}</p>
+            )}
+          </div>
+
+          <AdvancedSection idPrefix={idPrefix} label={t("advanced")}>
+            <div className="grid gap-2">
+              <Label htmlFor={`${idPrefix}-exposure`}>{t("exposureLabel")}</Label>
+              <Select
+                value={state.exposure}
+                onValueChange={(v) =>
+                  v && onChange({ ...state, exposure: v as "flat" | "discovery" })
                 }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {endpoints.map((e) => (
-                <SelectItem key={e.id} value={e.id}>
-                  {e.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
+              >
+                <SelectTrigger id={`${idPrefix}-exposure`} className="w-full">
+                  <SelectValue>
+                    {(value: unknown) => t(`exposure.${value as "flat" | "discovery"}`)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="flat">{t("exposure.flat")}</SelectItem>
+                  <SelectItem value="discovery">{t("exposure.discovery")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-muted-foreground text-[11px]">{t("exposureHint")}</p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`${idPrefix}-max-steps`}>{t("maxStepsLabel")}</Label>
+              <Input
+                id={`${idPrefix}-max-steps`}
+                type="number"
+                min={1}
+                max={24}
+                value={state.maxSteps}
+                onChange={(e) =>
+                  onChange({
+                    ...state,
+                    maxSteps: Math.max(1, Math.min(24, Number(e.target.value) || 1)),
+                  })
+                }
+              />
+              <p className="text-muted-foreground text-[11px]">{t("maxStepsHint")}</p>
+            </div>
+          </AdvancedSection>
+        </>
+      ) : (
+        <>
+          <div className="grid gap-2">
+            <Label htmlFor={`${idPrefix}-tool`}>{t("toolLabel")}</Label>
+            <Select
+              value={state.tool}
+              onValueChange={(v) => v && onChange({ ...state, tool: v as EvalToolKind })}
+              disabled={!state.endpointId}
+            >
+              <SelectTrigger id={`${idPrefix}-tool`} className="w-full">
+                <SelectValue placeholder={t("toolPlaceholder")}>
+                  {(value: unknown) => (value ? toolLabel(value as string) : t("toolPlaceholder"))}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {tools.map((tool) => (
+                  <SelectItem key={tool} value={tool}>
+                    {toolLabel(tool)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {toolBlurb ? <p className="text-muted-foreground text-[11px]">{toolBlurb}</p> : null}
+          </div>
 
-      <div className="grid gap-2">
-        <Label htmlFor={`${idPrefix}-tool`}>{t("toolLabel")}</Label>
-        <Select
-          value={state.tool}
-          onValueChange={(v) => v && onChange({ ...state, tool: v as EvalToolKind })}
-          disabled={!state.endpointId}
-        >
-          <SelectTrigger id={`${idPrefix}-tool`} className="w-full">
-            <SelectValue placeholder={t("toolPlaceholder")}>
-              {(value: unknown) => (value ? tTool(value as EvalToolKind) : t("toolPlaceholder"))}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {tools.map((tool) => (
-              <SelectItem key={tool} value={tool}>
-                {tTool(tool)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {state.tool === "search_knowledge" ? (
-        <div className="grid gap-2">
-          <Label htmlFor={`${idPrefix}-mode`}>{t("modeLabel")}</Label>
-          <Select
-            value={state.mode}
-            onValueChange={(v) => v && onChange({ ...state, mode: v as "precise" | "broad" })}
-          >
-            <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
-              {/* Base UI Select.Value renders the raw value — map it to the label. */}
-              <SelectValue>
-                {(value: unknown) => t(`mode.${value as "precise" | "broad"}`)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="broad">{t("mode.broad")}</SelectItem>
-              <SelectItem value="precise">{t("mode.precise")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
-
-      <div className="grid gap-2">
-        <Label htmlFor={`${idPrefix}-topk`}>{t("topKLabel")}</Label>
-        <Input
-          id={`${idPrefix}-topk`}
-          type="number"
-          min={1}
-          max={25}
-          value={state.topK}
-          onChange={(e) =>
-            onChange({ ...state, topK: Math.max(1, Math.min(25, Number(e.target.value) || 1)) })
-          }
-        />
-      </div>
+          <AdvancedSection idPrefix={idPrefix} label={t("advanced")}>
+            {state.tool === "search_knowledge" ? (
+              <div className="grid gap-2">
+                <Label htmlFor={`${idPrefix}-mode`}>{t("modeLabel")}</Label>
+                <Select
+                  value={state.mode}
+                  onValueChange={(v) => v && onChange({ ...state, mode: v as "precise" | "broad" })}
+                >
+                  <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
+                    {/* Base UI Select.Value renders the raw value — map it to the label. */}
+                    <SelectValue>
+                      {(value: unknown) => t(`mode.${value as "precise" | "broad"}`)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="broad">{t("mode.broad")}</SelectItem>
+                    <SelectItem value="precise">{t("mode.precise")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            <div className="grid gap-2">
+              <Label htmlFor={`${idPrefix}-topk`}>{t("topKLabel")}</Label>
+              <Input
+                id={`${idPrefix}-topk`}
+                type="number"
+                min={1}
+                max={25}
+                value={state.topK}
+                onChange={(e) =>
+                  onChange({
+                    ...state,
+                    topK: Math.max(1, Math.min(25, Number(e.target.value) || 1)),
+                  })
+                }
+              />
+            </div>
+          </AdvancedSection>
+        </>
+      )}
     </div>
+  );
+}
+
+/** Collapsed disclosure for the technical knobs most runs never touch. */
+function AdvancedSection({
+  idPrefix,
+  label,
+  children,
+}: {
+  idPrefix: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Collapsible id={`${idPrefix}-advanced`}>
+      <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-[11px] tracking-wide uppercase">
+        <ChevronRight className="size-3 transition-transform group-data-[panel-open]:rotate-90" />
+        {label}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="grid gap-3 pt-2">{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 

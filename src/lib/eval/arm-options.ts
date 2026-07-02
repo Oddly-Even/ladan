@@ -12,7 +12,8 @@ import { materializeServerToolConfigs } from "@/lib/mcp/templates/materialize";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import type { EvalToolKind } from "./types";
 
-const EVAL_TOOLS: EvalToolKind[] = [
+/** The directly-drivable tools (assistant_chat is offered separately, per grant). */
+const EVAL_TOOLS: Exclude<EvalToolKind, "assistant_chat">[] = [
   "search_knowledge",
   "deep_retrieve",
   "overview",
@@ -76,10 +77,17 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
     .filter((g) => !g.revokedAt && g.surfaces.includes("mcp"))
     .map((g) => {
       const gated = endpoints
-        .map((e) => ({
-          ...e,
-          tools: e.tools.filter((t) => toolKindAllowedByCapabilities(t, g.capabilities)),
-        }))
+        .map((e) => {
+          const tools: EvalToolKind[] = e.tools.filter((t) =>
+            toolKindAllowedByCapabilities(t, g.capabilities),
+          );
+          // Any endpoint the grant can drive a retrieval tool on can also host
+          // an assistant (host-LLM) arm — it needs no materialized config of
+          // its own, just the grant's tool surface. Grant sources only: the
+          // steering prompt under test is per-grant.
+          if (tools.length > 0) tools.push("assistant_chat");
+          return { ...e, tools };
+        })
         .filter((e) => e.tools.length > 0);
       return { id: g.id, name: g.name, collectionIds: g.collectionIds, endpoints: gated };
     })

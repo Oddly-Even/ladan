@@ -203,6 +203,9 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   latest_eval_run: "Senaste utvärderingskörning",
   list_eval_arm_options: "Lista utvärderingsarmar",
   list_eval_grant_options: "Lista åtkomstval för utvärdering",
+  list_eval_recipe_options: "Lista receptval för utvärdering",
+  list_eval_expected_tool_options: "Lista förväntade verktyg för utvärdering",
+  get_grant_steering_prompt: "Hämta styrprompt för åtkomst",
   start_eval_run: "Starta utvärderingskörning",
   cancel_eval_run: "Avbryt utvärderingskörning",
   // insights

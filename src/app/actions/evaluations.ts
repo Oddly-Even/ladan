@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getLocale } from "next-intl/server";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
   cancelEvalRunCommand,
@@ -10,9 +11,14 @@ import {
   deleteEvalSetCommand,
   deleteQuestionCommand,
   DeleteQuestionSchema,
+  ExpectedToolOptionsSchema,
+  getGrantSteeringPromptCommand,
+  GrantSteeringPromptSchema,
   latestEvalRunCommand,
   listEvalArmOptionsCommand,
+  listEvalExpectedToolOptionsCommand,
   listEvalGrantOptionsCommand,
+  listEvalRecipeOptionsCommand,
   previewEvalSearchCommand,
   PreviewSearchSchema,
   startEvalRunCommand,
@@ -86,6 +92,34 @@ export async function listEvalArmOptionsAction() {
 /** Grants for the set-creation "test a grant" path — re-fetched after an inline create. */
 export async function listEvalGrantOptionsAction() {
   return listEvalGrantOptionsCommand(await authzFromSession());
+}
+
+/**
+ * The grant's generated steering prompt for an assistant arm — prefills the
+ * "custom variant" textarea in the launch dialog with the real baseline.
+ */
+export async function getGrantSteeringPromptAction(input: unknown) {
+  return getGrantSteeringPromptCommand(
+    await authzFromSession(),
+    GrantSteeringPromptSchema.parse(input),
+  );
+}
+
+/** The resolved recipe catalog — populates the question editor's recipe picker. */
+export async function listEvalRecipeOptionsAction() {
+  return listEvalRecipeOptionsCommand(await authzFromSession());
+}
+
+/**
+ * Routable tool kinds with operator-facing labels for the expected-tools
+ * picker, scoped to the set's origin grant (null ⇒ full catalog).
+ */
+export async function listEvalExpectedToolOptionsAction(grantId: string | null) {
+  const locale = (await getLocale()) as "sv" | "en";
+  return listEvalExpectedToolOptionsCommand(
+    await authzFromSession(),
+    ExpectedToolOptionsSchema.parse({ grantId, locale }),
+  );
 }
 
 export async function startEvalRunAction(input: unknown) {

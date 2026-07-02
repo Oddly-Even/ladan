@@ -357,8 +357,15 @@ import {
   deleteQuestionCommand,
   DeleteQuestionSchema,
   DeleteQuestionShape,
+  ExpectedToolOptionsSchema,
+  ExpectedToolOptionsShape,
+  getGrantSteeringPromptCommand,
+  GrantSteeringPromptSchema,
+  GrantSteeringPromptShape,
   latestEvalRunCommand,
   listEvalArmOptionsCommand,
+  listEvalExpectedToolOptionsCommand,
+  listEvalRecipeOptionsCommand,
   previewEvalSearchCommand,
   PreviewSearchSchema,
   PreviewSearchShape,
@@ -3063,14 +3070,55 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listEvalGrantOptionsCommand(authz),
   ),
+  listOp(
+    {
+      name: "list_eval_recipe_options",
+      resource: "evaluations",
+      title: "List eval recipe options",
+      description:
+        "List the resolved recipe catalog (id, command, body, {{var}} names) for authoring " +
+        "recipe-backed eval questions — assistant arms send the built recipe body as the user message.",
+    },
+    (authz) => listEvalRecipeOptionsCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "list_eval_expected_tool_options",
+      resource: "evaluations",
+      title: "List eval expected-tool options",
+      description:
+        "The routable tool kinds an eval question's expectedTools can name, with operator-facing " +
+        "labels — scoped to what a grant actually exposes (grantId null = the full catalog).",
+    },
+    ExpectedToolOptionsSchema,
+    ExpectedToolOptionsShape,
+    { readOnly: true },
+    (authz, input) => listEvalExpectedToolOptionsCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "get_grant_steering_prompt",
+      resource: "evaluations",
+      title: "Get grant steering prompt",
+      description:
+        "The generated steering prompt an assistant eval arm runs under for a grant + endpoint + " +
+        "exposure — the baseline to edit when A/B-testing a steering-prompt variant.",
+    },
+    GrantSteeringPromptSchema,
+    GrantSteeringPromptShape,
+    { readOnly: true },
+    (authz, input) => getGrantSteeringPromptCommand(authz, input),
+  ),
   bodyOp(
     {
       name: "start_eval_run",
       resource: "evaluations",
       title: "Start eval run",
       description:
-        "Start an evaluation run for a set against one or two arms (each a grant or endpoint + " +
-        "a tool to drive), optionally with a judge model.",
+        "Start an evaluation run for a set against one or two arms — each a grant or endpoint + " +
+        "a tool to drive directly, or an `assistant_chat` arm that puts a host completion model " +
+        "in the loop with the grant's real steering prompt + tool surface and scores tool " +
+        "selection (routing) plus answer quality. Optionally with a judge model.",
     },
     StartRunSchema,
     StartRunShape,

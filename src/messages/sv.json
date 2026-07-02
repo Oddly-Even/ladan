@@ -5332,7 +5332,8 @@
       "search_knowledge": "Sök kunskap",
       "deep_retrieve": "Deep retrieve",
       "overview": "Översikt",
-      "deep_research": "Deep research"
+      "deep_research": "Deep research",
+      "assistant_chat": "Assistenttest"
     },
     "newSetDialog": {
       "title": "Ny uppsättning",
@@ -5422,6 +5423,34 @@
           "runHint": "Kör en sökning för att välja de källor du förväntar dig att sökningen hittar.",
           "remove": "Ta bort",
           "selectedCount": "{count, plural, =0 {Inga källor valda} one {# källa vald} other {# källor valda}}"
+        },
+        "assistant": {
+          "section": "Förväntningar på assistent",
+          "intro": "Gäller körningar som testar assistenten. Direkta sökkörningar använder bara frågetexten och de förväntade källorna.",
+          "expectedToolsLabel": "Vilka verktyg räknas som rätt?",
+          "expectedToolsHint": "Lämna tomt om vilket uppslag som helst duger — frågan räknas då bara in i övergripande verktygsanvändning.",
+          "recipeLabel": "Ställ frågan via ett kommando (valfritt)",
+          "recipeNone": "Inget — skicka frågetexten",
+          "recipeHint": "Testar att kommandot leder assistenten rätt — som när en användare skriver /kommandot i chatten. Frågetexten ovan används fortfarande som facit vid bedömning.",
+          "recipeRequires": "Fungerar med: {tools}",
+          "recipePreview": "Det här skickas till assistenten",
+          "noToolBadge": "Inget verktyg förväntas",
+          "recipeBadge": "Recept: {recipe}",
+          "behaviorLabel": "Hur ska assistenten hantera frågan?",
+          "behavior": {
+            "none": "Ingen särskild förväntan",
+            "lookup": "Den ska slå upp svaret med verktyg",
+            "noTool": "Den ska svara direkt, utan uppslag"
+          },
+          "behaviorHint": {
+            "none": "Frågan räknas ändå in i svarskvalitet och övergripande verktygsanvändning.",
+            "lookup": "Välj vilka verktyg som räknas som rätt val.",
+            "noTool": "För kallprat och hälsningar — ett kunskapsverktygsanrop räknas som miss."
+          },
+          "toolScopeGrant": "Visar verktygen som åtkomsten \"{grant}\" exponerar.",
+          "toolScopeAll": "Visar alla uppslagsverktyg — koppla uppsättningen till en åtkomst för att begränsa listan.",
+          "toolInfoAria": "Vad gör {tool}?",
+          "noToolsAvailable": "Åtkomsten exponerar inga uppslagsverktyg."
         }
       },
       "runs": {
@@ -5452,10 +5481,11 @@
         "pAt1": "P@1",
         "metric": {
           "answer": "Svar",
-          "citationPrecision": "Källa P"
+          "citationPrecision": "Källa P",
+          "routing": "Verktygsval",
+          "toolCallRate": "Verktygsanrop"
         },
         "dialogTitle": "Ny körning",
-        "dialogDescription": "Välj åtkomst eller endpoint och verktyget att köra. Uppsättningens frågor körs genom exakt det som den integrationen skulle få.",
         "start": "Starta körning",
         "starting": "Startar…",
         "toastStarted": "Körningen köades",
@@ -5466,8 +5496,6 @@
           "grant": "Åtkomst",
           "endpoint": "Endpoint"
         },
-        "endpointLabel": "Endpoint",
-        "endpointPlaceholder": "Välj en endpoint",
         "toolLabel": "Verktyg",
         "toolPlaceholder": "Välj ett verktyg",
         "modeLabel": "Läge",
@@ -5481,7 +5509,48 @@
         "enableBLabel": "Jämför med en andra arm (A/B)",
         "judgeLabel": "LLM-domare (valfritt)",
         "judgeNone": "Ingen domare",
-        "judgeHint": "Lägger till ett anrop till en kompletteringsmodell (och kostnad) per fråga — trohet för sökverktyg, svarskvalitet för syntesverktyg."
+        "judgeHint": "Låter en modell betygsätta varje svar 0–1 (kostar ett anrop per fråga). Ger svarskvalitet utöver de automatiska måtten.",
+        "hostModelLabel": "Värdmodell",
+        "hostModelPlaceholder": "Välj modell",
+        "hostModelHint": "Välj samma modell som din integration kör, så beter sig testet som i drift.",
+        "exposureLabel": "Verktygsexponering",
+        "exposure": {
+          "flat": "Flat (alla verktyg synliga)",
+          "discovery": "Discovery (search_tools / load_tools)"
+        },
+        "promptLabel": "Styrprompt",
+        "promptMode": {
+          "real": "Åtkomstens genererade prompt",
+          "custom": "Egen variant"
+        },
+        "promptTextareaAria": "Variant av styrprompt",
+        "promptRealHint": "Kör med samma styrprompt som provisioneringen ger OpenWebUI och Eneo.",
+        "maxStepsLabel": "Max steg",
+        "purposeLabel": "Vad vill du testa?",
+        "purpose": {
+          "assistant": {
+            "title": "Testa assistenten",
+            "description": "Simulerar chatten dina användare möter (t.ex. OpenWebUI eller Eneo): använder assistenten verktygen och svarar den rätt?",
+            "needsGrant": "Kräver en åtkomst — koppla uppsättningen till en, eller skapa en åtkomst först."
+          },
+          "direct": {
+            "title": "Testa sökningen direkt",
+            "description": "Mäter träffkvaliteten för ett enskilt verktyg, utan någon assistent emellan."
+          }
+        },
+        "purposeDescription": {
+          "assistant": "Uppsättningens frågor skickas till en simulerad assistent med åtkomstens riktiga styrprompt och verktyg — exakt det din integration får.",
+          "direct": "Uppsättningens frågor körs genom verktyget exakt som den valda åtkomsten eller endpointen skulle svara."
+        },
+        "abHint": {
+          "assistant": "T.ex. en ändrad styrprompt eller en annan modell — samma frågor körs genom båda och skillnaden visas per mått.",
+          "direct": "T.ex. med och utan rerank, eller två olika verktyg."
+        },
+        "sourceGrantLabel": "Åtkomst",
+        "sourceGrantHint": "Integrationens åtkomst — testet ser exakt de verktyg och det innehåll den ser.",
+        "advanced": "Avancerat",
+        "exposureHint": "Hur verktygen presenteras för assistenten. Behåll Flat om inte din integration ansluter med discovery.",
+        "maxStepsHint": "Hur många verktygsrundor assistenten får per fråga innan den måste svara."
       },
       "editNameAria": "Byt namn på utvärdering",
       "saveNameButton": "Spara namn",
@@ -5515,7 +5584,19 @@
         "generatedAnswer": "Genererat svar",
         "noAnswer": "Inget svar genererades.",
         "citations": "Källhänvisningar",
-        "referenceAnswer": "Facitsvar"
+        "referenceAnswer": "Facitsvar",
+        "toolflow": "Verktygsval",
+        "expectedTools": "Förväntade:",
+        "noToolExpected": "Inget verktyg",
+        "noExpectation": "ingen förväntan",
+        "calledTools": "Anropade:",
+        "noCalls": "inga verktygsanrop",
+        "transcript": "Konversation",
+        "transcriptTruncated": "Vissa långa verktygssvar kortades för att få plats.",
+        "transcriptSystem": "Systemprompt",
+        "transcriptResult": "Svar från {tool}",
+        "toolError": "Fel",
+        "transcriptUser": "Användare"
       },
       "comparison": {
         "title": "A/B-jämförelse",
@@ -5538,8 +5619,18 @@
           "judge": "LLM-domarens trohetsbedömning från 0 till 1 — hur väl de hämtade styckena faktiskt besvarar varje fråga, bedömt av domarmodellen. Oberoende av käll-måtten.",
           "citePrec": "Källhänvisningsprecision — av de källor svaret hänvisade till, andelen som var förväntade källor (matchat på URL). 1,00 = varje hänvisning var relevant.",
           "citeRec": "Källhänvisningstäckning — av de förväntade källorna, andelen svaret faktiskt hänvisade till. 1,00 = svaret grundades i alla.",
-          "answer": "Svarskvalitetsdomare från 0 till 1 — hur korrekt, fullständigt och grundat det genererade svaret är, bedömt av domarmodellen (viktat mot facitsvaret när ett anges)."
-        }
+          "answer": "Svarskvalitetsdomare från 0 till 1 — hur korrekt, fullständigt och grundat det genererade svaret är, bedömt av domarmodellen (viktat mot facitsvaret när ett anges).",
+          "toolCallRate": "Av frågorna som borde använda verktyg: andelen där assistenten gjorde minst ett kunskapsverktygsanrop i stället för att svara ur minnet.",
+          "routing": "Andelen poängsatta frågor där assistentens första kunskapsverktygsanrop var ett av frågans förväntade verktyg.",
+          "noToolCompliance": "Av frågorna markerade som utan verktygsbehov: andelen där assistenten korrekt inte anropade något kunskapsverktyg.",
+          "extraneous": "Genomsnittligt antal kunskapsverktygsanrop utanför frågans förväntade verktyg.",
+          "steps": "Genomsnittligt antal steg i assistentens verktygsloop."
+        },
+        "toolCallRate": "Andel verktygsanrop",
+        "routing": "Verktygsval",
+        "noToolCompliance": "Korrekt utan verktyg",
+        "extraneous": "Onödiga anrop",
+        "steps": "Steg"
       },
       "columns": {
         "query": "Fråga",
@@ -5553,9 +5644,19 @@
         "citePrec": "Källa P",
         "citeRec": "Källa R",
         "answer": "Svar",
-        "latency": "Svarstid"
+        "latency": "Svarstid",
+        "routing": "Verktygsval",
+        "extraneous": "Onödiga",
+        "steps": "Steg"
       },
-      "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå."
+      "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå.",
+      "routingCell": {
+        "hit": "Träff",
+        "late": "Sen",
+        "miss": "Miss",
+        "noToolOk": "OK",
+        "noToolViolated": "Anropade verktyg"
+      }
     }
   },
   "Storage": {

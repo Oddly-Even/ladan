@@ -5332,7 +5332,8 @@
       "search_knowledge": "Search knowledge",
       "deep_retrieve": "Deep retrieve",
       "overview": "Overview",
-      "deep_research": "Deep research"
+      "deep_research": "Deep research",
+      "assistant_chat": "Assistant test"
     },
     "newSetDialog": {
       "title": "New eval set",
@@ -5422,6 +5423,34 @@
           "runHint": "Run a search to pick the sources you expect retrieval to surface.",
           "remove": "Remove",
           "selectedCount": "{count, plural, =0 {No sources selected} one {# source selected} other {# sources selected}}"
+        },
+        "assistant": {
+          "section": "Assistant expectations",
+          "intro": "Applies to runs that test the assistant. Direct search runs only use the question text and the expected sources.",
+          "expectedToolsLabel": "Which tools count as right?",
+          "expectedToolsHint": "Leave empty if any lookup is fine — the question then only counts toward overall tool use.",
+          "recipeLabel": "Ask via a command (optional)",
+          "recipeNone": "None — send the question text",
+          "recipeHint": "Tests that the command steers the assistant right — like when a user types the /command in chat. The question text above is still what grading compares against.",
+          "recipeRequires": "Works with: {tools}",
+          "recipePreview": "This is sent to the assistant",
+          "noToolBadge": "No tool expected",
+          "recipeBadge": "Recipe: {recipe}",
+          "behaviorLabel": "How should the assistant handle this question?",
+          "behavior": {
+            "none": "No particular expectation",
+            "lookup": "It should look up the answer with tools",
+            "noTool": "It should answer directly, without lookups"
+          },
+          "behaviorHint": {
+            "none": "The question still counts toward answer quality and overall tool use.",
+            "lookup": "Choose which tools count as the right choice.",
+            "noTool": "For small talk and greetings — calling a knowledge tool counts as a miss."
+          },
+          "toolScopeGrant": "Showing the tools the access \"{grant}\" exposes.",
+          "toolScopeAll": "Showing all lookup tools — connect the set to an access to narrow the list.",
+          "toolInfoAria": "What does {tool} do?",
+          "noToolsAvailable": "The access exposes no lookup tools."
         }
       },
       "runs": {
@@ -5452,10 +5481,11 @@
         "pAt1": "P@1",
         "metric": {
           "answer": "Answer",
-          "citationPrecision": "Cite P"
+          "citationPrecision": "Cite P",
+          "routing": "Routing",
+          "toolCallRate": "Tool rate"
         },
         "dialogTitle": "New run",
-        "dialogDescription": "Pick the grant or endpoint and the tool to drive. The set's questions run through exactly what that integration would get.",
         "start": "Start run",
         "starting": "Starting…",
         "toastStarted": "Run queued",
@@ -5466,8 +5496,6 @@
           "grant": "Grant",
           "endpoint": "Endpoint"
         },
-        "endpointLabel": "Endpoint",
-        "endpointPlaceholder": "Select an endpoint",
         "toolLabel": "Tool",
         "toolPlaceholder": "Select a tool",
         "modeLabel": "Mode",
@@ -5481,7 +5509,48 @@
         "enableBLabel": "Compare a second arm (A/B)",
         "judgeLabel": "LLM judge (optional)",
         "judgeNone": "No judge",
-        "judgeHint": "Adds a completion-model call (and cost) per question — faithfulness for search tools, answer quality for synthesis tools."
+        "judgeHint": "Lets a model grade every answer 0–1 (costs one call per question). Adds answer quality on top of the automatic metrics.",
+        "hostModelLabel": "Host model",
+        "hostModelPlaceholder": "Choose model",
+        "hostModelHint": "Pick the same model your integration runs, so the test behaves like production.",
+        "exposureLabel": "Tool exposure",
+        "exposure": {
+          "flat": "Flat (all tools visible)",
+          "discovery": "Discovery (search_tools / load_tools)"
+        },
+        "promptLabel": "Steering prompt",
+        "promptMode": {
+          "real": "Grant's generated prompt",
+          "custom": "Custom variant"
+        },
+        "promptTextareaAria": "Steering prompt variant",
+        "promptRealHint": "Runs with the same steering prompt provisioning gives OpenWebUI and Eneo.",
+        "maxStepsLabel": "Max steps",
+        "purposeLabel": "What do you want to test?",
+        "purpose": {
+          "assistant": {
+            "title": "Test the assistant",
+            "description": "Simulates the chat your users meet (e.g. OpenWebUI or Eneo): does the assistant use the tools, and does it answer correctly?",
+            "needsGrant": "Requires an access — connect the set to one, or create an access first."
+          },
+          "direct": {
+            "title": "Test search directly",
+            "description": "Measures hit quality for a single tool, with no assistant in between."
+          }
+        },
+        "purposeDescription": {
+          "assistant": "The set's questions are sent to a simulated assistant with the access's real steering prompt and tools — exactly what your integration gets.",
+          "direct": "The set's questions are run through the tool exactly as the chosen access or endpoint would serve it."
+        },
+        "abHint": {
+          "assistant": "For example an edited steering prompt or a different model — the same questions run through both and the difference is shown per metric.",
+          "direct": "For example with and without rerank, or two different tools."
+        },
+        "sourceGrantLabel": "Access",
+        "sourceGrantHint": "The integration's access — the test sees exactly the tools and content it sees.",
+        "advanced": "Advanced",
+        "exposureHint": "How the tools are presented to the assistant. Keep Flat unless your integration connects with discovery.",
+        "maxStepsHint": "How many tool rounds the assistant gets per question before it must answer."
       },
       "editNameAria": "Rename evaluation",
       "saveNameButton": "Save name",
@@ -5515,7 +5584,19 @@
         "generatedAnswer": "Generated answer",
         "noAnswer": "No answer was generated.",
         "citations": "Citations",
-        "referenceAnswer": "Reference answer"
+        "referenceAnswer": "Reference answer",
+        "toolflow": "Tool selection",
+        "expectedTools": "Expected:",
+        "noToolExpected": "No tool",
+        "noExpectation": "no expectation",
+        "calledTools": "Called:",
+        "noCalls": "no tool calls",
+        "transcript": "Conversation",
+        "transcriptTruncated": "Some long tool results were truncated to fit.",
+        "transcriptSystem": "System prompt",
+        "transcriptResult": "Result from {tool}",
+        "toolError": "Error",
+        "transcriptUser": "User"
       },
       "comparison": {
         "title": "A/B comparison",
@@ -5538,8 +5619,18 @@
           "judge": "LLM judge faithfulness from 0 to 1 — how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics.",
           "citePrec": "Citation precision — of the sources the answer cited, the share that were expected sources (matched by URL). 1.00 = every citation was relevant.",
           "citeRec": "Citation recall — of the expected sources, the share the answer actually cited. 1.00 = the answer grounded in all of them.",
-          "answer": "Answer-quality judge from 0 to 1 — how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set)."
-        }
+          "answer": "Answer-quality judge from 0 to 1 — how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set).",
+          "toolCallRate": "Of the questions that should use tools, the share where the assistant made at least one knowledge-tool call instead of answering from memory.",
+          "routing": "The share of routing-scored questions where the assistant's first knowledge-tool call was one of the question's expected tools.",
+          "noToolCompliance": "Of the questions marked as needing no tool, the share where the assistant correctly made no knowledge-tool call.",
+          "extraneous": "Average number of knowledge-tool calls outside the question's expected tools.",
+          "steps": "Average number of agentic-loop steps the assistant used."
+        },
+        "toolCallRate": "Tool-call rate",
+        "routing": "Routing",
+        "noToolCompliance": "No-tool compliance",
+        "extraneous": "Extraneous",
+        "steps": "Steps"
       },
       "columns": {
         "query": "Query",
@@ -5553,9 +5644,19 @@
         "citePrec": "Cite P",
         "citeRec": "Cite R",
         "answer": "Answer",
-        "latency": "Latency"
+        "latency": "Latency",
+        "routing": "Routing",
+        "extraneous": "Extraneous",
+        "steps": "Steps"
       },
-      "emptyResults": "No results yet — the run may still be queued or running."
+      "emptyResults": "No results yet — the run may still be queued or running.",
+      "routingCell": {
+        "hit": "Hit",
+        "late": "Late",
+        "miss": "Miss",
+        "noToolOk": "OK",
+        "noToolViolated": "Called tool"
+      }
     }
   },
   "Storage": {

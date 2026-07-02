@@ -21,7 +21,11 @@ import type { UserRole } from "@/lib/auth/rbac";
 import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import type { ExposureMode } from "@/lib/mcp/exposure";
-import { createMcpServerInstance, type CreateMcpServerOptions } from "@/lib/mcp/server";
+import {
+  createMcpServerInstance,
+  type CreateMcpServerOptions,
+  type ToolDeps,
+} from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { AppLocale } from "@/i18n/routing";
 
@@ -106,6 +110,8 @@ export type ConnectPlaygroundMcpInput = {
    * plain operator playground.
    */
   apiKeyId?: string;
+  /** Per-tool-kind test-injection seams (deterministic embedders / chat fakes). */
+  toolDeps?: ToolDeps;
 };
 
 /**
@@ -134,6 +140,8 @@ export type ConnectInProcessMcpInput = {
   includeSessionTools?: boolean;
   /** Wire a server→client elicitation handler (advertises the `elicitation` capability). */
   onElicit?: ElicitationHandler;
+  /** Per-tool-kind test-injection seams (deterministic embedders / chat fakes). */
+  toolDeps?: ToolDeps;
   /**
    * Override the tool source (see `CreateMcpServerOptions.resolveTools`). The
    * grant chat surface passes a virtual, grant-scoped resolver with no
@@ -155,6 +163,7 @@ export async function connectInProcessMcpClient(
   const mcpServer = await createMcpServerInstance({
     mcpServerId: input.mcpServerId,
     ctx: input.ctx,
+    toolDeps: input.toolDeps,
     access: input.access,
     exposure: input.exposure === undefined ? ["flat"] : input.exposure,
     readOnlyToolsOnly: input.readOnlyToolsOnly,
@@ -249,5 +258,6 @@ export async function connectPlaygroundMcpClient(
     planMode: input.planMode,
     sessionId: input.sessionId,
     onElicit: input.onElicit,
+    toolDeps: input.toolDeps,
   });
 }

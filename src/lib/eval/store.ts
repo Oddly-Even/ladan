@@ -224,6 +224,10 @@ export async function upsertQuestion(input: {
   expectedSourceIds: string[];
   expectedSources?: ExpectedSource[];
   referenceAnswer?: string | null;
+  expectedTools?: string[];
+  noToolExpected?: boolean;
+  recipeId?: string | null;
+  recipeArgs?: Record<string, string> | null;
 }): Promise<{ id: string }> {
   if (input.id) {
     const [row] = await db
@@ -233,6 +237,10 @@ export async function upsertQuestion(input: {
         expectedSourceIds: input.expectedSourceIds,
         expectedSources: input.expectedSources ?? [],
         referenceAnswer: input.referenceAnswer ?? null,
+        expectedTools: input.expectedTools ?? [],
+        noToolExpected: input.noToolExpected ?? false,
+        recipeId: input.recipeId ?? null,
+        recipeArgs: input.recipeArgs ?? null,
         updatedAt: new Date(),
       })
       .where(and(eq(evalQuestion.id, input.id), eq(evalQuestion.evalSetId, input.evalSetId)))
@@ -248,6 +256,10 @@ export async function upsertQuestion(input: {
       expectedSourceIds: input.expectedSourceIds,
       expectedSources: input.expectedSources ?? [],
       referenceAnswer: input.referenceAnswer ?? null,
+      expectedTools: input.expectedTools ?? [],
+      noToolExpected: input.noToolExpected ?? false,
+      recipeId: input.recipeId ?? null,
+      recipeArgs: input.recipeArgs ?? null,
     })
     .returning({ id: evalQuestion.id });
   return row!;
@@ -312,6 +324,8 @@ export async function getRunResults(runId: string) {
       expectedSourceIds: evalQuestion.expectedSourceIds,
       expectedSources: evalQuestion.expectedSources,
       referenceAnswer: evalQuestion.referenceAnswer,
+      expectedTools: evalQuestion.expectedTools,
+      noToolExpected: evalQuestion.noToolExpected,
     })
     .from(evalResult)
     .innerJoin(evalQuestion, eq(evalResult.evalQuestionId, evalQuestion.id))

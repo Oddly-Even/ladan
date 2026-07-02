@@ -53,6 +53,7 @@ const ALL_PHASES = [
   "deep-research-groundedness",
   "eval-score-faithfulness",
   "eval-score-answer",
+  "eval-assistant-chat",
   "mcp-chat-plan",
   "mcp-chat-synth",
   "endpoint-chat-synth",

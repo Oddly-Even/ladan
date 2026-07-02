@@ -317,6 +317,10 @@ const ConfigSchema = z
     // question gets no judge score and the run still finishes. Lower it for a fast
     // hosted model; raise it for a slow self-hosted one.
     EVAL_JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
+    // Per-question ceiling on an assistant-arm eval's whole agentic loop (host
+    // model + its tool calls, up to maxSteps). On timeout the question fails
+    // open (zeroed toolflow result) and the run continues.
+    EVAL_ASSISTANT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(300_000),
 
     // ---- Code mode (`mode: "code"`) ----
     // Limits for the in-process QuickJS sandbox that runs model-written

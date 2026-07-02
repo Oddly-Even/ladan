@@ -45,6 +45,9 @@ export type CallPhase =
   | "deep-research-groundedness"
   | "eval-score-faithfulness"
   | "eval-score-answer"
+  // Assistant-arm evals: the simulated host model's own agentic-loop calls
+  // (the tools it invokes attribute their internal cost as on the live path).
+  | "eval-assistant-chat"
   | "mcp-chat-plan"
   | "mcp-chat-synth"
   // Public/preview completion-endpoint chat synthesis. Distinct from the

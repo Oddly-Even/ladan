@@ -50,6 +50,77 @@ export function deterministicChatModel(opts: DeterministicChatOptions = {}): Lan
   };
 }
 
+export type ToolCallingChatOptions = {
+  /** Answer in plain text (no tool) when the latest user text matches. */
+  noToolPattern?: RegExp;
+  /** Which advertised tool to call (first name match wins). Defaults to the first tool. */
+  pickTool?: RegExp;
+  /** Arguments for the tool call. */
+  input?: Record<string, unknown>;
+  /** Final answer text emitted after the tool roundtrip (and for no-tool turns). */
+  answer?: string;
+};
+
+/**
+ * Scripted tool-calling fake for host-LLM (assistant-arm) tests: on a turn
+ * with no tool results yet it calls one advertised tool (chosen from
+ * `options.tools`, so the test doesn't hard-code wire tool names); once the
+ * prompt carries a tool result — or the user text matches `noToolPattern` —
+ * it answers in plain text. `generateText` drives the loop: call → tool
+ * executes for real → final answer.
+ */
+export function toolCallingChatModel(opts: ToolCallingChatOptions = {}): LanguageModelV3 {
+  const answer = opts.answer ?? "TOOLFLOW: grounded answer citing [1].";
+  return {
+    specificationVersion: "v3",
+    provider: "deterministic-test-chat",
+    modelId: "tool-calling-test-chat-1",
+    supportedUrls: {},
+    async doGenerate(options: LanguageModelV3CallOptions): Promise<LanguageModelV3GenerateResult> {
+      const usage = {
+        inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 0, text: 0, reasoning: 0 },
+      };
+      const textResult = (text: string): LanguageModelV3GenerateResult => ({
+        content: [{ type: "text", text }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage,
+        warnings: [],
+      });
+
+      const hasToolResult = options.prompt.some((m) => m.role === "tool");
+      if (hasToolResult) return textResult(answer);
+
+      const lastUser = [...options.prompt].reverse().find((m) => m.role === "user");
+      const userText =
+        lastUser && Array.isArray(lastUser.content)
+          ? lastUser.content.map((c) => (c.type === "text" ? c.text : "")).join(" ")
+          : "";
+      if (opts.noToolPattern?.test(userText)) return textResult(answer);
+
+      const tools = options.tools ?? [];
+      const chosen = opts.pickTool ? tools.find((t) => opts.pickTool!.test(t.name)) : tools[0];
+      if (!chosen) return textResult(answer);
+      return {
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: chosen.name,
+            input: JSON.stringify(opts.input ?? {}),
+          },
+        ],
+        finishReason: { unified: "tool-calls", raw: "tool_calls" },
+        usage,
+        warnings: [],
+      };
+    },
+    async doStream() {
+      throw new Error("toolCallingChatModel: doStream not implemented; use generateText");
+    },
+  };
+}
+
 function defaultResponse(prompt: LanguageModelV3CallOptions["prompt"], prefix: string): string {
   // The prompt is an array of messages. Join all user-message text content
   // into one searchable blob so the test can assert the synthesize prompt

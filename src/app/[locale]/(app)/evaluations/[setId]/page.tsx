@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { AlertTriangle, ArrowRight } from "lucide-react";
 
@@ -18,7 +18,10 @@ import {
   listRuns,
 } from "@/lib/eval/store";
 import { listEvalArmOptions } from "@/lib/eval/arm-options";
+import { KNOWLEDGE_TOOL_KINDS } from "@/lib/eval/tool-categories";
+import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { listCompletionModels } from "@/lib/providers/completion-models";
+import type { AppLocale } from "@/i18n/routing";
 import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
 import { EvalSetTitleEditor } from "./_components/eval-set-title-editor";
 import { QuestionsPanel, type QuestionView } from "./_components/questions-panel";
@@ -60,12 +63,23 @@ export default async function EvalSetPage({
   ]);
   const judgeModels = completionModels.map((m) => ({ id: m.id, name: m.name }));
 
+  // kind → localized title map for the question cards' expected-tool badges
+  // (full catalog, so badges stay labeled even if the grant later narrows).
+  const locale = (await getLocale()) as AppLocale;
+  const toolTitles = Object.fromEntries(
+    [...KNOWLEDGE_TOOL_KINDS].map((kind) => [kind, defaultToolTitle(kind, locale) ?? kind]),
+  );
+
   const questionViews: QuestionView[] = questions.map((q) => ({
     id: q.id,
     query: q.query,
     expectedSourceIds: q.expectedSourceIds,
     expectedSources: q.expectedSources,
     referenceAnswer: q.referenceAnswer,
+    expectedTools: q.expectedTools,
+    noToolExpected: q.noToolExpected,
+    recipeId: q.recipeId,
+    recipeArgs: q.recipeArgs,
   }));
 
   // Retrieval metrics (P@k / MRR / nDCG) are only meaningful for questions with
@@ -153,7 +167,13 @@ export default async function EvalSetPage({
         questionsLabel={t("tabs.questions", { count: questionViews.length })}
         runsLabel={t("tabs.runs", { count: runViews.length })}
         questions={
-          <QuestionsPanel setId={setId} matchGrain={set.matchGrain} questions={questionViews} />
+          <QuestionsPanel
+            setId={setId}
+            matchGrain={set.matchGrain}
+            questions={questionViews}
+            originGrant={config?.originGrant ?? null}
+            toolTitles={toolTitles}
+          />
         }
         runs={
           <RunsPanel

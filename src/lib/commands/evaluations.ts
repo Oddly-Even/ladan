@@ -26,16 +26,22 @@ import {
 import type { EvalArmOptions, EvalSetGrantOption } from "@/lib/eval/arm-options";
 import { previewEvalSearch } from "@/lib/eval/preview";
 import { cancelEvalRun } from "@/lib/eval/cancel-run";
+import { KNOWLEDGE_TOOL_KINDS } from "@/lib/eval/tool-categories";
 import type { PreviewHit } from "@/lib/eval/types";
+import { loadConfig } from "@/lib/config";
+import { resolveStoredRecipes } from "@/lib/recipes/resolve";
+import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { argsFromBody } from "@/lib/recipes/args";
 import { actorFields } from "./audit";
 
 const PAGE_TYPE = z.enum(["e_service", "web_page", "file", "document", "feed_entry"]);
 
 /**
- * One eval arm — a grant or endpoint + the tool to drive + per-arm overrides.
- * The runner resolves this to the concrete config a live consumer would get.
+ * A tool arm — a grant or endpoint + the retrieval-ladder tool to drive
+ * directly + per-arm overrides. The runner resolves this to the concrete
+ * config a live consumer would get.
  */
-export const EvalArmSchema = z.object({
+const ToolArmSchema = z.object({
   source: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid() }),
     z.object({ kind: z.literal("endpoint"), mcpServerId: z.uuid() }),
@@ -52,6 +58,27 @@ export const EvalArmSchema = z.object({
     .optional(),
   label: z.string().max(200).optional(),
 });
+
+/**
+ * An assistant arm — a host completion model gets the grant's real steering
+ * prompt (or the override under A/B test) + real tool surface and CHOOSES
+ * which tools to call. Grant sources only: the steering prompt is per-grant.
+ */
+const AssistantArmSchema = z.object({
+  source: z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid() }),
+  tool: z.literal("assistant_chat"),
+  assistant: z.object({
+    hostCompletionModelId: z.uuid(),
+    exposure: z.enum(["flat", "discovery"]),
+    /** `null` = the grant's real generated steering prompt. */
+    steeringPromptOverride: z.string().min(1).max(20_000).nullable(),
+    maxSteps: z.number().int().min(1).max(24).optional(),
+  }),
+  label: z.string().max(200).optional(),
+});
+
+/** One eval arm — a directly-driven tool, or a simulated host-LLM assistant. */
+export const EvalArmSchema = z.union([ToolArmSchema, AssistantArmSchema]);
 
 export const CreateEvalSetShape = {
   collectionIds: z.array(z.uuid()).min(1),
@@ -84,8 +111,30 @@ export const UpsertQuestionShape = {
     )
     .optional(),
   referenceAnswer: z.string().max(8000).nullish(),
+  /** Tool KINDS an assistant arm should route to (empty ⇒ don't score routing). */
+  expectedTools: z
+    .array(
+      z.string().refine((k) => KNOWLEDGE_TOOL_KINDS.has(k), {
+        message: "not a routable knowledge tool kind",
+      }),
+    )
+    .max(10)
+    .optional(),
+  /** The correct assistant behavior is NO knowledge-tool call (chit-chat). */
+  noToolExpected: z.boolean().optional(),
+  /** Assistant arms send this recipe's built body instead of `query`. */
+  recipeId: z.string().min(1).max(200).nullish(),
+  recipeArgs: z.record(z.string(), z.string().max(2000)).nullish(),
 };
-export const UpsertQuestionSchema = z.object(UpsertQuestionShape);
+export const UpsertQuestionSchema = z.object(UpsertQuestionShape).superRefine((v, ctx) => {
+  if (v.noToolExpected && (v.expectedTools?.length ?? 0) > 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["noToolExpected"],
+      message: "noToolExpected and expectedTools are mutually exclusive",
+    });
+  }
+});
 export type UpsertQuestionInput = z.infer<typeof UpsertQuestionSchema>;
 
 export const DeleteQuestionShape = { id: z.uuid(), evalSetId: z.uuid() };
@@ -237,6 +286,109 @@ export async function listEvalArmOptionsCommand(authz: AuthzContext): Promise<Ev
   // import graph (see the type-only import note at the top).
   const { listEvalArmOptions } = await import("@/lib/eval/arm-options");
   return listEvalArmOptions();
+}
+
+export const ExpectedToolOptionsShape = {
+  /** Scope to the tools this grant actually exposes; null ⇒ the full catalog. */
+  grantId: z.uuid().nullish(),
+  /** Label locale; defaults to the wire default (sv). */
+  locale: z.enum(["sv", "en"]).optional(),
+};
+export const ExpectedToolOptionsSchema = z.object(ExpectedToolOptionsShape);
+export type ExpectedToolOptionsInput = z.infer<typeof ExpectedToolOptionsSchema>;
+
+export type EvalExpectedToolOption = {
+  kind: string;
+  /** Localized operator-facing title (falls back to the raw kind). */
+  title: string;
+  /** Localized operator blurb, for the ⓘ popover. */
+  description: string | null;
+};
+
+/**
+ * The routable tool kinds a question's `expectedTools` can name, with
+ * operator-facing labels — scoped to what the set's origin grant actually
+ * exposes so the picker offers only reachable tools. Read-only, no audit.
+ */
+export async function listEvalExpectedToolOptionsCommand(
+  authz: AuthzContext,
+  input: ExpectedToolOptionsInput,
+): Promise<EvalExpectedToolOption[]> {
+  authz.require("manage", "Evaluation");
+  // Lazy imports: effective-tools pulls the MCP/materialize layer (init-cycle
+  // rule, see the type-only import note at the top).
+  const [{ effectiveToolKindsForApiKey }, { defaultToolTitle }, { operatorToolDescription }] =
+    await Promise.all([
+      import("@/lib/mcp/effective-tools"),
+      import("@/lib/mcp/i18n/tool-titles"),
+      import("@/lib/mcp/i18n/tool-descriptions"),
+    ]);
+  const locale = input.locale ?? loadConfig().MCP_DEFAULT_LOCALE;
+  const grantKinds = input.grantId ? await effectiveToolKindsForApiKey(input.grantId) : null;
+  // Iterate KNOWLEDGE_TOOL_KINDS (not grantKinds) to keep the catalog's
+  // curated order: ladder first, then reads, domain searches, tabular, files.
+  return [...KNOWLEDGE_TOOL_KINDS]
+    .filter((kind) => grantKinds === null || grantKinds.has(kind))
+    .map((kind) => ({
+      kind,
+      title: defaultToolTitle(kind, locale) ?? kind,
+      description: operatorToolDescription(kind, locale) ?? null,
+    }));
+}
+
+export const GrantSteeringPromptShape = {
+  apiKeyId: z.uuid(),
+  mcpServerId: z.uuid(),
+  exposure: z.enum(["flat", "discovery"]),
+};
+export const GrantSteeringPromptSchema = z.object(GrantSteeringPromptShape);
+export type GrantSteeringPromptInput = z.infer<typeof GrantSteeringPromptSchema>;
+
+/**
+ * The generated steering prompt an assistant arm runs under when no override
+ * is set — surfaced so the launch dialog's "custom variant" textarea prefills
+ * with the real baseline. Read-only, no audit.
+ */
+export async function getGrantSteeringPromptCommand(
+  authz: AuthzContext,
+  input: GrantSteeringPromptInput,
+): Promise<{ prompt: string }> {
+  authz.require("manage", "Evaluation");
+  // Lazy import: resolve-arm pulls the MCP/materialize layer (see note above).
+  const { grantSteeringPromptForEndpoint } = await import("@/lib/eval/resolve-arm");
+  return { prompt: await grantSteeringPromptForEndpoint(input) };
+}
+
+export type EvalRecipeOption = {
+  id: string;
+  title: string;
+  command: string;
+  body: string;
+  /** `{{var}}` names derived from the body — the question editor renders one input per var. */
+  vars: string[];
+  requiresTools: string[];
+};
+
+/**
+ * The resolved recipe catalog for recipe-backed eval questions, at the wire
+ * default locale (what a downstream client gets). Read-only, no audit.
+ */
+export async function listEvalRecipeOptionsCommand(
+  authz: AuthzContext,
+): Promise<EvalRecipeOption[]> {
+  authz.require("manage", "Evaluation");
+  const recipes = resolveStoredRecipes(
+    loadConfig().MCP_DEFAULT_LOCALE,
+    await loadRecipeOverrides(),
+  );
+  return recipes.map((r) => ({
+    id: r.id,
+    title: r.title,
+    command: r.command,
+    body: r.body,
+    vars: argsFromBody(r.body),
+    requiresTools: r.requiresTools,
+  }));
 }
 
 export function startEvalRunCommand(authz: AuthzContext, input: StartRunInput) {

@@ -5,6 +5,7 @@ import type {
   EvalArm,
   EvalCitation,
   EvalRunSummary,
+  EvalTranscript,
   ExpectedSource,
   MetricKind,
   SearchHit,
@@ -2287,6 +2288,7 @@ export const usageEvent = pgTable(
         "deep-research-groundedness",
         "eval-score-faithfulness",
         "eval-score-answer",
+        "eval-assistant-chat",
         "mcp-chat-plan",
         "mcp-chat-synth",
         "endpoint-chat-synth",
@@ -2842,6 +2844,29 @@ export const evalQuestion = pgTable(
      * synthesis arms (overview / deep_research); ignored by retrieval scoring.
      */
     referenceAnswer: text("reference_answer"),
+    /**
+     * Tool KINDS the host model is expected to route to (assistant arms only;
+     * validated against `KNOWLEDGE_TOOL_KINDS`). Empty = don't score routing
+     * for this question. Kinds, not wire names, so per-endpoint renames don't
+     * break the annotation.
+     */
+    expectedTools: text("expected_tools")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /**
+     * The correct behavior is NO knowledge-tool call (chit-chat, greetings).
+     * Mutually exclusive with `expectedTools`; rolls into `noToolCompliance`.
+     */
+    noToolExpected: boolean("no_tool_expected").notNull().default(false),
+    /**
+     * When set, assistant arms send this recipe's built body (vars substituted
+     * from `recipeArgs`) as the user message instead of `query` — how the
+     * recipe catalog gets evaluated with the same machinery. Soft id into the
+     * resolved recipe catalog; tool arms ignore it and use `query`.
+     */
+    recipeId: text("recipe_id"),
+    recipeArgs: jsonb("recipe_args").$type<Record<string, string>>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2893,7 +2918,7 @@ export const evalResult = pgTable(
       .notNull(),
     variant: text("variant", { enum: ["a", "b"] }).notNull(),
     /** Which metric family this row carries — fixed by the arm's tool. */
-    metricKind: text("metric_kind", { enum: ["retrieval", "answer"] })
+    metricKind: text("metric_kind", { enum: ["retrieval", "answer", "toolflow"] })
       .$type<MetricKind>()
       .notNull(),
     /** Collections the arm actually resolved to (ceiling-intersected), for audit. */
@@ -2927,6 +2952,22 @@ export const evalResult = pgTable(
     /** Answer-quality judge. Null when the run had no judge. */
     answerScore: real("answer_score"),
     answerReasoning: text("answer_reasoning"),
+
+    // --- Assistant arms (assistant_chat) — toolflow rows also reuse the ------
+    // --- answer columns above for the final text + citation grounding. -------
+    /** Full conversation transcript (size-capped), for the results drawer. */
+    transcript: jsonb("transcript").$type<EvalTranscript>(),
+    /** Host made any tool call at all (incl. helper/meta). */
+    calledAnyTool: boolean("called_any_tool"),
+    /** Calls to knowledge-category tools (the routable set). */
+    knowledgeCalls: integer("knowledge_calls"),
+    /** First knowledge call's kind ∈ the question's expectedTools. Null = unscored. */
+    routingFirstCorrect: boolean("routing_first_correct"),
+    routingAnyCorrect: boolean("routing_any_correct"),
+    /** Knowledge calls outside expectedTools. Null when the question doesn't score routing. */
+    extraneousCalls: integer("extraneous_calls"),
+    /** Agentic-loop steps the host used. */
+    stepsUsed: integer("steps_used"),
 
     /** Best-effort OTel trace of this question's retrieval. */
     traceId: text("trace_id"),
