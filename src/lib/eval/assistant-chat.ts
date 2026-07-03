@@ -6,20 +6,33 @@
  * steering prompt, unless overridden) + the grant's real tool surface over the
  * in-memory MCP client, and *chooses* which tools to call for the question.
  *
- * The wiring mirrors `/api/mcp-playground/chat` (discovery catalog union,
- * `activeTools` gating, `prepareStep` re-listing) minus streaming, plan mode,
- * elicitation, and attachments — an eval wants one deterministic pass, not an
- * interactive session. Unlike the playground, the system prompt is NOT the
- * hard-coded test-client prompt: evaluating the real steering prompt is the
- * point. `client.getInstructions()` is deliberately not folded in either — for
- * a grant surface the initialize instructions ARE the steering prompt, and
- * folding both would double it.
+ * The connection is the grant's WHOLE virtual tool surface — the same
+ * `grantChatToolResolver` build the public chat endpoints run on — not one
+ * endpoint: a provisioned integration holds the grant, so the simulation sees
+ * its max access. The loop wiring mirrors `/api/mcp-playground/chat`
+ * (discovery catalog union, `activeTools` gating, `prepareStep` re-listing)
+ * minus streaming, plan mode, elicitation, and attachments — an eval wants one
+ * deterministic pass, not an interactive session. Unlike the playground, the
+ * system prompt is NOT the hard-coded test-client prompt: evaluating the real
+ * steering prompt is the point. `client.getInstructions()` is deliberately not
+ * folded in either — for a grant surface the initialize instructions ARE the
+ * steering prompt, and folding both would double it.
  */
 import { generateText, stepCountIs } from "ai";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
 import type { SearchDeps } from "@/lib/mcp/search-service";
-import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
+import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
+import {
+  connectInProcessMcpClient,
+  type ConnectInProcessMcpInput,
+} from "@/lib/mcp/tools/playground-mcp-client";
+import {
+  GRANT_CHAT_SERVER_ID,
+  GRANT_CHAT_SLUG,
+  grantChatToolResolver,
+} from "@/lib/completion-endpoints/grant-tool-surface";
+import type { ToolContext } from "@/lib/mcp/templates/types";
 import {
   buildAiSdkToolsFromDefs,
   listToolsSafe,
@@ -91,18 +104,41 @@ export async function runAssistantChat(
 ): Promise<{ outcome: AssistantChatOutcome; traceId: string | null; latencyMs: number }> {
   const startedAt = Date.now();
   const toolDeps = deps.searchDeps ? { searchDeps: deps.searchDeps } : undefined;
+  // One grant-scoped connection over the virtual grant surface — mirrors
+  // `buildEndpointChatToolSurface` (the public chat endpoints' wiring): the
+  // access ceiling threads via `access.keyCeiling`, the tools build from it
+  // via `grantChatToolResolver`, and the synthesis tools run on the arm's
+  // host model.
+  const ceiling = await resolveApiKeyCeiling(resolved.apiKeyId);
+  const connect = (exposure: "flat" | "discovery", sessionId: string) => {
+    const ctx: ToolContext = {
+      mcpServerId: GRANT_CHAT_SERVER_ID,
+      mcpServerSlug: GRANT_CHAT_SLUG,
+      publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+      caller: null,
+      actor: null,
+      supportsElicitation: false,
+    };
+    const input: ConnectInProcessMcpInput = {
+      mcpServerId: GRANT_CHAT_SERVER_ID,
+      ctx,
+      access: { apiKeyId: resolved.apiKeyId, identity: null, keyCeiling: ceiling },
+      sessionId,
+      exposure: [exposure],
+      resolveTools: grantChatToolResolver({
+        completionModelId: resolved.hostCompletionModelId,
+        transcriptionModelId: null,
+      }),
+      toolDeps,
+    };
+    return connectInProcessMcpClient(input);
+  };
   return tracer.startActiveSpan("eval.assistant", async (span) => {
     // Fresh session per question×variant — load-bearing under discovery, whose
     // per-session loaded-tool set persists in Redis: a shared session would
     // leak activated tools between questions and corrupt routing metrics.
     const sessionId = `eval-${runId}-${question.id}-${variant}`;
-    const connection = await connectPlaygroundMcpClient({
-      serverSlug: resolved.serverSlug,
-      apiKeyId: resolved.apiKeyId,
-      sessionId,
-      exposure: [resolved.exposure],
-      toolDeps,
-    });
+    const connection = await connect(resolved.exposure, sessionId);
     try {
       const tid = span.spanContext().traceId;
       const traceId = tid && tid !== ZERO_TRACE ? tid : null;
@@ -116,13 +152,7 @@ export async function runAssistantChat(
       let activeTools: string[] | undefined;
       const discovery = resolved.exposure === "discovery";
       if (discovery) {
-        const flat = await connectPlaygroundMcpClient({
-          serverSlug: resolved.serverSlug,
-          apiKeyId: resolved.apiKeyId,
-          sessionId,
-          exposure: ["flat"],
-          toolDeps,
-        });
+        const flat = await connect("flat", sessionId);
         try {
           const catalog = await listToolsSafe(flat.client);
           const byName = new Map<string, McpToolDef>();
@@ -180,10 +210,11 @@ export async function runAssistantChat(
           reasoningTokens: result.totalUsage.outputTokenDetails?.reasoningTokens,
         },
         latencyMs: Date.now() - startedAt,
+        // No mcpServerId: the arm runs the virtual grant surface, not an
+        // endpoint. Run cost keys off evalRunId.
         attribution: {
           phase: "eval-assistant-chat",
           evalRunId: runId,
-          mcpServerId: resolved.mcpServerId,
           toolName: "eval",
         },
       });

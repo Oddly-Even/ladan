@@ -5550,7 +5550,8 @@
         "sourceGrantHint": "The integration's access — the test sees exactly the tools and content it sees.",
         "advanced": "Advanced",
         "exposureHint": "How the tools are presented to the assistant. Keep Flat unless your integration connects with discovery.",
-        "maxStepsHint": "How many tool rounds the assistant gets per question before it must answer."
+        "maxStepsHint": "How many tool rounds the assistant gets per question before it must answer.",
+        "targetEndpointDetail": "Endpoint · {endpoint}"
       },
       "editNameAria": "Rename evaluation",
       "saveNameButton": "Save name",

@@ -49,9 +49,12 @@ export function metricKindForTool(tool: EvalToolKind): MetricKind {
  * What an arm is anchored to. A **grant** arm resolves the api_key's collection
  * ceiling + capabilities against the endpoint (what the integration actually
  * sees). An **endpoint** arm is the raw universe with no grant narrowing.
+ * `mcpServerId` is required for direct tool arms (they drive ONE endpoint's
+ * tool config) and absent for `assistant_chat` arms, which run over the
+ * grant's whole virtual surface — the Zod schemas enforce the split.
  */
 export type EvalArmSource =
-  | { kind: "grant"; apiKeyId: string; mcpServerId: string }
+  | { kind: "grant"; apiKeyId: string; mcpServerId?: string }
   | { kind: "endpoint"; mcpServerId: string };
 
 /**
@@ -135,16 +138,13 @@ export type ResolvedArm = {
 
 /**
  * Executor-ready output of `resolveArm` for an `assistant_chat` arm. Unlike
- * `ResolvedArm` there is no pinned embedding model or per-tool tunables — the
- * host model drives whatever tools the grant exposes, exactly as a live
- * integration would.
+ * `ResolvedArm` there is no endpoint, pinned embedding model, or per-tool
+ * tunables — the host model drives the grant's whole virtual tool surface
+ * (everything its ceiling reaches), exactly as a provisioned integration does.
  */
 export type ResolvedAssistantArm = {
   tool: "assistant_chat";
   metricKind: "toolflow";
-  mcpServerId: string;
-  /** Endpoint slug, for `connectPlaygroundMcpClient`. */
-  serverSlug: string;
   apiKeyId: string;
   hostCompletionModelId: string;
   exposure: "flat" | "discovery";

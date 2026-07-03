@@ -131,7 +131,8 @@ function assistantArm(
   overrides: Partial<NonNullable<EvalArm["assistant"]>> = {},
 ): EvalArm {
   return {
-    source: { kind: "grant", apiKeyId: s.grantId, mcpServerId: s.endpointId },
+    // Grant-level: no endpoint — the arm runs the grant's whole virtual surface.
+    source: { kind: "grant", apiKeyId: s.grantId },
     tool: "assistant_chat",
     assistant: {
       hostCompletionModelId: s.hostModelId,

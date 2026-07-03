@@ -61,11 +61,12 @@ const ToolArmSchema = z.object({
 
 /**
  * An assistant arm — a host completion model gets the grant's real steering
- * prompt (or the override under A/B test) + real tool surface and CHOOSES
- * which tools to call. Grant sources only: the steering prompt is per-grant.
+ * prompt (or the override under A/B test) + the grant's WHOLE virtual tool
+ * surface (its max access, like a provisioned integration) and CHOOSES which
+ * tools to call. Grant-only, and no endpoint: the grant IS the scope.
  */
 const AssistantArmSchema = z.object({
-  source: z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid() }),
+  source: z.object({ kind: z.literal("grant"), apiKeyId: z.uuid() }),
   tool: z.literal("assistant_chat"),
   assistant: z.object({
     hostCompletionModelId: z.uuid(),
@@ -338,8 +339,12 @@ export async function listEvalExpectedToolOptionsCommand(
 
 export const GrantSteeringPromptShape = {
   apiKeyId: z.uuid(),
-  mcpServerId: z.uuid(),
   exposure: z.enum(["flat", "discovery"]),
+  /**
+   * Only picks which synthesis tools materialize on the surface (never the
+   * wording). Omitted ⇒ any registered completion model is used.
+   */
+  hostCompletionModelId: z.uuid().nullish(),
 };
 export const GrantSteeringPromptSchema = z.object(GrantSteeringPromptShape);
 export type GrantSteeringPromptInput = z.infer<typeof GrantSteeringPromptSchema>;
@@ -355,8 +360,22 @@ export async function getGrantSteeringPromptCommand(
 ): Promise<{ prompt: string }> {
   authz.require("manage", "Evaluation");
   // Lazy import: resolve-arm pulls the MCP/materialize layer (see note above).
-  const { grantSteeringPromptForEndpoint } = await import("@/lib/eval/resolve-arm");
-  return { prompt: await grantSteeringPromptForEndpoint(input) };
+  const [{ grantSteeringPromptForGrant }, { listCompletionModels }] = await Promise.all([
+    import("@/lib/eval/resolve-arm"),
+    import("@/lib/providers/completion-models"),
+  ]);
+  const hostCompletionModelId =
+    input.hostCompletionModelId ?? (await listCompletionModels())[0]?.id;
+  if (!hostCompletionModelId) {
+    throw new Error("register a completion model first — the tool surface needs one");
+  }
+  return {
+    prompt: await grantSteeringPromptForGrant({
+      apiKeyId: input.apiKeyId,
+      hostCompletionModelId,
+      exposure: input.exposure,
+    }),
+  };
 }
 
 export type EvalRecipeOption = {

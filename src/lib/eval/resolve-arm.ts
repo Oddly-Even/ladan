@@ -23,7 +23,6 @@ import {
   type MaterializedToolConfig,
 } from "@/lib/mcp/templates/materialize";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
-import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { resolveCompletionModel } from "@/lib/llm/chat-model";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
@@ -125,8 +124,10 @@ export async function resolveArm(arm: EvalArm): Promise<AnyResolvedArm> {
 /**
  * Resolve an `assistant_chat` arm: the simulated host's system prompt (the
  * grant's real steering prompt, or the arm's override) + the wire-name→kind
- * map for the exact tool surface that grant sees on that endpoint. No pinned
- * embedding model or per-tool tunables — the host drives the live tool path.
+ * map for the grant's WHOLE virtual tool surface — everything its collection
+ * ceiling reaches, the same `grantChatToolResolver` surface the public chat
+ * endpoints run on. No endpoint: a provisioned integration holds the grant,
+ * not one endpoint, so the simulation must see the grant's max access.
  */
 async function resolveAssistantArm(arm: EvalArm): Promise<ResolvedAssistantArm> {
   const assistant = arm.assistant;
@@ -137,13 +138,6 @@ async function resolveAssistantArm(arm: EvalArm): Promise<ResolvedAssistantArm> 
     );
   }
 
-  const [server] = await db
-    .select()
-    .from(mcpServer)
-    .where(eq(mcpServer.id, arm.source.mcpServerId))
-    .limit(1);
-  if (!server) throw new Error(`endpoint ${arm.source.mcpServerId} not found`);
-
   const grant = await loadApiKeyById(arm.source.apiKeyId);
   if (!grant?.surfaces.includes("mcp")) {
     throw new Error("this grant's bearer is not valid on the MCP surface");
@@ -153,28 +147,15 @@ async function resolveAssistantArm(arm: EvalArm): Promise<ResolvedAssistantArm> 
   // Fail a bad model choice at resolve time, not mid-run.
   await resolveCompletionModel(assistant.hostCompletionModelId);
 
-  const toolKindByName = await grantEndpointToolKinds(server, ceiling);
+  const toolKindByName = await grantSurfaceToolKinds(ceiling, assistant.hostCompletionModelId);
   if (Object.keys(toolKindByName).length === 0) {
-    throw new Error("this grant exposes no tools on this endpoint");
+    throw new Error("this grant exposes no tools (no collections reachable)");
   }
 
-  // Audit snapshot: the collections this arm can actually reach (union across
-  // the endpoint's tool configs, clamped to the grant ceiling). No single-model
-  // assertion — assistant arms do no positional scoring.
-  const configs = await materializeServerToolConfigs({
-    id: server.id,
-    templateId: server.templateId,
-    parameterValues: server.parameterValues ?? {},
-    toolOverrides: server.toolOverrides ?? null,
-  });
-  const configCollections = new Set<string>();
-  for (const mc of configs) {
-    // Not every materialized kind carries a config with collections (e.g. the
-    // session-file plumbing); collect from the ones that do.
-    const ids = (mc as { config?: { collectionIds?: string[] } }).config?.collectionIds;
-    for (const id of ids ?? []) configCollections.add(id);
-  }
-  const collectionIds = clampCollections([...configCollections], ceiling.collectionIds);
+  // Audit snapshot: the grant's collection scope (null ceiling = every collection).
+  const collectionIds =
+    ceiling.collectionIds ??
+    (await db.select({ id: collection.id }).from(collection)).map((r) => r.id);
 
   // The system prompt under test: the operator's variant, or the grant's real
   // generated steering prompt — the same content provisioning splices into
@@ -187,8 +168,6 @@ async function resolveAssistantArm(arm: EvalArm): Promise<ResolvedAssistantArm> 
   return {
     tool: "assistant_chat",
     metricKind: "toolflow",
-    mcpServerId: server.id,
-    serverSlug: server.slug,
     apiKeyId: arm.source.apiKeyId,
     hostCompletionModelId: assistant.hostCompletionModelId,
     exposure: assistant.exposure,
@@ -200,31 +179,30 @@ async function resolveAssistantArm(arm: EvalArm): Promise<ResolvedAssistantArm> 
 }
 
 /**
- * The endpoint's tool surface under a grant's ceilings — the same materialize +
- * collection clamp + capability filter the wire applies (mirrors
- * `effectiveToolKindsForApiKey`, but for ONE endpoint and keeping wire NAMES so
- * routing metrics survive per-endpoint tool renames).
+ * The grant's virtual tool surface under its ceilings, as wire name → kind —
+ * the same `grantChatToolResolver` build the runner connects to, so routing
+ * metrics and the steering prompt describe exactly the tools the simulated
+ * host will see. Synthesis tools run on the arm's host completion model.
  */
-async function grantEndpointToolKinds(
-  server: { id: string; slug: string },
+async function grantSurfaceToolKinds(
   ceiling: ApiKeyCeiling,
+  hostCompletionModelId: string,
 ): Promise<Record<string, string>> {
+  const { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, grantChatToolResolver } =
+    await import("@/lib/completion-endpoints/grant-tool-surface");
   const ctx: ToolContext = {
-    mcpServerId: server.id,
-    mcpServerSlug: server.slug,
+    mcpServerId: GRANT_CHAT_SERVER_ID,
+    mcpServerSlug: GRANT_CHAT_SLUG,
     publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
     caller: null,
     actor: null,
     supportsElicitation: false,
   };
-  const tools = await toolsForMcpServer(
-    server.id,
-    ctx,
-    {},
-    {
-      collectionCeiling: ceiling.collectionIds,
-    },
-  );
+  const resolver = grantChatToolResolver({
+    completionModelId: hostCompletionModelId,
+    transcriptionModelId: null,
+  });
+  const tools = await resolver(ctx, {}, { collectionCeiling: ceiling.collectionIds });
   const toolKindByName: Record<string, string> = {};
   for (const t of tools) {
     if (t.kind && toolKindAllowedByCapabilities(t.kind, ceiling.capabilities)) {
@@ -249,33 +227,29 @@ async function generatedSteeringPrompt(
 /**
  * The generated steering prompt an assistant arm would run under — surfaced to
  * the launch UI so the "custom variant" textarea prefills with the REAL
- * baseline instead of an empty box (the steering-prompt A/B workflow).
+ * baseline instead of an empty box (the steering-prompt A/B workflow). The
+ * host model only picks which synthesis tools materialize, not the wording,
+ * so any registered completion model gives the same prompt — pass the arm's.
  */
-export async function grantSteeringPromptForEndpoint(input: {
+export async function grantSteeringPromptForGrant(input: {
   apiKeyId: string;
-  mcpServerId: string;
+  hostCompletionModelId: string;
   exposure: "flat" | "discovery";
 }): Promise<string> {
-  const [server] = await db
-    .select({ id: mcpServer.id, slug: mcpServer.slug })
-    .from(mcpServer)
-    .where(eq(mcpServer.id, input.mcpServerId))
-    .limit(1);
-  if (!server) throw new Error(`endpoint ${input.mcpServerId} not found`);
   const ceiling = await resolveApiKeyCeiling(input.apiKeyId);
-  const toolKindByName = await grantEndpointToolKinds(server, ceiling);
+  const toolKindByName = await grantSurfaceToolKinds(ceiling, input.hostCompletionModelId);
   return generatedSteeringPrompt(toolKindByName, input.exposure);
 }
 
 async function resolveToolArm(arm: EvalArm): Promise<ResolvedArm> {
   if (arm.tool === "assistant_chat")
     throw new Error("unreachable: assistant arm in resolveToolArm");
-  const [server] = await db
-    .select()
-    .from(mcpServer)
-    .where(eq(mcpServer.id, arm.source.mcpServerId))
-    .limit(1);
-  if (!server) throw new Error(`endpoint ${arm.source.mcpServerId} not found`);
+  // Direct arms drive ONE endpoint's tool config (Zod requires the id; this
+  // guards hand-built arms in tests/scripts).
+  const mcpServerId = arm.source.mcpServerId;
+  if (!mcpServerId) throw new Error("direct tool arms require an endpoint (mcpServerId)");
+  const [server] = await db.select().from(mcpServer).where(eq(mcpServer.id, mcpServerId)).limit(1);
+  if (!server) throw new Error(`endpoint ${mcpServerId} not found`);
 
   // Ceiling: a grant narrows; a raw endpoint is the unclamped universe.
   let ceiling: ApiKeyCeiling = { collectionIds: null, capabilities: null };

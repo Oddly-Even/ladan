@@ -3,9 +3,14 @@
  * arm *source* — a real grant (api_key) or a raw endpoint (mcp_server) — and then
  * a tool from the surface that source actually exposes. To avoid offering tools a
  * grant can't reach, we materialize each endpoint's tool configs (the same way
- * the live MCP surface does) and capability-gate them per grant — mirroring
- * `resolve-arm.ts` but for the whole reachable matrix, returned read-only.
+ * the live MCP surface does), capability-gate them per grant, and drop
+ * (grant, endpoint) pairs whose collections don't overlap the grant's ceiling
+ * (a run there would only fail at resolve). Connection-callback grants (the
+ * OpenWebUI pairing bearer) are infrastructure, not integrations — excluded.
  */
+import { isNotNull } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { openwebuiConnection } from "@/lib/db/schema";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { materializeServerToolConfigs } from "@/lib/mcp/templates/materialize";
@@ -45,8 +50,10 @@ export type EvalArmOptions = {
   endpoints: EvalEndpointOption[];
 };
 
-/** The eval-relevant tools an endpoint materializes (deduped, ordered). */
-async function endpointEvalTools(server: McpServerPublic): Promise<EvalToolKind[]> {
+/** The eval-relevant tools an endpoint materializes, plus its collection scope. */
+async function endpointEvalSurface(
+  server: McpServerPublic,
+): Promise<{ tools: EvalToolKind[]; collectionIds: string[] }> {
   const configs = await materializeServerToolConfigs({
     id: server.id,
     templateId: server.templateId,
@@ -54,29 +61,68 @@ async function endpointEvalTools(server: McpServerPublic): Promise<EvalToolKind[
     toolOverrides: server.toolOverrides ?? null,
   });
   const present = new Set(configs.map((c) => c.kind));
-  return EVAL_TOOLS.filter((t) => present.has(t));
+  const collectionIds = new Set<string>();
+  for (const mc of configs) {
+    const ids = (mc as { config?: { collectionIds?: string[] } }).config?.collectionIds;
+    for (const id of ids ?? []) collectionIds.add(id);
+  }
+  return { tools: EVAL_TOOLS.filter((t) => present.has(t)), collectionIds: [...collectionIds] };
+}
+
+/**
+ * Grants that exist as connection plumbing rather than as integrations — the
+ * OpenWebUI pairing's callback bearer. It has no collection ceiling (it must
+ * serve every provisioned model), so offering it would flood the picker with
+ * one option per endpoint, and evaluating it answers no operator question.
+ */
+async function connectionCallbackGrantIds(): Promise<Set<string>> {
+  const rows = await db
+    .select({ id: openwebuiConnection.callbackApiKeyId })
+    .from(openwebuiConnection)
+    .where(isNotNull(openwebuiConnection.callbackApiKeyId));
+  return new Set(rows.map((r) => r.id!));
 }
 
 export async function listEvalArmOptions(): Promise<EvalArmOptions> {
-  const [servers, grants] = await Promise.all([listMcpServers(), listApiKeys()]);
+  const [servers, grants, callbackGrantIds] = await Promise.all([
+    listMcpServers(),
+    listApiKeys(),
+    connectionCallbackGrantIds(),
+  ]);
 
   // Data endpoints only (skip the code-seeded management/grounding infra), and
   // only those that materialize at least one eval-relevant tool.
   const dataServers = servers.filter((s) => !isSystemEndpoint(s));
-  const toolsByServer = new Map<string, EvalToolKind[]>();
+  const surfaceByServer = new Map<string, { tools: EvalToolKind[]; collectionIds: string[] }>();
   await Promise.all(
-    dataServers.map(async (s) => toolsByServer.set(s.id, await endpointEvalTools(s))),
+    dataServers.map(async (s) => surfaceByServer.set(s.id, await endpointEvalSurface(s))),
   );
 
   const endpoints: EvalEndpointOption[] = dataServers
-    .map((s) => ({ id: s.id, name: s.name, slug: s.slug, tools: toolsByServer.get(s.id) ?? [] }))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      slug: s.slug,
+      tools: surfaceByServer.get(s.id)?.tools ?? [],
+    }))
     .filter((e) => e.tools.length > 0);
 
   const grantOptions: EvalGrantOption[] = grants
-    // Skip revoked keys and keys without the MCP surface (they can't answer).
-    .filter((g) => !g.revokedAt && g.surfaces.includes("mcp"))
+    // Skip revoked keys, keys without the MCP surface (they can't answer), and
+    // connection-callback plumbing grants.
+    .filter((g) => !g.revokedAt && g.surfaces.includes("mcp") && !callbackGrantIds.has(g.id))
     .map((g) => {
       const gated = endpoints
+        // Only endpoints whose collections overlap the grant's ceiling — a run
+        // elsewhere would only fail at resolve ("no collections in scope").
+        // Empty ceiling = unrestricted; an endpoint with no collection-carrying
+        // configs can't be judged, so it stays.
+        .filter((e) => {
+          if (g.collectionIds.length === 0) return true;
+          const endpointCollections = surfaceByServer.get(e.id)?.collectionIds ?? [];
+          if (endpointCollections.length === 0) return true;
+          return endpointCollections.some((id) => g.collectionIds.includes(id));
+        })
         .map((e) => {
           const tools: EvalToolKind[] = e.tools.filter((t) =>
             toolKindAllowedByCapabilities(t, g.capabilities),

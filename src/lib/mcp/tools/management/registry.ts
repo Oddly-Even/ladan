@@ -3101,8 +3101,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "evaluations",
       title: "Get grant steering prompt",
       description:
-        "The generated steering prompt an assistant eval arm runs under for a grant + endpoint + " +
-        "exposure — the baseline to edit when A/B-testing a steering-prompt variant.",
+        "The generated steering prompt an assistant eval arm runs under for a grant + exposure — " +
+        "the baseline to edit when A/B-testing a steering-prompt variant.",
     },
     GrantSteeringPromptSchema,
     GrantSteeringPromptShape,

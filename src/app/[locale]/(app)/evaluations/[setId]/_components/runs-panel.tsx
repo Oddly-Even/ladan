@@ -63,13 +63,25 @@ const STATUS_VARIANT: Record<
  * (the disambiguation case); normally the operator just sees the access name.
  */
 type TargetOption = {
-  /** `grant:<grantId>:<endpointId>` or `endpoint:<endpointId>` — `buildArm` reads parts [0]/[1]. */
+  /**
+   * Assistant mode: `grant:<grantId>` (the grant IS the scope — no endpoint).
+   * Direct mode: `grant:<grantId>:<endpointId>` or `endpoint:<endpointId>`.
+   * `buildArm` reads parts [0]/[1].
+   */
   key: string;
   kind: "grant" | "endpoint";
   grantId: string | null;
-  /** Display label (kind prefix added at render time in direct mode). */
+  /** The grant's (or raw endpoint's) own name — the option's first line. */
   name: string;
-  endpoint: EvalEndpointOption;
+  /**
+   * Endpoint name for the option's explicit second line, set only when a
+   * DIRECT-mode grant reaches several endpoints. Rendered as "Endpoint · <name>"
+   * so the operator can tell WHICH part of the pair is the access and which is
+   * the endpoint (a bare "sdf — Kents musik" reads as anything).
+   */
+  endpointDetail: string | null;
+  /** The endpoint whose tool config a direct arm drives. Null for assistant targets. */
+  endpoint: EvalEndpointOption | null;
 };
 
 /**
@@ -121,18 +133,14 @@ const emptyArm = (mode: "precise" | "broad"): ArmState => ({
 });
 
 function buildArm(state: ArmState): EvalArm | null {
-  if (!state.sourceKey || !state.endpointId || !state.tool) return null;
+  if (!state.sourceKey || !state.tool) return null;
   const [kind, id] = state.sourceKey.split(":") as ["grant" | "endpoint", string];
-  const source: EvalArm["source"] =
-    kind === "grant"
-      ? { kind: "grant", apiKeyId: id, mcpServerId: state.endpointId }
-      : { kind: "endpoint", mcpServerId: state.endpointId };
   if (state.tool === "assistant_chat") {
-    // Grant-only (arm-options offers the tool on grant sources only) + a host model.
-    if (source.kind !== "grant" || !state.hostModelId) return null;
+    // Grant-only + a host model; no endpoint — the grant is the whole scope.
+    if (kind !== "grant" || !state.hostModelId) return null;
     if (state.promptMode === "custom" && !state.promptOverride.trim()) return null;
     return {
-      source,
+      source: { kind: "grant", apiKeyId: id },
       tool: state.tool,
       assistant: {
         hostCompletionModelId: state.hostModelId,
@@ -142,6 +150,11 @@ function buildArm(state: ArmState): EvalArm | null {
       },
     };
   }
+  if (!state.endpointId) return null;
+  const source: EvalArm["source"] =
+    kind === "grant"
+      ? { kind: "grant", apiKeyId: id, mcpServerId: state.endpointId }
+      : { kind: "endpoint", mcpServerId: state.endpointId };
   return {
     source,
     tool: state.tool,
@@ -175,9 +188,10 @@ function headlineMetric(
 
 /**
  * Initial arm A for a purpose — defaulted to the set's origin grant (falling
- * back to the first grant for assistant runs, which are grant-only), with the
- * single endpoint auto-picked and, for assistant runs, the tool pre-fixed and
- * a lone completion model preselected.
+ * back to the first grant for assistant runs, which are grant-only). Assistant
+ * arms are grant-level (no endpoint); direct arms preselect only when the
+ * grant reaches exactly one endpoint — with several, the operator picks the
+ * flattened "grant — endpoint" option explicitly.
  */
 function initialArmA(
   purpose: RunPurpose,
@@ -189,23 +203,18 @@ function initialArmA(
   const grant =
     grants.find((g) => g.id === defaultGrantId) ??
     (purpose === "assistant" ? grants[0] : undefined);
-  // Only preselect when the grant reaches exactly one endpoint — with several,
-  // the operator picks the flattened "grant — endpoint" option explicitly.
+  if (purpose === "assistant") {
+    return {
+      ...base,
+      ...(grant ? { sourceKey: `grant:${grant.id}` } : {}),
+      tool: "assistant_chat",
+      hostModelId: completionModels.length === 1 ? completionModels[0]!.id : "",
+    };
+  }
   const soleEndpoint = grant && grant.endpoints.length === 1 ? grant.endpoints[0]! : null;
-  const withGrant =
-    grant && soleEndpoint
-      ? {
-          ...base,
-          sourceKey: `grant:${grant.id}:${soleEndpoint.id}`,
-          endpointId: soleEndpoint.id,
-        }
-      : base;
-  if (purpose !== "assistant") return withGrant;
-  return {
-    ...withGrant,
-    tool: "assistant_chat",
-    hostModelId: completionModels.length === 1 ? completionModels[0]!.id : "",
-  };
+  return grant && soleEndpoint
+    ? { ...base, sourceKey: `grant:${grant.id}:${soleEndpoint.id}`, endpointId: soleEndpoint.id }
+    : base;
 }
 
 export function RunsPanel({
@@ -251,32 +260,44 @@ export function RunsPanel({
   // Bumped on a new run so the live banner polls immediately.
   const [runSignal, setRunSignal] = useState(0);
 
-  const allTargets: TargetOption[] = useMemo(() => {
-    const grantPairs = armOptions.grants.flatMap((g) =>
+  const { assistantTargets, directTargets } = useMemo(() => {
+    // Assistant mode: one target per grant — the grant IS the scope (the
+    // simulated host gets everything the grant can reach, like the real
+    // integration), so no endpoint appears anywhere.
+    const assistantTargets: TargetOption[] = armOptions.grants.map((g) => ({
+      key: `grant:${g.id}`,
+      kind: "grant" as const,
+      grantId: g.id,
+      name: g.name,
+      endpointDetail: null,
+      endpoint: null,
+    }));
+    // Direct mode drives ONE endpoint's tool config, so grants flatten to
+    // (grant, endpoint) pairs; the explicit endpoint line appears only when a
+    // grant reaches several.
+    const grantPairs: TargetOption[] = armOptions.grants.flatMap((g) =>
       g.endpoints.map((e) => ({
         key: `grant:${g.id}:${e.id}`,
         kind: "grant" as const,
         grantId: g.id,
-        // Endpoint suffix only when the grant reaches several — the usual
-        // single-endpoint case reads as just the access name.
-        name: g.endpoints.length > 1 ? `${g.name} — ${e.name}` : g.name,
+        name: g.name,
+        endpointDetail: g.endpoints.length > 1 ? e.name : null,
         endpoint: e,
       })),
     );
-    const endpoints = armOptions.endpoints.map((e) => ({
+    const endpoints: TargetOption[] = armOptions.endpoints.map((e) => ({
       key: `endpoint:${e.id}`,
       kind: "endpoint" as const,
       grantId: null,
       name: e.name,
+      endpointDetail: null,
       endpoint: e,
     }));
-    return [...grantPairs, ...endpoints];
+    return { assistantTargets, directTargets: [...grantPairs, ...endpoints] };
   }, [armOptions]);
-  // Assistant runs are grant-only (the steering prompt under test is per-grant).
-  const targets =
-    purpose === "assistant" ? allTargets.filter((o) => o.kind === "grant") : allTargets;
+  const targets = purpose === "assistant" ? assistantTargets : directTargets;
 
-  const hasSources = allTargets.length > 0;
+  const hasSources = directTargets.length > 0 || assistantTargets.length > 0;
 
   function selectPurpose(next: RunPurpose) {
     setPurpose(next);
@@ -544,9 +565,13 @@ function ArmBuilder({
   const locale = useLocale() as AppLocale;
   const isAssistant = purpose === "assistant";
   const target = targets.find((o) => o.key === state.sourceKey);
-  const tools = (target?.endpoint.tools ?? []).filter((tool) => tool !== "assistant_chat");
-  const targetLabel = (o: TargetOption) =>
+  const tools = (target?.endpoint?.tools ?? []).filter((tool) => tool !== "assistant_chat");
+  // First line: the access/endpoint's own name (kind-prefixed in direct mode,
+  // where both kinds mix). Second line: the explicit endpoint disambiguator.
+  const targetName = (o: TargetOption) =>
     isAssistant ? o.name : `${t(`sourceKind.${o.kind}`)} · ${o.name}`;
+  const targetDetail = (o: TargetOption) =>
+    o.endpointDetail ? t("targetEndpointDetail", { endpoint: o.endpointDetail }) : null;
 
   function selectTarget(key: string) {
     const next = targets.find((o) => o.key === key);
@@ -554,7 +579,7 @@ function ArmBuilder({
     onChange({
       ...state,
       sourceKey: key,
-      endpointId: next.endpoint.id,
+      endpointId: next.endpoint?.id ?? "",
       tool: isAssistant ? "assistant_chat" : "",
     });
   }
@@ -562,12 +587,12 @@ function ArmBuilder({
   // Switching to "custom variant" prefills the textarea with the grant's REAL
   // generated prompt, so the operator edits from the actual baseline.
   async function selectPromptMode(mode: "real" | "custom") {
-    if (mode === "custom" && !state.promptOverride && target?.grantId && state.endpointId) {
+    if (mode === "custom" && !state.promptOverride && target?.grantId) {
       try {
         const { prompt } = await getGrantSteeringPromptAction({
           apiKeyId: target.grantId,
-          mcpServerId: state.endpointId,
           exposure: state.exposure,
+          hostCompletionModelId: state.hostModelId || null,
         });
         onChange({ ...state, promptMode: mode, promptOverride: prompt });
         return;
@@ -599,16 +624,26 @@ function ArmBuilder({
             <SelectValue placeholder={t("sourcePlaceholder")}>
               {(value: unknown) => {
                 const o = targets.find((x) => x.key === value);
-                return o ? targetLabel(o) : t("sourcePlaceholder");
+                if (!o) return t("sourcePlaceholder");
+                const detail = targetDetail(o);
+                return detail ? `${targetName(o)} — ${detail}` : targetName(o);
               }}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {targets.map((o) => (
-              <SelectItem key={o.key} value={o.key}>
-                {targetLabel(o)}
-              </SelectItem>
-            ))}
+            {targets.map((o) => {
+              const detail = targetDetail(o);
+              return (
+                <SelectItem key={o.key} value={o.key}>
+                  <span className="grid min-w-0 gap-0.5 py-0.5">
+                    <span className="truncate text-[13px]">{targetName(o)}</span>
+                    {detail ? (
+                      <span className="text-muted-foreground truncate text-[11px]">{detail}</span>
+                    ) : null}
+                  </span>
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
         {isAssistant ? (

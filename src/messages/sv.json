@@ -5550,7 +5550,8 @@
         "sourceGrantHint": "Integrationens åtkomst — testet ser exakt de verktyg och det innehåll den ser.",
         "advanced": "Avancerat",
         "exposureHint": "Hur verktygen presenteras för assistenten. Behåll Flat om inte din integration ansluter med discovery.",
-        "maxStepsHint": "Hur många verktygsrundor assistenten får per fråga innan den måste svara."
+        "maxStepsHint": "Hur många verktygsrundor assistenten får per fråga innan den måste svara.",
+        "targetEndpointDetail": "Endpoint · {endpoint}"
       },
       "editNameAria": "Byt namn på utvärdering",
       "saveNameButton": "Spara namn",
