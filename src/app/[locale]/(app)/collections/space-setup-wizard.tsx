@@ -8,10 +8,14 @@
  * with its own prominent header band (large display title + "Step X of N"
  * eyebrow) and a three-band content column (fixed header / scroll / footer).
  *
- * The rail always shows the five nodes of the chain — the four build steps plus
- * a terminal "Klar" node — so the post-apply Expose phase keeps the same shell
- * with steps 1-4 checked. Step 1's primary CTA runs the (async) suggestion;
- * reaching steps 2-4 implies a proposal exists. The review step applies directly.
+ * The flow forks on the space step: creating a new space walks goal → space →
+ * sources → review (+ terminal "Klar"), while reusing existing spaces skips the
+ * sources step entirely and lands on a single confirm screen — the rail
+ * renumbers to match, so the operator sees the flow shorten when they pick a
+ * match. Step 1's primary CTA runs the (async) suggestion; reaching later steps
+ * implies a proposal exists. The review/confirm step applies directly, and both
+ * modes render the outcome as the three-level chain (space → sources → chat) so
+ * the operator can see what is being assembled at every altitude.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
@@ -20,13 +24,16 @@ import { toast } from "sonner";
 import {
   ArrowRight,
   Check,
+  ChevronRight,
   CircleAlert,
   Database,
   ExternalLink,
   FileText,
   Globe,
   Landmark,
+  Layers,
   Loader2,
+  MessagesSquare,
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -36,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -72,8 +80,11 @@ import { SocialstyrelsenParams } from "../open-data/_components/dataset-params/s
 import type { DatasetParamsState } from "../open-data/_components/dataset-params/types";
 
 type EmbeddingModelOption = { id: string; name: string; providerLabel: string };
-type WizardStep = 1 | 2 | 3 | 4;
-const TOTAL_STEPS = 4;
+/** Build steps by id — the rail renumbers from whichever flow is active. */
+type StepId = "goal" | "space" | "sources" | "review";
+const NEW_FLOW: StepId[] = ["goal", "space", "sources", "review"];
+/** Reuse installs nothing, so the sources step drops out of the flow. */
+const REUSE_FLOW: StepId[] = ["goal", "space", "review"];
 
 // Shared band layout for the content column (header / scroll / footer). Reused by
 // both the build steps and the post-apply Expose phase so the two read as one shell.
@@ -149,38 +160,58 @@ function SourceRow({
   );
 }
 
-/** A label/value definition row for the review grid (full value, no truncation). */
-function DefRow({
+/**
+ * One level of the outcome chain on the review/confirm step — icon tile, level
+ * eyebrow, plain-language content, connected to the next level by a vertical
+ * line (the same visual grammar as the rail connector).
+ */
+function ChainLevel({
+  icon,
   label,
-  value,
-  mono = false,
-  multiline = false,
   last = false,
+  children,
 }: {
+  icon: React.ReactNode;
   label: string;
-  value: string;
-  mono?: boolean;
-  multiline?: boolean;
   last?: boolean;
+  children: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "grid grid-cols-[minmax(0,9rem)_1fr] gap-4 px-4 py-3",
-        !last && "border-border border-b",
-      )}
-    >
-      <div className="text-muted-foreground text-sm">{label}</div>
-      <div
-        className={cn(
-          "min-w-0 text-sm font-medium",
-          mono && "font-mono",
-          multiline ? "break-words" : "truncate",
-        )}
-      >
-        {value}
+    <div className="relative grid grid-cols-[auto_1fr] gap-x-3">
+      {!last ? (
+        <span
+          aria-hidden
+          className="bg-border absolute top-[34px] bottom-[-2px] left-[15px] w-[1.5px] -translate-x-1/2"
+        />
+      ) : null}
+      <span className="bg-surface-2 border-border-subtle text-muted-foreground flex size-[30px] shrink-0 items-center justify-center rounded-md border">
+        {icon}
+      </span>
+      <div className={cn("grid min-w-0 content-start gap-1 pt-0.5", !last && "pb-6")}>
+        <div className={EYEBROW}>{label}</div>
+        {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * Collapsed-by-default technical detail under a chain level — plain Swedish
+ * stays up top, the wiring (slugs, models, endpoints) is one disclosure away.
+ */
+function TechDetail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Collapsible className="pt-0.5">
+      <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs font-medium transition-colors [&[data-panel-open]>svg]:rotate-90">
+        <ChevronRight className="size-3.5 transition-transform" />
+        {label}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="border-border-subtle mt-2 grid gap-1.5 border-l-2 pl-3 text-[13px]">
+          {children}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -213,7 +244,7 @@ export function SpaceSetupWizard({
   const t = useTranslations("SpaceSetup");
   const tCommon = useTranslations("Common");
 
-  const [step, setStep] = useState<WizardStep>(1);
+  const [step, setStep] = useState<StepId>("goal");
   const [goal, setGoal] = useState("");
   const [suggestedGoal, setSuggestedGoal] = useState("");
   const [loading, setLoading] = useState(false);
@@ -241,7 +272,7 @@ export function SpaceSetupWizard({
   function reset() {
     onOpenChange(false);
     setTimeout(() => {
-      setStep(1);
+      setStep("goal");
       setGoal("");
       setSuggestedGoal("");
       setProposal(null);
@@ -274,12 +305,12 @@ export function SpaceSetupWizard({
     setDatasetParams({});
   }
 
-  // Step 1 → 2: (re)run the suggestion only when the goal changed; otherwise just
-  // advance so back-navigation doesn't clobber edits.
+  // Goal → space: (re)run the suggestion only when the goal changed; otherwise
+  // just advance so back-navigation doesn't clobber edits.
   async function suggestAndAdvance() {
     if (loading) return;
     if (proposal && goal.trim() === suggestedGoal) {
-      setStep(2);
+      setStep("space");
       return;
     }
     setLoading(true);
@@ -291,7 +322,7 @@ export function SpaceSetupWizard({
       }
       applyProposal(result.proposal);
       setSuggestedGoal(goal.trim());
-      setStep(2);
+      setStep("space");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("suggestError"));
     } finally {
@@ -310,6 +341,11 @@ export function SpaceSetupWizard({
   const basicsValid = isReuse || (name.trim().length > 0 && slug.trim().length > 0);
   const incompleteDataset = [...selectedDatasets].some((id) => !datasetParams[id]?.complete);
 
+  // The active flow. `isReuse` can only flip on the space step, which sits at the
+  // same index in both flows, so the current step never dangles when it switches.
+  const flow = isReuse ? REUSE_FLOW : NEW_FLOW;
+  const stepIndex = flow.indexOf(step);
+
   /** Toggle an existing space in/out of the reuse set (use-as-is, multi-select). */
   function toggleReuse(space: { slug: string; name: string }) {
     setReuseSpaces((prev) =>
@@ -320,9 +356,10 @@ export function SpaceSetupWizard({
   }
 
   function goNext() {
-    if (step === 1) return void suggestAndAdvance();
-    if (step === 2 && !basicsValid) return;
-    setStep((step + 1) as WizardStep);
+    if (step === "goal") return void suggestAndAdvance();
+    if (step === "space" && !basicsValid) return;
+    const next = flow[stepIndex + 1];
+    if (next) setStep(next);
   }
 
   async function onApply() {
@@ -408,19 +445,74 @@ export function SpaceSetupWizard({
     reset();
   }
 
+  // Total sources the review counts / the rail summarizes once chosen.
+  const selectedSourceCount =
+    selectedCatalog.size + (includeEservice ? 1 : 0) + selectedDatasets.size;
+  const selectedSourceTitles = proposal
+    ? [
+        ...proposal.catalogEntries
+          .filter((c) => selectedCatalog.has(c.entryId))
+          .map((c) => c.label),
+        ...(includeEservice && proposal.eservice
+          ? [t("eserviceLabel", { name: proposal.eservice.municipalityName })]
+          : []),
+        ...proposal.datasets.filter((d) => selectedDatasets.has(d.entryId)).map((d) => d.label),
+      ]
+    : [];
+  const selectedModelName = availableModels.find((m) => m.id === modelId)?.name;
+
+  const stepTitles: Record<StepId, string> = {
+    goal: t("goalStepTitle"),
+    space: t("spaceStepTitle"),
+    sources: t("sourcesStepTitle"),
+    review: isReuse ? t("confirmStepTitle") : t("reviewStepTitle"),
+  };
+
+  /** Truncate a decided value so the rail description stays a compact summary. */
+  function excerpt(s: string, max = 56) {
+    const v = s.trim();
+    return v.length > max ? `${v.slice(0, max - 1).trimEnd()}…` : v;
+  }
+
+  /**
+   * The rail doubles as the running outcome summary: once a step is decided its
+   * static hint swaps for the actual value (goal excerpt, space names, source
+   * count), so the chain fills in as the operator walks it.
+   */
+  function railDescription(id: StepId): string {
+    const decided = applied !== null || stepIndex > flow.indexOf(id);
+    switch (id) {
+      case "goal":
+        return decided && suggestedGoal ? excerpt(suggestedGoal) : t("goalStepShort");
+      case "space":
+        if (isReuse) return excerpt(reuseSpaces.map((s) => s.name).join(", "));
+        return decided && name.trim() ? excerpt(name) : t("spaceStepShort");
+      case "sources":
+        return decided
+          ? t("chain.sourcesPicked", { count: selectedSourceCount })
+          : t("sourcesStepShort");
+      case "review":
+        return isReuse ? t("confirmStepShort") : t("reviewStepShort");
+    }
+  }
+
   const railSteps: WizardStepItem[] = [
-    { value: 1, title: t("goalStepTitle"), description: t("goalStepShort") },
-    { value: 2, title: t("basicsStepTitle"), description: t("basicsStepShort") },
-    { value: 3, title: t("sourcesStepTitle"), description: t("sourcesStepShort") },
-    { value: 4, title: t("reviewStepTitle"), description: t("reviewStepShort") },
-    { value: 5, title: t("reachStepTitle"), description: t("reachStepShort") },
+    ...flow.map((id, i) => ({
+      value: i + 1,
+      title: stepTitles[id],
+      description: railDescription(id),
+    })),
+    { value: flow.length + 1, title: t("reachStepTitle"), description: t("reachStepShort") },
   ];
 
-  const stepHeader: Record<WizardStep, { title: string; description: string }> = {
-    1: { title: t("goalStepTitle"), description: t("goalDescription") },
-    2: { title: t("basicsStepTitle"), description: t("basicsDescription") },
-    3: { title: t("sourcesStepTitle"), description: t("sourcesDescription") },
-    4: { title: t("reviewStepTitle"), description: t("reviewDescription") },
+  const stepHeader: Record<StepId, { title: string; description: string }> = {
+    goal: { title: stepTitles.goal, description: t("goalDescription") },
+    space: { title: stepTitles.space, description: t("spaceDescription") },
+    sources: { title: stepTitles.sources, description: t("sourcesDescription") },
+    review: {
+      title: stepTitles.review,
+      description: isReuse ? t("confirmDescription") : t("reviewDescription"),
+    },
   };
 
   // Step 3 selectable sources (catalog presets + the e-service portal). Datasets
@@ -458,9 +550,16 @@ export function SpaceSetupWizard({
             </div>
             <WizardRail
               steps={railSteps}
-              current={applied ? 5 : step}
+              current={applied ? flow.length + 1 : stepIndex + 1}
               // Locked once the package is created — the chain can't be unwound.
-              onStepSelect={applied ? () => {} : (s) => setStep(s as WizardStep)}
+              onStepSelect={
+                applied
+                  ? () => {}
+                  : (s) => {
+                      const target = flow[s - 1];
+                      if (target) setStep(target);
+                    }
+              }
             />
           </aside>
 
@@ -478,7 +577,7 @@ export function SpaceSetupWizard({
                   <div className="flex items-start justify-between gap-4">
                     <DialogTitle className={STEP_TITLE}>{stepHeader[step].title}</DialogTitle>
                     <span className="text-muted-foreground mt-2 font-mono text-[11px] tracking-[0.12em] whitespace-nowrap uppercase">
-                      {t("stepIndicator", { current: step, total: TOTAL_STEPS })}
+                      {t("stepIndicator", { current: stepIndex + 1, total: flow.length })}
                     </span>
                   </div>
                   <DialogDescription className="text-[14px] leading-[1.55]">
@@ -487,7 +586,7 @@ export function SpaceSetupWizard({
                 </div>
 
                 <div className={SCROLL_BAND}>
-                  {step === 1 ? (
+                  {step === "goal" ? (
                     <div className="grid gap-6">
                       <div className="grid gap-1.5">
                         <Label htmlFor="ss-goal">{t("goalLabel")}</Label>
@@ -522,12 +621,12 @@ export function SpaceSetupWizard({
                     </div>
                   ) : null}
 
-                  {step === 2 && proposal ? (
+                  {step === "space" && proposal ? (
                     <div className="grid gap-5">
                       {proposal.existingMatches.length > 0 && (
                         <div className="grid gap-2.5">
                           <div className={EYEBROW}>
-                            {t("matchesHeading")} · {proposal.existingMatches.length}
+                            {t("reuseSectionHeading")} · {proposal.existingMatches.length}
                           </div>
                           <div className="grid gap-2">
                             {proposal.existingMatches.map((m) => {
@@ -588,9 +687,14 @@ export function SpaceSetupWizard({
 
                       {isReuse ? (
                         <div className="border-border bg-card flex items-center justify-between gap-3 rounded-lg border p-3">
-                          <span className="text-sm">
-                            {t("reusingLabel", { count: reuseSpaces.length })}
-                          </span>
+                          <div className="grid min-w-0 gap-0.5 text-sm">
+                            <span className="font-medium break-words">
+                              {reuseSpaces.map((s) => s.name).join(", ")}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {t("reusingLabel", { count: reuseSpaces.length })}
+                            </span>
+                          </div>
                           <Button
                             type="button"
                             size="sm"
@@ -607,7 +711,7 @@ export function SpaceSetupWizard({
                             <div className="flex items-center gap-3">
                               <span className="bg-border h-px flex-1" />
                               <span className="text-muted-foreground text-xs">
-                                {t("basicsAdjustDivider")}
+                                {t("newSectionDivider")}
                               </span>
                               <span className="bg-border h-px flex-1" />
                             </div>
@@ -682,11 +786,8 @@ export function SpaceSetupWizard({
                     </div>
                   ) : null}
 
-                  {step === 3 && proposal && isReuse ? (
-                    <p className="text-muted-foreground text-sm">{t("reuseSourcesBody")}</p>
-                  ) : null}
-
-                  {step === 3 && proposal && !isReuse ? (
+                  {/* Reuse never reaches this step — REUSE_FLOW has no "sources". */}
+                  {step === "sources" && proposal ? (
                     <div className="grid gap-5">
                       {proposal.catalogEntries.length === 0 &&
                       !proposal.eservice &&
@@ -812,49 +913,109 @@ export function SpaceSetupWizard({
                     </div>
                   ) : null}
 
-                  {step === 4 && proposal ? (
+                  {step === "review" && proposal ? (
                     <div className="grid gap-5">
-                      <div className="border-border bg-card overflow-hidden rounded-xl border">
-                        {isReuse ? (
-                          <DefRow
-                            label={t("reviewTargetExisting")}
-                            value={reuseSpaces.map((s) => s.name).join(", ")}
-                            multiline
-                            last
-                          />
-                        ) : (
-                          <>
-                            <DefRow label={t("nameLabel")} value={name.trim() || "—"} />
-                            <DefRow label={t("slugLabel")} value={slug.trim() || "—"} mono />
-                            <DefRow
-                              label={t("descriptionLabel")}
-                              value={description.trim() || "—"}
-                              multiline
-                            />
-                            <DefRow
-                              label={t("reviewSources")}
-                              value={String(selectedCatalog.size)}
-                            />
-                            <DefRow
-                              label={t("reviewEservice")}
-                              value={
-                                includeEservice && proposal.eservice
-                                  ? proposal.eservice.municipalityName
-                                  : t("reviewNone")
-                              }
-                            />
-                            <DefRow
-                              label={t("reviewDatasets")}
-                              value={String(selectedDatasets.size)}
-                              last
-                            />
-                          </>
-                        )}
+                      {/* The outcome as the chain the intro promises: space → sources →
+                          chat. Plain language up top, wiring behind a disclosure. */}
+                      <div className="border-border bg-card rounded-xl border p-4 md:p-5">
+                        <ChainLevel
+                          icon={<Layers className="size-4" />}
+                          label={t("chain.spaceLevel")}
+                        >
+                          <div className="text-sm font-medium break-words">
+                            {isReuse
+                              ? reuseSpaces.map((s) => s.name).join(", ")
+                              : name.trim() || "—"}
+                          </div>
+                          <p className="text-muted-foreground text-[13px] leading-snug">
+                            {isReuse
+                              ? t("chain.spaceReuseLine", { count: reuseSpaces.length })
+                              : description.trim() || t("chain.spaceNewLine")}
+                          </p>
+                          <TechDetail label={t("chain.technicalToggle")}>
+                            <div className="flex flex-wrap gap-x-2">
+                              <span className="text-muted-foreground">{t("slugLabel")}</span>
+                              <span className="font-mono">
+                                {isReuse
+                                  ? reuseSpaces.map((s) => s.slug).join(", ")
+                                  : slug.trim() || "—"}
+                              </span>
+                            </div>
+                            {!isReuse && selectedModelName ? (
+                              <div className="flex flex-wrap gap-x-2">
+                                <span className="text-muted-foreground">{t("modelLabel")}</span>
+                                <span>{selectedModelName}</span>
+                              </div>
+                            ) : null}
+                            <p className="text-muted-foreground">
+                              {isReuse ? t("chain.endpointNoteReuse") : t("chain.endpointNoteNew")}
+                            </p>
+                          </TechDetail>
+                        </ChainLevel>
+
+                        <ChainLevel
+                          icon={<FileText className="size-4" />}
+                          label={t("chain.sourcesLevel")}
+                        >
+                          {isReuse ? (
+                            <p className="text-muted-foreground text-sm leading-snug">
+                              {t("chain.sourcesReuseLine")}
+                            </p>
+                          ) : (
+                            <>
+                              <div className="text-sm font-medium">
+                                {t("chain.sourcesNewLine", { count: selectedSourceCount })}
+                              </div>
+                              {selectedSourceTitles.length > 0 ? (
+                                <p className="text-muted-foreground text-[13px] leading-snug">
+                                  {selectedSourceTitles.slice(0, 3).join(" · ")}
+                                  {selectedSourceTitles.length > 3
+                                    ? ` · ${t("chain.moreSources", {
+                                        count: selectedSourceTitles.length - 3,
+                                      })}`
+                                    : ""}
+                                </p>
+                              ) : null}
+                              {selectedSourceCount > 0 ? (
+                                <TechDetail label={t("chain.technicalToggle")}>
+                                  <p>
+                                    {t("chain.sourcesBreakdown", {
+                                      catalog: selectedCatalog.size,
+                                      datasets: selectedDatasets.size,
+                                    })}
+                                  </p>
+                                  {includeEservice && proposal.eservice ? (
+                                    <p className="text-muted-foreground break-all">
+                                      {t("chain.eservicePortal", {
+                                        name: proposal.eservice.municipalityName,
+                                      })}{" "}
+                                      · {proposal.eservice.url}
+                                    </p>
+                                  ) : null}
+                                </TechDetail>
+                              ) : null}
+                            </>
+                          )}
+                        </ChainLevel>
+
+                        <ChainLevel
+                          icon={<MessagesSquare className="size-4" />}
+                          label={t("chain.chatLevel")}
+                          last
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm">{t("chain.chatLine")}</span>
+                            <Badge variant="outline">{t("chain.pendingBadge")}</Badge>
+                          </div>
+                        </ChainLevel>
                       </div>
-                      <div className="bg-surface-2 text-muted-foreground flex items-start gap-2.5 rounded-lg p-3 text-[13px]">
-                        <CircleAlert className="mt-0.5 size-4 shrink-0" />
-                        <span>{t("reviewIndexNote")}</span>
-                      </div>
+
+                      {!isReuse ? (
+                        <div className="bg-surface-2 text-muted-foreground flex items-start gap-2.5 rounded-lg p-3 text-[13px]">
+                          <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                          <span>{t("reviewIndexNote")}</span>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -864,20 +1025,28 @@ export function SpaceSetupWizard({
                     type="button"
                     variant="ghost"
                     size="lg"
-                    onClick={() => (step === 1 ? reset() : setStep((step - 1) as WizardStep))}
+                    onClick={() => {
+                      const prev = flow[stepIndex - 1];
+                      if (prev) setStep(prev);
+                      else reset();
+                    }}
                     disabled={loading || applying}
                   >
-                    {step === 1 ? tCommon("cancel") : t("back")}
+                    {stepIndex === 0 ? tCommon("cancel") : t("back")}
                   </Button>
-                  {step === 4 ? (
+                  {step === "review" ? (
                     <Button
                       type="button"
                       size="lg"
                       onClick={onApply}
-                      disabled={!basicsValid || incompleteDataset}
+                      disabled={!basicsValid || (!isReuse && incompleteDataset)}
                     >
                       {applying ? <Loader2 className="size-4 animate-spin" /> : null}
-                      {applying ? `${t("applying")} …` : t("apply")}
+                      {applying
+                        ? `${isReuse ? t("confirmApplying") : t("applying")} …`
+                        : isReuse
+                          ? t("confirmApply")
+                          : t("apply")}
                     </Button>
                   ) : (
                     <Button
@@ -885,10 +1054,11 @@ export function SpaceSetupWizard({
                       size="lg"
                       onClick={goNext}
                       disabled={
-                        (step === 1 && goal.trim().length < 10) || (step === 2 && !basicsValid)
+                        (step === "goal" && goal.trim().length < 10) ||
+                        (step === "space" && !basicsValid)
                       }
                     >
-                      {step === 1 ? (
+                      {step === "goal" ? (
                         <>
                           {loading ? (
                             <Loader2 className="size-4 animate-spin" />
@@ -1040,6 +1210,15 @@ function ExposeAndIndexPhase({
       </div>
 
       <div className={cn(SCROLL_BAND, "grid content-start gap-6")}>
+        {/* One-line recap of the assembled chain — closes the loop for operators
+            who want to see exactly what was wired up (space · sources · endpoint). */}
+        <p className="text-muted-foreground font-mono text-xs break-words">
+          {t("chain.recapLine", {
+            spaces: applied.spaces.map((s) => s.name).join(", "),
+            count: applied.sources.length,
+            endpoint: applied.spaces.map((s) => s.mcpServerSlug).join(", "),
+          })}
+        </p>
         <section className="grid gap-3">
           <div className="text-sm font-medium">{t("destination.heading")}</div>
 
