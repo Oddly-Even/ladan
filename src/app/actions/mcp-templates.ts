@@ -19,6 +19,7 @@ import type { AppLocale } from "@/i18n/routing";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import {
   createTemplateServerCommand,
+  loadMcpServerCommand,
   updateMcpServerParametersCommand,
 } from "@/lib/commands/mcp-servers";
 import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
@@ -217,5 +218,41 @@ export async function updateServerParametersAction(slug: string, input: unknown)
   );
   revalidatePath("/mcp-servers");
   revalidatePath(`/mcp-servers/${slug}`);
+  return updated;
+}
+
+const EnableCapabilitySchema = z.object({
+  slug: z.string().min(1),
+  capability: z.enum(["tabular", "file_workbench"]),
+  fileCompletionModelId: z.uuid().optional(),
+});
+
+/**
+ * Flip the endpoint toggle that materializes a capability's tools — the
+ * actionable half of the grant editor's "no endpoint exposes this" warning.
+ * `tabular` → `enable_tabular`; `file_workbench` → `enable_file_upload` (+ chat
+ * model). Merges onto the current params (full-replace) so nothing is clobbered,
+ * and only sets the file model when the endpoint doesn't already have one. The
+ * grant's own capability ceiling is unchanged — it already carries the
+ * capability; this makes the endpoint actually offer the tool.
+ */
+export async function enableEndpointCapabilityAction(input: unknown) {
+  const { slug, capability, fileCompletionModelId } = EnableCapabilitySchema.parse(input);
+  const authz = await authzFromSession();
+  const server = await loadMcpServerCommand(authz, slug);
+  if (!server) throw new Error(`mcp_server ${slug} not found`);
+  const next: Record<string, unknown> = { ...(server.parameterValues ?? {}) };
+  if (capability === "tabular") {
+    next.enable_tabular = true;
+  } else {
+    next.enable_file_upload = true;
+    if (next.file_completion_model_id == null && fileCompletionModelId) {
+      next.file_completion_model_id = fileCompletionModelId;
+    }
+  }
+  const updated = await updateMcpServerParametersCommand(authz, slug, next);
+  revalidatePath("/mcp-servers");
+  revalidatePath(`/mcp-servers/${slug}`);
+  revalidatePath("/api-keys", "layout");
   return updated;
 }

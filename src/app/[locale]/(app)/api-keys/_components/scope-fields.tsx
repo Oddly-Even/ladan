@@ -1,16 +1,30 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 
-import { Check, TriangleAlert } from "lucide-react";
+import { Check, Loader2, TriangleAlert } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useRouter } from "@/i18n/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Link } from "@/i18n/navigation";
 import { ToggleList, ToggleItem } from "@/components/ui/toggle-list";
+import { enableEndpointCapabilityAction } from "@/app/actions/mcp-templates";
 import {
   CAPABILITIES,
   CAPABILITY_REQUIRES,
@@ -20,6 +34,10 @@ import {
 } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
+
+type CompletionModelOption = { id: string; name: string; providerLabel: string };
+/** Dead capabilities we can fix inline by flipping one endpoint toggle. */
+const ENDPOINT_TOGGLE_CAPS = new Set<Capability>(["tabular", "file_workbench"]);
 
 // Literal route prefix shown on each surface card (a path token, English-only
 // like other endpoint paths — never goes through next-intl).
@@ -137,6 +155,10 @@ export function ScopeFields({
   onToggleCollection,
   selectedCapabilities,
   onToggleCapability,
+  reachableCapabilities,
+  reachableEndpoints,
+  completionModels = [],
+  defaultCompletionModelId,
 }: {
   collections: CollectionOption[];
   selectedCollections: Set<string>;
@@ -144,6 +166,26 @@ export function ScopeFields({
   selectedCapabilities: Set<Capability>;
   /** Must be a pure membership flip (both consumers use functional set updates) — the dependency pruning below issues extra flips. */
   onToggleCapability: (cap: Capability) => void;
+  /**
+   * The capabilities that at least one endpoint this grant reaches actually
+   * materializes a tool for. A capability is a permission CEILING, not an
+   * enabler: checking it does nothing unless a reachable endpoint exposes the
+   * tool (its template's `enable_*` flag). When this set is provided (the detail
+   * editor, which knows the grant's endpoints), a checked capability outside it
+   * gets a "no endpoint exposes this" warning. Omitted in the create wizard,
+   * which has no grant/endpoints yet — no warning there.
+   */
+  reachableCapabilities?: Set<Capability>;
+  /**
+   * Endpoints this grant reaches. When exactly one, a dead datasets/file-upload
+   * capability gets an inline "Enable on <endpoint>" action that flips the
+   * endpoint toggle; with more than one it links to endpoint config instead
+   * (ambiguous which to flip). Detail-editor only.
+   */
+  reachableEndpoints?: { slug: string; name: string }[];
+  /** Completion models for the inline file-upload enable action's chat-model picker. */
+  completionModels?: CompletionModelOption[];
+  defaultCompletionModelId?: string;
 }) {
   const t = useTranslations("ApiKeys.scope");
 
@@ -192,12 +234,36 @@ export function ScopeFields({
   const datasetCapabilityMissing =
     tabularFilesInScope && selectedCapabilities.size > 0 && !selectedCapabilities.has("tabular");
 
+  // Dead datasets/file-upload capabilities we can fix inline: checked + granted,
+  // but no reachable endpoint materializes the tool. Rendered as an actionable
+  // alert above the list; their passive row warning is suppressed to avoid
+  // duplication. Only when the grant's endpoints are known (detail editor).
+  const actionableDeadCaps: Capability[] =
+    reachableCapabilities !== undefined &&
+    reachableEndpoints !== undefined &&
+    reachableEndpoints.length >= 1
+      ? CAPABILITIES.filter(
+          (c) =>
+            ENDPOINT_TOGGLE_CAPS.has(c) &&
+            selectedCapabilities.has(c) &&
+            !reachableCapabilities.has(c),
+        )
+      : [];
+  const actionableSet = new Set(actionableDeadCaps);
+
   const capabilityItems: SelectableItem[] = CAPABILITIES.filter(
     (cap) => !isExplicitOnlyCapability(cap),
   ).map((cap) => {
     const requiresAnyOf = CAPABILITY_REQUIRES[cap];
     const unsatisfied =
       requiresAnyOf !== undefined && !requiresAnyOf.some((r) => selectedCapabilities.has(r));
+    // Checked, but no endpoint this grant reaches materializes a tool for it —
+    // so the checkbox is inert until the tool is turned on at the endpoint. Only
+    // when the reachable set is known (detail editor); the create wizard omits it.
+    const noReachableTool =
+      reachableCapabilities !== undefined &&
+      selectedCapabilities.has(cap) &&
+      !reachableCapabilities.has(cap);
     return {
       id: cap,
       label: t(`capability.${cap}`),
@@ -212,6 +278,9 @@ export function ScopeFields({
             : cap === "tabular"
               ? t(tabularFilesInScope ? "tabularHintHasFiles" : "tabularHintNoFiles")
               : undefined,
+      // Actionable dead caps get the inline "enable on endpoint" alert instead,
+      // so suppress their passive row warning to avoid saying it twice.
+      warning: noReachableTool && !actionableSet.has(cap) ? t("capabilityNoEndpoint") : undefined,
       disabled: unsatisfied && !selectedCapabilities.has(cap),
       // The dependent indents within the cluster box — any box member unlocks
       // it, so the nesting belongs to the box, not the row above.
@@ -272,6 +341,16 @@ export function ScopeFields({
             </Button>
           </Alert>
         ) : null}
+        {actionableDeadCaps.map((cap) => (
+          <EnableCapabilityAlert
+            key={cap}
+            capability={cap}
+            capabilityLabel={t(`capability.${cap}`)}
+            endpoints={reachableEndpoints ?? []}
+            completionModels={completionModels}
+            defaultCompletionModelId={defaultCompletionModelId}
+          />
+        ))}
         <SelectableList
           items={capabilityItems}
           selected={selectedCapabilities as Set<string>}
@@ -307,4 +386,131 @@ export function ScopeFields({
       </div>
     </>
   );
+}
+
+/**
+ * The actionable half of the "no endpoint exposes this" warning: a checked
+ * datasets/file-upload capability whose tools no reachable endpoint materializes.
+ * With exactly one reachable endpoint we can flip its `enable_*` toggle in place
+ * (file-upload also needs a chat model); with several it's ambiguous which to
+ * flip, so we link to endpoint config instead. Never a stacked modal — the fix
+ * happens inline (project rule).
+ */
+function EnableCapabilityAlert({
+  capability,
+  capabilityLabel,
+  endpoints,
+  completionModels,
+  defaultCompletionModelId,
+}: {
+  capability: Capability;
+  capabilityLabel: string;
+  endpoints: { slug: string; name: string }[];
+  completionModels: CompletionModelOption[];
+  defaultCompletionModelId?: string;
+}) {
+  const t = useTranslations("ApiKeys.scope");
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [modelId, setModelId] = useState(defaultCompletionModelId ?? "");
+
+  const single = endpoints.length === 1 ? endpoints[0]! : null;
+  const needsModel = capability === "file_workbench";
+  const noModel = needsModel && completionModels.length === 0;
+
+  async function enable() {
+    if (!single || busy) return;
+    setBusy(true);
+    try {
+      await enableEndpointCapabilityAction({
+        slug: single.slug,
+        capability,
+        fileCompletionModelId: needsModel ? modelId || undefined : undefined,
+      });
+      toast.success(t("enableOnEndpointSuccess", { capability: capabilityLabel }));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("enableOnEndpointError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Alert className="text-warning border-warning/40 grid gap-2">
+      <AlertDescription className="text-warning/90 text-[11px] leading-snug">
+        {single
+          ? t("capabilityNoEndpointNamed", { capability: capabilityLabel, endpoint: single.name })
+          : t("capabilityNoEndpoint")}
+      </AlertDescription>
+      {!single ? (
+        <Link
+          href="/mcp-servers"
+          className="text-foreground text-[11px] font-medium underline underline-offset-2"
+        >
+          {t("multiEndpointConfigureLink")}
+        </Link>
+      ) : noModel ? (
+        <Link
+          href="/providers"
+          className="text-foreground text-[11px] font-medium underline underline-offset-2"
+        >
+          {t("enableNeedsModel")}
+        </Link>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {needsModel ? (
+            <Select value={modelId} onValueChange={(v) => v && setModelId(v)}>
+              <SelectTrigger
+                className="h-7 min-w-0 flex-1 text-[11px]"
+                aria-label={t("enableOnEndpointModelLabel")}
+              >
+                <SelectValue placeholder={t("enableOnEndpointModelLabel")}>
+                  {(value: unknown) =>
+                    completionModels.find((m) => m.id === value)?.name ??
+                    t("enableOnEndpointModelLabel")
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {groupCompletionByProvider(completionModels).map(([provider, models]) => (
+                  <SelectGroup key={provider}>
+                    <SelectLabel>{provider}</SelectLabel>
+                    {models.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-foreground h-7 shrink-0 text-[11px]"
+            disabled={busy || (needsModel && !modelId)}
+            onClick={enable}
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {t("enableOnEndpoint", { endpoint: single.name })}
+          </Button>
+        </div>
+      )}
+    </Alert>
+  );
+}
+
+function groupCompletionByProvider(
+  models: CompletionModelOption[],
+): [string, CompletionModelOption[]][] {
+  const map = new Map<string, CompletionModelOption[]>();
+  for (const m of models) {
+    const list = map.get(m.providerLabel) ?? [];
+    list.push(m);
+    map.set(m.providerLabel, list);
+  }
+  return Array.from(map.entries());
 }

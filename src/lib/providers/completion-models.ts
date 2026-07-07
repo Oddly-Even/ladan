@@ -14,6 +14,7 @@
 import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionModel, mcpServer, providerCredential } from "@/lib/db/schema";
+import { listProviderCredentials } from "./credentials";
 import type { CompletionModelRow } from "./types";
 
 export type CreateCompletionModelInput = {
@@ -64,6 +65,33 @@ export async function createCompletionModel(
 
 export async function listCompletionModels(): Promise<CompletionModelRow[]> {
   return db.select().from(completionModel);
+}
+
+export type CompletionModelOption = { id: string; name: string; providerLabel: string };
+
+/**
+ * Completion models shaped for the operator UI's model pickers (the goal
+ * funnel's file-upload chat-model select): each carries its provider-credential
+ * label for grouping, and the deployment default id is returned alongside so the
+ * picker can pre-select it. Mirror of {@link listEmbeddingModelOptions}.
+ */
+export async function listCompletionModelOptions(): Promise<{
+  models: CompletionModelOption[];
+  defaultId?: string;
+}> {
+  const [models, credentials] = await Promise.all([
+    listCompletionModels(),
+    listProviderCredentials(),
+  ]);
+  const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
+  return {
+    models: models.map((m) => ({
+      id: m.id,
+      name: m.name,
+      providerLabel: credentialLabels.get(m.providerCredentialId) ?? "Unknown",
+    })),
+    defaultId: models.find((m) => m.isDefault)?.id,
+  };
 }
 
 export async function loadCompletionModel(id: string): Promise<CompletionModelRow | null> {

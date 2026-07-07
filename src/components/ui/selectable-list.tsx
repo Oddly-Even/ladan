@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { Search } from "lucide-react";
+import { Search, TriangleAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,6 +18,13 @@ export type SelectableItem = {
   disabled?: boolean;
   /** Optional pill rendered after the label — flags a row trait (e.g. "Dataset"). */
   badge?: string;
+  /**
+   * Optional warning line rendered under the row (below the sublabel) in the
+   * warning token, with a triangle icon — for a selected option that can't take
+   * effect (e.g. a capability no reachable endpoint exposes a tool for). Kept
+   * separate from `sublabel` so the neutral hint survives alongside it.
+   */
+  warning?: string;
   /** Render nested within its cluster (a dependent option). */
   indent?: boolean;
   /**
@@ -125,6 +132,12 @@ export function SelectableList({
             )}
           >
             {item.sublabel}
+          </span>
+        ) : null}
+        {item.warning ? (
+          <span className="text-warning flex items-start gap-1 text-[11px] leading-snug">
+            <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span>{item.warning}</span>
           </span>
         ) : null}
       </div>

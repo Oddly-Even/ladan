@@ -22,7 +22,13 @@ import {
   listRelatedGrants,
 } from "@/lib/auth/api-keys";
 import { listCollectionTagOptions } from "@/lib/resource-tags";
-import { listMcpServers, listOAuthServersBackedByGrant } from "@/lib/mcp/mcp-servers";
+import {
+  listMcpServers,
+  listOAuthServersBackedByGrant,
+  listToolKindsForMcpServer,
+} from "@/lib/mcp/mcp-servers";
+import { capabilitiesForToolKind, type Capability } from "@/lib/mcp/tools/capabilities";
+import { listCompletionModelOptions } from "@/lib/providers/completion-models";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
@@ -105,6 +111,7 @@ export default async function ApiKeyDetailPage({
     eneoConnections,
     backingOAuthEndpoints,
     relatedGrants,
+    completionModelOptions,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -125,6 +132,7 @@ export default async function ApiKeyDetailPage({
     listEneoConnections(),
     listOAuthServersBackedByGrant(id),
     listRelatedGrants(id),
+    listCompletionModelOptions(),
   ]);
   if (!key) notFound();
 
@@ -184,6 +192,21 @@ export default async function ApiKeyDetailPage({
   const effectiveSlugs = new Set(effectiveEndpoints.map((e) => e.slug));
   const connectEndpoints = connections.endpoints.filter((e) => effectiveSlugs.has(e.slug));
   const playgroundEndpoints = connectEndpoints.map((s) => ({ slug: s.slug, name: s.name }));
+
+  // Which capabilities a reachable endpoint actually materializes a tool for —
+  // the honest input to the picker's "no endpoint exposes this" warning. Uses the
+  // full reachable set (BEFORE the capability clamp, so it isn't circular): a
+  // capability is "live" iff some reachable endpoint's template emits a tool in
+  // its bundle. Maps each endpoint's materialized kinds through
+  // `capabilitiesForToolKind`.
+  const reachableSlugs = new Set(connections.endpoints.map((e) => e.slug));
+  const reachableCapabilities = new Set<Capability>();
+  for (const server of servers) {
+    if (!reachableSlugs.has(server.slug)) continue;
+    for (const kind of await listToolKindsForMcpServer(server)) {
+      for (const cap of capabilitiesForToolKind(kind)) reachableCapabilities.add(cap);
+    }
+  }
 
   const session = await getSession();
   const createdBy = (await loadCreators("api_key", [key.id])).get(key.id) ?? null;
@@ -319,6 +342,10 @@ export default async function ApiKeyDetailPage({
                 bindings={key.bindings}
                 collectionTagOptions={collectionTagOptions}
                 collections={collectionOptions}
+                reachableCapabilities={[...reachableCapabilities]}
+                reachableEndpoints={connectEndpoints.map((e) => ({ slug: e.slug, name: e.name }))}
+                completionModels={completionModelOptions.models}
+                defaultCompletionModelId={completionModelOptions.defaultId}
                 backingOAuthEndpoints={backingOAuthEndpoints}
                 revoked={key.revokedAt !== null}
               />

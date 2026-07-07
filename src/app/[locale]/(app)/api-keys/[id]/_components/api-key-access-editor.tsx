@@ -36,6 +36,10 @@ export function ApiKeyAccessEditor({
   bindings: initialBindings,
   collectionTagOptions,
   collections,
+  reachableCapabilities,
+  reachableEndpoints,
+  completionModels,
+  defaultCompletionModelId,
   backingOAuthEndpoints,
   revoked,
 }: {
@@ -48,6 +52,13 @@ export function ApiKeyAccessEditor({
   bindings: AccessBindingRow[];
   collectionTagOptions: { key: string; label: string }[];
   collections: CollectionOption[];
+  /** Capabilities a reachable endpoint actually exposes a tool for — drives the "no endpoint exposes this" warning in the picker. */
+  reachableCapabilities: Capability[];
+  /** Endpoints this grant reaches — when exactly one, the warning offers an inline "enable on it" action. */
+  reachableEndpoints: { slug: string; name: string }[];
+  /** Completion models for the inline file-upload enable action's chat-model picker. */
+  completionModels: { id: string; name: string; providerLabel: string }[];
+  defaultCompletionModelId?: string;
   /** Oauth-mode endpoints that use this grant as their backing scope (drives the dormancy hint). */
   backingOAuthEndpoints: { slug: string; name: string }[];
   revoked: boolean;
@@ -133,6 +144,10 @@ export function ApiKeyAccessEditor({
             onToggleCollection={toggleCollection}
             selectedCapabilities={selectedCapabilities}
             onToggleCapability={toggleCapability}
+            reachableCapabilities={new Set(reachableCapabilities)}
+            reachableEndpoints={reachableEndpoints}
+            completionModels={completionModels}
+            defaultCompletionModelId={defaultCompletionModelId}
           />
 
           {funnel.canUse && !revoked ? (
