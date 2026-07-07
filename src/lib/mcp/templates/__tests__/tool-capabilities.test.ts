@@ -59,7 +59,7 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
     ]);
   });
 
-  it("groups the five file-upload tools under one flag", () => {
+  it("groups the file-upload tools under one flag (prose qa/summarize + uploaded-csv table tools)", () => {
     const caps = deriveTemplateToolCapabilities(knowledgeTemplate, {});
     const fileUpload = toggle(caps, "enable_file_upload");
     expect(fileUpload?.toolDefs.map((d) => d.kind)).toEqual([
@@ -68,6 +68,9 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
       "delete_file",
       "file_workbench_qa",
       "file_workbench_summarize",
+      "file_workbench_inspect_table",
+      "file_workbench_query_table",
+      "file_workbench_assert_table",
     ]);
   });
 

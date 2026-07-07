@@ -142,7 +142,7 @@ export default defineMcpTemplate({
       type: "boolean",
       label: "Accept file uploads",
       description:
-        "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Requires the two models below.",
+        "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize (prose) or inspect_table/query_table (uploaded csv/xlsx), blended with this server's collections. Requires the two models below.",
       defaultValue: false,
     },
     // Derived, never picked: uploaded files are indexed with the same embedding
@@ -369,9 +369,12 @@ export default defineMcpTemplate({
         );
       }
       // Pin this server's collections so qa blends them with uploaded files.
+      // `tabular` adds inspect_table/query_table/assert_table so an uploaded
+      // csv/xlsx is queryable too — qa/summarize refuse tabular files, so
+      // without it a dropped spreadsheet ingests but can't be read.
       tools.push(
         ...fileToolDefs({
-          consumers: ["ingest", "list", "delete", "qa", "summarize"],
+          consumers: ["ingest", "list", "delete", "qa", "summarize", "tabular"],
           embeddingModelId: fileEmbeddingModelId,
           completionModelId: fileCompletionModelId,
           ...(fileGroundednessModelId ? { groundednessModelId: fileGroundednessModelId } : {}),
