@@ -287,6 +287,21 @@
     "spaceStepTitle": "Kunskapsyta",
     "spaceStepShort": "Återanvänd eller skapa ny",
     "spaceDescription": "Välj vilken kunskapsyta som ska bära ändamålet — återanvänd en befintlig eller skapa en ny.",
+    "capabilitiesStepTitle": "Vad ska den kunna?",
+    "capabilitiesStepShort": "Verktyg för assistenten",
+    "capabilitiesDescription": "Välj vad assistenten ska kunna göra med kunskapsytan. Valen slår på verktygen på ytans endpoint — sökning är alltid på.",
+    "capabilities": {
+      "railPicked": "{count, plural, one {# förmåga} other {# förmågor}}",
+      "searchTitle": "Söka i kunskapsytan",
+      "searchDesc": "Semantisk sökning i ytans innehåll. Alltid på.",
+      "tabularTitle": "Fråga dataset (csv/xlsx)",
+      "tabularDesc": "SQL mot tabellfiler som ligger i kunskapsytan — assistenten hittar tabeller, läser deras schema och kör frågor.",
+      "fileUploadTitle": "Arbeta med uppladdade filer",
+      "fileUploadDesc": "Ladda upp tillfälliga filer i chatten och fråga om dem (frågor/svar, sammanfattning, SQL mot uppladdade tabellfiler). Inget sparas i kunskapsytan.",
+      "noCompletionModel": "Kräver en chattmodell — registrera en under Modeller först.",
+      "fileModelLabel": "Chattmodell för uppladdade filer",
+      "fileModelPlaceholder": "Välj modell"
+    },
     "reuseSectionHeading": "Återanvänd en befintlig kunskapsyta",
     "newSectionDivider": "…eller skapa en ny kunskapsyta",
     "relevance": {

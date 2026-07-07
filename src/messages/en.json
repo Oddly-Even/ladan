@@ -287,6 +287,21 @@
     "spaceStepTitle": "Knowledge space",
     "spaceStepShort": "Reuse or create new",
     "spaceDescription": "Choose which knowledge space should carry the goal — reuse an existing one or create a new one.",
+    "capabilitiesStepTitle": "What can it do?",
+    "capabilitiesStepShort": "Tools for the assistant",
+    "capabilitiesDescription": "Choose what the assistant can do with the knowledge space. These turn on the tools on the space's endpoint — search is always on.",
+    "capabilities": {
+      "railPicked": "{count, plural, one {# capability} other {# capabilities}}",
+      "searchTitle": "Search the knowledge space",
+      "searchDesc": "Semantic search over the space's content. Always on.",
+      "tabularTitle": "Query datasets (csv/xlsx)",
+      "tabularDesc": "SQL over tabular files that live in the knowledge space — the assistant discovers tables, reads their schema, and runs queries.",
+      "fileUploadTitle": "Work with uploaded files",
+      "fileUploadDesc": "Upload ad-hoc files in the chat and ask about them (Q&A, summarization, SQL over uploaded tabular files). Nothing is stored in the knowledge space.",
+      "noCompletionModel": "Requires a chat model — register one under Models first.",
+      "fileModelLabel": "Chat model for uploaded files",
+      "fileModelPlaceholder": "Select model"
+    },
     "reuseSectionHeading": "Reuse an existing knowledge space",
     "newSectionDivider": "…or create a new knowledge space",
     "relevance": {

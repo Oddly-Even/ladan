@@ -715,7 +715,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "collections",
       title: "Apply space setup",
       description:
-        "Install the chosen sources into a knowledge space in one step (the apply half of suggest_space_setup). Provide `newSpace` (slug/name/audience metadata) to create one, OR `reuseSlug` to install into an existing space — exactly one. `catalogEntryIds`, `eservice`, and `datasets` are the sources to install. Each created resource is individually audited. Under strict-mode chats prefer create_collection + install_catalog_source so every mutation elicits its own confirm.",
+        "Install the chosen sources into a knowledge space in one step (the apply half of suggest_space_setup). Provide `newSpace` (slug/name/audience metadata) to create one, OR `reuseSlug` to install into an existing space — exactly one. `catalogEntryIds`, `eservice`, and `datasets` are the sources to install. `capabilities` optionally turns on the space's paired-endpoint tools beyond search — `enableTabular` (dataset SQL) and/or `enableFileUpload` (uploaded-file qa/summarize + table SQL, needs a completion model); search is always on. Each created resource is individually audited. Under strict-mode chats prefer create_collection + install_catalog_source so every mutation elicits its own confirm.",
     },
     ApplySpaceSetupSchema,
     ApplySpaceSetupShape,
@@ -726,7 +726,12 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         const target = i.reuseSlug
           ? `existing space "${i.reuseSlug}"`
           : `new space "${i.newSpace?.name ?? ""}"`;
-        return `Set up ${target} and install ${sources} source(s).`;
+        const tools = [
+          i.capabilities?.enableTabular ? "datasets" : null,
+          i.capabilities?.enableFileUpload ? "file upload" : null,
+        ].filter(Boolean);
+        const toolsNote = tools.length > 0 ? ` Enable: ${tools.join(", ")}.` : "";
+        return `Set up ${target} and install ${sources} source(s).${toolsNote}`;
       },
     },
     (authz, input) => applySpaceSetupCommand(authz, input),

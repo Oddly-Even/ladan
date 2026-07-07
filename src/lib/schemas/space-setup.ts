@@ -133,6 +133,31 @@ export const ApplySpaceSetupShape = {
     .boolean()
     .default(true)
     .describe("Queue the first crawl/pull for each installed source immediately."),
+  capabilities: z
+    .object({
+      enableTabular: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Expose the dataset tools (list/inspect/query/assert_dataset) for csv/xlsx files in the space.",
+        ),
+      enableFileUpload: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Let callers upload ad-hoc files in chat and ask about them (qa/summarize + inspect_table/query_table for uploaded csv/xlsx).",
+        ),
+      fileCompletionModelId: z
+        .uuid()
+        .optional()
+        .describe(
+          "Completion model for uploaded-file qa/summarize. Omit to use the deployment default. Required (via pick or default) when enableFileUpload is true.",
+        ),
+    })
+    .optional()
+    .describe(
+      "What the target space's paired knowledge endpoint should expose beyond search. Applied to the paired endpoint (both new and reuse) — search is always on.",
+    ),
 };
 
 export const ApplySpaceSetupSchema = z.object(ApplySpaceSetupShape).openapi("ApplySpaceSetup");

@@ -63,6 +63,8 @@ export function GoalFunnelProvider({
           onOpenChange={onOpenChange}
           availableModels={inputs.availableModels}
           defaultEmbeddingModelId={inputs.defaultEmbeddingModelId}
+          completionModels={inputs.completionModels}
+          defaultCompletionModelId={inputs.defaultCompletionModelId}
           reachTargets={inputs.reachTargets}
           goalExamples={inputs.goalExamples}
           target={target}

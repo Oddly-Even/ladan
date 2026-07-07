@@ -29,11 +29,13 @@ import {
   Database,
   ExternalLink,
   FileText,
+  FileUp,
   Globe,
   Landmark,
   Layers,
   Loader2,
   MessagesSquare,
+  Search,
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -71,6 +73,7 @@ import {
   type ProvisionTarget,
 } from "../api-keys/_components/provision-target-fields";
 import type { HydratedSpaceSetupProposal } from "@/lib/commands/space-setup";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ReachTargets } from "@/lib/commands/integrations";
 import type { GoalExample } from "@/lib/goal-settings/types";
 import { SetupIndexingStatus, type SetupSource } from "./_components/setup-indexing-status";
@@ -80,11 +83,12 @@ import { SocialstyrelsenParams } from "../open-data/_components/dataset-params/s
 import type { DatasetParamsState } from "../open-data/_components/dataset-params/types";
 
 type EmbeddingModelOption = { id: string; name: string; providerLabel: string };
+type CompletionModelOption = { id: string; name: string; providerLabel: string };
 /** Build steps by id — the rail renumbers from whichever flow is active. */
-type StepId = "goal" | "space" | "sources" | "review";
-const NEW_FLOW: StepId[] = ["goal", "space", "sources", "review"];
-/** Reuse installs nothing, so the sources step drops out of the flow. */
-const REUSE_FLOW: StepId[] = ["goal", "space", "review"];
+type StepId = "goal" | "space" | "capabilities" | "sources" | "review";
+const NEW_FLOW: StepId[] = ["goal", "space", "capabilities", "sources", "review"];
+/** Reuse installs nothing, so the sources step drops out — capabilities stays (it configures the reused space's endpoint). */
+const REUSE_FLOW: StepId[] = ["goal", "space", "capabilities", "review"];
 
 // Shared band layout for the content column (header / scroll / footer). Reused by
 // both the build steps and the post-apply Expose phase so the two read as one shell.
@@ -107,6 +111,8 @@ type AppliedPackage = {
   spaces: { slug: string; name: string; mcpServerSlug: string }[];
   collectionIds: string[];
   sources: SetupSource[];
+  /** Grant capability ceiling matching the operator's "what can this do?" picks. */
+  capabilities: Capability[];
 };
 
 const DATASET_PARAMS = {
@@ -115,8 +121,8 @@ const DATASET_PARAMS = {
   socialstyrelsen: SocialstyrelsenParams,
 } as const;
 
-function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingModelOption[]][] {
-  const map = new Map<string, EmbeddingModelOption[]>();
+function groupByProvider<M extends { providerLabel: string }>(models: M[]): [string, M[]][] {
+  const map = new Map<string, M[]>();
   for (const m of models) {
     const list = map.get(m.providerLabel) ?? [];
     list.push(m);
@@ -220,6 +226,8 @@ export function SpaceSetupWizard({
   onOpenChange,
   availableModels,
   defaultEmbeddingModelId,
+  completionModels = [],
+  defaultCompletionModelId,
   reachTargets = { openwebui: [], eneo: [] },
   goalExamples,
   target = null,
@@ -229,6 +237,9 @@ export function SpaceSetupWizard({
   onOpenChange: (open: boolean) => void;
   availableModels: EmbeddingModelOption[];
   defaultEmbeddingModelId?: string;
+  /** Completion models for the capabilities step's uploaded-file chat-model picker. */
+  completionModels?: CompletionModelOption[];
+  defaultCompletionModelId?: string;
   /** Configured downstream chat integrations the new space can be exposed to (Reach step). */
   reachTargets?: ReachTargets;
   /** Operator-customizable step-1 starter chips (resolved override ?? coded defaults). */
@@ -264,6 +275,12 @@ export function SpaceSetupWizard({
   const [description, setDescription] = useState("");
   const [questions, setQuestions] = useState("");
   const [modelId, setModelId] = useState(defaultEmbeddingModelId ?? "");
+  // Capabilities step — what the paired endpoint should expose beyond search.
+  const [enableTabular, setEnableTabular] = useState(false);
+  const [enableFileUpload, setEnableFileUpload] = useState(false);
+  const [fileCompletionModelId, setFileCompletionModelId] = useState(
+    defaultCompletionModelId ?? "",
+  );
   const [selectedCatalog, setSelectedCatalog] = useState<Set<string>>(new Set());
   const [includeEservice, setIncludeEservice] = useState(false);
   const [selectedDatasets, setSelectedDatasets] = useState<Set<string>>(new Set());
@@ -282,6 +299,9 @@ export function SpaceSetupWizard({
       setDescription("");
       setQuestions("");
       setModelId(defaultEmbeddingModelId ?? "");
+      setEnableTabular(false);
+      setEnableFileUpload(false);
+      setFileCompletionModelId(defaultCompletionModelId ?? "");
       setSelectedCatalog(new Set());
       setIncludeEservice(false);
       setSelectedDatasets(new Set());
@@ -365,10 +385,17 @@ export function SpaceSetupWizard({
   async function onApply() {
     if (!proposal || applying) return;
     setApplying(true);
+    // The tool picks drive BOTH the paired endpoint's params (so tools
+    // materialize) and the minted grant's ceiling — passed to every apply call.
+    const capabilitiesPayload = {
+      enableTabular,
+      enableFileUpload,
+      fileCompletionModelId: fileCompletionModelId || undefined,
+    };
     try {
       if (isReuse) {
-        // Reuse: use the selected existing spaces as-is. Resolve each to its id +
-        // paired endpoint (installs nothing — they are never modified).
+        // Reuse: use the selected existing spaces as-is (installs nothing), but
+        // still apply the tool picks to each reused space's paired endpoint.
         const resolved = await Promise.all(
           reuseSpaces.map(async (sp) => {
             const r = await applySpaceSetupAction({
@@ -377,6 +404,7 @@ export function SpaceSetupWizard({
               eservice: null,
               datasets: [],
               runNow: false,
+              capabilities: capabilitiesPayload,
             });
             return {
               slug: r.slug,
@@ -391,6 +419,7 @@ export function SpaceSetupWizard({
           collectionIds: resolved.map((r) => r.id),
           // Reuse installs nothing — existing spaces are used as-is.
           sources: [],
+          capabilities: grantCapabilities,
         });
         return;
       }
@@ -418,6 +447,7 @@ export function SpaceSetupWizard({
         eservice: includeEservice && proposal.eservice ? proposal.eservice : null,
         datasets,
         runNow: true,
+        capabilities: capabilitiesPayload,
       });
       toast.success(t("applySuccess", { count: result.installed.length }));
       // Don't navigate away — transition into the Expose + indexing phase so the
@@ -431,6 +461,7 @@ export function SpaceSetupWizard({
           kind: s.kind,
           title: s.title,
         })),
+        capabilities: grantCapabilities,
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("applyError"));
@@ -464,9 +495,21 @@ export function SpaceSetupWizard({
   const stepTitles: Record<StepId, string> = {
     goal: t("goalStepTitle"),
     space: t("spaceStepTitle"),
+    capabilities: t("capabilitiesStepTitle"),
     sources: t("sourcesStepTitle"),
     review: isReuse ? t("confirmStepTitle") : t("reviewStepTitle"),
   };
+
+  // The grant ceiling that matches the operator's tool picks — "knowledge"
+  // (search) is always granted; datasets/file-upload add their bundles. Written
+  // to BOTH the paired endpoint (so tools materialize) and the minted grant (so
+  // it reflects exactly what was chosen).
+  const grantCapabilities: Capability[] = [
+    "knowledge",
+    ...(enableTabular ? (["tabular"] as Capability[]) : []),
+    ...(enableFileUpload ? (["file_workbench"] as Capability[]) : []),
+  ];
+  const noCompletionModel = completionModels.length === 0;
 
   /** Truncate a decided value so the rail description stays a compact summary. */
   function excerpt(s: string, max = 56) {
@@ -487,6 +530,12 @@ export function SpaceSetupWizard({
       case "space":
         if (isReuse) return excerpt(reuseSpaces.map((s) => s.name).join(", "));
         return decided && name.trim() ? excerpt(name) : t("spaceStepShort");
+      case "capabilities":
+        return decided
+          ? t("capabilities.railPicked", {
+              count: 1 + (enableTabular ? 1 : 0) + (enableFileUpload ? 1 : 0),
+            })
+          : t("capabilitiesStepShort");
       case "sources":
         return decided
           ? t("chain.sourcesPicked", { count: selectedSourceCount })
@@ -508,6 +557,10 @@ export function SpaceSetupWizard({
   const stepHeader: Record<StepId, { title: string; description: string }> = {
     goal: { title: stepTitles.goal, description: t("goalDescription") },
     space: { title: stepTitles.space, description: t("spaceDescription") },
+    capabilities: {
+      title: stepTitles.capabilities,
+      description: t("capabilitiesDescription"),
+    },
     sources: { title: stepTitles.sources, description: t("sourcesDescription") },
     review: {
       title: stepTitles.review,
@@ -786,6 +839,109 @@ export function SpaceSetupWizard({
                     </div>
                   ) : null}
 
+                  {step === "capabilities" ? (
+                    <div className="grid gap-3">
+                      {/* Search is the always-on baseline the paired endpoint
+                          exposes — shown checked+locked so the operator sees the
+                          floor before the opt-ins. */}
+                      <div className="border-border bg-card flex items-center gap-3 rounded-lg border p-3 opacity-90">
+                        <Checkbox checked disabled className="shrink-0" />
+                        <span className="bg-surface-2 border-border-subtle text-muted-foreground flex size-[30px] shrink-0 items-center justify-center rounded-md border">
+                          <Search className="size-4" />
+                        </span>
+                        <span className="grid min-w-0 gap-0.5">
+                          <span className="text-sm font-medium">
+                            {t("capabilities.searchTitle")}
+                          </span>
+                          <span className="text-muted-foreground text-[13px] leading-snug">
+                            {t("capabilities.searchDesc")}
+                          </span>
+                        </span>
+                      </div>
+
+                      <SourceRow
+                        checked={enableTabular}
+                        onToggle={() => setEnableTabular((v) => !v)}
+                        icon={<Database className="size-4" />}
+                        title={t("capabilities.tabularTitle")}
+                        description={t("capabilities.tabularDesc")}
+                      />
+
+                      <div
+                        className={cn(
+                          "rounded-lg border transition-colors",
+                          enableFileUpload
+                            ? "border-brand/40 bg-brand-muted/40"
+                            : "border-border bg-card",
+                        )}
+                      >
+                        <label
+                          className={cn(
+                            "flex items-center gap-3 p-3",
+                            noCompletionModel ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                          )}
+                        >
+                          <Checkbox
+                            checked={enableFileUpload}
+                            disabled={noCompletionModel}
+                            onCheckedChange={() =>
+                              !noCompletionModel && setEnableFileUpload((v) => !v)
+                            }
+                            className="shrink-0"
+                          />
+                          <span className="bg-surface-2 border-border-subtle text-muted-foreground flex size-[30px] shrink-0 items-center justify-center rounded-md border">
+                            <FileUp className="size-4" />
+                          </span>
+                          <span className="grid min-w-0 gap-0.5">
+                            <span className="text-sm font-medium">
+                              {t("capabilities.fileUploadTitle")}
+                            </span>
+                            <span className="text-muted-foreground text-[13px] leading-snug">
+                              {noCompletionModel
+                                ? t("capabilities.noCompletionModel")
+                                : t("capabilities.fileUploadDesc")}
+                            </span>
+                          </span>
+                        </label>
+                        {enableFileUpload && !noCompletionModel ? (
+                          <div className="border-border/60 mx-3 mb-3 grid gap-1.5 border-t pt-3">
+                            <Label htmlFor="ss-file-model">
+                              {t("capabilities.fileModelLabel")}
+                            </Label>
+                            <Select
+                              value={fileCompletionModelId}
+                              onValueChange={(v) => v && setFileCompletionModelId(v)}
+                            >
+                              <SelectTrigger
+                                id="ss-file-model"
+                                className="w-full min-w-0 overflow-hidden"
+                              >
+                                <SelectValue placeholder={t("capabilities.fileModelPlaceholder")}>
+                                  {(value: unknown) =>
+                                    completionModels.find((m) => m.id === value)?.name ??
+                                    t("capabilities.fileModelPlaceholder")
+                                  }
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {groupByProvider(completionModels).map(([provider, models]) => (
+                                  <SelectGroup key={provider}>
+                                    <SelectLabel>{provider}</SelectLabel>
+                                    {models.map((m) => (
+                                      <SelectItem key={m.id} value={m.id}>
+                                        {m.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
                   {/* Reuse never reaches this step — REUSE_FLOW has no "sources". */}
                   {step === "sources" && proposal ? (
                     <div className="grid gap-5">
@@ -1055,7 +1211,8 @@ export function SpaceSetupWizard({
                       onClick={goNext}
                       disabled={
                         (step === "goal" && goal.trim().length < 10) ||
-                        (step === "space" && !basicsValid)
+                        (step === "space" && !basicsValid) ||
+                        (step === "capabilities" && enableFileUpload && !fileCompletionModelId)
                       }
                     >
                       {step === "goal" ? (
@@ -1185,6 +1342,9 @@ function ExposeAndIndexPhase({
         name: grantName.trim() || (primary ? primary.name : "Assistant"),
         surfaces: ["mcp"],
         collections: applied.collectionIds,
+        // The grant reflects exactly the tools the operator chose (search +
+        // datasets/file-upload as picked), matching what the endpoint now exposes.
+        capabilities: applied.capabilities,
       });
       await provisionGrantToTargetAction({ apiKeyId: grant.id, target });
       setExposeState("done");

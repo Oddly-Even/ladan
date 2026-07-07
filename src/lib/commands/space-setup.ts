@@ -32,6 +32,7 @@ import type {
 } from "@/lib/schemas/space-setup";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import { createCollectionCommand } from "./collections";
+import { updateMcpServerParametersCommand } from "./mcp-servers";
 import { installCatalogSourceCommand, type InstallCatalogSourceResult } from "./source-catalog";
 import { listRunsForSource, runPageCountsForRuns } from "@/lib/sources/crawl-runs";
 import { db } from "@/lib/db/client";
@@ -265,6 +266,10 @@ export async function applySpaceSetupCommand(
   let collectionId: string;
   let mcpServerId: string;
   let mcpServerSlug: string;
+  // Current params of the paired endpoint — the base the capability merge below
+  // spreads onto so existing keys (collections, enable_file_ingest, an already
+  // chosen file model) survive.
+  let mcpServerParams: Record<string, unknown>;
   if (input.reuseSlug) {
     authz.require("read", "Collection");
     const existing = await loadCollectionBySlug(input.reuseSlug);
@@ -278,6 +283,7 @@ export async function applySpaceSetupCommand(
     collectionId = existing.id;
     mcpServerId = server.id;
     mcpServerSlug = server.slug;
+    mcpServerParams = server.parameterValues ?? {};
   } else {
     const created = await createCollectionCommand(authz, {
       slug: input.newSpace!.slug,
@@ -290,6 +296,28 @@ export async function applySpaceSetupCommand(
     collectionId = created.collection.id;
     mcpServerId = created.mcpServer.id;
     mcpServerSlug = created.mcpServer.slug;
+    mcpServerParams = created.mcpServer.parameterValues ?? {};
+  }
+
+  // Turn the operator's "what can this assistant do?" choices into endpoint tool
+  // toggles — the paired endpoint is search-only by default, so this is what
+  // actually makes datasets / file-upload materialize (the grant capability is
+  // only a filter over what the endpoint exposes). Merge onto existing params so
+  // nothing is clobbered; the resolve pipeline in the command derives the
+  // uploaded-file embedding model from the collections and back-fills default
+  // completion/groundedness models. Idempotent on reuse.
+  const caps = input.capabilities;
+  if (caps && (caps.enableTabular || caps.enableFileUpload)) {
+    const next: Record<string, unknown> = { ...mcpServerParams };
+    if (caps.enableTabular) next.enable_tabular = true;
+    if (caps.enableFileUpload) {
+      next.enable_file_upload = true;
+      // Preserve an already-configured chat model on the reuse path.
+      if (next.file_completion_model_id == null && caps.fileCompletionModelId) {
+        next.file_completion_model_id = caps.fileCompletionModelId;
+      }
+    }
+    await updateMcpServerParametersCommand(authz, mcpServerSlug, next);
   }
 
   // Install each chosen source INTO the new space. Re-parse through the install

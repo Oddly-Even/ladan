@@ -4,7 +4,10 @@ import { getLocale } from "next-intl/server";
 import { authzFromSession } from "@/lib/auth/authz";
 import type { AppLocale } from "@/i18n/routing";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
-import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
+import {
+  listCompletionModelOptions,
+  loadDefaultHelperCompletionModel,
+} from "@/lib/providers/completion-models";
 import { resolveReachTargets, type ReachTargets } from "@/lib/commands/integrations";
 import { loadGoalExampleOverride } from "@/lib/goal-settings/store";
 import { resolveGoalExamples } from "@/lib/goal-settings/defaults";
@@ -15,6 +18,9 @@ export type GoalFunnelInputs = {
   canUse: boolean;
   availableModels: { id: string; name: string; providerLabel: string }[];
   defaultEmbeddingModelId?: string;
+  /** Completion models for the capabilities step's uploaded-file chat-model picker. */
+  completionModels: { id: string; name: string; providerLabel: string }[];
+  defaultCompletionModelId?: string;
   /** Configured downstream chat integrations the new space can be exposed to. */
   reachTargets: ReachTargets;
   /** Operator-customizable starter example chips for step 1 (override ?? coded defaults). */
@@ -38,14 +44,16 @@ export async function loadGoalFunnelInputs(): Promise<GoalFunnelInputs> {
     return {
       canUse: false,
       availableModels: [],
+      completionModels: [],
       reachTargets: { openwebui: [], eneo: [] },
       goalExamples: [],
     };
   }
 
   const locale = (await getLocale()) as AppLocale;
-  const [modelOptions, reachTargets, goalExampleOverride] = await Promise.all([
+  const [modelOptions, completionOptions, reachTargets, goalExampleOverride] = await Promise.all([
     listEmbeddingModelOptions(),
+    listCompletionModelOptions(),
     resolveReachTargets(authz),
     loadGoalExampleOverride(),
   ]);
@@ -54,6 +62,8 @@ export async function loadGoalFunnelInputs(): Promise<GoalFunnelInputs> {
     canUse: true,
     availableModels: modelOptions.models,
     defaultEmbeddingModelId: modelOptions.defaultId,
+    completionModels: completionOptions.models,
+    defaultCompletionModelId: completionOptions.defaultId,
     reachTargets,
     goalExamples: resolveGoalExamples(locale, goalExampleOverride),
   };
