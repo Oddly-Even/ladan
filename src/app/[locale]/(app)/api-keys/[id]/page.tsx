@@ -2,13 +2,8 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 
-import { KeyRound } from "lucide-react";
-
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/page-header";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { authorize, requireCan } from "@/lib/auth/authz";
 import { getSession } from "@/lib/auth/session";
 import { loadCreators } from "@/lib/audit/creators";
@@ -50,11 +45,12 @@ import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyAccessEditor } from "./_components/api-key-access-editor";
 import { ApiKeyManageActions } from "./_components/api-key-manage-actions";
 import { ApiKeyRelationCard } from "./_components/api-key-relation-card";
+import { ApiKeyDetailHeader } from "./_components/api-key-detail-header";
 import { ApiKeyDetailTabs } from "./_components/api-key-detail-tabs";
+import { ApiKeyReachStrip } from "./_components/api-key-reach-strip";
 import { API_KEY_DETAIL_TABS, type ApiKeyDetailTab } from "./_components/api-key-detail-tabs-meta";
 import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
 import { ApiKeyPushSourcesCard } from "./_components/api-key-push-sources-card";
-import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 import { ApiKeyProvisionPanel } from "../_components/api-key-provision-panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Footprints } from "lucide-react";
@@ -103,7 +99,7 @@ export default async function ApiKeyDetailPage({
     launchKit,
     t,
     tList,
-    tScope,
+    tProvision,
     fmt,
     tabularCollectionIds,
     binding,
@@ -124,7 +120,7 @@ export default async function ApiKeyDetailPage({
     apiKeyLaunchKitAction(id),
     getTranslations("ApiKeys.detail"),
     getTranslations("ApiKeys.list"),
-    getTranslations("ApiKeys.scope"),
+    getTranslations("ApiKeys.provision"),
     getFormatter(),
     listCollectionIdsWithTabularFiles(),
     findBindingForGrant(id),
@@ -211,77 +207,46 @@ export default async function ApiKeyDetailPage({
   const session = await getSession();
   const createdBy = (await loadCreators("api_key", [key.id])).get(key.id) ?? null;
 
+  // The reach strip's inputs — everything already fetched above. Names resolve
+  // through the loaded collections; the MCP tool count sums the effective
+  // (ceiling-clamped) tools across reachable endpoints.
+  const collectionNameById = new Map(collections.map((c) => [c.id, c.name]));
+  const reachStrip = (
+    <ApiKeyReachStrip
+      spaces={{
+        names: key.collectionIds.map((cid) => collectionNameById.get(cid) ?? cid),
+        total: collections.length,
+      }}
+      capabilities={key.capabilities}
+      mcpToolCount={
+        key.surfaces.includes("mcp")
+          ? effectiveEndpoints.reduce((sum, e) => sum + e.tools.length, 0)
+          : null
+      }
+      rest={key.surfaces.includes("rest")}
+      linkedLabel={binding ? tProvision(`integration.${binding.targetType}`) : null}
+      reachesNothing={!isChatGrant && connectEndpoints.length === 0}
+      showEditLink={!isChatGrant}
+    />
+  );
+
   return (
     <div>
-      <PageHeader
-        backHref="/api-keys"
-        backLabel={t("backLabel")}
-        title={<ApiKeyNameEditor apiKeyId={key.id} name={key.name} />}
-        media={
-          <Avatar size="lg" className="rounded-md">
-            <AvatarFallback className="bg-brand-muted text-foreground rounded-md">
-              <KeyRound className="size-5" strokeWidth={1.75} aria-hidden />
-            </AvatarFallback>
-          </Avatar>
-        }
-        subtitle={
-          <span className="grid gap-2">
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
-              <span>{tList("preview", { token: key.tokenPreview })}</span>
-              <span aria-hidden>·</span>
-              {key.surfaces.map((s) => (
-                <Badge key={s} variant="soft" className="font-mono text-[11px]">
-                  {tList(`surface.${s}`)}
-                </Badge>
-              ))}
-              {key.capabilities !== null ? (
-                <Badge variant="neutral" className="font-mono text-[11px]">
-                  {tScope("capabilitiesCount", { count: key.capabilities.length })}
-                </Badge>
-              ) : null}
-              {key.collectionIds.length > 0 ? (
-                <Badge variant="neutral" className="font-mono text-[11px]">
-                  {tScope("collectionsCount", { count: key.collectionIds.length })}
-                </Badge>
-              ) : null}
-              {key.revokedAt ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <Badge variant="outline" className="font-mono text-[11px]">
-                    {tList("revoked")}
-                  </Badge>
-                </>
-              ) : null}
-              <span aria-hidden>·</span>
-              <span>
-                {key.lastUsedAt
-                  ? tList("lastUsed", { date: fmt.relativeTime(key.lastUsedAt) })
-                  : tList("lastUsedNever")}
-              </span>
-              <span aria-hidden>·</span>
-              {grantCost.length > 0 ? (
-                <span className="inline-flex items-baseline gap-1">
-                  <CostAmounts amounts={grantCost} formatter={fmt} inline />
-                  <span>{tList("per30d")}</span>
-                </span>
-              ) : (
-                <span>{tList("cost30dNone")}</span>
-              )}
-            </span>
-            <CreatedByMeta
-              createdAtIso={new Date(key.createdAt).toISOString()}
-              createdBy={createdBy}
-              createdByIsSelf={
-                !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
-              }
-            />
-          </span>
-        }
+      <ApiKeyDetailHeader
+        apiKeyId={key.id}
+        name={key.name}
+        tokenPreview={key.tokenPreview}
+        surfaces={key.surfaces}
+        capabilityCount={key.capabilities === null ? null : key.capabilities.length}
+        collectionCount={key.collectionIds.length}
+        lastUsedAt={key.lastUsedAt}
+        revoked={key.revokedAt !== null}
       />
 
       <div className="mt-5">
         <ApiKeyDetailTabs
           initialTab={initialTab}
+          topSlot={reachStrip}
           connect={
             isChatGrant ? (
               <ChatGrantNotice />
@@ -400,6 +365,29 @@ export default async function ApiKeyDetailPage({
                 revoked={key.revokedAt !== null}
               />
               <ApiKeyRelationCard related={relatedGrants} />
+              {/* Provenance + serving cost — lived in the old header block; the
+                  compact one-row header has no room, so they land here. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
+                <CreatedByMeta
+                  createdAtIso={new Date(key.createdAt).toISOString()}
+                  createdBy={createdBy}
+                  createdByIsSelf={
+                    !!createdBy &&
+                    createdBy.kind === "operator" &&
+                    createdBy.ref === session?.userId
+                  }
+                />
+                <span className="text-muted-foreground font-mono text-[12px]">
+                  {grantCost.length > 0 ? (
+                    <span className="inline-flex items-baseline gap-1">
+                      <CostAmounts amounts={grantCost} formatter={fmt} inline />
+                      <span>{tList("per30d")}</span>
+                    </span>
+                  ) : (
+                    tList("cost30dNone")
+                  )}
+                </span>
+              </div>
             </div>
           }
         />

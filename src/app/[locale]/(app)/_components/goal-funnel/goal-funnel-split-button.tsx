@@ -38,12 +38,15 @@ export function GoalFunnelSplitButton({
   children,
   menuLabel,
   blankItem,
+  size = "default",
 }: {
   children: React.ReactNode;
   /** Optional mono header above the menu items (e.g. "Skapa åtkomst"). */
   menuLabel?: string;
   /** Optional plain path; omit when the main button already covers "blank". */
   blankItem?: SplitBlankItem;
+  /** Match the caret to a compact (`sm`) main button. */
+  size?: "default" | "sm";
 }) {
   const t = useTranslations("GoalFunnel");
   const funnel = useGoalFunnel();
@@ -54,7 +57,13 @@ export function GoalFunnelSplitButton({
       {children}
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button type="button" size="icon" aria-label={t("splitMenuAria")} />}
+          render={
+            <Button
+              type="button"
+              size={size === "sm" ? "icon-sm" : "icon"}
+              aria-label={t("splitMenuAria")}
+            />
+          }
         >
           <ChevronDown className="size-4" />
         </DropdownMenuTrigger>

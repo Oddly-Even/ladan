@@ -24,6 +24,7 @@ export function InlineEditableTitle({
   cancelLabel,
   maxLength = 120,
   placeholder,
+  compact = false,
 }: {
   value: string;
   onSave: (next: string) => Promise<void>;
@@ -32,7 +33,12 @@ export function InlineEditableTitle({
   cancelLabel: string;
   maxLength?: number;
   placeholder?: string;
+  /** Match a compact (~18px) heading row instead of the 22px page-header title. */
+  compact?: boolean;
 }) {
+  const textClass = compact
+    ? "text-[18px] leading-6 font-semibold tracking-[-0.015em]"
+    : "text-[22px] leading-7 font-semibold tracking-[-0.015em]";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -88,7 +94,7 @@ export function InlineEditableTitle({
       <span className="-mx-1 inline-grid items-center">
         <span
           aria-hidden
-          className="font-heading invisible col-start-1 row-start-1 px-1 text-[22px] leading-7 font-semibold tracking-[-0.015em] whitespace-pre"
+          className={`font-heading invisible col-start-1 row-start-1 px-1 whitespace-pre ${textClass}`}
         >
           {draft || placeholder || " "}
         </span>
@@ -109,7 +115,7 @@ export function InlineEditableTitle({
               setEditing(false);
             }
           }}
-          className="font-heading text-foreground ring-border focus-visible:ring-brand-ring col-start-1 row-start-1 w-full min-w-0 rounded-sm bg-transparent px-1 text-[22px] leading-7 font-semibold tracking-[-0.015em] ring-1 outline-none focus-visible:ring-[3px]"
+          className={`font-heading text-foreground ring-border focus-visible:ring-brand-ring col-start-1 row-start-1 w-full min-w-0 rounded-sm bg-transparent px-1 ring-1 outline-none focus-visible:ring-[3px] ${textClass}`}
         />
       </span>
       <Button

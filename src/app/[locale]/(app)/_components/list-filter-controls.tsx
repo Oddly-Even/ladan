@@ -339,7 +339,7 @@ export function ListFilterControls({
   );
 }
 
-function FacetFilter({
+export function FacetFilter({
   filter,
   selected,
   onSelect,
@@ -454,7 +454,7 @@ function FacetFilter({
  * One popover holds every parked facet as its own labelled group, so the bar
  * stays a single tidy row no matter how many filters a list defines.
  */
-function MoreFilters({
+export function MoreFilters({
   filters,
   values,
   onSelect,
