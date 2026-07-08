@@ -22,6 +22,7 @@ import {
   Tags,
   Users,
   Wand2,
+  Waypoints,
 } from "lucide-react";
 
 import type { Action, Subject } from "@/lib/auth/rbac";
@@ -61,6 +62,8 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 
 export const TOP_LEVEL: NavEntry[] = [
   { href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
+  // The pipeline lens shows delivery reach, so it is gated like /api-keys.
+  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["manage", "ApiKey"] },
 ];
 
 /** Innehåll — everything the deployment knows, one registry for every source kind. */

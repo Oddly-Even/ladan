@@ -587,6 +587,7 @@
     "home": "Gå till översikten",
     "nav": {
       "dashboard": "Översikt",
+      "pipeline": "Flöde",
       "sources": "Källor",
       "collections": "Kunskapsytor",
       "tags": "Taggar",
@@ -617,6 +618,35 @@
     },
     "userMenu": {
       "signOut": "Logga ut"
+    }
+  },
+  "Pipeline": {
+    "metaTitle": "Flöde",
+    "title": "Flöde",
+    "subtitle": "Hela leveranskedjan i en vy: källor blir kunskapsytor som levereras till dina AI-verktyg. Välj ett kort för att se allt som hänger ihop med det.",
+    "lanes": {
+      "sources": "Källor",
+      "spaces": "Kunskapsytor",
+      "deliveries": "Leveranser",
+      "tools": "Verktyg"
+    },
+    "kind": {
+      "web": "Webb",
+      "push": "Push-API",
+      "manual_upload": "Uppladdning",
+      "dataset": "Dataset",
+      "curated": "Kurerad"
+    },
+    "chatTool": "Quickstart-chatt",
+    "allSpaces": "Når alla kunskapsytor",
+    "spaceCount": "{count, plural, one {Når # kunskapsyta} other {Når # kunskapsytor}}",
+    "more": "+{count} till",
+    "open": "Öppna",
+    "empty": {
+      "sources": "Inga källor än.",
+      "spaces": "Inga kunskapsytor än.",
+      "deliveries": "Inga leveranser än.",
+      "tools": "Inga verktyg anslutna än."
     }
   },
   "Theme": {

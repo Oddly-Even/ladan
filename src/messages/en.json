@@ -587,6 +587,7 @@
     "home": "Go to dashboard",
     "nav": {
       "dashboard": "Dashboard",
+      "pipeline": "Flow",
       "sources": "Sources",
       "collections": "Knowledge spaces",
       "tags": "Tags",
@@ -617,6 +618,35 @@
     },
     "userMenu": {
       "signOut": "Sign out"
+    }
+  },
+  "Pipeline": {
+    "metaTitle": "Flow",
+    "title": "Flow",
+    "subtitle": "The whole delivery chain in one view: sources become knowledge spaces that are delivered to your AI tools. Select a card to see everything connected to it.",
+    "lanes": {
+      "sources": "Sources",
+      "spaces": "Knowledge spaces",
+      "deliveries": "Deliveries",
+      "tools": "Tools"
+    },
+    "kind": {
+      "web": "Web",
+      "push": "Push API",
+      "manual_upload": "Manual upload",
+      "dataset": "Dataset",
+      "curated": "Curated"
+    },
+    "chatTool": "Quickstart chat",
+    "allSpaces": "Reaches all knowledge spaces",
+    "spaceCount": "{count, plural, one {Reaches # knowledge space} other {Reaches # knowledge spaces}}",
+    "more": "+{count} more",
+    "open": "Open",
+    "empty": {
+      "sources": "No sources yet.",
+      "spaces": "No knowledge spaces yet.",
+      "deliveries": "No deliveries yet.",
+      "tools": "No tools connected yet."
     }
   },
   "Theme": {
