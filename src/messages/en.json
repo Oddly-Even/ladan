@@ -2248,7 +2248,8 @@
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
-        "mcp": "Endpoints",
+        "mcp": "Delivery",
+        "quality": "Quality",
         "filesBadge": "+ Files"
       },
       "overview": {
@@ -2653,14 +2654,29 @@
     },
     "mcpExposure": {
       "title": "Endpoints",
-      "createGrant": "Create grant",
-      "grantsTitle": "Access",
-      "grantsEmpty": "No grants expose this knowledge space yet.",
-      "emptyTitle": "No endpoint yet",
-      "emptyDescription": "This Knowledge space is reachable through its paired knowledge endpoint. Create a grant to let an integration reach it.",
+      "endpointsHint": "Technical detail: the knowledge space is reachable through its paired knowledge endpoint, which is provisioned automatically.",
+      "createGrant": "Deliver this space",
+      "grantsTitle": "Deliveries",
+      "grantsEmptyTitle": "No deliveries yet",
+      "grantsEmpty": "No delivery reaches this knowledge space yet. Create one to make it searchable from an AI tool.",
+      "emptyDescription": "This knowledge space is reachable through its paired knowledge endpoint.",
+      "destinationChat": "Chat endpoint",
+      "destinationNone": "No destination",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
+    },
+    "quality": {
+      "gapsTitle": "Knowledge gaps",
+      "gapsSubtitle": "Open gaps in this knowledge space — questions that got weak answers.",
+      "gapsEmpty": "No open knowledge gaps in this knowledge space.",
+      "gapsLink": "Open Insights",
+      "queryCount": "{count, plural, one {# query} other {# queries}}",
+      "lastSeen": "last {when}",
+      "evalsTitle": "Evaluations",
+      "evalsSubtitle": "Evaluation sets that cover this knowledge space.",
+      "evalsEmpty": "No evaluation sets cover this knowledge space yet.",
+      "evalsLink": "Open Evaluation"
     },
     "sourceCatalog": {
       "heading": "Sources",

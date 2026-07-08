@@ -2223,7 +2223,8 @@
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
-        "mcp": "Endpoints",
+        "mcp": "Leverans",
+        "quality": "Kvalitet",
         "filesBadge": "+ Filer"
       },
       "overview": {
@@ -2628,14 +2629,29 @@
     },
     "mcpExposure": {
       "title": "Endpoints",
-      "createGrant": "Skapa åtkomst",
-      "grantsTitle": "Åtkomst",
-      "grantsEmpty": "Inga åtkomster exponerar den här kunskapsytan än.",
-      "emptyTitle": "Ingen endpoint än",
-      "emptyDescription": "Den här kunskapsytan nås via sin parkopplade kunskapsendpoint. Skapa en åtkomst för att låta en integration nå den.",
+      "endpointsHint": "Teknisk detalj: kunskapsytan nås via sin parkopplade kunskapsendpoint, som skapas automatiskt.",
+      "createGrant": "Leverera denna yta",
+      "grantsTitle": "Leveranser",
+      "grantsEmptyTitle": "Inga leveranser än",
+      "grantsEmpty": "Ingen leverans når den här kunskapsytan än. Skapa en för att göra den sökbar från ett AI-verktyg.",
+      "emptyDescription": "Den här kunskapsytan nås via sin parkopplade kunskapsendpoint.",
+      "destinationChat": "Chatt-endpoint",
+      "destinationNone": "Utan destination",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
+    },
+    "quality": {
+      "gapsTitle": "Kunskapsluckor",
+      "gapsSubtitle": "Öppna luckor i den här kunskapsytan — frågor som fått svaga svar.",
+      "gapsEmpty": "Inga öppna kunskapsluckor i den här kunskapsytan.",
+      "gapsLink": "Öppna Insikter",
+      "queryCount": "{count, plural, one {# fråga} other {# frågor}}",
+      "lastSeen": "senast {when}",
+      "evalsTitle": "Utvärderingar",
+      "evalsSubtitle": "Utvärderingsset som omfattar den här kunskapsytan.",
+      "evalsEmpty": "Inga utvärderingsset omfattar den här kunskapsytan än.",
+      "evalsLink": "Öppna Utvärdering"
     },
     "sourceCatalog": {
       "heading": "Källor",

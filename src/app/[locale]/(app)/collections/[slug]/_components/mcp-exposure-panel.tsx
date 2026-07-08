@@ -15,17 +15,16 @@ import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 
 type WizardOption = { id: string; slug: string; name: string };
-type ScopedKey = { id: string; name: string };
+type ScopedKeyDestination = { type: string; label: string | null } | null;
+type ScopedKey = { id: string; name: string; destination: ScopedKeyDestination };
 
 /**
- * Panel on the Collection detail page's MCP tab. Two jobs:
- *   1. List the MCP **endpoint(s)** this Collection is reachable through —
- *      read-only; a Collection gets a paired knowledge endpoint at creation
- *      (see `ensurePairedKnowledgeEndpoint`) and operators can wire it into
- *      further endpoints from the MCP servers page.
- *   2. Let the operator **expose the Collection** by minting an API key (grant)
- *      pre-scoped to it (the wizard is the same `/api-keys` flow, pre-checked),
- *      and see which grants already scope to it.
+ * Panel on the Collection detail page's Leverans tab. Deliveries lead: the
+ * grants whose ceiling includes this Collection (with the destination each one
+ * runs in), plus a pre-scoped "deliver this space" wizard (the same `/api-keys`
+ * flow, pre-checked). The paired knowledge endpoint(s) render below as the
+ * technical plumbing they are (endpoint demotion — an auto-provisioned detail,
+ * not the object the operator reasons about).
  */
 export function McpExposurePanel({
   servers,
@@ -50,65 +49,79 @@ export function McpExposurePanel({
     />
   );
 
+  function destinationText(dest: ScopedKeyDestination): string | null {
+    if (!dest) return null;
+    if (dest.type === "chat") return t("destinationChat");
+    const vendor =
+      dest.type === "eneo" ? "Eneo" : dest.type === "openwebui" ? "OpenWebUI" : dest.type;
+    return dest.label ? `${vendor} · ${dest.label}` : vendor;
+  }
+
   return (
     <aside className="grid gap-6 lg:sticky lg:top-7 lg:self-start">
       <section className="grid gap-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
-            {t("title")}
+            {t("grantsTitle")}
           </h2>
-          {servers.length > 0 ? createGrant : null}
+          {createGrant}
         </div>
-
-        {servers.length === 0 ? (
+        {scopedKeys.length === 0 ? (
           <Card className="px-4">
             <EmptyState
               size="sm"
               icon={<Plug className="size-4" strokeWidth={1.5} />}
-              title={t("emptyTitle")}
-              description={t("emptyDescription")}
-              primaryAction={createGrant}
+              title={t("grantsEmptyTitle")}
+              description={t("grantsEmpty")}
             />
           </Card>
         ) : (
           <div className="grid gap-2">
-            {servers.map((s) => (
-              <ServerCard key={s.id} server={s} />
-            ))}
+            {scopedKeys.map((key) => {
+              const destination = destinationText(key.destination);
+              return (
+                <Card
+                  key={key.id}
+                  className="flex-row items-center justify-between gap-3 px-4 py-2.5"
+                >
+                  <div className="grid min-w-0 gap-0.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span aria-hidden className="bg-brand size-1.5 shrink-0 rounded-full" />
+                      <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
+                        {key.name}
+                      </span>
+                    </div>
+                    <span className="text-muted-foreground truncate pl-3.5 text-[11px]">
+                      {destination ?? t("destinationNone")}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/api-keys/${key.id}`}
+                    className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-[11px] transition-colors"
+                  >
+                    {t("manageLink")}
+                    <ArrowUpRight className="size-3" aria-hidden />
+                  </Link>
+                </Card>
+              );
+            })}
           </div>
         )}
       </section>
 
       <section className="grid gap-3">
         <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
-          {t("grantsTitle")}
+          {t("title")}
         </h2>
-        {scopedKeys.length === 0 ? (
-          <p className="text-muted-foreground text-[12px] leading-snug">{t("grantsEmpty")}</p>
+        <p className="text-muted-foreground -mt-2 text-[11.5px] leading-snug">
+          {t("endpointsHint")}
+        </p>
+        {servers.length === 0 ? (
+          <p className="text-muted-foreground text-[12px] leading-snug">{t("emptyDescription")}</p>
         ) : (
           <div className="grid gap-2">
-            {scopedKeys.map((key) => (
-              <Card
-                key={key.id}
-                className="flex-row items-center justify-between gap-3 px-4 py-2.5"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden className="bg-brand size-1.5 shrink-0 rounded-full" />
-                  <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
-                    {key.name}
-                  </span>
-                  <Badge variant="outline" className="font-mono">
-                    api-key
-                  </Badge>
-                </div>
-                <Link
-                  href={`/api-keys/${key.id}`}
-                  className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-[11px] transition-colors"
-                >
-                  {t("manageLink")}
-                  <ArrowUpRight className="size-3" aria-hidden />
-                </Link>
-              </Card>
+            {servers.map((s) => (
+              <ServerCard key={s.id} server={s} />
             ))}
           </div>
         )}

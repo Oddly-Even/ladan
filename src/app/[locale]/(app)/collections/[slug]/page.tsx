@@ -18,6 +18,9 @@ import { collectionDerivedClassification } from "@/lib/sources/classification-ro
 import { ClearanceWarning } from "@/components/confidentiality/clearance-warning";
 import { DerivedClassificationSummary } from "@/components/sources/derived-classification-summary";
 import { collectionUsageSummary } from "@/lib/usage/summary";
+import { listGapClusters } from "@/lib/analytics/gap-clusters";
+import { listEvalSetsForCollection } from "@/lib/eval/store";
+import { findBindingsForGrants } from "@/lib/grants/target-bindings";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +33,7 @@ import { CollectionActions } from "./collection-actions";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { AudienceMetadataCard } from "./_components/audience-metadata-card";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
+import { CollectionQualityPanel } from "./_components/collection-quality-panel";
 import { SourceCatalogPanel } from "./source-catalog-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
@@ -65,6 +69,8 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     browsable,
     clearance,
     derived,
+    openGaps,
+    evalSets,
   ] = await Promise.all([
     listSourceCatalog(c.slug, model.id),
     listMcpServersForCollection(c.slug),
@@ -75,7 +81,30 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     hasBrowsableContent(c.id),
     collectionEmbeddingClearance(c.id),
     collectionDerivedClassification(c.id),
+    listGapClusters({ status: "open", collectionId: c.id }),
+    listEvalSetsForCollection(c.id),
   ]);
+
+  // Destination per delivery reaching this space: the integration binding
+  // (Eneo space name / OpenWebUI model), the completion-endpoint chat surface,
+  // or headless. Same resolution as the Leveranser panel.
+  const scopedBindings = await findBindingsForGrants(scopedKeys.map((k) => k.id));
+  const bindingByGrant = new Map(scopedBindings.map((b) => [b.apiKeyId, b]));
+  const deliveryRows = scopedKeys.map((k) => {
+    const binding = bindingByGrant.get(k.id);
+    const destination = binding
+      ? {
+          type: binding.targetType as string,
+          label:
+            binding.targetType === "eneo"
+              ? (binding.targetMeta?.spaceName ?? binding.targetRef)
+              : binding.targetRef,
+        }
+      : k.surfaces.includes("chat")
+        ? { type: "chat", label: null }
+        : null;
+    return { id: k.id, name: k.name, destination };
+  });
 
   // The resource's current user content tags — the editor's starting set.
   const contentTags = tags
@@ -188,6 +217,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="endpoints">{t("tabs.mcp")}</TabsTrigger>
+          <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview">
@@ -261,10 +291,14 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         <TabsContent value="endpoints">
           <McpExposurePanel
             servers={mcpServers}
-            scopedKeys={scopedKeys.map((k) => ({ id: k.id, name: k.name }))}
+            scopedKeys={deliveryRows}
             collectionId={c.id}
             wizardCollections={wizardCollections}
           />
+        </TabsContent>
+
+        <TabsContent value="quality">
+          <CollectionQualityPanel gaps={openGaps} evalSets={evalSets} />
         </TabsContent>
       </Tabs>
     </div>

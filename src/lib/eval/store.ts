@@ -310,6 +310,16 @@ export async function listRuns(setId: string) {
     .orderBy(desc(evalRun.createdAt));
 }
 
+/** Eval sets whose collection snapshot includes this collection — the space quality tab. */
+export async function listEvalSetsForCollection(collectionId: string) {
+  return db
+    .select({ id: evalSet.id, name: evalSet.name, createdAt: evalSet.createdAt })
+    .from(evalSet)
+    .innerJoin(evalSetCollection, eq(evalSetCollection.evalSetId, evalSet.id))
+    .where(eq(evalSetCollection.collectionId, collectionId))
+    .orderBy(desc(evalSet.createdAt));
+}
+
 /**
  * Recent runs whose A or B arm actually exercised this grant — the truthful
  * "how does this delivery score" list for the grant detail's quality tab. The
