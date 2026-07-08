@@ -580,11 +580,10 @@
   },
   "Sidebar": {
     "groups": {
+      "content": "Content",
       "knowledge": "Knowledge",
-      "serving": "API",
+      "delivery": "Delivery",
       "operations": "Operations",
-      "dataSources": "Data sources",
-      "compliance": "Compliance",
       "administration": "Administration",
       "reference": "Reference"
     },
@@ -592,36 +591,29 @@
     "home": "Go to dashboard",
     "nav": {
       "dashboard": "Dashboard",
+      "sources": "Sources",
       "collections": "Knowledge spaces",
       "tags": "Tags",
-      "evaluations": "Evaluation",
       "insights": "Insights",
-      "sources": "All sources",
-      "pushSources": "Push API",
-      "curatedSources": "Curated",
-      "web": "Web",
-      "webHealth": "Health",
-      "personalData": "Personal data",
-      "crawls": "Web crawls",
-      "mcpServers": "Endpoints",
+      "evaluations": "Evaluation",
+      "apiKeys": "Deliveries",
       "prompts": "Prompts",
-      "health": "Health",
-      "users": "Users",
-      "apiKeys": "Access",
-      "providers": "Models",
+      "costs": "Costs",
+      "usage": "Storage",
+      "observability": "Telemetry",
+      "systemStatus": "System status",
+      "mcpServers": "Endpoints",
       "completionEndpoints": "Chat endpoints",
+      "audit": "Logs",
+      "sessions": "Sessions",
+      "users": "Users",
+      "providers": "Models",
+      "personalData": "Personal data",
+      "settings": "Settings",
       "integrations": "Integrations",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "apiDocs": "API docs",
-      "observability": "Telemetry",
-      "systemStatus": "System status",
-      "audit": "Logs",
-      "sessions": "Sessions",
-      "usage": "Storage",
-      "openData": "Open data",
-      "costs": "Costs",
-      "settings": "Settings"
+      "apiDocs": "API docs"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -664,7 +656,7 @@
       "health": "Health",
       "mcpServers": "Endpoints",
       "users": "Users",
-      "apiKeys": "Access",
+      "apiKeys": "Deliveries",
       "providers": "Models",
       "sources": "Overview",
       "evaluations": "Evaluation",
@@ -986,7 +978,7 @@
     },
     "header": {
       "title": "Dashboard",
-      "subtitle": "Operational snapshot across knowledge spaces, data source updates, and MCP exposure."
+      "subtitle": "You gather content, organize it into knowledge spaces, and deliver it to your AI tools."
     },
     "metrics": {
       "collections": "Knowledge spaces",
@@ -3209,19 +3201,19 @@
       "error": "Could not update push source access"
     },
     "page": {
-      "metaTitle": "Access",
-      "title": "Access",
-      "subtitle": "Grant an integration — an assistant, OpenWebUI, or an agent — scoped access to your endpoints. Each grant carries a bearer token, shown exactly once at creation; store it with the same hygiene you'd give a production secret.",
-      "newButton": "+ New grant"
+      "metaTitle": "Deliveries",
+      "title": "Deliveries",
+      "subtitle": "A delivery gives an AI tool — an assistant, OpenWebUI, or an agent — scoped access to your knowledge. Each delivery carries a bearer token, shown exactly once at creation; store it with the same hygiene you'd give a production secret.",
+      "newButton": "+ New delivery"
     },
     "createMenu": {
-      "label": "Create grant",
-      "blankTitle": "Blank grant",
+      "label": "Create delivery",
+      "blankTitle": "Blank delivery",
       "blankDescription": "Start from a blank form"
     },
     "empty": {
-      "title": "No access grants yet",
-      "subtitle": "Create one to let an integration reach your endpoints."
+      "title": "No deliveries yet",
+      "subtitle": "Create one to let an AI tool reach your knowledge."
     },
     "columns": {
       "name": "Name",
@@ -4145,10 +4137,10 @@
         "next": "Next",
         "page": "Go to page {page}"
       },
-      "metaTitle": "Data sources",
-      "title": "Data sources",
-      "subtitle": "One place for every configured source type. Web crawls, manual uploads, and push feeds all end up as source documents for knowledge spaces.",
-      "emptyTitle": "No data sources yet",
+      "metaTitle": "Sources",
+      "title": "Sources",
+      "subtitle": "Everything your instance knows, however it arrives. Web crawls, uploads, push feeds, curated documents, and open data all end up as source documents for knowledge spaces.",
+      "emptyTitle": "No sources yet",
       "emptyDescription": "Add a source to a knowledge space to start feeding documents into knowledge spaces.",
       "filters": {
         "searchLabel": "Search",
@@ -4158,7 +4150,11 @@
         "emptyTitle": "No sources match",
         "emptyDescription": "Adjust your search to see more sources.",
         "tagLabel": "Tag",
-        "allTags": "All tags"
+        "allTags": "All tags",
+        "kindLabel": "Kind",
+        "allKinds": "All kinds",
+        "statusLabel": "Status",
+        "allStatuses": "All statuses"
       },
       "summary": {
         "total": "Total",
@@ -4167,15 +4163,21 @@
         "webDetail": "Crawl and sitemap sources",
         "push": "Push API",
         "pushDetail": "External systems upsert documents",
-        "manualUpload": "Manual uploads",
-        "manualUploadDetail": "Files uploaded by operators"
+        "attention": "Needs attention",
+        "attentionDetail": "Sources with failures or overdue runs",
+        "attentionNone": "All sources are healthy"
       },
       "columns": {
         "source": "Source",
         "kind": "Kind",
         "collection": "Knowledge space",
         "documents": "Documents",
+        "status": "Status",
         "created": "Created"
+      },
+      "status": {
+        "ok": "OK",
+        "attention": "Needs attention"
       },
       "kind": {
         "web": "Web",

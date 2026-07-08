@@ -580,11 +580,10 @@
   },
   "Sidebar": {
     "groups": {
+      "content": "Innehåll",
       "knowledge": "Kunskap",
-      "serving": "API",
+      "delivery": "Leverans",
       "operations": "Drift",
-      "dataSources": "Datakällor",
-      "compliance": "Regelefterlevnad",
       "administration": "Administration",
       "reference": "Referens"
     },
@@ -592,36 +591,29 @@
     "home": "Gå till översikten",
     "nav": {
       "dashboard": "Översikt",
+      "sources": "Källor",
       "collections": "Kunskapsytor",
       "tags": "Taggar",
-      "evaluations": "Utvärdering",
       "insights": "Insikter",
-      "sources": "Alla källor",
-      "pushSources": "Push-API",
-      "curatedSources": "Kurerad",
-      "web": "Webb",
-      "webHealth": "Hälsa",
-      "personalData": "Personuppgifter",
-      "crawls": "Webbkällor",
-      "mcpServers": "Endpoints",
+      "evaluations": "Utvärdering",
+      "apiKeys": "Leveranser",
       "prompts": "Prompts",
-      "health": "Hälsa",
-      "users": "Användare",
-      "apiKeys": "Åtkomst",
-      "providers": "Modeller",
+      "costs": "Kostnader",
+      "usage": "Lagring",
+      "observability": "Telemetri",
+      "systemStatus": "Systemstatus",
+      "mcpServers": "Endpoints",
       "completionEndpoints": "Chatt-endpoints",
+      "audit": "Loggar",
+      "sessions": "Sessioner",
+      "users": "Användare",
+      "providers": "Modeller",
+      "personalData": "Personuppgifter",
+      "settings": "Inställningar",
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "apiDocs": "API-dokumentation",
-      "observability": "Telemetri",
-      "systemStatus": "Systemstatus",
-      "audit": "Loggar",
-      "sessions": "Sessioner",
-      "usage": "Lagring",
-      "openData": "Öppna data",
-      "costs": "Kostnader",
-      "settings": "Inställningar"
+      "apiDocs": "API-dokumentation"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -664,7 +656,7 @@
       "health": "Hälsa",
       "mcpServers": "Endpoints",
       "users": "Användare",
-      "apiKeys": "Åtkomst",
+      "apiKeys": "Leveranser",
       "providers": "Modeller",
       "sources": "Översikt",
       "evaluations": "Utvärdering",
@@ -986,7 +978,7 @@
     },
     "header": {
       "title": "Översikt",
-      "subtitle": "Översikt över kunskapsytor, datakällor och MCP-exponering."
+      "subtitle": "Du samlar innehåll, ordnar det i kunskapsytor och levererar det till dina AI-verktyg."
     },
     "metrics": {
       "collections": "Kunskapsytor",
@@ -3184,19 +3176,19 @@
       "error": "Kunde inte uppdatera åtkomst till push-källor"
     },
     "page": {
-      "metaTitle": "Åtkomst",
-      "title": "Åtkomst",
-      "subtitle": "Ge en integration — en assistent, OpenWebUI eller en agent — avgränsad åtkomst till dina endpoints. Varje åtkomst bär en bearer-token som visas exakt en gång vid skapandet; förvara den lika noga som vilken produktionshemlighet som helst.",
-      "newButton": "+ Ny åtkomst"
+      "metaTitle": "Leveranser",
+      "title": "Leveranser",
+      "subtitle": "En leverans ger ett AI-verktyg — en assistent, OpenWebUI eller en agent — avgränsad tillgång till din kunskap. Varje leverans bär en bearer-token som visas exakt en gång vid skapandet; förvara den lika noga som vilken produktionshemlighet som helst.",
+      "newButton": "+ Ny leverans"
     },
     "createMenu": {
-      "label": "Skapa åtkomst",
-      "blankTitle": "Tom åtkomst",
+      "label": "Skapa leverans",
+      "blankTitle": "Tom leverans",
       "blankDescription": "Börja från ett blankt formulär"
     },
     "empty": {
-      "title": "Inga åtkomster ännu",
-      "subtitle": "Skapa en för att låta en integration nå dina endpoints."
+      "title": "Inga leveranser ännu",
+      "subtitle": "Skapa en för att låta ett AI-verktyg nå din kunskap."
     },
     "columns": {
       "name": "Namn",
@@ -4120,10 +4112,10 @@
         "next": "Nästa",
         "page": "Gå till sida {page}"
       },
-      "metaTitle": "Datakällor",
-      "title": "Datakällor",
-      "subtitle": "En samlad vy för alla konfigurerade källtyper. Webbcrawls, manuella uppladdningar och push-flöden blir alla källdokument i kunskapsytor.",
-      "emptyTitle": "Inga datakällor än",
+      "metaTitle": "Källor",
+      "title": "Källor",
+      "subtitle": "Allt innehåll din instans känner till, oavsett hur det kommer in. Webbcrawls, uppladdningar, push-flöden, kurerade dokument och öppna data blir alla källdokument i kunskapsytor.",
+      "emptyTitle": "Inga källor än",
       "emptyDescription": "Lägg till en källa i en kunskapsyta för att börja mata in dokument i kunskapsytor.",
       "filters": {
         "searchLabel": "Sök",
@@ -4133,7 +4125,11 @@
         "emptyTitle": "Inga källor matchar",
         "emptyDescription": "Justera din sökning för att se fler källor.",
         "tagLabel": "Tagg",
-        "allTags": "Alla taggar"
+        "allTags": "Alla taggar",
+        "kindLabel": "Typ",
+        "allKinds": "Alla typer",
+        "statusLabel": "Status",
+        "allStatuses": "Alla statusar"
       },
       "summary": {
         "total": "Totalt",
@@ -4142,15 +4138,21 @@
         "webDetail": "Crawl- och sitemap-källor",
         "push": "Push-API",
         "pushDetail": "Externa system uppdaterar dokument",
-        "manualUpload": "Manuella uppladdningar",
-        "manualUploadDetail": "Filer uppladdade av operatörer"
+        "attention": "Behöver åtgärd",
+        "attentionDetail": "Källor med fel eller försenade körningar",
+        "attentionNone": "Alla källor mår bra"
       },
       "columns": {
         "source": "Källa",
         "kind": "Typ",
         "collection": "Kunskapsyta",
         "documents": "Dokument",
+        "status": "Status",
         "created": "Skapad"
+      },
+      "status": {
+        "ok": "OK",
+        "attention": "Behöver åtgärd"
       },
       "kind": {
         "web": "Webb",

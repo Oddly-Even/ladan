@@ -21,13 +21,12 @@ import { routing, type AppLocale } from "@/i18n/routing";
 import type { AppAbility, UserRole } from "@/lib/auth/rbac";
 import {
   ADMIN,
-  COMPLIANCE,
-  DATA_SOURCES,
+  CONTENT,
+  DELIVERY,
   INTEGRATIONS,
   KNOWLEDGE,
   OPERATIONS,
   REFERENCE,
-  SERVING,
   TOP_LEVEL,
   isHrefActive,
   navFlagOn,
@@ -172,11 +171,10 @@ export function AppSidebar({
     (!entry.can || ability.can(entry.can[0], entry.can[1])) && navFlagOn(entry, featureFlags);
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
+  const content = CONTENT.filter(visible);
   const knowledge = KNOWLEDGE.filter(visible);
-  const serving = SERVING.filter(visible);
-  const dataSources = DATA_SOURCES.filter(visible);
+  const delivery = DELIVERY.filter(visible);
   const operations = OPERATIONS.filter(visible);
-  const compliance = COMPLIANCE.filter(visible);
   const admin = ADMIN.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
@@ -353,11 +351,10 @@ export function AppSidebar({
             <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {renderGroup({ groupKey: "dataSources", entries: dataSources })}
+        {renderGroup({ groupKey: "content", entries: content })}
         {renderGroup({ groupKey: "knowledge", entries: knowledge })}
-        {renderGroup({ groupKey: "serving", entries: serving })}
+        {renderGroup({ groupKey: "delivery", entries: delivery })}
         {renderGroup({ groupKey: "operations", entries: operations })}
-        {renderGroup({ groupKey: "compliance", entries: compliance })}
         {renderGroup({
           groupKey: "administration",
           entries: [...admin, ...integrations],

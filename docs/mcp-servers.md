@@ -200,7 +200,7 @@ Source: `src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/chat/mcp-tools-
 
 ## Auth, bearers, and rotation
 
-Each endpoint has its own auth mode (`api_key` | `oauth` | `none`). An `api_key`-mode endpoint accepts any Access grant whose surfaces include `mcp`. There is no per-endpoint bearer and no per-endpoint access list. Operator sessions are **never** valid for `/mcp/{slug}`. Rotate a lost grant bearer with `POST /api/api-keys/{id}/rotate` (or the Access page). See [Access model](./access-model.md), [Integrations](./integrations.md), and [OAuth setup](./oauth.md).
+Each endpoint has its own auth mode (`api_key` | `oauth` | `none`). An `api_key`-mode endpoint accepts any grant whose surfaces include `mcp`. There is no per-endpoint bearer and no per-endpoint access list. Operator sessions are **never** valid for `/mcp/{slug}`. Rotate a lost grant bearer with `POST /api/api-keys/{id}/rotate` (or the Deliveries page). See [Access model](./access-model.md), [Integrations](./integrations.md), and [OAuth setup](./oauth.md).
 
 ## Caller-scoped API keys (collections + capabilities)
 

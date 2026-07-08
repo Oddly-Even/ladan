@@ -1,18 +1,23 @@
 # Access model (grants, endpoints, collections)
 
 This doc draws the access entities together: the rows behind **Endpoints**,
-**Access** grants, **Collections**, and the tags and end-user bindings that
+grants, **Collections**, and the tags and end-user bindings that
 narrow them. It is the reference companion to the prose in
 [MCP servers](mcp-servers.md) (the mental model) and
 [End-user authentication and access policy](end-user-auth.md) (the human plane).
 
+In the operator UI a grant is presented as a **delivery** ("leverans" in the
+Swedish UI): the named unit that carries knowledge to one AI tool. The domain
+term in code and docs stays `grant`/`api_key` — same convention as
+collection/kunskapsyta.
+
 ## The three objects
 
-| Object           | Table        | UI surface                     | Owns                                                                                   |
-| ---------------- | ------------ | ------------------------------ | -------------------------------------------------------------------------------------- |
-| **Endpoint**     | `mcp_server` | _Access → Endpoints_           | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings. Transport. |
-| **Access grant** | `api_key`    | _Access → Access_              | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
-| **Collection**   | `collection` | _Knowledge → Knowledge spaces_ | A knowledge universe bound to one embedding model. The thing search reaches.           |
+| Object         | Table        | UI surface                     | Owns                                                                                   |
+| -------------- | ------------ | ------------------------------ | -------------------------------------------------------------------------------------- |
+| **Endpoint**   | `mcp_server` | _Operations → Endpoints_       | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings. Transport. |
+| **Grant**      | `api_key`    | _Delivery → Deliveries_        | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
+| **Collection** | `collection` | _Knowledge → Knowledge spaces_ | A knowledge universe bound to one embedding model. The thing search reaches.           |
 
 One sentence each:
 

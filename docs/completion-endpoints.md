@@ -29,7 +29,7 @@ chat's model gets, exactly like any other consumer in the
   public chat never carries a control plane.
 
 The grant's bearer is minted and discarded. Every wire gate rejects the `chat`
-surface, so the grant is pure scope. It appears on the Access page (origin
+surface, so the grant is pure scope. It appears on the Deliveries page (origin
 `completion-endpoint`, grouped under the endpoint's name) as a read-only row
 that links back to the endpoint. Create/rename/re-scope/delete of the endpoint
 keep the grant in lockstep.

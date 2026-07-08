@@ -27,6 +27,9 @@ export type SourceRow = {
   crawlSourceId: string | null;
   documentCount: number;
   failedDocumentCount: number;
+  /** Källhälsa signal folded in from the health overview (plus failed docs). */
+  attention: boolean;
+  healthReason: string | null;
   createdAt: string;
   /** Resolved creator (from the audit log), or null when unknown. */
   createdBy: ActorLabelData | null;
@@ -167,6 +170,30 @@ export function SourcesTable({
         </span>
       ),
       meta: { width: "w-28", hideBelow: "sm" },
+    },
+    {
+      id: "status",
+      header: t("columns.status"),
+      cell: ({ row }) => {
+        const { attention, healthReason } = row.original;
+        if (!attention) {
+          return <span className="text-muted-foreground text-[12px]">{t("status.ok")}</span>;
+        }
+        const badge = (
+          <Badge variant="outline" className="border-warning/30 text-warning">
+            {t("status.attention")}
+          </Badge>
+        );
+        return healthReason ? (
+          <Tooltip>
+            <TooltipTrigger render={badge} />
+            <TooltipContent>{healthReason}</TooltipContent>
+          </Tooltip>
+        ) : (
+          badge
+        );
+      },
+      meta: { width: "w-32", hideBelow: "md" },
     },
     {
       id: "created",

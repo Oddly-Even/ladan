@@ -21,13 +21,12 @@ import {
 import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
 import {
   ADMIN,
-  COMPLIANCE,
-  DATA_SOURCES,
+  CONTENT,
+  DELIVERY,
   INTEGRATIONS,
   KNOWLEDGE,
   OPERATIONS,
   REFERENCE,
-  SERVING,
   TOP_LEVEL,
   navFlagOn,
   type NavEntry,
@@ -40,11 +39,10 @@ import {
  * parent group's section; the top-level dashboard rides with Knowledge.
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
-  { groupKey: "dataSources", entries: DATA_SOURCES },
+  { groupKey: "content", entries: CONTENT },
   { groupKey: "knowledge", entries: [...TOP_LEVEL, ...KNOWLEDGE] },
-  { groupKey: "serving", entries: SERVING },
+  { groupKey: "delivery", entries: DELIVERY },
   { groupKey: "operations", entries: OPERATIONS },
-  { groupKey: "compliance", entries: COMPLIANCE },
   { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS] },
   { groupKey: "reference", entries: REFERENCE },
 ];

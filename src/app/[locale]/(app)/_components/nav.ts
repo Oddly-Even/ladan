@@ -7,16 +7,12 @@ import {
   Database,
   FlaskConical,
   Footprints,
-  Globe,
   HardDrive,
-  HeartPulse,
-  KeyRound,
-  Landmark,
-  Library,
   LayoutDashboard,
+  Library,
   Lightbulb,
   MessagesSquare,
-  NotebookPen,
+  PackageCheck,
   PlugZap,
   ScrollText,
   Server,
@@ -26,7 +22,6 @@ import {
   Tags,
   Users,
   Wand2,
-  Webhook,
 } from "lucide-react";
 
 import type { Action, Subject } from "@/lib/auth/rbac";
@@ -56,9 +51,21 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 // Single source of truth for operator navigation. Consumed by BOTH the
 // sidebar (app-sidebar.tsx) and the ⌘K command palette (command-palette.tsx)
 // so grouping, ordering, and RBAC gating can never drift between the two.
+//
+// The groups mirror the domain pipeline the operator works along:
+// Innehåll (källor) → Kunskap (kunskapsytor) → Leverans (grants to tools),
+// with Drift + Administration as backstage. Kind-specific source pages
+// (/crawls, /sources/push, /sources/curated, /open-data) and the endpoint
+// registries (/mcp-servers, /completion-endpoints) stay routable but are
+// reached from within the plane pages, not from the sidebar.
 
 export const TOP_LEVEL: NavEntry[] = [
   { href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
+];
+
+/** Innehåll — everything the deployment knows, one registry for every source kind. */
+export const CONTENT: NavEntry[] = [
+  { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
 ];
 
 export const KNOWLEDGE: NavEntry[] = [
@@ -74,45 +81,15 @@ export const KNOWLEDGE: NavEntry[] = [
 ];
 
 /**
- * Ladan's serving plane (group header "API"): grants, the MCP/chat endpoints
- * knowledge is served through, and prompts. Vendor pairing pages live in
- * INTEGRATIONS.
+ * Leverans — the grants ("leveranser") that carry knowledge to AI tools, and
+ * the prompts they ship with. Vendor pairing pages live in INTEGRATIONS.
  */
-export const SERVING: NavEntry[] = [
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
-  {
-    href: "/completion-endpoints",
-    labelKey: "nav.completionEndpoints",
-    icon: MessagesSquare,
-    can: ["manage", "CompletionEndpoint"],
-  },
+export const DELIVERY: NavEntry[] = [
+  { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
 ];
 
-export const DATA_SOURCES: NavEntry[] = [
-  {
-    href: "/sources",
-    labelKey: "nav.sources",
-    icon: Database,
-    exact: true,
-    can: ["read", "Source"],
-  },
-  // Källhälsa is cross-cutting (covers every source kind), so it sits as a
-  // top-level sibling of Översikt rather than buried under a Web submenu.
-  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse, can: ["read", "Health"] },
-  { href: "/crawls", labelKey: "nav.web", icon: Globe, can: ["read", "Source"] },
-  { href: "/open-data", labelKey: "nav.openData", icon: Landmark, can: ["read", "Source"] },
-  { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook, can: ["read", "Source"] },
-  {
-    href: "/sources/curated",
-    labelKey: "nav.curatedSources",
-    icon: NotebookPen,
-    can: ["read", "Source"],
-  },
-];
-
-/** Operations / observability (group header "Drift"): spend, storage, telemetry, system + audit. */
+/** Operations / observability (group header "Drift"): spend, storage, telemetry, endpoint registries, system + audit. */
 export const OPERATIONS: NavEntry[] = [
   { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
@@ -125,6 +102,16 @@ export const OPERATIONS: NavEntry[] = [
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
+  // Endpoint registries are plumbing (auto-provisioned per collection / owned
+  // by a leverans); they surface inside those objects and live here as the
+  // raw admin registries only.
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
+  {
+    href: "/completion-endpoints",
+    labelKey: "nav.completionEndpoints",
+    icon: MessagesSquare,
+    can: ["manage", "CompletionEndpoint"],
+  },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
   {
     href: "/sessions",
@@ -135,18 +122,15 @@ export const OPERATIONS: NavEntry[] = [
   },
 ];
 
-export const COMPLIANCE: NavEntry[] = [
+export const ADMIN: NavEntry[] = [
+  { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
+  { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   {
     href: "/compliance/personal-data",
     labelKey: "nav.personalData",
     icon: ShieldCheck,
     can: ["read", "Source"],
   },
-];
-
-export const ADMIN: NavEntry[] = [
-  { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
-  { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   {
     href: "/settings",
     labelKey: "nav.settings",

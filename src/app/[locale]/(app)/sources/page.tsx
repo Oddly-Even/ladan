@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Database, FileUp, Globe, Webhook } from "lucide-react";
+import { Database, Globe, HeartPulse, Webhook } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
+import { loadSourceHealthOverview } from "@/lib/health/source-overview";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { listResourceTags, groupTagsByResourceId } from "@/lib/resource-tags";
@@ -67,16 +68,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, modelOptions, t, tSort, tCommon, tTags, format] = await Promise.all([
-    listAllDataSources(),
-    listCollectionsWithStats(),
-    listEmbeddingModelOptions(),
-    getTranslations("Sources.overview"),
-    getTranslations("Sort"),
-    getTranslations("Common"),
-    getTranslations("ResourceTags"),
-    getFormatter(),
-  ]);
+  const [sources, collections, modelOptions, healthOverview, t, tSort, tCommon, tTags, format] =
+    await Promise.all([
+      listAllDataSources(),
+      listCollectionsWithStats(),
+      listEmbeddingModelOptions(),
+      loadSourceHealthOverview(),
+      getTranslations("Sources.overview"),
+      getTranslations("Sort"),
+      getTranslations("Common"),
+      getTranslations("ResourceTags"),
+      getFormatter(),
+    ]);
+
+  // Källhälsa folded in: web/push/curated/dataset overview entries are keyed by
+  // data_source id and map 1:1 onto rows here; per-file entries (collection-owned
+  // uploads) have no data_source row and stay on the /health drill-down only.
+  const healthById = new Map(healthOverview.all.map((entry) => [entry.id, entry]));
 
   // Tags resolve to the canonical entity: web rows carry their backing
   // crawl_source's tags (shared with /crawls), every other kind carries its own
@@ -105,29 +113,34 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
   const counts = {
     web: sources.filter((source) => source.kind === "web").length,
     push: sources.filter((source) => source.kind === "push").length,
-    manualUpload: sources.filter((source) => source.kind === "manual_upload").length,
   };
   const documentCount = sources.reduce((sum, source) => sum + source.documentCount, 0);
 
-  const allRows: SourceRow[] = sources.map((source) => ({
-    id: source.id,
-    name: source.name,
-    slug: source.slug,
-    kind: source.kind,
-    authorityTier: source.authorityTier,
-    sensitivity: source.sensitivity,
-    collectionSlug: source.collectionSlug,
-    collectionName: source.collectionName,
-    crawlSourceId: source.crawlSourceId,
-    documentCount: source.documentCount,
-    failedDocumentCount: source.failedDocumentCount,
-    createdAt: new Date(source.createdAt).toISOString(),
-    tags: tagsForRow(source),
-    // Creator attribution is resolved only for the rendered page slice below;
-    // allRows backs filtering/sorting/select-all and needs ids, not display.
-    createdBy: null,
-    createdByIsSelf: false,
-  }));
+  const allRows: SourceRow[] = sources.map((source) => {
+    const health = healthById.get(source.id);
+    return {
+      id: source.id,
+      name: source.name,
+      slug: source.slug,
+      kind: source.kind,
+      authorityTier: source.authorityTier,
+      sensitivity: source.sensitivity,
+      collectionSlug: source.collectionSlug,
+      collectionName: source.collectionName,
+      crawlSourceId: source.crawlSourceId,
+      documentCount: source.documentCount,
+      failedDocumentCount: source.failedDocumentCount,
+      attention: (health?.attention ?? false) || source.failedDocumentCount > 0,
+      healthReason: health?.reason ?? null,
+      createdAt: new Date(source.createdAt).toISOString(),
+      tags: tagsForRow(source),
+      // Creator attribution is resolved only for the rendered page slice below;
+      // allRows backs filtering/sorting/select-all and needs ids, not display.
+      createdBy: null,
+      createdByIsSelf: false,
+    };
+  });
+  const attentionCount = allRows.filter((row) => row.attention).length;
 
   const query = firstParam(params.q);
   const tagOptions = resourceTagFilterOptions(
@@ -139,12 +152,24 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     const v = firstParam(params.tag);
     return tagOptions.some((o) => o.value === v) ? v : "all";
   })();
+  const KINDS = ["web", "push", "manual_upload", "dataset", "curated"] as const;
+  const kindFilter = (() => {
+    const v = firstParam(params.kind);
+    return (KINDS as readonly string[]).includes(v) ? v : "all";
+  })();
+  const statusFilter = (() => {
+    const v = firstParam(params.status);
+    return v === "attention" || v === "ok" ? v : "all";
+  })();
   const sortValue = SORT_VALUES.has(firstParam(params.sort))
     ? firstParam(params.sort)
     : DEFAULT_SORT;
   const normalizedQuery = query.trim().toLowerCase();
   const rows = sortRows(
     allRows.filter((r) => {
+      if (kindFilter !== "all" && r.kind !== kindFilter) return false;
+      if (statusFilter === "attention" && !r.attention) return false;
+      if (statusFilter === "ok" && r.attention) return false;
       if (tagFilter !== "all" && !r.tags.some((tag) => tag.key === tagFilter)) return false;
       if (!normalizedQuery) return true;
       return `${r.name} ${r.slug} ${r.collectionName ?? ""}`
@@ -187,7 +212,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     };
   });
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "sort", "tag"] as const) {
+  for (const key of ["q", "sort", "tag", "kind", "status"] as const) {
     const value = firstParam(params[key]);
     if (value) paginationParams.set(key, value);
   }
@@ -228,10 +253,17 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
           href="/sources/push"
         />
         <KpiCell
-          icon={<FileUp className="size-4" strokeWidth={1.5} />}
-          label={t("summary.manualUpload")}
-          value={<span className={KPI_VALUE_CLASS}>{format.number(counts.manualUpload)}</span>}
-          sub={t("summary.manualUploadDetail")}
+          icon={<HeartPulse className="size-4" strokeWidth={1.5} />}
+          label={t("summary.attention")}
+          value={
+            <span
+              className={attentionCount > 0 ? `${KPI_VALUE_CLASS} text-warning` : KPI_VALUE_CLASS}
+            >
+              {format.number(attentionCount)}
+            </span>
+          }
+          sub={attentionCount > 0 ? t("summary.attentionDetail") : t("summary.attentionNone")}
+          href="/health"
         />
       </KpiGrid>
 
@@ -252,6 +284,25 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
             filters={[
+              {
+                name: "kind",
+                label: t("filters.kindLabel"),
+                value: kindFilter,
+                options: [
+                  { value: "all", label: t("filters.allKinds") },
+                  ...KINDS.map((kind) => ({ value: kind, label: t(`kind.${kind}`) })),
+                ],
+              },
+              {
+                name: "status",
+                label: t("filters.statusLabel"),
+                value: statusFilter,
+                options: [
+                  { value: "all", label: t("filters.allStatuses") },
+                  { value: "attention", label: t("status.attention") },
+                  { value: "ok", label: t("status.ok") },
+                ],
+              },
               {
                 name: "tag",
                 label: t("filters.tagLabel"),
