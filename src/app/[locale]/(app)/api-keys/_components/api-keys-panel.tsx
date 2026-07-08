@@ -13,7 +13,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Boxes, KeyRound, Loader2, MessagesSquare, PlugZap, Search } from "lucide-react";
+import { Boxes, Grid3x3, KeyRound, Loader2, MessagesSquare, PlugZap, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -365,7 +365,17 @@ export function ApiKeysPanel({
               {total}
             </span>
           </h2>
-          <NewApiKeySplitButton collections={collections} initialOpen={openWizard} compact />
+          <span className="flex items-center gap-1">
+            <Link
+              href="/api-keys/matrix"
+              aria-label={t("matrix.openLink")}
+              title={t("matrix.openLink")}
+              className="text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-7 items-center justify-center rounded-md transition-colors"
+            >
+              <Grid3x3 className="size-3.5" strokeWidth={1.75} aria-hidden />
+            </Link>
+            <NewApiKeySplitButton collections={collections} initialOpen={openWizard} compact />
+          </span>
         </div>
 
         <div className="border-border bg-card focus-within:border-brand focus-within:ring-brand-ring flex h-7 items-center gap-2 rounded-md border px-2 transition-colors focus-within:ring-[3px]">

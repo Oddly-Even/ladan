@@ -3241,6 +3241,21 @@
         "none": "Utan destination"
       }
     },
+    "matrix": {
+      "metaTitle": "Åtkomstmatris",
+      "title": "Åtkomstmatris",
+      "subtitle": "Vem når vad: varje leverans mot varje kunskapsyta. En markerad cell betyder att ytan ingår i leveransens räckvidd; klicka för att redigera under Räckvidd.",
+      "openLink": "Öppna åtkomstmatrisen",
+      "deliveryColumn": "Leverans",
+      "emptyTitle": "Inget att visa än",
+      "emptyDescription": "Matrisen visas när det finns minst en leverans och en kunskapsyta.",
+      "cellReaches": "{delivery} når {space} — öppna Räckvidd",
+      "abacHint": "Slutanvändare bakom den här leveransen ser ett smalare urval utifrån roll eller grupp.",
+      "clearanceBlocked": "Ytans embedding-modell klarar inte känslighetskravet — se ytans sida.",
+      "legendExplicit": "Ingår i räckvidden",
+      "legendUnrestricted": "Utan begränsning (leveransen når alla ytor)",
+      "legendClearance": "Känslighetsvarning på ytan"
+    },
     "reach": {
       "title": "Räckvidd",
       "subtitle": "vad den här nyckeln når",

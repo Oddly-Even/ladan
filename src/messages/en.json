@@ -3266,6 +3266,21 @@
         "none": "No destination"
       }
     },
+    "matrix": {
+      "metaTitle": "Access matrix",
+      "title": "Access matrix",
+      "subtitle": "Who reaches what: every delivery against every knowledge space. A marked cell means the space is inside the delivery's reach; click to edit under Reach.",
+      "openLink": "Open the access matrix",
+      "deliveryColumn": "Delivery",
+      "emptyTitle": "Nothing to show yet",
+      "emptyDescription": "The matrix appears once there is at least one delivery and one knowledge space.",
+      "cellReaches": "{delivery} reaches {space} — open Reach",
+      "abacHint": "End-users behind this delivery see a narrower subset based on role or group.",
+      "clearanceBlocked": "The space's embedding model fails the sensitivity gate — see the space page.",
+      "legendExplicit": "Inside the reach",
+      "legendUnrestricted": "Unrestricted (the delivery reaches every space)",
+      "legendClearance": "Sensitivity warning on the space"
+    },
     "reach": {
       "title": "Reach",
       "subtitle": "what this key reaches",
