@@ -39,7 +39,10 @@ const DEFAULT_WINDOW_DAYS = 30;
  * on each of these columns + ts, so the rollup is cheap even at scale.
  */
 async function summaryFor(
-  whereColumn: typeof usageEvent.collectionId | typeof usageEvent.mcpServerId,
+  whereColumn:
+    | typeof usageEvent.collectionId
+    | typeof usageEvent.mcpServerId
+    | typeof usageEvent.apiKeyId,
   id: string,
   sinceDays = DEFAULT_WINDOW_DAYS,
 ): Promise<UsageSummary> {
@@ -74,6 +77,11 @@ export function mcpServerUsageSummary(
   sinceDays?: number,
 ): Promise<UsageSummary> {
   return summaryFor(usageEvent.mcpServerId, mcpServerId, sinceDays);
+}
+
+/** Per-phase/currency rollup attributed to one grant — the delivery economy tab. */
+export function grantUsageSummary(apiKeyId: string, sinceDays?: number): Promise<UsageSummary> {
+  return summaryFor(usageEvent.apiKeyId, apiKeyId, sinceDays);
 }
 
 export type TotalCostBucket = {

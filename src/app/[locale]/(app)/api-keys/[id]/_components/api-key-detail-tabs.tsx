@@ -17,6 +17,8 @@ export function ApiKeyDetailTabs({
   topSlot,
   connect,
   access,
+  quality,
+  economy,
   tools,
   sessions,
   settings,
@@ -26,6 +28,8 @@ export function ApiKeyDetailTabs({
   topSlot?: ReactNode;
   connect: ReactNode;
   access: ReactNode;
+  quality: ReactNode;
+  economy: ReactNode;
   tools: ReactNode;
   /** Null when the session viewer is disabled or the operator can't read the audit log. */
   sessions: ReactNode | null;
@@ -39,6 +43,8 @@ export function ApiKeyDetailTabs({
       tabs={[
         { value: "connect", label: t("connect"), panel: connect },
         { value: "access", label: t("access"), panel: access },
+        { value: "quality", label: t("quality"), panel: quality },
+        { value: "economy", label: t("economy"), panel: economy },
         { value: "tools", label: t("tools"), panel: tools },
         ...(sessions !== null
           ? [{ value: "sessions", label: t("sessions"), panel: sessions }]

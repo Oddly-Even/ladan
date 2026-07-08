@@ -27,6 +27,8 @@ import {
   isNotNull,
   isNull,
   lt,
+  not,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -38,6 +40,7 @@ import {
   apiKeyDataSource,
   apiKeyUserBinding,
   collection,
+  grantTargetBinding,
   resourceTag,
 } from "@/lib/db/schema";
 import { assertValidSurfaces, type ApiKeySurface } from "@/lib/auth/surfaces";
@@ -108,6 +111,12 @@ export type ApiKeyListFilter = {
   tagKeys?: string[];
   /** Revocation status; omitted ⇒ both. */
   status?: "active" | "revoked";
+  /**
+   * Where the delivery runs: a `grant_target_binding.targetType` (provisioned
+   * to an integration), `chat` (owned by a completion endpoint), or `none`
+   * (headless — no binding, no chat surface). Omitted ⇒ all.
+   */
+  destination?: string;
 };
 
 type ListPage = { offset: number; limit: number };
@@ -297,7 +306,56 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
       ),
     );
   }
+  if (filter.destination) {
+    const isChat = sql`${apiKey.surfaces} @> '["chat"]'::jsonb`;
+    const anyBinding = db
+      .select({ one: sql`1` })
+      .from(grantTargetBinding)
+      .where(eq(grantTargetBinding.apiKeyId, apiKey.id));
+    if (filter.destination === "chat") {
+      conds.push(isChat);
+    } else if (filter.destination === "none") {
+      conds.push(and(notExists(anyBinding), not(isChat)));
+    } else {
+      conds.push(
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(grantTargetBinding)
+            .where(
+              and(
+                eq(grantTargetBinding.apiKeyId, apiKey.id),
+                // sql`` comparison: the column is typed as today's vendor union,
+                // but the facet value is deployment data (any targetType string).
+                sql`${grantTargetBinding.targetType} = ${filter.destination}`,
+              ),
+            ),
+        ),
+      );
+    }
+  }
   return conds;
+}
+
+/**
+ * Which destination facet values exist in this deployment: the distinct
+ * `grant_target_binding.targetType`s plus `chat` when any completion-endpoint
+ * grant exists. `none` is always offered by the caller. Keeps the panel's
+ * destination filter integration-aware instead of listing vendors that were
+ * never paired.
+ */
+export async function listGrantDestinationTypes(): Promise<string[]> {
+  const [bindingTypes, [chatRow]] = await Promise.all([
+    db.selectDistinct({ targetType: grantTargetBinding.targetType }).from(grantTargetBinding),
+    db
+      .select({ one: sql`1` })
+      .from(apiKey)
+      .where(sql`${apiKey.surfaces} @> '["chat"]'::jsonb`)
+      .limit(1),
+  ]);
+  const types: string[] = bindingTypes.map((r) => r.targetType).sort();
+  if (chatRow) types.push("chat");
+  return types;
 }
 
 /**

@@ -3,10 +3,12 @@ import {
   listApiKeyOrigins,
   listApiKeysGroupedPage,
   listApiKeyTagOptions,
+  listGrantDestinationTypes,
 } from "@/lib/auth/api-keys";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
 import { ApiKeysPanel } from "./_components/api-keys-panel";
-import { API_KEY_PANEL_PAGE_SIZE, toApiKeyPanelRow } from "./_components/api-key-panel-row";
+import { API_KEY_PANEL_PAGE_SIZE } from "./_components/api-key-panel-row";
+import { toApiKeyPanelRows } from "./_components/api-key-panel-rows.server";
 import { DetailPane } from "./_components/detail-pane";
 
 /**
@@ -20,13 +22,15 @@ import { DetailPane } from "./_components/detail-pane";
 export default async function ApiKeysLayout({ children }: { children: React.ReactNode }) {
   await requireCan("manage", "ApiKey");
 
-  const [firstPage, origins, tagOptions, collections, tabularCollectionIds] = await Promise.all([
-    listApiKeysGroupedPage("group", {}, { offset: 0, limit: API_KEY_PANEL_PAGE_SIZE }),
-    listApiKeyOrigins(),
-    listApiKeyTagOptions(),
-    listCollections(),
-    listCollectionIdsWithTabularFiles(),
-  ]);
+  const [firstPage, origins, tagOptions, collections, tabularCollectionIds, destinationTypes] =
+    await Promise.all([
+      listApiKeysGroupedPage("group", {}, { offset: 0, limit: API_KEY_PANEL_PAGE_SIZE }),
+      listApiKeyOrigins(),
+      listApiKeyTagOptions(),
+      listCollections(),
+      listCollectionIdsWithTabularFiles(),
+      listGrantDestinationTypes(),
+    ]);
 
   // Options for the "Ny åtkomst" wizard in the panel header.
   const collectionOptions = collections.map((c) => ({
@@ -39,11 +43,12 @@ export default async function ApiKeysLayout({ children }: { children: React.Reac
   return (
     <div data-fullbleed className="flex h-[calc(100svh-3rem)] min-h-0 w-full">
       <ApiKeysPanel
-        initialRows={firstPage.rows.map(toApiKeyPanelRow)}
+        initialRows={await toApiKeyPanelRows(firstPage.rows)}
         initialTotal={firstPage.total}
         origins={origins}
         tagOptions={tagOptions}
         collections={collectionOptions}
+        destinationTypes={destinationTypes}
       />
       <DetailPane>{children}</DetailPane>
     </div>

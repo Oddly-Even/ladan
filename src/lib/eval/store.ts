@@ -3,7 +3,7 @@
  * pages go through. Kept separate from the actions so the same queries can be
  * unit/integration-tested without the `"use server"` + auth wrapper.
  */
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { loadApiKeyById } from "@/lib/auth/api-keys";
 import {
@@ -308,6 +308,28 @@ export async function listRuns(setId: string) {
     .from(evalRun)
     .where(eq(evalRun.evalSetId, setId))
     .orderBy(desc(evalRun.createdAt));
+}
+
+/**
+ * Recent runs whose A or B arm actually exercised this grant — the truthful
+ * "how does this delivery score" list for the grant detail's quality tab. The
+ * grant lives inside the arm jsonb (`source.apiKeyId`), so this filters on the
+ * jsonb path (unindexed; eval_run stays small). `eval_set.originGrantId` is
+ * deliberately NOT used here — it is a UX hint, not a record of what ran.
+ */
+export async function listRunsForGrant(apiKeyId: string, limit = 10) {
+  return db
+    .select({ run: evalRun, setId: evalSet.id, setName: evalSet.name })
+    .from(evalRun)
+    .innerJoin(evalSet, eq(evalRun.evalSetId, evalSet.id))
+    .where(
+      or(
+        sql`${evalRun.armA}->'source'->>'apiKeyId' = ${apiKeyId}`,
+        sql`${evalRun.armB}->'source'->>'apiKeyId' = ${apiKeyId}`,
+      ),
+    )
+    .orderBy(desc(evalRun.createdAt))
+    .limit(limit);
 }
 
 export async function getRun(runId: string) {

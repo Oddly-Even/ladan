@@ -3,7 +3,7 @@
  * command (`src/lib/commands/insights.ts`) calls. The centroid + embedding-model
  * key are mining internals and never leave this module.
  */
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, gapCluster, type AppliedRemediation } from "@/lib/db/schema";
 
@@ -30,11 +30,17 @@ export type GapClusterRow = {
 };
 
 export async function listGapClusters(
-  filter: { status?: GapStatus; collectionId?: string } = {},
+  filter: { status?: GapStatus; collectionId?: string; collectionIds?: string[] } = {},
 ): Promise<GapClusterRow[]> {
   const conds = [];
   if (filter.status) conds.push(eq(gapCluster.status, filter.status));
   if (filter.collectionId) conds.push(eq(gapCluster.collectionId, filter.collectionId));
+  // Set-scoped variant: clusters within a grant's collection ceiling. An empty
+  // array means "no collections" and must match nothing (a ceiling-less grant
+  // passes undefined instead — it reaches everything).
+  if (filter.collectionIds) {
+    conds.push(inArray(gapCluster.collectionId, filter.collectionIds));
+  }
 
   const rows = await db
     .select({

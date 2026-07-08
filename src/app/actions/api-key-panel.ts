@@ -12,9 +12,9 @@ import { requireCan } from "@/lib/auth/authz";
 import { listApiKeysGroupedPage, type ApiKeyListFilter } from "@/lib/auth/api-keys";
 import {
   API_KEY_PANEL_PAGE_SIZE,
-  toApiKeyPanelRow,
   type ApiKeyPanelRow,
 } from "@/app/[locale]/(app)/api-keys/_components/api-key-panel-row";
+import { toApiKeyPanelRows } from "@/app/[locale]/(app)/api-keys/_components/api-key-panel-rows.server";
 
 export type ApiKeyPanelPage = { rows: ApiKeyPanelRow[]; total: number };
 
@@ -23,6 +23,7 @@ export async function listApiKeysPanelAction(input: {
   status?: string;
   origins?: string[];
   tagKeys?: string[];
+  destination?: string;
   offset?: number;
   /** Window size — lets a stale-resync refetch replace every loaded page at once. */
   limit?: number;
@@ -37,8 +38,9 @@ export async function listApiKeysPanelAction(input: {
     origins: input.origins && input.origins.length > 0 ? input.origins : undefined,
     tagKeys: input.tagKeys && input.tagKeys.length > 0 ? input.tagKeys : undefined,
     status: input.status === "active" || input.status === "revoked" ? input.status : undefined,
+    destination: input.destination?.trim() || undefined,
   };
 
   const page = await listApiKeysGroupedPage("group", filter, { offset, limit });
-  return { rows: page.rows.map(toApiKeyPanelRow), total: page.total };
+  return { rows: await toApiKeyPanelRows(page.rows), total: page.total };
 }

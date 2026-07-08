@@ -30,7 +30,10 @@ import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint"
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
-import { grantCostFor } from "@/lib/usage/summary";
+import { grantCostFor, grantUsageSummary } from "@/lib/usage/summary";
+import { listGapClusters } from "@/lib/analytics/gap-clusters";
+import { evalRunCosts, listRunsForGrant } from "@/lib/eval/store";
+import type { EvalRunStatus } from "@/lib/eval/types";
 import { CostAmounts } from "@/components/cost-amounts";
 import {
   apiKeyEffectiveToolsAction,
@@ -50,6 +53,8 @@ import { ApiKeyDetailTabs } from "./_components/api-key-detail-tabs";
 import { ApiKeyReachStrip } from "./_components/api-key-reach-strip";
 import { API_KEY_DETAIL_TABS, type ApiKeyDetailTab } from "./_components/api-key-detail-tabs-meta";
 import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
+import { ApiKeyQualityPanel, type QualityEvalRun } from "./_components/api-key-quality-panel";
+import { ApiKeyEconomyPanel } from "./_components/api-key-economy-panel";
 import { ApiKeyPushSourcesCard } from "./_components/api-key-push-sources-card";
 import { ApiKeyProvisionPanel } from "../_components/api-key-provision-panel";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -156,8 +161,27 @@ export default async function ApiKeyDetailPage({
     provisionFingerprint !== binding.provisionedFingerprint,
   );
 
-  // Trailing-30-day serving cost attributed to this grant (per currency).
-  const grantCost = await grantCostFor(id);
+  // Trailing-30-day serving cost attributed to this grant (per currency), plus
+  // the quality/economy tab data: open gaps inside the grant's collection
+  // ceiling (undefined ceiling ⇒ unrestricted ⇒ all clusters are in reach),
+  // eval runs whose arms exercised this grant, and the per-phase spend rollup.
+  const ceilingIds = key.collectionIds.length > 0 ? key.collectionIds : undefined;
+  const [grantCost, qualityGaps, grantRuns, grantSummary] = await Promise.all([
+    grantCostFor(id),
+    listGapClusters({ status: "open", collectionIds: ceilingIds }),
+    listRunsForGrant(id),
+    grantUsageSummary(id),
+  ]);
+  const runCosts = await evalRunCosts(grantRuns.map((r) => r.run.id));
+  const qualityRuns: QualityEvalRun[] = grantRuns.map(({ run, setId, setName }) => ({
+    id: run.id,
+    setId,
+    setName,
+    status: run.status as EvalRunStatus,
+    createdAt: run.createdAt,
+    compared: run.armB !== null,
+    cost: runCosts.get(run.id) ?? null,
+  }));
 
   // Recent sessions for this grant (governance), newest-first. Only when the
   // viewer is enabled and the operator can read the audit log.
@@ -316,6 +340,10 @@ export default async function ApiKeyDetailPage({
               />
             )
           }
+          quality={
+            <ApiKeyQualityPanel gaps={qualityGaps} runs={qualityRuns} unrestricted={!ceilingIds} />
+          }
+          economy={<ApiKeyEconomyPanel totals={grantCost} summary={grantSummary} />}
           tools={
             // Tools panel goes in the playground's left column when there's a
             // playground (so file uploads sit in the right sidebar beside it),

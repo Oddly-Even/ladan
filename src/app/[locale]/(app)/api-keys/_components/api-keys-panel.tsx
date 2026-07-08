@@ -13,7 +13,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { KeyRound, Loader2, Search } from "lucide-react";
+import { Boxes, KeyRound, Loader2, MessagesSquare, PlugZap, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -30,7 +30,13 @@ import { API_KEY_PANEL_PAGE_SIZE, type ApiKeyPanelRow } from "./api-key-panel-ro
 import { NewApiKeySplitButton } from "./new-api-key-split-button";
 import type { CollectionOption } from "./scope-fields";
 
-const FACET_NAMES = ["status", "origin", "tag"] as const;
+const FACET_NAMES = ["status", "destination", "origin", "tag"] as const;
+
+const DESTINATION_ICONS: Record<string, typeof Boxes> = {
+  eneo: Boxes,
+  openwebui: PlugZap,
+  chat: MessagesSquare,
+};
 
 /** Park rarely-used facets behind "Fler" once the 292px panel row gets crowded. */
 const MAX_INLINE_FILTERS = 3;
@@ -53,12 +59,15 @@ export function ApiKeysPanel({
   origins,
   tagOptions,
   collections,
+  destinationTypes,
 }: {
   initialRows: ApiKeyPanelRow[];
   initialTotal: number;
   origins: string[];
   tagOptions: { key: string; label: string }[];
   collections: CollectionOption[];
+  /** Destination facet values present in this deployment (binding targetTypes + `chat`). */
+  destinationTypes: string[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -81,6 +90,7 @@ export function ApiKeysPanel({
       .getAll("status")
       .filter((v) => v === "active" || v === "revoked")
       .slice(0, 1),
+    destination: searchParams.getAll("destination").slice(0, 1),
     origin: searchParams.getAll("origin"),
     tag: searchParams.getAll("tag"),
   }));
@@ -112,6 +122,7 @@ export function ApiKeysPanel({
         const res = await listApiKeysPanelAction({
           query: query.trim() || undefined,
           status: nextValues.status?.[0],
+          destination: nextValues.destination?.[0],
           origins: nextValues.origin,
           tagKeys: nextValues.tag,
           offset: opts.offset ?? 0,
@@ -247,6 +258,17 @@ export function ApiKeysPanel({
     router.push(`/api-keys/${next.id}`);
   }
 
+  function destinationLabel(dest: NonNullable<ApiKeyPanelRow["destination"]> | string): string {
+    if (typeof dest === "string") {
+      if (dest === "chat") return t("panel.destination.chat");
+      if (dest === "eneo") return "Eneo";
+      if (dest === "openwebui") return "OpenWebUI";
+      return dest;
+    }
+    if (dest.type === "chat") return t("panel.destination.chat");
+    return `${dest.type === "eneo" ? "Eneo" : "OpenWebUI"} · ${dest.label}`;
+  }
+
   function metaLine(row: ApiKeyPanelRow): string {
     const scope =
       row.collectionCount === 0 && row.capabilityCount === null
@@ -276,6 +298,20 @@ export function ApiKeysPanel({
         { value: "revoked", label: t("list.filterRevoked") },
       ],
     },
+    ...(destinationTypes.length > 0
+      ? [
+          {
+            name: "destination",
+            label: t("panel.destination.label"),
+            value: values.destination?.[0] ?? "all",
+            options: [
+              { value: "all", label: t("list.filterAll") },
+              ...destinationTypes.map((type) => ({ value: type, label: destinationLabel(type) })),
+              { value: "none", label: t("panel.destination.none") },
+            ],
+          },
+        ]
+      : []),
     ...(origins.length > 0
       ? [
           {
@@ -445,6 +481,17 @@ export function ApiKeysPanel({
                       {t("list.preview", { token: row.tokenPreview })}
                     </span>
                   </span>
+                  {row.destination ? (
+                    <span className="text-muted-foreground flex items-center gap-1 pl-3.5 text-[11px] leading-tight">
+                      {(() => {
+                        const Icon = DESTINATION_ICONS[row.destination.type];
+                        return Icon ? (
+                          <Icon aria-hidden className="size-3 shrink-0" strokeWidth={1.75} />
+                        ) : null;
+                      })()}
+                      <span className="truncate">{destinationLabel(row.destination)}</span>
+                    </span>
+                  ) : null}
                   <span className="text-muted-foreground truncate pl-3.5 text-[11.5px] leading-tight">
                     {metaLine(row)}
                   </span>

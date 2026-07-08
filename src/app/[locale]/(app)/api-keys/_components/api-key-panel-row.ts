@@ -4,11 +4,22 @@ import type { ApiKeyWithScope } from "@/lib/auth/api-keys";
 export const API_KEY_PANEL_PAGE_SIZE = 25;
 
 /**
- * Serializable row for the Åtkomst master panel. Deliberately excludes the old
- * table's enrichment (cost, bindings, creators) — the 2-line panel row only
- * needs counts + status, which keeps the panel's server action a single query.
- * ISO date strings keep the payload small across the RSC / server-action
- * boundary. Built from the grouped-page query via {@link toApiKeyPanelRow}.
+ * Where a delivery runs: provisioned to an integration target (with a
+ * human-readable label), owned by a completion endpoint (`chat`), or headless
+ * (`null` — a plain MCP/REST bearer not installed anywhere).
+ */
+export type ApiKeyPanelDestination =
+  | { type: "openwebui" | "eneo"; label: string }
+  | { type: "chat" }
+  | null;
+
+/**
+ * Serializable row for the Leveranser master panel. Deliberately excludes the
+ * old table's enrichment (cost, bindings, creators) — the panel row only needs
+ * counts + status + destination, which keeps the panel's server action at two
+ * queries (page + bindings batch). ISO date strings keep the payload small
+ * across the RSC / server-action boundary. Built via `toApiKeyPanelRows`
+ * (api-key-panel-rows.server.ts), which batch-resolves destinations.
  */
 export type ApiKeyPanelRow = {
   id: string;
@@ -23,10 +34,12 @@ export type ApiKeyPanelRow = {
   revoked: boolean;
   groupKey: string | null;
   groupSize: number;
+  destination: ApiKeyPanelDestination;
 };
 
 export function toApiKeyPanelRow(
   k: ApiKeyWithScope & { groupKey: string | null; groupSize: number },
+  destination: ApiKeyPanelDestination,
 ): ApiKeyPanelRow {
   return {
     id: k.id,
@@ -38,5 +51,6 @@ export function toApiKeyPanelRow(
     revoked: k.revokedAt !== null,
     groupKey: k.groupKey,
     groupSize: k.groupSize,
+    destination,
   };
 }
