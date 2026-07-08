@@ -744,7 +744,10 @@ export type CuratedDocRow = {
   body: string;
   /** Verbatim OKF frontmatter as stored in `metadata`. */
   frontmatter: Record<string, unknown>;
+  /** Content date from OKF frontmatter signals — usually null for curated docs. */
   modifiedAt: Date | null;
+  /** Wall-clock edit time — bumped on every save; the editor's "Sparad" stamp. */
+  updatedAt: Date;
   status: SourceDocumentStatus;
 };
 
@@ -756,6 +759,7 @@ function toCuratedDocRow(row: {
   rawText: string | null;
   metadata: Record<string, unknown> | null;
   modifiedAt: Date | null;
+  updatedAt: Date;
   status: SourceDocumentStatus;
 }): CuratedDocRow {
   return {
@@ -766,6 +770,7 @@ function toCuratedDocRow(row: {
     body: row.rawText ?? "",
     frontmatter: row.metadata ?? {},
     modifiedAt: row.modifiedAt,
+    updatedAt: row.updatedAt,
     status: row.status,
   };
 }
@@ -778,6 +783,7 @@ const curatedDocColumns = {
   rawText: sourceDocument.rawText,
   metadata: sourceDocument.metadata,
   modifiedAt: sourceDocument.modifiedAt,
+  updatedAt: sourceDocument.updatedAt,
   status: sourceDocument.status,
 } as const;
 

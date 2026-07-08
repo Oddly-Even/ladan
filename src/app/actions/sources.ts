@@ -860,6 +860,7 @@ export async function bulkDeleteSourceRowsAction(
   revalidatePath("/sources");
   revalidatePath("/crawls");
   revalidatePath("/sources/push");
+  revalidatePath("/sources/curated");
   return result;
 }
 
@@ -887,6 +888,7 @@ export async function setDataSourceContentTagsAction(
     tags,
   );
   revalidatePath("/sources");
+  revalidatePath("/sources/curated");
   revalidatePath("/tags");
   return result;
 }
@@ -920,6 +922,7 @@ export async function bulkTagSourceRowsAction(
   );
   revalidatePath("/sources");
   revalidatePath("/crawls");
+  revalidatePath("/sources/curated");
   revalidatePath("/tags");
   return result;
 }

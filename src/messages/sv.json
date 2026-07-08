@@ -80,6 +80,9 @@
     "backToList": "Kurerade källor",
     "notFound": "Kurerad källa hittades inte",
     "headerMeta": "{collection} · {count, plural, one {# dokument} other {# dokument}}",
+    "meta": {
+      "lastEdited": "Senast redigerad {time}"
+    },
     "tree": {
       "newDoc": "Nytt dokument",
       "documentsLabel": "Dokument",
@@ -423,6 +426,7 @@
       "nameAsc": "Namn (A–Ö)",
       "lastUsed": "Senast använd",
       "lastActive": "Senast aktiv",
+      "lastEdited": "Senast redigerad",
       "lastFinished": "Senaste körning",
       "url": "Webbadress (A–Ö)",
       "documents": "Flest dokument",
@@ -4195,11 +4199,31 @@
       "allCollections": "Alla kunskapsytor",
       "filterResults": "{count, plural, one {# källa} other {# källor}} visas av {total} · {docs, plural, one {# dokument} other {# dokument}}",
       "searchEmpty": "Inga källor matchar sökningen.",
-      "lastUpdated": "Uppdaterad {time}",
-      "neverUpdated": "Inga dokument än",
       "emptyTitle": "Inga kurerade källor ännu",
       "emptyDescription": "Lägg till en kurerad källa i en kunskapsyta och skriv dokument i redigeraren.",
-      "docCount": "{count, plural, one {# dokument} other {# dokument}}"
+      "columns": {
+        "name": "Källa",
+        "collection": "Kunskapsyta",
+        "documents": "Dokument",
+        "lastEdited": "Senast redigerad",
+        "created": "Skapad"
+      },
+      "neverEdited": "Inga dokument än",
+      "rowActions": {
+        "ariaLabel": "Åtgärder",
+        "export": "Exportera OKF",
+        "delete": "Ta bort",
+        "deleteTitle": "Ta bort kurerad källa?",
+        "deleteBody": "”{name}” och {count, plural, =0 {alla dess dokument} one {dess # dokument} other {dess # dokument}} tas bort. Detta kan inte ångras.",
+        "deleting": "Tar bort…",
+        "toastDeleted": "Källan togs bort.",
+        "toastDeleteFailed": "Kunde inte ta bort källan."
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Gå till sida {page}"
+      }
     },
     "dataset": {
       "metaTitle": "Datasetkälla",

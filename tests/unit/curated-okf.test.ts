@@ -24,6 +24,7 @@ const row = (over: Partial<CuratedDocRow> = {}): CuratedDocRow => ({
     owner: "stadsbyggnad", // unknown key — must round-trip
   },
   modifiedAt: new Date("2026-01-15T10:00:00.000Z"),
+  updatedAt: new Date("2026-01-15T10:00:00.000Z"),
   status: "ready",
   ...over,
 });

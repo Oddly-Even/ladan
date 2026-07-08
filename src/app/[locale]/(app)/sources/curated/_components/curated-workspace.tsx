@@ -7,7 +7,7 @@
  * preserved across edits (merged back on save) so OKF round-trips.
  */
 import * as React from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Check,
@@ -55,6 +55,8 @@ import {
   renderSkeleton,
 } from "@/lib/curated-templates/scaffold";
 import { SourceClassificationEditor } from "@/components/sources/source-classification";
+import { type ActorLabelData } from "@/components/ui/actor-label";
+import { CreatedByMeta } from "@/components/ui/created-by";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import { MarkdownEditor, type ConceptOption } from "./markdown-editor";
@@ -64,7 +66,8 @@ export type CuratedDocSummary = {
   conceptId: string;
   title: string | null;
   status: string;
-  modifiedAt: string | null;
+  /** Wall-clock of the doc's last save (ISO) — bumped on every upsert. */
+  updatedAt: string;
   type: string;
   tags: string[];
 };
@@ -173,6 +176,9 @@ export function CuratedWorkspace({
   collectionSlug,
   authorityTier,
   sensitivity,
+  createdAt,
+  createdBy,
+  createdByIsSelf,
   initialDocs,
   initialDoc,
   helperAvailable,
@@ -183,6 +189,11 @@ export function CuratedWorkspace({
   collectionSlug: string;
   authorityTier: AuthorityTier;
   sensitivity: SensitivityLevel;
+  /** Source creation time (ISO). */
+  createdAt: string;
+  /** Resolved creator (from the audit log), or null when unknown. */
+  createdBy: ActorLabelData | null;
+  createdByIsSelf: boolean;
   initialDocs: CuratedDocSummary[];
   initialDoc: CuratedInitialDoc | null;
   /** Whether a deployment helper model is configured (gates the Assist panel). */
@@ -191,6 +202,7 @@ export function CuratedWorkspace({
   const t = useTranslations("Curated");
   const tClass = useTranslations("Classification");
   const format = useFormatter();
+  const now = useNow();
   const router = useRouter();
   const initialLoaded = initialDoc ? toLoadedDoc(initialDoc) : null;
   const [docs, setDocs] = React.useState<CuratedDocSummary[]>(initialDocs);
@@ -230,10 +242,17 @@ export function CuratedWorkspace({
   const tree = React.useMemo(() => buildDocTree(docs), [docs]);
 
   // Saved-status stamp for the editor header: this session's save wins, else the
-  // selected doc's stored modified time.
+  // selected doc's stored last-save time.
   const savedTime = loaded
-    ? (lastSavedAt ?? docs.find((d) => d.conceptId === loaded.conceptId)?.modifiedAt ?? null)
+    ? (lastSavedAt ?? docs.find((d) => d.conceptId === loaded.conceptId)?.updatedAt ?? null)
     : null;
+
+  // Space-level recency for the sidebar meta block: the latest save across docs.
+  const lastEditedAt = React.useMemo(() => {
+    let max: string | null = null;
+    for (const d of docs) if (!max || d.updatedAt > max) max = d.updatedAt;
+    return max;
+  }, [docs]);
 
   function toggleFolder(path: string) {
     setCollapsedFolders((prev) => {
@@ -251,7 +270,7 @@ export function CuratedWorkspace({
         conceptId: d.conceptId,
         title: d.title,
         status: d.status,
-        modifiedAt: d.modifiedAt ? new Date(d.modifiedAt).toISOString() : null,
+        updatedAt: new Date(d.updatedAt).toISOString(),
         type: d.type,
         tags: d.tags,
       })),
@@ -556,6 +575,26 @@ export function CuratedWorkspace({
             sensitivity={sensitivity}
           />
         </div>
+        <div className="border-border-subtle grid gap-0.5 border-t px-1 pt-3">
+          <CreatedByMeta
+            createdAtIso={createdAt}
+            createdBy={createdBy}
+            createdByIsSelf={createdByIsSelf}
+          />
+          {lastEditedAt ? (
+            <span
+              className="text-muted-foreground text-[12px]"
+              title={format.dateTime(new Date(lastEditedAt), {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            >
+              {t("meta.lastEdited", {
+                time: format.relativeTime(new Date(lastEditedAt), now),
+              })}
+            </span>
+          ) : null}
+        </div>
         <div className="text-muted-foreground px-1 pt-2 font-mono text-[10px] tracking-[0.08em] uppercase">
           {t("tree.documentsLabel")}
         </div>
@@ -608,12 +647,16 @@ export function CuratedWorkspace({
                     <Check className="size-3.5" strokeWidth={2.5} aria-hidden />
                     {t("editor.savedStatus")}
                     {savedTime ? (
-                      <span className="text-muted-foreground">
-                        ·{" "}
-                        {format.dateTime(new Date(savedTime), {
-                          hour: "2-digit",
-                          minute: "2-digit",
+                      // Relative, not clock time — the stored stamp can be days
+                      // old, and a bare "14:32" would read as "saved just now".
+                      <span
+                        className="text-muted-foreground"
+                        title={format.dateTime(new Date(savedTime), {
+                          dateStyle: "medium",
+                          timeStyle: "short",
                         })}
+                      >
+                        · {format.relativeTime(new Date(savedTime), now)}
                       </span>
                     ) : null}
                   </span>

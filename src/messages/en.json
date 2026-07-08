@@ -80,6 +80,9 @@
     "backToList": "Curated sources",
     "notFound": "Curated source not found",
     "headerMeta": "{collection} · {count, plural, one {# document} other {# documents}}",
+    "meta": {
+      "lastEdited": "Last edited {time}"
+    },
     "tree": {
       "newDoc": "New document",
       "documentsLabel": "Documents",
@@ -423,6 +426,7 @@
       "nameAsc": "Name (A–Z)",
       "lastUsed": "Last used",
       "lastActive": "Last active",
+      "lastEdited": "Last edited",
       "lastFinished": "Last run",
       "url": "URL (A–Z)",
       "documents": "Most documents",
@@ -4220,11 +4224,31 @@
       "allCollections": "All collections",
       "filterResults": "{count, plural, one {# source} other {# sources}} shown of {total} · {docs, plural, one {# document} other {# documents}}",
       "searchEmpty": "No sources match your search.",
-      "lastUpdated": "Updated {time}",
-      "neverUpdated": "No documents yet",
       "emptyTitle": "No curated sources yet",
       "emptyDescription": "Add a curated source to a knowledge space, then write documents in the editor.",
-      "docCount": "{count, plural, one {# document} other {# documents}}"
+      "columns": {
+        "name": "Source",
+        "collection": "Knowledge space",
+        "documents": "Documents",
+        "lastEdited": "Last edited",
+        "created": "Created"
+      },
+      "neverEdited": "No documents yet",
+      "rowActions": {
+        "ariaLabel": "Actions",
+        "export": "Export OKF",
+        "delete": "Delete",
+        "deleteTitle": "Delete curated source?",
+        "deleteBody": "“{name}” and {count, plural, =0 {all of its documents} one {its # document} other {its # documents}} will be deleted. This cannot be undone.",
+        "deleting": "Deleting…",
+        "toastDeleted": "Source deleted.",
+        "toastDeleteFailed": "Could not delete the source."
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Go to page {page}"
+      }
     },
     "dataset": {
       "metaTitle": "Dataset source",

@@ -24,6 +24,13 @@ export type DataSourceOverviewItem = DataSourcePublic & {
   readyDocumentCount: number;
   failedDocumentCount: number;
   /**
+   * `max(source_document.updated_at)` across the source's documents — for
+   * curated sources this is the last manual edit; for ingested kinds it is the
+   * last ingest touch (re-embeds/status resets also bump it). Null when the
+   * source has no documents.
+   */
+  lastDocumentUpdatedAt: Date | null;
+  /**
    * Catalog provenance for dataset sources (`config.catalogEntryId`) — the
    * /open-data gallery's installed badge. Null for other kinds (the config
    * blob itself stays internal).
@@ -340,6 +347,7 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
       documentCount: sql<number>`count(${sourceDocument.id})`,
       readyDocumentCount: sql<number>`count(${sourceDocument.id}) filter (where ${sourceDocument.status} = 'ready')`,
       failedDocumentCount: sql<number>`count(${sourceDocument.id}) filter (where ${sourceDocument.status} = 'failed')`,
+      lastDocumentUpdatedAt: sql<Date | null>`max(${sourceDocument.updatedAt})`,
     })
     .from(dataSource)
     .innerJoin(collection, eq(collection.id, dataSource.collectionId))
@@ -354,6 +362,7 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
     documentCount: Number(row.documentCount),
     readyDocumentCount: Number(row.readyDocumentCount),
     failedDocumentCount: Number(row.failedDocumentCount),
+    lastDocumentUpdatedAt: row.lastDocumentUpdatedAt ? new Date(row.lastDocumentUpdatedAt) : null,
     catalogEntryId:
       typeof row.source.config.catalogEntryId === "string"
         ? row.source.config.catalogEntryId

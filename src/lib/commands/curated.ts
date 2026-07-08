@@ -97,7 +97,7 @@ export async function loadCuratedSourceCommand(authz: AuthzContext, id: string) 
 
 export type CuratedDocListItem = Pick<
   CuratedDocRow,
-  "conceptId" | "title" | "status" | "modifiedAt"
+  "conceptId" | "title" | "status" | "updatedAt"
 > & {
   /** Frontmatter `type` (for type suggestions); "" when unset. */
   type: string;
@@ -114,11 +114,11 @@ export async function listCuratedDocsCommand(
   const source = await loadDataSource(id);
   if (!source || source.kind !== "curated") return [];
   const docs = await loadCuratedDocs(id);
-  return docs.map(({ conceptId, title, status, modifiedAt, frontmatter }) => ({
+  return docs.map(({ conceptId, title, status, updatedAt, frontmatter }) => ({
     conceptId,
     title,
     status,
-    modifiedAt,
+    updatedAt,
     type: typeof frontmatter.type === "string" ? frontmatter.type : "",
     tags: Array.isArray(frontmatter.tags)
       ? frontmatter.tags.filter((x): x is string => typeof x === "string")

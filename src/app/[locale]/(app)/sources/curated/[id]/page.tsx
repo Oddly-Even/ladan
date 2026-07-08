@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { authzFromSession } from "@/lib/auth/authz";
+import { getSession } from "@/lib/auth/session";
+import { loadCreators } from "@/lib/audit/creators";
 import {
   getCuratedDocCommand,
   listCuratedDocsCommand,
@@ -38,11 +40,14 @@ export default async function CuratedSourcePage({
   const authz = await authzFromSession();
   const source = await loadCuratedSourceCommand(authz, id);
   if (!source) notFound();
-  const [docs, collection, helper] = await Promise.all([
+  const [docs, collection, helper, creators, session] = await Promise.all([
     listCuratedDocsCommand(authz, id),
     loadCollectionById(source.collectionId),
     loadDefaultHelperCompletionModel(),
+    loadCreators("data_source", [id]),
+    getSession(),
   ]);
+  const createdBy = creators.get(id) ?? null;
 
   // Deep link (?doc=<conceptId>): load that doc server-side so it is preselected
   // without a client-side mount fetch.
@@ -57,12 +62,17 @@ export default async function CuratedSourcePage({
         collectionSlug={collection?.slug ?? ""}
         authorityTier={source.authorityTier}
         sensitivity={source.sensitivity}
+        createdAt={new Date(source.createdAt).toISOString()}
+        createdBy={createdBy}
+        createdByIsSelf={
+          !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
+        }
         helperAvailable={helper !== null}
         initialDocs={docs.map((d) => ({
           conceptId: d.conceptId,
           title: d.title,
           status: d.status,
-          modifiedAt: d.modifiedAt ? d.modifiedAt.toISOString() : null,
+          updatedAt: d.updatedAt.toISOString(),
           type: d.type,
           tags: d.tags,
         }))}
