@@ -984,8 +984,14 @@
       "successRate": "Run success",
       "successRateDetail": "{count, plural, one {# terminal run} other {# terminal runs}} in 24 h",
       "successRateEmpty": "none in 24 h",
-      "mcpEndpoints": "MCP endpoints",
-      "mcpEndpointsDetail": "Exposure layer over knowledge spaces"
+      "deliveries": "Deliveries",
+      "deliveriesDetail": "{endpoints, plural, one {across # endpoint} other {across # endpoints}}"
+    },
+    "pipeline": {
+      "tools": "{count, plural, =0 {No tools connected} one {# tool connected} other {# tools connected}}",
+      "spaces": "{count, plural, =0 {no knowledge spaces} one {# knowledge space} other {# knowledge spaces}}",
+      "sources": "{count, plural, =0 {no sources} one {built on # source} other {built on # sources}}",
+      "problems": "{count, plural, one {# source needs attention} other {# sources need attention}}"
     },
     "banner": {
       "allClear": "All systems operational",

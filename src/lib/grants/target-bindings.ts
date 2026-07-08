@@ -65,6 +65,14 @@ export async function recordBinding(input: RecordBindingInput): Promise<GrantTar
   return row;
 }
 
+/** Distinct integration connections currently hosting at least one provisioned grant. */
+export async function countBoundConnections(): Promise<number> {
+  const rows = await db
+    .selectDistinct({ connectionId: grantTargetBinding.connectionId })
+    .from(grantTargetBinding);
+  return rows.length;
+}
+
 /** The bindings for a set of grants (those that are provisioned). One query. */
 export async function findBindingsForGrants(apiKeyIds: string[]): Promise<GrantTargetBinding[]> {
   if (apiKeyIds.length === 0) return [];

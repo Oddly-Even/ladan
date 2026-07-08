@@ -31,6 +31,10 @@ import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/ag
 import { loadEmbedCostSeries, loadPagesIndexedSeries } from "@/lib/health/timeseries";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
+import { loadSourceHealthOverview } from "@/lib/health/source-overview";
+import { countBoundConnections } from "@/lib/grants/target-bindings";
+import { countActiveApiKeys } from "@/lib/auth/api-keys";
+import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
 import { loadQueueHealth } from "@/lib/queue/health";
 import { auditLogStats } from "@/lib/audit/queries";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
@@ -55,6 +59,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "./_components/kpi-grid";
+import { PipelineStrip } from "./_components/pipeline-strip";
 import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
@@ -77,19 +82,41 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function DashboardPage() {
   const auth = await authorize();
-  const [collections, sources, mcpServers, health, audit, pages, cost, t, format, now] =
-    await Promise.all([
-      listCollectionsWithStats(),
-      listAllDataSources(),
-      listMcpServers(),
-      loadHealthAggregates("24h"),
-      auditLogStats(),
-      loadPagesIndexedSeries("24h"),
-      loadEmbedCostSeries("24h"),
-      getTranslations("Dashboard"),
-      getFormatter(),
-      getNow(),
-    ]);
+  const [
+    collections,
+    sources,
+    mcpServers,
+    health,
+    audit,
+    pages,
+    cost,
+    boundConnections,
+    completionEndpoints,
+    activeGrantCount,
+    sourceHealth,
+    t,
+    format,
+    now,
+  ] = await Promise.all([
+    listCollectionsWithStats(),
+    listAllDataSources(),
+    listMcpServers(),
+    loadHealthAggregates("24h"),
+    auditLogStats(),
+    loadPagesIndexedSeries("24h"),
+    loadEmbedCostSeries("24h"),
+    countBoundConnections(),
+    listCompletionEndpoints(),
+    countActiveApiKeys(),
+    loadSourceHealthOverview(),
+    getTranslations("Dashboard"),
+    getFormatter(),
+    getNow(),
+  ]);
+  // Pipeline strip: connected AI tools = integration connections hosting a
+  // provisioned grant + published quickstart-chat endpoints.
+  const connectedTools = boundConnections + completionEndpoints.length;
+  const sourceProblems = sourceHealth.attention.length;
   const langfuse = langfuseExportStatus();
 
   // The full storage and cost breakdowns live on /usage (gated on `read`
@@ -205,6 +232,13 @@ export default async function DashboardPage() {
         action={<GoalFunnelCta variant="compact" />}
       />
 
+      <PipelineStrip
+        tools={connectedTools}
+        spaces={operatorCollections.length}
+        sources={sources.length}
+        problems={sourceProblems}
+      />
+
       <Card className={cn("flex flex-row flex-wrap items-center gap-3 px-5 py-4", banner.ring)}>
         <div className="flex items-center gap-3">
           <BannerIcon className={cn("size-5 shrink-0", banner.tone)} strokeWidth={1.75} />
@@ -294,10 +328,10 @@ export default async function DashboardPage() {
         />
         <KpiCell
           icon={<Plug className="size-4" strokeWidth={1.5} />}
-          label={t("metrics.mcpEndpoints")}
-          value={<span className={KPI_VALUE_CLASS}>{format.number(mcpServers.length)}</span>}
-          sub={t("metrics.mcpEndpointsDetail")}
-          href="/mcp-servers"
+          label={t("metrics.deliveries")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(activeGrantCount)}</span>}
+          sub={t("metrics.deliveriesDetail", { endpoints: mcpServers.length })}
+          href="/api-keys"
         />
       </KpiGrid>
 

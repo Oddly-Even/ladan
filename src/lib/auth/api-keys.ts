@@ -448,6 +448,12 @@ export async function listApiKeysForCollection(collectionId: string): Promise<Ap
   return hydrateScope(rows);
 }
 
+/** Count of non-revoked grants — the dashboard's Leveranser KPI. */
+export async function countActiveApiKeys(): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(apiKey).where(isNull(apiKey.revokedAt));
+  return row?.total ?? 0;
+}
+
 /** Distinct origins present, for the origin filter facet + group-by-origin view. */
 export async function listApiKeyOrigins(): Promise<string[]> {
   const rows = await db

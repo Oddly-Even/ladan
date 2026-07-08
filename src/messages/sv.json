@@ -979,13 +979,19 @@
     "metrics": {
       "collections": "Kunskapsytor",
       "collectionsDetail": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}} indexerat eller uppladdat",
-      "crawlSources": "Datakällor",
+      "crawlSources": "Källor",
       "crawlSourcesDetail": "{web} webb · {push} push · {manualUpload, plural, one {# uppladdning} other {# uppladdningar}}",
       "successRate": "Körningar ok",
       "successRateDetail": "{count, plural, one {# avslutad körning} other {# avslutade körningar}} på 24 h",
       "successRateEmpty": "inga 24 h",
-      "mcpEndpoints": "MCP:s",
-      "mcpEndpointsDetail": "Exponeringslager över kunskapsytor"
+      "deliveries": "Leveranser",
+      "deliveriesDetail": "{endpoints, plural, one {över # endpoint} other {över # endpoints}}"
+    },
+    "pipeline": {
+      "tools": "{count, plural, =0 {Inga verktyg anslutna} one {# verktyg anslutet} other {# verktyg anslutna}}",
+      "spaces": "{count, plural, =0 {inga kunskapsytor} one {# kunskapsyta} other {# kunskapsytor}}",
+      "sources": "{count, plural, =0 {inga källor} one {byggd på # källa} other {byggda på # källor}}",
+      "problems": "{count, plural, one {# källa behöver åtgärd} other {# källor behöver åtgärd}}"
     },
     "banner": {
       "allClear": "Allt fungerar",
