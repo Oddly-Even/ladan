@@ -1,0 +1,51 @@
+import { requireCan } from "@/lib/auth/authz";
+import {
+  listApiKeyOrigins,
+  listApiKeysGroupedPage,
+  listApiKeyTagOptions,
+} from "@/lib/auth/api-keys";
+import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { ApiKeysPanel } from "./_components/api-keys-panel";
+import { API_KEY_PANEL_PAGE_SIZE, toApiKeyPanelRow } from "./_components/api-key-panel-row";
+import { DetailPane } from "./_components/detail-pane";
+
+/**
+ * Master–detail shell for the Åtkomst section: the persistent 292px list panel
+ * beside whichever detail the child segment renders (`page.tsx` placeholder or
+ * `[id]/page.tsx`). `data-fullbleed` drops the app layout's max-width + padding
+ * so the two panes fill the inset below the h-12 topbar and scroll
+ * independently. Layouts get no searchParams, so this loads the unfiltered
+ * first page; the client panel refetches for deep-linked filters.
+ */
+export default async function ApiKeysLayout({ children }: { children: React.ReactNode }) {
+  await requireCan("manage", "ApiKey");
+
+  const [firstPage, origins, tagOptions, collections, tabularCollectionIds] = await Promise.all([
+    listApiKeysGroupedPage("group", {}, { offset: 0, limit: API_KEY_PANEL_PAGE_SIZE }),
+    listApiKeyOrigins(),
+    listApiKeyTagOptions(),
+    listCollections(),
+    listCollectionIdsWithTabularFiles(),
+  ]);
+
+  // Options for the "Ny åtkomst" wizard in the panel header.
+  const collectionOptions = collections.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    hasTabularFiles: tabularCollectionIds.has(c.id),
+  }));
+
+  return (
+    <div data-fullbleed className="flex h-[calc(100svh-3rem)] min-h-0 w-full">
+      <ApiKeysPanel
+        initialRows={firstPage.rows.map(toApiKeyPanelRow)}
+        initialTotal={firstPage.total}
+        origins={origins}
+        tagOptions={tagOptions}
+        collections={collectionOptions}
+      />
+      <DetailPane>{children}</DetailPane>
+    </div>
+  );
+}

@@ -261,11 +261,7 @@
     "toastFailed": "The action failed",
     "disable": "Disable",
     "enable": "Enable",
-    "confirmDeleteCollectionsBody": "The selected knowledge spaces and everything indexed in them are permanently deleted. This cannot be undone.",
-    "revoke": "Revoke",
-    "confirmRevokeTitle": "Revoke {count, plural, one {# grant} other {# grants}}?",
-    "confirmRevokeApiKeysBody": "Clients using the selected grants lose access immediately. A revoked grant cannot be re-enabled.",
-    "confirmDeleteApiKeysBody": "The selected grants are permanently deleted and clients using them lose access immediately. This cannot be undone."
+    "confirmDeleteCollectionsBody": "The selected knowledge spaces and everything indexed in them are permanently deleted. This cannot be undone."
   },
   "SpaceSetup": {
     "title": "Build from a goal",
@@ -3207,8 +3203,30 @@
     "page": {
       "metaTitle": "Access",
       "title": "Access",
-      "subtitle": "Grant an integration — an assistant, OpenWebUI, or an agent — scoped access to your endpoints. Each grant carries a bearer token, shown exactly once at creation; store it with the same hygiene you'd give a production secret.",
       "newButton": "+ New grant"
+    },
+    "panel": {
+      "newButton": "New access",
+      "allCollections": "All knowledge spaces",
+      "allCapabilities": "All capabilities",
+      "loadMore": "Show more ({count} left)",
+      "placeholderTitle": "Select an access grant",
+      "placeholderBody": "Pick an access grant in the list on the left to see its details."
+    },
+    "reach": {
+      "title": "Reach",
+      "subtitle": "what this key reaches",
+      "editLink": "Edit under Access",
+      "surfacesLabel": "Spaces",
+      "surfacesCount": "{selected} of {total}",
+      "moreSelected": "+{count} more",
+      "outside": "+ {count} outside",
+      "capabilitiesLabel": "Capabilities",
+      "endpointsLabel": "Endpoints",
+      "mcpChip": "MCP · {count, plural, one {# tool} other {# tools}}",
+      "restChip": "REST",
+      "linkedChip": "{label} · linked",
+      "emptyWarning": "No space reachable — this key reaches nothing"
     },
     "createMenu": {
       "label": "Create grant",
@@ -3219,41 +3237,18 @@
       "title": "No access grants yet",
       "subtitle": "Create one to let an integration reach your endpoints."
     },
-    "columns": {
-      "name": "Name",
-      "token": "Token",
-      "scope": "Scope",
-      "integrations": "Integrations",
-      "status": "Status",
-      "lastUsed": "Last used",
-      "cost30d": "Cost 30 d"
-    },
-    "integration": {
-      "openwebui": "OpenWebUI",
-      "eneo": "Eneo",
-      "unprovisioned": "Not provisioned"
-    },
     "list": {
-      "scopeMore": "+{count}",
-      "scopeMoreAria": "Show {count} more",
-      "surfaceOnly": "Only {surface}",
       "preview": "…{token}",
-      "copyTokenRefAria": "Copy token reference",
-      "tokenRefCopied": "Token reference copied",
       "lastUsed": "Last used {date}",
       "lastUsedNever": "Never used",
       "revoked": "Revoked",
       "statusActive": "Active",
-      "manage": "Manage",
       "searchLabel": "Search",
       "searchPlaceholder": "Search by name or token…",
-      "reset": "Clear",
       "statusLabel": "Status",
       "filterAll": "All grants",
       "filterActive": "Active",
       "filterRevoked": "Revoked",
-      "filterScoped": "Scoped only",
-      "resultCount": "Showing {shown} of {total}",
       "noMatches": "No grants match your search.",
       "originLabel": "Origin",
       "tagLabel": "Tags",
@@ -3631,7 +3626,6 @@
       "endpointPlaceholder": "Pick an endpoint"
     },
     "detail": {
-      "backLabel": "Access",
       "sessions": {
         "emptyTitle": "No sessions yet",
         "emptyDescription": "Sessions appear here once a client uses this grant to ask a knowledge tool."
@@ -3715,19 +3709,10 @@
       "groupingSaved": "Grouping saved."
     },
     "groups": {
-      "groupByLabel": "Group by",
-      "byGroup": "Group",
-      "byOrigin": "Origin",
-      "byNone": "None",
       "ungrouped": "Ungrouped",
       "manual": "Manual",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI"
-    },
-    "pagination": {
-      "previous": "Previous",
-      "next": "Next",
-      "page": "Page {page}"
     },
     "chatGrant": {
       "title": "Owned by a chat endpoint",

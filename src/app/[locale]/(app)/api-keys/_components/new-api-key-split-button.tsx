@@ -19,9 +19,12 @@ import type { CollectionOption } from "./scope-fields";
 export function NewApiKeySplitButton({
   collections,
   initialOpen = false,
+  compact = false,
 }: {
   collections: CollectionOption[];
   initialOpen?: boolean;
+  /** h-7 button for the master panel's tight header row. */
+  compact?: boolean;
 }) {
   const t = useTranslations("ApiKeys");
   const [open, setOpen] = useState(initialOpen);
@@ -29,6 +32,7 @@ export function NewApiKeySplitButton({
   return (
     <>
       <GoalFunnelSplitButton
+        size={compact ? "sm" : undefined}
         menuLabel={t("createMenu.label")}
         blankItem={{
           icon: <FilePlus2 />,
@@ -37,8 +41,8 @@ export function NewApiKeySplitButton({
           onSelect: () => setOpen(true),
         }}
       >
-        <Button type="button" onClick={() => setOpen(true)}>
-          {t("page.newButton")}
+        <Button type="button" size={compact ? "sm" : "default"} onClick={() => setOpen(true)}>
+          {t(compact ? "panel.newButton" : "page.newButton")}
         </Button>
       </GoalFunnelSplitButton>
       <NewApiKeyDialog

@@ -14,6 +14,7 @@ import type { ApiKeyDetailTab } from "./api-key-detail-tabs-meta";
  */
 export function ApiKeyDetailTabs({
   initialTab,
+  topSlot,
   connect,
   access,
   tools,
@@ -21,6 +22,8 @@ export function ApiKeyDetailTabs({
   settings,
 }: {
   initialTab: ApiKeyDetailTab;
+  /** Rendered above the tab list (the reach strip); gets `useTabSwitch()` access. */
+  topSlot?: ReactNode;
   connect: ReactNode;
   access: ReactNode;
   tools: ReactNode;
@@ -32,6 +35,7 @@ export function ApiKeyDetailTabs({
   return (
     <UrlSyncedTabs
       initialValue={initialTab}
+      topSlot={topSlot}
       tabs={[
         { value: "connect", label: t("connect"), panel: connect },
         { value: "access", label: t("access"), panel: access },

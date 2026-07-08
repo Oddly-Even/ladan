@@ -50,6 +50,7 @@ export function UrlSyncedTabs({
   variant = "line",
   panelClassName = "pt-4",
   className,
+  topSlot,
 }: {
   tabs: UrlSyncedTab[];
   initialValue: string;
@@ -59,6 +60,11 @@ export function UrlSyncedTabs({
   /** Class applied to every panel (e.g. `pt-5` for roomier pages). */
   panelClassName?: string;
   className?: string;
+  /**
+   * Rendered above the tab list, INSIDE the `TabSwitchContext` provider — so a
+   * summary strip can offer "edit under tab X" links via `useTabSwitch()`.
+   */
+  topSlot?: ReactNode;
 }) {
   const [value, setValue] = useState(initialValue);
 
@@ -77,6 +83,7 @@ export function UrlSyncedTabs({
   return (
     <TabSwitchContext.Provider value={onChange}>
       <Tabs value={value} onValueChange={(v) => v && onChange(v as string)} className={className}>
+        {topSlot}
         <TabsList variant={variant} className={isLine ? LINE_LIST_CLASS : undefined}>
           {tabs.map((tab) => (
             <TabsTrigger

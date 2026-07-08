@@ -261,11 +261,7 @@
     "toastFailed": "Åtgärden misslyckades",
     "disable": "Inaktivera",
     "enable": "Aktivera",
-    "confirmDeleteCollectionsBody": "De markerade kunskapsytorna och allt som indexerats i dem tas bort permanent. Detta kan inte ångras.",
-    "revoke": "Spärra",
-    "confirmRevokeTitle": "Spärra {count, plural, one {# åtkomst} other {# åtkomster}}?",
-    "confirmRevokeApiKeysBody": "Klienter som använder de markerade åtkomsterna förlorar åtkomsten omedelbart. En spärrad åtkomst kan inte återaktiveras.",
-    "confirmDeleteApiKeysBody": "De markerade åtkomsterna raderas permanent och klienter som använder dem förlorar åtkomsten omedelbart. Detta kan inte ångras."
+    "confirmDeleteCollectionsBody": "De markerade kunskapsytorna och allt som indexerats i dem tas bort permanent. Detta kan inte ångras."
   },
   "SpaceSetup": {
     "title": "Bygg från ändamål",
@@ -3182,8 +3178,30 @@
     "page": {
       "metaTitle": "Åtkomst",
       "title": "Åtkomst",
-      "subtitle": "Ge en integration — en assistent, OpenWebUI eller en agent — avgränsad åtkomst till dina endpoints. Varje åtkomst bär en bearer-token som visas exakt en gång vid skapandet; förvara den lika noga som vilken produktionshemlighet som helst.",
       "newButton": "+ Ny åtkomst"
+    },
+    "panel": {
+      "newButton": "Ny åtkomst",
+      "allCollections": "Alla kunskapsytor",
+      "allCapabilities": "Alla funktioner",
+      "loadMore": "Visa fler ({count} kvar)",
+      "placeholderTitle": "Välj en åtkomst",
+      "placeholderBody": "Välj en åtkomst i listan till vänster för att se dess detaljer."
+    },
+    "reach": {
+      "title": "Räckvidd",
+      "subtitle": "vad den här nyckeln når",
+      "editLink": "Ändra under Behörighet",
+      "surfacesLabel": "Ytor",
+      "surfacesCount": "{selected} av {total}",
+      "moreSelected": "+{count} till",
+      "outside": "+ {count} utanför",
+      "capabilitiesLabel": "Funktioner",
+      "endpointsLabel": "Endpoints",
+      "mcpChip": "MCP · {count} verktyg",
+      "restChip": "REST",
+      "linkedChip": "{label} · kopplad",
+      "emptyWarning": "Ingen yta nås — nyckeln når ingenting"
     },
     "createMenu": {
       "label": "Skapa åtkomst",
@@ -3194,41 +3212,18 @@
       "title": "Inga åtkomster ännu",
       "subtitle": "Skapa en för att låta en integration nå dina endpoints."
     },
-    "columns": {
-      "name": "Namn",
-      "token": "Token",
-      "scope": "Omfattning",
-      "integrations": "Kopplingar",
-      "status": "Status",
-      "lastUsed": "Senast använd",
-      "cost30d": "Kostnad 30 d"
-    },
-    "integration": {
-      "openwebui": "OpenWebUI",
-      "eneo": "Eneo",
-      "unprovisioned": "Ej kopplad"
-    },
     "list": {
-      "scopeMore": "+{count}",
-      "scopeMoreAria": "Visa {count} till",
-      "surfaceOnly": "Endast {surface}",
       "preview": "…{token}",
-      "copyTokenRefAria": "Kopiera tokenreferens",
-      "tokenRefCopied": "Tokenreferens kopierad",
       "lastUsed": "Senast använd {date}",
       "lastUsedNever": "Aldrig använd",
       "revoked": "Spärrad",
       "statusActive": "Aktiv",
-      "manage": "Hantera",
       "searchLabel": "Sök",
       "searchPlaceholder": "Sök på namn eller token…",
-      "reset": "Rensa",
       "statusLabel": "Status",
       "filterAll": "Alla åtkomster",
       "filterActive": "Aktiva",
       "filterRevoked": "Spärrade",
-      "filterScoped": "Endast avgränsade",
-      "resultCount": "Visar {shown} av {total}",
       "noMatches": "Inga åtkomster matchar din sökning.",
       "originLabel": "Källa",
       "tagLabel": "Taggar",
@@ -3606,7 +3601,6 @@
       "endpointPlaceholder": "Välj en endpoint"
     },
     "detail": {
-      "backLabel": "Åtkomst",
       "sessions": {
         "emptyTitle": "Inga sessioner än",
         "emptyDescription": "Sessioner visas här när en klient använder den här åtkomsten för att fråga ett kunskapsverktyg."
@@ -3690,19 +3684,10 @@
       "groupingSaved": "Gruppering sparad."
     },
     "groups": {
-      "groupByLabel": "Gruppera efter",
-      "byGroup": "Grupp",
-      "byOrigin": "Källa",
-      "byNone": "Ingen",
       "ungrouped": "Ogrupperade",
       "manual": "Manuell",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI"
-    },
-    "pagination": {
-      "previous": "Föregående",
-      "next": "Nästa",
-      "page": "Sida {page}"
     },
     "chatGrant": {
       "title": "Ägs av en chatt-endpoint",
