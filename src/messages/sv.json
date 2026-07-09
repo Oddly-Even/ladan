@@ -2940,12 +2940,12 @@
       "subtitle": "Delar av integrationen kräver Eneo-stöd som ännu inte släppts. Allt annat fungerar mot ett släppt Eneo.",
       "rows": {
         "fileWorkbench": {
-          "name": "Filer i chatten från Eneo",
-          "note": "Eneo kan ännu inte mellanlagra filer eller skicka fil-URL:er till verktyg."
+          "name": "Fråga en bifogad fil (tillfälligt)",
+          "note": "ställ frågor till, sammanfatta eller köra SQL mot en fil som bifogas i chatten, utan att spara den. Kräver att Eneo mellanlagrar bilagor och skickar fil-URL:er till verktygen."
         },
         "ingestFromChat": {
-          "name": "Filinmatning från Eneo-chatt",
-          "note": "kräver att Eneo skickar signerade fil-URL:er till modellen."
+          "name": "Indexera en bifogad fil (varaktigt)",
+          "note": "spara en fil som bifogas i chatten till kunskapsytan. Kräver att Eneo skickar signerade fil-URL:er till modellen."
         }
       }
     }

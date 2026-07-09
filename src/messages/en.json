@@ -2965,12 +2965,12 @@
       "subtitle": "A few surfaces need unreleased Eneo support. Everything else works against a released Eneo.",
       "rows": {
         "fileWorkbench": {
-          "name": "Files in chat from Eneo",
-          "note": "Eneo cannot stage files or hand file URLs to tools yet."
+          "name": "Ask an attached file (temporary)",
+          "note": "question, summarize, or run SQL against a file attached in chat, without saving it. Needs Eneo to stage attachments and hand file URLs to the tools."
         },
         "ingestFromChat": {
-          "name": "File ingest from Eneo chat",
-          "note": "needs Eneo to hand signed file URLs to the model."
+          "name": "Index an attached file (durable)",
+          "note": "save a file attached in chat into the knowledge space. Needs Eneo to hand signed file URLs to the model."
         }
       }
     }
