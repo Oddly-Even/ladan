@@ -1,7 +1,6 @@
 import {
   Activity,
   BookText,
-  Boxes,
   Coins,
   Cpu,
   Database,
@@ -13,7 +12,6 @@ import {
   Lightbulb,
   MessagesSquare,
   PackageCheck,
-  PlugZap,
   ScrollText,
   Server,
   ServerCog,
@@ -25,6 +23,7 @@ import {
   Waypoints,
 } from "lucide-react";
 
+import { EneoIcon, OpenWebUiIcon } from "@/components/vendor-icons";
 import type { Action, Subject } from "@/lib/auth/rbac";
 
 /** Deployment feature flags that gate a nav entry. Resolved server-side from config. */
@@ -144,11 +143,16 @@ export const ADMIN: NavEntry[] = [
 
 /** Vendor integrations — grouped under one collapsible parent in Administration. */
 export const INTEGRATIONS: NavEntry[] = [
-  { href: "/integrations/eneo", labelKey: "nav.eneo", icon: Boxes, can: ["manage", "McpServer"] },
+  {
+    href: "/integrations/eneo",
+    labelKey: "nav.eneo",
+    icon: EneoIcon,
+    can: ["manage", "McpServer"],
+  },
   {
     href: "/integrations/openwebui",
     labelKey: "nav.openwebui",
-    icon: PlugZap,
+    icon: OpenWebUiIcon,
     can: ["manage", "McpServer"],
   },
 ];

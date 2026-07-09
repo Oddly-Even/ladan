@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Boxes } from "lucide-react";
+import { EneoIcon } from "@/components/vendor-icons";
 import { getTranslations } from "next-intl/server";
 
 import { requireCan, authzFromSession } from "@/lib/auth/authz";
@@ -77,7 +77,7 @@ export default async function EneoIntegrationPage() {
 
       {connections.length === 0 ? (
         <EmptyState
-          icon={<Boxes className="size-5" strokeWidth={1.5} />}
+          icon={<EneoIcon className="size-5" />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
           primaryAction={<ConnectionDialog />}

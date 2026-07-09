@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, Boxes, PlugZap, TerminalSquare } from "lucide-react";
+import { ArrowRight, TerminalSquare } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
@@ -9,6 +9,7 @@ import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { EneoIcon, OpenWebUiIcon } from "@/components/vendor-icons";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export default async function IntegrationsHubPage() {
     {
       key: "eneo",
       href: "/integrations/eneo",
-      icon: <Boxes className="text-muted-foreground size-4" strokeWidth={1.5} aria-hidden />,
+      icon: <EneoIcon className="size-4" />,
       name: "Eneo",
       description: t("eneoDescription"),
       connections: eneo.length,
@@ -44,7 +45,7 @@ export default async function IntegrationsHubPage() {
     {
       key: "openwebui",
       href: "/integrations/openwebui",
-      icon: <PlugZap className="text-muted-foreground size-4" strokeWidth={1.5} aria-hidden />,
+      icon: <OpenWebUiIcon className="text-foreground size-4" />,
       name: "OpenWebUI",
       description: t("openwebuiDescription"),
       connections: openwebui.length,

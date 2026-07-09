@@ -13,13 +13,14 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Boxes, Grid3x3, Loader2, MessagesSquare, PlugZap, Search } from "lucide-react";
+import { Grid3x3, Loader2, MessagesSquare, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { EneoIcon, OpenWebUiIcon } from "@/components/vendor-icons";
 import { listApiKeysPanelAction } from "@/app/actions/api-key-panel";
 import {
   FacetFilter,
@@ -32,9 +33,12 @@ import type { CollectionOption } from "./scope-fields";
 
 const FACET_NAMES = ["status", "destination", "origin", "tag"] as const;
 
-const DESTINATION_ICONS: Record<string, typeof Boxes> = {
-  eneo: Boxes,
-  openwebui: PlugZap,
+const DESTINATION_ICONS: Record<
+  string,
+  React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>
+> = {
+  eneo: EneoIcon,
+  openwebui: OpenWebUiIcon,
   chat: MessagesSquare,
 };
 

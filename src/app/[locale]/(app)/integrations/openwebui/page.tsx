@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { PlugZap, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+
+import { OpenWebUiIcon } from "@/components/vendor-icons";
 import { getTranslations } from "next-intl/server";
 
 import { requireCan, authzFromSession } from "@/lib/auth/authz";
@@ -106,7 +108,7 @@ export default async function OpenWebUiIntegrationPage() {
 
       {connections.length === 0 ? (
         <EmptyState
-          icon={<PlugZap className="size-5" strokeWidth={1.5} />}
+          icon={<OpenWebUiIcon className="size-5" />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
           primaryAction={<SetupWizard />}
