@@ -60,6 +60,7 @@ import {
 } from "@/components/ui/select";
 import { Link } from "@/i18n/navigation";
 import { WizardRail, type WizardStepItem } from "../_components/wizard";
+import { ChainStrip, type ChainCellDef } from "../_components/chain-strip";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
 import {
   createApiKeyAction,
@@ -72,6 +73,7 @@ import {
   ProvisionTargetFields,
   type ProvisionTarget,
 } from "../api-keys/_components/provision-target-fields";
+import { stashBearer } from "../api-keys/_components/bearer-handoff";
 import type { HydratedSpaceSetupProposal } from "@/lib/commands/space-setup";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ReachTargets } from "@/lib/commands/integrations";
@@ -476,6 +478,12 @@ export function SpaceSetupWizard({
     reset();
   }
 
+  /** Leave the post-apply phase toward an explicit destination (grant page, Översikt). */
+  function exitTo(path: string) {
+    router.push(path);
+    reset();
+  }
+
   // Total sources the review counts / the rail summarizes once chosen.
   const selectedSourceCount =
     selectedCatalog.size + (includeEservice ? 1 : 0) + selectedDatasets.size;
@@ -622,7 +630,9 @@ export function SpaceSetupWizard({
                 applied={applied}
                 reachTargets={reachTargets}
                 presetGrant={target}
+                stepTotal={flow.length + 1}
                 onDone={finishToCollection}
+                onExit={exitTo}
               />
             ) : (
               <>
@@ -1243,32 +1253,49 @@ type ExposeState = "idle" | "pending" | "done" | "error";
 type GrantOption = { id: string; name: string };
 
 /**
- * Post-apply phase: the knowledge is assembled, now route it to a chat **client**.
- * Two destinations, with "create + provision a new grant" preselected first:
- *  - **Create + provision a new grant** — the integration-aware path: name the
- *    access, pick an OpenWebUI model or Eneo space (+ assistant), mint a grant
- *    scoped to the assembled spaces, and provision it silently (no bearer shown).
- *  - **Add to an existing grant** — widen a grant that's already wired to its
- *    client so it also reaches the new space. No new grant, no re-provisioning.
- *    Preselected + locked when the funnel was launched from a grant's page.
+ * Post-apply phase — "Gör den sökbar", the last link in the chain. The space is
+ * created but nobody can search it yet, so leaving the wizard without a plan is
+ * itself a choice the operator must make explicitly. Two screens:
+ *
+ * **Choice** — a mini chain (yta ✓ → källor ↻ → leverans ◌) plus three explicit
+ * paths, "Koppla en chatt" preselected:
+ *  - **Koppla en chatt** → the deliver screen below.
+ *  - **Använd MCP-endpointen direkt** — mints a headless grant scoped to the
+ *    assembled spaces and hands off to the grant page, which shows the endpoint
+ *    URL + one-time bearer (via the same `stashBearer` handoff the create
+ *    dialog uses).
+ *  - **Inte nu — påminn mig på Översikt** — exits to the dashboard; nothing is
+ *    persisted, the chain strip there derives the incomplete link from data.
+ *
+ * **Deliver** — the integration path: create + provision a new grant (name the
+ * access, pick an OpenWebUI model or Eneo space) or widen an existing grant.
+ * Preselected + locked to attach when launched from a grant's page (that launch
+ * skips the choice screen entirely).
  *
  * Testing the corpus is left to the client's own platform (we don't embed a chat
  * here). Instead we surface the live indexing status of the freshly-installed
  * sources, since they fetch in the background and fill in over the next minutes.
  *
  * Renders as the three bands (header / scroll / footer) of the shared content
- * column so the rail stays visible with steps 1-4 checked and "Klar" active.
+ * column so the rail stays visible with steps 1-5 checked and "Gör den sökbar"
+ * active.
  */
 function ExposeAndIndexPhase({
   applied,
   reachTargets,
   presetGrant,
+  stepTotal,
   onDone,
+  onExit,
 }: {
   applied: AppliedPackage;
   reachTargets: ReachTargets;
   presetGrant: GoalFunnelTarget | null;
+  /** Rail length including this terminal step — for the "Steg N av N" eyebrow. */
+  stepTotal: number;
   onDone: () => void;
+  /** Leave the wizard toward an explicit destination (grant page, Översikt). */
+  onExit: (path: string) => void;
 }) {
   const t = useTranslations("SpaceSetup");
   const primary = applied.spaces[0];
@@ -1295,6 +1322,13 @@ function ExposeAndIndexPhase({
   // (the normalized client message, e.g. "Eneo at http://… is unreachable …").
   const [exposeError, setExposeError] = useState<string | null>(null);
   const onTargetChange = useCallback((next: ProvisionTarget | null) => setTarget(next), []);
+
+  // A grant-page launch skips the choice screen — it is already committed to
+  // attaching the knowledge to that grant.
+  const [screen, setScreen] = useState<"choice" | "deliver">(presetGrant ? "deliver" : "choice");
+  const [choice, setChoice] = useState<"connect" | "mcp" | "later">("connect");
+  // Reuse installs nothing, so with no sources the indexing link starts done.
+  const [indexingDone, setIndexingDone] = useState(applied.sources.length === 0);
 
   useEffect(() => {
     if (presetGrant) return; // locked to the launching grant — no list needed
@@ -1355,17 +1389,182 @@ function ExposeAndIndexPhase({
     }
   }
 
+  // No integration AND nothing to attach to ⇒ the chat path can't run; the card
+  // stays visible (it teaches what's possible) but disabled, and the MCP path
+  // becomes the effective default.
+  const connectDisabled = !canProvision && !canAttach;
+  const effectiveChoice = connectDisabled && choice === "connect" ? "mcp" : choice;
+
+  /** MCP path: mint a headless grant and hand off to the grant page (URL + one-time key). */
+  async function mintHeadlessGrant() {
+    if (exposeState === "pending") return;
+    setExposeState("pending");
+    setExposeError(null);
+    try {
+      const grant = await createApiKeyAction({
+        name: primary ? primary.name : "MCP",
+        surfaces: ["mcp"],
+        collections: applied.collectionIds,
+        capabilities: applied.capabilities,
+      });
+      stashBearer(grant.id, grant.cleartext);
+      onExit(`/api-keys/${grant.id}`);
+    } catch (err) {
+      setExposeState("error");
+      setExposeError(err instanceof Error ? err.message : null);
+    }
+  }
+
+  function onChoicePrimary() {
+    if (effectiveChoice === "connect") setScreen("deliver");
+    else if (effectiveChoice === "later") onExit("/");
+    else void mintHeadlessGrant();
+  }
+
+  // The mini chain — the same visual grammar as Översikt's kedjeremsa, scoped
+  // to what the wizard just assembled. The delivery link is what this step closes.
+  const miniChainCells: ChainCellDef[] = [
+    { key: "space", tone: "ok", line: t("reach.miniChain.spaceCreated") },
+    {
+      key: "sources",
+      tone: indexingDone ? "ok" : "progress",
+      line: indexingDone ? t("reach.miniChain.sourcesReady") : t("reach.miniChain.sourcesIndexing"),
+    },
+    { key: "delivery", tone: "muted", line: t("reach.miniChain.deliveryMissing") },
+  ];
+
+  const stepEyebrow = (
+    <span className="text-muted-foreground mt-2 font-mono text-[11px] tracking-[0.12em] whitespace-nowrap uppercase">
+      {t("stepIndicator", { current: stepTotal, total: stepTotal })}
+    </span>
+  );
+
+  if (screen === "choice") {
+    return (
+      <>
+        <div className={HEADER_BAND}>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <div className="bg-success-muted flex size-8 shrink-0 items-center justify-center rounded-full">
+                <Check className="text-success size-[18px]" />
+              </div>
+              <DialogTitle className={STEP_TITLE}>{t("reach.title")}</DialogTitle>
+            </div>
+            {stepEyebrow}
+          </div>
+          <DialogDescription className="text-[14px] leading-[1.55]">
+            {t.rich("reach.body", { b: (chunks) => <strong>{chunks}</strong> })}
+          </DialogDescription>
+        </div>
+
+        <div className={cn(SCROLL_BAND, "grid content-start gap-5")}>
+          <div className="border-border bg-card rounded-lg border px-3.5 py-2.5">
+            <ChainStrip
+              variant="compact"
+              aria-label={t("reach.miniChainLabel")}
+              cells={miniChainCells}
+            />
+          </div>
+
+          <RadioGroup value={effectiveChoice} onValueChange={(v) => setChoice(v as typeof choice)}>
+            <RadioGroupCard
+              value="connect"
+              disabled={connectDisabled}
+              title={
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {t("reach.choice.connectTitle")}
+                  {hasEneo ? <Badge variant="outline">Eneo</Badge> : null}
+                  {hasOwui ? <Badge variant="outline">OpenWebUI</Badge> : null}
+                </span>
+              }
+              description={
+                connectDisabled ? (
+                  <>
+                    {t("reach.noIntegration")}{" "}
+                    <Link
+                      href="/integrations"
+                      className="text-brand font-medium underline-offset-4 hover:underline"
+                    >
+                      {t("reach.connectLink")}
+                    </Link>
+                  </>
+                ) : (
+                  t("reach.choice.connectDesc")
+                )
+              }
+            />
+            <RadioGroupCard
+              value="mcp"
+              title={
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {t("reach.choice.mcpTitle")}
+                  {applied.spaces.map((s) => (
+                    <Badge
+                      key={s.mcpServerSlug}
+                      variant="neutral"
+                      className="font-mono text-[11px]"
+                    >
+                      {s.mcpServerSlug}
+                    </Badge>
+                  ))}
+                </span>
+              }
+              description={t("reach.choice.mcpDesc")}
+            />
+            <RadioGroupCard
+              value="later"
+              title={t("reach.choice.laterTitle")}
+              description={t("reach.choice.laterDesc")}
+            />
+          </RadioGroup>
+
+          {exposeState === "error" ? (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>{t("expose.errorTitle")}</AlertTitle>
+              <AlertDescription>{exposeError ?? t("expose.error")}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {applied.sources.length > 0 && primary ? (
+            <SetupIndexingStatus
+              sources={applied.sources}
+              slug={primary.slug}
+              onAllDone={setIndexingDone}
+            />
+          ) : null}
+        </div>
+
+        <div className={cn(FOOTER_BAND, "sm:justify-end")}>
+          <Button
+            type="button"
+            size="lg"
+            disabled={exposeState === "pending"}
+            onClick={onChoicePrimary}
+          >
+            {exposeState === "pending" ? <Loader2 className="size-4 animate-spin" /> : null}
+            {t(`reach.cta.${effectiveChoice}`)}
+            <ArrowRight className="size-4" />
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className={HEADER_BAND}>
-        <div className="flex items-center gap-2.5">
-          <div className="bg-success-muted flex size-8 shrink-0 items-center justify-center rounded-full">
-            <Check className="text-success size-[18px]" />
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="bg-success-muted flex size-8 shrink-0 items-center justify-center rounded-full">
+              <Check className="text-success size-[18px]" />
+            </div>
+            <DialogTitle className={STEP_TITLE}>{t("reach.title")}</DialogTitle>
           </div>
-          <DialogTitle className={STEP_TITLE}>{t("reach.title")}</DialogTitle>
+          {stepEyebrow}
         </div>
         <DialogDescription className="text-[14px] leading-[1.55]">
-          {t("reach.body")}
+          {t.rich("reach.body", { b: (chunks) => <strong>{chunks}</strong> })}
         </DialogDescription>
       </div>
 
@@ -1489,18 +1688,6 @@ function ExposeAndIndexPhase({
                 </div>
               ) : null}
 
-              {!canAttach && !canProvision ? (
-                <div className="border-border bg-card grid gap-2 rounded-lg border p-3 text-sm">
-                  <p className="text-muted-foreground">{t("reach.noIntegration")}</p>
-                  <Link
-                    href="/integrations"
-                    className="text-brand font-medium underline-offset-4 hover:underline"
-                  >
-                    {t("reach.connectLink")}
-                  </Link>
-                </div>
-              ) : null}
-
               {exposeState === "error" ? (
                 <Alert variant="destructive">
                   <CircleAlert />
@@ -1513,11 +1700,24 @@ function ExposeAndIndexPhase({
         </section>
 
         {applied.sources.length > 0 && primary ? (
-          <SetupIndexingStatus sources={applied.sources} slug={primary.slug} />
+          <SetupIndexingStatus
+            sources={applied.sources}
+            slug={primary.slug}
+            onAllDone={setIndexingDone}
+          />
         ) : null}
       </div>
 
-      <div className={cn(FOOTER_BAND, "sm:justify-end")}>
+      <div className={cn(FOOTER_BAND, "sm:justify-between")}>
+        {/* Bakåt returns to the choice screen — hidden once delivered (nothing to
+            undo) and for grant-page launches (they never saw the choice screen). */}
+        {!presetGrant && exposeState !== "done" ? (
+          <Button type="button" variant="ghost" size="lg" onClick={() => setScreen("choice")}>
+            {t("back")}
+          </Button>
+        ) : (
+          <span aria-hidden />
+        )}
         <Button type="button" size="lg" onClick={onDone}>
           {t("reach.done")}
           <ArrowRight className="size-4" />

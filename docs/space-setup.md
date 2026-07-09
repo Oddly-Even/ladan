@@ -78,27 +78,38 @@ In a strict-mode admin chat, prefer applying through the granular
 its own confirmation. `apply_space_setup` is the one-shot path used by the web
 button and non-strict chats.
 
-## Reach (the last mile)
+## Make it searchable (the last mile)
 
 Creating the space is only half the journey. After apply, the wizard transitions
-into a success phase that routes the assembled knowledge to a chat client and
-shows it indexing. The operator picks a destination:
+into its terminal step, "Make it searchable". The step opens with a compact
+chain strip (space created, sources indexing, no delivery yet) and three
+explicit choices, so leaving without a delivery is a stated decision rather
+than a silent exit:
 
-- **Add to an existing grant.** Widen a grant that is already wired to its client
-  so it also reaches the new space. This unions the new collection ids into the
-  grant's ceiling (a no-op when the grant is unrestricted, since it already
-  reaches every collection) with no new credential and no re-provisioning. It is
-  preselected and locked when the funnel was launched from that grant's detail
-  page. The picker lists the deployment's active MCP-surface grants.
-- **Create and provision a new grant.** Mint a grant scoped to the assembled
-  spaces and provision it to an OpenWebUI model or an Eneo space (+ optional
-  assistant) through the integration-aware target picker. The operator never
-  handles a bearer token.
+- **Connect a chat** (preselected). Continues to a deliver screen with two
+  destinations:
+  - **Create and provision a new grant.** Mint a grant scoped to the assembled
+    spaces and provision it to an OpenWebUI model or an Eneo space (+ optional
+    assistant) through the integration-aware target picker. The operator never
+    handles a bearer token.
+  - **Add to an existing grant.** Widen a grant that is already wired to its
+    client so it also reaches the new space. This unions the new collection ids
+    into the grant's ceiling (a no-op when the grant is unrestricted, since it
+    already reaches every collection) with no new credential and no
+    re-provisioning. Preselected and locked when the funnel was launched from
+    that grant's detail page (that launch skips the choice screen). The picker
+    lists the deployment's active MCP-surface grants.
+- **Use the MCP endpoint directly.** For Claude, Cursor, or custom agents. Mints
+  a headless grant scoped to the assembled spaces and lands on the grant's
+  detail page, which shows the endpoint URL and the one-time bearer.
+- **Not now.** Exits to the overview. Nothing is persisted for this choice: the
+  overview's chain strip derives the missing delivery from data and keeps
+  showing the incomplete link until the space is delivered.
 
-When the deployment has neither an attachable grant nor a configured integration,
-the phase hands off to Integrations to connect a chat tool first. Below the
-destination, a live indexing-status panel shows the freshly-installed sources
-filling in as they fetch in the background.
+When the deployment has neither an attachable grant nor a configured
+integration, the chat choice is disabled and links to Integrations to connect a
+chat tool first. Below the choices, a live indexing-status panel shows the
+freshly-installed sources filling in as they fetch in the background.
 
 Adding to a grant is additive: `add_api_key_collections` unions the new
 collections into the grant's ceiling, so attaching a second space never removes
@@ -128,10 +139,11 @@ way the Settings editor does.
 The assistant adds no audit action of its own. Applying a proposal runs the
 existing commands, so each created resource carries its own row:
 `admin.collection.create` for the new space and `admin.crawl_source.create` or
-`admin.data_source.create` for each installed source. The reach step audits under
-its destination's own command: `admin.api_key.add_collections` when attaching to
-an existing grant, or `admin.api_key.create` + `admin.api_key.provision_target`
-when creating and provisioning a new one. Editing the starter examples audits
+`admin.data_source.create` for each installed source. The terminal step audits
+under its destination's own command: `admin.api_key.add_collections` when
+attaching to an existing grant, `admin.api_key.create` +
+`admin.api_key.provision_target` when creating and provisioning a new one, or
+`admin.api_key.create` alone for the direct-MCP path. Editing the starter examples audits
 under `admin.goal_example_setting.update`.
 
 Source: `src/lib/commands/space-setup.ts`,

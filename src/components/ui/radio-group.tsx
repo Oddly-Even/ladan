@@ -50,7 +50,8 @@ function RadioGroupCard({
   className,
   children,
   ...props
-}: RadioPrimitive.Root.Props & {
+}: Omit<RadioPrimitive.Root.Props, "title"> & {
+  /** Omits the native string-only `title` attribute so badges can sit inline. */
   title?: ReactNode;
   description?: ReactNode;
 }) {

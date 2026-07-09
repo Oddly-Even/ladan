@@ -368,20 +368,33 @@
     "reviewIndexNote": "Källorna hämtas och indexeras i bakgrunden efter att ytan skapats — du kan börja koppla den direkt.",
     "apply": "Skapa och installera",
     "applying": "Skapar",
-    "reachStepTitle": "Klar",
-    "reachStepShort": "Sökbar i chatten",
+    "reachStepTitle": "Gör den sökbar",
+    "reachStepShort": "Sista länken i kedjan",
     "applySuccess": "Kunskapsytan skapades med {count, plural, =0 {inga källor} one {# källa} other {# källor}}.",
     "applyError": "Kunde inte skapa kunskapsytan.",
     "reach": {
-      "title": "Klar att använda i ditt teams chatt",
-      "body": "Sista steget i kedjan: gör den sökbar där ditt team redan chattar. Källorna hämtas och indexeras i bakgrunden under tiden.",
-      "reachHeading": "Nå ditt team",
-      "pairOpenWebUi": "Gör sökbar i {label} (OpenWebUI)",
-      "pairEneo": "Gör sökbar i {label} (Eneo)",
-      "pairButton": "Gör sökbar",
-      "paired": "Sökbar",
-      "pairedSuccess": "Klart — frågor om den här ytan besvaras nu i din chatt.",
-      "error": "Kunde inte göra ytan sökbar. Försök igen.",
+      "title": "Ytan är skapad — en länk kvar i kedjan",
+      "body": "Källorna hämtas och indexeras i bakgrunden. Men <b>ingen kan söka i ytan än</b> — den behöver levereras till ett verktyg. Välj hur:",
+      "miniChainLabel": "Kedjans tillstånd",
+      "miniChain": {
+        "spaceCreated": "Kunskapsyta",
+        "sourcesIndexing": "Källor indexeras",
+        "sourcesReady": "Källor klara",
+        "deliveryMissing": "Leverans saknas"
+      },
+      "choice": {
+        "connectTitle": "Koppla en chatt",
+        "connectDesc": "Gör ytan sökbar där ditt team redan chattar. Vi skapar leveransen och åtkomsten åt dig.",
+        "mcpTitle": "Använd MCP-endpointen direkt",
+        "mcpDesc": "För Claude, Cursor eller egna agenter. Du får URL och nyckel på nästa skärm.",
+        "laterTitle": "Inte nu — påminn mig på Översikt",
+        "laterDesc": "Kedjan visas som ofullständig på Översikt tills ytan är levererad. Inget försvinner."
+      },
+      "cta": {
+        "connect": "Koppla en chatt",
+        "mcp": "Visa URL och nyckel",
+        "later": "Gå till Översikt"
+      },
       "noIntegration": "Koppla din chatt först och kom sedan tillbaka för att göra ytan sökbar där.",
       "connectLink": "Koppla en chatt",
       "done": "Klar"

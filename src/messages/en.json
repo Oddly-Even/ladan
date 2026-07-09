@@ -368,20 +368,33 @@
     "reviewIndexNote": "Sources fetch and index in the background after the space is created — you can start connecting it right away.",
     "apply": "Create and install",
     "applying": "Creating",
-    "reachStepTitle": "Done",
-    "reachStepShort": "Reachable in chat",
+    "reachStepTitle": "Make it searchable",
+    "reachStepShort": "The last link in the chain",
     "applySuccess": "Knowledge space created with {count, plural, =0 {no sources} one {# source} other {# sources}}.",
     "applyError": "Could not create the knowledge space.",
     "reach": {
-      "title": "Ready to use in your team's chat",
-      "body": "Last step of the chain: make it reachable where your team already chats. The sources fetch and index in the background while you do.",
-      "reachHeading": "Reach your team",
-      "pairOpenWebUi": "Make it reachable in {label} (OpenWebUI)",
-      "pairEneo": "Make it reachable in {label} (Eneo)",
-      "pairButton": "Make reachable",
-      "paired": "Reachable",
-      "pairedSuccess": "Done — questions about this space are now answered in your chat tool.",
-      "error": "Could not make the space reachable. Try again.",
+      "title": "The space is created — one link left in the chain",
+      "body": "The sources fetch and index in the background. But <b>no one can search the space yet</b> — it needs to be delivered to a tool. Choose how:",
+      "miniChainLabel": "Chain state",
+      "miniChain": {
+        "spaceCreated": "Knowledge space",
+        "sourcesIndexing": "Sources indexing",
+        "sourcesReady": "Sources ready",
+        "deliveryMissing": "No delivery yet"
+      },
+      "choice": {
+        "connectTitle": "Connect a chat",
+        "connectDesc": "Make the space searchable where your team already chats. We create the delivery and the access for you.",
+        "mcpTitle": "Use the MCP endpoint directly",
+        "mcpDesc": "For Claude, Cursor or your own agents. You get the URL and key on the next screen.",
+        "laterTitle": "Not now — remind me on the Overview",
+        "laterDesc": "The chain shows as incomplete on the Overview until the space is delivered. Nothing is lost."
+      },
+      "cta": {
+        "connect": "Connect a chat",
+        "mcp": "Show URL and key",
+        "later": "Go to Overview"
+      },
       "noIntegration": "Connect your chat tool first, then come back to make this space reachable there.",
       "connectLink": "Connect a chat tool",
       "done": "Done"

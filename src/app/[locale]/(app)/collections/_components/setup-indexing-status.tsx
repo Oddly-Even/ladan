@@ -36,7 +36,16 @@ function isTerminal(s: SetupSourceStatus["state"]) {
  * source is still working, paused while the tab is hidden, and it stops polling
  * once every source has reached a terminal state.
  */
-export function SetupIndexingStatus({ sources, slug }: { sources: SetupSource[]; slug: string }) {
+export function SetupIndexingStatus({
+  sources,
+  slug,
+  onAllDone,
+}: {
+  sources: SetupSource[];
+  slug: string;
+  /** Fires with `true` once every source reached a terminal state (and `false` while working). */
+  onAllDone?: (done: boolean) => void;
+}) {
   const t = useTranslations("SpaceSetup.indexing");
   const format = useFormatter();
   const router = useRouter();
@@ -59,6 +68,7 @@ export function SetupIndexingStatus({ sources, slug }: { sources: SetupSource[];
         if (!alive) return;
         setStatuses(next);
         const active = next.some((s) => !isTerminal(s.state));
+        onAllDone?.(!active);
         if (wasActive && !active) router.refresh(); // everything just finished
         wasActive = active;
         if (active) schedule(5_000); // stop polling once all terminal
@@ -81,7 +91,7 @@ export function SetupIndexingStatus({ sources, slug }: { sources: SetupSource[];
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [sources, router]);
+  }, [sources, router, onAllDone]);
 
   const allDone = statuses.every((s) => isTerminal(s.state));
 
