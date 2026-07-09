@@ -3305,6 +3305,20 @@
       "endpointFailed": "Could not create the model-admin endpoint."
     }
   },
+  "IntegrationsHub": {
+    "metaTitle": "Integrations",
+    "title": "Integrations",
+    "subtitle": "Connect the tools where your team asks the questions — a chat integration or an MCP client.",
+    "eneoDescription": "Deliver knowledge spaces to Eneo spaces and assistants.",
+    "openwebuiDescription": "Deliver knowledge spaces as models in OpenWebUI.",
+    "connected": "{count, plural, one {# connection} other {# connections}}",
+    "notConfigured": "Not configured",
+    "connect": "Connect",
+    "manage": "Manage",
+    "mcpTitle": "MCP client (Claude, Cursor, your own agents)",
+    "mcpDescription": "No pairing needed — a delivery provides the URL and key the client connects with.",
+    "mcpLink": "Go to Deliveries"
+  },
   "DeliveryState": {
     "notDelivered": "Not delivered",
     "waiting": "Waiting for a tool",

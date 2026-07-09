@@ -3280,6 +3280,20 @@
       "endpointFailed": "Det gick inte att skapa endpointen för modelladministration."
     }
   },
+  "IntegrationsHub": {
+    "metaTitle": "Integrationer",
+    "title": "Integrationer",
+    "subtitle": "Koppla verktygen där ditt team ställer frågorna — en chattintegration eller en MCP-klient.",
+    "eneoDescription": "Leverera kunskapsytor till Eneo-ytor och assistenter.",
+    "openwebuiDescription": "Leverera kunskapsytor som modeller i OpenWebUI.",
+    "connected": "{count, plural, one {# anslutning} other {# anslutningar}}",
+    "notConfigured": "Inte konfigurerad",
+    "connect": "Koppla",
+    "manage": "Hantera",
+    "mcpTitle": "MCP-klient (Claude, Cursor, egna agenter)",
+    "mcpDescription": "Ingen parkoppling behövs — en leverans ger URL och nyckel som klienten ansluter med.",
+    "mcpLink": "Till Leveranser"
+  },
   "DeliveryState": {
     "notDelivered": "Inte levererad",
     "waiting": "Väntar på verktyg",
