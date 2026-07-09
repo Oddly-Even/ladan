@@ -5,8 +5,9 @@ type. An operator gathers content, organizes it into knowledge spaces, and
 delivers it to AI tools — the navigation mirrors exactly that.
 
 Source: `src/app/[locale]/(app)/_components/nav.ts` (shared by the sidebar and
-the ⌘K palette), `src/app/[locale]/(app)/_components/pipeline-strip.tsx`,
-`src/app/[locale]/(app)/pipeline/`, `src/app/[locale]/(app)/api-keys/matrix/`.
+the ⌘K palette), `src/app/[locale]/(app)/_components/chain-strip.tsx`,
+`src/lib/chain/`, `src/app/[locale]/(app)/pipeline/`,
+`src/app/[locale]/(app)/api-keys/matrix/`.
 
 ## The three planes
 
@@ -42,9 +43,15 @@ collection/kunskapsyta.
 
 ## Overview lenses
 
-- **Pipeline strip** (dashboard) — the deployment as one clickable sentence:
-  connected tools → knowledge spaces → sources, with the needs-attention count
-  inline. Each segment links into its plane.
+- **Chain strip** (dashboard) — the chain source → knowledge space → delivery
+  → tool as four stateful cells. The first broken link is highlighted with its
+  next action inline (deliver a space, connect a chat), so a new operator
+  always sees the next step. Once the chain is complete the strip stays as a
+  per-link health overview: needs-attention counts, running fetches, and
+  out-of-sync deliveries. Delivery states are derived in `src/lib/chain/`
+  (waiting for a tool, active, out of sync — drift via the provision
+  fingerprint). The sidebar's Delivery item carries a warning dot until the
+  first active delivery exists, computed per request in the app layout.
 - **Flöde** (`/pipeline`) — four fixed lanes (sources, spaces, deliveries,
   tools). Selecting a card floats everything transitively connected to the top
   of each lane and dims the rest, which turns "why does this assistant answer

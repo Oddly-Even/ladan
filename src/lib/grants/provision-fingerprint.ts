@@ -18,7 +18,7 @@
  * model / assistant), and — for OpenWebUI only — the grounded starter chips.
  */
 import { createHash } from "node:crypto";
-import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { loadApiKeyWithScope, type ApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
@@ -27,7 +27,7 @@ import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { resolveOpenWebUiContent } from "@/lib/openwebui/content";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
 import type { GrantProvisionSnapshot } from "@/lib/db/schema";
-import type { GrantTargetType } from "./target-bindings";
+import type { GrantTargetBinding, GrantTargetType } from "./target-bindings";
 
 /**
  * The canonical, pre-hash inputs of a downstream push. Persisted on the binding
@@ -37,26 +37,42 @@ import type { GrantTargetType } from "./target-bindings";
 export type ProvisionCanonical = GrantProvisionSnapshot;
 
 /**
- * Build the grant-derived inputs that shape the downstream push for `targetType`.
- * Returns null when the grant no longer exists. Deterministic: lists are sorted
- * so a pure reordering never reads as drift.
+ * The grant-independent reads a canonical needs (the endpoint registry + each
+ * vendor's org name). Hoisted so a batch drift check loads them once instead of
+ * per grant.
  */
-export async function buildProvisionCanonical(
-  apiKeyId: string,
-  targetType: GrantTargetType,
-): Promise<ProvisionCanonical | null> {
-  const grant = await loadApiKeyWithScope(apiKeyId);
-  if (!grant) return null;
+type ProvisionContext = {
+  servers: Awaited<ReturnType<typeof listMcpServers>>;
+  owuiOrgName: string | undefined;
+  eneoOrgName: string | undefined;
+};
 
-  const servers = await listMcpServers();
+async function loadProvisionContext(targetTypes: Set<GrantTargetType>): Promise<ProvisionContext> {
+  const [servers, owui, eneo] = await Promise.all([
+    listMcpServers(),
+    targetTypes.has("openwebui") ? resolveOpenWebUiContent() : null,
+    targetTypes.has("eneo") ? resolveOrgContext() : null,
+  ]);
+  return {
+    servers,
+    owuiOrgName: owui?.organizationName,
+    eneoOrgName: eneo ? eneo.organizationName || undefined : undefined,
+  };
+}
+
+async function buildCanonicalWithContext(
+  grant: ApiKeyWithScope,
+  targetType: GrantTargetType,
+  ctx: ProvisionContext,
+): Promise<ProvisionCanonical> {
   const { endpoints } = await resolveGrantConnections(
     { collectionIds: grant.collectionIds, capabilities: grant.capabilities },
-    servers,
+    ctx.servers,
   );
   const endpointCanon = endpoints
     .map((e) => ({ slug: e.slug, url: e.mcpUrl, name: e.name }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
-  const toolKinds = [...(await effectiveToolKindsForApiKey(apiKeyId))].sort();
+  const toolKinds = [...(await effectiveToolKindsForApiKey(grant.id))].sort();
 
   const canonical: ProvisionCanonical = {
     v: 1,
@@ -71,22 +87,58 @@ export async function buildProvisionCanonical(
   // additionally pushes grounded starter chips drawn from the collections' example
   // questions; Eneo does not, so chips fingerprint only for OWUI.
   if (targetType === "openwebui") {
-    const content = await resolveOpenWebUiContent();
     canonical.steering = buildAssistantSteeringPrompt({
       toolKinds,
-      orgName: content.organizationName,
+      orgName: ctx.owuiOrgName,
     });
     const spaces = await describeScope(grant.collectionIds);
     canonical.chips = [...new Set(spaces.flatMap((s) => s.example_questions))].sort();
   } else if (targetType === "eneo") {
-    const org = await resolveOrgContext();
     canonical.steering = buildAssistantSteeringPrompt({
       toolKinds,
-      orgName: org.organizationName || undefined,
+      orgName: ctx.eneoOrgName,
     });
   }
 
   return canonical;
+}
+
+/**
+ * Build the grant-derived inputs that shape the downstream push for `targetType`.
+ * Returns null when the grant no longer exists. Deterministic: lists are sorted
+ * so a pure reordering never reads as drift.
+ */
+export async function buildProvisionCanonical(
+  apiKeyId: string,
+  targetType: GrantTargetType,
+): Promise<ProvisionCanonical | null> {
+  const grant = await loadApiKeyWithScope(apiKeyId);
+  if (!grant) return null;
+  const ctx = await loadProvisionContext(new Set([targetType]));
+  return buildCanonicalWithContext(grant, targetType, ctx);
+}
+
+/**
+ * Batched drift check: apiKeyId → stale, loading the shared context once. The
+ * per-grant stale rule matches `getProvisionDriftCommand`: a recomputed
+ * fingerprint that differs from the stored one (a null STORED fingerprint —
+ * pre-fingerprinting binding — therefore reads as stale); a vanished grant
+ * reads as not-stale (nothing to push).
+ */
+export async function computeDriftForBindings(
+  bindings: GrantTargetBinding[],
+): Promise<Map<string, boolean>> {
+  if (bindings.length === 0) return new Map();
+  const ctx = await loadProvisionContext(new Set(bindings.map((b) => b.targetType)));
+  const entries = await Promise.all(
+    bindings.map(async (binding): Promise<[string, boolean]> => {
+      const grant = await loadApiKeyWithScope(binding.apiKeyId);
+      if (!grant) return [binding.apiKeyId, false];
+      const canonical = await buildCanonicalWithContext(grant, binding.targetType, ctx);
+      return [binding.apiKeyId, fingerprintCanonical(canonical) !== binding.provisionedFingerprint];
+    }),
+  );
+  return new Map(entries);
 }
 
 /** The fingerprint (sha256 hex) of a canonical — the stored/compared drift key. */

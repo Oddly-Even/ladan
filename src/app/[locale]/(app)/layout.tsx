@@ -15,6 +15,7 @@ import { GlobalChatProvider } from "./_components/global-chat/global-chat-contex
 import { GlobalChatWidget } from "./_components/global-chat/global-chat-widget";
 import { GoalFunnelProvider } from "./_components/goal-funnel/goal-funnel-context";
 import { loadGoalFunnelInputs } from "./_components/goal-funnel/inputs";
+import { hasAnyActiveDelivery } from "@/lib/chain/delivery-status";
 import { Topbar } from "./_components/topbar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -49,6 +50,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     sessionViewer: loadConfig().SESSION_VIEWER_ENABLED,
   };
 
+  // The Leveranser nav item carries a warning dot until the first ACTIVE
+  // delivery exists (a provisioned grant or an enabled chat endpoint) — the
+  // same broken-chain signal Översikt's kedjeremsa shows. One EXISTS query.
+  const delivered = await hasAnyActiveDelivery();
+
   return (
     <TooltipProvider delay={150}>
       <OperatorAbilityProvider role={user.role}>
@@ -64,6 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   role: user.role,
                 }}
                 featureFlags={featureFlags}
+                navBadges={{ "/api-keys": !delivered }}
               />
               {/* Per the ladan-design skill the main panel
                   shares `--background` with the sidebar — one continuous warm surface

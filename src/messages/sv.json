@@ -588,6 +588,9 @@
     }
   },
   "Sidebar": {
+    "badge": {
+      "attention": "Behöver åtgärd"
+    },
     "groups": {
       "content": "Innehåll",
       "knowledge": "Kunskap",
@@ -1032,19 +1035,37 @@
       "deliveries": "Leveranser",
       "deliveriesDetail": "{endpoints, plural, one {över # endpoint} other {över # endpoints}}"
     },
-    "pipeline": {
-      "tools": "{count, plural, =0 {Inga verktyg anslutna} one {# verktyg anslutet} other {# verktyg anslutna}}",
-      "spaces": "{count, plural, =0 {inga kunskapsytor} one {# kunskapsyta} other {# kunskapsytor}}",
-      "sources": "{count, plural, =0 {inga källor} one {byggd på # källa} other {byggda på # källor}}",
-      "problems": "{count, plural, one {# källa behöver åtgärd} other {# källor behöver åtgärd}}"
-    },
-    "banner": {
-      "allClear": "Allt fungerar",
-      "allClearDetail": "{count, plural, one {# körning genomförd} other {# körningar genomförda}} senaste 24 h · inga problem",
-      "idle": "Inga körningar än",
-      "idleDetail": "Skapa en kunskapsyta och lägg till en datakälla för att komma igång.",
-      "attentionTitle": "{count, plural, one {# kunskapsyta behöver åtgärd} other {# kunskapsytor behöver åtgärd}}",
-      "attentionAction": "Visa datakällor"
+    "chain": {
+      "ariaLabel": "Kedjan från källor till verktyg",
+      "sources": {
+        "eyebrow": "Källor",
+        "count": "{count, plural, =0 {Inga källor} one {# källa} other {# källor}}",
+        "attention": "{count, plural, one {# behöver åtgärd} other {# behöver åtgärd}}",
+        "running": "{count, plural, one {# hämtas nu} other {# hämtas nu}}",
+        "emptySub": "Innehållet kedjan bygger på."
+      },
+      "spaces": {
+        "eyebrow": "Kunskapsytor",
+        "count": "{count, plural, =0 {Ingen kunskapsyta} one {# yta} other {# ytor}}",
+        "indexing": "{count, plural, one {# indexeras} other {# indexeras}}",
+        "emptySub": "Ordna innehållet i sökbara ytor."
+      },
+      "deliveries": {
+        "eyebrow": "Leveranser",
+        "count": "{count, plural, one {# leverans} other {# leveranser}}",
+        "none": "Ingen leverans",
+        "noneSub": "Ytan går inte att söka i något verktyg än.",
+        "waiting": "{count, plural, one {# väntar på verktyg} other {# väntar på verktyg}}",
+        "outOfSync": "{count, plural, one {# ur synk} other {# ur synk}}",
+        "deliver": "Leverera en yta"
+      },
+      "tools": {
+        "eyebrow": "Verktyg",
+        "none": "Inget anslutet",
+        "noneSub": "Eneo, OpenWebUI eller MCP-klient",
+        "count": "{count, plural, one {# verktyg anslutet} other {# verktyg anslutna}}",
+        "connect": "Koppla en chatt"
+      }
     },
     "shortcuts": {
       "title": "Genvägar",

@@ -158,9 +158,17 @@ function useCollapsedGroups() {
 export function AppSidebar({
   user,
   featureFlags,
+  navBadges,
 }: {
   user: AppSidebarUser;
   featureFlags: NavFeatureFlags;
+  /**
+   * href → show a warning dot on that nav item. Computed per request by the
+   * layout (runtime data, so deliberately NOT part of the static `nav.ts`
+   * config the command palette shares). Clears on the next server render; a
+   * pure client-side transition may show it stale for one navigation.
+   */
+  navBadges?: Record<string, boolean>;
 }) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
@@ -192,11 +200,13 @@ export function AppSidebar({
     const active = isHrefActive(pathname, entry.href, entry.exact);
     const label = t(entry.labelKey);
     const Icon = entry.icon;
+    const badge = navBadges?.[entry.href] === true;
     return (
       <SidebarMenuItem key={entry.href}>
         <SidebarMenuButton
           isActive={active}
           tooltip={label}
+          className="group-data-[collapsible=icon]:relative"
           render={
             entry.external ? (
               <a href={entry.href} aria-current={active ? "page" : undefined} />
@@ -207,6 +217,15 @@ export function AppSidebar({
         >
           <Icon strokeWidth={1.75} />
           <span>{label}</span>
+          {badge ? (
+            <>
+              <span
+                aria-hidden
+                className="bg-warning ml-auto size-1.5 shrink-0 rounded-full group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1"
+              />
+              <span className="sr-only">{t("badge.attention")}</span>
+            </>
+          ) : null}
         </SidebarMenuButton>
       </SidebarMenuItem>
     );

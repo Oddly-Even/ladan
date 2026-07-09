@@ -448,6 +448,47 @@ export async function listApiKeysForCollection(collectionId: string): Promise<Ap
   return hydrateScope(rows);
 }
 
+/**
+ * Active grants whose ceiling REACHES `collectionId` — explicit
+ * `api_key_collection` rows plus unrestricted grants (no rows at all ⇒ the key
+ * reaches every collection). The delivered-status counterpart of
+ * `listApiKeysForCollection`, which deliberately excludes unrestricted grants
+ * for its pinned-to-one-space listing.
+ */
+export async function listGrantsReachingCollection(
+  collectionId: string,
+): Promise<ApiKeyWithScope[]> {
+  const rows = await db
+    .select()
+    .from(apiKey)
+    .where(
+      and(
+        isNull(apiKey.revokedAt),
+        or(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(apiKeyCollection)
+              .where(
+                and(
+                  eq(apiKeyCollection.apiKeyId, apiKey.id),
+                  eq(apiKeyCollection.collectionId, collectionId),
+                ),
+              ),
+          ),
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(apiKeyCollection)
+              .where(eq(apiKeyCollection.apiKeyId, apiKey.id)),
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(apiKey.createdAt), apiKey.id);
+  return hydrateScope(rows);
+}
+
 /** Count of non-revoked grants — the dashboard's Leveranser KPI. */
 export async function countActiveApiKeys(): Promise<number> {
   const [row] = await db.select({ total: count() }).from(apiKey).where(isNull(apiKey.revokedAt));

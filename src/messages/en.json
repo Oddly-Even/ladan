@@ -588,6 +588,9 @@
     }
   },
   "Sidebar": {
+    "badge": {
+      "attention": "Needs attention"
+    },
     "groups": {
       "content": "Content",
       "knowledge": "Knowledge",
@@ -1032,19 +1035,37 @@
       "deliveries": "Deliveries",
       "deliveriesDetail": "{endpoints, plural, one {across # endpoint} other {across # endpoints}}"
     },
-    "pipeline": {
-      "tools": "{count, plural, =0 {No tools connected} one {# tool connected} other {# tools connected}}",
-      "spaces": "{count, plural, =0 {no knowledge spaces} one {# knowledge space} other {# knowledge spaces}}",
-      "sources": "{count, plural, =0 {no sources} one {built on # source} other {built on # sources}}",
-      "problems": "{count, plural, one {# source needs attention} other {# sources need attention}}"
-    },
-    "banner": {
-      "allClear": "All systems operational",
-      "allClearDetail": "{count, plural, one {# run completed} other {# runs completed}} in the last 24 h · no issues",
-      "idle": "No runs yet",
-      "idleDetail": "Create a knowledge space and add a data source to get started.",
-      "attentionTitle": "{count, plural, one {# knowledge space needs attention} other {# knowledge spaces need attention}}",
-      "attentionAction": "View data sources"
+    "chain": {
+      "ariaLabel": "The chain from sources to tools",
+      "sources": {
+        "eyebrow": "Sources",
+        "count": "{count, plural, =0 {No sources} one {# source} other {# sources}}",
+        "attention": "{count, plural, one {# needs attention} other {# need attention}}",
+        "running": "{count, plural, one {# fetching now} other {# fetching now}}",
+        "emptySub": "The content the chain is built on."
+      },
+      "spaces": {
+        "eyebrow": "Knowledge spaces",
+        "count": "{count, plural, =0 {No knowledge space} one {# space} other {# spaces}}",
+        "indexing": "{count, plural, one {# indexing} other {# indexing}}",
+        "emptySub": "Organize the content into searchable spaces."
+      },
+      "deliveries": {
+        "eyebrow": "Deliveries",
+        "count": "{count, plural, one {# delivery} other {# deliveries}}",
+        "none": "No delivery",
+        "noneSub": "The space can't be searched from any tool yet.",
+        "waiting": "{count, plural, one {# waiting for a tool} other {# waiting for a tool}}",
+        "outOfSync": "{count, plural, one {# out of sync} other {# out of sync}}",
+        "deliver": "Deliver a space"
+      },
+      "tools": {
+        "eyebrow": "Tools",
+        "none": "Nothing connected",
+        "noneSub": "Eneo, OpenWebUI or an MCP client",
+        "count": "{count, plural, one {# tool connected} other {# tools connected}}",
+        "connect": "Connect a chat"
+      }
     },
     "shortcuts": {
       "title": "Shortcuts",

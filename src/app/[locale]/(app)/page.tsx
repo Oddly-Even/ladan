@@ -7,8 +7,6 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  CheckCircle2,
-  CircleDashed,
   Coins,
   Database,
   ExternalLink,
@@ -27,12 +25,12 @@ import {
 
 import { Link } from "@/i18n/navigation";
 import { listCollectionsWithStats, type CollectionWithStats } from "@/lib/providers/collections";
-import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/aggregates";
+import { loadHealthAggregates } from "@/lib/health/aggregates";
 import { loadEmbedCostSeries, loadPagesIndexedSeries } from "@/lib/health/timeseries";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
-import { countBoundConnections } from "@/lib/grants/target-bindings";
+import { loadInstanceChainState } from "@/lib/chain/chain-state";
 import { countActiveApiKeys } from "@/lib/auth/api-keys";
 import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
 import { loadQueueHealth } from "@/lib/queue/health";
@@ -59,7 +57,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "./_components/kpi-grid";
-import { PipelineStrip } from "./_components/pipeline-strip";
+import { OverviewChainStrip } from "./_components/overview-chain-strip";
 import { GoalFunnelCta } from "./_components/goal-funnel/goal-funnel-cta";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
@@ -90,7 +88,6 @@ export default async function DashboardPage() {
     audit,
     pages,
     cost,
-    boundConnections,
     completionEndpoints,
     activeGrantCount,
     sourceHealth,
@@ -105,7 +102,6 @@ export default async function DashboardPage() {
     auditLogStats(),
     loadPagesIndexedSeries("24h"),
     loadEmbedCostSeries("24h"),
-    countBoundConnections(),
     listCompletionEndpoints(),
     countActiveApiKeys(),
     loadSourceHealthOverview(),
@@ -113,10 +109,12 @@ export default async function DashboardPage() {
     getFormatter(),
     getNow(),
   ]);
-  // Pipeline strip: connected AI tools = integration connections hosting a
-  // provisioned grant + published quickstart-chat endpoints.
-  const connectedTools = boundConnections + completionEndpoints.length;
-  const sourceProblems = sourceHealth.attention.length;
+  // The kedjeremsa's per-link state — reuses the source health + endpoint count
+  // fetched above and adds only the delivery reads.
+  const chain = await loadInstanceChainState({
+    sourceHealth,
+    completionEndpointCount: completionEndpoints.length,
+  });
   const langfuse = langfuseExportStatus();
 
   // The full storage and cost breakdowns live on /usage (gated on `read`
@@ -144,16 +142,6 @@ export default async function DashboardPage() {
   const staleBackfillCount = canReadHealth ? await countStaleBackfillRows() : null;
   // Embedding providers with a consecutive-fault streak (detection banner).
   const providerFaults = canReadHealth ? await listProviderFaultBanners() : [];
-
-  const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
-  const attentionCollections = collections
-    .map((collection) => ({
-      collection,
-      attention: healthByCollection.get(collection.id)?.needAttention ?? 0,
-    }))
-    .filter((row) => row.attention > 0)
-    .sort((a, b) => b.attention - a.attention)
-    .slice(0, 4);
 
   const operatorCollections = collections.filter((c) => !c.externallyManaged);
   const totalContentItems = collections.reduce((sum, c) => sum + c.sourceCount + c.fileCount, 0);
@@ -195,35 +183,6 @@ export default async function DashboardPage() {
   const enabledCaps = costCaps ?? [];
   const blockedCaps = enabledCaps.filter((cap) => cap.exceeded);
 
-  // Status-board headline: lead with whether anything needs the operator's eyes.
-  const attentionCount = attentionCollections.length;
-  const bannerState: "attention" | "ok" | "idle" =
-    attentionCount > 0 ? "attention" : terminalRuns > 0 ? "ok" : "idle";
-  const banner = {
-    attention: {
-      Icon: AlertTriangle,
-      tone: "text-warning",
-      ring: "ring-warning/30 bg-warning-muted/30",
-      title: t("banner.attentionTitle", { count: attentionCount }),
-      detail: null as string | null,
-    },
-    ok: {
-      Icon: CheckCircle2,
-      tone: "text-success",
-      ring: "ring-success/30 bg-success-muted/25",
-      title: t("banner.allClear"),
-      detail: t("banner.allClearDetail", { count: terminalRuns }),
-    },
-    idle: {
-      Icon: CircleDashed,
-      tone: "text-muted-foreground",
-      ring: "",
-      title: t("banner.idle"),
-      detail: t("banner.idleDetail"),
-    },
-  }[bannerState];
-  const BannerIcon = banner.Icon;
-
   return (
     <div className="grid gap-6">
       <PageHeader
@@ -232,46 +191,11 @@ export default async function DashboardPage() {
         action={<GoalFunnelCta variant="compact" />}
       />
 
-      <PipelineStrip
-        tools={connectedTools}
-        spaces={operatorCollections.length}
-        sources={sources.length}
-        problems={sourceProblems}
-      />
+      {/* The kedjeremsa replaced BOTH the old pipeline sentence and the status
+          banner — per-link warning states carry the attention signal now. */}
+      <OverviewChainStrip state={chain} />
 
-      <Card className={cn("flex flex-row flex-wrap items-center gap-3 px-5 py-4", banner.ring)}>
-        <div className="flex items-center gap-3">
-          <BannerIcon className={cn("size-5 shrink-0", banner.tone)} strokeWidth={1.75} />
-          <div className="grid gap-0.5">
-            <span className="text-foreground text-[14px] font-medium">{banner.title}</span>
-            {banner.detail ? (
-              <span className="text-muted-foreground text-[12px]">{banner.detail}</span>
-            ) : null}
-          </div>
-        </div>
-        {bannerState === "attention" ? (
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            {attentionCollections.map(({ collection, attention }) => (
-              <Link key={collection.id} href={`/collections/${collection.slug}`}>
-                <Badge variant="warning" className="gap-1">
-                  <AlertTriangle className="size-3" strokeWidth={1.75} />
-                  <span className="max-w-[10rem] truncate">{collection.name}</span>
-                  <span className="tabular-nums">{attention}</span>
-                </Badge>
-              </Link>
-            ))}
-            <Link
-              href="/sources"
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px] transition-colors"
-            >
-              {t("banner.attentionAction")}
-              <ArrowRight className="size-3.5" strokeWidth={1.75} />
-            </Link>
-          </div>
-        ) : null}
-      </Card>
-
-      {bannerState === "idle" && operatorCollections.length === 0 ? (
+      {terminalRuns === 0 && operatorCollections.length === 0 ? (
         <Card className="px-5 py-2">
           <GoalFunnelCta variant="hero" />
         </Card>
