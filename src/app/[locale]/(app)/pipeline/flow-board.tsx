@@ -96,6 +96,30 @@ export function FlowBoard({ data }: { data: FlowData }) {
     setSelection((prev) => (prev && prev.lane === lane && prev.id === id ? null : { lane, id }));
   }
 
+  // With a selection active, float connected cards to the top of each lane
+  // (stable sort keeps the base order within each half) — dimming alone hides
+  // connections that sit below the fold in a long lane.
+  function floatConnected<T>(items: T[], isConnected: ((item: T) => boolean) | null): T[] {
+    if (!isConnected) return items;
+    return [...items].sort((a, b) => Number(isConnected(b)) - Number(isConnected(a)));
+  }
+  const sources = floatConnected(
+    data.sources,
+    connected && ((s: FlowData["sources"][number]) => connected.sourceIds.has(s.id)),
+  );
+  const spaces = floatConnected(
+    data.spaces,
+    connected && ((s: FlowData["spaces"][number]) => connected.spaceIds.has(s.id)),
+  );
+  const deliveries = floatConnected(
+    data.deliveries,
+    connected && ((d: FlowData["deliveries"][number]) => connected.deliveryIds.has(d.id)),
+  );
+  const tools = floatConnected(
+    data.tools,
+    connected && ((tool: FlowData["tools"][number]) => connected.toolKeys.has(tool.key)),
+  );
+
   const laneClass = "grid content-start gap-1.5";
 
   return (
@@ -103,12 +127,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
       <Lane
         title={t("lanes.sources")}
         count={data.sources.length}
+        connectedCount={connected ? connected.sourceIds.size : null}
         moreHref="/sources"
         moreLabel={t("more", { count: Math.max(0, data.sources.length - LANE_CAP) })}
         emptyLabel={t("empty.sources")}
         className={laneClass}
       >
-        {data.sources.slice(0, LANE_CAP).map((source) => (
+        {sources.slice(0, LANE_CAP).map((source) => (
           <FlowCard
             key={source.id}
             title={source.name}
@@ -126,12 +151,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
       <Lane
         title={t("lanes.spaces")}
         count={data.spaces.length}
+        connectedCount={connected ? connected.spaceIds.size : null}
         moreHref="/collections"
         moreLabel={t("more", { count: Math.max(0, data.spaces.length - LANE_CAP) })}
         emptyLabel={t("empty.spaces")}
         className={laneClass}
       >
-        {data.spaces.slice(0, LANE_CAP).map((space) => (
+        {spaces.slice(0, LANE_CAP).map((space) => (
           <FlowCard
             key={space.id}
             title={space.name}
@@ -148,12 +174,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
       <Lane
         title={t("lanes.deliveries")}
         count={data.deliveries.length}
+        connectedCount={connected ? connected.deliveryIds.size : null}
         moreHref="/api-keys"
         moreLabel={t("more", { count: Math.max(0, data.deliveries.length - LANE_CAP) })}
         emptyLabel={t("empty.deliveries")}
         className={laneClass}
       >
-        {data.deliveries.slice(0, LANE_CAP).map((delivery) => (
+        {deliveries.slice(0, LANE_CAP).map((delivery) => (
           <FlowCard
             key={delivery.id}
             title={delivery.name}
@@ -174,12 +201,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
       <Lane
         title={t("lanes.tools")}
         count={data.tools.length}
+        connectedCount={connected ? connected.toolKeys.size : null}
         moreHref="/api-keys"
         moreLabel={t("more", { count: Math.max(0, data.tools.length - LANE_CAP) })}
         emptyLabel={t("empty.tools")}
         className={laneClass}
       >
-        {data.tools.slice(0, LANE_CAP).map((tool) => (
+        {tools.slice(0, LANE_CAP).map((tool) => (
           <FlowCard
             key={tool.key}
             title={tool.label}
@@ -205,6 +233,7 @@ export function FlowBoard({ data }: { data: FlowData }) {
 function Lane({
   title,
   count,
+  connectedCount,
   moreHref,
   moreLabel,
   emptyLabel,
@@ -213,6 +242,8 @@ function Lane({
 }: {
   title: string;
   count: number;
+  /** Connected cards in this lane while a selection is active; null otherwise. */
+  connectedCount: number | null;
   moreHref: string;
   moreLabel: string;
   emptyLabel: string;
@@ -223,7 +254,9 @@ function Lane({
     <section className={className} aria-label={title}>
       <div className="flex items-baseline gap-1.5 px-0.5 pb-1 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
         <span className="text-muted-foreground">{title}</span>
-        <span className="text-faint tabular-nums">{count}</span>
+        <span className="text-faint tabular-nums">
+          {connectedCount !== null ? `${connectedCount} / ${count}` : count}
+        </span>
       </div>
       {count === 0 ? (
         <p className="text-muted-foreground px-0.5 text-[12px]">{emptyLabel}</p>

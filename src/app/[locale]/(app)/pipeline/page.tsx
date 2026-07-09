@@ -55,9 +55,12 @@ export default async function PipelinePage() {
       collectionId: s.collectionId,
       attention: s.failedDocumentCount > 0,
     })),
+    // Every space, including externally managed (Eneo-provisioned) ones —
+    // their sources and deliveries render in the other lanes, so hiding the
+    // space itself would break the selection trace.
     spaces: collections
-      .filter((c) => !c.externallyManaged)
-      .map((c) => ({ id: c.id, slug: c.slug, name: c.name })),
+      .map((c) => ({ id: c.id, slug: c.slug, name: c.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "sv")),
     deliveries: activeGrants.map((g) => {
       const binding = bindingByGrant.get(g.id);
       const chat = chatEndpointByGrant.get(g.id);

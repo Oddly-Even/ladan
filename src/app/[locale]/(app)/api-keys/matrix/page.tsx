@@ -33,7 +33,9 @@ export default async function AccessMatrixPage() {
 
   const [grants, collections] = await Promise.all([listApiKeys(), listCollections()]);
   const deliveries = grants.filter((g) => g.revokedAt === null);
-  const spaces = collections.filter((c) => !c.externallyManaged);
+  const spaces = collections
+    .filter((c) => !c.externallyManaged)
+    .sort((a, b) => a.name.localeCompare(b.name, "sv"));
   // Column-level confidentiality signal: a space whose embedding model fails
   // the clearance gate is flagged in its header regardless of grants.
   const clearances = await Promise.all(spaces.map((s) => collectionEmbeddingClearance(s.id)));
@@ -63,19 +65,22 @@ export default async function AccessMatrixPage() {
               <th className="bg-background sticky left-0 z-10 min-w-[14rem] border-b py-2 pr-3 text-left align-bottom font-medium">
                 {t("deliveryColumn")}
               </th>
+              {/* Rotated headers keep columns ~2.5rem wide, so dozens of spaces
+                  fit before the pane needs to h-scroll. Name + slug live in the
+                  tooltip since the rotated label truncates. */}
               {spaces.map((space) => {
                 const clearance = clearanceBySpace.get(space.id);
                 const blocked = clearance ? !clearance.ok : false;
                 return (
-                  <th
-                    key={space.id}
-                    className="max-w-[9rem] border-b px-2 py-2 text-left align-bottom font-medium"
-                  >
-                    <Link
-                      href={`/collections/${space.slug}`}
-                      className="hover:text-brand inline-flex max-w-full items-center gap-1 underline-offset-4 hover:underline"
-                    >
-                      <span className="truncate">{space.name}</span>
+                  <th key={space.id} className="w-10 border-b px-1 pb-2 font-medium">
+                    <div className="flex h-36 flex-col items-center justify-end gap-1">
+                      <Link
+                        href={`/collections/${space.slug}`}
+                        title={`${space.name} · ${space.slug}`}
+                        className="hover:text-brand max-h-32 rotate-180 truncate underline-offset-4 [writing-mode:vertical-rl] hover:underline"
+                      >
+                        {space.name}
+                      </Link>
                       {blocked ? (
                         <Tooltip>
                           <TooltipTrigger
@@ -89,7 +94,7 @@ export default async function AccessMatrixPage() {
                           <TooltipContent>{t("clearanceBlocked")}</TooltipContent>
                         </Tooltip>
                       ) : null}
-                    </Link>
+                    </div>
                   </th>
                 );
               })}
@@ -129,7 +134,7 @@ export default async function AccessMatrixPage() {
                     return (
                       <td
                         key={space.id}
-                        className="group-hover/row:bg-surface-1 border-b px-2 py-1.5 text-center"
+                        className="group-hover/row:bg-surface-1 border-b px-1 py-1.5 text-center"
                       >
                         {inCeiling ? (
                           <Link
