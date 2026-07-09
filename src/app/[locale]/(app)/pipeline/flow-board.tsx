@@ -82,8 +82,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
       }
     }
 
-    // Expand: spaces → their sources; spaces → deliveries that reach them → tools.
-    for (const s of data.sources) if (spaceIds.has(s.collectionId)) sourceIds.add(s.id);
+    // Expand outward from the seed spaces — but never back down INTO the lane
+    // the selection came from: a selected source lights its space and what
+    // serves it, not its siblings in the same space (spaces → their sources
+    // only applies when the selection sits downstream of the sources lane).
+    if (selection.lane !== "sources") {
+      for (const s of data.sources) if (spaceIds.has(s.collectionId)) sourceIds.add(s.id);
+    }
     if (selection.lane !== "deliveries" && selection.lane !== "tools") {
       for (const d of data.deliveries) {
         if ([...spaceIds].some((id) => reaches(d, id))) {
