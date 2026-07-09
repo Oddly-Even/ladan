@@ -24,7 +24,11 @@ export type ChainCellDef = {
   tone: ChainCellTone;
   /** Makes the status line a link into the cell's plane page. */
   href?: string;
-  /** Inline CTA under the text (Button-as-Link, dialog trigger). Full variant only. */
+  /**
+   * Inline CTA (Button-as-Link, dialog trigger). Full variant only. Rendered on
+   * the subline's row so the cell keeps its neighbors' height; on the
+   * highlighted cell it gets its own row instead.
+   */
   action?: ReactNode;
   /** The FIRST broken link in the chain — gets the warm warning surface. */
   highlighted?: boolean;
@@ -147,10 +151,18 @@ function ChainCell({ cell, compact }: { cell: ChainCellDef; compact: boolean }) 
       ) : (
         line
       )}
-      {cell.subline ? (
-        <span className="text-muted-foreground text-[12px] leading-snug">{cell.subline}</span>
+      {/* The action shares the subline's row so a regular cell stays three rows
+          tall like its neighbors. Only the highlighted (emphasized) cell stacks
+          the action on its own row — that box is meant to stand taller. */}
+      {cell.subline || (cell.action && !cell.highlighted) ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          {cell.subline ? (
+            <span className="text-muted-foreground text-[12px] leading-snug">{cell.subline}</span>
+          ) : null}
+          {!cell.highlighted && cell.action ? cell.action : null}
+        </span>
       ) : null}
-      {cell.action ? <span className="pt-1.5">{cell.action}</span> : null}
+      {cell.highlighted && cell.action ? <span className="pt-1.5">{cell.action}</span> : null}
     </span>
   );
 }
