@@ -43,6 +43,7 @@
     "detect:municipal-services": "bun scripts/detect-municipal-services.ts",
     "mcp:sync": "bun scripts/sync-mcp-json.ts",
     "mcp:inspect": "bun scripts/mcp-inspect.ts",
+    "db:reset-content": "bun scripts/reset-content.ts",
     "owui:clean": "bun scripts/clean-owui.ts",
     "gaps:mine": "bun scripts/gaps-mine.ts",
     "pii:backfill": "bun scripts/pii-backfill.ts"
