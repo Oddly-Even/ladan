@@ -122,7 +122,7 @@ export default async function SourceDetailPage({
     modelOptions,
     rootTitle,
     t,
-    tSidebar,
+    tIndex,
     tKind,
     tClass,
     format,
@@ -147,7 +147,8 @@ export default async function SourceDetailPage({
     listEmbeddingModelOptions(),
     rootPageTitleForSource(sourceId, source.url),
     getTranslations("Sources.detail"),
-    getTranslations("Sidebar.nav"),
+    // The back target is /crawls, so its label is that page's own title.
+    getTranslations("Sources.index"),
     getTranslations("Sources.crawlKind"),
     getTranslations("Classification"),
     getFormatter(),
@@ -189,7 +190,7 @@ export default async function SourceDetailPage({
   // expose every link.
   const fromCollection = from ? source.collections.find((c) => c.slug === from) : undefined;
   const backHref = fromCollection ? `/collections/${fromCollection.slug}` : "/crawls";
-  const backLabel = fromCollection?.name ?? tSidebar("crawls");
+  const backLabel = fromCollection?.name ?? tIndex("title");
   // Every consumer here is a filter/clear link inside the "Indexerade sidor"
   // tab, so keep the user on that tab across navigation.
   function pageHref(params: Record<string, string | undefined>): string {
