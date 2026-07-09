@@ -4254,7 +4254,9 @@
       },
       "status": {
         "ok": "OK",
-        "attention": "Behöver åtgärd"
+        "attention": "Behöver åtgärd",
+        "running": "Pågår",
+        "indexing": "Indexerar {count, plural, one {# dokument} other {# dokument}}"
       },
       "kind": {
         "web": "Webb",

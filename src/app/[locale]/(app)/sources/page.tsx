@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { and, inArray } from "drizzle-orm";
 import { Database, Globe, HeartPulse, Webhook } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { db } from "@/lib/db/client";
+import { crawlRun } from "@/lib/db/schema";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
@@ -17,6 +20,7 @@ import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter
 import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
+import { LiveRunsSummary } from "@/app/[locale]/(app)/_components/live-runs-summary";
 import { type SourceRow } from "./sources-table";
 import { SourcesList } from "./sources-list";
 
@@ -93,10 +97,30 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     s.kind === "web" && s.crawlSourceId ? [s.crawlSourceId] : [],
   );
   const dataSourceIds = sources.flatMap((s) => (s.kind === "web" ? [] : [s.id]));
-  const [crawlTagRows, dataTagRows] = await Promise.all([
+  const [crawlTagRows, dataTagRows, inflightRuns] = await Promise.all([
     listResourceTags("crawl_source", crawlSourceIds),
     listResourceTags("data_source", dataSourceIds),
+    // Live run state for web rows: ≤1 active (queued/running) run per source is
+    // guaranteed by the crawl_run_one_active_per_source partial index. The
+    // LiveRunsSummary banner's poll refreshes this page when runs start/finish.
+    crawlSourceIds.length
+      ? db
+          .select({
+            crawlSourceId: crawlRun.crawlSourceId,
+            status: crawlRun.status,
+            pagesCount: crawlRun.pagesCount,
+            pagesToCrawl: crawlRun.pagesToCrawl,
+          })
+          .from(crawlRun)
+          .where(
+            and(
+              inArray(crawlRun.crawlSourceId, crawlSourceIds),
+              inArray(crawlRun.status, ["queued", "running"]),
+            ),
+          )
+      : [],
   ]);
+  const inflightByCrawlSource = new Map(inflightRuns.map((run) => [run.crawlSourceId, run]));
   const crawlTagsById = groupTagsByResourceId(crawlTagRows);
   const dataTagsById = groupTagsByResourceId(dataTagRows);
   const tagsForRow = (s: (typeof sources)[number]) => {
@@ -118,6 +142,9 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
 
   const allRows: SourceRow[] = sources.map((source) => {
     const health = healthById.get(source.id);
+    const inflight = source.crawlSourceId
+      ? (inflightByCrawlSource.get(source.crawlSourceId) ?? null)
+      : null;
     return {
       id: source.id,
       name: source.name,
@@ -130,6 +157,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       crawlSourceId: source.crawlSourceId,
       documentCount: source.documentCount,
       failedDocumentCount: source.failedDocumentCount,
+      indexingDocumentCount: source.indexingDocumentCount,
+      runStatus: inflight ? (inflight.status === "running" ? "running" : "queued") : null,
+      runPagesCount: inflight?.pagesCount ?? null,
+      runPagesTotal: inflight?.pagesToCrawl ?? null,
       attention: (health?.attention ?? false) || source.failedDocumentCount > 0,
       healthReason: health?.reason ?? null,
       createdAt: new Date(source.createdAt).toISOString(),
@@ -159,7 +190,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
   })();
   const statusFilter = (() => {
     const v = firstParam(params.status);
-    return v === "attention" || v === "ok" ? v : "all";
+    return v === "attention" || v === "ok" || v === "running" ? v : "all";
   })();
   const sortValue = SORT_VALUES.has(firstParam(params.sort))
     ? firstParam(params.sort)
@@ -170,6 +201,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       if (kindFilter !== "all" && r.kind !== kindFilter) return false;
       if (statusFilter === "attention" && !r.attention) return false;
       if (statusFilter === "ok" && r.attention) return false;
+      if (statusFilter === "running" && !(r.runStatus !== null || r.indexingDocumentCount > 0))
+        return false;
       if (tagFilter !== "all" && !r.tags.some((tag) => tag.key === tagFilter)) return false;
       if (!normalizedQuery) return true;
       return `${r.name} ${r.slug} ${r.collectionName ?? ""}`
@@ -267,6 +300,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
         />
       </KpiGrid>
 
+      <LiveRunsSummary />
+
       {sources.length === 0 ? (
         <EmptyState
           icon={<Database className="size-5" strokeWidth={1.5} />}
@@ -299,6 +334,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
                 value: statusFilter,
                 options: [
                   { value: "all", label: t("filters.allStatuses") },
+                  { value: "running", label: t("status.running") },
                   { value: "attention", label: t("status.attention") },
                   { value: "ok", label: t("status.ok") },
                 ],

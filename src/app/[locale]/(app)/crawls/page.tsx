@@ -21,7 +21,7 @@ import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-sou
 import { ImportSourcesDialog } from "./import-sources-dialog";
 import { type CrawlRow } from "./crawls-table";
 import { CrawlsList } from "./crawls-list";
-import { LiveRunsSummary } from "./_components/live-runs-summary";
+import { LiveRunsSummary } from "@/app/[locale]/(app)/_components/live-runs-summary";
 import { StatStrip, StatTile } from "./_components/stat-strip";
 
 export const dynamic = "force-dynamic";

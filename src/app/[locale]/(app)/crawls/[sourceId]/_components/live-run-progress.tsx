@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { CircleCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
-import { Chip, ProgressBar } from "@/app/[locale]/(app)/crawls/_components/run-progress-parts";
+import { Chip, ProgressBar } from "@/app/[locale]/(app)/_components/run-progress-parts";
 import { formatCost } from "@/lib/format";
 import { useRunPoll } from "./run-poll-context";
 import { RunDuration } from "./run-duration";

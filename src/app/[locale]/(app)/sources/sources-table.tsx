@@ -12,6 +12,7 @@ import { SourceClassificationChip } from "@/components/sources/source-classifica
 import { type ActorLabelData } from "@/components/ui/actor-label";
 import { CreatedByCell } from "@/components/ui/created-by";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
+import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 
@@ -27,6 +28,12 @@ export type SourceRow = {
   crawlSourceId: string | null;
   documentCount: number;
   failedDocumentCount: number;
+  /** Documents mid-ingest (pending/indexing) — lights the "Indexerar" state for push/upload rows. */
+  indexingDocumentCount: number;
+  /** In-flight crawl run for web rows (≤1 active per source), null when idle. */
+  runStatus: "queued" | "running" | null;
+  runPagesCount: number | null;
+  runPagesTotal: number | null;
   /** Källhälsa signal folded in from the health overview (plus failed docs). */
   attention: boolean;
   healthReason: string | null;
@@ -175,7 +182,31 @@ export function SourcesTable({
       id: "status",
       header: t("columns.status"),
       cell: ({ row }) => {
-        const { attention, healthReason } = row.original;
+        const { attention, healthReason, runStatus, runPagesCount, runPagesTotal } = row.original;
+        // Live activity outranks health: an in-flight crawl run (web rows) or
+        // mid-ingest documents (push/upload rows) is what the operator is
+        // waiting on right now; the health verdict returns when the run ends.
+        if (runStatus) {
+          return (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <RunStatusPill status={runStatus} terminationReason={null} />
+              {runStatus === "running" && runPagesCount !== null ? (
+                <span className="text-muted-foreground font-mono text-[11px]">
+                  {runPagesTotal
+                    ? `${format.number(runPagesCount)}/${format.number(runPagesTotal)}`
+                    : format.number(runPagesCount)}
+                </span>
+              ) : null}
+            </span>
+          );
+        }
+        if (row.original.indexingDocumentCount > 0) {
+          return (
+            <Badge variant="soft">
+              {t("status.indexing", { count: row.original.indexingDocumentCount })}
+            </Badge>
+          );
+        }
         if (!attention) {
           return <span className="text-muted-foreground text-[12px]">{t("status.ok")}</span>;
         }
@@ -193,7 +224,8 @@ export function SourcesTable({
           badge
         );
       },
-      meta: { width: "w-24", hideBelow: "md" },
+      // Wide enough for the running pill + page-count pair.
+      meta: { width: "w-28", hideBelow: "md" },
     },
     {
       id: "created",

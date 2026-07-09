@@ -4279,7 +4279,9 @@
       },
       "status": {
         "ok": "OK",
-        "attention": "Needs attention"
+        "attention": "Needs attention",
+        "running": "In progress",
+        "indexing": "Indexing {count, plural, one {# document} other {# documents}}"
       },
       "kind": {
         "web": "Web",

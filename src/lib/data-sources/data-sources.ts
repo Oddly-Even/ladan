@@ -23,6 +23,8 @@ export type DataSourceOverviewItem = DataSourcePublic & {
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;
+  /** Documents currently mid-ingest (`pending`/`indexing`) — the live "Indexerar" signal. */
+  indexingDocumentCount: number;
   /**
    * `max(source_document.updated_at)` across the source's documents — for
    * curated sources this is the last manual edit; for ingested kinds it is the
@@ -347,6 +349,7 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
       documentCount: sql<number>`count(${sourceDocument.id})`,
       readyDocumentCount: sql<number>`count(${sourceDocument.id}) filter (where ${sourceDocument.status} = 'ready')`,
       failedDocumentCount: sql<number>`count(${sourceDocument.id}) filter (where ${sourceDocument.status} = 'failed')`,
+      indexingDocumentCount: sql<number>`count(${sourceDocument.id}) filter (where ${sourceDocument.status} in ('pending', 'indexing'))`,
       lastDocumentUpdatedAt: sql<Date | null>`max(${sourceDocument.updatedAt})`,
     })
     .from(dataSource)
@@ -362,6 +365,7 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
     documentCount: Number(row.documentCount),
     readyDocumentCount: Number(row.readyDocumentCount),
     failedDocumentCount: Number(row.failedDocumentCount),
+    indexingDocumentCount: Number(row.indexingDocumentCount),
     lastDocumentUpdatedAt: row.lastDocumentUpdatedAt ? new Date(row.lastDocumentUpdatedAt) : null,
     catalogEntryId:
       typeof row.source.config.catalogEntryId === "string"

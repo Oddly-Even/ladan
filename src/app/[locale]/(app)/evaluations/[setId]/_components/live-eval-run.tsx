@@ -9,7 +9,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ProgressBar } from "@/app/[locale]/(app)/crawls/_components/run-progress-parts";
+import { ProgressBar } from "@/app/[locale]/(app)/_components/run-progress-parts";
 import type { EvalRunProgress, EvalRunStatus } from "@/lib/eval/types";
 import { cancelEvalRunAction, latestEvalRunAction } from "@/app/actions/evaluations";
 

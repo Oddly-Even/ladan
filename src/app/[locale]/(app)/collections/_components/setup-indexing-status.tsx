@@ -6,7 +6,7 @@ import { ArrowRight, CircleCheck, Loader2 } from "lucide-react";
 
 import { Link, useRouter } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
-import { Chip } from "@/app/[locale]/(app)/crawls/_components/run-progress-parts";
+import { Chip } from "@/app/[locale]/(app)/_components/run-progress-parts";
 import { setupSourcesStatusAction } from "@/app/actions/space-setup";
 import type { SetupSourceRef, SetupSourceStatus } from "@/lib/commands/space-setup";
 
