@@ -7,7 +7,7 @@ import {
 } from "./api-key-panel-row";
 
 /**
- * Server-side row assembly for the Leveranser panel: one batched
+ * Server-side row assembly for the Åtkomster panel: one batched
  * `grant_target_binding` query resolves each grant's destination (integration
  * target with a readable label, completion-endpoint chat, or headless). Kept
  * out of `api-key-panel-row.ts` because that module is imported by the client

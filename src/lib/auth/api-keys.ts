@@ -489,14 +489,14 @@ export async function listGrantsReachingCollection(
   return hydrateScope(rows);
 }
 
-/** Count of non-revoked grants — the dashboard's Leveranser KPI. */
+/** Count of non-revoked grants — the dashboard's Åtkomster KPI. */
 export async function countActiveApiKeys(): Promise<number> {
   const [row] = await db.select({ total: count() }).from(apiKey).where(isNull(apiKey.revokedAt));
   return row?.total ?? 0;
 }
 
 /**
- * Count of ALL grants, revoked included — the Leveranser page's zero-state
+ * Count of ALL grants, revoked included — the Åtkomster page's zero-state
  * gate (a revoked grant still renders in the list panel, so only a truly empty
  * table shows the first-delivery explainer).
  */

@@ -58,7 +58,7 @@ function defaultIcon(tone: ChainCellTone, compact: boolean) {
 }
 
 /**
- * The chain strip — the product's mental model (källa → kunskapsyta → leverans
+ * The chain strip — the product's mental model (källa → kunskapsyta → åtkomst
  * → verktyg) as one visible, clickable object. Purely presentational: callers
  * pass pre-translated text, tone per link, and ready-made actions, so the same
  * primitive backs the instance-wide strip on Översikt, the per-yta strip on the

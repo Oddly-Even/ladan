@@ -1257,7 +1257,7 @@ type GrantOption = { id: string; name: string };
  * created but nobody can search it yet, so leaving the wizard without a plan is
  * itself a choice the operator must make explicitly. Two screens:
  *
- * **Choice** — a mini chain (yta ✓ → källor ↻ → leverans ◌) plus three explicit
+ * **Choice** — a mini chain (yta ✓ → källor ↻ → åtkomst ◌) plus three explicit
  * paths, "Koppla en chatt" preselected:
  *  - **Koppla en chatt** → the deliver screen below.
  *  - **Använd MCP-endpointen direkt** — mints a headless grant scoped to the

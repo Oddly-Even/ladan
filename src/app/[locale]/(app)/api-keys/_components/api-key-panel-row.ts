@@ -14,7 +14,7 @@ export type ApiKeyPanelDestination =
   | null;
 
 /**
- * Serializable row for the Leveranser master panel. Deliberately excludes the
+ * Serializable row for the Åtkomster master panel. Deliberately excludes the
  * old table's enrichment (cost, bindings, creators) — the panel row only needs
  * counts + status + destination, which keeps the panel's server action at two
  * queries (page + bindings batch). ISO date strings keep the payload small

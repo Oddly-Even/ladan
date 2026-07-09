@@ -374,21 +374,21 @@
     "applyError": "Could not create the knowledge space.",
     "reach": {
       "title": "The space is created — one link left in the chain",
-      "body": "The sources fetch and index in the background. But <b>no one can search the space yet</b> — it needs to be delivered to a tool. Choose how:",
+      "body": "The sources fetch and index in the background. But <b>no one can search the space yet</b> — it needs to be made searchable in a tool. Choose how:",
       "miniChainLabel": "Chain state",
       "miniChain": {
         "spaceCreated": "Knowledge space",
         "sourcesIndexing": "Sources indexing",
         "sourcesReady": "Sources ready",
-        "deliveryMissing": "No delivery yet"
+        "deliveryMissing": "No access yet"
       },
       "choice": {
         "connectTitle": "Connect a chat",
-        "connectDesc": "Make the space searchable where your team already chats. We create the delivery and the access for you.",
+        "connectDesc": "Make the space searchable where your team already chats. We create the access and wire it up for you.",
         "mcpTitle": "Use the MCP endpoint directly",
         "mcpDesc": "For Claude, Cursor or your own agents. You get the URL and key on the next screen.",
         "laterTitle": "Not now — remind me on the Overview",
-        "laterDesc": "The chain shows as incomplete on the Overview until the space is delivered. Nothing is lost."
+        "laterDesc": "The chain shows as incomplete on the Overview until the space is searchable in a tool. Nothing is lost."
       },
       "cta": {
         "connect": "Connect a chat",
@@ -594,7 +594,7 @@
     "groups": {
       "content": "Content",
       "knowledge": "Knowledge",
-      "delivery": "Delivery",
+      "delivery": "Access",
       "operations": "Operations",
       "administration": "Administration",
       "reference": "Reference"
@@ -609,7 +609,7 @@
       "tags": "Tags",
       "insights": "Insights",
       "evaluations": "Evaluation",
-      "apiKeys": "Deliveries",
+      "apiKeys": "Access",
       "prompts": "Prompts",
       "costs": "Costs",
       "usage": "Storage",
@@ -639,12 +639,12 @@
   "Pipeline": {
     "metaTitle": "Flow",
     "title": "Flow",
-    "subtitle": "The whole delivery chain in one view: sources become knowledge spaces that are delivered to your AI tools. Select a card to see everything connected to it.",
+    "subtitle": "The whole chain in one view: sources become knowledge spaces that are made searchable in your AI tools. Select a card to see everything connected to it.",
     "lanes": {
       "sources": "Sources",
       "topics": "Topics",
       "spaces": "Knowledge spaces",
-      "deliveries": "Deliveries",
+      "deliveries": "Access",
       "tools": "Tools"
     },
     "topicDocs": "{count, plural, one {# document} other {# documents}}",
@@ -663,7 +663,7 @@
     "empty": {
       "sources": "No sources yet.",
       "spaces": "No knowledge spaces yet.",
-      "deliveries": "No deliveries yet.",
+      "deliveries": "No grants yet.",
       "tools": "No tools connected yet."
     }
   },
@@ -700,7 +700,7 @@
       "health": "Health",
       "mcpServers": "Endpoints",
       "users": "Users",
-      "apiKeys": "Deliveries",
+      "apiKeys": "Access",
       "providers": "Models",
       "sources": "Sources",
       "evaluations": "Evaluation",
@@ -1022,7 +1022,7 @@
     },
     "header": {
       "title": "Dashboard",
-      "subtitle": "You gather content, organize it into knowledge spaces, and deliver it to your AI tools."
+      "subtitle": "You gather content, organize it into knowledge spaces, and make it searchable in your AI tools."
     },
     "metrics": {
       "collections": "Knowledge spaces",
@@ -1032,7 +1032,7 @@
       "successRate": "Run success",
       "successRateDetail": "{count, plural, one {# terminal run} other {# terminal runs}} in 24 h",
       "successRateEmpty": "none in 24 h",
-      "deliveries": "Deliveries",
+      "deliveries": "Access",
       "deliveriesDetail": "{endpoints, plural, one {across # endpoint} other {across # endpoints}}"
     },
     "chain": {
@@ -1051,13 +1051,13 @@
         "emptySub": "Organize the content into searchable spaces."
       },
       "deliveries": {
-        "eyebrow": "Deliveries",
-        "count": "{count, plural, one {# delivery} other {# deliveries}}",
-        "none": "No delivery",
+        "eyebrow": "Access",
+        "count": "{count, plural, one {# grant} other {# grants}}",
+        "none": "No access",
         "noneSub": "The space can't be searched from any tool yet.",
         "waiting": "{count, plural, one {# waiting for a tool} other {# waiting for a tool}}",
         "outOfSync": "{count, plural, one {# out of sync} other {# out of sync}}",
-        "deliver": "Deliver a space"
+        "deliver": "Make a space searchable"
       },
       "tools": {
         "eyebrow": "Tools",
@@ -2329,19 +2329,19 @@
         "spaceEyebrow": "This space",
         "spaceCapabilities": "{count, plural, one {# capability} other {# capabilities}}",
         "spaceSub": "Search the knowledge space",
-        "deliveryEyebrow": "Delivery",
+        "deliveryEyebrow": "Access",
         "notDeliveredSub": "The space isn't visible in any tool yet.",
-        "waitingSub": "The delivery isn't connected to a tool yet.",
-        "outOfSyncSub": "A delivery needs a re-sync.",
-        "activeSub": "{count, plural, one {# delivery reaches this space} other {# deliveries reach this space}}"
+        "waitingSub": "The grant isn't connected to a tool yet.",
+        "outOfSyncSub": "A grant needs a re-sync.",
+        "activeSub": "{count, plural, one {# grant reaches this space} other {# grants reach this space}}"
       },
       "tabs": {
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
         "topics": "Topics",
-        "mcp": "Delivery",
-        "mcpNeedsDelivery": "No delivery yet",
+        "mcp": "Access",
+        "mcpNeedsDelivery": "No access yet",
         "quality": "Quality",
         "filesBadge": "+ Files"
       },
@@ -2748,10 +2748,10 @@
     "mcpExposure": {
       "title": "Endpoints",
       "endpointsHint": "Technical detail: the knowledge space is reachable through its paired knowledge endpoint, which is provisioned automatically.",
-      "createGrant": "Deliver this space",
-      "grantsTitle": "Deliveries",
-      "grantsEmptyTitle": "No deliveries yet",
-      "grantsEmpty": "No delivery reaches this knowledge space yet. Create one to make it searchable from an AI tool.",
+      "createGrant": "Make this space searchable",
+      "grantsTitle": "Access",
+      "grantsEmptyTitle": "No grants yet",
+      "grantsEmpty": "No grant reaches this knowledge space yet. Create one to make it searchable from an AI tool.",
       "emptyDescription": "This knowledge space is reachable through its paired knowledge endpoint.",
       "destinationChat": "Chat endpoint",
       "destinationNone": "No destination",
@@ -3309,20 +3309,20 @@
     "metaTitle": "Integrations",
     "title": "Integrations",
     "subtitle": "Connect the tools where your team asks the questions — a chat integration or an MCP client.",
-    "eneoDescription": "Deliver knowledge spaces to Eneo spaces and assistants.",
-    "openwebuiDescription": "Deliver knowledge spaces as models in OpenWebUI.",
+    "eneoDescription": "Provision knowledge spaces to Eneo spaces and assistants.",
+    "openwebuiDescription": "Provision knowledge spaces as models in OpenWebUI.",
     "connected": "{count, plural, one {# connection} other {# connections}}",
     "notConfigured": "Not configured",
     "connect": "Connect",
     "manage": "Manage",
     "mcpTitle": "MCP client (Claude, Cursor, your own agents)",
-    "mcpDescription": "No pairing needed — a delivery provides the URL and key the client connects with.",
-    "mcpLink": "Go to Deliveries"
+    "mcpDescription": "No pairing needed — a grant provides the URL and key the client connects with.",
+    "mcpLink": "Go to Access"
   },
   "DeliveryState": {
-    "notDelivered": "Not delivered",
+    "notDelivered": "No access",
     "waiting": "Waiting for a tool",
-    "active": "Delivered",
+    "active": "Searchable",
     "outOfSync": "Out of sync"
   },
   "ApiKeys": {
@@ -3335,17 +3335,17 @@
       "error": "Could not update push source access"
     },
     "page": {
-      "metaTitle": "Deliveries",
-      "title": "Deliveries",
-      "newButton": "+ New delivery"
+      "metaTitle": "Access",
+      "title": "Access",
+      "newButton": "+ New grant"
     },
     "panel": {
-      "newButton": "New delivery",
+      "newButton": "New grant",
       "allCollections": "All knowledge spaces",
       "allCapabilities": "All capabilities",
       "loadMore": "Show more ({count} left)",
-      "placeholderTitle": "Select a delivery",
-      "placeholderBody": "Pick a delivery in the list on the left to see its details.",
+      "placeholderTitle": "Select a grant",
+      "placeholderBody": "Pick a grant in the list on the left to see its details.",
       "destination": {
         "label": "Destination",
         "chat": "Chat endpoint",
@@ -3355,16 +3355,16 @@
     "matrix": {
       "metaTitle": "Access matrix",
       "title": "Access matrix",
-      "subtitle": "Who reaches what: every delivery against every knowledge space. A marked cell means the space is inside the delivery's reach; click to edit under Reach.",
+      "subtitle": "Who reaches what: every grant against every knowledge space. A marked cell means the space is inside the grant's reach; click to edit under Reach.",
       "openLink": "Open the access matrix",
-      "deliveryColumn": "Delivery",
+      "deliveryColumn": "Grant",
       "emptyTitle": "Nothing to show yet",
-      "emptyDescription": "The matrix appears once there is at least one delivery and one knowledge space.",
+      "emptyDescription": "The matrix appears once there is at least one grant and one knowledge space.",
       "cellReaches": "{delivery} reaches {space} — open Reach",
-      "abacHint": "End-users behind this delivery see a narrower subset based on role or group.",
+      "abacHint": "End-users behind this grant see a narrower subset based on role or group.",
       "clearanceBlocked": "The space's embedding model fails the sensitivity gate — see the space page.",
       "legendExplicit": "Inside the reach",
-      "legendUnrestricted": "Unrestricted (the delivery reaches every space)",
+      "legendUnrestricted": "Unrestricted (the grant reaches every space)",
       "legendClearance": "Sensitivity warning on the space"
     },
     "reach": {
@@ -3383,22 +3383,22 @@
       "emptyWarning": "No space reachable — this key reaches nothing"
     },
     "createMenu": {
-      "label": "Create delivery",
-      "blankTitle": "Blank delivery",
+      "label": "Create grant",
+      "blankTitle": "Blank grant",
       "blankDescription": "Start from a blank form"
     },
     "emptyView": {
-      "title": "A delivery makes a knowledge space searchable in a tool",
-      "body": "The space by itself is just an index. The delivery publishes it on an endpoint and connects it to the chat or MCP client where your team asks the questions.",
+      "title": "A grant makes a knowledge space searchable in a tool",
+      "body": "The space by itself is just an index. The grant publishes it on an endpoint and connects it to the chat or MCP client where your team asks the questions.",
       "diagramSpace": "Knowledge space",
       "diagramSpaceFallback": "Your knowledge space",
-      "diagramDelivery": "Delivery",
-      "diagramDeliveryDetail": "endpoint + access",
+      "diagramDelivery": "Access",
+      "diagramDeliveryDetail": "endpoint + key",
       "diagramTool": "Tool",
       "diagramToolDetail": "Eneo · OpenWebUI · MCP",
-      "ctaDeliver": "Deliver a space",
+      "ctaDeliver": "Make a space searchable",
       "ctaConnectTool": "Connect a tool first",
-      "pendingLine": "{count, plural, one {# space is waiting for delivery:} other {# spaces are waiting for delivery:}}",
+      "pendingLine": "{count, plural, one {# space is waiting for grant:} other {# spaces are waiting for grant:}}",
       "pendingMore": "+{count} more"
     },
     "list": {
@@ -3410,13 +3410,13 @@
       "searchLabel": "Search",
       "searchPlaceholder": "Search by name or token…",
       "statusLabel": "Status",
-      "filterAll": "All deliveries",
+      "filterAll": "All grants",
       "filterActive": "Active",
       "filterRevoked": "Revoked",
-      "noMatches": "No deliveries match your search.",
+      "noMatches": "No grants match your search.",
       "originLabel": "Origin",
       "tagLabel": "Tags",
-      "totalCount": "{count, plural, one {# delivery} other {# deliveries}}",
+      "totalCount": "{count, plural, one {# grant} other {# grants}}",
       "surface": {
         "mcp": "MCP",
         "rest": "REST",
@@ -3428,18 +3428,18 @@
     "scope": {
       "fullAccess": "Full access",
       "collectionsLabel": "Knowledge spaces",
-      "collectionsAllHint": "All knowledge spaces. Select to limit this delivery to specific knowledge spaces.",
-      "collectionsSomeHint": "This delivery can only retrieve from the selected knowledge spaces.",
+      "collectionsAllHint": "All knowledge spaces. Select to limit this grant to specific knowledge spaces.",
+      "collectionsSomeHint": "This grant can only retrieve from the selected knowledge spaces.",
       "collectionsSearchPlaceholder": "Search knowledge spaces…",
       "noCollections": "No knowledge spaces exist yet.",
       "noCollectionMatch": "No knowledge spaces match your search.",
       "collectionsCount": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
       "collectionsSelected": "{count} selected",
       "capabilitiesLabel": "Capabilities",
-      "capabilitiesAllHint": "All capabilities. Select to limit this delivery to specific tool bundles. A capability only takes effect once an endpoint this delivery reaches actually exposes the tool.",
-      "capabilitiesSomeHint": "This delivery can only use the selected capability bundles — and only where an endpoint it reaches exposes the tool.",
+      "capabilitiesAllHint": "All capabilities. Select to limit this grant to specific tool bundles. A capability only takes effect once an endpoint this grant reaches actually exposes the tool.",
+      "capabilitiesSomeHint": "This grant can only use the selected capability bundles — and only where an endpoint it reaches exposes the tool.",
       "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
-      "capabilityNoEndpoint": "No endpoint this delivery reaches exposes these tools yet. Enable them on the endpoint's Configuration tab.",
+      "capabilityNoEndpoint": "No endpoint this grant reaches exposes these tools yet. Enable them on the endpoint's Configuration tab.",
       "capabilityNoEndpointNamed": "{capability} is selected, but the endpoint {endpoint} doesn't expose the tools yet.",
       "enableOnEndpoint": "Enable on {endpoint}",
       "enableOnEndpointModelLabel": "Chat model",
@@ -3490,19 +3490,19 @@
       },
       "privilegedLabel": "Privileged access",
       "privilegedDanger": "Grants administrative power over the whole deployment",
-      "privilegedHint": "Control-plane capabilities are never included in “All” — a delivery reaches them only when explicitly checked here.",
+      "privilegedHint": "Control-plane capabilities are never included in “All” — a grant reaches them only when explicitly checked here.",
       "privilegedSublabel": {
-        "management": "Full operator control plane over MCP (collections, sources, deliveries, endpoints).",
+        "management": "Full operator control plane over MCP (collections, sources, grants, endpoints).",
         "openwebui_admin": "Administer the paired OpenWebUI instance (models, prompts, assistants)."
       },
       "surfacesLabel": "Surfaces",
-      "surfacesHint": "Where this delivery's bearer is valid. MCP and REST combine freely.",
+      "surfacesHint": "Where this grant's bearer is valid. MCP and REST combine freely.",
       "surface": {
         "mcp": "MCP",
         "rest": "REST"
       },
       "surfaceHelp": {
-        "mcp": "The MCP endpoints (/mcp/…) and their OpenAPI tool projection — the delivery's tool surface.",
+        "mcp": "The MCP endpoints (/mcp/…) and their OpenAPI tool projection — the grant's tool surface.",
         "rest": "The REST data plane: upload staging and push data sources."
       }
     },
@@ -3517,15 +3517,15 @@
     },
     "quality": {
       "gapsTitle": "Knowledge gaps",
-      "gapsSubtitle": "Open gaps inside the knowledge spaces this delivery reaches — questions that got weak answers.",
-      "gapsSubtitleUnrestricted": "This delivery has no knowledge-space ceiling, so every open gap in the instance counts.",
-      "gapsEmpty": "No open knowledge gaps within this delivery's reach.",
+      "gapsSubtitle": "Open gaps inside the knowledge spaces this grant reaches — questions that got weak answers.",
+      "gapsSubtitleUnrestricted": "This grant has no knowledge-space ceiling, so every open gap in the instance counts.",
+      "gapsEmpty": "No open knowledge gaps within this grant's reach.",
       "gapsLink": "Open Insights",
       "queryCount": "{count, plural, one {# query} other {# queries}}",
       "lastSeen": "last {when}",
       "evalsTitle": "Evaluations",
-      "evalsSubtitle": "Runs where this delivery was an arm.",
-      "evalsEmpty": "No evaluation runs have exercised this delivery yet.",
+      "evalsSubtitle": "Runs where this grant was an arm.",
+      "evalsEmpty": "No evaluation runs have exercised this grant yet.",
       "evalsLink": "Open Evaluation",
       "status": {
         "queued": "Queued",
@@ -3537,8 +3537,8 @@
     },
     "economy": {
       "title": "Cost, trailing 30 days",
-      "subtitle": "Serving cost attributed to this delivery, by feature.",
-      "empty": "No cost attributed to this delivery in the last 30 days.",
+      "subtitle": "Serving cost attributed to this grant, by feature.",
+      "empty": "No cost attributed to this grant in the last 30 days.",
       "total": "Total",
       "noPricedCost": "—",
       "colFeature": "Feature",
@@ -3549,13 +3549,13 @@
     },
     "access": {
       "title": "End-user identity & access",
-      "subtitle": "Give the verified end-users behind this delivery different knowledge spaces by their role or group. Applies on OAuth-mode endpoints that use this delivery as their backing scope; the user need not have a Ladan account.",
-      "lead": "By default this delivery is one shared scope — every caller sees the collections chosen under Scope. The mappings below take effect on an OAuth-mode endpoint backed by this delivery: each verified user's role and group claims narrow which of those collections they see.",
+      "subtitle": "Give the verified end-users behind this grant different knowledge spaces by their role or group. Applies on OAuth-mode endpoints that use this grant as their backing scope; the user need not have a Ladan account.",
+      "lead": "By default this grant is one shared scope — every caller sees the collections chosen under Scope. The mappings below take effect on an OAuth-mode endpoint backed by this grant: each verified user's role and group claims narrow which of those collections they see.",
       "notAttachedTitle": "Not backing an OAuth endpoint yet",
-      "notAttachedBody": "These mappings have no effect until this delivery backs an OAuth-mode endpoint. Set it as the endpoint's backing scope in the endpoint's authentication section.",
+      "notAttachedBody": "These mappings have no effect until this grant backs an OAuth-mode endpoint. Set it as the endpoint's backing scope in the endpoint's authentication section.",
       "attachedTo": "Active on OAuth endpoint(s): {endpoints}.",
       "bindingsLabel": "Role & group access",
-      "bindingsHelp": "Give the people behind this shared delivery different knowledge spaces based on their role or group. Tag your knowledge spaces, then map a role or group to a tag: matching users get every space with that tag (the union if several match).",
+      "bindingsHelp": "Give the people behind this shared grant different knowledge spaces based on their role or group. Tag your knowledge spaces, then map a role or group to a tag: matching users get every space with that tag (the union if several match).",
       "narrowOnlyNote": "Mappings can only narrow the collections chosen under Scope above — never add to them.",
       "bindingArrow": "→",
       "claimType": {
@@ -3569,14 +3569,14 @@
       "unmappedLabel": "Users without a mapping",
       "unmapped": {
         "none": "Get no knowledge spaces",
-        "ceiling": "Get the delivery's knowledge spaces"
+        "ceiling": "Get the grant's knowledge spaces"
       }
     },
     "wizard": {
-      "sidebarDescription": "Create a delivery for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which knowledge spaces it can search.",
+      "sidebarDescription": "Create a grant for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which knowledge spaces it can search.",
       "stepIndicator": "Step {current} / {total}",
       "summaryLabel": "Summary",
-      "summaryUnnamed": "Unnamed delivery",
+      "summaryUnnamed": "Unnamed grant",
       "allCollections": "All knowledge spaces",
       "allCapabilities": "All capabilities",
       "next": "Next",
@@ -3592,25 +3592,25 @@
         "reviewDescription": "Confirm and create."
       },
       "step1Title": "Name and access",
-      "step1Description": "Name the delivery. It reaches all endpoints by default — restrict that under Advanced only if you need to.",
+      "step1Description": "Name the grant. It reaches all endpoints by default — restrict that under Advanced only if you need to.",
       "step2Title": "What this client can reach",
-      "step2Description": "Choose which knowledge spaces this client can search and what it's allowed to do, or leave both as All. The same delivery works from any MCP client.",
+      "step2Description": "Choose which knowledge spaces this client can search and what it's allowed to do, or leave both as All. The same grant works from any MCP client.",
       "step3Title": "Review",
       "step3Description": "The token is shown once after creation — you'll get it, plus a ready-to-paste client config, on the next screen.",
-      "reviewNextHint": "After you create the delivery, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client."
+      "reviewNextHint": "After you create the grant, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client."
     },
     "provision": {
       "title": "Provision to a chat tool",
       "titleNamed": "Provision to {name}",
-      "description": "Attach this delivery to a chat tool so it can search this knowledge. The delivery becomes the tool's credential.",
+      "description": "Attach this grant to a chat tool so it can search this knowledge. The grant becomes the tool's credential.",
       "promoTitle": "Connect a chat tool",
-      "promoBody": "Connect your chat tool to publish this delivery as a ready-made assistant where your team already chats.",
+      "promoBody": "Connect your chat tool to publish this grant as a ready-made assistant where your team already chats.",
       "promoCta": "Connect a chat",
       "step": {
         "title": "Provision (optional)",
         "description": "Attach to a chat model."
       },
-      "stepOptionalHint": "Optionally attach this delivery to an OpenWebUI model now, or skip and create the delivery on its own.",
+      "stepOptionalHint": "Optionally attach this grant to an OpenWebUI model now, or skip and create the grant on its own.",
       "createAndProvision": "Create and provision",
       "dialogTitle": "Provision to a chat tool",
       "connectionLabel": "OpenWebUI connection",
@@ -3628,7 +3628,7 @@
       "pickBaseModel": "Choose a base model",
       "systemPrompt": "System prompt",
       "systemPromptPlaceholder": "Write a system prompt…",
-      "systemPromptDefaultFallback": "A default prompt tailored to the delivery's tools is used.",
+      "systemPromptDefaultFallback": "A default prompt tailored to the grant's tools is used.",
       "systemPromptSectionNote": "This section is added to the model and refreshed automatically on re-provision. The rest of the model's prompt is left untouched.",
       "writeOwnPrompt": "Add your own instructions",
       "useDefaultPrompt": "Ladan section only",
@@ -3668,13 +3668,13 @@
       "openInOpenWebUi": "Open in OpenWebUI",
       "close": "Close",
       "unprovision": "Unprovision",
-      "unprovisionConfirmTitle": "Unprovision this delivery?",
-      "unprovisionConfirmBody": "The model loses these tools and the delivery's token is regenerated. Its access is kept, so you can provision the same delivery again.",
-      "revokedNotice": "This delivery is revoked. Regenerate a token to provision it to a model again — its access is kept.",
+      "unprovisionConfirmTitle": "Unprovision this grant?",
+      "unprovisionConfirmBody": "The model loses these tools and the grant's token is regenerated. Its access is kept, so you can provision the same grant again.",
+      "revokedNotice": "This grant is revoked. Regenerate a token to provision it to a model again — its access is kept.",
       "regenerateToken": "Regenerate token",
       "regenerating": "Regenerating…",
       "staleTitle": "Out of date",
-      "staleBody": "This delivery changed since it was last provisioned. Sync to push the current knowledge and tools to the target.",
+      "staleBody": "This grant changed since it was last provisioned. Sync to push the current knowledge and tools to the target.",
       "sync": "Sync changes",
       "syncing": "Syncing…",
       "showChanges": "Show changes",
@@ -3684,7 +3684,7 @@
         "title": "Changes to sync",
         "loading": "Working out what changed…",
         "none": "No changes.",
-        "snapshotMissing": "This delivery was provisioned before change details were recorded. Sync once and Ladan will start tracking exactly what changes.",
+        "snapshotMissing": "This grant was provisioned before change details were recorded. Sync once and Ladan will start tracking exactly what changes.",
         "sectionEndpoints": "Endpoints",
         "sectionTools": "Tools",
         "sectionChips": "Starter questions",
@@ -3697,15 +3697,15 @@
         "eneo": "Eneo"
       },
       "toast": {
-        "provisioned": "Delivery provisioned.",
-        "unprovisioned": "Delivery unprovisioned.",
-        "synced": "Target synced with the delivery's current state.",
-        "reactivated": "Token regenerated. The delivery is active again."
+        "provisioned": "Grant provisioned.",
+        "unprovisioned": "Grant unprovisioned.",
+        "synced": "Target synced with the grant's current state.",
+        "reactivated": "Token regenerated. The grant is active again."
       },
       "errors": {
-        "provisionFailed": "Could not provision the delivery.",
-        "unprovisionFailed": "Could not unprovision the delivery.",
-        "syncFailed": "Could not sync the delivery to its target.",
+        "provisionFailed": "Could not provision the grant.",
+        "unprovisionFailed": "Could not unprovision the grant.",
+        "syncFailed": "Could not sync the grant to its target.",
         "changesFailed": "Could not load the changes.",
         "reactivateFailed": "Could not regenerate the token.",
         "detailFailed": "Could not load provisioning details.",
@@ -3749,17 +3749,17 @@
       "noEneoConnectionsLink": "Configure Eneo"
     },
     "newDialog": {
-      "title": "New delivery",
-      "description": "Pick a name and choose which endpoints this delivery may reach.",
+      "title": "New grant",
+      "description": "Pick a name and choose which endpoints this grant may reach.",
       "nameLabel": "Name",
       "namePlaceholder": "Developer docs (Claude Code)",
-      "create": "Create delivery",
+      "create": "Create grant",
       "creating": "Creating…"
     },
     "connect": {
       "title": "Connect",
       "subtitle": "Hand the integration one of these endpoint URLs, or paste the ready-made MCP client config below.",
-      "reachesAll": "This delivery reaches all api_key-mode endpoints.",
+      "reachesAll": "This grant reaches all api_key-mode endpoints.",
       "reachesCount": "Reaches {count, plural, one {# endpoint} other {# endpoints}}",
       "mcpUrlLabel": "MCP endpoint",
       "openapiUrlLabel": "OpenAPI tool-server URL",
@@ -3767,17 +3767,17 @@
       "tokenHintReveal": "Shown once, just now — copy it before you leave this page.",
       "copyAriaLabel": "Copy {label}",
       "toastCopied": "{label} copied",
-      "noEndpoints": "This delivery reaches no endpoints yet. Add one in Scope below.",
+      "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
       "viewEndpoint": "Open endpoint",
       "showEndpoints": "Show endpoints ({count})",
       "hideEndpoints": "Hide endpoints",
       "configLabel": "MCP client config",
       "configHintReveal": "Paste into any MCP client (Claude Code, opencode, a custom agent). The token is filled in — copy it before you leave.",
-      "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the delivery to mint a fresh token."
+      "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the grant to mint a fresh token."
     },
     "steeringPrompt": {
       "title": "Assistant steering prompt",
-      "subtitle": "Paste into the assistant's system prompt to steer the model to use this delivery's tools. Built from the delivery's capabilities; the same text is sent automatically as the server's MCP instructions.",
+      "subtitle": "Paste into the assistant's system prompt to steer the model to use this grant's tools. Built from the grant's capabilities; the same text is sent automatically as the server's MCP instructions.",
       "copy": "Copy",
       "copied": "Copied",
       "show": "Show prompt",
@@ -3785,7 +3785,7 @@
     },
     "launchKit": {
       "title": "Launch kit",
-      "subtitle": "Ready-made texts to send out when the assistant goes live — a one-pager for the intranet or email plus a short banner, built from the delivery's knowledge spaces in the organization's language.",
+      "subtitle": "Ready-made texts to send out when the assistant goes live — a one-pager for the intranet or email plus a short banner, built from the grant's knowledge spaces in the organization's language.",
       "copyOnePager": "Copy one-pager",
       "copyBanner": "Copy banner",
       "copied": "Copied",
@@ -3796,8 +3796,8 @@
     },
     "effectiveTools": {
       "title": "Effective tools",
-      "subtitle": "What this delivery actually exposes — its capabilities over its knowledge spaces, per endpoint it reaches. Test any tool to see its real, scoped result.",
-      "noEndpoints": "This delivery reaches no endpoints yet.",
+      "subtitle": "What this grant actually exposes — its capabilities over its knowledge spaces, per endpoint it reaches. Test any tool to see its real, scoped result.",
+      "noEndpoints": "This grant reaches no endpoints yet.",
       "endpointEmpty": "No tools — its capability scope excludes everything this endpoint offers.",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
       "capability": {
@@ -3820,61 +3820,61 @@
     },
     "playground": {
       "title": "Playground",
-      "subtitle": "Chat against an endpoint as this delivery — the model only sees the delivery's tools and knowledge spaces, exactly as the integration would on the wire.",
+      "subtitle": "Chat against an endpoint as this grant — the model only sees the grant's tools and knowledge spaces, exactly as the integration would on the wire.",
       "endpointPlaceholder": "Pick an endpoint"
     },
     "detail": {
       "sessions": {
         "emptyTitle": "No sessions yet",
-        "emptyDescription": "Sessions appear here once a client uses this delivery to ask a knowledge tool."
+        "emptyDescription": "Sessions appear here once a client uses this grant to ask a knowledge tool."
       },
       "scopeSectionTitle": "Scope",
-      "scopeSectionSubtitle": "Decide which endpoints this delivery may reach.",
+      "scopeSectionSubtitle": "Decide which endpoints this grant may reach.",
       "renameSectionTitle": "Name",
-      "renameSubtitle": "What this delivery is called in the UI.",
-      "editNameAria": "Rename delivery",
+      "renameSubtitle": "What this grant is called in the UI.",
+      "editNameAria": "Rename grant",
       "saveNameButton": "Save name",
       "savingName": "Saving…",
       "saveScopeButton": "Save scope",
       "savingScope": "Saving…",
-      "duplicateSectionTitle": "Duplicate delivery",
-      "duplicateSubtitle": "Create a copy of this delivery's configuration with its own new token — to give another destination or teammate the same access without rotating (and breaking) this delivery's existing token.",
+      "duplicateSectionTitle": "Duplicate grant",
+      "duplicateSubtitle": "Create a copy of this grant's configuration with its own new token — to give another destination or teammate the same access without rotating (and breaking) this grant's existing token.",
       "duplicateButton": "Duplicate",
       "duplicating": "Duplicating…",
-      "duplicateDialogTitle": "Duplicate delivery",
+      "duplicateDialogTitle": "Duplicate grant",
       "duplicateDialogBody": "The copy gets the same collections, capabilities and surfaces, plus its own fresh token. It starts unprovisioned.",
       "duplicateNameLabel": "Name",
       "duplicateNameDefault": "{name} (copy)",
-      "relationTitle": "Related deliveries",
-      "relationSubtitle": "Deliveries linked to this one by duplication.",
+      "relationTitle": "Related grants",
+      "relationSubtitle": "Grants linked to this one by duplication.",
       "relationCopiedFrom": "Copied from",
-      "relationCopies": "{count, plural, one {# copy made from this delivery} other {# copies made from this delivery}}",
+      "relationCopies": "{count, plural, one {# copy made from this grant} other {# copies made from this grant}}",
       "rotateSectionTitle": "Rotate token",
       "rotateSubtitle": "Mint a fresh cleartext token. The previous token stops working immediately.",
-      "rotateReactivateSubtitle": "Mint a fresh cleartext token. This reactivates the revoked delivery and keeps its access.",
+      "rotateReactivateSubtitle": "Mint a fresh cleartext token. This reactivates the revoked grant and keeps its access.",
       "rotateButton": "Rotate",
       "reactivateButton": "Regenerate token",
       "rotating": "Rotating…",
       "rotateConfirm": "Rotate this key? The previous token will stop working immediately.",
       "revokeSectionTitle": "Revoke",
-      "revokeSubtitle": "Mark this delivery as revoked. Existing requests fail; the row is kept for audit history.",
-      "revokeButton": "Revoke delivery",
+      "revokeSubtitle": "Mark this grant as revoked. Existing requests fail; the row is kept for audit history.",
+      "revokeButton": "Revoke grant",
       "revoking": "Revoking…",
-      "revokeConfirm": "Revoke this delivery? Integrations using it will stop working.",
-      "revokedAlready": "This delivery has been revoked.",
+      "revokeConfirm": "Revoke this grant? Integrations using it will stop working.",
+      "revokedAlready": "This grant has been revoked.",
       "deleteSectionTitle": "Delete",
-      "deleteSubtitle": "Remove this delivery entirely. Audit rows pointing at it stay; the row no longer exists.",
-      "deleteButton": "Delete delivery",
+      "deleteSubtitle": "Remove this grant entirely. Audit rows pointing at it stay; the row no longer exists.",
+      "deleteButton": "Delete grant",
       "deleting": "Deleting…",
-      "deleteConfirm": "Delete this delivery? This is permanent.",
+      "deleteConfirm": "Delete this grant? This is permanent.",
       "dangerZoneTitle": "Danger zone",
       "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
       "groupingSectionTitle": "Grouping & tags",
-      "groupingSectionSubtitle": "Organize this delivery in the list — its group and tags. The origin is set by whoever minted it.",
+      "groupingSectionSubtitle": "Organize this grant in the list — its group and tags. The origin is set by whoever minted it.",
       "originLabel": "Origin",
       "groupLabel": "Group",
       "groupPlaceholder": "e.g. Sales 2024 assistant",
-      "groupHelp": "The parent this delivery belongs to. Leave blank for Ungrouped.",
+      "groupHelp": "The parent this grant belongs to. Leave blank for Ungrouped.",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "Add a tag and press Enter",
       "savingGrouping": "Saving…",
@@ -3882,26 +3882,26 @@
       "groupEmpty": "No matching groups. Type to create one.",
       "tagsCreate": "Create \"{query}\"",
       "tagsEmpty": "No matching tags. Type to create one.",
-      "buildSpaceHint": "Build a new knowledge space from a goal and add it to this delivery.",
+      "buildSpaceHint": "Build a new knowledge space from a goal and add it to this grant.",
       "buildSpaceButton": "Build new space"
     },
     "errors": {
       "nameRequired": "Name is required.",
-      "notFound": "Delivery not found.",
-      "alreadyRevoked": "This delivery has already been revoked.",
-      "createFailed": "Failed to create delivery.",
+      "notFound": "Grant not found.",
+      "alreadyRevoked": "This grant has already been revoked.",
+      "createFailed": "Failed to create grant.",
       "rotateFailed": "Failed to rotate token.",
-      "duplicateFailed": "Failed to duplicate the delivery.",
-      "revokeFailed": "Failed to revoke delivery.",
-      "updateFailed": "Failed to update delivery.",
+      "duplicateFailed": "Failed to duplicate the grant.",
+      "revokeFailed": "Failed to revoke grant.",
+      "updateFailed": "Failed to update grant.",
       "surfacesRequired": "Pick at least one surface."
     },
     "toast": {
-      "created": "Delivery created",
-      "duplicated": "Delivery duplicated — here is the copy's new token",
+      "created": "Grant created",
+      "duplicated": "Grant duplicated — here is the copy's new token",
       "rotated": "Token rotated",
-      "revoked": "Delivery revoked",
-      "deleted": "Delivery deleted",
+      "revoked": "Grant revoked",
+      "deleted": "Grant deleted",
       "scopeSaved": "Scope saved",
       "renamed": "Name saved",
       "groupingSaved": "Grouping saved."
@@ -3914,7 +3914,7 @@
     },
     "chatGrant": {
       "title": "Owned by a chat endpoint",
-      "body": "This delivery scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/capability scope is edited from the endpoint itself.",
+      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/capability scope is edited from the endpoint itself.",
       "link": "Manage chat endpoints"
     }
   },

@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * The access matrix — kunskapsytor × leveranser in one grid, the audit answer
+ * The access matrix — kunskapsytor × åtkomster in one grid, the audit answer
  * to "who can reach what". A filled cell means the space is inside the
  * delivery's collection ceiling (explicitly, or because the delivery has no
  * ceiling and reaches everything). Deliveries with ABAC bindings carry a row

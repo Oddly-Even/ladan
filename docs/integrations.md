@@ -5,10 +5,10 @@
 Ladan is the main entrance for knowledge: you create and assemble it here (collections, sources, crawls, datasets), and from here you provision it outward to the chat clients your team already uses. Knowledge lives in Ladan and is exposed to integrations, not the other way around. An integration (OpenWebUI, Eneo) is a consumer of a Ladan grant, never a place where knowledge is authored.
 
 `/integrations` is the hub every "connect a chat" affordance (the setup wizard's
-terminal step, the overview chain strip, the Deliveries zero-state) lands on: one
+terminal step, the overview chain strip, the Access zero-state) lands on: one
 card per configured chat integration with its connection status, plus the direct
 MCP-client path (Claude, Cursor, custom agents), which needs no pairing — a
-delivery's endpoint URL and key are enough. `Source:`
+grant's endpoint URL and key are enough. `Source:`
 `src/app/[locale]/(app)/integrations/page.tsx`.
 
 For OpenWebUI this splits into a one-time connection setup and the actual exposure:

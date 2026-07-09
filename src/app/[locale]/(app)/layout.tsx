@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     sessionViewer: loadConfig().SESSION_VIEWER_ENABLED,
   };
 
-  // The Leveranser nav item carries a warning dot until the first ACTIVE
+  // The Åtkomster nav item carries a warning dot until the first ACTIVE
   // delivery exists (a provisioned grant or an enabled chat endpoint) — the
   // same broken-chain signal Översikt's kedjeremsa shows. One EXISTS query.
   const delivered = await hasAnyActiveDelivery();

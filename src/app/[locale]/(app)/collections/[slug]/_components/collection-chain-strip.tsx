@@ -11,8 +11,8 @@ import type { CollectionDeliveryState } from "@/lib/chain/delivery-status";
 
 /**
  * The collection page's kedjeremsa — the same chain grammar as Översikt,
- * scoped to ONE space: KÄLLOR · n → DENNA YTA → LEVERANS. Its whole reason to
- * exist is lifting "Leverera denna yta" out of the Leverans tab: the button is
+ * scoped to ONE space: KÄLLOR · n → DENNA YTA → ÅTKOMST. Its whole reason to
+ * exist is lifting "Gör denna yta sökbar" out of the Åtkomst tab: the button is
  * visible (and highlighted while the space is undelivered) without opening any
  * tab, and opens the SAME pre-scoped grant dialog the tab uses.
  */

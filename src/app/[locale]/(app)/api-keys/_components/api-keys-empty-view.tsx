@@ -12,7 +12,7 @@ const MAX_PENDING_LINKS = 5;
 type CollectionOption = { id: string; slug: string; name: string; hasTabularFiles?: boolean };
 
 /**
- * The Leveranser zero-state — the only sidebar object a new operator can't
+ * The Åtkomster zero-state — the only sidebar object a new operator can't
  * guess at, so the empty page defines it: what a delivery IS (the link that
  * makes a knowledge space searchable in a tool), a three-node diagram in the
  * same chain grammar as the wizard and Översikt, and two entrances that both
@@ -25,7 +25,7 @@ export function ApiKeysEmptyView({
   pending,
 }: {
   collections: CollectionOption[];
-  /** Collections no grant reaches yet — "N ytor väntar på leverans". */
+  /** Collections no grant reaches yet — "N ytor väntar på åtkomst". */
   pending: { slug: string; name: string }[];
 }) {
   const t = useTranslations("ApiKeys.emptyView");

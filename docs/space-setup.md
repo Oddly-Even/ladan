@@ -82,11 +82,11 @@ button and non-strict chats.
 
 Creating the space is only half the journey. After apply, the wizard transitions
 into its terminal step, "Make it searchable". The step opens with a compact
-chain strip (space created, sources indexing, no delivery yet) and three
-explicit choices, so leaving without a delivery is a stated decision rather
+chain strip (space created, sources indexing, no access yet) and three
+explicit choices, so leaving without a grant is a stated decision rather
 than a silent exit:
 
-- **Connect a chat** (preselected). Continues to a deliver screen with two
+- **Connect a chat** (preselected). Continues to a provisioning screen with two
   destinations:
   - **Create and provision a new grant.** Mint a grant scoped to the assembled
     spaces and provision it to an OpenWebUI model or an Eneo space (+ optional
@@ -103,8 +103,8 @@ than a silent exit:
   a headless grant scoped to the assembled spaces and lands on the grant's
   detail page, which shows the endpoint URL and the one-time bearer.
 - **Not now.** Exits to the overview. Nothing is persisted for this choice: the
-  overview's chain strip derives the missing delivery from data and keeps
-  showing the incomplete link until the space is delivered.
+  overview's chain strip derives the missing grant from data and keeps
+  showing the incomplete link until the space is searchable in a tool.
 
 When the deployment has neither an attachable grant nor a configured
 integration, the chat choice is disabled and links to Integrations to connect a

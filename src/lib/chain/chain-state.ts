@@ -1,6 +1,6 @@
 /**
  * Instance-wide chain state — the data behind Översikt's kedjeremsa. Answers
- * "where does the chain källa → kunskapsyta → leverans → verktyg break first?"
+ * "where does the chain källa → kunskapsyta → åtkomst → verktyg break first?"
  * plus the per-link counts the strip shows once the chain is complete (when it
  * doubles as a health overview instead of onboarding).
  *

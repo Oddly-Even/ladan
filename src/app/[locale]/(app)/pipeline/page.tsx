@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * Flöde — the deployment rendered along the domain pipeline in four fixed
- * lanes: Källor | Kunskapsytor | Leveranser | Verktyg. Selecting any card dims
+ * lanes: Källor | Kunskapsytor | Åtkomster | Verktyg. Selecting any card dims
  * everything not connected to it (transitively, both directions), which makes
  * "why does the citizen chat answer wrong" a visible path instead of a joins
  * exercise. A lens over the plane pages, not a replacement for them.

@@ -25,7 +25,7 @@ type ScopedKey = {
 };
 
 /**
- * Panel on the Collection detail page's Leverans tab. Deliveries lead: the
+ * Panel on the Collection detail page's Åtkomst tab. Deliveries lead: the
  * grants whose ceiling includes this Collection (with the destination each one
  * runs in), plus a pre-scoped "deliver this space" wizard (the same `/api-keys`
  * flow, pre-checked). The paired knowledge endpoint(s) render below as the

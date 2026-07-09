@@ -6,30 +6,30 @@ narrow them. It is the reference companion to the prose in
 [MCP servers](mcp-servers.md) (the mental model) and
 [End-user authentication and access policy](end-user-auth.md) (the human plane).
 
-In the operator UI a grant is presented as a **delivery** ("leverans" in the
+In the operator UI a grant is presented as **Access** ("åtkomst" in the
 Swedish UI): the named unit that carries knowledge to one AI tool. The domain
 term in code and docs stays `grant`/`api_key` — same convention as
 collection/kunskapsyta.
 
-A delivery carries a derived state shared by every chain surface (the overview
+A grant carries a derived state shared by every chain surface (the overview
 strip, the collection page's chip, the sidebar dot): **waiting for a tool** (no
 integration binding and no enabled chat endpoint), **active** (provisioned with
 a matching fingerprint, or served by an enabled quickstart-chat endpoint), or
 **out of sync** (the grant changed since the last push). A collection that no
-grant reaches is **not delivered**. Derivation lives in `src/lib/chain/`.
+grant reaches shows **no access**. Derivation lives in `src/lib/chain/`.
 
-With zero grants, the Deliveries page replaces its master–detail console with a
-first-delivery explainer: what a delivery is, a space → delivery → tool
-diagram, the delivery dialog, and the collections still waiting for one. The
+With zero grants, the Access page replaces its master–detail console with a
+first-grant explainer: what a grant is, a space → access → tool
+diagram, the grant dialog, and the collections still waiting for one. The
 same dialog is reachable from the collection page's chain strip and the
-overview strip, so there is one delivery flow in the system.
+overview strip, so there is one grant-creation flow in the system.
 
 ## The three objects
 
 | Object         | Table        | UI surface                     | Owns                                                                                   |
 | -------------- | ------------ | ------------------------------ | -------------------------------------------------------------------------------------- |
 | **Endpoint**   | `mcp_server` | _Operations → Endpoints_       | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings. Transport. |
-| **Grant**      | `api_key`    | _Delivery → Deliveries_        | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
+| **Grant**      | `api_key`    | _Access → Access_              | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
 | **Collection** | `collection` | _Knowledge → Knowledge spaces_ | A knowledge universe bound to one embedding model. The thing search reaches.           |
 
 One sentence each:

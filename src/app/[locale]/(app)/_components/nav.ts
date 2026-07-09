@@ -53,7 +53,7 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 // so grouping, ordering, and RBAC gating can never drift between the two.
 //
 // The groups mirror the domain pipeline the operator works along:
-// Innehåll (källor) → Kunskap (kunskapsytor) → Leverans (grants to tools),
+// Innehåll (källor) → Kunskap (kunskapsytor) → Åtkomst (grants to tools),
 // with Drift + Administration as backstage. Kind-specific source pages
 // (/crawls, /sources/push, /sources/curated, /open-data) and the endpoint
 // registries (/mcp-servers, /completion-endpoints) stay routable but are
@@ -83,7 +83,7 @@ export const KNOWLEDGE: NavEntry[] = [
 ];
 
 /**
- * Leverans — the grants ("leveranser") that carry knowledge to AI tools, and
+ * Åtkomst — the grants ("åtkomster") that carry knowledge to AI tools, and
  * the prompts they ship with. Vendor pairing pages live in INTEGRATIONS.
  */
 export const DELIVERY: NavEntry[] = [
@@ -105,7 +105,7 @@ export const OPERATIONS: NavEntry[] = [
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
   // Endpoint registries are plumbing (auto-provisioned per collection / owned
-  // by a leverans); they surface inside those objects and live here as the
+  // by an åtkomst); they surface inside those objects and live here as the
   // raw admin registries only.
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   {

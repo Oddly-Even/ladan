@@ -7,7 +7,7 @@ import type { InstanceChainState } from "@/lib/chain/chain-state";
 import { ChainStrip, type ChainCellDef, type ChainCellTone } from "./chain-strip";
 
 /**
- * Översikt's kedjeremsa — the chain källa → kunskapsyta → leverans → verktyg as
+ * Översikt's kedjeremsa — the chain källa → kunskapsyta → åtkomst → verktyg as
  * four stateful cells, replacing the old passive pipeline sentence. The FIRST
  * broken link is highlighted with its next action inline (deliver a space,
  * connect a chat), so a wizard drop-out sees exactly where the chain stops.

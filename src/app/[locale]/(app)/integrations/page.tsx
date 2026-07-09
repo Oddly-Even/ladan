@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * The /integrations index — the destination every "Koppla en chatt" affordance
- * (wizard steg 6, Översikt's kedjeremsa, the Leveranser tomvy, the provision
+ * (wizard steg 6, Översikt's kedjeremsa, the Åtkomster tomvy, the provision
  * panel) points at. One card per way knowledge reaches a tool: the configured
  * chat integrations (vendor pairing pages) and the direct MCP-client path,
  * which needs no pairing — a delivery's endpoint URL + key is enough.

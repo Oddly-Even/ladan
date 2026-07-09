@@ -1,5 +1,5 @@
 /**
- * The leverans axis of the chain — the one place that folds a grant's binding
+ * The åtkomst axis of the chain — the one place that folds a grant's binding
  * (`grant_target_binding`), chat surface (`completion_endpoint`), and drift
  * fingerprint into the delivery vocabulary every chain surface shares:
  *
@@ -137,7 +137,7 @@ export function foldDeliveryCounts(resolution: DeliveryStatusResolution): Delive
 
 /**
  * Whether ANY delivery is live — a provisioned binding on a non-revoked grant
- * or an enabled chat endpoint. Backs the sidebar's Leveranser warning dot
+ * or an enabled chat endpoint. Backs the sidebar's Åtkomster warning dot
  * (shown until the first active delivery exists). One EXISTS query.
  */
 export async function hasAnyActiveDelivery(): Promise<boolean> {
@@ -175,7 +175,7 @@ export async function resolveCollectionDeliveryState(collectionId: string): Prom
 
 /**
  * Collections no non-revoked grant reaches (neither an explicit ceiling row nor
- * an unrestricted grant) — the "N ytor väntar på leverans" list. When any
+ * an unrestricted grant) — the "N ytor väntar på åtkomst" list. When any
  * unrestricted active grant exists, every collection is reached and this is
  * empty by construction.
  */
