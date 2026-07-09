@@ -117,7 +117,7 @@ export function SourcesTable({
       },
       // Bounded width so the title never balloons on wide viewports; the
       // content-light collection column below is the flexible slack-absorber.
-      meta: { truncate: true, width: "w-[24rem]" },
+      meta: { truncate: true, width: "w-[19rem]" },
     },
     {
       id: "kind",
@@ -193,7 +193,7 @@ export function SourcesTable({
           badge
         );
       },
-      meta: { width: "w-32", hideBelow: "md" },
+      meta: { width: "w-24", hideBelow: "md" },
     },
     {
       id: "created",
@@ -205,7 +205,7 @@ export function SourcesTable({
           createdByIsSelf={row.original.createdByIsSelf}
         />
       ),
-      meta: { width: "w-40", hideBelow: "lg" },
+      meta: { width: "w-36", hideBelow: "lg" },
     },
     {
       id: "actions",
