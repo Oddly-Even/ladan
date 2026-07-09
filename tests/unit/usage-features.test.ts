@@ -38,6 +38,7 @@ const ALL_PHASES = [
   "tag-assignment",
   "insights-embed",
   "insights-label",
+  "topic-label",
   "qa-embed",
   "qa-synth",
   "summarize-map",

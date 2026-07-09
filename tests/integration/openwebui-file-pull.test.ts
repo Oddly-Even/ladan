@@ -15,12 +15,20 @@
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 
+import { db } from "@/lib/db/client";
 import { createConnection, findConnectionSecretForUrl } from "@/lib/openwebui/connection";
 import { fetchFileFromUrl, UrlIngestError } from "@/lib/files/url-ingest";
 
 const servers: Server[] = [];
+
+// The connection is one-per-deployment — clear whatever an earlier file on
+// this worker's database left behind, instead of assuming a fresh DB.
+beforeEach(async () => {
+  await db.execute(sql`TRUNCATE openwebui_connection RESTART IDENTITY CASCADE`);
+});
 
 afterEach(async () => {
   await Promise.all(

@@ -56,9 +56,15 @@ The [management MCP server](./management-mcp.md) exposes the same surface:
 
 The `/fix` (`/åtgärda`) prompt recipe drives the flow from chat: list the gaps, suggest actions for the highest-impact one, and apply on approval. In a strict-mode admin chat, each composed mutation elicits its own confirmation.
 
+## Space-topic mining
+
+The insights machinery also powers the **space topic map**: a background job that clusters each knowledge space's document vectors (averaged per document from the Tier-2 embedding tables) with spherical k-means, splits oversized clusters one level down, and labels every cluster in Swedish and English with one helper-model call from the most central documents' titles. The result is 5–100 `space_topic` rows per space — the drillable "Ämnen" tab on the collection page and the topic altitude in the Flöde lens. See [Operator console IA](./operator-console.md).
+
+It runs daily on the `worker-eval` worker plus a debounced per-collection re-mine after content changes, and skips any space whose ready-document set is unchanged. Spaces under 8 documents get no topics. Labeling cost is recorded under the `topic-label` call phase and rolls up into the same `insights` feature bucket, toggle, and cap as gap mining. With no helper model configured, topics still record, labeled by their most central document title.
+
 ## Configuration
 
 - `QUERY_SIGNAL_RETENTION_DAYS` (default 90) bounds how long signals are kept. See [Configuration](./configuration.md).
 - The labeling model is the helper-default completion model, shared with other platform helper prompts. No separate setting.
 
-Source: `src/lib/analytics/query-signal.ts` (capture), `src/lib/analytics/gap-mine.ts` (mining + retention), `src/lib/analytics/gap-clusters.ts` (read/update), `src/lib/commands/insights.ts` (command layer), `src/lib/commands/gap-remediation.ts` + `src/lib/schemas/gap-remediation.ts` (remediation), `src/app/[locale]/(app)/insights/**` (operator page), and the `gap-mine` job in `src/workers/start/eval.ts`.
+Source: `src/lib/analytics/query-signal.ts` (capture), `src/lib/analytics/gap-mine.ts` (mining + retention), `src/lib/analytics/gap-clusters.ts` (read/update), `src/lib/commands/insights.ts` (command layer), `src/lib/commands/gap-remediation.ts` + `src/lib/schemas/gap-remediation.ts` (remediation), `src/app/[locale]/(app)/insights/**` (operator page), the `gap-mine` + `topic-mine` jobs in `src/workers/start/eval.ts`, and `src/lib/topics/**` (topic mining + reads).

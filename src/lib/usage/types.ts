@@ -30,6 +30,8 @@ export type CallPhase =
   // theme/action labeling. Previously unrecorded.
   | "insights-embed"
   | "insights-label"
+  // Space-topic mining (background): labeling per-space document clusters.
+  | "topic-label"
   | "qa-embed"
   | "qa-synth"
   | "summarize-map"

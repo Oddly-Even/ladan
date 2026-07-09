@@ -2272,6 +2272,7 @@ export const usageEvent = pgTable(
         "tag-assignment",
         "insights-embed",
         "insights-label",
+        "topic-label",
         "qa-embed",
         "qa-synth",
         "push-ingest-embed",
@@ -2620,6 +2621,75 @@ export const gapMineState = pgTable("gap_mine_state", {
     .notNull()
     .default(sql`0`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Space topics — the aggregate middle altitude between "list of spaces" and
+// "N thousand documents". A worker job clusters each collection's document
+// vectors (Tier 2 `ce_*` tables averaged per document) and labels the clusters
+// with the helper model, yielding ~5–100 drillable topic rows per space. Full
+// per-collection recompute on each mine (no incremental merge); assignments
+// live in `space_topic_document` so the tree can drill topic → documents.
+// ---------------------------------------------------------------------------
+
+export const spaceTopic = pgTable(
+  "space_topic",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    collectionId: uuid("collection_id")
+      .notNull()
+      .references(() => collection.id, { onDelete: "cascade" }),
+    /** Null for top-level topics; children of a split topic point at their parent. */
+    parentTopicId: uuid("parent_topic_id").references((): AnyPgColumn => spaceTopic.id, {
+      onDelete: "cascade",
+    }),
+    /** 0 = top level, 1 = sub-topic. */
+    depth: integer("depth").notNull().default(0),
+    /** Operator UI is bilingual — both labels are generated at label time. */
+    labelSv: text("label_sv").notNull(),
+    labelEn: text("label_en").notNull(),
+    docCount: integer("doc_count").notNull(),
+    /** Latest `source_document.updated_at` among members — the topic's freshness. */
+    freshness: timestamp("freshness", { withTimezone: true }),
+    /** `embedding_model.seq` the centroid lives in (same convention as gap_cluster). */
+    embeddingModelKey: integer("embedding_model_key").notNull(),
+    /** Cluster centroid (mean of member document vectors), portable real[]. */
+    centroid: realArray("centroid").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("space_topic_coll_idx").on(t.collectionId, t.depth)],
+);
+
+/** Topic membership: which documents a topic folds, with distance for "top docs". */
+export const spaceTopicDocument = pgTable(
+  "space_topic_document",
+  {
+    spaceTopicId: uuid("space_topic_id")
+      .notNull()
+      .references(() => spaceTopic.id, { onDelete: "cascade" }),
+    sourceDocumentId: uuid("source_document_id")
+      .notNull()
+      .references(() => sourceDocument.id, { onDelete: "cascade" }),
+    /** Cosine distance to the topic centroid — lower = more central/representative. */
+    distance: real("distance").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.spaceTopicId, t.sourceDocumentId] }),
+    index("space_topic_document_doc_idx").on(t.sourceDocumentId),
+  ],
+);
+
+/**
+ * Per-collection mine signature: skip re-clustering (and the LLM label call)
+ * when the collection's ready-document set is unchanged since the last mine.
+ */
+export const topicMineState = pgTable("topic_mine_state", {
+  collectionId: uuid("collection_id")
+    .primaryKey()
+    .references(() => collection.id, { onDelete: "cascade" }),
+  docCount: integer("doc_count").notNull(),
+  lastDocAt: timestamp("last_doc_at", { withTimezone: true }),
+  minedAt: timestamp("mined_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ---------------------------------------------------------------------------

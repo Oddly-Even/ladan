@@ -988,6 +988,13 @@
       "when": 1783021172185,
       "tag": "0140_normal_sleepwalker",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1783575084513,
+      "tag": "0141_abandoned_havok",
+      "breakpoints": true
     }
   ]
 }

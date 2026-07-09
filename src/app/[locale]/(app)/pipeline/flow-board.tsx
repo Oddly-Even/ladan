@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
 
@@ -24,6 +24,8 @@ export type FlowData = {
     toolKey: string | null;
   }[];
   tools: { key: string; vendor: string; label: string }[];
+  /** Top-level mined topics per space — the sources lane's aggregate altitude. */
+  topics: { id: string; spaceId: string; label: string; docCount: number }[];
 };
 
 type Selection = { lane: "sources" | "spaces" | "deliveries" | "tools"; id: string } | null;
@@ -39,6 +41,7 @@ const LANE_CAP = 40;
 export function FlowBoard({ data }: { data: FlowData }) {
   const t = useTranslations("Pipeline");
   const [selection, setSelection] = useState<Selection>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
 
   const connected = useMemo(() => {
     if (!selection) return null;
@@ -93,7 +96,15 @@ export function FlowBoard({ data }: { data: FlowData }) {
   }, [selection, data]);
 
   function toggle(lane: NonNullable<Selection>["lane"], id: string) {
-    setSelection((prev) => (prev && prev.lane === lane && prev.id === id ? null : { lane, id }));
+    const isDeselect = selection?.lane === lane && selection.id === id;
+    setSelection(isDeselect ? null : { lane, id });
+    // Connected cards float to the lane tops — follow them, or a selection made
+    // far down the page shows nothing but dimmed cards.
+    if (!isDeselect) {
+      requestAnimationFrame(() => {
+        boardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+    }
   }
 
   // With a selection active, float connected cards to the top of each lane
@@ -122,31 +133,69 @@ export function FlowBoard({ data }: { data: FlowData }) {
 
   const laneClass = "grid content-start gap-1.5";
 
+  // The topic altitude: when the selection is about reach (a space, delivery,
+  // or tool), the sources lane shows the connected spaces' mined topics — a
+  // bounded content map — instead of an unbounded list of source cards.
+  // Selecting a SOURCE keeps the raw source view (the card must stay visible),
+  // and spaces without mined topics fall back to their sources.
+  const spaceById = new Map(data.spaces.map((s) => [s.id, s]));
+  const topicCards =
+    connected && selection && selection.lane !== "sources"
+      ? data.topics.filter((topic) => connected.spaceIds.has(topic.spaceId))
+      : [];
+  const showTopics = topicCards.length > 0;
+
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <Lane
-        title={t("lanes.sources")}
-        count={data.sources.length}
-        connectedCount={connected ? connected.sourceIds.size : null}
-        moreHref="/sources"
-        moreLabel={t("more", { count: Math.max(0, data.sources.length - LANE_CAP) })}
-        emptyLabel={t("empty.sources")}
-        className={laneClass}
-      >
-        {sources.slice(0, LANE_CAP).map((source) => (
-          <FlowCard
-            key={source.id}
-            title={source.name}
-            sub={t(`kind.${source.kind}`)}
-            href={`/sources/${source.id}`}
-            openLabel={t("open")}
-            warning={source.attention}
-            selected={selection?.lane === "sources" && selection.id === source.id}
-            dimmed={connected !== null && !connected.sourceIds.has(source.id)}
-            onSelect={() => toggle("sources", source.id)}
-          />
-        ))}
-      </Lane>
+    <div ref={boardRef} className="grid scroll-mt-16 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {showTopics ? (
+        <Lane
+          title={t("lanes.topics")}
+          count={topicCards.length}
+          connectedCount={null}
+          moreHref="/sources"
+          moreLabel={t("more", { count: Math.max(0, topicCards.length - LANE_CAP) })}
+          emptyLabel={t("empty.sources")}
+          className={laneClass}
+        >
+          {topicCards.slice(0, LANE_CAP).map((topic) => {
+            const space = spaceById.get(topic.spaceId);
+            return (
+              <TopicCard
+                key={topic.id}
+                label={topic.label}
+                sub={`${t("topicDocs", { count: topic.docCount })}${
+                  connected && connected.spaceIds.size > 1 && space ? ` · ${space.name}` : ""
+                }`}
+                href={space ? `/collections/${space.slug}` : "/collections"}
+              />
+            );
+          })}
+        </Lane>
+      ) : (
+        <Lane
+          title={t("lanes.sources")}
+          count={data.sources.length}
+          connectedCount={connected ? connected.sourceIds.size : null}
+          moreHref="/sources"
+          moreLabel={t("more", { count: Math.max(0, data.sources.length - LANE_CAP) })}
+          emptyLabel={t("empty.sources")}
+          className={laneClass}
+        >
+          {sources.slice(0, LANE_CAP).map((source) => (
+            <FlowCard
+              key={source.id}
+              title={source.name}
+              sub={t(`kind.${source.kind}`)}
+              href={`/sources/${source.id}`}
+              openLabel={t("open")}
+              warning={source.attention}
+              selected={selection?.lane === "sources" && selection.id === source.id}
+              dimmed={connected !== null && !connected.sourceIds.has(source.id)}
+              onSelect={() => toggle("sources", source.id)}
+            />
+          ))}
+        </Lane>
+      )}
 
       <Lane
         title={t("lanes.spaces")}
@@ -272,6 +321,21 @@ function Lane({
         </Link>
       ) : null}
     </section>
+  );
+}
+
+/** Read-only aggregate card (a mined topic) — links to its space, no selection. */
+function TopicCard({ label, sub, href }: { label: string; sub: string; href: string }) {
+  return (
+    <Link
+      href={href}
+      className="border-border bg-card hover:border-border-strong focus-visible:ring-brand-ring grid gap-0.5 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-[3px]"
+    >
+      <span className="text-foreground truncate text-[12.5px] leading-tight font-medium">
+        {label}
+      </span>
+      <span className="text-muted-foreground truncate text-[11px] leading-tight">{sub}</span>
+    </Link>
   );
 }
 

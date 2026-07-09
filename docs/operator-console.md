@@ -46,9 +46,18 @@ collection/kunskapsyta.
   connected tools → knowledge spaces → sources, with the needs-attention count
   inline. Each segment links into its plane.
 - **Flöde** (`/pipeline`) — four fixed lanes (sources, spaces, deliveries,
-  tools). Selecting a card dims everything not transitively connected to it,
-  which turns "why does this assistant answer wrong" into a visible path.
-  Lanes cap at 40 cards and link onward to their plane pages.
+  tools). Selecting a card floats everything transitively connected to the top
+  of each lane and dims the rest, which turns "why does this assistant answer
+  wrong" into a visible path. When the selection is about reach (a space,
+  delivery, or tool), the sources lane switches to the **topic altitude**: the
+  connected spaces' mined topics with document counts, so the lane stays
+  bounded no matter the corpus size. Lanes cap at 40 cards and link onward to
+  their plane pages.
+- **Topic map** (collection page → Ämnen tab) — each space's mined
+  `space_topic` aggregate as a drillable tree: topic → sub-topics → most
+  central documents, with per-topic document counts and freshness. Built by
+  the background topic-mine job; see [Insights](insights.md#space-topic-mining)
+  for how mining, labeling, and its cost controls work.
 - **Access matrix** (`/api-keys/matrix`) — knowledge spaces × deliveries in
   one grid: explicit-ceiling cells, unrestricted-reach cells, ABAC row badges,
   and a sensitivity-gate warning per space column. The audit answer to "who

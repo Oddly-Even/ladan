@@ -16,8 +16,13 @@ export const EVAL_RUN_JOB = "eval-run" as const;
 export const GAP_MINE_JOB = "gap-mine" as const;
 const GAP_MINE_SCHEDULER_ID = "gap-mine";
 const GAP_MINE_INTERVAL_MS = 24 * 60 * 60_000; // daily
+/** Space-topic mining: a daily full pass + debounced per-collection re-mines. */
+export const TOPIC_MINE_JOB = "topic-mine" as const;
+const TOPIC_MINE_SCHEDULER_ID = "topic-mine";
+const TOPIC_MINE_INTERVAL_MS = 24 * 60 * 60_000; // daily
+const TOPIC_MINE_DEBOUNCE_MS = 10 * 60_000;
 
-export type EvalRunJobData = { runId: string };
+export type EvalRunJobData = { runId: string; collectionId?: string };
 
 let cachedQueue: Queue<EvalRunJobData> | null = null;
 
@@ -51,6 +56,36 @@ export async function registerGapMineSchedule(): Promise<void> {
     GAP_MINE_SCHEDULER_ID,
     { every: GAP_MINE_INTERVAL_MS, immediately: false },
     { name: GAP_MINE_JOB, data: { runId: "" } },
+  );
+}
+
+/** Register (or upsert) the daily topic-mine scheduler. Idempotent. */
+export async function registerTopicMineSchedule(): Promise<void> {
+  await evalQueue().upsertJobScheduler(
+    TOPIC_MINE_SCHEDULER_ID,
+    { every: TOPIC_MINE_INTERVAL_MS, immediately: false },
+    { name: TOPIC_MINE_JOB, data: { runId: "" } },
+  );
+}
+
+/**
+ * Debounced per-collection topic re-mine, enqueued from the reconcile fan-out
+ * so topics follow content changes without waiting for the daily pass. The
+ * fixed jobId coalesces a burst of changes onto one delayed job (debounce-first:
+ * later changes during the delay ride the same job; the mine's signature gate
+ * makes a premature run a cheap no-op followed by the daily catch-up).
+ */
+export async function enqueueTopicMine(collectionId: string): Promise<void> {
+  await evalQueue().add(
+    TOPIC_MINE_JOB,
+    { runId: "", collectionId },
+    {
+      jobId: `topic-mine-${collectionId}`,
+      delay: TOPIC_MINE_DEBOUNCE_MS,
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: { count: 50 },
+    },
   );
 }
 

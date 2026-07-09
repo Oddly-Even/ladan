@@ -626,10 +626,12 @@
     "subtitle": "The whole delivery chain in one view: sources become knowledge spaces that are delivered to your AI tools. Select a card to see everything connected to it.",
     "lanes": {
       "sources": "Sources",
+      "topics": "Topics",
       "spaces": "Knowledge spaces",
       "deliveries": "Deliveries",
       "tools": "Tools"
     },
+    "topicDocs": "{count, plural, one {# document} other {# documents}}",
     "kind": {
       "web": "Web",
       "push": "Push API",
@@ -2284,6 +2286,7 @@
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
+        "topics": "Topics",
         "mcp": "Delivery",
         "quality": "Quality",
         "filesBadge": "+ Files"
@@ -2701,6 +2704,14 @@
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
+    },
+    "topics": {
+      "subtitle": "What the knowledge space actually contains, grouped into topics. Built automatically by the background job as content changes.",
+      "minedAt": "updated {when}",
+      "docCount": "{count, plural, one {# document} other {# documents}}",
+      "freshness": "last {when}",
+      "emptyTitle": "No topics yet",
+      "emptyDescription": "Topics are built automatically once the knowledge space has indexed enough documents (at least 8) and the background job has run. They group the content so you can see what the space actually covers."
     },
     "quality": {
       "gapsTitle": "Knowledge gaps",

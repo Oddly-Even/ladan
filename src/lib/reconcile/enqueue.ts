@@ -11,6 +11,7 @@ import { db } from "@/lib/db/client";
 import { collection, embeddingModel } from "@/lib/db/schema";
 import { PAGE_TYPES } from "@/lib/db/chunk-embedding-tables";
 import { enqueueReconcileTuple } from "@/lib/queue/reconcile-queue";
+import { enqueueTopicMine } from "@/lib/queue/eval-queue";
 
 export async function enqueueReconcileForCollections(collectionIds: string[]): Promise<void> {
   const ids = [...new Set(collectionIds)];
@@ -35,6 +36,9 @@ export async function enqueueReconcileForCollections(collectionIds: string[]): P
         dim: row.dim,
       });
     }
+    // Content changed ⇒ the space's topic aggregate is stale too. Debounced;
+    // the topic job's own signature gate keeps premature runs cheap.
+    await enqueueTopicMine(row.collectionId);
   }
 }
 

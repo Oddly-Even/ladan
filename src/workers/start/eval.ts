@@ -17,19 +17,23 @@ import {
   EVAL_QUEUE,
   EVAL_RUN_JOB,
   GAP_MINE_JOB,
+  TOPIC_MINE_JOB,
   registerGapMineSchedule,
+  registerTopicMineSchedule,
   type EvalRunJobData,
 } from "@/lib/queue/eval-queue";
 import { runEval } from "@/lib/eval/run-eval";
 import { mineGaps } from "@/lib/analytics/gap-mine";
+import { mineTopics, mineTopicsForCollection } from "@/lib/topics/mine";
 import { OrphanedJobError } from "@/lib/queue/orphaned-job";
 import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
 
 export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
-  // Register the daily knowledge-gap mining schedule (idempotent).
+  // Register the daily mining schedules (idempotent).
   await registerGapMineSchedule();
-  logger.info({ schedulers: ["gap-mine"] }, "registered");
+  await registerTopicMineSchedule();
+  logger.info({ schedulers: ["gap-mine", "topic-mine"] }, "registered");
 
   const worker = new Worker<EvalRunJobData>(
     EVAL_QUEUE,
@@ -52,6 +56,13 @@ export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
       if (job.name === GAP_MINE_JOB) {
         const result = await mineGaps();
         log.info(result, "gap-mine tick complete");
+        return;
+      }
+      if (job.name === TOPIC_MINE_JOB) {
+        const result = job.data.collectionId
+          ? await mineTopicsForCollection(job.data.collectionId)
+          : await mineTopics();
+        log.info(result, "topic-mine complete");
         return;
       }
       log.warn({ jobName: job.name }, "unknown job kind; skipping");

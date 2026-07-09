@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
@@ -9,6 +9,7 @@ import { findBindingsForGrants } from "@/lib/grants/target-bindings";
 import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
+import { listTopLevelTopics } from "@/lib/topics/queries";
 import { PageHeader } from "@/components/ui/page-header";
 import { FlowBoard, type FlowData } from "./flow-board";
 
@@ -28,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function PipelinePage() {
   await requireCan("manage", "ApiKey");
-  const t = await getTranslations("Pipeline");
+  const [t, locale] = await Promise.all([getTranslations("Pipeline"), getLocale()]);
 
   const [sources, collections, grants, chatEndpoints, owuiConnections, eneoConnections] =
     await Promise.all([
@@ -39,6 +40,9 @@ export default async function PipelinePage() {
       listOpenWebUiConnections(),
       listEneoConnections(),
     ]);
+  // The topic altitude: on selection the sources lane shows the connected
+  // spaces' mined topics instead of unbounded source cards.
+  const topics = await listTopLevelTopics(collections.map((c) => c.id));
   const activeGrants = grants.filter((g) => g.revokedAt === null);
   const bindings = await findBindingsForGrants(activeGrants.map((g) => g.id));
   const bindingByGrant = new Map(bindings.map((b) => [b.apiKeyId, b]));
@@ -81,6 +85,12 @@ export default async function PipelinePage() {
       ...eneoConnections.map((c) => ({ key: `conn:${c.id}`, vendor: "Eneo", label: c.label })),
       ...chatEndpoints.map((e) => ({ key: `chat:${e.id}`, vendor: t("chatTool"), label: e.name })),
     ],
+    topics: topics.map((topic) => ({
+      id: topic.id,
+      spaceId: topic.collectionId,
+      label: locale === "en" ? topic.labelEn : topic.labelSv,
+      docCount: topic.docCount,
+    })),
   };
 
   return (

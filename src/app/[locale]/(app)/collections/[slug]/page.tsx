@@ -20,6 +20,7 @@ import { DerivedClassificationSummary } from "@/components/sources/derived-class
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { listGapClusters } from "@/lib/analytics/gap-clusters";
 import { listEvalSetsForCollection } from "@/lib/eval/store";
+import { loadTopicTree } from "@/lib/topics/queries";
 import { findBindingsForGrants } from "@/lib/grants/target-bindings";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
@@ -34,6 +35,7 @@ import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { AudienceMetadataCard } from "./_components/audience-metadata-card";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { CollectionQualityPanel } from "./_components/collection-quality-panel";
+import { CollectionTopicsPanel } from "./_components/collection-topics-panel";
 import { SourceCatalogPanel } from "./source-catalog-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
@@ -71,6 +73,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     derived,
     openGaps,
     evalSets,
+    topicTree,
   ] = await Promise.all([
     listSourceCatalog(c.slug, model.id),
     listMcpServersForCollection(c.slug),
@@ -83,6 +86,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     collectionDerivedClassification(c.id),
     listGapClusters({ status: "open", collectionId: c.id }),
     listEvalSetsForCollection(c.id),
+    loadTopicTree(c.id),
   ]);
 
   // Destination per delivery reaching this space: the integration binding
@@ -216,6 +220,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               {t("tabs.filesBadge")}
             </Badge>
           </TabsTrigger>
+          <TabsTrigger value="topics">{t("tabs.topics")}</TabsTrigger>
           <TabsTrigger value="endpoints">{t("tabs.mcp")}</TabsTrigger>
           <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
         </TabsList>
@@ -295,6 +300,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             collectionId={c.id}
             wizardCollections={wizardCollections}
           />
+        </TabsContent>
+
+        <TabsContent value="topics">
+          <CollectionTopicsPanel topics={topicTree.topics} minedAt={topicTree.minedAt} />
         </TabsContent>
 
         <TabsContent value="quality">

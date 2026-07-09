@@ -84,9 +84,10 @@ export const PHASE_FEATURE: Record<CallPhase, FeatureGroup> = {
   "curated-authoring": "operator-assist",
   "tag-vocabulary": "operator-assist",
   "tag-assignment": "operator-assist",
-  // Insights gap-mining.
+  // Insights gap-mining + space-topic mining.
   "insights-embed": "insights",
   "insights-label": "insights",
+  "topic-label": "insights",
   // Evaluations.
   "eval-score-faithfulness": "evaluations",
   "eval-score-answer": "evaluations",

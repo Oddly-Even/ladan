@@ -626,10 +626,12 @@
     "subtitle": "Hela leveranskedjan i en vy: källor blir kunskapsytor som levereras till dina AI-verktyg. Välj ett kort för att se allt som hänger ihop med det.",
     "lanes": {
       "sources": "Källor",
+      "topics": "Ämnen",
       "spaces": "Kunskapsytor",
       "deliveries": "Leveranser",
       "tools": "Verktyg"
     },
+    "topicDocs": "{count, plural, one {# dokument} other {# dokument}}",
     "kind": {
       "web": "Webb",
       "push": "Push-API",
@@ -2259,6 +2261,7 @@
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
+        "topics": "Ämnen",
         "mcp": "Leverans",
         "quality": "Kvalitet",
         "filesBadge": "+ Filer"
@@ -2676,6 +2679,14 @@
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
+    },
+    "topics": {
+      "subtitle": "Vad kunskapsytan faktiskt innehåller, grupperat i ämnen. Byggs automatiskt av bakgrundsjobbet när innehållet ändras.",
+      "minedAt": "uppdaterad {when}",
+      "docCount": "{count, plural, one {# dokument} other {# dokument}}",
+      "freshness": "senast {when}",
+      "emptyTitle": "Inga ämnen än",
+      "emptyDescription": "Ämnen byggs automatiskt när kunskapsytan har indexerat tillräckligt många dokument (minst 8) och bakgrundsjobbet har kört. De grupperar innehållet så att du ser vad ytan faktiskt täcker."
     },
     "quality": {
       "gapsTitle": "Kunskapsluckor",
