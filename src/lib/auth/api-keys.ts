@@ -495,6 +495,16 @@ export async function countActiveApiKeys(): Promise<number> {
   return row?.total ?? 0;
 }
 
+/**
+ * Count of ALL grants, revoked included — the Leveranser page's zero-state
+ * gate (a revoked grant still renders in the list panel, so only a truly empty
+ * table shows the first-delivery explainer).
+ */
+export async function countApiKeys(): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(apiKey);
+  return row?.total ?? 0;
+}
+
 /** Distinct origins present, for the origin filter facet + group-by-origin view. */
 export async function listApiKeyOrigins(): Promise<string[]> {
   const rows = await db

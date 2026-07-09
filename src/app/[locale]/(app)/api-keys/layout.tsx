@@ -40,6 +40,17 @@ export default async function ApiKeysLayout({ children }: { children: React.Reac
     hasTabularFiles: tabularCollectionIds.has(c.id),
   }));
 
+  // Zero grants (revoked included) ⇒ there is nothing to master–detail: skip
+  // the list panel and let the index route's first-delivery explainer fill the
+  // inset. Any create navigates server-side, so the panel returns with row one.
+  if (firstPage.total === 0) {
+    return (
+      <div data-fullbleed className="flex h-[calc(100svh-3rem)] min-h-0 w-full">
+        <DetailPane>{children}</DetailPane>
+      </div>
+    );
+  }
+
   return (
     <div data-fullbleed className="flex h-[calc(100svh-3rem)] min-h-0 w-full">
       <ApiKeysPanel

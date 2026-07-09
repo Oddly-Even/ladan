@@ -11,6 +11,19 @@ Swedish UI): the named unit that carries knowledge to one AI tool. The domain
 term in code and docs stays `grant`/`api_key` — same convention as
 collection/kunskapsyta.
 
+A delivery carries a derived state shared by every chain surface (the overview
+strip, the collection page's chip, the sidebar dot): **waiting for a tool** (no
+integration binding and no enabled chat endpoint), **active** (provisioned with
+a matching fingerprint, or served by an enabled quickstart-chat endpoint), or
+**out of sync** (the grant changed since the last push). A collection that no
+grant reaches is **not delivered**. Derivation lives in `src/lib/chain/`.
+
+With zero grants, the Deliveries page replaces its master–detail console with a
+first-delivery explainer: what a delivery is, a space → delivery → tool
+diagram, the delivery dialog, and the collections still waiting for one. The
+same dialog is reachable from the collection page's chain strip and the
+overview strip, so there is one delivery flow in the system.
+
 ## The three objects
 
 | Object         | Table        | UI surface                     | Owns                                                                                   |

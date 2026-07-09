@@ -13,7 +13,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Boxes, Grid3x3, KeyRound, Loader2, MessagesSquare, PlugZap, Search } from "lucide-react";
+import { Boxes, Grid3x3, Loader2, MessagesSquare, PlugZap, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -429,16 +429,10 @@ export function ApiKeysPanel({
 
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-1.5 pb-3">
         {rows.length === 0 && !pending ? (
-          isFiltered ? (
-            <EmptyState size="sm" title={t("list.noMatches")} />
-          ) : (
-            <EmptyState
-              size="sm"
-              icon={<KeyRound className="size-4" strokeWidth={1.5} />}
-              title={t("empty.title")}
-              description={t("empty.subtitle")}
-            />
-          )
+          // Zero grants overall never reaches here — the layout swaps the whole
+          // master–detail for the first-delivery explainer — so an empty list
+          // is always a filter miss.
+          <EmptyState size="sm" title={t("list.noMatches")} />
         ) : (
           rows.map((row, index) => {
             const selected = row.id === selectedId;

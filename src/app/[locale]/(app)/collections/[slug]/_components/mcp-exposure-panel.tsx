@@ -16,7 +16,13 @@ import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialo
 
 type WizardOption = { id: string; slug: string; name: string };
 type ScopedKeyDestination = { type: string; label: string | null } | null;
-type ScopedKey = { id: string; name: string; destination: ScopedKeyDestination };
+type ScopedKey = {
+  id: string;
+  name: string;
+  destination: ScopedKeyDestination;
+  /** Empty collection ceiling — the grant reaches EVERY space, incl. this one. */
+  unrestricted: boolean;
+};
 
 /**
  * Panel on the Collection detail page's Leverans tab. Deliveries lead: the
@@ -90,6 +96,11 @@ export function McpExposurePanel({
                       <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
                         {key.name}
                       </span>
+                      {key.unrestricted ? (
+                        <Badge variant="soft" className="shrink-0 font-mono text-[10px]">
+                          {t("allSpaces")}
+                        </Badge>
+                      ) : null}
                     </div>
                     <span className="text-muted-foreground truncate pl-3.5 text-[11px]">
                       {destination ?? t("destinationNone")}

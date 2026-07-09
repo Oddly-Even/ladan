@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel } from "@/lib/db/schema";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
-import { listApiKeysForCollection } from "@/lib/auth/api-keys";
+import { resolveCollectionDeliveryState } from "@/lib/chain/delivery-status";
 import { listCollections } from "@/lib/providers/collections";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { loadCreators } from "@/lib/audit/creators";
@@ -25,12 +25,14 @@ import { findBindingsForGrants } from "@/lib/grants/target-bindings";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { FileText, FolderTree, Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CollectionActions } from "./collection-actions";
+import { CollectionChainStrip } from "./_components/collection-chain-strip";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { AudienceMetadataCard } from "./_components/audience-metadata-card";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
@@ -66,7 +68,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     mcpServers,
     usage,
     tags,
-    scopedKeys,
+    delivery,
     allCollections,
     browsable,
     clearance,
@@ -79,7 +81,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     listMcpServersForCollection(c.slug),
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
-    listApiKeysForCollection(c.id),
+    resolveCollectionDeliveryState(c.id),
     listCollections(),
     hasBrowsableContent(c.id),
     collectionEmbeddingClearance(c.id),
@@ -91,11 +93,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
 
   // Destination per delivery reaching this space: the integration binding
   // (Eneo space name / OpenWebUI model), the completion-endpoint chat surface,
-  // or headless. Same resolution as the Leveranser panel.
-  const scopedBindings = await findBindingsForGrants(scopedKeys.map((k) => k.id));
+  // or headless. `delivery.grants` includes unrestricted grants (empty ceiling
+  // reaches every space) so the tab list can never contradict the header chip.
+  const scopedBindings = await findBindingsForGrants(delivery.grants.map((g) => g.apiKeyId));
   const bindingByGrant = new Map(scopedBindings.map((b) => [b.apiKeyId, b]));
-  const deliveryRows = scopedKeys.map((k) => {
-    const binding = bindingByGrant.get(k.id);
+  const deliveryRows = delivery.grants.map((g) => {
+    const binding = bindingByGrant.get(g.apiKeyId);
     const destination = binding
       ? {
           type: binding.targetType as string,
@@ -104,10 +107,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               ? (binding.targetMeta?.spaceName ?? binding.targetRef)
               : binding.targetRef,
         }
-      : k.surfaces.includes("chat")
+      : g.tool?.kind === "chat"
         ? { type: "chat", label: null }
         : null;
-    return { id: k.id, name: k.name, destination };
+    return { id: g.apiKeyId, name: g.name, destination, unrestricted: g.unrestricted };
   });
 
   // The resource's current user content tags — the editor's starting set.
@@ -148,12 +151,40 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const session = await getSession();
   const createdBy = (await loadCreators("collection", [c.id])).get(c.id) ?? null;
 
+  // Chain-strip inputs — reuse the loaded catalog: statusSummary counts feed
+  // the källor cell, the paired knowledge endpoint's params give the space's
+  // capability count (search is always one bundle).
+  const statusCount = (statuses: string[]) =>
+    catalog.statusSummary
+      .filter((s) => statuses.includes(s.status))
+      .reduce((sum, s) => sum + s.count, 0);
+  const sourcesRunning = statusCount(["running", "queued"]);
+  const sourcesAttention = statusCount(["failed", "overdue"]);
+  const soleTitle = catalog.entries.length === 1 ? (catalog.entries[0]?.title ?? null) : null;
+  const knowledgeParams = mcpServers.find((s) => s.templateId === "knowledge")?.parameterValues;
+  const capabilityCount =
+    1 +
+    (knowledgeParams?.enable_tabular === true ? 1 : 0) +
+    (knowledgeParams?.enable_file_upload === true ? 1 : 0);
+  const deliveryChipTone =
+    delivery.state === "active"
+      ? "positive"
+      : delivery.state === "outOfSync"
+        ? "negative"
+        : "warning";
+  const tStates = await getTranslations("DeliveryState");
+
   return (
     <div>
       <PageHeader
         backHref="/collections"
         backLabel={t("backLabel")}
-        title={<CollectionTitleEditor slug={c.slug} name={c.name} />}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            <CollectionTitleEditor slug={c.slug} name={c.name} />
+            <StatusBadge tone={deliveryChipTone}>{tStates(delivery.state)}</StatusBadge>
+          </span>
+        }
         subtitle={
           <span className="grid gap-2">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
@@ -162,6 +193,14 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <span title={t("modelTooltip", { dim: model.dim })}>{model.name}</span>
               <span aria-hidden>·</span>
               <span>{t("dim", { dim: model.dim })}</span>
+              <span aria-hidden>·</span>
+              <span>{t("meta.sources", { count: catalog.totals.sources })}</span>
+              {sourcesRunning > 0 ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>{t("meta.indexing")}</span>
+                </>
+              ) : null}
             </span>
             <span className="flex flex-wrap items-center gap-2">
               <ResourceTagBadges tags={tags} />
@@ -211,6 +250,24 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         />
       ) : null}
 
+      <div className="mt-6">
+        <CollectionChainStrip
+          sources={{
+            count: catalog.totals.sources,
+            running: sourcesRunning,
+            attention: sourcesAttention,
+            soleTitle,
+          }}
+          capabilityCount={capabilityCount}
+          delivery={{
+            state: delivery.state,
+            activeCount: delivery.grants.filter((g) => g.state === "active").length,
+          }}
+          collectionId={c.id}
+          wizardCollections={wizardCollections}
+        />
+      </div>
+
       <Tabs defaultValue="overview" className="mt-8">
         <TabsList variant="line">
           <TabsTrigger value="overview">{t("tabs.overview")}</TabsTrigger>
@@ -221,7 +278,15 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="topics">{t("tabs.topics")}</TabsTrigger>
-          <TabsTrigger value="endpoints">{t("tabs.mcp")}</TabsTrigger>
+          <TabsTrigger value="endpoints">
+            {t("tabs.mcp")}
+            {delivery.state !== "active" ? (
+              <>
+                <span aria-hidden className="bg-warning ml-1.5 size-1.5 shrink-0 rounded-full" />
+                <span className="sr-only">{t("tabs.mcpNeedsDelivery")}</span>
+              </>
+            ) : null}
+          </TabsTrigger>
           <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
         </TabsList>
 

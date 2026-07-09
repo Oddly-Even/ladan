@@ -2316,12 +2316,32 @@
       "derivedClassificationHint": "Derived from this space's content: authority is the lowest tier among its sources, sensitivity the highest. Set classification on each source.",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
+      "meta": {
+        "sources": "{count, plural, one {# source} other {# sources}}",
+        "indexing": "indexing"
+      },
+      "chain": {
+        "ariaLabel": "This space's chain",
+        "sourcesEyebrow": "Sources",
+        "sourcesCount": "{count, plural, =0 {No sources} one {# source} other {# sources}}",
+        "sourcesRunning": "{count, plural, one {# fetching now} other {# fetching now}}",
+        "sourcesAttention": "{count, plural, one {# needs attention} other {# need attention}}",
+        "spaceEyebrow": "This space",
+        "spaceCapabilities": "{count, plural, one {# capability} other {# capabilities}}",
+        "spaceSub": "Search the knowledge space",
+        "deliveryEyebrow": "Delivery",
+        "notDeliveredSub": "The space isn't visible in any tool yet.",
+        "waitingSub": "The delivery isn't connected to a tool yet.",
+        "outOfSyncSub": "A delivery needs a re-sync.",
+        "activeSub": "{count, plural, one {# delivery reaches this space} other {# deliveries reach this space}}"
+      },
       "tabs": {
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
         "topics": "Topics",
         "mcp": "Delivery",
+        "mcpNeedsDelivery": "No delivery yet",
         "quality": "Quality",
         "filesBadge": "+ Files"
       },
@@ -2735,6 +2755,7 @@
       "emptyDescription": "This knowledge space is reachable through its paired knowledge endpoint.",
       "destinationChat": "Chat endpoint",
       "destinationNone": "No destination",
+      "allSpaces": "All spaces",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
@@ -3284,6 +3305,12 @@
       "endpointFailed": "Could not create the model-admin endpoint."
     }
   },
+  "DeliveryState": {
+    "notDelivered": "Not delivered",
+    "waiting": "Waiting for a tool",
+    "active": "Delivered",
+    "outOfSync": "Out of sync"
+  },
   "ApiKeys": {
     "pushScope": {
       "title": "Push source access",
@@ -3346,9 +3373,19 @@
       "blankTitle": "Blank delivery",
       "blankDescription": "Start from a blank form"
     },
-    "empty": {
-      "title": "No deliveries yet",
-      "subtitle": "Create one to let an AI tool reach your knowledge."
+    "emptyView": {
+      "title": "A delivery makes a knowledge space searchable in a tool",
+      "body": "The space by itself is just an index. The delivery publishes it on an endpoint and connects it to the chat or MCP client where your team asks the questions.",
+      "diagramSpace": "Knowledge space",
+      "diagramSpaceFallback": "Your knowledge space",
+      "diagramDelivery": "Delivery",
+      "diagramDeliveryDetail": "endpoint + access",
+      "diagramTool": "Tool",
+      "diagramToolDetail": "Eneo · OpenWebUI · MCP",
+      "ctaDeliver": "Deliver a space",
+      "ctaConnectTool": "Connect a tool first",
+      "pendingLine": "{count, plural, one {# space is waiting for delivery:} other {# spaces are waiting for delivery:}}",
+      "pendingMore": "+{count} more"
     },
     "list": {
       "preview": "…{token}",

@@ -2291,12 +2291,32 @@
       "derivedClassificationHint": "Härledd från ytans innehåll: auktoriteten är den lägsta nivån bland källorna, känsligheten den högsta. Ange klassificering på respektive källa.",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
+      "meta": {
+        "sources": "{count, plural, one {# källa} other {# källor}}",
+        "indexing": "indexeras"
+      },
+      "chain": {
+        "ariaLabel": "Ytans kedja",
+        "sourcesEyebrow": "Källor",
+        "sourcesCount": "{count, plural, =0 {Inga källor} one {# källa} other {# källor}}",
+        "sourcesRunning": "{count, plural, one {# hämtas nu} other {# hämtas nu}}",
+        "sourcesAttention": "{count, plural, one {# behöver åtgärd} other {# behöver åtgärd}}",
+        "spaceEyebrow": "Denna yta",
+        "spaceCapabilities": "{count, plural, one {# förmåga} other {# förmågor}}",
+        "spaceSub": "Söka i kunskapsytan",
+        "deliveryEyebrow": "Leverans",
+        "notDeliveredSub": "Ytan syns inte i något verktyg än.",
+        "waitingSub": "Leveransen är inte kopplad till något verktyg än.",
+        "outOfSyncSub": "En leverans behöver synkas om.",
+        "activeSub": "{count, plural, one {# leverans når ytan} other {# leveranser når ytan}}"
+      },
       "tabs": {
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
         "topics": "Ämnen",
         "mcp": "Leverans",
+        "mcpNeedsDelivery": "Leverans saknas",
         "quality": "Kvalitet",
         "filesBadge": "+ Filer"
       },
@@ -2710,6 +2730,7 @@
       "emptyDescription": "Den här kunskapsytan nås via sin parkopplade kunskapsendpoint.",
       "destinationChat": "Chatt-endpoint",
       "destinationNone": "Utan destination",
+      "allSpaces": "Alla ytor",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
@@ -3259,6 +3280,12 @@
       "endpointFailed": "Det gick inte att skapa endpointen för modelladministration."
     }
   },
+  "DeliveryState": {
+    "notDelivered": "Inte levererad",
+    "waiting": "Väntar på verktyg",
+    "active": "Levererad",
+    "outOfSync": "Ur synk"
+  },
   "ApiKeys": {
     "pushScope": {
       "title": "Åtkomst till push-källor",
@@ -3321,9 +3348,19 @@
       "blankTitle": "Tom leverans",
       "blankDescription": "Börja från ett blankt formulär"
     },
-    "empty": {
-      "title": "Inga leveranser ännu",
-      "subtitle": "Skapa en för att låta ett AI-verktyg nå din kunskap."
+    "emptyView": {
+      "title": "En leverans gör en kunskapsyta sökbar i ett verktyg",
+      "body": "Ytan i sig är bara ett index. Leveransen publicerar den på en endpoint och kopplar den till chatten eller MCP-klienten där ditt team ställer frågorna.",
+      "diagramSpace": "Kunskapsyta",
+      "diagramSpaceFallback": "Din kunskapsyta",
+      "diagramDelivery": "Leverans",
+      "diagramDeliveryDetail": "endpoint + åtkomst",
+      "diagramTool": "Verktyg",
+      "diagramToolDetail": "Eneo · OpenWebUI · MCP",
+      "ctaDeliver": "Leverera en yta",
+      "ctaConnectTool": "Koppla ett verktyg först",
+      "pendingLine": "{count, plural, one {# yta väntar på leverans:} other {# ytor väntar på leverans:}}",
+      "pendingMore": "+{count} till"
     },
     "list": {
       "preview": "…{token}",
