@@ -82,6 +82,14 @@ export function ChainStrip({
 }) {
   const compact = variant === "compact";
 
+  // Row normalization: if ANY cell has an eyebrow/subline, every cell reserves
+  // that row (typography-matched placeholder), so all cells share one three-row
+  // skeleton and their texts align across the strip — otherwise the centered
+  // flex row staggers a 2-row cell against its 3-row neighbors. The highlighted
+  // cell opts out: its emphasized box is meant to stand taller.
+  const reserveEyebrow = !compact && cells.some((c) => c.eyebrow);
+  const reserveSubline = !compact && cells.some((c) => c.subline || (c.action && !c.highlighted));
+
   const list = (
     <ol
       aria-label={ariaLabel}
@@ -100,7 +108,12 @@ export function ChainStrip({
               strokeWidth={1.75}
             />
           ) : null}
-          <ChainCell cell={cell} compact={compact} />
+          <ChainCell
+            cell={cell}
+            compact={compact}
+            reserveEyebrow={reserveEyebrow}
+            reserveSubline={reserveSubline}
+          />
         </li>
       ))}
     </ol>
@@ -110,7 +123,17 @@ export function ChainStrip({
   return <Card className="px-4 py-3">{list}</Card>;
 }
 
-function ChainCell({ cell, compact }: { cell: ChainCellDef; compact: boolean }) {
+function ChainCell({
+  cell,
+  compact,
+  reserveEyebrow,
+  reserveSubline,
+}: {
+  cell: ChainCellDef;
+  compact: boolean;
+  reserveEyebrow: boolean;
+  reserveSubline: boolean;
+}) {
   const icon = cell.icon ?? defaultIcon(cell.tone, compact);
 
   const line = (
@@ -143,7 +166,13 @@ function ChainCell({ cell, compact }: { cell: ChainCellDef; compact: boolean }) 
         cell.highlighted && "bg-warning-muted/30 ring-warning/30 rounded-lg px-3 py-2 ring-1",
       )}
     >
-      {cell.eyebrow ? <span className={EYELABEL_CLASS}>{cell.eyebrow}</span> : null}
+      {cell.eyebrow ? (
+        <span className={EYELABEL_CLASS}>{cell.eyebrow}</span>
+      ) : reserveEyebrow ? (
+        <span aria-hidden className={EYELABEL_CLASS}>
+          {"\u00A0"}
+        </span>
+      ) : null}
       {cell.href ? (
         <Link href={cell.href} className="rounded-sm underline-offset-4 hover:underline">
           {line}
@@ -153,13 +182,19 @@ function ChainCell({ cell, compact }: { cell: ChainCellDef; compact: boolean }) 
       )}
       {/* The action shares the subline's row so a regular cell stays three rows
           tall like its neighbors. Only the highlighted (emphasized) cell stacks
-          the action on its own row — that box is meant to stand taller. */}
+          the action on its own row — that box is meant to stand taller. Keep
+          shared-row actions text-sized (links, not buttons) or they re-stagger
+          the strip. */}
       {cell.subline || (cell.action && !cell.highlighted) ? (
         <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           {cell.subline ? (
             <span className="text-muted-foreground text-[12px] leading-snug">{cell.subline}</span>
           ) : null}
           {!cell.highlighted && cell.action ? cell.action : null}
+        </span>
+      ) : reserveSubline && !cell.highlighted ? (
+        <span aria-hidden className="text-[12px] leading-snug">
+          {"\u00A0"}
         </span>
       ) : null}
       {cell.highlighted && cell.action ? <span className="pt-1.5">{cell.action}</span> : null}

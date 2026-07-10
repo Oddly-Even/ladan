@@ -29,7 +29,10 @@ import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
-import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import {
+  listCollectionIdsWithTabularFiles,
+  listCollectionsWithStats,
+} from "@/lib/providers/collections";
 import { grantCostFor, grantUsageSummary } from "@/lib/usage/summary";
 import { listGapClusters } from "@/lib/analytics/gap-clusters";
 import { evalRunCosts, listRunsForGrant } from "@/lib/eval/store";
@@ -48,6 +51,7 @@ import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyAccessEditor } from "./_components/api-key-access-editor";
 import { ApiKeyManageActions } from "./_components/api-key-manage-actions";
 import { ApiKeyRelationCard } from "./_components/api-key-relation-card";
+import { ApiKeyKnowledgeCard } from "./_components/api-key-knowledge-card";
 import { ApiKeyDetailHeader } from "./_components/api-key-detail-header";
 import { ApiKeyDetailTabs } from "./_components/api-key-detail-tabs";
 import { ApiKeyReachStrip } from "./_components/api-key-reach-strip";
@@ -116,7 +120,7 @@ export default async function ApiKeyDetailPage({
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
-    listCollections(),
+    listCollectionsWithStats(),
     listApiKeyTagOptions(),
     listApiKeyGroupLabels(),
     listCollectionTagOptions(),
@@ -231,14 +235,39 @@ export default async function ApiKeyDetailPage({
   const session = await getSession();
   const createdBy = (await loadCreators("api_key", [key.id])).get(key.id) ?? null;
 
-  // The reach strip's inputs — everything already fetched above. Names resolve
-  // through the loaded collections; the MCP tool count sums the effective
-  // (ceiling-clamped) tools across reachable endpoints.
-  const collectionNameById = new Map(collections.map((c) => [c.id, c.name]));
+  // The knowledge the grant serves: its ceiling resolved against the loaded
+  // collection stats (empty ceiling ⇒ unrestricted ⇒ every yta). Feeds both the
+  // reach strip's linked chips and the Kunskap card on the Översikt tab.
+  const coveredCollections =
+    key.collectionIds.length > 0
+      ? collections.filter((c) => key.collectionIds.includes(c.id))
+      : collections;
+  const knowledgeCard = (
+    <ApiKeyKnowledgeCard
+      collections={coveredCollections.map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        sourceCount: c.sourceCount,
+        fileCount: c.fileCount,
+        lastCrawlStartedAt: c.lastCrawlStartedAt,
+      }))}
+      unrestricted={key.collectionIds.length === 0}
+      totalCount={collections.length}
+    />
+  );
+
+  // The reach strip's inputs — everything already fetched above. The space
+  // chips resolve through the loaded collections (name + slug, so each chip
+  // links to its yta); the MCP tool count sums the effective (ceiling-clamped)
+  // tools across reachable endpoints.
   const reachStrip = (
     <ApiKeyReachStrip
       spaces={{
-        names: key.collectionIds.map((cid) => collectionNameById.get(cid) ?? cid),
+        items:
+          key.collectionIds.length > 0
+            ? coveredCollections.map((c) => ({ name: c.name, slug: c.slug }))
+            : [],
         total: collections.length,
       }}
       capabilities={key.capabilities}
@@ -273,7 +302,13 @@ export default async function ApiKeyDetailPage({
           topSlot={reachStrip}
           connect={
             isChatGrant ? (
-              <ChatGrantNotice />
+              // Scope editing belongs to the endpoint, but viewing/adding to
+              // the knowledge is a collection operation — it applies to chat
+              // grants too, so the Kunskap card renders above the notice.
+              <div className="grid gap-4">
+                {knowledgeCard}
+                <ChatGrantNotice />
+              </div>
             ) : (
               (() => {
                 const provisionPanel = (
@@ -296,6 +331,10 @@ export default async function ApiKeyDetailPage({
                 );
                 return (
                   <div className="grid gap-4">
+                    {/* Knowledge first: what the grant serves outranks how it's
+                        wired. The connect plumbing keeps its bearer reveal but
+                        is demoted by position. */}
+                    {knowledgeCard}
                     {/* A live integration is the likely intent → prime placement above the
                         raw MCP-endpoint details. No integration → promo CTA in the trailing slot. */}
                     {hasIntegration ? provisionPanel : null}

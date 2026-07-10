@@ -14,13 +14,16 @@ import type { CollectionDeliveryState } from "@/lib/chain/delivery-status";
  * scoped to ONE space: KÄLLOR · n → DENNA YTA → ÅTKOMST. Its whole reason to
  * exist is lifting "Gör denna yta sökbar" out of the Åtkomst tab: the button is
  * visible (and highlighted while the space is undelivered) without opening any
- * tab, and opens the SAME pre-scoped grant dialog the tab uses.
+ * tab, and opens the SAME pre-scoped grant dialog the tab uses. Once the space
+ * IS delivered the CTA retires (same rule as Översikt's strip: the action
+ * belongs to the broken link) and the cell links into the Åtkomst tab instead.
  */
 export async function CollectionChainStrip({
   sources,
   capabilityCount,
   delivery,
   collectionId,
+  collectionSlug,
   wizardCollections,
 }: {
   sources: {
@@ -36,6 +39,7 @@ export async function CollectionChainStrip({
   capabilityCount: number;
   delivery: { state: CollectionDeliveryState; activeCount: number };
   collectionId: string;
+  collectionSlug: string;
   wizardCollections: { id: string; slug: string; name: string }[];
 }) {
   const [t, tStates, tExposure] = await Promise.all([
@@ -94,15 +98,19 @@ export async function CollectionChainStrip({
             ? t("outOfSyncSub")
             : t("activeSub", { count: delivery.activeCount }),
     highlighted: undelivered,
-    action: (
+    // Delivered ⇒ the create-CTA has done its job: the status line links to
+    // the Åtkomst tab (where the reaching grants and their sync state live)
+    // instead of offering to mint yet another grant.
+    href: undelivered ? undefined : `/collections/${collectionSlug}?tab=endpoints`,
+    action: undelivered ? (
       <NewApiKeyDialog
         collections={wizardCollections}
         initialCollectionIds={[collectionId]}
         triggerLabel={tExposure("createGrant")}
         triggerSize="sm"
-        triggerVariant={undelivered ? "default" : "outline"}
+        triggerVariant="default"
       />
-    ),
+    ) : undefined,
   };
 
   return <ChainStrip aria-label={t("ariaLabel")} cells={[sourcesCell, spaceCell, deliveryCell]} />;

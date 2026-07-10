@@ -3382,6 +3382,21 @@
       "linkedChip": "{label} · linked",
       "emptyWarning": "No space reachable — this key reaches nothing"
     },
+    "knowledge": {
+      "title": "Knowledge",
+      "subtitle": "the knowledge spaces this grant reaches",
+      "unrestrictedBadge": "Unrestricted · all {total} spaces",
+      "sources": "{count, plural, one {# source} other {# sources}}",
+      "files": "{count, plural, one {# file} other {# files}}",
+      "lastCrawl": "Last fetched {time}",
+      "neverCrawled": "Never fetched",
+      "noSources": "No sources yet",
+      "addSource": "Add source",
+      "addSourceTo": "Add source to {name}",
+      "showAll": "Show all {count} spaces",
+      "emptyTitle": "No knowledge spaces yet.",
+      "emptyLink": "Create one under Knowledge spaces"
+    },
     "createMenu": {
       "label": "Create grant",
       "blankTitle": "Blank grant",

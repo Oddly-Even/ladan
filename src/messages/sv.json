@@ -3357,6 +3357,21 @@
       "linkedChip": "{label} · kopplad",
       "emptyWarning": "Ingen yta nås — nyckeln når ingenting"
     },
+    "knowledge": {
+      "title": "Kunskap",
+      "subtitle": "kunskapsytorna den här åtkomsten når",
+      "unrestrictedBadge": "Obegränsad · alla {total} ytor",
+      "sources": "{count, plural, one {# källa} other {# källor}}",
+      "files": "{count, plural, one {# fil} other {# filer}}",
+      "lastCrawl": "Senast hämtad {time}",
+      "neverCrawled": "Aldrig hämtad",
+      "noSources": "Inga källor än",
+      "addSource": "Lägg till källa",
+      "addSourceTo": "Lägg till källa i {name}",
+      "showAll": "Visa alla {count} ytor",
+      "emptyTitle": "Inga kunskapsytor än.",
+      "emptyLink": "Skapa en under Kunskapsytor"
+    },
     "createMenu": {
       "label": "Skapa åtkomst",
       "blankTitle": "Tom åtkomst",

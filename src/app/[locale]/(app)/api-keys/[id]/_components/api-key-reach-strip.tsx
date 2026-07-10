@@ -7,6 +7,8 @@
  * link that jumps to the access tab via `useTabSwitch()`. Built entirely from
  * existing chip/eyelabel/card patterns; brand (soft) chips mark reach —
  * selected spaces and the linked client — neutral chips everything else.
+ * Space chips are links into the collection pages, so the grant page is never
+ * a dead end away from the knowledge it serves.
  *
  * Data-model note: an EMPTY collection ceiling means unrestricted, so the
  * warning chip keys on the grant actually reaching zero endpoints/tools
@@ -15,6 +17,7 @@
 import { ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useTabSwitch } from "@/components/ui/url-synced-tabs";
@@ -35,8 +38,8 @@ export function ApiKeyReachStrip({
   showEditLink,
 }: {
   spaces: {
-    /** Names of the selected collections (empty when unrestricted). */
-    names: string[];
+    /** The selected collections (empty when unrestricted); chips link to each yta. */
+    items: { name: string; slug: string }[];
     total: number;
   };
   /** Capability ceiling (ids); null ⇒ every capability. */
@@ -54,11 +57,11 @@ export function ApiKeyReachStrip({
   const t = useTranslations("ApiKeys");
   const switchTab = useTabSwitch();
 
-  const unrestricted = spaces.names.length === 0;
-  const selectedCount = unrestricted ? spaces.total : spaces.names.length;
-  const shownNames = spaces.names.slice(0, MAX_SPACE_CHIPS);
-  const overflowCount = spaces.names.length - shownNames.length;
-  const outsideCount = unrestricted ? 0 : spaces.total - spaces.names.length;
+  const unrestricted = spaces.items.length === 0;
+  const selectedCount = unrestricted ? spaces.total : spaces.items.length;
+  const shownSpaces = spaces.items.slice(0, MAX_SPACE_CHIPS);
+  const overflowCount = spaces.items.length - shownSpaces.length;
+  const outsideCount = unrestricted ? 0 : spaces.total - spaces.items.length;
 
   const capabilityChips =
     capabilities === null ? null : capabilities.map((cap) => t(`scope.capabilityShort.${cap}`));
@@ -119,13 +122,22 @@ export function ApiKeyReachStrip({
             {t("reach.emptyWarning")}
           </Badge>
         ) : unrestricted ? (
-          <Badge variant="soft" className="shrink-0 font-mono text-[11px]">
+          <Badge
+            variant="soft"
+            className="shrink-0 font-mono text-[11px]"
+            render={<Link href="/collections" />}
+          >
             {t("panel.allCollections")}
           </Badge>
         ) : (
           <>
-            {shownNames.map((name) => (
-              <Badge key={name} variant="soft" className="shrink-0 font-mono text-[11px]">
+            {shownSpaces.map(({ name, slug }) => (
+              <Badge
+                key={slug}
+                variant="soft"
+                className="shrink-0 font-mono text-[11px]"
+                render={<Link href={`/collections/${slug}`} />}
+              >
                 {name}
               </Badge>
             ))}

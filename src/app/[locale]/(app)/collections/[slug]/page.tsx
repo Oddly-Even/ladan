@@ -50,8 +50,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-export default async function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
+/** Tabs a `?tab=` deep-link may open (cross-links from grant pages use `crawls`). */
+const COLLECTION_TABS = ["overview", "crawls", "topics", "endpoints", "quality"] as const;
+
+export default async function CollectionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { slug } = await params;
+  const { tab } = await searchParams;
+  const initialTab = COLLECTION_TABS.find((v) => v === tab) ?? "overview";
   const [t, format] = await Promise.all([getTranslations("Collections.detail"), getFormatter()]);
 
   const [row] = await db
@@ -264,11 +275,14 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             activeCount: delivery.grants.filter((g) => g.state === "active").length,
           }}
           collectionId={c.id}
+          collectionSlug={c.slug}
           wizardCollections={wizardCollections}
         />
       </div>
 
-      <Tabs defaultValue="overview" className="mt-8">
+      {/* key: `defaultValue` is only read at mount, so a same-page `?tab=` link
+          (e.g. the chain strip's delivery cell) must remount the tabs. */}
+      <Tabs key={initialTab} defaultValue={initialTab} className="mt-8">
         <TabsList variant="line">
           <TabsTrigger value="overview">{t("tabs.overview")}</TabsTrigger>
           <TabsTrigger value="crawls">
