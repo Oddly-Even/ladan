@@ -2857,11 +2857,17 @@
         "actions": "Actions",
         "open": "Open",
         "reindex": "Re-index",
+        "classify": "Classification",
         "delete": "Delete",
         "confirmTitle": "Delete source?",
         "confirmBody": "{name} and its documents will be removed. This cannot be undone.",
         "deletedToast": "Source removed",
         "reindexToast": "Queued for re-indexing"
+      },
+      "classifyDialog": {
+        "title": "Classification",
+        "savedToast": "Classification saved",
+        "saveFailedToast": "Could not save the classification"
       },
       "pagination": {
         "previous": "Previous",
@@ -3967,7 +3973,9 @@
       "infoSameWireId": "Same as active",
       "infoDuplicateWarning": "This wire id is also registered as a separate model on this provider. Swapping is blocked until the duplicate is removed — the standby mechanism replaces double registration.",
       "standbyInfo": "Standby: {label}",
-      "swapConfirmTitle": "Swap provider?"
+      "swapConfirmTitle": "Swap provider?",
+      "localityDowngrade": "The standby runs as {locality} and is only cleared for content up to {clearance} — lower than the active provider's data locality ({active}). A swap could send sensitive content to a model without clearance.",
+      "localitySwapWarning": "Swapping lowers the clearance to {clearance} ({locality}). Spaces with content classified above that level would be processed by a model without clearance."
     },
     "page": {
       "metaTitle": "Models",

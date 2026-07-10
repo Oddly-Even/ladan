@@ -34,6 +34,7 @@ import {
 } from "./edit-embedding-model-dialog";
 import { MigrateModelDialog, type MigrateTarget } from "./migrate-model-dialog";
 import { ProvidersCell } from "./providers-cell";
+import type { StandbyCredentialOption } from "./standby-provider-section";
 
 export type EmbeddingModelUsageView = {
   collectionCount: number;
@@ -71,7 +72,7 @@ export function ModelRow({
   /** Other embedding models this one can be migrated to (retire A → B). */
   migrateTargets: MigrateTarget[];
   /** All provider credentials, for the standby-provider picker. */
-  credentials: { id: string; label: string }[];
+  credentials: StandbyCredentialOption[];
   /** Active credential label. */
   providerLabel: string;
   /** Standby credential label, when one is configured. */

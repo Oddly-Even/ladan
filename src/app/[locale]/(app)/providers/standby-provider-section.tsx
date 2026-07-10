@@ -24,8 +24,15 @@ import {
   swapTranscriptionModelProviderAction,
 } from "@/app/actions/providers";
 import type { CatalogCheckResult } from "@/lib/providers/provider-catalog";
+import {
+  localityClearance,
+  sensitivityRank,
+  type DataLocality,
+} from "@/lib/confidentiality/levels";
+import { useLocalityLabel } from "@/components/confidentiality/locality-badge";
+import { useSensitivityLabel } from "@/components/confidentiality/sensitivity-badge";
 
-export type StandbyCredentialOption = { id: string; label: string };
+export type StandbyCredentialOption = { id: string; label: string; dataLocality: DataLocality };
 
 const NONE = "none";
 
@@ -79,6 +86,29 @@ export function StandbyProviderSection({
   const options = credentials.filter((c) => c.id !== activeCredentialId);
   const activeLabel = labelFor(activeCredentialId);
   const unchanged = selection === (standbyCredentialId ?? NONE);
+
+  // Locality clearance guard: the same-weights probe proves the standby serves
+  // the same MODEL, but says nothing about where the data goes. A standby whose
+  // credential has a lower clearance than the active one means a swap silently
+  // downgrades what the model may process — surface that before it bites.
+  const localityLabel = useLocalityLabel();
+  const sensitivityLabel = useSensitivityLabel();
+  const localityOf = (id: string | null) =>
+    credentials.find((c) => c.id === id)?.dataLocality ?? null;
+  const activeLocality = localityOf(activeCredentialId);
+  const clearanceDowngrade = (id: string | null) => {
+    const loc = localityOf(id);
+    if (!loc || !activeLocality) return null;
+    const clearance = localityClearance(loc);
+    if (sensitivityRank(clearance) >= sensitivityRank(localityClearance(activeLocality))) {
+      return null;
+    }
+    return { locality: loc, clearance };
+  };
+  // Unsaved pick: warn under the select. Saved standby: warn at the swap row.
+  const pickDowngrade =
+    selection !== NONE && selection !== standbyCredentialId ? clearanceDowngrade(selection) : null;
+  const swapDowngrade = clearanceDowngrade(standbyCredentialId);
 
   async function onSelect(next: string) {
     setSelection(next);
@@ -187,6 +217,7 @@ export function StandbyProviderSection({
             {options.map((c) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.label}
+                <span className="text-muted-foreground"> · {localityLabel(c.dataLocality)}</span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -201,6 +232,16 @@ export function StandbyProviderSection({
         </Button>
       </div>
       <div role="status" aria-live="polite" className="grid gap-2 empty:hidden">
+        {pickDowngrade ? (
+          <p className="text-warning flex items-start gap-1.5 text-xs">
+            <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            {t("localityDowngrade", {
+              locality: localityLabel(pickDowngrade.locality),
+              clearance: sensitivityLabel(pickDowngrade.clearance),
+              active: localityLabel(activeLocality ?? "external"),
+            })}
+          </p>
+        ) : null}
         {checking ? (
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
             <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
@@ -267,6 +308,15 @@ export function StandbyProviderSection({
           {standbyModelName ? (
             <p className="text-muted-foreground font-mono text-xs">
               {t("savedWireId", { id: standbyModelName })}
+            </p>
+          ) : null}
+          {swapDowngrade ? (
+            <p className="text-warning flex items-start gap-1.5 text-xs">
+              <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              {t("localitySwapWarning", {
+                locality: localityLabel(swapDowngrade.locality),
+                clearance: sensitivityLabel(swapDowngrade.clearance),
+              })}
             </p>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2">

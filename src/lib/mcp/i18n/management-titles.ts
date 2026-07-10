@@ -182,6 +182,8 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   get_file_preview: "Hämta filförhandsvisning",
   delete_file: "Ta bort fil",
   reingest_file: "Indexera om fil",
+  set_file_authority_tier: "Ange filens auktoritetsnivå",
+  set_file_sensitivity: "Ange filens känslighet",
   bulk_delete_files: "Ta bort flera filer",
   // users
   list_users: "Lista användare",

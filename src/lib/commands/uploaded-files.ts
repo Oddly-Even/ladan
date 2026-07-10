@@ -13,6 +13,7 @@ import {
   listUploadedFilesForCollection,
   loadUploadedFilePreview,
   loadUploadedFileScopedTo,
+  setUploadedFileClassification,
   type BulkDeleteSelector,
 } from "@/lib/files/uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
@@ -121,6 +122,69 @@ export async function deleteFileCommand(authz: AuthzContext, slug: string, fileI
       params: { subtype: "file.delete", collectionSlug: slug, fileId },
     },
     () => deleteUploadedFile(fileId),
+  );
+}
+
+/**
+ * Set an uploaded file's provenance/authority tier and re-tier its ingested
+ * document — the per-file counterpart of `setSourceAuthorityTierCommand`
+ * (files attach to collections directly, not through an editable data source).
+ */
+export async function setFileAuthorityTierCommand(
+  authz: AuthzContext,
+  slug: string,
+  fileId: string,
+  authorityTier: AuthorityTier,
+) {
+  authz.require("update", "Collection");
+  const scoped = await loadUploadedFileScopedTo(slug, fileId);
+  if (!scoped || !scoped.inCollection) {
+    throw new Error(`file ${fileId} not found in collection ${slug}`);
+  }
+  return withAudit(
+    {
+      action: "admin.collection.update",
+      ...actorFields(authz),
+      targetType: "uploaded_file",
+      targetId: fileId,
+      params: { subtype: "file.authority-tier", collectionSlug: slug, fileId, authorityTier },
+    },
+    async () => {
+      const res = await setUploadedFileClassification(fileId, { authorityTier });
+      if (!res) throw new Error(`file ${fileId} not found`);
+      return { fileId, authorityTier };
+    },
+  );
+}
+
+/**
+ * Set an uploaded file's confidentiality tier and re-label its ingested
+ * document. No re-embed — the clearance gate reads sensitivity live.
+ */
+export async function setFileSensitivityCommand(
+  authz: AuthzContext,
+  slug: string,
+  fileId: string,
+  sensitivity: SensitivityLevel,
+) {
+  authz.require("update", "Collection");
+  const scoped = await loadUploadedFileScopedTo(slug, fileId);
+  if (!scoped || !scoped.inCollection) {
+    throw new Error(`file ${fileId} not found in collection ${slug}`);
+  }
+  return withAudit(
+    {
+      action: "admin.collection.update",
+      ...actorFields(authz),
+      targetType: "uploaded_file",
+      targetId: fileId,
+      params: { subtype: "file.sensitivity", collectionSlug: slug, fileId, sensitivity },
+    },
+    async () => {
+      const res = await setUploadedFileClassification(fileId, { sensitivity });
+      if (!res) throw new Error(`file ${fileId} not found`);
+      return { fileId, sensitivity };
+    },
   );
 }
 

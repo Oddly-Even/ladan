@@ -5,6 +5,8 @@
  * the file→entry mapping without pulling server-only code into the bundle.
  */
 import type { UploadedFilePublic } from "@/lib/files/uploaded-files";
+import type { AuthorityTier } from "@/lib/authority/tiers";
+import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 
 export type SourceKind = "web" | "file" | "curated" | "dataset" | "push";
 
@@ -29,7 +31,15 @@ export type SourceDescriptor =
       crawlType: string;
       refreshIntervalMinutes: number | null;
     }
-  | { kind: "file"; mime: string; sizeBytes: number; tabular: boolean }
+  | {
+      kind: "file";
+      mime: string;
+      sizeBytes: number;
+      tabular: boolean;
+      /** Per-file security labels — files carry their own, unlike other kinds (source-level). */
+      authorityTier: AuthorityTier;
+      sensitivity: SensitivityLevel;
+    }
   | { kind: "curated"; docCount: number }
   | { kind: "dataset"; provider: string | null; refreshIntervalMinutes: number | null }
   | { kind: "push"; endpointPath: string };
@@ -136,7 +146,14 @@ export function fileToEntry(file: UploadedFilePublic): SourceEntry {
     status: fileStatus(file.status),
     updatedAt: (file.processedAt ?? file.createdAt)?.toISOString() ?? null,
     detailHref: null,
-    descriptor: { kind: "file", mime: file.mimeType, sizeBytes: file.sizeBytes, tabular },
+    descriptor: {
+      kind: "file",
+      mime: file.mimeType,
+      sizeBytes: file.sizeBytes,
+      tabular,
+      authorityTier: file.authorityTier,
+      sensitivity: file.sensitivity,
+    },
     metric: tabular
       ? rows > 0
         ? { kind: "rows", value: rows }

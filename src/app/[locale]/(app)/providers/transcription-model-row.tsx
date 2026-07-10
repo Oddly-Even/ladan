@@ -29,6 +29,7 @@ import {
   type EditableTranscriptionModel,
 } from "./edit-transcription-model-dialog";
 import { ProvidersCell } from "./providers-cell";
+import type { StandbyCredentialOption } from "./standby-provider-section";
 
 /**
  * One row in a provider's transcription-model table. Whole row opens the edit
@@ -47,7 +48,7 @@ export function TranscriptionModelRow({
   model: EditableTranscriptionModel & { isDefault: boolean };
   cost: ModelCostView;
   /** All provider credentials, for the standby-provider picker. */
-  credentials: { id: string; label: string }[];
+  credentials: StandbyCredentialOption[];
   /** Active credential label. */
   providerLabel: string;
   /** Standby credential label, when one is configured. */

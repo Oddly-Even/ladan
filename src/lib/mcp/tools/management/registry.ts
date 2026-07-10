@@ -308,7 +308,11 @@ import {
   getFilePreviewCommand,
   listFilesForCollectionCommand,
   reingestFileCommand,
+  setFileAuthorityTierCommand,
+  setFileSensitivityCommand,
 } from "@/lib/commands/uploaded-files";
+import { AUTHORITY_TIER_VALUES, type AuthorityTier } from "@/lib/authority/tiers";
+import { SENSITIVITY_LEVEL_VALUES, type SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
   createOpenWebUiConnectionCommand,
   deleteOpenWebUiConnectionCommand,
@@ -2829,6 +2833,55 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     parse: (raw) => z.object({ collectionSlug: z.string(), fileId: z.string().uuid() }).parse(raw),
     run: (authz, a) => reingestFileCommand(authz, a.collectionSlug, a.fileId),
+  }),
+  defineOp<{ collectionSlug: string; fileId: string; authorityTier: AuthorityTier }>({
+    name: "set_file_authority_tier",
+    resource: "files",
+    title: "Set file authority tier",
+    description:
+      "Set an uploaded file's provenance/authority tier (contractual_or_legal > approved > reviewed > draft > unverified) and re-tier its ingested document. No re-embed.",
+    readOnly: false,
+    inputSchema: {
+      collectionSlug: slug(COLLECTION_SLUG),
+      fileId: uuid("Uploaded file id (UUID)."),
+      authorityTier: z
+        .enum(AUTHORITY_TIER_VALUES)
+        .describe("Provenance tier to assign to the file and its document."),
+    },
+    parse: (raw) =>
+      z
+        .object({
+          collectionSlug: z.string(),
+          fileId: z.string().uuid(),
+          authorityTier: z.enum(AUTHORITY_TIER_VALUES),
+        })
+        .parse(raw),
+    run: (authz, a) =>
+      setFileAuthorityTierCommand(authz, a.collectionSlug, a.fileId, a.authorityTier),
+  }),
+  defineOp<{ collectionSlug: string; fileId: string; sensitivity: SensitivityLevel }>({
+    name: "set_file_sensitivity",
+    resource: "files",
+    title: "Set file sensitivity",
+    description:
+      "Set an uploaded file's confidentiality tier (restricted > confidential > internal > public) and re-label its ingested document. Gates which models may process the content; no re-embed.",
+    readOnly: false,
+    inputSchema: {
+      collectionSlug: slug(COLLECTION_SLUG),
+      fileId: uuid("Uploaded file id (UUID)."),
+      sensitivity: z
+        .enum(SENSITIVITY_LEVEL_VALUES)
+        .describe("Confidentiality tier to assign to the file and its document."),
+    },
+    parse: (raw) =>
+      z
+        .object({
+          collectionSlug: z.string(),
+          fileId: z.string().uuid(),
+          sensitivity: z.enum(SENSITIVITY_LEVEL_VALUES),
+        })
+        .parse(raw),
+    run: (authz, a) => setFileSensitivityCommand(authz, a.collectionSlug, a.fileId, a.sensitivity),
   }),
   defineOp<{ collectionSlug: string; fileIds: string[] }>({
     name: "bulk_delete_files",

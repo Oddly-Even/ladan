@@ -2832,11 +2832,17 @@
         "actions": "Åtgärder",
         "open": "Öppna",
         "reindex": "Indexera om",
+        "classify": "Klassificering",
         "delete": "Ta bort",
         "confirmTitle": "Ta bort källan?",
         "confirmBody": "{name} och dess dokument tas bort. Det går inte att ångra.",
         "deletedToast": "Källan togs bort",
         "reindexToast": "Köad för omindexering"
+      },
+      "classifyDialog": {
+        "title": "Klassificering",
+        "savedToast": "Klassificeringen sparades",
+        "saveFailedToast": "Kunde inte spara klassificeringen"
       },
       "pagination": {
         "previous": "Föregående",
@@ -3942,7 +3948,9 @@
       "infoSameWireId": "Samma som aktivt",
       "infoDuplicateWarning": "Modellnamnet är även registrerat som en egen modell hos den här leverantören. Växling blockeras tills dubbletten tas bort — reservmekanismen ersätter dubbelregistrering.",
       "standbyInfo": "Reserv: {label}",
-      "swapConfirmTitle": "Växla leverantör?"
+      "swapConfirmTitle": "Växla leverantör?",
+      "localityDowngrade": "Reserven körs som {locality} och är bara behörig för innehåll upp till {clearance} — lägre än den aktiva leverantörens datahemvist ({active}). En växling kan skicka känsligt innehåll till en modell utan behörighet.",
+      "localitySwapWarning": "Växling sänker behörigheten till {clearance} ({locality}). Ytor med innehåll klassat över den nivån skulle bearbetas av en modell som inte är behörig."
     },
     "page": {
       "metaTitle": "Modeller",

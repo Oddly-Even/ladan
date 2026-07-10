@@ -8,6 +8,8 @@ import {
   getFilePreviewCommand,
   listFilesPageCommand,
   reingestFileCommand,
+  setFileAuthorityTierCommand,
+  setFileSensitivityCommand,
   uploadFileCommand,
 } from "@/lib/commands/uploaded-files";
 import {
@@ -75,6 +77,40 @@ export async function deleteFileAction(slug: string, fileId: string) {
 export async function bulkDeleteFilesAction(slug: string, selector: BulkDeleteFilesSelector) {
   const parsed = BulkDeleteFilesSelectorSchema.parse(selector);
   const result = await bulkDeleteFilesCommand(await authzFromSession(), slug, parsed);
+  revalidatePath(`/collections/${slug}`);
+  return result;
+}
+
+/** Set an uploaded file's provenance/authority tier (re-tiers its document). */
+export async function setFileAuthorityTierAction(
+  slug: string,
+  fileId: string,
+  authorityTier: string,
+) {
+  if (!(AUTHORITY_TIERS as readonly string[]).includes(authorityTier)) {
+    throw new Error(`invalid authority tier: ${authorityTier}`);
+  }
+  const result = await setFileAuthorityTierCommand(
+    await authzFromSession(),
+    slug,
+    fileId,
+    authorityTier as AuthorityTier,
+  );
+  revalidatePath(`/collections/${slug}`);
+  return result;
+}
+
+/** Set an uploaded file's confidentiality tier (re-labels its document). */
+export async function setFileSensitivityAction(slug: string, fileId: string, sensitivity: string) {
+  if (!(SENSITIVITY_LEVELS as readonly string[]).includes(sensitivity)) {
+    throw new Error(`invalid sensitivity level: ${sensitivity}`);
+  }
+  const result = await setFileSensitivityCommand(
+    await authzFromSession(),
+    slug,
+    fileId,
+    sensitivity as SensitivityLevel,
+  );
   revalidatePath(`/collections/${slug}`);
   return result;
 }

@@ -60,7 +60,12 @@ export default async function ProvidersPage() {
   ]);
   const migrations = await listModelMigrations();
 
-  const credentialOptions = credentials.map((c) => ({ id: c.id, label: c.label, kind: c.kind }));
+  const credentialOptions = credentials.map((c) => ({
+    id: c.id,
+    label: c.label,
+    kind: c.kind,
+    dataLocality: c.dataLocality,
+  }));
   const credentialLabelById = new Map(credentials.map((c) => [c.id, c.label]));
   const labelFor = (id: string) => credentialLabelById.get(id) ?? id;
 

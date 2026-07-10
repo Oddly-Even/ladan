@@ -348,11 +348,24 @@ function CollapsibleAxis<T extends string>({
   );
 }
 
+/**
+ * Custom persistence for surfaces whose labels do NOT live on a `data_source`
+ * row (uploaded files carry their own). When provided, `sourceId` is unused.
+ */
+export type ClassificationSetters = {
+  setAuthorityTier: (tier: AuthorityTier) => Promise<unknown>;
+  setSensitivity: (level: SensitivityLevel) => Promise<unknown>;
+};
+
 export type SourceClassificationEditorProps = SourceClassification & {
-  /** The `data_source` id (every source-kind row carries one). */
-  sourceId: string;
+  /** The `data_source` id (every source-kind row carries one). Unused with `setters`. */
+  sourceId?: string;
   /** Collection slug for path revalidation after a change. */
   collectionSlug: string;
+  /** Override the default `data_source` command-layer writes. */
+  setters?: ClassificationSetters;
+  /** Called after a successful write (dialogs refresh their own list state). */
+  onSaved?: () => void;
   /**
    * `horizontal` (default) is the wide card grid + effect card for detail pages.
    * `vertical` is the collapsible rail control for narrow sidebars.
@@ -373,6 +386,8 @@ export function SourceClassificationEditor({
   collectionSlug,
   authorityTier,
   sensitivity,
+  setters,
+  onSaved,
   orientation = "horizontal",
   className,
 }: SourceClassificationEditorProps) {
@@ -387,14 +402,24 @@ export function SourceClassificationEditor({
   const setTier = (tier: AuthorityTier) => {
     if (tier === authorityTier) return;
     startTransition(async () => {
-      await setSourceAuthorityTierAction(sourceId, tier, collectionSlug);
+      if (setters) {
+        await setters.setAuthorityTier(tier);
+      } else if (sourceId) {
+        await setSourceAuthorityTierAction(sourceId, tier, collectionSlug);
+      }
+      onSaved?.();
       router.refresh();
     });
   };
   const setLevel = (level: SensitivityLevel) => {
     if (level === sensitivity) return;
     startTransition(async () => {
-      await setSourceSensitivityAction(sourceId, level, collectionSlug);
+      if (setters) {
+        await setters.setSensitivity(level);
+      } else if (sourceId) {
+        await setSourceSensitivityAction(sourceId, level, collectionSlug);
+      }
+      onSaved?.();
       router.refresh();
     });
   };

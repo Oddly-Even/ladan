@@ -102,6 +102,11 @@ The operator sets a tier from the Sources table (Set authority tier) or over MCP
 and re-tiers every `source_document` the source owns in one transaction. No re-embed and
 no reconcile run, because search reads the tier live.
 
+Uploaded files carry a per-file tier. The operator sets it from the file row's
+Classification action in the collection source catalog, or over MCP with
+`set_file_authority_tier`. The command updates `uploaded_file.authority_tier` and re-tiers
+the file's ingested document in one transaction.
+
 ## Worked example: a policy through its lifecycle
 
 A draft HR policy lands as a file upload at `draft`. A reviewer checks it and the operator
@@ -114,4 +119,4 @@ its tier, and the envelope reports the effective integrity of the answer.
 Source: `src/lib/lattice/ordered-label.ts`, `src/lib/authority/tiers.ts`,
 `src/lib/authority/sql.ts`, `src/lib/mcp/search-service.ts`,
 `src/lib/mcp/tools/search-knowledge.ts`, `src/lib/source-catalog/feeds.ts`,
-`src/lib/commands/sources.ts`.
+`src/lib/commands/sources.ts`, `src/lib/commands/uploaded-files.ts`.

@@ -13,6 +13,7 @@ import {
   NotebookPen,
   RefreshCw,
   Search,
+  Shield,
   Trash2,
   Webhook,
 } from "lucide-react";
@@ -59,8 +60,10 @@ import {
 } from "@/lib/sources/source-catalog-types";
 import { listFilesForCollectionAction } from "@/app/actions/uploaded-files";
 import { bulkSourceCatalogAction } from "@/app/actions/sources";
+import { SourceClassificationChip } from "@/components/sources/source-classification";
 import { SourceStatusPill, StatusStrip } from "./source-status-pill";
 import { FilePreviewDialog } from "./file-preview-dialog";
+import { FileClassificationDialog } from "./file-classification-dialog";
 
 const FILES_PAGE_SIZE = 20;
 
@@ -611,6 +614,7 @@ function SourceCatalogRow({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [classifying, setClassifying] = useState(false);
   const Icon = KIND_ICON[entry.kind];
   const canReindex = entry.kind === "web" || entry.kind === "file" || entry.kind === "dataset";
 
@@ -663,7 +667,15 @@ function SourceCatalogRow({
       </span>
       <div className="grid min-w-0 flex-1 gap-0.5">
         <div className="flex min-w-0 items-center gap-2 text-sm">{title}</div>
-        <RowSubtitle descriptor={entry.descriptor} />
+        <div className="flex min-w-0 items-center gap-2">
+          <RowSubtitle descriptor={entry.descriptor} />
+          {entry.descriptor.kind === "file" ? (
+            <SourceClassificationChip
+              authorityTier={entry.descriptor.authorityTier}
+              sensitivity={entry.descriptor.sensitivity}
+            />
+          ) : null}
+        </div>
       </div>
       <RowMetric metric={entry.metric} embeddingsOk={entry.embeddingsOk} />
       <SourceStatusPill status={entry.status} />
@@ -700,6 +712,12 @@ function SourceCatalogRow({
               {t("row.reindex")}
             </DropdownMenuItem>
           ) : null}
+          {entry.descriptor.kind === "file" ? (
+            <DropdownMenuItem onClick={() => setClassifying(true)}>
+              <Shield />
+              {t("row.classify")}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
             <Trash2 />
@@ -726,6 +744,21 @@ function SourceCatalogRow({
           file={{ id: entry.id, name: entry.title }}
           open={previewing}
           onOpenChange={setPreviewing}
+        />
+      ) : null}
+
+      {entry.descriptor.kind === "file" ? (
+        <FileClassificationDialog
+          collectionSlug={collectionSlug}
+          file={{
+            id: entry.id,
+            name: entry.title,
+            authorityTier: entry.descriptor.authorityTier,
+            sensitivity: entry.descriptor.sensitivity,
+          }}
+          open={classifying}
+          onOpenChange={setClassifying}
+          onMutated={onMutated}
         />
       ) : null}
     </li>

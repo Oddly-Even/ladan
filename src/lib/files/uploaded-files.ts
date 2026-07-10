@@ -307,6 +307,33 @@ export async function loadUploadedFileScopedTo(
   return { file: row.file, inCollection: row.collectionSlug === collectionSlug };
 }
 
+/**
+ * Set one classification axis on an uploaded file and re-label its ingested
+ * document in one transaction — the per-file mirror of
+ * `setDataSourceAuthorityTier` / `setDataSourceSensitivity`. The file's
+ * `source_document` is keyed `(kind='manual_upload', external_id = fileId)`;
+ * no re-embed / reconcile — neither label is part of any content hash and the
+ * clearance gate reads them live. Returns null when the id is unknown.
+ */
+export async function setUploadedFileClassification(
+  fileId: string,
+  patch: { authorityTier: AuthorityTier } | { sensitivity: SensitivityLevel },
+): Promise<{ collectionId: string | null } | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(uploadedFile)
+      .set(patch)
+      .where(eq(uploadedFile.id, fileId))
+      .returning({ collectionId: uploadedFile.collectionId });
+    if (!row) return null;
+    await tx
+      .update(sourceDocument)
+      .set(patch)
+      .where(and(eq(sourceDocument.kind, "manual_upload"), eq(sourceDocument.externalId, fileId)));
+    return { collectionId: row.collectionId };
+  });
+}
+
 export type UpdateStatusInput =
   | { status: "processing" }
   | {

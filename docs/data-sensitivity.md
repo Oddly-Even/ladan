@@ -86,6 +86,10 @@ sensitivity:
   infrastructure.
 - Completion model against an endpoint, for synthesis and chat.
 - Transcription model against an upload.
+- Standby credential against the active one. The standby picker and the swap row on the
+  model dialog warn when the reserve credential's clearance is lower than the active
+  credential's. The same-weights probe proves the standby serves the same model, not that
+  the data stays in the same place, so a swap would otherwise downgrade clearance silently.
 
 ## Setting the labels
 
@@ -93,6 +97,12 @@ Set a source's sensitivity from the Sources table (Set sensitivity) or over MCP 
 `set_source_sensitivity`. Both run the same command. It updates `data_source.sensitivity`
 and re-labels every `source_document` the source owns in one transaction. No re-embed and
 no reconcile run, because the gate reads the level live.
+
+Uploaded files carry a per-file level. Set it from the file row's Classification action in
+the collection source catalog, or over MCP with `set_file_sensitivity`. The command updates
+`uploaded_file.sensitivity` and re-labels the file's ingested document in one transaction.
+Remember the upload default is `internal`, so a public file in an otherwise public
+collection needs an explicit downgrade to clear an `external` embedding model.
 
 Set a credential's data-locality from the provider credential dialog (create or edit). It
 shows on the credential row as a badge. `external` carries a cloud glyph as a quiet "data
@@ -109,4 +119,5 @@ the same collection `restricted` and the gate refuses any non-self-hosted model.
 Source: `src/lib/lattice/ordered-label.ts`, `src/lib/confidentiality/levels.ts`,
 `src/lib/confidentiality/gate.ts`, `src/lib/confidentiality/sql.ts`,
 `src/lib/confidentiality/checks.ts`, `src/lib/mcp/rerank-service.ts`,
-`src/lib/commands/sources.ts`, `src/lib/providers/credentials.ts`.
+`src/lib/commands/sources.ts`, `src/lib/commands/uploaded-files.ts`,
+`src/lib/providers/credentials.ts`.
