@@ -4391,10 +4391,10 @@
       "summary": {
         "total": "Total",
         "totalDetail": "{count, plural, one {# source document} other {# source documents}} indexed",
-        "web": "Web",
-        "webDetail": "Crawl and sitemap sources",
-        "push": "Push API",
-        "pushDetail": "External systems upsert documents",
+        "running": "In progress",
+        "runningDetail": "Sources crawling or indexing right now",
+        "paused": "Paused",
+        "pausedDetail": "Sources that stay frozen until you resume them",
         "attention": "Needs attention",
         "attentionDetail": "Sources with failures or overdue runs",
         "attentionNone": "All sources are healthy"
@@ -4405,6 +4405,7 @@
         "collection": "Knowledge space",
         "documents": "Documents",
         "status": "Status",
+        "nextRun": "Next run",
         "created": "Created"
       },
       "status": {
@@ -4421,9 +4422,36 @@
         "curated": "Curated"
       },
       "failedCount": "{count} failed",
-      "goToSource": "Go to source",
       "rowActions": "Row actions",
-      "importSources": "Import"
+      "rowActionsMenu": {
+        "runNow": "Run now",
+        "cancelRun": "Cancel run",
+        "pullNow": "Pull now",
+        "pause": "Pause",
+        "resume": "Resume",
+        "retryFailed": "Retry failed",
+        "delete": "Delete",
+        "deleteTitle": "Delete this source?",
+        "deleteBody": "This removes “{name}” and all its documents. This cannot be undone.",
+        "deleteConfirm": "Delete",
+        "deleting": "Deleting…",
+        "toastRunQueued": "Run queued",
+        "toastPullQueued": "Pull queued",
+        "toastCancelled": "Run cancelled",
+        "toastPaused": "Source paused",
+        "toastResumed": "Source resumed",
+        "toastRetried": "{count, plural, one {# document} other {# documents}} requeued",
+        "toastDeleted": "Source deleted",
+        "toastFailed": "Something went wrong"
+      }
+    },
+    "views": {
+      "label": "Source views",
+      "all": "All",
+      "web": "Web",
+      "push": "Push",
+      "curated": "Curated",
+      "dataset": "Open data"
     },
     "advisor": {
       "title": "Which source type fits?",
@@ -4491,7 +4519,47 @@
       "backToList": "Sources",
       "notFound": "Dataset source not found",
       "notFoundDetail": "This source does not exist or is not a dataset source.",
-      "subtitle": "{collection} · {count, plural, one {# document} other {# documents}}"
+      "subtitle": "{collection} · {count, plural, one {# document} other {# documents}}",
+      "schedule": {
+        "title": "Schedule",
+        "nextRun": "Next run",
+        "paused": "Paused",
+        "cadenceLabel": "Refresh interval",
+        "cadence": {
+          "daily": "Daily",
+          "weekly": "Weekly",
+          "monthly": "Monthly",
+          "custom": "Custom ({count, plural, one {# minute} other {# minutes}})"
+        },
+        "pullNow": "Pull now",
+        "pause": "Pause",
+        "resume": "Resume",
+        "delete": "Delete",
+        "deleteTitle": "Delete this dataset source?",
+        "deleteBody": "This removes “{name}” and all its documents. This cannot be undone.",
+        "deleteConfirm": "Delete",
+        "deleting": "Deleting…",
+        "toastPullQueued": "Pull queued",
+        "toastPaused": "Source paused",
+        "toastResumed": "Source resumed",
+        "toastCadence": "Refresh interval saved",
+        "toastDeleted": "Dataset source deleted",
+        "toastFailed": "Something went wrong"
+      },
+      "config": {
+        "title": "Configuration",
+        "provider": "Provider",
+        "municipalities": "Municipalities",
+        "municipalitiesCount": "{count, plural, one {# municipality} other {# municipalities}}",
+        "kpiGroups": "KPI groups",
+        "kpiGroupsCount": "{count, plural, one {# group} other {# groups}}",
+        "tables": "Tables",
+        "tablesCount": "{count, plural, one {# table} other {# tables}}",
+        "subject": "Subject area",
+        "filters": "Filters",
+        "filtersCount": "{count, plural, one {# filter} other {# filters}}",
+        "edit": "Edit"
+      }
     },
     "push": {
       "metaTitle": "Push API",

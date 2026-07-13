@@ -11,8 +11,10 @@ import {
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { CATALOG_SECTORS, listCatalogEntries, type CatalogSector } from "@/lib/source-catalog";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { loadSourceViewCounts } from "@/lib/sources/view-counts";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
+import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
 import {
   OpenDataCatalog,
   type GalleryEntry,
@@ -35,14 +37,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenDataPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("read", "Source");
   const params = await searchParams;
-  const [crawlSources, dataSources, collections, t, tCommon] = await Promise.all([
+  const [crawlSources, dataSources, collections, viewCounts, t, tCommon] = await Promise.all([
     listAllCrawlSources(),
     listAllDataSources(),
     listCollectionsWithStats(),
+    loadSourceViewCounts(),
     getTranslations("OpenData"),
     getTranslations("Common"),
   ]);
-  const tNav = await getTranslations("Sidebar");
 
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
@@ -184,12 +186,9 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
 
   return (
     <div>
-      <PageHeader
-        backHref="/sources"
-        backLabel={tNav("nav.sources")}
-        title={t("title")}
-        subtitle={t("subtitle")}
-      />
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+
+      <SourceViewSwitcher active="dataset" counts={viewCounts} />
 
       <section className="mt-8 grid gap-3">
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("gallery.heading")}</h2>

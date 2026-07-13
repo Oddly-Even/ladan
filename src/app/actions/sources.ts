@@ -285,13 +285,12 @@ export async function loadDatasetSourceForEditAction(id: string) {
 }
 
 export async function updateDatasetSourceAction(input: unknown, collectionSlug: string) {
-  const result = await updateDatasetSourceConfigCommand(
-    await authzFromSession(),
-    UpdateDatasetSourceSchema.parse(input),
-  );
+  const parsed = UpdateDatasetSourceSchema.parse(input);
+  const result = await updateDatasetSourceConfigCommand(await authzFromSession(), parsed);
   revalidatePath("/open-data");
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
+  revalidatePath(`/sources/dataset/${parsed.id}`);
   return result;
 }
 
@@ -299,6 +298,8 @@ export async function triggerDatasetPullAction(id: string, collectionSlug: strin
   const result = await triggerDatasetPullCommand(await authzFromSession(), id);
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/open-data");
+  revalidatePath("/sources");
+  revalidatePath(`/sources/dataset/${id}`);
   return result;
 }
 
@@ -310,6 +311,8 @@ export async function setDatasetSourcePausedAction(
   const result = await setDatasetSourcePausedCommand(await authzFromSession(), id, paused);
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/open-data");
+  revalidatePath("/sources");
+  revalidatePath(`/sources/dataset/${id}`);
   return result;
 }
 
@@ -325,6 +328,8 @@ export async function setDatasetSourceCadenceAction(
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/open-data");
+  revalidatePath("/sources");
+  revalidatePath(`/sources/dataset/${id}`);
   return result;
 }
 

@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { and, inArray } from "drizzle-orm";
-import { Database, Globe, HeartPulse, Webhook } from "lucide-react";
+import { Database, HeartPulse, Pause, RefreshCw } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { db } from "@/lib/db/client";
-import { crawlRun } from "@/lib/db/schema";
+import { crawlRun, crawlSource } from "@/lib/db/schema";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
+import { loadSourceViewCounts } from "@/lib/sources/view-counts";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { listResourceTags, groupTagsByResourceId } from "@/lib/resource-tags";
@@ -21,6 +22,7 @@ import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resou
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { LiveRunsSummary } from "@/app/[locale]/(app)/_components/live-runs-summary";
+import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
 import { type SourceRow } from "./sources-table";
 import { SourcesList } from "./sources-list";
 
@@ -72,18 +74,29 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, modelOptions, healthOverview, t, tSort, tCommon, tTags, format] =
-    await Promise.all([
-      listAllDataSources(),
-      listCollectionsWithStats(),
-      listEmbeddingModelOptions(),
-      loadSourceHealthOverview(),
-      getTranslations("Sources.overview"),
-      getTranslations("Sort"),
-      getTranslations("Common"),
-      getTranslations("ResourceTags"),
-      getFormatter(),
-    ]);
+  const [
+    sources,
+    collections,
+    modelOptions,
+    healthOverview,
+    viewCounts,
+    t,
+    tSort,
+    tCommon,
+    tTags,
+    format,
+  ] = await Promise.all([
+    listAllDataSources(),
+    listCollectionsWithStats(),
+    listEmbeddingModelOptions(),
+    loadSourceHealthOverview(),
+    loadSourceViewCounts(),
+    getTranslations("Sources.overview"),
+    getTranslations("Sort"),
+    getTranslations("Common"),
+    getTranslations("ResourceTags"),
+    getFormatter(),
+  ]);
 
   // Källhälsa folded in: web/push/curated/dataset overview entries are keyed by
   // data_source id and map 1:1 onto rows here; per-file entries (collection-owned
@@ -97,7 +110,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     s.kind === "web" && s.crawlSourceId ? [s.crawlSourceId] : [],
   );
   const dataSourceIds = sources.flatMap((s) => (s.kind === "web" ? [] : [s.id]));
-  const [crawlTagRows, dataTagRows, inflightRuns] = await Promise.all([
+  const [crawlTagRows, dataTagRows, inflightRuns, crawlPausedRows] = await Promise.all([
     listResourceTags("crawl_source", crawlSourceIds),
     listResourceTags("data_source", dataSourceIds),
     // Live run state for web rows: ≤1 active (queued/running) run per source is
@@ -106,6 +119,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     crawlSourceIds.length
       ? db
           .select({
+            id: crawlRun.id,
             crawlSourceId: crawlRun.crawlSourceId,
             status: crawlRun.status,
             pagesCount: crawlRun.pagesCount,
@@ -119,8 +133,17 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             ),
           )
       : [],
+    // Web rows pause on the crawl_source (the schedulable entity); every other
+    // kind carries `paused` on its data_source row already.
+    crawlSourceIds.length
+      ? db
+          .select({ id: crawlSource.id, paused: crawlSource.paused })
+          .from(crawlSource)
+          .where(inArray(crawlSource.id, crawlSourceIds))
+      : [],
   ]);
   const inflightByCrawlSource = new Map(inflightRuns.map((run) => [run.crawlSourceId, run]));
+  const crawlPausedById = new Map(crawlPausedRows.map((row) => [row.id, row.paused]));
   const crawlTagsById = groupTagsByResourceId(crawlTagRows);
   const dataTagsById = groupTagsByResourceId(dataTagRows);
   const tagsForRow = (s: (typeof sources)[number]) => {
@@ -134,10 +157,6 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
 
-  const counts = {
-    web: sources.filter((source) => source.kind === "web").length,
-    push: sources.filter((source) => source.kind === "push").length,
-  };
   const documentCount = sources.reduce((sum, source) => sum + source.documentCount, 0);
 
   const allRows: SourceRow[] = sources.map((source) => {
@@ -159,8 +178,14 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       failedDocumentCount: source.failedDocumentCount,
       indexingDocumentCount: source.indexingDocumentCount,
       runStatus: inflight ? (inflight.status === "running" ? "running" : "queued") : null,
+      runId: inflight?.id ?? null,
       runPagesCount: inflight?.pagesCount ?? null,
       runPagesTotal: inflight?.pagesToCrawl ?? null,
+      paused:
+        source.kind === "web" && source.crawlSourceId
+          ? (crawlPausedById.get(source.crawlSourceId) ?? false)
+          : source.paused,
+      nextRun: health?.nextRun ?? null,
       attention: (health?.attention ?? false) || source.failedDocumentCount > 0,
       healthReason: health?.reason ?? null,
       createdAt: new Date(source.createdAt).toISOString(),
@@ -172,6 +197,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     };
   });
   const attentionCount = allRows.filter((row) => row.attention).length;
+  const runningCount = allRows.filter(
+    (row) => row.runStatus !== null || row.indexingDocumentCount > 0,
+  ).length;
+  const pausedCount = allRows.filter((row) => row.paused).length;
 
   const query = firstParam(params.q);
   const tagOptions = resourceTagFilterOptions(
@@ -264,6 +293,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
         }
       />
 
+      <SourceViewSwitcher active="all" counts={viewCounts} />
+
       <KpiGrid>
         <KpiCell
           icon={<Database className="size-4" strokeWidth={1.5} />}
@@ -272,18 +303,16 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
           sub={t("summary.totalDetail", { count: documentCount })}
         />
         <KpiCell
-          icon={<Globe className="size-4" strokeWidth={1.5} />}
-          label={t("summary.web")}
-          value={<span className={KPI_VALUE_CLASS}>{format.number(counts.web)}</span>}
-          sub={t("summary.webDetail")}
-          href="/crawls"
+          icon={<RefreshCw className="size-4" strokeWidth={1.5} />}
+          label={t("summary.running")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(runningCount)}</span>}
+          sub={t("summary.runningDetail")}
         />
         <KpiCell
-          icon={<Webhook className="size-4" strokeWidth={1.5} />}
-          label={t("summary.push")}
-          value={<span className={KPI_VALUE_CLASS}>{format.number(counts.push)}</span>}
-          sub={t("summary.pushDetail")}
-          href="/sources/push"
+          icon={<Pause className="size-4" strokeWidth={1.5} />}
+          label={t("summary.paused")}
+          value={<span className={KPI_VALUE_CLASS}>{format.number(pausedCount)}</span>}
+          sub={t("summary.pausedDetail")}
         />
         <KpiCell
           icon={<HeartPulse className="size-4" strokeWidth={1.5} />}

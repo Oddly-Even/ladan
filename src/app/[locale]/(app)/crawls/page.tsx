@@ -11,6 +11,7 @@ import { db } from "@/lib/db/client";
 import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth, isAttentionKind } from "@/lib/health/source-health";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
+import { loadSourceViewCounts } from "@/lib/sources/view-counts";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
@@ -22,6 +23,7 @@ import { ImportSourcesDialog } from "./import-sources-dialog";
 import { type CrawlRow } from "./crawls-table";
 import { CrawlsList } from "./crawls-list";
 import { LiveRunsSummary } from "@/app/[locale]/(app)/_components/live-runs-summary";
+import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
 import { StatStrip, StatTile } from "./_components/stat-strip";
 
 export const dynamic = "force-dynamic";
@@ -53,17 +55,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, modelOptions, t, tTags, format, tCommon] = await Promise.all([
-    listAllCrawlSources(),
-    listCollectionsWithStats(),
-    listEmbeddingModelOptions(),
-    getTranslations("Sources.index"),
-    getTranslations("ResourceTags"),
-    getFormatter(),
-    getTranslations("Common"),
-  ]);
+  const [sources, collections, modelOptions, viewCounts, t, tTags, format, tCommon] =
+    await Promise.all([
+      listAllCrawlSources(),
+      listCollectionsWithStats(),
+      listEmbeddingModelOptions(),
+      loadSourceViewCounts(),
+      getTranslations("Sources.index"),
+      getTranslations("ResourceTags"),
+      getFormatter(),
+      getTranslations("Common"),
+    ]);
   const tSort = await getTranslations("Sort");
-  const tNav = await getTranslations("Sidebar");
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
@@ -275,8 +278,6 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   return (
     <div>
       <PageHeader
-        backHref="/sources"
-        backLabel={tNav("nav.sources")}
         title={t("title")}
         subtitle={t("subtitle")}
         action={
@@ -295,6 +296,8 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           </div>
         }
       />
+
+      <SourceViewSwitcher active="web" counts={viewCounts} className="mb-6" />
 
       {sources.length === 0 ? (
         <EmptyState

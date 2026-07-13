@@ -30,7 +30,7 @@ Source: `src/lib/queue/refresh-sweep.ts` (sweep gate), `src/lib/sources/crawl-so
 
 ## Importing sources in bulk
 
-Migrating from another platform (or seeding a fresh deployment from an existing crawl list) is a bulk job, not hundreds of trips through the add-source dialog. The **Import** button on **/crawls** and **/sources** opens a dialog that bulk-adds web sources from a **CSV file** or a **pasted list of URLs**.
+Migrating from another platform (or seeding a fresh deployment from an existing crawl list) is a bulk job, not hundreds of trips through the add-source dialog. The **Import** button on **/crawls** (the Webb view of the sources console) opens a dialog that bulk-adds web sources from a **CSV file** or a **pasted list of URLs**.
 
 The import is **URL-only by design**. Deriving crawl type, depth, or cadence from a CSV is unreliable (sitemap-vs-crawl needs a live probe), so every imported source lands as a plain **manual crawl** (`crawl_type = crawl`, `auto_refresh = false`, `depth = 0`) and you set the real mode afterward on the source. Only a `url` column is read (plus an optional `name`); every other column in an export (base host, ids, timestamps, status, failure counters) is ignored. The paste tab is the zero-setup path: one URL per line. A bare host gets `https://` prepended, and `&amp;` in exported URLs is decoded.
 

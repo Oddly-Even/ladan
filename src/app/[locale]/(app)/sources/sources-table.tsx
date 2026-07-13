@@ -11,10 +11,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SourceClassificationChip } from "@/components/sources/source-classification";
 import { type ActorLabelData } from "@/components/ui/actor-label";
 import { CreatedByCell } from "@/components/ui/created-by";
+import { NextRunCell } from "@/app/[locale]/(app)/_components/next-run-cell";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
+import type { NextRunInfo } from "@/lib/health/source-overview-types";
+import { SourceOverviewRowActions } from "./source-overview-row-actions";
 
 export type SourceRow = {
   id: string;
@@ -32,8 +35,13 @@ export type SourceRow = {
   indexingDocumentCount: number;
   /** In-flight crawl run for web rows (≤1 active per source), null when idle. */
   runStatus: "queued" | "running" | null;
+  runId: string | null;
   runPagesCount: number | null;
   runPagesTotal: number | null;
+  /** Paused flag on the schedulable entity (crawl_source for web, data_source otherwise). */
+  paused: boolean;
+  /** Schedule signal from the health overview; null for manual-upload rows. */
+  nextRun: NextRunInfo | null;
   /** Källhälsa signal folded in from the health overview (plus failed docs). */
   attention: boolean;
   healthReason: string | null;
@@ -47,6 +55,8 @@ export type SourceRow = {
 function hrefFor(source: SourceRow): string {
   if (source.kind === "web" && source.crawlSourceId) return `/crawls/${source.crawlSourceId}`;
   if (source.kind === "curated") return `/sources/curated/${source.id}`;
+  if (source.kind === "push") return `/sources/push/${source.id}`;
+  if (source.kind === "dataset") return `/sources/dataset/${source.id}`;
   return `/collections/${source.collectionSlug}`;
 }
 
@@ -228,6 +238,16 @@ export function SourcesTable({
       meta: { width: "w-28", hideBelow: "md" },
     },
     {
+      id: "nextRun",
+      header: t("columns.nextRun"),
+      cell: ({ row }) => (
+        <span className="text-muted-foreground font-mono text-[12px]">
+          <NextRunCell nextRun={row.original.nextRun} />
+        </span>
+      ),
+      meta: { width: "w-28", hideBelow: "xl" },
+    },
+    {
       id: "created",
       header: t("columns.created"),
       cell: ({ row }) => (
@@ -245,8 +265,6 @@ export function SourcesTable({
       cell: ({ row }) => {
         const s = row.original;
         const isWeb = s.kind === "web" && s.crawlSourceId;
-        // Just the tag editor — the source title links to the source, so a
-        // single-item "go to source" overflow menu would be redundant.
         return (
           <div className="flex items-center justify-end">
             <ResourceTagEditor
@@ -259,10 +277,26 @@ export function SourcesTable({
               aiSuggest={isWeb ? { type: "crawl_source", resourceId: s.crawlSourceId! } : undefined}
               initialTags={s.tags}
             />
+            {/* Manual uploads are files inside a collection — no standalone
+                run/pause/delete, so they keep just the tag editor. */}
+            {s.kind !== "manual_upload" ? (
+              <SourceOverviewRowActions
+                row={{
+                  id: s.id,
+                  kind: s.kind,
+                  name: s.name,
+                  collectionSlug: s.collectionSlug,
+                  crawlSourceId: s.crawlSourceId,
+                  paused: s.paused,
+                  runId: s.runId,
+                  failedDocumentCount: s.failedDocumentCount,
+                }}
+              />
+            ) : null}
           </div>
         );
       },
-      meta: { width: "w-12", align: "right" },
+      meta: { width: "w-20", align: "right" },
     },
   ];
 

@@ -15,15 +15,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NextRunCell } from "@/app/[locale]/(app)/_components/next-run-cell";
 import { SourceStatusPill } from "@/app/[locale]/(app)/collections/[slug]/source-status-pill";
-import type { NextRunInfo, SourceHealthEntry } from "@/lib/health/source-overview-types";
+import type { SourceHealthEntry } from "@/lib/health/source-overview-types";
 import { KIND_ICON } from "./source-kind-icon";
 
 /** Searchable table over every source, attention-first, with freshness + cadence. */
 export function AllSourcesTable({ entries }: { entries: SourceHealthEntry[] }) {
   const t = useTranslations("Health.allSources");
   const tKind = useTranslations("Health.kind");
-  const tNext = useTranslations("Health.nextRun");
   const tLast = useTranslations("Health.lastSuccess");
   const format = useFormatter();
   const now = useNow();
@@ -36,21 +36,6 @@ export function AllSourcesTable({ entries }: { entries: SourceHealthEntry[] }) {
       (e) => e.title.toLowerCase().includes(q) || e.collectionName.toLowerCase().includes(q),
     );
   }, [entries, query]);
-
-  const nextRunLabel = (nr: NextRunInfo): string => {
-    switch (nr.kind) {
-      case "running":
-        return tNext("running");
-      case "paused":
-        return tNext("paused");
-      case "manual":
-        return tNext("manual");
-      case "continuous":
-        return tNext("continuous");
-      case "scheduled":
-        return format.relativeTime(new Date(nr.at), now);
-    }
-  };
 
   return (
     <section className="grid gap-3">
@@ -141,7 +126,7 @@ export function AllSourcesTable({ entries }: { entries: SourceHealthEntry[] }) {
                         : tLast("never")}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2.5 pr-4 font-mono text-[12px]">
-                      {nextRunLabel(e.nextRun)}
+                      <NextRunCell nextRun={e.nextRun} />
                     </TableCell>
                   </TableRow>
                 );

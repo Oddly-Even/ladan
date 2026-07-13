@@ -15,7 +15,9 @@ import { curatedTypeCountsBySource } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { listResourceTags, groupTagsByResourceId } from "@/lib/resource-tags";
+import { loadSourceViewCounts } from "@/lib/sources/view-counts";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
+import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
 import { type CuratedRow } from "./_components/curated-table";
 import { CuratedList } from "./_components/curated-list";
 import { MarkdownMark } from "./_components/markdown-mark";
@@ -77,13 +79,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CuratedSourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const authz = await authzFromSession();
   const params = await searchParams;
-  const [t, tSort, tCommon, sources, collections, modelOptions] = await Promise.all([
+  const [t, tSort, tCommon, sources, collections, modelOptions, viewCounts] = await Promise.all([
     getTranslations("Sources.curated"),
     getTranslations("Sort"),
     getTranslations("Common"),
     listCuratedSourcesCommand(authz),
     listCollectionsWithStats(),
     listEmbeddingModelOptions(),
+    loadSourceViewCounts(),
   ]);
   const sourceIds = sources.map((s) => s.id);
   const [typeCounts, tagRows] = await Promise.all([
@@ -184,6 +187,8 @@ export default async function CuratedSourcesPage({ searchParams }: { searchParam
           />
         }
       />
+
+      <SourceViewSwitcher active="curated" counts={viewCounts} />
 
       <Callout icon={<NotebookPen strokeWidth={1.75} />} title={t("whenTitle")}>
         {t("whenBody")}

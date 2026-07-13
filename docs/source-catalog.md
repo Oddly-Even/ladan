@@ -41,7 +41,7 @@ A dataset file is named after the provider's own human-readable title with the s
 
 Adding a provider: implement the `DatasetProvider` interface in `src/lib/source-catalog/providers/` (config zod schema + `pull` + option-list helpers for the dialog), register it in the provider registry and in `buildDatasetProviderConfig`, add a `dataset` catalog entry, extend the flat create/install schemas (`src/lib/schemas/data-source.ts`, `src/lib/schemas/source-catalog.ts`) and `refineDatasetProviderFields`, and add a parameter component under `src/app/[locale]/(app)/open-data/_components/dataset-params/` with its strings in both message catalogs. Core ingest never names a concrete provider.
 
-The source row (collection page and /open-data) shows the chosen cadence next to the next-pull time and changes it from the actions menu (daily/weekly/monthly presets). A cadence change reschedules the next pull to now + cadence.
+The source row (collection page and /open-data) shows the chosen cadence next to the next-pull time and changes it from the actions menu (daily/weekly/monthly presets). A cadence change reschedules the next pull to now + cadence. The same schedule controls — cadence, pull-now, pause/resume, delete — plus a provider-config editor (the install wizard in edit mode) live on the source's own detail page at `/sources/dataset/[id]`, which is where the consolidated `/sources` list links a dataset row.
 
 Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger_dataset_pull`, `set_dataset_cadence`, `delete_dataset_source`.
 

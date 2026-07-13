@@ -8,9 +8,11 @@ import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_compone
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
+import { loadSourceViewCounts } from "@/lib/sources/view-counts";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
+import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
 import { CreatePushSourceButton } from "./create-push-source-button";
 import { type PushSourceRow } from "./push-sources-table";
 import { PushSourcesList } from "./push-sources-list";
@@ -63,15 +65,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PushSourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, modelOptions, t, tSort, tCommon, format] = await Promise.all([
-    listAllDataSources(),
-    listCollectionsWithStats(),
-    listEmbeddingModelOptions(),
-    getTranslations("Sources.push"),
-    getTranslations("Sort"),
-    getTranslations("Common"),
-    getFormatter(),
-  ]);
+  const [sources, collections, modelOptions, viewCounts, t, tSort, tCommon, format] =
+    await Promise.all([
+      listAllDataSources(),
+      listCollectionsWithStats(),
+      listEmbeddingModelOptions(),
+      loadSourceViewCounts(),
+      getTranslations("Sources.push"),
+      getTranslations("Sort"),
+      getTranslations("Common"),
+      getFormatter(),
+    ]);
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
@@ -139,6 +143,8 @@ export default async function PushSourcesPage({ searchParams }: { searchParams: 
           />
         }
       />
+
+      <SourceViewSwitcher active="push" counts={viewCounts} />
 
       <KpiGrid>
         <KpiCell

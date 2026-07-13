@@ -4366,10 +4366,10 @@
       "summary": {
         "total": "Totalt",
         "totalDetail": "{count, plural, one {# källdokument} other {# källdokument}} indexerade",
-        "web": "Webb",
-        "webDetail": "Crawl- och sitemap-källor",
-        "push": "Push-API",
-        "pushDetail": "Externa system uppdaterar dokument",
+        "running": "Pågår",
+        "runningDetail": "Källor som crawlar eller indexerar just nu",
+        "paused": "Pausade",
+        "pausedDetail": "Källor som inte uppdateras förrän du återupptar dem",
         "attention": "Behöver åtgärd",
         "attentionDetail": "Källor med fel eller försenade körningar",
         "attentionNone": "Alla källor mår bra"
@@ -4380,6 +4380,7 @@
         "collection": "Kunskapsyta",
         "documents": "Dokument",
         "status": "Status",
+        "nextRun": "Nästa körning",
         "created": "Skapad"
       },
       "status": {
@@ -4396,9 +4397,36 @@
         "curated": "Kurerad"
       },
       "failedCount": "{count} misslyckade",
-      "goToSource": "Gå till källan",
       "rowActions": "Radåtgärder",
-      "importSources": "Importera"
+      "rowActionsMenu": {
+        "runNow": "Kör nu",
+        "cancelRun": "Avbryt körning",
+        "pullNow": "Hämta nu",
+        "pause": "Pausa",
+        "resume": "Återuppta",
+        "retryFailed": "Försök igen",
+        "delete": "Ta bort",
+        "deleteTitle": "Ta bort källan?",
+        "deleteBody": "Detta tar bort ”{name}” och alla dess dokument. Detta kan inte ångras.",
+        "deleteConfirm": "Ta bort",
+        "deleting": "Tar bort…",
+        "toastRunQueued": "Körning köad",
+        "toastPullQueued": "Hämtning köad",
+        "toastCancelled": "Körning avbruten",
+        "toastPaused": "Källan pausad",
+        "toastResumed": "Källan återupptagen",
+        "toastRetried": "{count, plural, one {# dokument} other {# dokument}} köade på nytt",
+        "toastDeleted": "Källa borttagen",
+        "toastFailed": "Något gick fel"
+      }
+    },
+    "views": {
+      "label": "Källvyer",
+      "all": "Alla",
+      "web": "Webb",
+      "push": "Push",
+      "curated": "Kurerade",
+      "dataset": "Öppna data"
     },
     "advisor": {
       "title": "Vilken källtyp passar?",
@@ -4466,7 +4494,47 @@
       "backToList": "Datakällor",
       "notFound": "Datasetkällan hittades inte",
       "notFoundDetail": "Den här källan finns inte eller är inte en datasetkälla.",
-      "subtitle": "{collection} · {count, plural, one {# dokument} other {# dokument}}"
+      "subtitle": "{collection} · {count, plural, one {# dokument} other {# dokument}}",
+      "schedule": {
+        "title": "Schema",
+        "nextRun": "Nästa körning",
+        "paused": "Pausad",
+        "cadenceLabel": "Uppdateringsintervall",
+        "cadence": {
+          "daily": "Dagligen",
+          "weekly": "Veckovis",
+          "monthly": "Månadsvis",
+          "custom": "Anpassat ({count, plural, one {# minut} other {# minuter}})"
+        },
+        "pullNow": "Hämta nu",
+        "pause": "Pausa",
+        "resume": "Återuppta",
+        "delete": "Ta bort",
+        "deleteTitle": "Ta bort datasetkällan?",
+        "deleteBody": "Detta tar bort ”{name}” och alla dess dokument. Detta kan inte ångras.",
+        "deleteConfirm": "Ta bort",
+        "deleting": "Tar bort…",
+        "toastPullQueued": "Hämtning köad",
+        "toastPaused": "Källan pausad",
+        "toastResumed": "Källan återupptagen",
+        "toastCadence": "Uppdateringsintervall sparat",
+        "toastDeleted": "Datasetkälla borttagen",
+        "toastFailed": "Något gick fel"
+      },
+      "config": {
+        "title": "Konfiguration",
+        "provider": "Leverantör",
+        "municipalities": "Kommuner",
+        "municipalitiesCount": "{count, plural, one {# kommun} other {# kommuner}}",
+        "kpiGroups": "KPI-grupper",
+        "kpiGroupsCount": "{count, plural, one {# grupp} other {# grupper}}",
+        "tables": "Tabeller",
+        "tablesCount": "{count, plural, one {# tabell} other {# tabeller}}",
+        "subject": "Ämnesområde",
+        "filters": "Filter",
+        "filtersCount": "{count, plural, one {# filter} other {# filter}}",
+        "edit": "Redigera"
+      }
     },
     "push": {
       "metaTitle": "Push-API",

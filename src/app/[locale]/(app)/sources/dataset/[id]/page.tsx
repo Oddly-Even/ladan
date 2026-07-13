@@ -10,12 +10,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { db } from "@/lib/db/client";
 import { sourceDocument } from "@/lib/db/schema";
-import { loadDataSource } from "@/lib/data-sources/data-sources";
+import { loadDataSource, loadDatasetSourceForEdit } from "@/lib/data-sources/data-sources";
 import { loadCollectionById } from "@/lib/providers/collections";
 import { SourceClassificationEditor } from "@/components/sources/source-classification";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
+import { DatasetConfigCard } from "./_components/dataset-config-card";
+import { DatasetScheduleCard } from "./_components/dataset-schedule-card";
 
 export const dynamic = "force-dynamic";
 
@@ -56,10 +58,11 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
     );
   }
 
-  const [collection, [docRow], tagRows] = await Promise.all([
+  const [collection, [docRow], tagRows, editData] = await Promise.all([
     loadCollectionById(source.collectionId),
     db.select({ value: count() }).from(sourceDocument).where(eq(sourceDocument.dataSourceId, id)),
     listResourceTagsById("data_source", id),
+    loadDatasetSourceForEdit(id),
   ]);
   const contentTags = tagRows
     .filter((tg) => tg.kind === "user" && tg.scope === "content")
@@ -86,6 +89,39 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
           })}
         />
       </div>
+
+      <section className="grid gap-3">
+        <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+          {t("schedule.title")}
+        </h2>
+        <DatasetScheduleCard
+          id={id}
+          name={source.name}
+          collectionSlug={collection?.slug ?? ""}
+          paused={source.paused}
+          nextRefreshAt={source.nextRefreshAt ? new Date(source.nextRefreshAt).toISOString() : null}
+          refreshIntervalMinutes={source.refreshIntervalMinutes}
+        />
+      </section>
+
+      {editData ? (
+        <section className="grid gap-3">
+          <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+            {t("config.title")}
+          </h2>
+          <DatasetConfigCard
+            edit={{
+              sourceId: editData.id,
+              collectionSlug: editData.collectionSlug,
+              title: editData.name,
+              provider: editData.provider,
+              name: editData.name,
+              refreshIntervalMinutes: editData.refreshIntervalMinutes,
+              initial: editData.payload,
+            }}
+          />
+        </section>
+      ) : null}
 
       <section className="grid gap-3">
         <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">

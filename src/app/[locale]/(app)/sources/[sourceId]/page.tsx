@@ -20,24 +20,27 @@ export default async function SourceRedirectPage({
     }
   }
   const suffix = query.toString();
+  const withQuery = (href: string) => (suffix ? `${href}?${suffix}` : href);
   const source = await loadDataSource(sourceId);
+  // Mirrors hrefFor() in ../sources-table.tsx — each kind lands on its
+  // management surface; manual uploads live inside their collection.
   if (source?.kind === "web" && source.crawlSourceId) {
-    redirect({
-      href: suffix
-        ? `/crawls/${source.crawlSourceId}?${suffix}`
-        : `/crawls/${source.crawlSourceId}`,
-      locale,
-    });
+    redirect({ href: withQuery(`/crawls/${source.crawlSourceId}`), locale });
+  }
+  if (source?.kind === "push") {
+    redirect({ href: withQuery(`/sources/push/${source.id}`), locale });
+  }
+  if (source?.kind === "dataset") {
+    redirect({ href: withQuery(`/sources/dataset/${source.id}`), locale });
+  }
+  if (source?.kind === "curated") {
+    redirect({ href: withQuery(`/sources/curated/${source.id}`), locale });
   }
   const collection = source
     ? (await listCollectionsWithStats()).find((candidate) => candidate.id === source.collectionId)
     : null;
   redirect({
-    href: collection
-      ? suffix
-        ? `/collections/${collection.slug}?${suffix}`
-        : `/collections/${collection.slug}`
-      : "/sources",
+    href: collection ? withQuery(`/collections/${collection.slug}`) : "/sources",
     locale,
   });
 }
