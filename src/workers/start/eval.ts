@@ -14,6 +14,7 @@ import { Worker } from "bullmq";
 import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
 import {
+  BRIEF_ENRICH_JOB,
   EVAL_QUEUE,
   EVAL_RUN_JOB,
   GAP_MINE_JOB,
@@ -23,6 +24,7 @@ import {
   type EvalRunJobData,
 } from "@/lib/queue/eval-queue";
 import { runEval } from "@/lib/eval/run-eval";
+import { runBriefEnrichJob } from "@/lib/brief/generate";
 import { mineGaps } from "@/lib/analytics/gap-mine";
 import { mineTopics, mineTopicsForCollection } from "@/lib/topics/mine";
 import { OrphanedJobError } from "@/lib/queue/orphaned-job";
@@ -63,6 +65,15 @@ export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
           ? await mineTopicsForCollection(job.data.collectionId)
           : await mineTopics();
         log.info(result, "topic-mine complete");
+        return;
+      }
+      if (job.name === BRIEF_ENRICH_JOB) {
+        if (!job.data.brief) {
+          log.warn("brief-enrich job without payload; skipping");
+          return;
+        }
+        const result = await runBriefEnrichJob(job.data.brief);
+        log.info(result, "brief-enrich complete");
         return;
       }
       log.warn({ jobName: job.name }, "unknown job kind; skipping");

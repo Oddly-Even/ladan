@@ -14,8 +14,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { querySignal } from "@/lib/db/schema";
+import { instanceSettings, querySignal } from "@/lib/db/schema";
 import { listQuerySignals, recordQuerySignal } from "@/lib/analytics/query-signal";
+import { invalidateQueryTrackingCache } from "@/lib/analytics/query-tracking";
 import { buildSearchKnowledgeTool } from "@/lib/mcp/tools/search-knowledge";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -37,6 +38,13 @@ beforeEach(async () => {
   await db.execute(
     sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
+  // Recording is opt-in (default off) — these tests exercise the recorder, so
+  // flip the instance toggle on and drop the fail-closed cache.
+  await db
+    .insert(instanceSettings)
+    .values({ id: "singleton", queryTrackingEnabled: true })
+    .onConflictDoUpdate({ target: instanceSettings.id, set: { queryTrackingEnabled: true } });
+  invalidateQueryTrackingCache();
 });
 
 describe("recordQuerySignal", () => {

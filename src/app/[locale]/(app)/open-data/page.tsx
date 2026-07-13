@@ -42,6 +42,7 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
     getTranslations("OpenData"),
     getTranslations("Common"),
   ]);
+  const tNav = await getTranslations("Sidebar");
 
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
@@ -183,7 +184,12 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
 
   return (
     <div>
-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      <PageHeader
+        backHref="/sources"
+        backLabel={tNav("nav.sources")}
+        title={t("title")}
+        subtitle={t("subtitle")}
+      />
 
       <section className="mt-8 grid gap-3">
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("gallery.heading")}</h2>

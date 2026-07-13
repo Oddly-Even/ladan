@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Globe, Home } from "lucide-react";
+import { Check, Copy, Globe, Home, Radar } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -11,6 +11,7 @@ import { Card, CardSectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -18,7 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { updateInstanceSettingsAction } from "@/app/actions/instance-settings";
+import {
+  setQueryTrackingAction,
+  updateInstanceSettingsAction,
+} from "@/app/actions/instance-settings";
 import type { AppLocale } from "@/i18n/routing";
 import type { InstanceSettingsEditor } from "@/lib/instance-settings/types";
 import { SectionFooter } from "../section-footer";
@@ -94,10 +98,30 @@ export function GeneralSection({
     locale: settings.defaultLocale,
   });
 
+  const [tracking, setTracking] = useState(settings.queryTrackingEnabled);
+  const [trackingBusy, setTrackingBusy] = useState(false);
+
   const dirty =
     instanceName !== baseline.instanceName ||
     timezone !== baseline.timezone ||
     locale !== baseline.locale;
+
+  // The tracking opt-in saves immediately (its own audited command) — it is a
+  // privacy switch, not part of the form's save-the-whole-resource flow.
+  async function onToggleTracking(next: boolean) {
+    setTrackingBusy(true);
+    setTracking(next);
+    try {
+      await setQueryTrackingAction({ enabled: next });
+      toast.success(next ? t("general.trackingOn") : t("general.trackingOff"));
+      router.refresh();
+    } catch (err) {
+      setTracking(!next);
+      toast.error(err instanceof Error ? err.message : t("footer.failed"));
+    } finally {
+      setTrackingBusy(false);
+    }
+  }
 
   function onReset() {
     setInstanceName(baseline.instanceName);
@@ -219,6 +243,24 @@ export function GeneralSection({
               {t("general.active")}
             </span>
           </div>
+        </div>
+      </Card>
+
+      <Card className="gap-0 overflow-hidden p-0">
+        <CardSectionHeader icon={Radar} label={t("general.trackingCard")} />
+        <div className="flex items-center justify-between gap-6 p-5">
+          <div className="grid gap-1">
+            <Label htmlFor="queryTracking" className="text-sm font-semibold">
+              {t("general.trackingLabel")}
+            </Label>
+            <p className="text-muted-foreground text-[12px]">{t("general.trackingHint")}</p>
+          </div>
+          <Switch
+            id="queryTracking"
+            checked={tracking}
+            disabled={trackingBusy}
+            onCheckedChange={onToggleTracking}
+          />
         </div>
       </Card>
 

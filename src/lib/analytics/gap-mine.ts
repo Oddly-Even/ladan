@@ -16,7 +16,7 @@
  *
  * Embedding + labeling are injectable so tests run without a provider.
  */
-import { and, asc, eq, gt, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, lte, sql } from "drizzle-orm";
 import { embedMany } from "ai";
 import { z } from "zod";
 
@@ -26,6 +26,11 @@ import { embedderForModelRow } from "@/lib/providers/resilient-embedder";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { runHelperObject } from "@/lib/ai-helpers/helper-completion";
+import {
+  classifyWeakSignal,
+  weakSignalCondition,
+  type SignalKind,
+} from "@/lib/analytics/query-signal";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import {
@@ -40,18 +45,12 @@ import { llmTelemetry } from "@/lib/usage/telemetry";
 
 const log = logger.child({ component: "gap-mine" });
 
-/** Best top-hit cosine below which a search counts as "weak" (heuristic). */
-const LOW_SCORE = 0.3;
-/** Groundedness below which an answer counts as poorly supported. */
-const LOW_GROUNDEDNESS = 0.5;
 /** Cosine similarity at/above which two queries join the same cluster. */
 const CLUSTER_SIM = 0.82;
 /** Max example queries kept per cluster. */
 const MAX_EXAMPLES = 5;
 /** Max signals processed per run (cursor resumes if exceeded). */
 const BATCH = 5000;
-
-export type SignalKind = "zero_hit" | "low_score" | "error" | "low_groundedness";
 
 export type GapMineDeps = {
   /** Embed texts in one embedding model's space. Injected deterministically in tests. */
@@ -113,16 +112,7 @@ export async function mineGaps(deps: GapMineDeps = {}): Promise<{
     })
     .from(querySignal)
     .where(
-      and(
-        gt(querySignal.seq, lastSeq),
-        isNotNull(querySignal.collectionId),
-        or(
-          eq(querySignal.result, "error"),
-          eq(querySignal.hitCount, 0),
-          and(isNotNull(querySignal.topScore), lte(querySignal.topScore, LOW_SCORE)),
-          and(isNotNull(querySignal.groundedness), lte(querySignal.groundedness, LOW_GROUNDEDNESS)),
-        ),
-      ),
+      and(gt(querySignal.seq, lastSeq), isNotNull(querySignal.collectionId), weakSignalCondition()),
     )
     .orderBy(asc(querySignal.seq))
     .limit(BATCH);
@@ -131,7 +121,7 @@ export async function mineGaps(deps: GapMineDeps = {}): Promise<{
     seq: r.seq,
     queryText: r.queryText,
     collectionId: r.collectionId!,
-    kinds: classify(r),
+    kinds: classifyWeakSignal(r),
   }));
 
   let clustersTouched = 0;
@@ -156,20 +146,6 @@ export async function mineGaps(deps: GapMineDeps = {}): Promise<{
 
   log.info({ processed: signals.length, clustersTouched, pruned }, "gap-mine pass complete");
   return { processed: signals.length, clustersTouched, pruned };
-}
-
-function classify(r: {
-  result: "ok" | "error";
-  hitCount: number;
-  topScore: number | null;
-  groundedness: number | null;
-}): SignalKind[] {
-  const kinds: SignalKind[] = [];
-  if (r.result === "error") kinds.push("error");
-  if (r.hitCount === 0) kinds.push("zero_hit");
-  if (r.topScore != null && r.topScore <= LOW_SCORE) kinds.push("low_score");
-  if (r.groundedness != null && r.groundedness <= LOW_GROUNDEDNESS) kinds.push("low_groundedness");
-  return kinds;
 }
 
 async function mineCollection(

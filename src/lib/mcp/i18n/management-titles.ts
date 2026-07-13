@@ -52,6 +52,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   update_goal_examples: "Uppdatera exempel i Bygg-guiden",
   get_instance_settings: "Hämta instansinställningar",
   update_instance_settings: "Uppdatera instansinställningar",
+  set_query_tracking: "Slå på/av frågespårning",
   unpair_openwebui_connection: "Riv ned OpenWebUI-konfiguration",
   // eneo
   list_eneo_connections: "Lista Eneo-anslutningar",

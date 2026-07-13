@@ -2,7 +2,8 @@
  * Single entry point for writing a `query_signal` row.
  *
  * One row is recorded per knowledge-tool invocation (`search_knowledge`,
- * `overview`, `deep_research`, `file_workbench_qa`). It captures the
+ * `overview`, `deep_research`, `file_workbench_qa`) — but ONLY while the
+ * operator's query-tracking opt-in is on (`query-tracking.ts`). It captures the
  * retrieval OUTCOME the audit log does not carry: how many results came back,
  * the top similarity score (when the tool has one), and the answer's
  * groundedness (when the optional check ran). The gap-mining job on the eval
@@ -16,11 +17,12 @@
  * a bookkeeping failure must never turn a good answer into an error. Failures
  * land in `logger.error` so they surface in monitoring.
  */
-import { and, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { trace } from "@opentelemetry/api";
 import { db } from "@/lib/db/client";
 import { querySignal } from "@/lib/db/schema";
 import { redactAuditParams } from "@/lib/audit/redact";
+import { isQueryTrackingEnabled } from "@/lib/analytics/query-tracking";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 
@@ -156,6 +158,10 @@ export async function listQuerySignals(
 }
 
 export async function recordQuerySignal(input: RecordQuerySignalInput): Promise<void> {
+  // Opt-in gate (fail-closed): without the operator's explicit consent switch
+  // no question text ever reaches the database. One choke point covers every
+  // knowledge-tool call site.
+  if (!(await isQueryTrackingEnabled())) return;
   try {
     // Reuse the audit redactor so the scrubbing rules can never drift between
     // the two stores. The redactor walks strings the same way for a bare value.
@@ -190,4 +196,104 @@ export async function recordQuerySignal(input: RecordQuerySignalInput): Promise<
       "failed to record query_signal",
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Weak-signal vocabulary — the single definition of "this query went badly",
+// shared by the gap-mine job and Morgonbriefen's question facts so the
+// thresholds can never drift between surfaces.
+// ---------------------------------------------------------------------------
+
+/** Best top-hit cosine below which a search counts as "weak" (heuristic). */
+export const WEAK_TOP_SCORE = 0.3;
+/** Groundedness below which an answer counts as poorly supported. */
+export const WEAK_GROUNDEDNESS = 0.5;
+
+export type SignalKind = "zero_hit" | "low_score" | "error" | "low_groundedness";
+
+/** Which weak-signal kinds a row exhibits ([] = the query went fine). */
+export function classifyWeakSignal(r: {
+  result: "ok" | "error";
+  hitCount: number;
+  topScore: number | null;
+  groundedness: number | null;
+}): SignalKind[] {
+  const kinds: SignalKind[] = [];
+  if (r.result === "error") kinds.push("error");
+  if (r.hitCount === 0) kinds.push("zero_hit");
+  if (r.topScore != null && r.topScore <= WEAK_TOP_SCORE) kinds.push("low_score");
+  if (r.groundedness != null && r.groundedness <= WEAK_GROUNDEDNESS) kinds.push("low_groundedness");
+  return kinds;
+}
+
+/** SQL predicate matching exactly the rows `classifyWeakSignal` flags. */
+export function weakSignalCondition(): SQL {
+  return or(
+    eq(querySignal.result, "error"),
+    eq(querySignal.hitCount, 0),
+    and(isNotNull(querySignal.topScore), lte(querySignal.topScore, WEAK_TOP_SCORE)),
+    and(isNotNull(querySignal.groundedness), lte(querySignal.groundedness, WEAK_GROUNDEDNESS)),
+  )!;
+}
+
+// ---------------------------------------------------------------------------
+// Morgonbriefen aggregates
+// ---------------------------------------------------------------------------
+
+export type WeakQueryRow = { id: string; text: string; kinds: SignalKind[] };
+
+export type QueryWindowStats = { total: number; weak: WeakQueryRow[] };
+
+/** Query volume + the most recent weak queries in `[since, now)`. */
+export async function queryWindowStats(
+  since: Date,
+  opts: { weakLimit?: number } = {},
+): Promise<QueryWindowStats> {
+  const weakLimit = Math.min(Math.max(opts.weakLimit ?? 5, 1), 20);
+  const [countRow, weakRows] = await Promise.all([
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(querySignal)
+      .where(gte(querySignal.ts, since)),
+    db
+      .select({
+        id: querySignal.id,
+        queryText: querySignal.queryText,
+        result: querySignal.result,
+        hitCount: querySignal.hitCount,
+        topScore: querySignal.topScore,
+        groundedness: querySignal.groundedness,
+      })
+      .from(querySignal)
+      .where(and(gte(querySignal.ts, since), weakSignalCondition()))
+      .orderBy(desc(querySignal.ts))
+      .limit(weakLimit),
+  ]);
+  return {
+    total: countRow[0]?.total ?? 0,
+    weak: weakRows.map((r) => ({ id: r.id, text: r.queryText, kinds: classifyWeakSignal(r) })),
+  };
+}
+
+export type TopQuestionRow = { text: string; count: number; weak: boolean };
+
+/**
+ * Most-asked query texts over the trailing `days`, grouped on the exact
+ * (redacted) text. A question reads as weak when at least half of its
+ * occurrences classify weak — one bad run shouldn't tar a popular question.
+ */
+export async function topQuestions(days: number, limit = 4): Promise<TopQuestionRow[]> {
+  const since = new Date(Date.now() - days * 86_400_000);
+  const rows = await db
+    .select({
+      text: querySignal.queryText,
+      count: sql<number>`count(*)::int`,
+      weakCount: sql<number>`(count(*) FILTER (WHERE ${weakSignalCondition()}))::int`,
+    })
+    .from(querySignal)
+    .where(gte(querySignal.ts, since))
+    .groupBy(querySignal.queryText)
+    .orderBy(sql`count(*) DESC`)
+    .limit(Math.min(Math.max(limit, 1), 10));
+  return rows.map((r) => ({ text: r.text, count: r.count, weak: r.weakCount * 2 >= r.count }));
 }

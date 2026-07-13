@@ -82,6 +82,18 @@ function zonedTimeToInstant(
   return new Date(asIfUtc - offset);
 }
 
+/** Start-of-day instant for the reporting day containing `ref` in `tz`. */
+export function dayStart(ref: Date, tz: string = REPORTING_TIME_ZONE): Date {
+  const { year, month, day } = zonedParts(ref, tz);
+  return zonedTimeToInstant(year, month, day, tz);
+}
+
+/** The reporting day containing `ref`, as `YYYY-MM-DD` in `tz`. */
+export function reportingDay(ref: Date, tz: string = REPORTING_TIME_ZONE): string {
+  const { year, month, day } = zonedParts(ref, tz);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 /** Start-of-month instant for the calendar month containing `ref`, shifted by `monthOffset`. */
 function monthStart(ref: Date, monthOffset: number, tz: string): Date {
   const { year, month } = zonedParts(ref, tz); // month is 1-12

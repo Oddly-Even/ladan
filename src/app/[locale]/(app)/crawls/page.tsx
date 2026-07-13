@@ -63,6 +63,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     getTranslations("Common"),
   ]);
   const tSort = await getTranslations("Sort");
+  const tNav = await getTranslations("Sidebar");
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
@@ -274,6 +275,8 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   return (
     <div>
       <PageHeader
+        backHref="/sources"
+        backLabel={tNav("nav.sources")}
         title={t("title")}
         subtitle={t("subtitle")}
         action={

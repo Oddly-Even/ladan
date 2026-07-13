@@ -591,6 +591,7 @@
     "badge": {
       "attention": "Needs attention"
     },
+    "submenuToggle": "Toggle submenu",
     "groups": {
       "content": "Content",
       "knowledge": "Knowledge",
@@ -1013,166 +1014,182 @@
     "menuItem": "Build from goal",
     "menuItemDescription": "AI suggests a space and sources"
   },
-  "Dashboard": {
-    "metaTitle": "Dashboard",
-    "outcome": {
-      "title": "What do you want your team to be able to find?",
-      "body": "Describe a goal and we'll set up a knowledge space, its sources, and make it reachable in your chat tool.",
-      "cta": "Build from a goal"
+  "Brief": {
+    "metaTitle": "Overview",
+    "dateline": {
+      "firstVisit": "first time here",
+      "yesterday": "since yesterday",
+      "date": "since you were here {date}",
+      "spaceCreated": "your space was created {ago}",
+      "weekday": {
+        "0": "since you were here on Sunday",
+        "1": "since you were here on Monday",
+        "2": "since you were here on Tuesday",
+        "3": "since you were here on Wednesday",
+        "4": "since you were here on Thursday",
+        "5": "since you were here on Friday",
+        "6": "since you were here on Saturday"
+      }
     },
-    "header": {
-      "title": "Dashboard",
-      "subtitle": "You gather content, organize it into knowledge spaces, and make it searchable in your AI tools."
+    "chips": {
+      "noErrors": "0 errors",
+      "sourceFailures": "{count, plural, one {# source failing} other {# sources failing}}"
     },
-    "metrics": {
-      "collections": "Knowledge spaces",
-      "collectionsDetail": "{count, plural, one {# content item} other {# content items}} indexed or attached",
-      "crawlSources": "Data sources",
-      "crawlSourcesDetail": "{web} web · {push} push · {manualUpload, plural, one {# upload} other {# uploads}}",
-      "successRate": "Run success",
-      "successRateDetail": "{count, plural, one {# terminal run} other {# terminal runs}} in 24 h",
-      "successRateEmpty": "none in 24 h",
-      "deliveries": "Access",
-      "deliveriesDetail": "{endpoints, plural, one {across # endpoint} other {across # endpoints}}"
+    "empty": {
+      "headline": "Welcome. Ladan is empty — let's give your AI tools something to know.",
+      "p1": "Ladan gathers your content into [strong]knowledge spaces[/strong] and makes them searchable in the tools your team already works in — a chat like Eneo, or any MCP client. You describe a goal; Ladan sets up sources, space, and access in one sweep.",
+      "p2": "It usually takes [strong]under ten minutes[/strong] from goal to first answered question.",
+      "actionBuild": "Build from a goal",
+      "actionAddSource": "Add a source manually"
     },
     "chain": {
-      "ariaLabel": "The chain from sources to tools",
-      "sources": {
-        "eyebrow": "Sources",
-        "count": "{count, plural, =0 {No sources} one {# source} other {# sources}}",
-        "attention": "{count, plural, one {# needs attention} other {# need attention}}",
-        "running": "{count, plural, one {# fetching now} other {# fetching now}}",
-        "emptySub": "The content the chain is built on."
+      "introHeading": "How it fits together",
+      "statusHeading": "The chain right now",
+      "next": "Next step",
+      "intro": {
+        "sources": {
+          "title": "Sources",
+          "desc": "Websites, documents, or push via API — the content Ladan fetches and keeps fresh."
+        },
+        "space": {
+          "title": "Knowledge space",
+          "desc": "A searchable index over chosen sources, scoped to its purpose."
+        },
+        "access": {
+          "title": "Access",
+          "desc": "Publishes the space on an endpoint so tools can search it — this is the step people forget."
+        },
+        "tools": {
+          "title": "Tools",
+          "desc": "Eneo, OpenWebUI, or your own MCP client — where the questions actually get asked."
+        }
       },
-      "spaces": {
-        "eyebrow": "Knowledge spaces",
-        "count": "{count, plural, =0 {No knowledge space} one {# space} other {# spaces}}",
-        "indexing": "{count, plural, one {# indexing} other {# indexing}}",
-        "emptySub": "Organize the content into searchable spaces."
-      },
-      "deliveries": {
-        "eyebrow": "Access",
-        "count": "{count, plural, one {# grant} other {# grants}}",
-        "none": "No access",
-        "noneSub": "The space can't be searched from any tool yet.",
-        "waiting": "{count, plural, one {# waiting for a tool} other {# waiting for a tool}}",
-        "outOfSync": "{count, plural, one {# out of sync} other {# out of sync}}",
-        "deliver": "Make a space searchable"
-      },
-      "tools": {
-        "eyebrow": "Tools",
-        "none": "Nothing connected",
-        "noneSub": "Eneo, OpenWebUI or an MCP client",
-        "count": "{count, plural, one {# tool connected} other {# tools connected}}",
-        "connect": "Connect a chat"
+      "step": {
+        "sources": "Source",
+        "space": "Knowledge space",
+        "access": "Access",
+        "tools": "Tools",
+        "accessDetail": "Publishes the space on an endpoint so tools can search it.",
+        "toolsDetail": "Eneo, OpenWebUI, or an MCP client."
       }
     },
-    "shortcuts": {
-      "title": "Shortcuts",
-      "collections": "All knowledge spaces",
-      "crawls": "All data sources",
-      "mcp": "MCP endpoints",
-      "connectIntegration": "Connect an integration"
+    "building": {
+      "headline": "[space]{space}[/space] is being built right now — but no one can search it yet.",
+      "headlineReceipt": "Done — ask a test question in {tool}.",
+      "headlineReceiptNoTool": "Done — the space is searchable for your tools.",
+      "progressPages": "{done} of ~{total} pages",
+      "progressPagesNoTotal": "{done} pages so far",
+      "sourceFallback": "the source",
+      "p1": "The source [source]{source}[/source] is being fetched and indexed [progress][/progress] — you don't need to wait here; indexing continues in the background.",
+      "p1Ready": "The content is in place — [space]{space}[/space] is indexed and ready to use.",
+      "p2": "What remains is the chain's last link: an [access]access[/access], which makes the space searchable in a tool. Without it the space is just an index no one reaches.",
+      "p2Tools": "The access exists but no [tools]tool[/tools] is connected yet — connect a chat so questions can start flowing.",
+      "p2Receipt": "The [access]access[/access] is in place. As soon as indexing finishes, questions can be asked via {tool}.",
+      "p2ReceiptNoTool": "The [access]access[/access] is in place. As soon as indexing finishes, questions can be asked.",
+      "actionConnectChat": "Connect a chat",
+      "actionUseMcp": "Use the MCP endpoint directly",
+      "stepIndexing": "Indexing · {done} of ~{total} pages",
+      "stepIndexingNoTotal": "Indexing · {done} pages so far",
+      "stepSourceCrawling": "Added — crawl in progress",
+      "stepSourceDone": "Done",
+      "stepSpaceDone": "Indexed and ready",
+      "stepMissing": "missing",
+      "stepNotConnected": "nothing connected",
+      "stepCreateAccess": "Create access",
+      "stepConnect": "Connect"
     },
-    "activity": {
-      "title": "Last 24 h",
-      "empty": "No indexing in the last 24 hours",
-      "emptySub": "pages/hour · embedding cost waiting for next run",
-      "pagesPerHour": "Pages indexed per hour",
-      "cacheHitRatio": "Cache hit ratio",
-      "cost": "Embedding cost",
-      "lastIndexed": "Last indexed"
-    },
-    "status": {
-      "title": "System status",
-      "auditLabel": "Audit log",
-      "tracingLabel": "Tracing",
-      "active": "Active",
-      "connected": "Connected",
-      "off": "Off",
-      "never": "no events yet",
-      "auditDetail": "{count, number} events · {last}",
-      "tracingOn": "Exporting to Langfuse · {env}",
-      "tracingOff": "set OTEL_ENABLED + Langfuse keys",
-      "crawlLabel": "Crawl",
-      "crawlDetail": "{active} active · {waiting} waiting · {delayed} delayed",
-      "crawlFailed": "{count} failed",
-      "crawlActive": "Active",
-      "crawlIdle": "Idle"
-    },
-    "costs": {
-      "title": "Costs this month",
-      "viewDetails": "View cost details",
-      "total": "Total",
-      "delta": "{pct} vs {prev}",
-      "kind": {
-        "embedding": "Embedding",
-        "completion": "Chat",
-        "transcription": "Transcription",
-        "rerank": "Rerank"
+    "untracked": {
+      "headline": "The space is searchable in {tool} — but I can't see what people ask.",
+      "headlineNoTool": "The space is searchable — but I can't see what people ask.",
+      "p1": "The content takes care of itself: [source]{source}[/source] was indexed at {time} [receipt][/receipt] and everything is in sync with the source.",
+      "p1NoRun": "The content takes care of itself and the space is searchable in your tools.",
+      "p2": "[strong]Tracking is off[/strong], so the questions asked via {tool} pass by unseen. Without it the brief can't tell you which questions get weak answers or where the content has gaps — the most important signal for improving the space.",
+      "p2NoTool": "[strong]Tracking is off[/strong], so the questions asked via your tools pass by unseen. Without it the brief can't tell you which questions get weak answers or where the content has gaps — the most important signal for improving the space.",
+      "actionEnable": "Turn on tracking",
+      "actionPii": "How personal data is affected",
+      "enabled": "Tracking on — questions are logged from now on.",
+      "enableFailed": "Could not turn on tracking.",
+      "ghost": {
+        "heading": "What the brief can tell you with tracking on",
+        "label": "Preview",
+        "rows": {
+          "0": {
+            "q": "Library opening hours",
+            "meta": "12 · good answer"
+          },
+          "1": {
+            "q": "Applying for a building permit",
+            "meta": "9 · good answer"
+          },
+          "2": {
+            "q": "Summer break activities for kids",
+            "meta": "6 · weak hit"
+          },
+          "3": {
+            "q": "Disabled parking permit",
+            "meta": "4 · good answer"
+          }
+        }
       },
-      "unpriced": "{count, plural, one {# call} other {# calls}} without a registered price",
-      "empty": "No model calls this month",
-      "capUsed": "{pct} of cap",
-      "blocked": "Blocked",
-      "blockedDetail": "{count, plural, one {# cost cap reached — new calls are blocked} other {# cost caps reached — new calls are blocked}}"
-    },
-    "storage": {
-      "title": "Storage",
-      "viewDetails": "View storage details",
-      "totalUsed": "Total used",
-      "database": "Database",
-      "fileStorage": "File storage",
-      "files": "Files",
-      "capacityUsed": "{pct} of disk",
-      "daysToFull": "~{days} d to full",
-      "cacheHit": "{pct} cache hit"
-    },
-    "queues": {
-      "title": "Processing",
-      "idle": "No jobs in flight",
-      "names": {
-        "crawl": "Crawl",
-        "fileIngest": "File ingest",
-        "reconcile": "Search index (reconcile)",
-        "migrate": "Model migration",
-        "eval": "Evaluation"
-      },
-      "failed": "{count, number} failed · {rate}",
-      "counts": "{active, number} active · {waiting, number} waiting · {delayed, number} delayed",
-      "more": "+{count, number} more",
-      "rerun": "Re-run failed",
-      "rerunDone": "Re-queued",
-      "retried": "{count, plural, =0 {No jobs to re-run} one {# job re-queued} other {# jobs re-queued}}",
-      "retryFailed": "Could not re-run jobs"
-    },
-    "pii": {
-      "title": "Personal data",
-      "mask": {
-        "label": "Masking",
-        "current": "Current for every document",
-        "stale": "Older masking remains",
-        "staleBadge": "{count, plural, one {# document} other {# documents}}",
-        "run": "Run remasking",
-        "enqueued": "{count, plural, one {Remask queued: # document} other {Remask queued: # documents}}",
-        "enqueueFailed": "Could not queue the remask pass"
-      },
-      "scan": {
-        "label": "Scanning",
-        "current": "Every document scanned",
-        "stale": "Unscanned documents remain",
-        "staleBadge": "{count, plural, one {# document} other {# documents}}",
-        "run": "Run scan",
-        "enqueued": "{count, plural, one {Scan queued: # document} other {Scan queued: # documents}}",
-        "enqueueFailed": "Could not queue the scan pass"
+      "dialog": {
+        "title": "How personal data is affected",
+        "intro": "With tracking on, Ladan stores one row per question your tools ask the knowledge base. This is how it's handled:",
+        "point1": "The question text is redacted before storage — personal identity numbers, email addresses, and token-like strings are stripped automatically.",
+        "point2": "No identity is stored: the row carries which tool and which access asked, never who.",
+        "point3": "The rows power Insights and the morning brief (weak answers, knowledge gaps) and are pruned automatically after the retention window.",
+        "point4": "You can turn it off at any time under Settings — nothing new is logged after that.",
+        "close": "Close"
       }
     },
-    "providerFaults": {
-      "title": "Embedding provider failing",
-      "action": "Open providers",
-      "line": "{model}: {count, plural, one {# consecutive fault} other {# consecutive faults}} · latest {last}",
-      "rescued": "Calls are being rescued via the standby provider — swap to make it primary.",
-      "noStandby": "No standby provider configured — these calls fail until the provider recovers."
+    "operating": {
+      "headlineWeak": "The knowledge answered [q]{count} questions[/q] {window} — {weak} of them deserved better.",
+      "headlineBroken": "The knowledge answered [q]{count} questions[/q] {window} — but {jobs} jobs need your help.",
+      "headlineSteady": "The knowledge answered [q]{count} questions[/q] {window} — everything got an answer.",
+      "headlineBrokenNoQuestions": "{jobs, plural, one {# job needs your help} other {# jobs need your help}} — the content is falling behind its source.",
+      "headlineSteadyNoQuestions": "No questions {window} — but not everything is in sync yet.",
+      "headlineCalm": "Everything is in sync.",
+      "pCalm": "{count} questions {window} — all got good answers. Nothing needs you today.",
+      "pCalmNoQuestions": "No questions {window} — and nothing needs you today.",
+      "windowDay": "since yesterday",
+      "windowWeekend": "over the weekend",
+      "windowDays": "over the last {days} days",
+      "p1Broken": "[source]{source}[/source] is up to date [receipt][/receipt]. But [jobs]{jobs} jobs are delayed[/jobs], which puts {affected} behind the source.",
+      "affectedFallback": "parts of the content",
+      "p1Faults": "[faults]{count} provider faults[/faults] are disrupting indexing — new pages wait until the model responds again.",
+      "p1Caps": "A [caps]cost cap[/caps] has been reached — some calls are blocked until it's raised.",
+      "p1Steady": "[source]{source}[/source] was updated at {time} [receipt][/receipt] and everything is in sync with the source.",
+      "p2Lead": "{count, plural, one {One question got a weak answer} other {# questions got weak answers}} {window}: ",
+      "p2Tail": " — the content is missing from your sources.",
+      "p2Suggestion": "Closest at hand: {suggestion}.",
+      "p2Gaps": "Insights has [gaps]{count, plural, one {# open knowledge gap} other {# open knowledge gaps}}[/gaps] — “{theme}” is the largest.",
+      "listAnd": "and",
+      "actionRetry": "Re-run delayed jobs",
+      "actionRetryDone": "{count, plural, one {# job} other {# jobs}} re-running.",
+      "actionRetryFailed": "Could not re-run the jobs.",
+      "actionSystemStatus": "View system status",
+      "actionCoverGaps": "Cover the gaps — suggest sources",
+      "actionShowQuestions": "Show the questions",
+      "questionsHeading": "Most asked questions · 7 days",
+      "questionGood": "good answer",
+      "questionWeak": "weak hit"
+    },
+    "footer": {
+      "servicesOk": "All services active",
+      "servicesIssues": "{count, plural, one {# job needs attention} other {# jobs need attention}}",
+      "maskingOn": "Masking active",
+      "cost": "Cost {month}: {amount}",
+      "statusLink": "Full picture"
+    },
+    "retryDialog": {
+      "title": "Re-run jobs",
+      "intro": "This is what re-runs now — failed jobs are re-queued and pending re-runs start immediately. Scheduled runs are not affected.",
+      "empty": "Nothing to re-run right now — the jobs have already moved on.",
+      "confirm": "{count, plural, one {Re-run # job} other {Re-run # jobs}}",
+      "running": "Re-running…",
+      "done": "{count, plural, one {# job} other {# jobs}} re-running.",
+      "failed": "Could not re-run the jobs.",
+      "cancel": "Cancel",
+      "systemStatusLink": "View in system status"
     }
   },
   "GlobalChat": {
@@ -3104,7 +3121,12 @@
       "region": "Region",
       "regionValue": "EU · Stockholm",
       "modelStaysInEu": "Model calls never leave the EU",
-      "active": "Active"
+      "active": "Active",
+      "trackingCard": "Tracking",
+      "trackingLabel": "Log what people ask",
+      "trackingHint": "Stores one redacted row per tool call — the question text with personal identity numbers, email addresses, and tokens stripped — powering Insights and the morning brief. Off by default.",
+      "trackingOn": "Tracking on.",
+      "trackingOff": "Tracking off."
     },
     "buildWizard": {
       "title": "Wizard examples",
@@ -5155,6 +5177,18 @@
       "retrying": "Re-running…",
       "retried": "Re-queued {count}"
     },
+    "stuckJobs": {
+      "title": "Pending re-runs",
+      "count": "{count, plural, =1 {1 job} other {# jobs}}",
+      "empty": "No jobs waiting for a re-run — scheduled runs don't count here.",
+      "attempts": "{count, plural, one {# attempt made} other {# attempts made}}",
+      "nextRun": "re-runs {at}",
+      "runNow": "Run now",
+      "promoting": "Running…",
+      "promoted": "{label} is running now.",
+      "alreadyRan": "The job had already moved on.",
+      "promoteFailed": "Could not run the job."
+    },
     "queueLabel": {
       "crawl": "Indexing",
       "file-ingest": "File ingest",
@@ -5447,6 +5481,11 @@
     "viewer": "Viewer"
   },
   "Insights": {
+    "trackingOff": {
+      "title": "Tracking is off",
+      "body": "No new questions are being logged — this list only grows while tracking is on.",
+      "cta": "Turn it on under Settings →"
+    },
     "index": {
       "metaTitle": "Insights",
       "title": "Insights",
@@ -5543,17 +5582,12 @@
         "previous": "Previous",
         "next": "Next",
         "page": "Page {page}"
-      },
-      "queriesLink": "Query log"
+      }
     },
     "queries": {
       "metaTitle": "Query log",
       "title": "Query log",
       "subtitle": "Questions asked against the knowledge base and which sources each answer was built on. Query text is redacted automatically and the log is pruned per the retention window.",
-      "filter": {
-        "activeLabel": "Filtered to",
-        "clear": "Clear filter"
-      },
       "emptyTitle": "No queries logged yet",
       "emptyDescription": "When assistants search the knowledge base, every question shows up here together with the sources that were returned.",
       "colTime": "Time",
@@ -5567,7 +5601,19 @@
         "ok": "OK",
         "error": "Error"
       },
-      "retrievedHeading": "{count, plural, one {# returned source} other {# returned sources}}"
+      "retrievedHeading": "{count, plural, one {# returned source} other {# returned sources}}",
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search the question text…",
+        "reset": "Clear filters",
+        "results": "{count, plural, one {# question} other {# questions}}",
+        "tool": "Tool",
+        "toolAll": "All tools"
+      }
+    },
+    "tabs": {
+      "gaps": "Gaps",
+      "queries": "Query log"
     }
   },
   "Evaluations": {

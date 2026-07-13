@@ -591,6 +591,7 @@
     "badge": {
       "attention": "Behöver åtgärd"
     },
+    "submenuToggle": "Visa undermeny",
     "groups": {
       "content": "Innehåll",
       "knowledge": "Kunskap",
@@ -1013,166 +1014,182 @@
     "menuItem": "Bygg från ändamål",
     "menuItemDescription": "AI föreslår yta och källor"
   },
-  "Dashboard": {
+  "Brief": {
     "metaTitle": "Översikt",
-    "outcome": {
-      "title": "Vad vill du att ditt team ska kunna hitta?",
-      "body": "Beskriv ett ändamål så sätter vi upp en kunskapsyta, dess källor och gör den sökbar i din chatt.",
-      "cta": "Bygg från ändamål"
+    "dateline": {
+      "firstVisit": "första gången här",
+      "yesterday": "sedan i går",
+      "date": "sedan du var här {date}",
+      "spaceCreated": "din yta skapades {ago}",
+      "weekday": {
+        "0": "sedan du var här i söndags",
+        "1": "sedan du var här i måndags",
+        "2": "sedan du var här i tisdags",
+        "3": "sedan du var här i onsdags",
+        "4": "sedan du var här i torsdags",
+        "5": "sedan du var här i fredags",
+        "6": "sedan du var här i lördags"
+      }
     },
-    "header": {
-      "title": "Översikt",
-      "subtitle": "Du samlar innehåll, ordnar det i kunskapsytor och gör det sökbart i dina AI-verktyg."
+    "chips": {
+      "noErrors": "0 fel",
+      "sourceFailures": "{count, plural, one {# källa felar} other {# källor felar}}"
     },
-    "metrics": {
-      "collections": "Kunskapsytor",
-      "collectionsDetail": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}} indexerat eller uppladdat",
-      "crawlSources": "Källor",
-      "crawlSourcesDetail": "{web} webb · {push} push · {manualUpload, plural, one {# uppladdning} other {# uppladdningar}}",
-      "successRate": "Körningar ok",
-      "successRateDetail": "{count, plural, one {# avslutad körning} other {# avslutade körningar}} på 24 h",
-      "successRateEmpty": "inga 24 h",
-      "deliveries": "Åtkomster",
-      "deliveriesDetail": "{endpoints, plural, one {över # endpoint} other {över # endpoints}}"
+    "empty": {
+      "headline": "Välkommen. Ladan är tom — låt oss ge dina AI-verktyg något att kunna.",
+      "p1": "Ladan samlar ert innehåll i [strong]kunskapsytor[/strong] och gör dem sökbara i verktygen där ditt team redan arbetar — en chatt som Eneo, eller vilken MCP-klient som helst. Du beskriver ett ändamål; Ladan sätter upp källor, yta och åtkomst i ett svep.",
+      "p2": "Det brukar ta [strong]under tio minuter[/strong] från ändamål till första besvarade fråga.",
+      "actionBuild": "Bygg från ändamål",
+      "actionAddSource": "Lägg till en källa manuellt"
     },
     "chain": {
-      "ariaLabel": "Kedjan från källor till verktyg",
-      "sources": {
-        "eyebrow": "Källor",
-        "count": "{count, plural, =0 {Inga källor} one {# källa} other {# källor}}",
-        "attention": "{count, plural, one {# behöver åtgärd} other {# behöver åtgärd}}",
-        "running": "{count, plural, one {# hämtas nu} other {# hämtas nu}}",
-        "emptySub": "Innehållet kedjan bygger på."
+      "introHeading": "Så hänger det ihop",
+      "statusHeading": "Kedjan just nu",
+      "next": "Nästa steg",
+      "intro": {
+        "sources": {
+          "title": "Källor",
+          "desc": "Webbplatser, dokument eller push via API — innehållet Ladan hämtar och håller färskt."
+        },
+        "space": {
+          "title": "Kunskapsyta",
+          "desc": "Ett sökbart index över utvalda källor, avgränsat för sitt ändamål."
+        },
+        "access": {
+          "title": "Åtkomst",
+          "desc": "Publicerar ytan på en endpoint så att verktyg får söka i den — det här steget glöms oftast."
+        },
+        "tools": {
+          "title": "Verktyg",
+          "desc": "Eneo, OpenWebUI eller din egen MCP-klient — där frågorna faktiskt ställs."
+        }
       },
-      "spaces": {
-        "eyebrow": "Kunskapsytor",
-        "count": "{count, plural, =0 {Ingen kunskapsyta} one {# yta} other {# ytor}}",
-        "indexing": "{count, plural, one {# indexeras} other {# indexeras}}",
-        "emptySub": "Ordna innehållet i sökbara ytor."
-      },
-      "deliveries": {
-        "eyebrow": "Åtkomster",
-        "count": "{count, plural, one {# åtkomst} other {# åtkomster}}",
-        "none": "Ingen åtkomst",
-        "noneSub": "Ytan går inte att söka i något verktyg än.",
-        "waiting": "{count, plural, one {# väntar på verktyg} other {# väntar på verktyg}}",
-        "outOfSync": "{count, plural, one {# ur synk} other {# ur synk}}",
-        "deliver": "Gör en yta sökbar"
-      },
-      "tools": {
-        "eyebrow": "Verktyg",
-        "none": "Inget anslutet",
-        "noneSub": "Eneo, OpenWebUI eller MCP-klient",
-        "count": "{count, plural, one {# verktyg anslutet} other {# verktyg anslutna}}",
-        "connect": "Koppla en chatt"
+      "step": {
+        "sources": "Källa",
+        "space": "Kunskapsyta",
+        "access": "Åtkomst",
+        "tools": "Verktyg",
+        "accessDetail": "Publicerar ytan på en endpoint så att verktyg kan söka i den.",
+        "toolsDetail": "Eneo, OpenWebUI eller MCP-klient."
       }
     },
-    "shortcuts": {
-      "title": "Genvägar",
-      "collections": "Alla kunskapsytor",
-      "crawls": "Alla datakällor",
-      "mcp": "MCP-endpoints",
-      "connectIntegration": "Anslut en integration"
+    "building": {
+      "headline": "[space]{space}[/space] byggs just nu — men ingen kan söka i den än.",
+      "headlineReceipt": "Klart — ställ en testfråga i {tool}.",
+      "headlineReceiptNoTool": "Klart — ytan är sökbar för dina verktyg.",
+      "progressPages": "{done} av ~{total} sidor",
+      "progressPagesNoTotal": "{done} sidor hittills",
+      "sourceFallback": "källan",
+      "p1": "Källan [source]{source}[/source] hämtas och indexeras [progress][/progress] — du behöver inte vänta här; indexeringen fortsätter i bakgrunden.",
+      "p1Ready": "Innehållet är på plats — [space]{space}[/space] är indexerad och redo att användas.",
+      "p2": "Det som återstår är kedjans sista länk: en [access]åtkomst[/access], som gör ytan sökbar i ett verktyg. Utan den är ytan bara ett index som ingen når.",
+      "p2Tools": "Åtkomsten finns men inget [tools]verktyg[/tools] är kopplat än — koppla en chatt så att frågorna kan börja ställas.",
+      "p2Receipt": "[access]Åtkomsten[/access] är på plats. Så fort indexeringen är klar kan frågor ställas via {tool}.",
+      "p2ReceiptNoTool": "[access]Åtkomsten[/access] är på plats. Så fort indexeringen är klar kan frågor ställas.",
+      "actionConnectChat": "Koppla en chatt",
+      "actionUseMcp": "Använd MCP-endpointen direkt",
+      "stepIndexing": "Indexeras · {done} av ~{total} sidor",
+      "stepIndexingNoTotal": "Indexeras · {done} sidor hittills",
+      "stepSourceCrawling": "Tillagd — genomsökning pågår",
+      "stepSourceDone": "Klar",
+      "stepSpaceDone": "Indexerad och redo",
+      "stepMissing": "saknas",
+      "stepNotConnected": "inget anslutet",
+      "stepCreateAccess": "Skapa åtkomst",
+      "stepConnect": "Koppla"
     },
-    "activity": {
-      "title": "Senaste 24 h",
-      "empty": "Ingen indexering de senaste 24 timmarna",
-      "emptySub": "sidor/timme · embedding-kostnad väntar på nästa körning",
-      "pagesPerHour": "Sidor indexerade per timme",
-      "cacheHitRatio": "Cacheträffar",
-      "cost": "Embedding-kostnad",
-      "lastIndexed": "Senast indexerad"
-    },
-    "status": {
-      "title": "Systemstatus",
-      "auditLabel": "Granskningslogg",
-      "tracingLabel": "Spårning",
-      "active": "Aktiv",
-      "connected": "Ansluten",
-      "off": "Av",
-      "never": "inga händelser än",
-      "auditDetail": "{count, number} händelser · {last}",
-      "tracingOn": "Exporterar till Langfuse · {env}",
-      "tracingOff": "sätt OTEL_ENABLED + Langfuse-nycklar",
-      "crawlLabel": "Genomsökning",
-      "crawlDetail": "{active} aktiva · {waiting} väntar · {delayed} fördröjda",
-      "crawlFailed": "{count} misslyckade",
-      "crawlActive": "Aktiv",
-      "crawlIdle": "Vilande"
-    },
-    "costs": {
-      "title": "Kostnad denna månad",
-      "viewDetails": "Visa kostnadsdetaljer",
-      "total": "Totalt",
-      "delta": "{pct} mot {prev}",
-      "kind": {
-        "embedding": "Embedding",
-        "completion": "Chatt",
-        "transcription": "Transkribering",
-        "rerank": "Rerank"
+    "untracked": {
+      "headline": "Ytan är sökbar i {tool} — men jag kan inte se vad folk frågar.",
+      "headlineNoTool": "Ytan är sökbar — men jag kan inte se vad folk frågar.",
+      "p1": "Innehållet sköter sig självt: [source]{source}[/source] indexerades {time} [receipt][/receipt] och allt är i synk med källan.",
+      "p1NoRun": "Innehållet sköter sig självt och ytan är sökbar i dina verktyg.",
+      "p2": "[strong]Spårning är avstängd[/strong], så frågorna som ställs via {tool} passerar osedda. Utan den kan briefen inte berätta vilka frågor som får svaga svar eller var innehållet har luckor — den viktigaste signalen för att förbättra ytan.",
+      "p2NoTool": "[strong]Spårning är avstängd[/strong], så frågorna som ställs via dina verktyg passerar osedda. Utan den kan briefen inte berätta vilka frågor som får svaga svar eller var innehållet har luckor — den viktigaste signalen för att förbättra ytan.",
+      "actionEnable": "Slå på spårning",
+      "actionPii": "Så påverkas persondata",
+      "enabled": "Spårning på — frågor loggas från och med nu.",
+      "enableFailed": "Kunde inte slå på spårning.",
+      "ghost": {
+        "heading": "Det här kan briefen berätta med spårning på",
+        "label": "Förhandsvisning",
+        "rows": {
+          "0": {
+            "q": "Öppettider bibliotek",
+            "meta": "12 · bra svar"
+          },
+          "1": {
+            "q": "Ansöka om bygglov",
+            "meta": "9 · bra svar"
+          },
+          "2": {
+            "q": "Sommarlovsaktiviteter för barn",
+            "meta": "6 · svag träff"
+          },
+          "3": {
+            "q": "Parkeringstillstånd rörelsehindrad",
+            "meta": "4 · bra svar"
+          }
+        }
       },
-      "unpriced": "{count, plural, one {# anrop} other {# anrop}} utan registrerat pris",
-      "empty": "Inga modellanrop denna månad",
-      "capUsed": "{pct} av taket",
-      "blocked": "Spärrad",
-      "blockedDetail": "{count, plural, one {# kostnadstak nått – nya anrop spärras} other {# kostnadstak nådda – nya anrop spärras}}"
-    },
-    "storage": {
-      "title": "Lagring",
-      "viewDetails": "Visa lagringsdetaljer",
-      "totalUsed": "Totalt använt",
-      "database": "Databas",
-      "fileStorage": "Fillagring",
-      "files": "Filer",
-      "capacityUsed": "{pct} av disk",
-      "daysToFull": "~{days} d till fullt",
-      "cacheHit": "{pct} cacheträff"
-    },
-    "queues": {
-      "title": "Bearbetning",
-      "idle": "Inga jobb pågår",
-      "names": {
-        "crawl": "Genomsökning",
-        "fileIngest": "Filinläsning",
-        "reconcile": "Sökindex (reconcile)",
-        "migrate": "Modellmigrering",
-        "eval": "Utvärdering"
-      },
-      "failed": "{count, number} misslyckade · {rate}",
-      "counts": "{active, number} aktiva · {waiting, number} väntar · {delayed, number} fördröjda",
-      "more": "+{count, number} till",
-      "rerun": "Kör om misslyckade",
-      "rerunDone": "Köade om",
-      "retried": "{count, plural, =0 {Inga jobb att köra om} one {# jobb köades om} other {# jobb köades om}}",
-      "retryFailed": "Kunde inte köra om jobb"
-    },
-    "pii": {
-      "title": "Personuppgifter",
-      "mask": {
-        "label": "Maskning",
-        "current": "Aktuell för alla dokument",
-        "stale": "Äldre maskning kvarstår",
-        "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
-        "run": "Kör ommaskning",
-        "enqueued": "{count, plural, one {Ommaskning köad: # dokument} other {Ommaskning köad: # dokument}}",
-        "enqueueFailed": "Kunde inte köa ommaskningen"
-      },
-      "scan": {
-        "label": "Skanning",
-        "current": "Alla dokument skannade",
-        "stale": "Oskannade dokument kvarstår",
-        "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
-        "run": "Kör skanning",
-        "enqueued": "{count, plural, one {Skanning köad: # dokument} other {Skanning köad: # dokument}}",
-        "enqueueFailed": "Kunde inte köa skanningen"
+      "dialog": {
+        "title": "Så påverkas persondata",
+        "intro": "Med spårning på sparar Ladan en rad per fråga som dina verktyg ställer mot kunskapen. Så här hanteras den:",
+        "point1": "Frågetexten maskas innan den sparas — personnummer, e-postadresser och nyckelliknande strängar stryks automatiskt.",
+        "point2": "Ingen identitet lagras: raden bär vilket verktyg och vilken åtkomst som frågade, aldrig vem.",
+        "point3": "Raderna används till Insikter och morgonbriefen (svaga svar, kunskapsluckor) och gallras automatiskt efter lagringsfönstret.",
+        "point4": "Du kan stänga av när som helst under Inställningar — då loggas inget nytt.",
+        "close": "Stäng"
       }
     },
-    "providerFaults": {
-      "title": "Embedding-leverantören sviktar",
-      "action": "Öppna leverantörer",
-      "line": "{model}: {count, plural, one {# fel i rad} other {# fel i rad}} · senaste {last}",
-      "rescued": "Anrop räddas via reservleverantören – växla för att göra den primär.",
-      "noStandby": "Ingen reservleverantör konfigurerad – dessa anrop misslyckas tills leverantören återhämtar sig."
+    "operating": {
+      "headlineWeak": "Kunskapen svarade på [q]{count} frågor[/q] {window} — {weak} av dem borde den ha klarat bättre.",
+      "headlineBroken": "Kunskapen svarade på [q]{count} frågor[/q] {window} — men {jobs} jobb behöver din hjälp.",
+      "headlineSteady": "Kunskapen svarade på [q]{count} frågor[/q] {window} — allt fick svar.",
+      "headlineBrokenNoQuestions": "{jobs, plural, one {# jobb behöver din hjälp} other {# jobb behöver din hjälp}} — innehållet ligger efter källan.",
+      "headlineSteadyNoQuestions": "Inga frågor {window} — men allt är inte helt i synk än.",
+      "headlineCalm": "Allt är i synk.",
+      "pCalm": "{count} frågor {window} — alla fick bra svar. Inget kräver dig i dag.",
+      "pCalmNoQuestions": "Inga frågor {window} — och inget kräver dig i dag.",
+      "windowDay": "sedan i går",
+      "windowWeekend": "i helgen",
+      "windowDays": "de senaste {days} dagarna",
+      "p1Broken": "[source]{source}[/source] är uppdaterad [receipt][/receipt]. Men [jobs]{jobs} jobb är fördröjda[/jobs], vilket gör att {affected} ligger efter källan.",
+      "affectedFallback": "delar av innehållet",
+      "p1Faults": "[faults]{count} leverantörsfel[/faults] stör just nu indexeringen — nya sidor väntar tills modellen svarar igen.",
+      "p1Caps": "Ett [caps]kostnadstak[/caps] är nått — vissa anrop blockeras tills taket höjs.",
+      "p1Steady": "[source]{source}[/source] är uppdaterad {time} [receipt][/receipt] och allt är i synk med källan.",
+      "p2Lead": "{count, plural, one {En fråga fick svagt svar} other {# frågor fick svagt svar}} {window}: ",
+      "p2Tail": " — innehållet saknas i dina källor.",
+      "p2Suggestion": "Närmast till hands: {suggestion}.",
+      "p2Gaps": "Insikter har [gaps]{count, plural, one {# öppen kunskapslucka} other {# öppna kunskapsluckor}}[/gaps] — ”{theme}” är den största.",
+      "listAnd": "och",
+      "actionRetry": "Kör om fördröjda jobb",
+      "actionRetryDone": "{count, plural, one {# jobb} other {# jobb}} körs om.",
+      "actionRetryFailed": "Kunde inte köra om jobben.",
+      "actionSystemStatus": "Visa systemstatus",
+      "actionCoverGaps": "Täck luckorna — föreslå källor",
+      "actionShowQuestions": "Visa frågorna",
+      "questionsHeading": "Vanligaste frågorna · 7 dagar",
+      "questionGood": "bra svar",
+      "questionWeak": "svag träff"
+    },
+    "footer": {
+      "servicesOk": "Alla tjänster aktiva",
+      "servicesIssues": "{count, plural, one {# jobb behöver åtgärd} other {# jobb behöver åtgärd}}",
+      "maskingOn": "Maskning aktiv",
+      "cost": "Kostnad {month}: {amount}",
+      "statusLink": "Hela läget"
+    },
+    "retryDialog": {
+      "title": "Kör om jobb",
+      "intro": "Det här körs om nu — misslyckade jobb köas igen och väntande omkörningar startar direkt. Schemalagda körningar påverkas inte.",
+      "empty": "Inget att köra om just nu — jobben har redan körts vidare.",
+      "confirm": "{count, plural, one {Kör om # jobb} other {Kör om # jobb}}",
+      "running": "Kör om…",
+      "done": "{count, plural, one {# jobb} other {# jobb}} körs om.",
+      "failed": "Kunde inte köra om jobben.",
+      "cancel": "Avbryt",
+      "systemStatusLink": "Visa i systemstatus"
     }
   },
   "GlobalChat": {
@@ -3079,7 +3096,12 @@
       "region": "Region",
       "regionValue": "EU · Stockholm",
       "modelStaysInEu": "Modell-anrop lämnar aldrig EU",
-      "active": "Aktivt"
+      "active": "Aktivt",
+      "trackingCard": "Spårning",
+      "trackingLabel": "Logga vad som frågas",
+      "trackingHint": "Sparar en maskad rad per verktygsanrop — frågetexten utan personnummer, e-postadresser och tokens — som driver Insikter och morgonbriefen. Av som standard.",
+      "trackingOn": "Spårning på.",
+      "trackingOff": "Spårning av."
     },
     "buildWizard": {
       "title": "Exempel i guiden",
@@ -5155,6 +5177,18 @@
       "retrying": "Kör om…",
       "retried": "Omköade {count}"
     },
+    "stuckJobs": {
+      "title": "Väntande omkörningar",
+      "count": "{count, plural, =1 {1 jobb} other {# jobb}}",
+      "empty": "Inga jobb väntar på omkörning — schemalagda körningar räknas inte hit.",
+      "attempts": "{count, plural, one {# försök gjort} other {# försök gjorda}}",
+      "nextRun": "körs om {at}",
+      "runNow": "Kör nu",
+      "promoting": "Kör…",
+      "promoted": "{label} körs nu.",
+      "alreadyRan": "Jobbet hade redan körts vidare.",
+      "promoteFailed": "Kunde inte köra jobbet."
+    },
     "queueLabel": {
       "crawl": "Indexering",
       "file-ingest": "Filinmatning",
@@ -5447,6 +5481,11 @@
     "viewer": "Läsare"
   },
   "Insights": {
+    "trackingOff": {
+      "title": "Spårning är avstängd",
+      "body": "Inga nya frågor loggas just nu — listan fylls bara på när spårning är på.",
+      "cta": "Slå på under Inställningar →"
+    },
     "index": {
       "metaTitle": "Insikter",
       "title": "Insikter",
@@ -5543,17 +5582,12 @@
         "previous": "Föregående",
         "next": "Nästa",
         "page": "Sida {page}"
-      },
-      "queriesLink": "Frågelogg"
+      }
     },
     "queries": {
       "metaTitle": "Frågelogg",
       "title": "Frågelogg",
       "subtitle": "Frågor som ställts mot kunskapsbasen och vilka källor varje svar byggde på. Frågetexten maskeras automatiskt och loggen gallras enligt lagringstiden.",
-      "filter": {
-        "activeLabel": "Filtrerat på",
-        "clear": "Rensa filter"
-      },
       "emptyTitle": "Inga frågor loggade ännu",
       "emptyDescription": "När assistenter söker i kunskapsbasen visas varje fråga här tillsammans med de källor som returnerades.",
       "colTime": "Tid",
@@ -5567,7 +5601,19 @@
         "ok": "OK",
         "error": "Fel"
       },
-      "retrievedHeading": "{count, plural, one {# returnerad källa} other {# returnerade källor}}"
+      "retrievedHeading": "{count, plural, one {# returnerad källa} other {# returnerade källor}}",
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök i frågetexten…",
+        "reset": "Rensa filter",
+        "results": "{count, plural, one {# fråga} other {# frågor}}",
+        "tool": "Verktyg",
+        "toolAll": "Alla verktyg"
+      }
+    },
+    "tabs": {
+      "gaps": "Luckor",
+      "queries": "Frågelogg"
     }
   },
   "Evaluations": {

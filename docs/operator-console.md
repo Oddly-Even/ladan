@@ -43,15 +43,15 @@ collection/kunskapsyta.
 
 ## Overview lenses
 
-- **Chain strip** (dashboard) — the chain source → knowledge space → access
-  → tool as four stateful cells. The first broken link is highlighted with its
-  next action inline (make a space searchable, connect a chat), so a new operator
-  always sees the next step. Once the chain is complete the strip stays as a
-  per-link health overview: needs-attention counts, running fetches, and
-  out-of-sync grants. Grant states are derived in `src/lib/chain/`
-  (waiting for a tool, active, out of sync — drift via the provision
-  fingerprint). The sidebar's Access item carries a warning dot until the
-  first active grant exists, computed per request in the app layout.
+- **Morgonbriefen** (Översikt, `/`) — a generated, text-first brief that
+  answers "what do I need to do?" in four deterministic life-phase modes
+  (empty, building, untracked, operating). The chain source → knowledge space
+  → access → tool carries the onboarding modes as numbered steps or a live
+  status list. Chain and grant states are derived in `src/lib/chain/`
+  (waiting for a tool, active, out of sync via the provision fingerprint).
+  The sidebar's Access item carries a warning dot until the first active
+  grant exists, computed per request in the app layout. See
+  [Morning brief](morning-brief.md).
 - **Flöde** (`/pipeline`) — four fixed lanes (sources, spaces, grants,
   tools). Selecting a card floats everything transitively connected to the top
   of each lane and dims the rest, which turns "why does this assistant answer

@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
-import { Lightbulb, MessageSquareText } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
-import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
+import { isQueryTrackingEnabled } from "@/lib/analytics/query-tracking";
 import { listGapClusters, type GapStatus } from "@/lib/analytics/gap-clusters";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { GapClustersTable, type GapClusterRowView } from "./gap-clusters-table";
+import { TrackingOffNotice } from "./tracking-off-notice";
+import { InsightsTabs } from "./insights-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -76,8 +77,9 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     ? (statusParam as GapStatus)
     : undefined;
 
-  const [clusters, t, tSort, tCommon] = await Promise.all([
+  const [clusters, trackingEnabled, t, tSort, tCommon] = await Promise.all([
     listGapClusters(status ? { status } : {}),
+    isQueryTrackingEnabled(),
     getTranslations("Insights.index"),
     getTranslations("Sort"),
     getTranslations("Common"),
@@ -138,18 +140,11 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
             ? `${t("subtitle")} · ${t("openCount", { count: openCount })}`
             : t("subtitle")
         }
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            nativeButton={false}
-            render={<Link href="/insights/queries" />}
-          >
-            <MessageSquareText data-icon="inline-start" />
-            {t("queriesLink")}
-          </Button>
-        }
       />
+
+      <InsightsTabs />
+
+      {!trackingEnabled ? <TrackingOffNotice /> : null}
 
       {clusters.length === 0 && !status && !normalizedQuery ? (
         <EmptyState

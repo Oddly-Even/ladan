@@ -19,6 +19,7 @@ import type { StoredRecipe } from "@/lib/recipes/types";
 import type { GoalExample } from "@/lib/goal-settings/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
+import type { BriefEnrichment } from "@/lib/brief/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
 import { DATA_LOCALITY_VALUES, SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
@@ -240,6 +241,12 @@ export const instanceSettings = pgTable(
     welcomeMessage: text("welcome_message"),
     logoObjectKey: text("logo_object_key"),
     logoMime: text("logo_mime"),
+    /**
+     * Opt-in switch for `query_signal` logging (null = off). Privacy posture:
+     * citizen questions are only recorded after an operator turns this on —
+     * read fail-closed via `src/lib/analytics/query-tracking.ts`.
+     */
+    queryTrackingEnabled: boolean("query_tracking_enabled"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("instance_settings_singleton", sql`${t.id} = 'singleton'`)],
@@ -2268,6 +2275,7 @@ export const usageEvent = pgTable(
         "gap-remediation",
         "source-type-advisor",
         "curated-authoring",
+        "brief-headline",
         "tag-vocabulary",
         "tag-assignment",
         "insights-embed",
@@ -2623,6 +2631,29 @@ export const gapMineState = pgTable("gap_mine_state", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Morgonbriefen's LLM layer cache — one row per reporting day + UI locale.
+ * The deterministic brief (facts, mode, template sentences) is recomputed on
+ * every render; only the mode-04 headline/lead-ins live here. `facts_signature`
+ * hashes the sentence-bearing fact subset: a mismatch means the facts moved
+ * and the next visit re-enqueues generation (`brief-enrich` on the eval
+ * worker). Rows older than a week are pruned by the same job.
+ */
+export const morningBrief = pgTable(
+  "morning_brief",
+  {
+    /** Reporting day `YYYY-MM-DD` in `REPORTING_TIME_ZONE`. */
+    day: text("day").notNull(),
+    locale: text("locale", { enum: ["sv", "en"] }).notNull(),
+    factsSignature: text("facts_signature").notNull(),
+    status: text("status", { enum: ["pending", "ready", "failed"] }).notNull(),
+    enrichment: jsonb("enrichment").$type<BriefEnrichment | null>(),
+    generatedAt: timestamp("generated_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.locale] })],
+);
+
 // ---------------------------------------------------------------------------
 // Space topics — the aggregate middle altitude between "list of spaces" and
 // "N thousand documents". A worker job clusters each collection's document
@@ -2819,6 +2850,13 @@ export const user = pgTable(
     source: text("source", { enum: ["local", "idp"] }).notNull(),
     disabledAt: timestamp("disabled_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /**
+     * Morgonbrief dateline anchors: the latest brief visit, plus the last
+     * visit on an EARLIER reporting day (`brief_prev_visit_at` drives
+     * "sedan du var här i fredags" and is stable across same-day refreshes).
+     */
+    briefLastVisitAt: timestamp("brief_last_visit_at", { withTimezone: true }),
+    briefPrevVisitAt: timestamp("brief_prev_visit_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

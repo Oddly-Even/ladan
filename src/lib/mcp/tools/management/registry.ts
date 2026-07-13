@@ -115,7 +115,12 @@ import {
 } from "@/lib/schemas/openwebui";
 import { RecipesSchema, RecipesShape } from "@/lib/schemas/recipes";
 import { GoalExamplesSchema, GoalExamplesShape } from "@/lib/schemas/goal-examples";
-import { InstanceSettingsSchema, InstanceSettingsShape } from "@/lib/schemas/instance-settings";
+import {
+  InstanceSettingsSchema,
+  InstanceSettingsShape,
+  QueryTrackingShape,
+  QueryTrackingUpdateSchema,
+} from "@/lib/schemas/instance-settings";
 import { loadConfig } from "@/lib/config";
 
 import {
@@ -330,6 +335,7 @@ import { loadRecipesCommand, updateRecipesCommand } from "@/lib/commands/recipes
 import { loadGoalExamplesCommand, updateGoalExamplesCommand } from "@/lib/commands/goal-settings";
 import {
   loadInstanceSettingsCommand,
+  setQueryTrackingCommand,
   updateInstanceSettingsCommand,
 } from "@/lib/commands/instance-settings";
 import {
@@ -1072,6 +1078,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     InstanceSettingsShape,
     {},
     (authz, input) => updateInstanceSettingsCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "set_query_tracking",
+      resource: "mcp_servers",
+      title: "Set query tracking",
+      description:
+        "Turn the query-tracking opt-in on or off. When on, Ladan logs one redacted row per knowledge-tool call (the question text with personnummer/emails/tokens stripped, hit count, scores) to power /insights and the morning brief's question facts. Default is OFF — nothing is logged until an operator enables it.",
+    },
+    QueryTrackingUpdateSchema,
+    QueryTrackingShape,
+    {},
+    (authz, input) => setQueryTrackingCommand(authz, input),
   ),
   argOp(
     {

@@ -16,11 +16,20 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HealthPage() {
-  const [t, overview] = await Promise.all([getTranslations("Health"), loadSourceHealthOverview()]);
+  const [t, tNav, overview] = await Promise.all([
+    getTranslations("Health"),
+    getTranslations("Sidebar"),
+    loadSourceHealthOverview(),
+  ]);
 
   return (
     <div>
-      <PageHeader title={t("page.title")} subtitle={t("page.subtitle")} />
+      <PageHeader
+        backHref="/sources"
+        backLabel={tNav("nav.sources")}
+        title={t("page.title")}
+        subtitle={t("page.subtitle")}
+      />
 
       <div className="grid gap-8">
         <SourceHealthHero counts={overview.counts} />

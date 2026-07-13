@@ -1,12 +1,14 @@
 # Insights (knowledge-gap analytics)
 
-Insights surfaces the recurring questions your knowledge base answers poorly, so you know what content to add or fix. It mines the questions assistants actually ask, clusters them into themes, and proposes an action for each. The operator page lives at `/insights`. The same data is reachable over the management MCP server.
+Insights surfaces the recurring questions your knowledge base answers poorly, so you know what content to add or fix. It mines the questions assistants actually ask, clusters them into themes, and proposes an action for each. The operator page lives at `/insights`, with a tab strip switching between the gap clusters (Luckor) and the per-query log (Frågelogg, `/insights/queries`). The query log carries its own search input and tool filter, and the morning brief deep-links into it with the question text prefilled. The same data is reachable over the management MCP server.
 
 ## How it works
 
 ### 1. Signal capture
 
-Every knowledge-tool call records one `query_signal` row: `search_knowledge`, `overview`, `deep_research`, and uploaded-file `qa`. The row holds the caller's query, which knowledge space it hit, and the retrieval outcome the audit log does not carry: how many results came back, the top similarity score, the answer's groundedness (when [groundedness scoring](./rag-retrieval-modes.md#groundedness-scoring) is on), whether the call errored, and **which sources were returned** (document ids, titles, URLs, and scores, capped at `QUERY_SIGNAL_RETRIEVED_CAP`, default 20). The source record is the per-query input-to-output trail that supports the controller's documentation duty, see [Personal data](./personal-data.md).
+Signal capture is **opt-in and off by default**: no row is written until an operator turns on query tracking (`/settings`, Morgonbriefen's "Slå på spårning", or the `set_query_tracking` management op). The read path is fail-closed, so a config or database error never turns logging back on. See [Morning brief](./morning-brief.md#query-tracking-is-opt-in).
+
+With tracking on, every knowledge-tool call records one `query_signal` row: `search_knowledge`, `overview`, `deep_research`, and uploaded-file `qa`. The row holds the caller's query, which knowledge space it hit, and the retrieval outcome the audit log does not carry: how many results came back, the top similarity score, the answer's groundedness (when [groundedness scoring](./rag-retrieval-modes.md#groundedness-scoring) is on), whether the call errored, and **which sources were returned** (document ids, titles, URLs, and scores, capped at `QUERY_SIGNAL_RETRIEVED_CAP`, default 20). The source record is the per-query input-to-output trail that supports the controller's documentation duty, see [Personal data](./personal-data.md).
 
 The query text runs through the audit redactor before storage, so personnummer, emails, and token-shaped strings are stripped. The text is operator-internal and never leaves the deployment.
 

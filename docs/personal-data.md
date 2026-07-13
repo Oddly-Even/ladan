@@ -97,11 +97,11 @@ See [Architecture](./architecture.md) for the cascade topology and [Web crawling
 
 End-user questions reach Ladan through MCP tool calls and completion endpoints. Three stores see them, all redacted first (personnummer, emails, and secret-shaped strings are replaced with `[REDACTED]` by `src/lib/audit/redact.ts`):
 
-| Store                 | Contents                                                                                                              | Retention                                      |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `query_signal`        | Redacted query, tool, hit count, top score, groundedness, returned sources (`QUERY_SIGNAL_RETRIEVED_CAP`, default 20) | `QUERY_SIGNAL_RETENTION_DAYS`, default 90 days |
-| `audit_log`           | Tool call envelope with redacted params, actor, source IP (maskable), trace id                                        | Append-only, kept indefinitely (see below)     |
-| OTel store (optional) | Full spans and logs for every request, masked by the same redactor on export                                          | `OTEL_RETENTION_DAYS`, default 30 days         |
+| Store                 | Contents                                                                                                                                                                                                | Retention                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `query_signal`        | Redacted query, tool, hit count, top score, groundedness, returned sources (`QUERY_SIGNAL_RETRIEVED_CAP`, default 20). Opt-in, off by default (`instance_settings.query_tracking_enabled`, fail-closed) | `QUERY_SIGNAL_RETENTION_DAYS`, default 90 days |
+| `audit_log`           | Tool call envelope with redacted params, actor, source IP (maskable), trace id                                                                                                                          | Append-only, kept indefinitely (see below)     |
+| OTel store (optional) | Full spans and logs for every request, masked by the same redactor on export                                                                                                                            | `OTEL_RETENTION_DAYS`, default 30 days         |
 
 The audit log is deliberately append-only forever: each row is hash-chained to the previous one, so pruning would break tamper evidence. Operators should treat the audit log as part of their own processing inventory. It stores actor references and (unless `AUDIT_MASK_IP` masks them to /24) caller IPs. Document it in the registerförteckning accordingly.
 

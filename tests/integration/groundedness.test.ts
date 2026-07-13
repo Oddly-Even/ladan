@@ -17,7 +17,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { querySignal } from "@/lib/db/schema";
+import { instanceSettings, querySignal } from "@/lib/db/schema";
+import { invalidateQueryTrackingCache } from "@/lib/analytics/query-tracking";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
@@ -55,6 +56,12 @@ beforeEach(async () => {
   await db.execute(
     sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
+  // query_signal recording is opt-in (default off); these tests assert rows.
+  await db
+    .insert(instanceSettings)
+    .values({ id: "singleton", queryTrackingEnabled: true })
+    .onConflictDoUpdate({ target: instanceSettings.id, set: { queryTrackingEnabled: true } });
+  invalidateQueryTrackingCache();
 });
 
 const passthroughJudge: DeepRetrieveJudge = {

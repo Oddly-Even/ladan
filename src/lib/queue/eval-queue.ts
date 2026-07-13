@@ -8,10 +8,13 @@
  * the harder guard — only one active run per set exists to enqueue at all).
  */
 import { Queue } from "bullmq";
+import type { BriefEnrichJobData } from "@/lib/brief/generate";
 import { redisConnection } from "./connection";
 
 export const EVAL_QUEUE = "eval";
 export const EVAL_RUN_JOB = "eval-run" as const;
+/** Morgonbrief headline generation, enqueued on a cache miss at page render. */
+export const BRIEF_ENRICH_JOB = "brief-enrich" as const;
 /** Repeatable knowledge-gap mining job. Rides the eval worker (see start/eval.ts). */
 export const GAP_MINE_JOB = "gap-mine" as const;
 const GAP_MINE_SCHEDULER_ID = "gap-mine";
@@ -22,7 +25,7 @@ const TOPIC_MINE_SCHEDULER_ID = "topic-mine";
 const TOPIC_MINE_INTERVAL_MS = 24 * 60 * 60_000; // daily
 const TOPIC_MINE_DEBOUNCE_MS = 10 * 60_000;
 
-export type EvalRunJobData = { runId: string; collectionId?: string };
+export type EvalRunJobData = { runId: string; collectionId?: string; brief?: BriefEnrichJobData };
 
 let cachedQueue: Queue<EvalRunJobData> | null = null;
 
@@ -82,6 +85,24 @@ export async function enqueueTopicMine(collectionId: string): Promise<void> {
     {
       jobId: `topic-mine-${collectionId}`,
       delay: TOPIC_MINE_DEBOUNCE_MS,
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: { count: 50 },
+    },
+  );
+}
+
+/**
+ * Enqueue Morgonbriefen's headline generation for one (day, locale, facts
+ * signature). The jobId folds in the signature prefix so a burst of visits on
+ * the same facts coalesces onto one job; changed facts mint a new id.
+ */
+export async function enqueueBriefEnrich(data: BriefEnrichJobData): Promise<void> {
+  await evalQueue().add(
+    BRIEF_ENRICH_JOB,
+    { runId: "", brief: data },
+    {
+      jobId: `brief-${data.day}-${data.locale}-${data.signature.slice(0, 12)}`,
       attempts: 1,
       removeOnComplete: true,
       removeOnFail: { count: 50 },

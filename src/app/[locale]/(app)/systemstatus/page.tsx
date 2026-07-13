@@ -4,12 +4,13 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { abilityForRole } from "@/lib/auth/rbac";
-import { loadFailedJobs, loadQueueHealth } from "@/lib/queue/health";
+import { loadFailedJobs, loadQueueHealth, loadStuckJobs } from "@/lib/queue/health";
 import { loadWorkerHeartbeats } from "@/lib/queue/worker-heartbeat";
 import { WorkerStatusPanel } from "../health/_components/worker-status-panel";
 import { HealthCharts, type HealthWindow } from "../health/_components/health-charts";
 import { SystemStatusHero } from "./_components/system-status-hero";
 import { FailedJobsList } from "./_components/failed-jobs-list";
+import { StuckJobsList } from "./_components/stuck-jobs-list";
 import { WorkersTable } from "./_components/workers-table";
 import { WindowToggle } from "./_components/window-toggle";
 
@@ -27,11 +28,12 @@ export default async function SystemStatusPage({ searchParams }: { searchParams:
   const user = await requireCan("read", "Health");
   const canManage = abilityForRole(user.role).can("manage", "Health");
 
-  const [t, params, queueRows, failedJobs, workers] = await Promise.all([
+  const [t, params, queueRows, failedJobs, stuckJobs, workers] = await Promise.all([
     getTranslations("SystemStatus"),
     searchParams,
     loadQueueHealth(),
     loadFailedJobs(),
+    loadStuckJobs(),
     loadWorkerHeartbeats(),
   ]);
 
@@ -70,6 +72,16 @@ export default async function SystemStatusPage({ searchParams }: { searchParams:
             </span>
           </div>
           <FailedJobsList jobs={failedJobs} canManage={canManage} />
+        </section>
+
+        <section className="grid gap-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-base font-medium tracking-[-0.01em]">{t("stuckJobs.title")}</h2>
+            <span className="text-muted-foreground text-[11px]">
+              {t("stuckJobs.count", { count: stuckJobs.length })}
+            </span>
+          </div>
+          <StuckJobsList jobs={stuckJobs} canManage={canManage} />
         </section>
 
         <HealthCharts window={window} />

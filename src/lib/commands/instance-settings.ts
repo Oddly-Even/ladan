@@ -27,7 +27,9 @@ import {
   LOGO_MAX_BYTES,
   LOGO_MIME_TYPES,
   type InstanceSettingsInput,
+  type QueryTrackingUpdateInput,
 } from "@/lib/schemas/instance-settings";
+import { invalidateQueryTrackingCache } from "@/lib/analytics/query-tracking";
 import { actorFields } from "./audit";
 
 const LOGO_OBJECT_KEY_BASE = "branding/logo";
@@ -57,6 +59,7 @@ export async function loadInstanceSettingsCommand(
     displayNamePlaceholder: resolved.chatDisplayName,
     welcomePlaceholder: resolved.welcomeMessage,
     logoUrl: resolved.logoUrl,
+    queryTrackingEnabled: row.queryTrackingEnabled === true,
   };
 }
 
@@ -80,6 +83,29 @@ export function updateInstanceSettingsCommand(authz: AuthzContext, input: Instan
         chatDisplayName: input.chatDisplayName || null,
         welcomeMessage: input.welcomeMessage || null,
       }),
+  );
+}
+
+/**
+ * Flip the query-tracking opt-in (`query_signal` logging). A dedicated command
+ * rather than a field on the settings form: it is a one-click privacy switch
+ * (Morgonbriefen's "Slå på spårning" + the settings hub) whose audit trail
+ * should show the flip alone, not a whole-form save.
+ */
+export function setQueryTrackingCommand(authz: AuthzContext, input: QueryTrackingUpdateInput) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.instance_settings.query_tracking.set",
+      ...actorFields(authz),
+      targetType: "instance_settings",
+      targetId: "singleton",
+      params: input,
+    },
+    async () => {
+      await upsertInstanceSettings({ queryTrackingEnabled: input.enabled });
+      invalidateQueryTrackingCache();
+    },
   );
 }
 

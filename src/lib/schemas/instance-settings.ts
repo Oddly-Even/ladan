@@ -23,6 +23,18 @@ export const InstanceSettingsShape = {
 export const InstanceSettingsSchema = z.object(InstanceSettingsShape);
 export type InstanceSettingsInput = z.infer<typeof InstanceSettingsSchema>;
 
+/**
+ * The query-tracking opt-in is toggled separately from the settings form —
+ * it is a one-click privacy switch (settings hub + Morgonbriefen's "Slå på
+ * spårning"), not part of the save-the-whole-resource flow above.
+ */
+export const QueryTrackingShape = {
+  enabled: z.boolean(),
+};
+
+export const QueryTrackingUpdateSchema = z.object(QueryTrackingShape);
+export type QueryTrackingUpdateInput = z.infer<typeof QueryTrackingUpdateSchema>;
+
 /** Accepted logo image MIME types (kept small — these render in a header). */
 export const LOGO_MIME_TYPES = ["image/png", "image/svg+xml", "image/webp"] as const;
 export const LOGO_MAX_BYTES = 512 * 1024;

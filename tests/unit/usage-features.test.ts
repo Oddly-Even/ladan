@@ -34,6 +34,7 @@ const ALL_PHASES = [
   "gap-remediation",
   "source-type-advisor",
   "curated-authoring",
+  "brief-headline",
   "tag-vocabulary",
   "tag-assignment",
   "insights-embed",

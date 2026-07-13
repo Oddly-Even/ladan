@@ -73,7 +73,10 @@ export function WorkersTable({ rows }: { rows: WorkerHeartbeatRow[] }) {
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground py-3 text-[12px]">
-                    {tQueue(r.queueName)}
+                    {/* queue_name is a free-form DB column (workers from other
+                        branches heartbeat too) — an unknown value must render
+                        raw, never crash the page on a missing message. */}
+                    {tQueue.has(r.queueName) ? tQueue(r.queueName) : r.queueName}
                   </TableCell>
                   <TableCell className="py-3 font-mono text-[12px]">
                     {r.crashed ? (

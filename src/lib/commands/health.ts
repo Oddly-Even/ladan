@@ -9,6 +9,8 @@ import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
   loadFailedJobs,
   loadQueueHealth,
+  loadStuckJobs,
+  promoteDelayedJob,
   retryFailedQueueJobs,
   type SurfacedQueue,
 } from "@/lib/queue/health";
@@ -32,6 +34,12 @@ export function loadQueueHealthCommand(authz: AuthzContext) {
 export function loadFailedJobsCommand(authz: AuthzContext) {
   authz.require("read", "Health");
   return loadFailedJobs();
+}
+
+/** Stuck retry-backoff jobs (delayed, attemptsMade > 0) — Väntande omkörningar. */
+export function loadStuckJobsCommand(authz: AuthzContext) {
+  authz.require("read", "Health");
+  return loadStuckJobs();
 }
 
 /** Live worker processes (pid, queue, current task, uptime, crashed). */
@@ -145,5 +153,20 @@ export function retryFailedQueueJobsCommand(authz: AuthzContext, queue: Surfaced
       params: { queue },
     },
     () => retryFailedQueueJobs(queue),
+  );
+}
+
+/** Run ONE stuck retry-backoff job now (the Väntande-omkörningar per-job action). */
+export function promoteDelayedJobCommand(authz: AuthzContext, queue: SurfacedQueue, jobId: string) {
+  authz.require("manage", "Health");
+  return withAudit(
+    {
+      action: "admin.queue.promote_job",
+      ...actorFields(authz),
+      targetType: "queue",
+      targetId: queue,
+      params: { queue, jobId },
+    },
+    async () => ({ promoted: await promoteDelayedJob(queue, jobId) }),
   );
 }

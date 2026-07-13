@@ -19,6 +19,8 @@ export type InstanceSettingsRow = {
   welcomeMessage: string | null;
   logoObjectKey: string | null;
   logoMime: string | null;
+  /** Opt-in `query_signal` logging (null = off) — see `src/lib/analytics/query-tracking.ts`. */
+  queryTrackingEnabled: boolean | null;
 };
 
 /**
@@ -36,6 +38,8 @@ export type InstanceSettingsEditor = {
   displayNamePlaceholder: string;
   welcomePlaceholder: string;
   logoUrl: string | null;
+  /** Query-tracking opt-in — toggled via its own command, shown as a switch. */
+  queryTrackingEnabled: boolean;
 };
 
 /** The effective settings after merging the row over the coded defaults. */

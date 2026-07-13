@@ -22,6 +22,8 @@ export type CallPhase =
   | "gap-remediation"
   | "source-type-advisor"
   | "curated-authoring"
+  // Morgonbriefen: the daily headline/lead-in generation (background).
+  | "brief-headline"
   // Controlled-vocabulary tagging: proposing the taxonomy and classifying
   // resources against the approved set.
   | "tag-vocabulary"

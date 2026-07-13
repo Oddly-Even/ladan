@@ -156,7 +156,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 **Start here**
 
 - [Why Ladan?](docs/why-ladan.md) — data sovereignty, one knowledge brain, retrieval, file workbench
-- [Architecture](docs/architecture.md) · [Operator console IA](docs/operator-console.md)
+- [Architecture](docs/architecture.md) · [Operator console IA](docs/operator-console.md) · [Morning brief (Översikt)](docs/morning-brief.md)
 - [Production deployment](docs/deploy.md) · [Scaling & capacity planning](docs/scaling.md) · [Configuration reference](docs/configuration.md)
 - [Local development](docs/development.md)
 

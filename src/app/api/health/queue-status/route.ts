@@ -3,6 +3,7 @@ import { requireCanApi } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
 import { crawlQueue } from "@/lib/queue/queues";
 import { fileIngestQueue } from "@/lib/queue/file-ingest-queue";
+import { isStuckDelayed } from "@/lib/queue/health";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,10 @@ export async function GET() {
 
   const items = await Promise.all(
     queues.map(async ({ queue, name, maxConcurrency }) => {
-      const [active, waiting, delayed, failed, completed] = await Promise.all([
+      const [active, waiting, delayedJobs, failed, completed] = await Promise.all([
         queue.getActiveCount(),
         queue.getWaitingCount(),
-        queue.getDelayedCount(),
+        queue.getDelayed(0, 499),
         queue.getFailedCount(),
         queue.getCompletedCount(),
       ]);
@@ -33,7 +34,9 @@ export async function GET() {
         name,
         active,
         waiting,
-        delayed,
+        // Stuck retries only — every scheduler parks its next tick in the
+        // delayed set, so the raw count reads as a permanent warning.
+        delayed: delayedJobs.filter(isStuckDelayed).length,
         failed,
         completed,
         maxConcurrency,

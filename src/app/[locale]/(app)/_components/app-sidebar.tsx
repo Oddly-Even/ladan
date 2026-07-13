@@ -45,6 +45,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -192,7 +193,9 @@ export function AppSidebar({
   // hide its icons with no way to reopen them.
   const railCollapsed = sidebarState === "collapsed";
 
-  const integrationsActive = integrations.some((entry) => isHrefActive(pathname, entry.href));
+  // The hub (/integrations) and its vendor children share the prefix, so one
+  // check opens the submenu for all of them.
+  const integrationsActive = isHrefActive(pathname, "/integrations");
   const [integrationsMenuOpen, setIntegrationsMenuOpen] = useState(false);
   const integrationsMenuVisible = integrationsActive || integrationsMenuOpen;
 
@@ -249,36 +252,42 @@ export function AppSidebar({
 
   /**
    * A collapsible nav parent with indented children that auto-expands when one
-   * of its routes is active. Used for the Integrations submenu inside the
-   * Administration group.
+   * of its routes is active. The parent row itself navigates to `href` (the
+   * Integrations hub); a separate chevron action toggles the children, so the
+   * hub is reachable from the sidebar instead of being a dead-end deep link.
    */
   function renderSubmenu(opts: {
     labelKey: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    href: string;
     entries: NavEntry[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
   }) {
     const label = t(opts.labelKey);
     const Icon = opts.icon;
+    const active = isHrefActive(pathname, opts.href, true);
 
     return (
       <Collapsible open={opts.open} onOpenChange={opts.onOpenChange} className="group/collapsible">
         <SidebarMenuItem>
-          <CollapsibleTrigger
-            render={
-              <SidebarMenuButton
-                tooltip={label}
-                className="[&[data-panel-open]_[data-submenu-chevron]]:rotate-90"
-              />
-            }
+          <SidebarMenuButton
+            isActive={active}
+            tooltip={label}
+            render={<Link href={opts.href} aria-current={active ? "page" : undefined} />}
           >
             <Icon strokeWidth={1.75} />
             <span>{label}</span>
-            <ChevronRight
-              data-submenu-chevron
-              className="ml-auto size-4 transition-transform group-data-[collapsible=icon]:hidden"
-            />
+          </SidebarMenuButton>
+          <CollapsibleTrigger
+            render={
+              <SidebarMenuAction
+                aria-label={t("submenuToggle")}
+                className="[&[data-panel-open]>svg]:rotate-90"
+              />
+            }
+          >
+            <ChevronRight className="transition-transform" />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <SidebarMenuSub>{opts.entries.map(renderSubItem)}</SidebarMenuSub>
@@ -384,6 +393,7 @@ export function AppSidebar({
                 ? renderSubmenu({
                     labelKey: "nav.integrations",
                     icon: Blocks,
+                    href: "/integrations",
                     entries: integrations,
                     open: integrationsMenuVisible,
                     onOpenChange: setIntegrationsMenuOpen,

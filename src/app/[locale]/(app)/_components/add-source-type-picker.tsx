@@ -39,9 +39,14 @@ import {
 } from "../collections/[slug]/use-file-upload";
 import { fileFormatLabel } from "@/lib/sources/source-catalog-types";
 
-/** Imperative handle so the source-list drag shortcut can jump straight to the file step. */
+/**
+ * Imperative handle: the source-list drag shortcut jumps straight to the file
+ * step; hidden-trigger hosts (Morgonbriefen's action row) open the picker from
+ * their own button.
+ */
 export type AddSourceHandle = {
   openFileStep: (files?: File[]) => void;
+  openPicker: () => void;
 };
 
 type Step = "picker" | "file";
@@ -87,6 +92,9 @@ export const AddSourceTypePicker = forwardRef<
       setStep("file");
       setQueued(files ? files.filter(isAcceptedFile) : []);
       setPickerOpen(true);
+    },
+    openPicker() {
+      openPicker();
     },
   }));
 

@@ -22,6 +22,7 @@ const EMPTY_ROW: InstanceSettingsRow = {
   welcomeMessage: null,
   logoObjectKey: null,
   logoMime: null,
+  queryTrackingEnabled: null,
 };
 
 let cache: { value: InstanceSettingsRow } | null = null;
@@ -46,6 +47,7 @@ export async function loadInstanceSettingsRow(): Promise<InstanceSettingsRow> {
         welcomeMessage: instanceSettings.welcomeMessage,
         logoObjectKey: instanceSettings.logoObjectKey,
         logoMime: instanceSettings.logoMime,
+        queryTrackingEnabled: instanceSettings.queryTrackingEnabled,
       })
       .from(instanceSettings)
       .where(eq(instanceSettings.id, SINGLETON_ID))

@@ -49,7 +49,36 @@ type CountsQueue = {
       retry(): Promise<void>;
     }[]
   >;
+  getDelayed(start: number, end: number): Promise<DelayedJobHandle[]>;
+  getJob(id: string): Promise<DelayedJobHandle | undefined | null>;
 };
+
+/** Structural view of a delayed BullMQ job — enough to classify + promote it. */
+type DelayedJobHandle = {
+  id?: string;
+  data: unknown;
+  /** > 0 when the job already ran and is waiting out its retry backoff. */
+  attemptsMade?: number;
+  /** Set on jobs a job scheduler parked as its next iteration. */
+  repeatJobKey?: string;
+  /** Epoch ms the job was created. */
+  timestamp?: number;
+  /** Ms after `timestamp` the job becomes runnable. */
+  delay?: number;
+  promote(): Promise<void>;
+};
+
+/**
+ * Whether a delayed job is genuinely STUCK work rather than intentional
+ * scheduling. Every job scheduler keeps its next tick parked in the delayed
+ * set (`repeatJobKey` set), and debounce enqueues sit there by design — only
+ * a job that already ran and failed (`attemptsMade > 0`) waiting out its
+ * retry backoff is something an operator should re-run. Promoting a scheduler
+ * tick would fire daily mining/sweep work early, off-schedule.
+ */
+export function isStuckDelayed(job: { attemptsMade?: number; repeatJobKey?: string }): boolean {
+  return (job.attemptsMade ?? 0) > 0 && !job.repeatJobKey;
+}
 
 type QueueEntry = {
   name: SurfacedQueue;
@@ -117,6 +146,7 @@ export type QueueHealthRow = {
   name: SurfacedQueue;
   active: number;
   waiting: number;
+  /** STUCK retries only (see `isStuckDelayed`) — scheduler ticks don't count. */
   delayed: number;
   failed: number;
   completed: number;
@@ -133,14 +163,15 @@ export async function loadQueueHealth(): Promise<QueueHealthRow[]> {
   const samples = await Promise.all(
     REGISTRY.map(async (entry) => {
       const q = entry.queue();
-      const [active, waiting, delayed, failed, completed] = await Promise.all([
+      const [active, waiting, delayedJobs, failed, completed] = await Promise.all([
         q.getActiveCount(),
         q.getWaitingCount(),
-        q.getDelayedCount(),
+        q.getDelayed(0, RETRY_CAP - 1),
         q.getFailedCount(),
         q.getCompletedCount(),
       ]);
       const failedJobs = failed > 0 ? await q.getFailed(0, FAILED_SAMPLE - 1) : [];
+      const delayed = delayedJobs.filter(isStuckDelayed).length;
       return { entry, active, waiting, delayed, failed, completed, failedJobs };
     }),
   );
@@ -271,11 +302,22 @@ export async function loadFailedJobs(): Promise<FailedJobRow[]> {
   return out;
 }
 
-/** Re-run a queue's failed jobs (moves them back to waiting). Idempotent. */
-export async function retryFailedQueueJobs(name: SurfacedQueue): Promise<{ retried: number }> {
+/**
+ * Re-run a queue's failed jobs (back to waiting) and promote its STUCK delayed
+ * ones so retry backoffs run NOW — Morgonbriefen's "Kör om fördröjda jobb".
+ * Scheduler ticks and debounce jobs are never touched (`isStuckDelayed`).
+ * Idempotent.
+ */
+export async function retryFailedQueueJobs(
+  name: SurfacedQueue,
+): Promise<{ retried: number; promoted: number }> {
   const entry = REGISTRY.find((e) => e.name === name);
   if (!entry) throw new Error(`unknown queue: ${name}`);
-  const failed = await entry.queue().getFailed(0, RETRY_CAP - 1);
+  const q = entry.queue();
+  const [failed, delayed] = await Promise.all([
+    q.getFailed(0, RETRY_CAP - 1),
+    q.getDelayed(0, RETRY_CAP - 1),
+  ]);
   let retried = 0;
   for (const job of failed) {
     // A job can move out of `failed` between fetch and retry (concurrent worker);
@@ -287,5 +329,90 @@ export async function retryFailedQueueJobs(name: SurfacedQueue): Promise<{ retri
       /* already retried/removed */
     }
   }
-  return { retried };
+  let promoted = 0;
+  for (const job of delayed.filter(isStuckDelayed)) {
+    try {
+      await job.promote();
+      promoted += 1;
+    } catch {
+      /* already promoted/removed */
+    }
+  }
+  return { retried, promoted };
+}
+
+/** One stuck retry-backoff job, flattened for lists ("Väntande omkörningar"). */
+export type StuckJobRow = {
+  queue: SurfacedQueue;
+  /** BullMQ job id — the handle `promoteDelayedJob` acts on. */
+  jobId: string;
+  /** Affected source/collection label, reusing the per-queue `describe`. */
+  label: string;
+  /** How many attempts have already run. */
+  attemptsMade: number;
+  /** Epoch ms the backoff expires and the retry runs on its own, or null. */
+  nextRunAt: number | null;
+};
+
+/**
+ * Every stuck retry-backoff job across the surfaced queues — the delayed-set
+ * counterpart of `loadFailedJobs`, with the same label vocabulary. Scheduler
+ * ticks and debounce jobs are excluded; this is only work that already failed
+ * once and is waiting to try again.
+ */
+export async function loadStuckJobs(): Promise<StuckJobRow[]> {
+  const samples = await Promise.all(
+    REGISTRY.map(async (entry) => {
+      const jobs = (await entry.queue().getDelayed(0, FAILED_LIST_CAP - 1)).filter(isStuckDelayed);
+      return { entry, jobs };
+    }),
+  );
+
+  const ids = new Set<string>();
+  for (const s of samples) {
+    for (const job of s.jobs) {
+      const id = s.entry.collectionId(job.data);
+      if (id) ids.add(id);
+    }
+  }
+  const names = new Map<string, string>();
+  if (ids.size > 0) {
+    for (const c of await listCollections()) if (ids.has(c.id)) names.set(c.id, c.name);
+  }
+
+  const out: StuckJobRow[] = [];
+  for (const s of samples) {
+    for (const job of s.jobs) {
+      if (!job.id) continue;
+      const id = s.entry.collectionId(job.data);
+      out.push({
+        queue: s.entry.name,
+        jobId: job.id,
+        label: s.entry.describe(job.data, id ? names.get(id) : undefined),
+        attemptsMade: job.attemptsMade ?? 0,
+        nextRunAt:
+          job.timestamp !== undefined && job.delay !== undefined ? job.timestamp + job.delay : null,
+      });
+    }
+  }
+  out.sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0));
+  return out;
+}
+
+/**
+ * Promote ONE stuck job by handle so its retry runs now. Refuses scheduler
+ * ticks (the classifier guards even a hand-crafted id). Returns false when the
+ * job is gone or not stuck — the caller surfaces that as "already ran".
+ */
+export async function promoteDelayedJob(name: SurfacedQueue, jobId: string): Promise<boolean> {
+  const entry = REGISTRY.find((e) => e.name === name);
+  if (!entry) throw new Error(`unknown queue: ${name}`);
+  const job = await entry.queue().getJob(jobId);
+  if (!job || !isStuckDelayed(job)) return false;
+  try {
+    await job.promote();
+    return true;
+  } catch {
+    return false; // already promoted/active/removed
+  }
 }
