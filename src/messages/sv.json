@@ -490,11 +490,27 @@
       "approving": "Godkänner…",
       "approved": "Godkände {count} tagg(ar)."
     },
+    "add": {
+      "action": "Lägg till tagg",
+      "title": "Lägg till tagg",
+      "description": "Lägg till en kanonisk tagg direkt i den godkända ordlistan. Nyckeln härleds från namnet.",
+      "labelLabel": "Namn",
+      "labelPlaceholder": "t.ex. Bygglov",
+      "descriptionLabel": "Beskrivning (valfritt)",
+      "descriptionPlaceholder": "En rad om vad taggen täcker",
+      "descriptionHint": "Beskrivningen styr AI-klassificeringen och hjälper andra operatörer.",
+      "facetLabel": "Facett (valfritt)",
+      "facetNone": "Ingen facett",
+      "submit": "Lägg till",
+      "adding": "Lägger till…",
+      "added": "Taggen ”{label}” lades till i ordlistan.",
+      "exists": "Taggen finns redan i ordlistan (nyckel: {key})."
+    },
     "vocabulary": {
       "title": "Godkänd ordlista",
       "subtitle": "De kanoniska taggar som AI-tilldelning utgår från. Kandidattaggar väntar på godkännande.",
       "emptyTitle": "Inga taggar än",
-      "emptyDescription": "Använd Föreslå taggar för att ta fram en startordlista och godkänn sedan de som passar.",
+      "emptyDescription": "Använd Föreslå taggar för att ta fram en startordlista, eller lägg till taggar manuellt med Lägg till tagg.",
       "deleted": "Tagg borttagen.",
       "delete": "Ta bort tagg",
       "columns": {
@@ -4425,6 +4441,7 @@
       "all": "Alla",
       "web": "Webb",
       "push": "Push",
+      "upload": "Uppladdningar",
       "curated": "Kurerade",
       "dataset": "Öppna data"
     },

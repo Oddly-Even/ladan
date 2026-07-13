@@ -23,6 +23,7 @@ import {
   deleteVocabulary,
   listVocabulary,
   loadApprovedByKeys,
+  loadVocabularyByKey,
   tagUsageCounts,
   upsertVocabulary,
   vocabularyKey,
@@ -34,6 +35,7 @@ import {
   ResourceTagProposalSchema,
   TagFacetSchema,
   VocabularyProposalSchema,
+  type AddVocabularyEntry,
   type ApplyResourceTags,
   type ApplyVocabulary,
   type ResourceTagProposal,
@@ -194,6 +196,56 @@ export function hydrateVocabulary(
   }
 
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Add vocabulary entry (manual)
+// ---------------------------------------------------------------------------
+
+export type AddVocabularyEntryResult =
+  | { ok: true; key: string; label: string }
+  | { ok: false; reason: "exists"; key: string };
+
+/**
+ * Hand-add one canonical tag straight into the approved vocabulary — the
+ * operator path next to the AI suggest→approve flow. The key is derived from
+ * the label (same slugging as the hydrator). An existing candidate row is
+ * promoted; an existing approved key is reported back instead of silently
+ * overwritten.
+ */
+export async function addTagVocabularyEntryCommand(
+  authz: AuthzContext,
+  input: AddVocabularyEntry,
+): Promise<AddVocabularyEntryResult> {
+  authz.require("manage", "Tag");
+
+  const label = input.label.trim();
+  const key = vocabularyKey(label);
+  const existing = await loadVocabularyByKey(key);
+  if (existing && existing.status === "approved") return { ok: false, reason: "exists", key };
+
+  await withAudit(
+    {
+      action: "admin.tag_vocabulary.update",
+      ...actorFields(authz),
+      targetType: "tag_vocabulary",
+      targetId: null,
+      params: { add: key },
+    },
+    () =>
+      upsertVocabulary([
+        {
+          key,
+          label,
+          description: input.description?.trim() || null,
+          facet: input.facet ?? null,
+          status: "approved",
+          source: "operator",
+        },
+      ]),
+  );
+
+  return { ok: true, key, label };
 }
 
 // ---------------------------------------------------------------------------

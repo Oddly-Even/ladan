@@ -97,6 +97,21 @@ export const VocabularyEntrySchema = z.object({
 });
 export type VocabularyEntry = z.infer<typeof VocabularyEntrySchema>;
 
+export const AddVocabularyEntryShape = {
+  label: z.string().min(1).max(60).describe("Display label; the canonical key is derived from it."),
+  description: z
+    .string()
+    .max(500)
+    .nullable()
+    .optional()
+    .describe("One line on what the tag covers — steers the AI classifier."),
+  facet: TagFacetSchema.nullable().optional(),
+};
+export const AddVocabularyEntrySchema = z
+  .object(AddVocabularyEntryShape)
+  .openapi("AddVocabularyEntry");
+export type AddVocabularyEntry = z.infer<typeof AddVocabularyEntrySchema>;
+
 export const ApplyVocabularyShape = {
   approve: z
     .array(VocabularyEntrySchema)

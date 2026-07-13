@@ -4,12 +4,16 @@ import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { SourceViewCounts } from "@/lib/sources/view-counts";
 
-export type SourceView = "all" | "web" | "push" | "curated" | "dataset";
+export type SourceView = "all" | "web" | "push" | "upload" | "curated" | "dataset";
 
 const VIEWS: { value: SourceView; href: string }[] = [
   { value: "all", href: "/sources" },
   { value: "web", href: "/crawls" },
   { value: "push", href: "/sources/push" },
+  // Uploads have no spoke page (files live inside their collection) — the view
+  // is the consolidated list pre-filtered, so every kind has a tab and the
+  // per-view counts account for the whole "Alla" total.
+  { value: "upload", href: "/sources?kind=manual_upload" },
   { value: "curated", href: "/sources/curated" },
   { value: "dataset", href: "/open-data" },
 ];

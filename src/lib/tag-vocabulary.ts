@@ -49,6 +49,11 @@ export async function listVocabulary(
   return rows.sort((a, b) => a.label.localeCompare(b.label));
 }
 
+export async function loadVocabularyByKey(key: string): Promise<TagVocabularyRow | null> {
+  const [row] = await db.select().from(tagVocabulary).where(eq(tagVocabulary.key, key)).limit(1);
+  return row ?? null;
+}
+
 /** The set of keys that may be assigned (approved rows only). */
 export async function listApprovedKeys(): Promise<Set<string>> {
   const rows = await db

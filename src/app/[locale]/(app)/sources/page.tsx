@@ -293,7 +293,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
         }
       />
 
-      <SourceViewSwitcher active="all" counts={viewCounts} />
+      <SourceViewSwitcher
+        active={kindFilter === "manual_upload" ? "upload" : "all"}
+        counts={viewCounts}
+      />
 
       <KpiGrid>
         <KpiCell

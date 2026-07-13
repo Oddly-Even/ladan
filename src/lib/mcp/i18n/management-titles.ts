@@ -218,6 +218,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   apply_gap_remediation: "Tillämpa åtgärder för kunskapslucka",
   // tags
   list_tag_vocabulary: "Lista taggordlista",
+  add_tag_vocabulary_entry: "Lägg till tagg i ordlistan",
   suggest_tag_vocabulary: "Föreslå taggordlista",
   apply_tag_vocabulary: "Tillämpa taggordlista",
   suggest_resource_tags: "Föreslå taggar",

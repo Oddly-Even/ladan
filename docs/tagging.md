@@ -76,6 +76,10 @@ The Tags page is where the vocabulary is curated:
   set (default ceiling 24). Each candidate carries a label, key, optional facet
   and description, and a `mergeFrom` list of existing free-form keys it should
   absorb. You pick which candidates to approve.
+- **Add tag.** The manual path next to the AI flow: a label (the key is derived
+  from it), an optional description, and an optional facet, added straight into
+  the approved vocabulary with `source: "operator"`. An existing candidate is
+  promoted; an already-approved key is reported back, never overwritten.
 - **Approved vocabulary table.** The canonical tags with per-key usage counts.
   Delete the ones that no longer fit.
 - **Tags outside the vocabulary.** Content tags in use that are not approved yet,
@@ -112,6 +116,7 @@ The behavior lives in shared commands, called from both the web UI and the
 [management MCP server](./management-mcp.md), so the two never drift:
 
 - `list_tag_vocabulary` (read) returns the vocabulary plus per-key usage.
+- `add_tag_vocabulary_entry` hand-adds one canonical tag as approved.
 - `suggest_tag_vocabulary` (read) proposes a bounded vocabulary.
 - `apply_tag_vocabulary` approves entries and merges off-vocabulary tags.
 - `suggest_resource_tags` (read) classifies collections or sources against the
@@ -120,7 +125,7 @@ The behavior lives in shared commands, called from both the web UI and the
 
 ## Audit
 
-Approving a vocabulary, merging tags, and deleting tags audit under
+Adding, approving, merging, and deleting vocabulary tags audit under
 `admin.tag_vocabulary.update`. Applying tags to a resource composes the existing
 audited tag setters, so each assignment carries its own row
 (`admin.collection.update` or `admin.crawl_source.update` with a `set-tags`
@@ -137,5 +142,5 @@ Source: `src/lib/tag-vocabulary.ts`, `src/lib/commands/tags.ts`,
 `setSourceContentTagsAction`, `setDataSourceContentTagsAction`),
 `src/app/actions/tags.ts` (`listContentTagOptionsAction`),
 `src/lib/mcp/tools/management/registry.ts` (`list_tag_vocabulary`,
-`suggest_tag_vocabulary`, `apply_tag_vocabulary`, `suggest_resource_tags`,
-`apply_resource_tags`).
+`add_tag_vocabulary_entry`, `suggest_tag_vocabulary`, `apply_tag_vocabulary`,
+`suggest_resource_tags`, `apply_resource_tags`).

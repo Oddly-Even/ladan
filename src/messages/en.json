@@ -490,11 +490,27 @@
       "approving": "Approving…",
       "approved": "Approved {count} tag(s)."
     },
+    "add": {
+      "action": "Add tag",
+      "title": "Add tag",
+      "description": "Add a canonical tag straight into the approved vocabulary. The key is derived from the name.",
+      "labelLabel": "Name",
+      "labelPlaceholder": "e.g. Building permits",
+      "descriptionLabel": "Description (optional)",
+      "descriptionPlaceholder": "One line on what the tag covers",
+      "descriptionHint": "The description steers AI classification and helps other operators.",
+      "facetLabel": "Facet (optional)",
+      "facetNone": "No facet",
+      "submit": "Add",
+      "adding": "Adding…",
+      "added": "The tag “{label}” was added to the vocabulary.",
+      "exists": "The tag already exists in the vocabulary (key: {key})."
+    },
     "vocabulary": {
       "title": "Approved vocabulary",
       "subtitle": "The canonical tags AI assignment draws from. Candidate tags await approval.",
       "emptyTitle": "No tags yet",
-      "emptyDescription": "Use Suggest tags to propose a starter vocabulary, then approve the ones that fit.",
+      "emptyDescription": "Use Suggest tags to propose a starter vocabulary, or add tags manually with Add tag.",
       "deleted": "Tag removed.",
       "delete": "Delete tag",
       "columns": {
@@ -4450,6 +4466,7 @@
       "all": "All",
       "web": "Web",
       "push": "Push",
+      "upload": "Uploads",
       "curated": "Curated",
       "dataset": "Open data"
     },

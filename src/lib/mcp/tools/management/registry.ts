@@ -410,6 +410,7 @@ import {
   SuggestGapRemediationShape,
 } from "@/lib/schemas/gap-remediation";
 import {
+  addTagVocabularyEntryCommand,
   applyResourceTagsCommand,
   applyTagVocabularyCommand,
   listTagVocabularyCommand,
@@ -419,6 +420,8 @@ import {
   suggestTagVocabularyCommand,
 } from "@/lib/commands/tags";
 import {
+  AddVocabularyEntrySchema,
+  AddVocabularyEntryShape,
   ApplyResourceTagsSchema,
   ApplyResourceTagsShape,
   ApplyVocabularySchema,
@@ -3310,6 +3313,24 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     SuggestVocabularyShape,
     { readOnly: true, present: renderVocabularySuggestion },
     (authz, input) => suggestTagVocabularyCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "add_tag_vocabulary_entry",
+      resource: "tags",
+      title: "Add tag vocabulary entry",
+      description:
+        "Hand-add one canonical tag straight into the APPROVED vocabulary (key derived from the label). " +
+        "An existing candidate row is promoted; an already-approved key is reported back, not overwritten. " +
+        "Use apply_tag_vocabulary for batch approval of AI-suggested entries.",
+    },
+    AddVocabularyEntrySchema,
+    AddVocabularyEntryShape,
+    {
+      destructive: true,
+      confirmSummary: (i) => `Add "${i.label}" to the approved tag vocabulary.`,
+    },
+    (authz, input) => addTagVocabularyEntryCommand(authz, input),
   ),
   bodyOp(
     {

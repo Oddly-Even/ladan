@@ -3,14 +3,19 @@
 import { useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useAbility } from "@casl/react";
-import { Sparkles, Tags, Trash2 } from "lucide-react";
+import { Plus, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import type { AppAbility } from "@/lib/auth/rbac";
-import type { TagUsage, TagVocabularyRow } from "@/lib/tag-vocabulary";
-import type { VocabularyCandidate, SuggestVocabularyResult } from "@/lib/commands/tags";
+import type { TagUsage, TagVocabularyRow, TagVocabularyFacet } from "@/lib/tag-vocabulary";
+import type {
+  AddVocabularyEntryResult,
+  VocabularyCandidate,
+  SuggestVocabularyResult,
+} from "@/lib/commands/tags";
 import {
+  addTagVocabularyEntryAction,
   applyTagVocabularyAction,
   deleteTagVocabularyAction,
   suggestTagVocabularyAction,
@@ -21,6 +26,9 @@ import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Select,
@@ -67,8 +75,13 @@ export function TagsManager({
       {canManage ? <SuggestVocabularyControl /> : null}
 
       <section className="grid gap-3">
-        <h2 className="text-foreground text-[15px] font-semibold">{t("vocabulary.title")}</h2>
-        <p className="text-muted-foreground text-[13px]">{t("vocabulary.subtitle")}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-foreground text-[15px] font-semibold">{t("vocabulary.title")}</h2>
+            <p className="text-muted-foreground text-[13px]">{t("vocabulary.subtitle")}</p>
+          </div>
+          {canManage ? <AddTagControl /> : null}
+        </div>
         {rows.length === 0 ? (
           <EmptyState
             icon={<Sparkles className="size-5" aria-hidden />}
@@ -84,6 +97,113 @@ export function TagsManager({
         <ConsolidateSection offVocabulary={offVocabulary} approved={approvedRows} />
       ) : null}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add tag manually
+// ---------------------------------------------------------------------------
+
+const NO_FACET = "__none__";
+
+function AddTagControl() {
+  const t = useTranslations("Tags");
+  const [open, setOpen] = useState(false);
+  const [label, setLabel] = useState("");
+  const [description, setDescription] = useState("");
+  const [facet, setFacet] = useState<string>(NO_FACET);
+  const [isPending, startTransition] = useTransition();
+
+  const reset = () => {
+    setLabel("");
+    setDescription("");
+    setFacet(NO_FACET);
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!label.trim()) return;
+    startTransition(async () => {
+      try {
+        const res = (await addTagVocabularyEntryAction({
+          label: label.trim(),
+          description: description.trim() || null,
+          facet: facet === NO_FACET ? null : (facet as TagVocabularyFacet),
+        })) as AddVocabularyEntryResult;
+        if (!res.ok) {
+          toast.error(t("add.exists", { key: res.key }));
+          return;
+        }
+        toast.success(t("add.added", { label: res.label }));
+        setOpen(false);
+        reset();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Plus className="size-4" aria-hidden />
+        {t("add.action")}
+      </Button>
+      <FormDialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) reset();
+        }}
+        title={t("add.title")}
+        description={t("add.description")}
+        onSubmit={submit}
+        submitLabel={isPending ? t("add.adding") : t("add.submit")}
+        submitting={isPending}
+        submitDisabled={!label.trim()}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="addTagLabel">{t("add.labelLabel")}</Label>
+          <Input
+            id="addTagLabel"
+            required
+            maxLength={60}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder={t("add.labelPlaceholder")}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="addTagDescription">{t("add.descriptionLabel")}</Label>
+          <Input
+            id="addTagDescription"
+            maxLength={500}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={t("add.descriptionPlaceholder")}
+          />
+          <p className="text-muted-foreground text-xs">{t("add.descriptionHint")}</p>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="addTagFacet">{t("add.facetLabel")}</Label>
+          <Select value={facet} onValueChange={(v) => setFacet((v as string) || NO_FACET)}>
+            <SelectTrigger id="addTagFacet" className="w-full">
+              <SelectValue>
+                {(v: unknown) => (v === NO_FACET ? t("add.facetNone") : t(`facet.${v}`))}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_FACET}>{t("add.facetNone")}</SelectItem>
+              {(["topic", "content-type", "audience"] as const).map((f) => (
+                <SelectItem key={f} value={f}>
+                  {t(`facet.${f}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </FormDialog>
+    </>
   );
 }
 

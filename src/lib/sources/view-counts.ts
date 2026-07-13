@@ -13,6 +13,8 @@ export type SourceViewCounts = {
    */
   web: number;
   push: number;
+  /** Manual uploads have no spoke page — their view is /sources?kind=manual_upload. */
+  upload: number;
   dataset: number;
   curated: number;
 };
@@ -30,12 +32,14 @@ export async function loadSourceViewCounts(): Promise<SourceViewCounts> {
     all: 0,
     web: Number(webRow?.count ?? 0),
     push: 0,
+    upload: 0,
     dataset: 0,
     curated: 0,
   };
   for (const row of byKind) {
     counts.all += row.count;
-    if (row.kind === "push" || row.kind === "dataset" || row.kind === "curated")
+    if (row.kind === "manual_upload") counts.upload += row.count;
+    else if (row.kind === "push" || row.kind === "dataset" || row.kind === "curated")
       counts[row.kind] += row.count;
   }
   return counts;

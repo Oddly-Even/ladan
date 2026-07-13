@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { authzFromSession, requireCan } from "@/lib/auth/authz";
 import {
+  AddVocabularyEntrySchema,
   ApplyResourceTagsSchema,
   ApplyVocabularySchema,
   SuggestResourceTagsSchema,
   SuggestVocabularySchema,
 } from "@/lib/schemas/tag-vocabulary";
 import {
+  addTagVocabularyEntryCommand,
   applyResourceTagsCommand,
   applyTagVocabularyCommand,
   deleteTagVocabularyCommand,
@@ -41,6 +43,16 @@ export async function suggestTagVocabularyAction(input: unknown) {
     await authzFromSession(),
     SuggestVocabularySchema.parse(input),
   );
+}
+
+/** Hand-add one canonical tag straight into the approved vocabulary. */
+export async function addTagVocabularyEntryAction(input: unknown) {
+  const result = await addTagVocabularyEntryCommand(
+    await authzFromSession(),
+    AddVocabularyEntrySchema.parse(input),
+  );
+  revalidatePath("/tags");
+  return result;
 }
 
 /** Approve vocabulary entries and/or merge off-vocabulary tags into canonical ones. */
