@@ -166,7 +166,9 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       : null;
     return {
       id: source.id,
-      name: source.name,
+      // Upload containers are machine-created ("Manual uploads") — show the
+      // localized kind label instead; search/sort then match what is displayed.
+      name: source.kind === "manual_upload" ? t("uploadContainerName") : source.name,
       slug: source.slug,
       kind: source.kind,
       authorityTier: source.authorityTier,
@@ -289,6 +291,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             availableCollections={availableCollections}
             embeddingModels={modelOptions.models}
             defaultEmbeddingModelId={modelOptions.defaultId}
+            trigger={kindFilter === "manual_upload" ? "file" : "picker"}
           />
         }
       />

@@ -24,6 +24,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
 import { Link, useRouter } from "@/i18n/navigation";
 import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
@@ -63,6 +71,11 @@ export const AddSourceTypePicker = forwardRef<
     maxUploadMb?: number;
     /** Hide the built-in trigger button (when the parent renders its own). */
     hideTrigger?: boolean;
+    /**
+     * What the built-in trigger opens: the type picker (default), or straight
+     * into the file-upload step — the Uppladdningar view's direct action.
+     */
+    trigger?: "picker" | "file";
   }
 >(function AddSourceTypePicker(
   {
@@ -73,6 +86,7 @@ export const AddSourceTypePicker = forwardRef<
     defaultEmbeddingModelId,
     maxUploadMb = 50,
     hideTrigger,
+    trigger = "picker",
   },
   ref,
 ) {
@@ -88,15 +102,17 @@ export const AddSourceTypePicker = forwardRef<
   const [queued, setQueued] = useState<File[]>([]);
 
   useImperativeHandle(ref, () => ({
-    openFileStep(files) {
-      setStep("file");
-      setQueued(files ? files.filter(isAcceptedFile) : []);
-      setPickerOpen(true);
-    },
+    openFileStep,
     openPicker() {
       openPicker();
     },
   }));
+
+  function openFileStep(files?: File[]) {
+    setStep("file");
+    setQueued(files ? files.filter(isAcceptedFile) : []);
+    setPickerOpen(true);
+  }
 
   function openPicker() {
     setStep("picker");
@@ -131,7 +147,11 @@ export const AddSourceTypePicker = forwardRef<
 
   return (
     <>
-      {hideTrigger ? null : <Button onClick={openPicker}>{t("openButton")}</Button>}
+      {hideTrigger ? null : trigger === "file" ? (
+        <Button onClick={() => openFileStep()}>{t("uploadButton")}</Button>
+      ) : (
+        <Button onClick={openPicker}>{t("openButton")}</Button>
+      )}
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -189,7 +209,8 @@ export const AddSourceTypePicker = forwardRef<
             </>
           ) : (
             <FileUploadStep
-              collectionSlug={collectionSlug ?? ""}
+              fixedCollectionSlug={collectionSlug}
+              collections={availableCollections ?? []}
               queued={queued}
               setQueued={setQueued}
               maxUploadMb={maxUploadMb}
@@ -297,14 +318,17 @@ function TypeCard({
 }
 
 function FileUploadStep({
-  collectionSlug,
+  fixedCollectionSlug,
+  collections,
   queued,
   setQueued,
   maxUploadMb,
   onBack,
   onDone,
 }: {
-  collectionSlug: string;
+  /** Host page's collection — set on collection pages, absent on /sources and Morgonbriefen. */
+  fixedCollectionSlug: string | undefined;
+  collections: AvailableCollection[];
   queued: File[];
   setQueued: (next: File[]) => void;
   maxUploadMb: number;
@@ -315,7 +339,10 @@ function FileUploadStep({
   const tUpload = useTranslations("Collections.files.upload");
   const tBytes = useTranslations("Collections.files.bytes");
   const router = useRouter();
-  const { uploadFiles, accept } = useFileUpload(collectionSlug);
+  // Files upload INTO a kunskapsyta — hosts without a fixed one (the /sources
+  // and Morgonbriefen pickers) choose the target here.
+  const [targetSlug, setTargetSlug] = useState(fixedCollectionSlug ?? collections[0]?.slug ?? "");
+  const { uploadFiles, accept } = useFileUpload(targetSlug);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -336,7 +363,7 @@ function FileUploadStep({
   }
 
   async function onSubmit() {
-    if (queued.length === 0) return;
+    if (queued.length === 0 || !targetSlug) return;
     setBusy(true);
     try {
       await uploadFiles(queued);
@@ -363,6 +390,31 @@ function FileUploadStep({
         <ChevronLeft className="size-3.5" aria-hidden />
         {t("fileStepBack")}
       </button>
+
+      {!fixedCollectionSlug ? (
+        collections.length > 0 ? (
+          <div className="grid gap-2">
+            <Label htmlFor="uploadTargetSpace">{t("fileSpaceLabel")}</Label>
+            <Select value={targetSlug} onValueChange={(v) => v && setTargetSlug(v as string)}>
+              <SelectTrigger id="uploadTargetSpace" className="w-full">
+                {/* Base UI Select.Value renders the raw value — map slug → name. */}
+                <SelectValue>
+                  {(v: unknown) => collections.find((c) => c.slug === v)?.name ?? String(v)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {collections.map((c) => (
+                  <SelectItem key={c.slug} value={c.slug}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-[13px]">{t("fileNoSpaces")}</p>
+        )
+      ) : null}
 
       <input
         ref={inputRef}
@@ -450,7 +502,7 @@ function FileUploadStep({
         <Button variant="ghost" onClick={onBack} disabled={busy}>
           {tUpload("cancel")}
         </Button>
-        <Button onClick={onSubmit} disabled={busy || queued.length === 0}>
+        <Button onClick={onSubmit} disabled={busy || queued.length === 0 || !targetSlug}>
           {queued.length > 0 ? t("fileSubmit", { count: queued.length }) : t("fileSubmitEmpty")}
         </Button>
       </div>

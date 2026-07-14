@@ -21,7 +21,6 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -423,19 +422,22 @@ export function SourceCatalogPanel({
             const groupSome = shown.some((e) => selected.has(e.id)) && !groupSelected;
             return (
               <div key={group.kind} className="border-border border-b last:border-b-0">
-                {/* Group header. */}
-                <div className="hover:bg-surface-2/40 flex items-center gap-3 px-4 py-2.5">
+                {/* Group header — mono eyebrow on a tinted band so it reads as
+                    a section divider, not another source row. */}
+                <div className="bg-surface-2/60 flex items-center gap-3 px-4 py-2">
                   <Checkbox
                     checked={groupSelected}
                     indeterminate={groupSome}
                     onCheckedChange={() => toggleGroup(group.kind, shown)}
                     aria-label={t(`group.${group.kind}`)}
                   />
-                  <span className="bg-brand-muted/50 text-brand grid size-7 place-items-center rounded-md">
-                    <Icon className="size-4" strokeWidth={1.75} aria-hidden />
+                  <Icon className="text-muted-foreground size-3.5" strokeWidth={1.75} aria-hidden />
+                  <span className="text-muted-foreground font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+                    {t(`group.${group.kind}`)}
                   </span>
-                  <span className="text-[15px] font-semibold">{t(`group.${group.kind}`)}</span>
-                  <Badge variant="neutral">{group.count}</Badge>
+                  <span className="text-muted-foreground text-[11px] tabular-nums">
+                    {group.count}
+                  </span>
                   <button
                     type="button"
                     aria-label={t("toggleGroup")}

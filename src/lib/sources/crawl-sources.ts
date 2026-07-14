@@ -1083,11 +1083,20 @@ export async function rootPageTitleForSource(
   sourceId: string,
   seedUrl: string,
 ): Promise<string | null> {
+  // The indexed page's external_id may carry a trailing slash the stored seed
+  // URL lacks (or vice versa) — match both, or the header falls back to an
+  // arbitrary page's title.
+  const seedVariants = [
+    seedUrl,
+    seedUrl.endsWith("/") ? seedUrl.slice(0, -1) : `${seedUrl}/`,
+  ].filter(Boolean);
   const [seed] = await db
     .select({ title: sourceDocument.title })
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
-    .where(and(eq(dataSource.crawlSourceId, sourceId), eq(sourceDocument.externalId, seedUrl)))
+    .where(
+      and(eq(dataSource.crawlSourceId, sourceId), inArray(sourceDocument.externalId, seedVariants)),
+    )
     .limit(1);
   if (seed?.title) return seed.title;
   const [fallback] = await db

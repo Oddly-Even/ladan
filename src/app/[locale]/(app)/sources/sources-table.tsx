@@ -57,7 +57,8 @@ function hrefFor(source: SourceRow): string {
   if (source.kind === "curated") return `/sources/curated/${source.id}`;
   if (source.kind === "push") return `/sources/push/${source.id}`;
   if (source.kind === "dataset") return `/sources/dataset/${source.id}`;
-  return `/collections/${source.collectionSlug}`;
+  // Uploads are files inside their kunskapsyta — land on its source catalog tab.
+  return `/collections/${source.collectionSlug}?tab=crawls`;
 }
 
 function KindBadge({ kind, label }: { kind: SourceRow["kind"]; label: string }) {

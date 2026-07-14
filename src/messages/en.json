@@ -2860,8 +2860,8 @@
       },
       "cadence": {
         "manual": "manual update",
-        "everyDays": "every {days} days",
-        "everyHours": "every {hours} hours"
+        "everyDays": "{days, plural, one {daily} other {every # days}}",
+        "everyHours": "{hours, plural, one {hourly} other {every # hours}}"
       },
       "metric": {
         "pages": "Pages",
@@ -4370,6 +4370,9 @@
       "curatedDescription": "When only your staff knows it: guidance, exceptions and internal practice. You write it in markdown.",
       "fileTitle": "File",
       "fileDescription": "Upload PDF, DOCX, Markdown, TXT, CSV or XLSX.",
+      "uploadButton": "+ Upload file",
+      "fileSpaceLabel": "Knowledge space",
+      "fileNoSpaces": "Create a knowledge space first — files always upload into a knowledge space.",
       "fileStepTitle": "Upload files",
       "fileStepDescription": "A file is just a source type — it lands in the Files group.",
       "fileStepBack": "All source types",
@@ -4438,6 +4441,7 @@
         "curated": "Curated"
       },
       "failedCount": "{count} failed",
+      "uploadContainerName": "Uploaded files",
       "rowActions": "Row actions",
       "rowActionsMenu": {
         "runNow": "Run now",

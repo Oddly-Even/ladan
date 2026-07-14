@@ -19,8 +19,10 @@ export default async function SourceRedirectPage({
       query.set(key, value);
     }
   }
-  const suffix = query.toString();
-  const withQuery = (href: string) => (suffix ? `${href}?${suffix}` : href);
+  const withQuery = (href: string) => {
+    const suffix = query.toString();
+    return suffix ? `${href}?${suffix}` : href;
+  };
   const source = await loadDataSource(sourceId);
   // Mirrors hrefFor() in ../sources-table.tsx — each kind lands on its
   // management surface; manual uploads live inside their collection.
@@ -39,6 +41,8 @@ export default async function SourceRedirectPage({
   const collection = source
     ? (await listCollectionsWithStats()).find((candidate) => candidate.id === source.collectionId)
     : null;
+  // Upload containers land on the kunskapsyta's source catalog tab.
+  if (source?.kind === "manual_upload") query.set("tab", "crawls");
   redirect({
     href: collection ? withQuery(`/collections/${collection.slug}`) : "/sources",
     locale,

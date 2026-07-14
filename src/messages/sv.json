@@ -2835,8 +2835,8 @@
       },
       "cadence": {
         "manual": "manuell uppdatering",
-        "everyDays": "var {days}:e dag",
-        "everyHours": "var {hours}:e timme"
+        "everyDays": "{days, plural, one {dagligen} other {var #:e dag}}",
+        "everyHours": "{hours, plural, one {varje timme} other {var #:e timme}}"
       },
       "metric": {
         "pages": "Sidor",
@@ -4345,6 +4345,9 @@
       "curatedDescription": "När bara din personal kan det: riktlinjer, undantag och praxis. Du skriver det i markdown.",
       "fileTitle": "Fil",
       "fileDescription": "Ladda upp PDF, DOCX, Markdown, TXT, CSV eller XLSX.",
+      "uploadButton": "+ Ladda upp fil",
+      "fileSpaceLabel": "Kunskapsyta",
+      "fileNoSpaces": "Skapa en kunskapsyta först — filer laddas alltid upp till en kunskapsyta.",
       "fileStepTitle": "Ladda upp filer",
       "fileStepDescription": "En fil är bara en källtyp — den hamnar i Filer-gruppen.",
       "fileStepBack": "Alla källtyper",
@@ -4413,6 +4416,7 @@
         "curated": "Kurerad"
       },
       "failedCount": "{count} misslyckade",
+      "uploadContainerName": "Uppladdade filer",
       "rowActions": "Radåtgärder",
       "rowActionsMenu": {
         "runNow": "Kör nu",
