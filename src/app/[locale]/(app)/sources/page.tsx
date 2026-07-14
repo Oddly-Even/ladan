@@ -214,11 +214,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     const v = firstParam(params.tag);
     return tagOptions.some((o) => o.value === v) ? v : "all";
   })();
-  const KINDS = ["web", "push", "manual_upload", "dataset", "curated"] as const;
-  const kindFilter = (() => {
-    const v = firstParam(params.kind);
-    return (KINDS as readonly string[]).includes(v) ? v : "all";
-  })();
+  // ?kind=manual_upload is the Uppladdningar tab's address (uploads have no
+  // spoke page), not a filter — mirrors the ?type= tab on /mcp-servers. Any
+  // other kind value is ignored; the view switcher owns type navigation.
+  const uploadView = firstParam(params.kind) === "manual_upload";
   const statusFilter = (() => {
     const v = firstParam(params.status);
     return v === "attention" || v === "ok" || v === "running" ? v : "all";
@@ -229,7 +228,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
   const normalizedQuery = query.trim().toLowerCase();
   const rows = sortRows(
     allRows.filter((r) => {
-      if (kindFilter !== "all" && r.kind !== kindFilter) return false;
+      if (uploadView && r.kind !== "manual_upload") return false;
       if (statusFilter === "attention" && !r.attention) return false;
       if (statusFilter === "ok" && r.attention) return false;
       if (statusFilter === "running" && !(r.runStatus !== null || r.indexingDocumentCount > 0))
@@ -244,6 +243,11 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     sortValue,
     DEFAULT_SORT,
   );
+  // On the upload tab the summary's denominator is upload rows only, so
+  // "Visar X av Y" never implies rows hidden by something other than the facets.
+  const totalInView = uploadView
+    ? allRows.filter((r) => r.kind === "manual_upload").length
+    : allRows.length;
 
   const requestedPage = positiveInt(firstParam(params.page));
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -276,10 +280,11 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     };
   });
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "sort", "tag", "kind", "status"] as const) {
+  for (const key of ["q", "sort", "tag", "status"] as const) {
     const value = firstParam(params[key]);
     if (value) paginationParams.set(key, value);
   }
+  if (uploadView) paginationParams.set("kind", "manual_upload");
 
   return (
     <div className="grid gap-6">
@@ -291,15 +296,12 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             availableCollections={availableCollections}
             embeddingModels={modelOptions.models}
             defaultEmbeddingModelId={modelOptions.defaultId}
-            trigger={kindFilter === "manual_upload" ? "file" : "picker"}
+            trigger={uploadView ? "file" : "picker"}
           />
         }
       />
 
-      <SourceViewSwitcher
-        active={kindFilter === "manual_upload" ? "upload" : "all"}
-        counts={viewCounts}
-      />
+      <SourceViewSwitcher active={uploadView ? "upload" : "all"} counts={viewCounts} />
 
       <KpiGrid>
         <KpiCell
@@ -352,17 +354,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             resetLabel={t("filters.reset")}
             emptyLabel={tCommon("noMatches")}
             facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
-            resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
+            resultSummary={t("filters.results", { count: rows.length, total: totalInView })}
             filters={[
-              {
-                name: "kind",
-                label: t("filters.kindLabel"),
-                value: kindFilter,
-                options: [
-                  { value: "all", label: t("filters.allKinds") },
-                  ...KINDS.map((kind) => ({ value: kind, label: t(`kind.${kind}`) })),
-                ],
-              },
               {
                 name: "status",
                 label: t("filters.statusLabel"),

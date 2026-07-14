@@ -4402,8 +4402,6 @@
         "emptyDescription": "Adjust your search to see more sources.",
         "tagLabel": "Tag",
         "allTags": "All tags",
-        "kindLabel": "Kind",
-        "allKinds": "All kinds",
         "statusLabel": "Status",
         "allStatuses": "All statuses"
       },

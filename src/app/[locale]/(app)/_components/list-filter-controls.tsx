@@ -198,10 +198,14 @@ export function ListFilterControls({
     const resetValues = Object.fromEntries(filters.map((filter) => [filter.name, []]));
     setDraftQuery("");
     setValues(resetValues);
-    // Clearing the search + facets leaves the chosen sort intact.
+    // Reset clears only what the filterbar owns (search + facets + page). View
+    // state — sort, grouping, tab params like ?kind= on /sources or ?type= on
+    // /mcp-servers — is not the filterbar's to clear.
     lastPushedRef.current = "";
-    const params = new URLSearchParams();
-    if (sort) params.set("sort", sort.value);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("q");
+    params.delete("page");
+    for (const filter of filters) params.delete(filter.name);
     const queryString = params.toString();
     startTransition(() => router.replace(queryString ? `${pathname}?${queryString}` : pathname));
   }
