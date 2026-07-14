@@ -18,8 +18,6 @@ export type CollectionTableRow = {
   id: string;
   slug: string;
   name: string;
-  modelName: string | null;
-  dim: number | null;
   sourceCount: number;
   fileCount: number;
   mcpServerCount: number;
@@ -109,20 +107,6 @@ export function CollectionsTable({
         );
       },
       meta: { truncate: true, minWidth: "min-w-[14rem]" },
-    },
-    {
-      id: "model",
-      header: tCol("model"),
-      cell: ({ row }) =>
-        row.original.modelName ? (
-          <span className="text-muted-foreground truncate font-mono text-[12px]">
-            {row.original.modelName}
-            {row.original.dim ? ` · ${row.original.dim}d` : ""}
-          </span>
-        ) : (
-          <span className="text-muted-foreground text-[12px]">—</span>
-        ),
-      meta: { width: "w-48", truncate: true, hideBelow: "xl" },
     },
     {
       id: "sources",

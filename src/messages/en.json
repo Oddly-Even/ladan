@@ -2240,7 +2240,6 @@
     "metaTitle": "Knowledge spaces",
     "columns": {
       "name": "Name",
-      "model": "Model",
       "sources": "Sources",
       "files": "Files",
       "endpoints": "Endpoints",

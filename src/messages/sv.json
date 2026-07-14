@@ -2215,7 +2215,6 @@
     "metaTitle": "Kunskapsytor",
     "columns": {
       "name": "Namn",
-      "model": "Modell",
       "sources": "Källor",
       "files": "Filer",
       "endpoints": "Endpoints",

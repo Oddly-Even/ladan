@@ -156,8 +156,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       id: c.id,
       slug: c.slug,
       name: c.name,
-      modelName: c.modelName,
-      dim: c.dim,
       sourceCount: c.sourceCount,
       fileCount: c.fileCount,
       mcpServerCount,
