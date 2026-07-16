@@ -43,6 +43,8 @@ Adding a provider: implement the `DatasetProvider` interface in `src/lib/source-
 
 The source row (collection page and /open-data) shows the chosen cadence next to the next-pull time and changes it from the actions menu (daily/weekly/monthly presets). A cadence change reschedules the next pull to now + cadence. The same schedule controls — cadence, pull-now, pause/resume, delete — plus a provider-config editor (the install wizard in edit mode) live on the source's own detail page at `/sources/dataset/[id]`, which is where the consolidated `/sources` list links a dataset row.
 
+Because dataset content lands as tabular `uploaded_file` rows — never `source_document` — a dataset source's content metric on `/sources` and its detail page counts **table files and rows** (from the cached tabular metadata), not documents. Before the first pull completes the row reads "waiting for the first fetch" instead of a misleading zero. Source: `tabularStatsForDataSources` in `src/lib/data-sources/data-sources.ts`.
+
 Management MCP parity: `create_dataset_source`, `list_dataset_sources`, `trigger_dataset_pull`, `set_dataset_cadence`, `delete_dataset_source`.
 
 ## Adding an entry

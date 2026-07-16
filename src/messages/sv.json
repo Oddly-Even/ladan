@@ -4419,6 +4419,8 @@
         "curated": "Kurerad"
       },
       "failedCount": "{count} misslyckade",
+      "tabularCell": "{files, plural, one {# tabellfil} other {# tabellfiler}} · {rows, plural, one {# rad} other {# rader}}",
+      "tabularEmpty": "Väntar på första hämtningen",
       "uploadContainerName": "Uppladdade filer",
       "rowActions": "Radåtgärder",
       "rowActionsMenu": {
@@ -4518,7 +4520,8 @@
       "backToList": "Datakällor",
       "notFound": "Datasetkällan hittades inte",
       "notFoundDetail": "Den här källan finns inte eller är inte en datasetkälla.",
-      "subtitle": "{collection} · {count, plural, one {# dokument} other {# dokument}}",
+      "subtitle": "{collection} · {files, plural, one {# tabellfil} other {# tabellfiler}} · {rows, plural, one {# rad} other {# rader}}",
+      "subtitlePending": "{collection} · väntar på första hämtningen",
       "schedule": {
         "title": "Schema",
         "nextRun": "Nästa körning",

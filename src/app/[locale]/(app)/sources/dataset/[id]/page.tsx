@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { count, eq } from "drizzle-orm";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { db } from "@/lib/db/client";
-import { sourceDocument } from "@/lib/db/schema";
-import { loadDataSource, loadDatasetSourceForEdit } from "@/lib/data-sources/data-sources";
+import {
+  loadDataSource,
+  loadDatasetSourceForEdit,
+  tabularStatsForDataSources,
+} from "@/lib/data-sources/data-sources";
 import { loadCollectionById } from "@/lib/providers/collections";
 import { SourceClassificationEditor } from "@/components/sources/source-classification";
 import { listResourceTagsById } from "@/lib/resource-tags";
@@ -58,12 +59,15 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
     );
   }
 
-  const [collection, [docRow], tagRows, editData] = await Promise.all([
+  const [collection, tabularStats, tagRows, editData] = await Promise.all([
     loadCollectionById(source.collectionId),
-    db.select({ value: count() }).from(sourceDocument).where(eq(sourceDocument.dataSourceId, id)),
+    tabularStatsForDataSources([id]),
     listResourceTagsById("data_source", id),
     loadDatasetSourceForEdit(id),
   ]);
+  // Dataset content is uploaded_file rows with tabular metadata — never
+  // source_document — so the header counts table files + rows, not documents.
+  const stats = tabularStats.get(id) ?? { fileCount: 0, rowCount: 0 };
   const contentTags = tagRows
     .filter((tg) => tg.kind === "user" && tg.scope === "content")
     .map((tg) => ({ key: tg.key, label: tg.label }));
@@ -83,10 +87,15 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
         </Button>
         <PageHeader
           title={source.name}
-          subtitle={t("subtitle", {
-            collection: collection?.name ?? "—",
-            count: docRow?.value ?? 0,
-          })}
+          subtitle={
+            stats.fileCount === 0
+              ? t("subtitlePending", { collection: collection?.name ?? "—" })
+              : t("subtitle", {
+                  collection: collection?.name ?? "—",
+                  files: stats.fileCount,
+                  rows: stats.rowCount,
+                })
+          }
         />
       </div>
 

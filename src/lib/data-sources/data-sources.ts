@@ -1,11 +1,11 @@
-import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import {
   defaultSensitivityForSourceKind,
   type SensitivityLevel,
 } from "@/lib/confidentiality/levels";
 import { db } from "@/lib/db/client";
-import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
+import { collection, crawlSource, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { deleteUploadedFilesForDataSource } from "@/lib/files/uploaded-files";
 import { slugify } from "@/lib/text/slug";
@@ -38,6 +38,14 @@ export type DataSourceOverviewItem = DataSourcePublic & {
    * blob itself stays internal).
    */
   catalogEntryId: string | null;
+  /**
+   * Tabular content tallies for dataset sources. Their content lands as
+   * `uploaded_file` rows with tabular metadata — never `source_document` — so
+   * the documentCount columns always read 0 for them; these are the honest
+   * numbers. Null for every other kind.
+   */
+  tabularFileCount: number | null;
+  tabularRowCount: number | null;
 };
 
 /** Per-source OKF document-type tallies (`metadata->>'type'`), busiest first. */
@@ -340,6 +348,39 @@ export async function listDataSourcesForCollection(
   return rows.map(publicShape);
 }
 
+/**
+ * File + row tallies from `uploaded_file.tabular_metadata` for dataset
+ * sources. Row counts come from the cached sheet metadata, summed in JS —
+ * per-source file counts are operator-sized, so no jsonb aggregation in SQL.
+ */
+export async function tabularStatsForDataSources(
+  sourceIds: string[],
+): Promise<Map<string, { fileCount: number; rowCount: number }>> {
+  const out = new Map<string, { fileCount: number; rowCount: number }>();
+  if (sourceIds.length === 0) return out;
+  const rows = await db
+    .select({
+      dataSourceId: uploadedFile.dataSourceId,
+      tabularMetadata: uploadedFile.tabularMetadata,
+    })
+    .from(uploadedFile)
+    .where(
+      and(
+        inArray(uploadedFile.dataSourceId, sourceIds),
+        isNotNull(uploadedFile.tabularMetadata),
+        eq(uploadedFile.status, "ready"),
+      ),
+    );
+  for (const row of rows) {
+    if (!row.dataSourceId) continue;
+    const cur = out.get(row.dataSourceId) ?? { fileCount: 0, rowCount: 0 };
+    cur.fileCount += 1;
+    for (const sheet of row.tabularMetadata?.sheets ?? []) cur.rowCount += sheet.rowCount ?? 0;
+    out.set(row.dataSourceId, cur);
+  }
+  return out;
+}
+
 export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
   const rows = await db
     .select({
@@ -358,6 +399,10 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
     .groupBy(dataSource.id, collection.name, collection.slug)
     .orderBy(desc(dataSource.createdAt));
 
+  const tabularStats = await tabularStatsForDataSources(
+    rows.filter((r) => r.source.kind === "dataset").map((r) => r.source.id),
+  );
+
   return rows.map((row) => ({
     ...publicShape(row.source),
     collectionName: row.collectionName,
@@ -371,6 +416,10 @@ export async function listAllDataSources(): Promise<DataSourceOverviewItem[]> {
       typeof row.source.config.catalogEntryId === "string"
         ? row.source.config.catalogEntryId
         : null,
+    tabularFileCount:
+      row.source.kind === "dataset" ? (tabularStats.get(row.source.id)?.fileCount ?? 0) : null,
+    tabularRowCount:
+      row.source.kind === "dataset" ? (tabularStats.get(row.source.id)?.rowCount ?? 0) : null,
   }));
 }
 

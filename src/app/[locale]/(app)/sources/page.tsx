@@ -177,6 +177,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       collectionName: source.collectionName,
       crawlSourceId: source.crawlSourceId,
       documentCount: source.documentCount,
+      tabularFileCount: source.tabularFileCount,
+      tabularRowCount: source.tabularRowCount,
       failedDocumentCount: source.failedDocumentCount,
       indexingDocumentCount: source.indexingDocumentCount,
       runStatus: inflight ? (inflight.status === "running" ? "running" : "queued") : null,

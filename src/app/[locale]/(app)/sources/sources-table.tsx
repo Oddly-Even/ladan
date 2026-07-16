@@ -30,6 +30,13 @@ export type SourceRow = {
   collectionName: string;
   crawlSourceId: string | null;
   documentCount: number;
+  /**
+   * Dataset rows count tabular files + rows instead of documents (their
+   * content is `uploaded_file` rows, never `source_document`). Null for
+   * every other kind.
+   */
+  tabularFileCount: number | null;
+  tabularRowCount: number | null;
   failedDocumentCount: number;
   /** Documents mid-ingest (pending/indexing) — lights the "Indexerar" state for push/upload rows. */
   indexingDocumentCount: number;
@@ -177,16 +184,29 @@ export function SourcesTable({
     {
       id: "documents",
       header: t("columns.documents"),
-      cell: ({ row }) => (
-        <span className="font-mono text-[12px]">
-          {format.number(row.original.documentCount)}
-          {row.original.failedDocumentCount > 0 ? (
-            <span className="text-warning ml-2">
-              {t("failedCount", { count: row.original.failedDocumentCount })}
-            </span>
-          ) : null}
-        </span>
-      ),
+      // Dataset sources hold tabular files, not documents — "0" would be a
+      // lie for a healthy source, so they get their own file/row tally (and
+      // an honest waiting line before the first pull lands).
+      cell: ({ row }) =>
+        row.original.tabularFileCount !== null ? (
+          <span className="font-mono text-[12px]">
+            {row.original.tabularFileCount === 0
+              ? t("tabularEmpty")
+              : t("tabularCell", {
+                  files: row.original.tabularFileCount,
+                  rows: row.original.tabularRowCount ?? 0,
+                })}
+          </span>
+        ) : (
+          <span className="font-mono text-[12px]">
+            {format.number(row.original.documentCount)}
+            {row.original.failedDocumentCount > 0 ? (
+              <span className="text-warning ml-2">
+                {t("failedCount", { count: row.original.failedDocumentCount })}
+              </span>
+            ) : null}
+          </span>
+        ),
       meta: { width: "w-28", hideBelow: "sm" },
     },
     {

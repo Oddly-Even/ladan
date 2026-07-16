@@ -4444,6 +4444,8 @@
         "curated": "Curated"
       },
       "failedCount": "{count} failed",
+      "tabularCell": "{files, plural, one {# table file} other {# table files}} · {rows, plural, one {# row} other {# rows}}",
+      "tabularEmpty": "Waiting for the first fetch",
       "uploadContainerName": "Uploaded files",
       "rowActions": "Row actions",
       "rowActionsMenu": {
@@ -4543,7 +4545,8 @@
       "backToList": "Sources",
       "notFound": "Dataset source not found",
       "notFoundDetail": "This source does not exist or is not a dataset source.",
-      "subtitle": "{collection} · {count, plural, one {# document} other {# documents}}",
+      "subtitle": "{collection} · {files, plural, one {# table file} other {# table files}} · {rows, plural, one {# row} other {# rows}}",
+      "subtitlePending": "{collection} · waiting for the first fetch",
       "schedule": {
         "title": "Schedule",
         "nextRun": "Next run",
