@@ -614,16 +614,17 @@
     "badge": {
       "attention": "Needs attention",
       "apiKeys": "No active grant yet",
-      "sources": "Sources need attention"
+      "sources": "Sources need attention",
+      "services": "Services need action or review"
     },
     "submenuToggle": "Toggle submenu",
     "groups": {
       "services": "AI services",
-      "buildingBlocks": "Building blocks",
       "quality": "Quality",
       "operations": "Operations",
-      "administration": "Administration",
-      "reference": "Reference"
+      "reference": "Reference",
+      "knowledge": "Knowledge",
+      "settings": "Settings"
     },
     "search": "Search…",
     "home": "Go to dashboard",
@@ -1074,10 +1075,10 @@
       "sourceFailures": "{count, plural, one {# source failing} other {# sources failing}}"
     },
     "empty": {
-      "headline": "Welcome. Ladan is empty — let's give your AI tools something to know.",
-      "p1": "Ladan gathers your content into [strong]knowledge spaces[/strong] and makes them searchable in the tools your team already works in — a chat like Eneo, or any MCP client. You describe a goal; Ladan sets up sources, space, and access in one sweep.",
-      "p2": "It usually takes [strong]under ten minutes[/strong] from goal to first answered question.",
-      "actionBuild": "Build from a goal",
+      "headline": "Welcome. Ladan is empty — build your first AI service.",
+      "p1": "An [strong]AI service[/strong] is where everything comes together: you describe what the service should do, upload the documents it should know, choose how it may behave, and publish it to an existing Eneo assistant. Test, monitor, and update — all from the service's own page.",
+      "p2": "It usually takes [strong]under ten minutes[/strong] from description to the first answered question.",
+      "actionBuild": "Build your first AI service",
       "actionAddSource": "Add a source manually"
     },
     "chain": {
@@ -3400,14 +3401,6 @@
       "channels": "Channels",
       "footer": "Collections, access grants, endpoints, and integrations remain reusable building blocks under the surface."
     },
-    "createMenu": {
-      "label": "Create service",
-      "guidedTitle": "Build with the guide",
-      "guidedDescription": "From goal to published service — the guide suggests knowledge and a channel.",
-      "recommended": "Recommended",
-      "blankTitle": "Start with an empty service",
-      "blankDescription": "Attach knowledge, behavior, and channels yourself."
-    },
     "card": {
       "factKnowledge": "Knowledge",
       "factChannels": "Channels",
@@ -3431,8 +3424,14 @@
         "channelUnrestricted": "{label} is unrestricted",
         "sourceAttention": "Source errors in {collection} block answers",
         "grantLink": "Open the grant",
-        "fixSource": "Fix the source"
-      }
+        "fixSource": "Fix the source",
+        "noDocuments": "No documents uploaded yet",
+        "publishFailed": "Publishing {label} failed",
+        "documentsFailed": "{count, plural, one {# document} other {# documents}} could not be indexed",
+        "migrationUnreviewed": "Imported service awaits review",
+        "openService": "Open the service"
+      },
+      "indexing": "Indexing {ready}/{total} documents"
     },
     "mode": {
       "direct_mcp": "Direct MCP",
@@ -3461,23 +3460,6 @@
     "openGrant": "Open the grant",
     "emptyTitle": "No services yet",
     "emptyBody": "Start from the user need. A service brings knowledge, behavior, and channels together into an outcome you can publish, follow up, and improve.",
-    "newDialog": {
-      "openButton": "New service",
-      "title": "New service",
-      "description": "Describe what the service does. Knowledge and channels are attached afterward on the service page — nothing is provisioned when the service is created.",
-      "nameLabel": "Name",
-      "namePlaceholder": "The Kolada assistant",
-      "slugLabel": "Slug",
-      "slugInvalid": "The slug may only contain lowercase letters, digits, and hyphens.",
-      "purposeLabel": "Purpose",
-      "purposePlaceholder": "Answers analysts' questions about Kolada KPIs.",
-      "audienceLabel": "Audience (optional)",
-      "audiencePlaceholder": "Analysts",
-      "create": "Create service",
-      "creating": "Creating…",
-      "toastSuccess": "The service was created.",
-      "toastErrorFallback": "The service could not be created."
-    },
     "detail": {
       "eyebrow": "Service",
       "sectionNavLabel": "Service sections",
@@ -3492,7 +3474,9 @@
       "readiness": {
         "ready": "Ready",
         "attention": "Needs action",
-        "incomplete": "Draft"
+        "draft": "Draft",
+        "building": "Building",
+        "updating": "Updating"
       },
       "archivedBadge": "Archived",
       "meta": {
@@ -3505,7 +3489,9 @@
         "header": {
           "ready": "Ready to use",
           "attention": "Needs action",
-          "incomplete": "Draft"
+          "draft": "Draft",
+          "building": "Building — content is indexing",
+          "updating": "Updating — new content is indexing"
         },
         "metCount": "{met} of {total} requirements",
         "knowledgeTitle": "Knowledge attached",
@@ -3531,7 +3517,10 @@
         "audienceBody": "Insights and evaluations can then be followed per user group, and the assistant can suggest tone and example questions that fit the recipients.",
         "audienceCta": "Set audience",
         "testTitle": "Test the service",
-        "testBody": "Everything looks good. Try the service in the sandbox to see how it answers."
+        "testBody": "Everything looks good. Try the service in the sandbox to see how it answers.",
+        "publishFailedTitle": "Publishing failed",
+        "publishFailedBody": "The channel {label} could not be published. The error is recorded on the channel — retry from there.",
+        "publishFailedCta": "Go to channels"
       },
       "followsPolicy": "follows the service policy",
       "issue": {
@@ -3545,7 +3534,11 @@
         "channelUnrestricted": "The channel {label} is unrestricted. A service channel must follow the service policy exactly.",
         "grantLink": "Open the grant",
         "sourceAttention": "{collection} has {count, plural, =1 {1 source} other {# sources}} needing attention.",
-        "collectionLink": "Open the collection"
+        "collectionLink": "Open the collection",
+        "noDocuments": "No documents yet — upload content so the service has something to answer from",
+        "publishFailed": "Publishing {label} failed: {error}",
+        "documentsFailed": "{count, plural, one {# document} other {# documents}} could not be indexed",
+        "migrationUnreviewed": "This service was created from an existing grant — review purpose, audience, and destination"
       },
       "knowledgeTitle": "Knowledge",
       "knowledgeLede": "The collections the service answers from.",
@@ -3661,7 +3654,37 @@
       "toastUnarchived": "The service was restored.",
       "toastDeleted": "The service was deleted.",
       "toastUpdated": "The service was updated.",
-      "toastErrorFallback": "The action could not be completed."
+      "toastErrorFallback": "The action could not be completed.",
+      "indexingChip": "Indexing {ready}/{total}",
+      "testInEneo": "Test in Eneo",
+      "channelDestination": "Published to {space}",
+      "accessAcknowledged": "access acknowledged {time} by {actor}",
+      "publishErrorLine": "The last publish attempt failed: {error}",
+      "unpublishChannel": "Unpublish",
+      "unpublishChannelHint": "Removes the service from its destination, revokes the grant, and removes the channel.",
+      "unpublishChannelBlocked": "The channel is already revoked — detach it instead.",
+      "unpublishChannelConfirmTitle": "Unpublish {label}?",
+      "unpublishChannelConfirmBody": "The service's tools are removed from the destination, the dedicated grant is revoked, and the channel disappears. You can publish again at any time.",
+      "unpublishChannelConfirm": "Unpublish",
+      "toastChannelUnpublished": "The channel is unpublished",
+      "publication": {
+        "retryCta": "Retry",
+        "retryFailed": "Publishing failed again",
+        "retrySucceeded": "Publishing succeeded",
+        "publishCta": "Publish to Eneo",
+        "publishTitle": "Publish to Eneo",
+        "publishLede": "The service is published to an existing Eneo space with a new dedicated grant, locked to exactly the service's knowledge and capabilities.",
+        "publishConfirm": "Publish",
+        "publishing": "Publishing …",
+        "publishFailed": "Publishing failed — the channel remains and can be retried",
+        "publishSucceeded": "The service is published"
+      },
+      "migration": {
+        "title": "Imported service — review before it counts as ready",
+        "body": "This service was created automatically from an existing grant. Check purpose, audience, knowledge, and destination, then confirm the review.",
+        "confirmCta": "Mark as reviewed",
+        "confirmed": "The service is reviewed"
+      }
     },
     "addChannel": {
       "openButton": "Add channel",
@@ -3677,6 +3700,143 @@
       "createAndConnect": "Create key and connect",
       "adding": "Adding…",
       "toastErrorFallback": "The channel could not be added."
+    },
+    "builder": {
+      "eyebrow": "Service builder",
+      "newMetaTitle": "New AI service",
+      "setupMetaTitle": "Service builder",
+      "newTitle": "New AI service",
+      "newLede": "Describe what the service should do. The draft is saved immediately — you can continue at any time.",
+      "backToServices": "AI services",
+      "draftPersists": "Everything you do here is saved as you go. You can leave the page and continue later.",
+      "back": "Back",
+      "purpose": {
+        "nameLabel": "Name",
+        "namePlaceholder": "The Kolada assistant",
+        "purposeLabel": "Purpose",
+        "purposePlaceholder": "Answers analysts' questions about Kolada KPIs",
+        "purposeHint": "In your own words — the purpose is shown to everyone who manages the service.",
+        "audienceLabel": "Audience (optional)",
+        "audiencePlaceholder": "Analysts at the municipal office",
+        "owner": "Owner: {name}",
+        "explainerEyebrow": "How a service fits together",
+        "explainerKnowledge": "Knowledge — the documents and sources the service answers from.",
+        "explainerBehavior": "Behaviour — the service's capabilities, the minimum by default.",
+        "explainerPublication": "Publication — where users meet the service, e.g. an Eneo assistant.",
+        "createCta": "Create draft and continue",
+        "creating": "Creating …"
+      },
+      "steps": {
+        "knowledge": {
+          "title": "Knowledge",
+          "description": "Knowledge space and documents"
+        },
+        "behavior": {
+          "title": "Behaviour",
+          "description": "The service's capabilities"
+        },
+        "destination": {
+          "title": "Destination",
+          "description": "Where the service is published"
+        },
+        "review": {
+          "title": "Review & publish",
+          "description": "Summary and publication"
+        }
+      },
+      "knowledge": {
+        "noModel": "No default embedding model is configured yet — one is required to create the knowledge space.",
+        "noModelCta": "Configure models",
+        "draftSurvives": "The draft is saved — you can return here once it's ready.",
+        "createTitle": "Create the service's knowledge space",
+        "createBody": "The service gets its own isolated knowledge space. Documents you upload here reach only this service.",
+        "createCta": "Create knowledge space",
+        "advancedToggle": "Advanced: reuse an existing knowledge space",
+        "reusePlaceholder": "Choose a knowledge space",
+        "reuseCta": "Attach",
+        "spaceCreated": "The knowledge space is created and attached",
+        "spaceAttached": "The knowledge space is attached",
+        "spaceMeta": "The service's knowledge space · {model}",
+        "spaceMetaBare": "The service's knowledge space",
+        "continue": "Continue to behaviour"
+      },
+      "upload": {
+        "title": "Upload documents",
+        "lede": "Permanent documents the service answers from. Upload several at once; indexing continues in the background.",
+        "sensitivityLabel": "Batch classification",
+        "sensitivityHint": "Uploaded documents are classified Internal unless you choose otherwise. The classification controls which models may process the content.",
+        "clearanceBlocked": "{model} may not process content classified as {level}. Choose a lower classification or switch embedding model.",
+        "dropzone": "Drop files here or click to choose — uploaded as {level}",
+        "dropzoneFormats": "PDF, DOCX, Markdown, text, CSV, XLSX",
+        "uploading": "Uploading …",
+        "unsupportedType": "Unsupported file type ({mime})",
+        "queued": "{count, plural, one {# document queued for indexing} other {# documents queued for indexing}}",
+        "retry": "Retry"
+      },
+      "fileStatus": {
+        "queued": "Queued",
+        "processing": "Indexing",
+        "ready": "Ready",
+        "failed": "Failed"
+      },
+      "behavior": {
+        "title": "Behaviour",
+        "lede": "The service starts with the minimum capabilities: searching and answering from its knowledge. Enable more only when the service needs it.",
+        "attachmentsNote": "Temporary chat attachments are a separate capability (Tools) and are off by default.",
+        "continue": "Continue to destination"
+      },
+      "destination": {
+        "title": "Destination",
+        "lede": "Choose where users meet the service: an existing Eneo connection, a space, and an assistant.",
+        "noConnection": "No Eneo connection is configured yet. Connect Eneo to publish the service there.",
+        "noConnectionCta": "Open integrations",
+        "noPermission": "Publishing requires administrator rights. Ask an administrator to publish the service, or keep the draft for now.",
+        "draftSurvives": "The draft is saved — you can return here once the connection exists.",
+        "connectionLabel": "Eneo connection",
+        "connectionPlaceholder": "Choose a connection",
+        "spaceLabel": "Space",
+        "spacePlaceholder": "Choose a space",
+        "loadingSpaces": "Fetching spaces …",
+        "assistantLabel": "Assistant (optional)",
+        "assistantPlaceholder": "Choose an assistant",
+        "assistantHint": "Without an assistant, the service's tools are enabled at the space level.",
+        "loadingAssistants": "Fetching assistants …",
+        "exactDestination": "{connection} · {space}",
+        "membershipNote": "Which users reach the service is controlled by the Eneo space's membership — Ladan cannot see or control it.",
+        "acknowledgeLabel": "I understand that user access is controlled by the space's membership in Eneo.",
+        "continue": "Continue to review",
+        "unreachable": "Eneo at {baseUrl} cannot be reached right now. Check the connection and try again."
+      },
+      "review": {
+        "title": "Review & publish",
+        "lede": "Check that everything is right. Publishing creates a dedicated grant locked to exactly the service's knowledge and capabilities.",
+        "rowKnowledge": "Knowledge",
+        "rowDocuments": "Documents",
+        "rowDocumentsCount": "{count, plural, one {# document} other {# documents}}",
+        "rowBehavior": "Behaviour",
+        "rowDestination": "Destination",
+        "rowAccess": "Access",
+        "rowAccessScope": "Dedicated grant with exactly the service's knowledge and capabilities",
+        "rowEmpty": "Not chosen yet",
+        "noDocumentsWarning": "No documents uploaded yet — the service can be published but has nothing to answer from.",
+        "publishNote": "Publishing starts immediately; document indexing continues in the background and is visible on the service page.",
+        "publishCta": "Publish the service",
+        "publishing": "Publishing …",
+        "published": "The service is published",
+        "publishFailed": "Publishing failed — the channel remains and can be retried from the service page"
+      }
+    },
+    "migrationInbox": {
+      "title": "Migration inbox",
+      "lede": "Existing deliveries that are not services yet. Safe ones import automatically; the rest need narrowing first.",
+      "migrateCta": "{count, plural, one {Import # safe service} other {Import # safe services}}",
+      "migrated": "{count, plural, =0 {Nothing to import} one {# service imported — review it} other {# services imported — review them}}",
+      "narrowGrant": "Narrow the grant",
+      "reason": {
+        "unrestricted": "Unrestricted knowledge",
+        "privileged": "Privileged capabilities",
+        "implicitCapabilities": "Capabilities not explicit"
+      }
     }
   },
   "ApiKeys": {
@@ -3971,7 +4131,9 @@
       "step2Description": "Choose which knowledge spaces this client can search and what it's allowed to do, or leave both as All. The same grant works from any MCP client.",
       "step3Title": "Review",
       "step3Description": "The token is shown once after creation — you'll get it, plus a ready-to-paste client config, on the next screen.",
-      "reviewNextHint": "After you create the grant, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client."
+      "reviewNextHint": "After you create the grant, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client.",
+      "unrestrictedWarning": "No knowledge space selected — the grant becomes unrestricted and reaches ALL knowledge spaces, including future ones. An unrestricted grant cannot be attached to an AI service.",
+      "unrestrictedConfirm": "I understand the grant reaches all knowledge spaces and want to create it anyway."
     },
     "provision": {
       "title": "Provision to a chat tool",

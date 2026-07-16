@@ -6,10 +6,17 @@
  * service — deleting a service NEVER deletes grants, collections, or anything
  * downstream.
  */
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, collection, service, serviceChannel, serviceCollection } from "@/lib/db/schema";
+import {
+  apiKey,
+  collection,
+  service,
+  serviceChannel,
+  serviceCollection,
+  type ServiceChannelPublicationTarget,
+} from "@/lib/db/schema";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
 
 export type ServiceRow = typeof service.$inferSelect;
@@ -31,6 +38,11 @@ export type ServiceDetail = ServiceRow & {
     mode: ServiceChannelMode;
     grantName: string;
     grantRevoked: boolean;
+    publicationTarget: ServiceChannelPublicationTarget | null;
+    lastPublishAttemptAt: Date | null;
+    lastPublishError: string | null;
+    accessAcknowledgedAt: Date | null;
+    accessAcknowledgedBy: string | null;
     createdAt: Date;
   }[];
 };
@@ -89,6 +101,11 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
         mode: serviceChannel.mode,
         grantName: apiKey.name,
         revokedAt: apiKey.revokedAt,
+        publicationTarget: serviceChannel.publicationTarget,
+        lastPublishAttemptAt: serviceChannel.lastPublishAttemptAt,
+        lastPublishError: serviceChannel.lastPublishError,
+        accessAcknowledgedAt: serviceChannel.accessAcknowledgedAt,
+        accessAcknowledgedBy: serviceChannel.accessAcknowledgedBy,
         createdAt: serviceChannel.createdAt,
       })
       .from(serviceChannel)
@@ -110,6 +127,7 @@ export async function createService(input: {
   audience?: string;
   capabilities?: ServiceRow["capabilityScope"];
   ownerUserId?: string | null;
+  origin?: ServiceRow["origin"];
 }): Promise<ServiceRow> {
   const [row] = await db
     .insert(service)
@@ -120,6 +138,7 @@ export async function createService(input: {
       audience: input.audience ?? null,
       capabilityScope: input.capabilities,
       ownerUserId: input.ownerUserId ?? null,
+      origin: input.origin ?? "created",
     })
     .returning();
   return row!;
@@ -128,7 +147,16 @@ export async function createService(input: {
 export async function updateService(
   id: string,
   patch: Partial<
-    Pick<ServiceRow, "name" | "purpose" | "audience" | "ownerUserId" | "archivedAt"> & {
+    Pick<
+      ServiceRow,
+      | "name"
+      | "purpose"
+      | "audience"
+      | "ownerUserId"
+      | "archivedAt"
+      | "migrationReviewedAt"
+      | "migrationReviewedBy"
+    > & {
       capabilities: ServiceRow["capabilityScope"];
     }
   >,
@@ -188,12 +216,43 @@ export async function attachServiceChannel(
   apiKeyId: string,
   label: string,
   mode: ServiceChannelMode,
+  publication?: {
+    publicationTarget?: ServiceChannelPublicationTarget | null;
+    accessAcknowledgedAt?: Date | null;
+    accessAcknowledgedBy?: string | null;
+  },
 ): Promise<{ id: string }> {
   const [row] = await db
     .insert(serviceChannel)
-    .values({ serviceId, apiKeyId, label, mode })
+    .values({ serviceId, apiKeyId, label, mode, ...publication })
     .returning({ id: serviceChannel.id });
   return row!;
+}
+
+/**
+ * Update a channel's publication bookkeeping (intent, attempt/error stamps,
+ * acknowledgment). Undefined fields are left untouched; explicit nulls clear.
+ */
+export async function updateServiceChannel(
+  serviceId: string,
+  apiKeyId: string,
+  patch: Partial<{
+    apiKeyId: string;
+    label: string;
+    mode: ServiceChannelMode;
+    publicationTarget: ServiceChannelPublicationTarget | null;
+    lastPublishAttemptAt: Date | null;
+    lastPublishError: string | null;
+    accessAcknowledgedAt: Date | null;
+    accessAcknowledgedBy: string | null;
+  }>,
+): Promise<boolean> {
+  const rows = await db
+    .update(serviceChannel)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(serviceChannel.serviceId, serviceId), eq(serviceChannel.apiKeyId, apiKeyId)))
+    .returning({ id: serviceChannel.id });
+  return rows.length > 0;
 }
 
 export async function detachServiceChannel(serviceId: string, apiKeyId: string): Promise<boolean> {
@@ -208,6 +267,32 @@ export async function detachServiceChannel(serviceId: string, apiKeyId: string):
 export async function listAllChannelGrantIds(): Promise<string[]> {
   const rows = await db.select({ apiKeyId: serviceChannel.apiKeyId }).from(serviceChannel);
   return rows.map((r) => r.apiKeyId);
+}
+
+/**
+ * Cheap per-request signal for the sidebar's Tjänster attention dot: services
+ * awaiting migration review plus channels with a recorded publish failure.
+ * Deliberately NOT the full lifecycle fold (which needs delivery/drift/source
+ * resolution per service) — the strong "an operator must act" signals only.
+ */
+export async function countServicesNeedingAttention(): Promise<number> {
+  const [unreviewed, failed] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(service)
+      .where(
+        and(
+          eq(service.origin, "migrated"),
+          isNull(service.migrationReviewedAt),
+          isNull(service.archivedAt),
+        ),
+      ),
+    db
+      .select({ total: count() })
+      .from(serviceChannel)
+      .where(isNotNull(serviceChannel.lastPublishError)),
+  ]);
+  return (unreviewed[0]?.total ?? 0) + (failed[0]?.total ?? 0);
 }
 
 /** The service a grant already serves as a channel, if any (global 1:1). */

@@ -1,0 +1,258 @@
+/**
+ * Service lifecycle — the derived (never stored) fold behind the service list
+ * and detail page. Answers "where in its life is this service, and what
+ * exactly needs an operator?" from the same inputs the chain surfaces already
+ * resolve (channel delivery states, grant ceilings, source health) plus the
+ * document pipeline and the persisted publication intent.
+ *
+ * Pure and unit-tested; the loader that assembles the inputs lives with the
+ * overview read model. Vocabulary:
+ *
+ *  - `draft`     — the declaration has a hole: no knowledge, no channel, or no
+ *                  documents at all. The builder resumes from here.
+ *  - `building`  — not yet usable (zero indexed documents) but work is in
+ *                  flight: uploads indexing or a publication being provisioned.
+ *  - `updating`  — usable and live, but new content is still indexing or a
+ *                  destination change is being pushed. Users are unaffected.
+ *  - `ready`     — live exact-scope channel, at least one indexed document,
+ *                  no pending work, no failures, no drift, no revocation.
+ *  - `attention` — something needs an operator: a failed publication, failed
+ *                  documents, scope mismatch, drift, a revoked credential, or
+ *                  a migrated service awaiting review.
+ */
+import type { GrantDeliveryState } from "@/lib/chain/delivery-status";
+import type { ServiceChannelMode } from "@/lib/schemas/service";
+
+export type ServiceLifecycleState = "draft" | "building" | "updating" | "ready" | "attention";
+
+export type ServiceLifecycleIssue =
+  /** No collections declared. */
+  | { kind: "noKnowledge" }
+  /** Nothing published anywhere — no channel rows. */
+  | { kind: "noChannel" }
+  /** Declared and connected but empty: no documents uploaded or ingested yet. */
+  | { kind: "noDocuments" }
+  /** The last publish attempt failed — visible and retryable, never swallowed. */
+  | { kind: "publishFailed"; channelLabel: string; apiKeyId: string; error: string }
+  /** Documents in the service's knowledge failed extraction/indexing. */
+  | { kind: "documentsFailed"; count: number }
+  /** The channel's downstream tool serves a stale config — re-sync it. */
+  | { kind: "channelOutOfSync"; channelLabel: string; apiKeyId: string }
+  /** A published channel lost its downstream (binding gone / endpoint disabled). */
+  | { kind: "channelWaiting"; channelLabel: string; apiKeyId: string }
+  /** The channel's grant is revoked — the credential no longer works. */
+  | { kind: "channelRevoked"; channelLabel: string; apiKeyId: string }
+  /** The grant reaches collections outside the service's declared knowledge. */
+  | { kind: "channelScopeExceeded"; channelLabel: string; apiKeyId: string; outside: number }
+  /** The grant does not yet reach all knowledge declared by the service. */
+  | { kind: "channelScopeMissing"; channelLabel: string; apiKeyId: string; missing: number }
+  /** The grant has no collection ceiling, so the service is not authoritative. */
+  | { kind: "channelUnrestricted"; channelLabel: string; apiKeyId: string }
+  /** Adopted from a live grant and not yet reviewed by an operator. */
+  | { kind: "migrationUnreviewed" }
+  /** A declared collection has sources needing attention. */
+  | { kind: "sourceAttention"; collectionId: string; count: number };
+
+/**
+ * Non-blocking guidance — surfaced in the checklist and next-step card but
+ * NEVER part of the state fold. A service is Redo without a målgrupp.
+ */
+export type ServiceRecommendation =
+  /** No audience declared — insights/evaluations can't be steered per group. */
+  { kind: "audienceMissing" };
+
+/** Pipeline progress for the header ("Publicerad · indexerar 3/10"). */
+export type ServiceProgress = {
+  /** Successfully indexed documents across the declared knowledge. */
+  readyDocuments: number;
+  /** Uploads still queued or processing. */
+  pendingDocuments: number;
+  /** Uploads whose ingest failed (retryable per file). */
+  failedDocuments: number;
+  /** A managed channel whose persisted intent has not been provisioned yet. */
+  publishPending: boolean;
+};
+
+export type ServiceLifecycle = {
+  state: ServiceLifecycleState;
+  issues: ServiceLifecycleIssue[];
+  recommendations: ServiceRecommendation[];
+  progress: ServiceProgress;
+};
+
+export type ChannelLifecycleInput = {
+  apiKeyId: string;
+  label: string;
+  mode: ServiceChannelMode;
+  grantRevoked: boolean;
+  /** Delivery state for the grant; null when unresolvable (e.g. revoked). */
+  deliveryState: GrantDeliveryState | null;
+  /** The grant's ceiling; `[]` ⇒ unrestricted. */
+  grantCollectionIds: string[];
+  /** True when unrestricted reach was explicitly approved at attach time. */
+  unrestricted: boolean;
+  /** True when a publication destination is persisted on the channel. */
+  hasPublicationTarget: boolean;
+  /** The last failed publish attempt's error; null after success. */
+  lastPublishError: string | null;
+};
+
+export type ServiceLifecycleInputs = {
+  declaredCollectionIds: string[];
+  channels: ChannelLifecycleInput[];
+  /** Sources needing attention per declared collection id. */
+  sourceAttention: { collectionId: string; count: number }[];
+  /** Declared audience; empty/null yields the audienceMissing recommendation. */
+  audience: string | null;
+  /** Document pipeline counts across the declared knowledge. */
+  documents: { ready: number; pending: number; failed: number };
+  origin: "created" | "migrated";
+  /** True once an operator has reviewed a migrated service. */
+  migrationReviewed: boolean;
+};
+
+/** Issue kinds that mean "an operator must act" (the `attention` tier). */
+const ATTENTION_KINDS: ReadonlySet<ServiceLifecycleIssue["kind"]> = new Set([
+  "publishFailed",
+  "documentsFailed",
+  "channelOutOfSync",
+  "channelWaiting",
+  "channelRevoked",
+  "channelScopeExceeded",
+  "channelScopeMissing",
+  "channelUnrestricted",
+  "migrationUnreviewed",
+  "sourceAttention",
+]);
+
+export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): ServiceLifecycle {
+  const issues: ServiceLifecycleIssue[] = [];
+  const declared = new Set(inputs.declaredCollectionIds);
+
+  if (declared.size === 0) issues.push({ kind: "noKnowledge" });
+  if (inputs.channels.length === 0) issues.push({ kind: "noChannel" });
+
+  let publishPending = false;
+  for (const channel of inputs.channels) {
+    if (channel.grantRevoked) {
+      issues.push({
+        kind: "channelRevoked",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+      });
+      continue;
+    }
+    if (channel.lastPublishError !== null) {
+      issues.push({
+        kind: "publishFailed",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+        error: channel.lastPublishError,
+      });
+    }
+    // A managed channel whose persisted intent has no downstream yet and no
+    // recorded failure is a publish IN FLIGHT (intent is persisted before the
+    // external call), not drift.
+    const inFlight =
+      channel.mode === "managed_integration" &&
+      channel.hasPublicationTarget &&
+      channel.lastPublishError === null &&
+      channel.deliveryState === "waiting";
+    if (inFlight) publishPending = true;
+
+    if (channel.deliveryState === "outOfSync") {
+      issues.push({
+        kind: "channelOutOfSync",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+      });
+    }
+    // `waiting` is an issue only for channels that are SUPPOSED to be pushed
+    // somewhere (managed integrations past their in-flight window, and chat
+    // endpoints that got disabled). A direct MCP channel is inbound-only —
+    // nothing is provisioned, so `waiting` is its normal live state. A failed
+    // publish already explains why nothing serves the channel — don't report
+    // the same absence twice.
+    if (
+      channel.deliveryState === "waiting" &&
+      channel.mode !== "direct_mcp" &&
+      !inFlight &&
+      channel.lastPublishError === null
+    ) {
+      issues.push({
+        kind: "channelWaiting",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+      });
+    }
+    if (channel.unrestricted) {
+      issues.push({
+        kind: "channelUnrestricted",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+      });
+    } else {
+      const outside = channel.grantCollectionIds.filter((id) => !declared.has(id)).length;
+      if (outside > 0) {
+        issues.push({
+          kind: "channelScopeExceeded",
+          channelLabel: channel.label,
+          apiKeyId: channel.apiKeyId,
+          outside,
+        });
+      }
+      const reached = new Set(channel.grantCollectionIds);
+      const missing = [...declared].filter((id) => !reached.has(id)).length;
+      if (missing > 0) {
+        issues.push({
+          kind: "channelScopeMissing",
+          channelLabel: channel.label,
+          apiKeyId: channel.apiKeyId,
+          missing,
+        });
+      }
+    }
+  }
+
+  if (inputs.origin === "migrated" && !inputs.migrationReviewed) {
+    issues.push({ kind: "migrationUnreviewed" });
+  }
+
+  if (inputs.documents.failed > 0) {
+    issues.push({ kind: "documentsFailed", count: inputs.documents.failed });
+  }
+
+  for (const s of inputs.sourceAttention) {
+    if (s.count > 0 && declared.has(s.collectionId)) {
+      issues.push({ kind: "sourceAttention", collectionId: s.collectionId, count: s.count });
+    }
+  }
+
+  const { ready, pending, failed } = inputs.documents;
+  if (ready + pending + failed === 0) issues.push({ kind: "noDocuments" });
+
+  const recommendations: ServiceRecommendation[] = [];
+  if (!inputs.audience?.trim()) recommendations.push({ kind: "audienceMissing" });
+
+  const progress: ServiceProgress = {
+    readyDocuments: ready,
+    pendingDocuments: pending,
+    failedDocuments: failed,
+    publishPending,
+  };
+
+  return { state: foldState(), issues, recommendations, progress };
+
+  function foldState(): ServiceLifecycleState {
+    // Declaration holes first: a service that isn't assembled yet is a draft,
+    // whatever else is going on — the builder is where its problems surface.
+    if (declared.size === 0 || inputs.channels.length === 0) return "draft";
+    if (issues.some((issue) => ATTENTION_KINDS.has(issue.kind))) return "attention";
+    if (ready === 0) {
+      // Not usable yet: building while work is in flight, draft when empty.
+      return pending > 0 || publishPending ? "building" : "draft";
+    }
+    if (pending > 0 || publishPending) return "updating";
+    return "ready";
+  }
+}

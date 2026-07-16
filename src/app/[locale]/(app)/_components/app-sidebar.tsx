@@ -20,8 +20,8 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
 import type { AppAbility, UserRole } from "@/lib/auth/rbac";
 import {
-  ADMIN,
-  BUILDING_BLOCKS,
+  KNOWLEDGE,
+  SETTINGS,
   INTEGRATIONS,
   OPERATIONS,
   QUALITY,
@@ -179,10 +179,10 @@ export function AppSidebar({
     (!entry.can || ability.can(entry.can[0], entry.can[1])) && navFlagOn(entry, featureFlags);
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
-  const buildingBlocks = BUILDING_BLOCKS.filter(visible);
+  const knowledge = KNOWLEDGE.filter(visible);
   const quality = QUALITY.filter(visible);
   const operations = OPERATIONS.filter(visible);
-  const admin = ADMIN.filter(visible);
+  const settings = SETTINGS.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
 
@@ -202,6 +202,7 @@ export function AppSidebar({
   const badgeLabelKeys: Record<string, string> = {
     "/api-keys": "badge.apiKeys",
     "/sources": "badge.sources",
+    "/services": "badge.services",
   };
 
   function renderItem(entry: NavEntry) {
@@ -384,15 +385,15 @@ export function AppSidebar({
             <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {renderGroup({ groupKey: "buildingBlocks", entries: buildingBlocks })}
+        {renderGroup({ groupKey: "knowledge", entries: knowledge })}
         {renderGroup({ groupKey: "quality", entries: quality })}
         {renderGroup({ groupKey: "operations", entries: operations })}
         {renderGroup({
-          groupKey: "administration",
-          entries: [...admin, ...integrations],
+          groupKey: "settings",
+          entries: [...settings, ...integrations],
           content: (
             <>
-              {admin.map(renderItem)}
+              {settings.map(renderItem)}
               {integrations.length > 0
                 ? renderSubmenu({
                     labelKey: "nav.integrations",

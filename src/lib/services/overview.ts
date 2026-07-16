@@ -1,7 +1,7 @@
 /**
  * Service overview — the assembled read model behind /services/[slug]: the
  * persisted declaration (store) + per-channel delivery state (chain) + source
- * health for the declared knowledge + the derived readiness fold. Read-only;
+ * health for the declared knowledge + the derived lifecycle fold. Read-only;
  * every piece is resolved from the same sources the chain surfaces use, so a
  * service page can never disagree with the grant page it links to.
  */
@@ -14,7 +14,8 @@ import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-con
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
 import { loadServiceBySlug, type ServiceDetail } from "./store";
-import { resolveServiceReadiness, type ServiceReadiness } from "./readiness";
+import { resolveServiceLifecycle, type ServiceLifecycle } from "./lifecycle";
+import { loadServiceDocumentStats } from "./document-stats";
 import type { CandidateChannel } from "./candidates";
 
 export type ServiceOverviewChannel = ServiceDetail["channels"][number] & {
@@ -33,7 +34,7 @@ export type ServiceOverview = {
   channels: ServiceOverviewChannel[];
   /** Failing/attention source count per declared collection id. */
   sourceAttention: { collectionId: string; count: number }[];
-  readiness: ServiceReadiness;
+  lifecycle: ServiceLifecycle;
   /**
    * The MCP endpoint URL(s) an external client points at to reach the
    * service's knowledge — the "use it manually" answer when no chat
@@ -47,10 +48,11 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
   const detail = await loadServiceBySlug(slug);
   if (!detail) return null;
 
-  const [grants, sourceHealth, integrationConnections] = await Promise.all([
+  const [grants, sourceHealth, integrationConnections, documents] = await Promise.all([
     Promise.all(detail.channels.map((c) => loadApiKeyWithScope(c.apiKeyId))),
     loadSourceHealthOverview(),
     listAllIntegrationConnections(),
+    loadServiceDocumentStats(detail.collections.map((c) => c.collectionId)),
   ]);
   const activeGrants = grants.filter(
     (g): g is NonNullable<(typeof grants)[number]> => g !== null && g.revokedAt === null,
@@ -102,18 +104,24 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
     count: attentionBySlug.get(c.slug) ?? 0,
   }));
 
-  const readiness = resolveServiceReadiness({
+  const lifecycle = resolveServiceLifecycle({
     declaredCollectionIds: detail.collections.map((c) => c.collectionId),
     channels: channels.map((c) => ({
       apiKeyId: c.apiKeyId,
       label: c.label,
+      mode: c.mode,
       grantRevoked: c.grantRevoked,
       deliveryState: c.deliveryState,
       grantCollectionIds: c.grantCollectionIds,
       unrestricted: c.unrestricted && !c.grantRevoked,
+      hasPublicationTarget: c.publicationTarget !== null,
+      lastPublishError: c.lastPublishError,
     })),
     sourceAttention,
     audience: detail.audience,
+    documents,
+    origin: detail.origin,
+    migrationReviewed: detail.migrationReviewedAt !== null,
   });
 
   // Endpoint URLs for the declared knowledge. A service with no knowledge but
@@ -130,7 +138,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
     ).endpoints;
   }
 
-  return { detail, channels, sourceAttention, readiness, endpoints };
+  return { detail, channels, sourceAttention, lifecycle, endpoints };
 }
 
 function toChannel(

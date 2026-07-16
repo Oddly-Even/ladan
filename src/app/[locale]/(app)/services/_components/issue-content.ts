@@ -1,11 +1,11 @@
 /**
- * Shared readiness-issue copy — one switch that turns a `ServiceReadinessIssue`
+ * Shared lifecycle-issue copy — one switch that turns a `ServiceLifecycleIssue`
  * into operator-facing text plus the fixing link, used by both the service
  * page's checklist and the list card's warning footer so the two surfaces can
  * never describe the same problem differently.
  */
 import type { getTranslations } from "next-intl/server";
-import type { ServiceReadinessIssue } from "@/lib/services/readiness";
+import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
 import type { ServiceOverview } from "@/lib/services/overview";
 
 type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
@@ -13,21 +13,25 @@ type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
 export type IssueContent = { text: string; href: string | null; linkLabel: string };
 
 /** Blocking-first severity order — drives `topIssue` and the next-step card. */
-const ISSUE_PRIORITY: ServiceReadinessIssue["kind"][] = [
+const ISSUE_PRIORITY: ServiceLifecycleIssue["kind"][] = [
   "noKnowledge",
   "noChannel",
+  "noDocuments",
+  "publishFailed",
   "channelRevoked",
+  "migrationUnreviewed",
   "channelOutOfSync",
   "channelWaiting",
   "channelScopeExceeded",
   "channelScopeMissing",
   "channelUnrestricted",
+  "documentsFailed",
   "sourceAttention",
 ];
 
 /** The single most urgent issue, or null when the service is clean. */
-export function topIssue(issues: ServiceReadinessIssue[]): ServiceReadinessIssue | null {
-  let best: ServiceReadinessIssue | null = null;
+export function topIssue(issues: ServiceLifecycleIssue[]): ServiceLifecycleIssue | null {
+  let best: ServiceLifecycleIssue | null = null;
   let bestRank = ISSUE_PRIORITY.length;
   for (const issue of issues) {
     const rank = ISSUE_PRIORITY.indexOf(issue.kind);
@@ -41,7 +45,7 @@ export function topIssue(issues: ServiceReadinessIssue[]): ServiceReadinessIssue
 
 /** Full copy for the detail page (checklist rows, next-step card). */
 export function issueContent(
-  issue: ServiceReadinessIssue,
+  issue: ServiceLifecycleIssue,
   detail: ServiceOverview["detail"],
   t: ServicesT,
 ): IssueContent {
@@ -57,6 +61,32 @@ export function issueContent(
       return {
         text: t("detail.issue.noChannel"),
         // Same: the Kanaler section's "Lägg till kanal" is the fix.
+        href: null,
+        linkLabel: "",
+      };
+    case "noDocuments":
+      return {
+        text: t("detail.issue.noDocuments"),
+        // The fix lives on THIS page (add documents to the knowledge section).
+        href: null,
+        linkLabel: "",
+      };
+    case "publishFailed":
+      return {
+        text: t("detail.issue.publishFailed", { label: issue.channelLabel, error: issue.error }),
+        // Retry lives on THIS page (channel row).
+        href: null,
+        linkLabel: "",
+      };
+    case "documentsFailed":
+      return {
+        text: t("detail.issue.documentsFailed", { count: issue.count }),
+        href: null,
+        linkLabel: "",
+      };
+    case "migrationUnreviewed":
+      return {
+        text: t("detail.issue.migrationUnreviewed"),
         href: null,
         linkLabel: "",
       };
@@ -122,17 +152,36 @@ export function issueContent(
  * covers them, but the switch stays exhaustive).
  */
 export function cardIssueContent(
-  issue: ServiceReadinessIssue,
+  issue: ServiceLifecycleIssue,
   detail: ServiceOverview["detail"],
   t: ServicesT,
 ): IssueContent {
   switch (issue.kind) {
     case "noKnowledge":
     case "noChannel":
+    case "noDocuments":
       return {
         text: t(`card.issue.${issue.kind}`),
-        href: `/services/${detail.slug}`,
+        href: `/services/${detail.slug}/setup`,
         linkLabel: t("card.continueBuild"),
+      };
+    case "publishFailed":
+      return {
+        text: t("card.issue.publishFailed", { label: issue.channelLabel }),
+        href: `/services/${detail.slug}`,
+        linkLabel: t("card.issue.openService"),
+      };
+    case "documentsFailed":
+      return {
+        text: t("card.issue.documentsFailed", { count: issue.count }),
+        href: `/services/${detail.slug}`,
+        linkLabel: t("card.issue.openService"),
+      };
+    case "migrationUnreviewed":
+      return {
+        text: t("card.issue.migrationUnreviewed"),
+        href: `/services/${detail.slug}`,
+        linkLabel: t("card.issue.openService"),
       };
     case "channelOutOfSync":
     case "channelWaiting":

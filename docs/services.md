@@ -12,22 +12,24 @@ An operator manages five questions on the service:
 
 Collections, sources, grants, endpoints, and integrations remain reusable building blocks. Their registries are available for advanced administration and troubleshooting, but they are not the primary workflow.
 
-Source: `src/lib/services/**` (including `readiness.ts`, `query-stats.ts`, and `capability-groups.ts`), `src/lib/commands/services.ts`, `src/lib/schemas/service.ts`, and `src/app/[locale]/(app)/services/**`.
+Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `document-stats.ts`, `query-stats.ts`, and `capability-groups.ts`), `src/lib/commands/services.ts`, `src/lib/schemas/service.ts`, and `src/app/[locale]/(app)/services/**`.
 
 ## Domain model
 
 Three tables define the aggregate:
 
-- `service` — slug, name, purpose, optional audience/owner, lifecycle archive marker, and the authoritative capability policy.
+- `service` — slug, name, purpose, optional audience/owner, lifecycle archive marker, the authoritative capability policy, plus `origin` (`created` or `migrated`) and the migration review stamp (`migration_reviewed_at`/`_by`).
 - `service_collection` — the authoritative knowledge policy.
 - `service_channel` — one dedicated grant per channel, globally unique per grant, with an explicit mode:
   - `direct_mcp`
   - `managed_integration`
   - `completion_chat`
 
+A managed channel also persists its **publication intent**: the vendor-neutral destination (`publication_target`: target type, connection, space, optional assistant, display names, never secrets), the last publish attempt and error, and the operator's access acknowledgment (time and actor). The intent is written before Ladan contacts the integration, so a failed or interrupted publish always leaves a visible, retryable channel.
+
 Channel intent is stored because it cannot safely be inferred from delivery state. A managed publication that has not completed is still a managed channel; it must not appear as direct MCP.
 
-The live destination and sync state remain derived from `grant_target_binding`, `completion_endpoint`, and the delivery-status resolver.
+The live destination and sync state remain derived from `grant_target_binding`, `completion_endpoint`, and the delivery-status resolver. The intent column is what SHOULD be provisioned; the binding is what IS.
 
 ## Authoritative policy
 
@@ -52,17 +54,19 @@ Lifecycle operations never hide live delivery:
 
 The operator must revoke or unpublish delivery first. This makes retirement explicit and prevents a deleted or archived service declaration from leaving an invisible working credential behind.
 
-## Readiness
+## Lifecycle
 
-`resolveServiceReadiness` folds the declaration and live control plane into one vocabulary:
+`resolveServiceLifecycle` folds the declaration, the document pipeline, and the live control plane into five states:
 
-- **Incomplete** — no knowledge or no channel. Surfaced in the UI as **Utkast** (draft).
-- **Needs action** — waiting/out-of-sync/revoked channel, unrestricted or mismatched channel policy, or source health issues.
-- **Ready** — declared knowledge, at least one live channel, and no policy or health issues.
+- **Draft** (`draft`): the declaration has a hole. No knowledge, no channel, or no documents at all. The builder resumes from here.
+- **Building** (`building`): not usable yet (zero indexed documents) but work is in flight: uploads indexing or a publication being provisioned.
+- **Updating** (`updating`): usable and live, but new content is still indexing. Users are unaffected.
+- **Ready** (`ready`): live exact-scope channel, at least one indexed document, no pending work, no failures, no drift, no revocation.
+- **Attention** (`attention`): an operator must act. A failed publication, failed documents, scope mismatch, drift, a revoked credential, or an unreviewed migrated service.
 
-The fold also returns non-blocking recommendations. A missing audience is a recommendation and never blocks Ready. It appears as an extra checklist row and in the recommended-next-step card.
+The fold also returns pipeline progress (indexed/pending/failed document counts, publish-in-flight) that backs the "Publicerad · indexerar 3/10" header, and non-blocking recommendations. A missing audience is a recommendation and never blocks Ready.
 
-The service overview turns each issue into a concrete next action.
+The list page, detail header, dashboard, and the sidebar attention dot all read from this one vocabulary. The service overview turns each issue into a concrete next action, prioritized so the operator sees ONE recommended step.
 
 ## Service page structure
 
@@ -76,23 +80,38 @@ The service page leads with state, not building blocks:
 
 The list page mirrors the same vocabulary: named fact rows (knowledge, channels, audience), a status pill, and one concrete footer action per state.
 
-## Creation flow
+## The builder
 
-The primary creation path is the goal-first builder opened from **AI services**:
+The creation path is a full-page, resumable journey. `/services/new` collects name, purpose, audience, and owner; the moment that step is valid the service persists as a draft and the journey continues under `/services/[slug]/setup`. There is no setup-session state: the builder resumes from the persisted service, its attached knowledge, its upload jobs, and its publication intent, so the page can be left and reloaded at any point.
 
-1. Describe the user need.
-2. Create or reuse knowledge spaces.
-3. Choose behavior capabilities.
-4. Publish through an integration, create direct MCP access, or leave the service as a draft.
-5. Finish on the service page.
+The setup steps:
 
-Service declaration is a required part of setup. Failure is surfaced to the operator instead of silently creating knowledge without the service abstraction.
+1. **Knowledge**: a dedicated, isolated knowledge space is created and attached by default (`provision_service_knowledge`); reusing an existing space is an Advanced choice. Documents upload in batches with a confirmed classification (default `Internal`); a sensitivity the space's embedding model may not process blocks the upload. Per-file states (queued, indexing, ready, failed with retry) stay live.
+2. **Behaviour**: the service starts with the minimum capabilities (`knowledge`). Temporary chat attachments are a separate group, off by default.
+3. **Destination**: an existing Eneo connection, space, and optional assistant. The exact destination is shown and the operator must acknowledge that user membership is controlled in Eneo. Changing the destination invalidates the acknowledgment.
+4. **Review and publish**: one summary of knowledge, documents, behaviour, classification, destination, and the actual access scope. Publishing begins as soon as uploads are queued; indexing continues asynchronously and the journey finishes on the service page.
 
-A secondary blank-service form exists for operators who want to declare the outcome first and attach its building blocks manually.
+Missing prerequisites (no default embedding model, no Eneo connection) surface as contextual guidance inside the affected step; the draft always survives the detour. The creation CTA is never hidden.
 
-## Reconciliation
+## Publication
 
-`list_service_candidates` and `adopt_service_candidate` remain management operations for reconciling pre-service installations. Candidate grants are not mixed into the normal service list. Unrestricted grants must be restricted before adoption.
+`publish_service_channel` runs the orchestration in a fixed order:
+
+1. Mint a dedicated grant with exactly the service's collections and capabilities. Normal service workflows never widen or reuse an existing grant.
+2. Attach the channel with the publication intent and the access acknowledgment persisted, BEFORE any external call.
+3. Provision the destination. Success clears the error; failure records `last_publish_error` on the channel (audited, never swallowed) and leaves the channel retryable.
+
+`retry_service_publication` re-runs a failed publish from the recorded intent (idempotent: an already-provisioned channel just clears the stale error). `unpublish_service_channel` tears down the downstream provisioning, revokes the dedicated grant, and removes the channel; a teardown failure keeps the channel with the error recorded. Changing destination is unpublish followed by a fresh publish with a fresh acknowledgment.
+
+## Legacy adoption
+
+Deployments that predate services import their live deliveries via the migration inbox on `/services` (management ops `list_service_migration_inbox` / `migrate_eligible_services`):
+
+- A grant auto-migrates when it is live, has a non-empty explicit collection ceiling, explicit non-privileged capabilities, and exactly one identifiable channel mode. The adoption is idempotent, preserves the grant and its downstream binding untouched, backfills the channel's publication intent from the binding, uses a deterministic slug and a neutral imported purpose, and marks the service `migrated`.
+- A migrated service stays in **Attention** until an operator reviews purpose, audience, access, and destination and confirms (`confirm_service_migration`).
+- Unrestricted, privileged, or implicitly-scoped grants land in the inbox with the reason named; the operator narrows the grant and adopts it through one audited operation (`adopt_service_candidate`).
+
+`list_service_candidates` remains the read-only projection behind both flows. Existing deliveries keep functioning until reviewed.
 
 ## Authorization and audit
 

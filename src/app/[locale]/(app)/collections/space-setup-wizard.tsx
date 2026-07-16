@@ -17,7 +17,7 @@
  * modes render the outcome as the three-level chain (space → sources → chat) so
  * the operator can see what is being assembled at every altitude.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -63,11 +63,7 @@ import { WizardRail, type WizardStepItem } from "../_components/wizard";
 import { ChainStrip, type ChainCellDef } from "../_components/chain-strip";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
 import { attachServiceChannelAction, createServiceFromSetupAction } from "@/app/actions/services";
-import {
-  createApiKeyAction,
-  addApiKeyCollectionsAction,
-  listAttachableGrantsAction,
-} from "@/app/actions/api-keys";
+import { createApiKeyAction, addApiKeyCollectionsAction } from "@/app/actions/api-keys";
 import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
 import type { GoalFunnelTarget } from "../_components/goal-funnel/goal-funnel-context";
 import {
@@ -1332,10 +1328,10 @@ function ExposeAndIndexPhase({
   const hasEneo = reachTargets.eneo.length > 0;
   const canProvision = hasOwui || hasEneo;
 
-  // Grant destinations. When launched from a grant page the picker is locked to
-  // that one grant; otherwise we lazy-fetch the attachable grants on mount so a
-  // grant created moments earlier shows up.
-  const [grants, setGrants] = useState<GrantOption[]>(
+  // Grant destinations. Widening an arbitrary existing grant is retired from
+  // the normal flow — a service channel is always a dedicated grant. The only
+  // attach path left is a launch FROM a grant page, locked to that one grant.
+  const [grants] = useState<GrantOption[]>(
     presetGrant ? [{ id: presetGrant.grantId, name: presetGrant.grantName }] : [],
   );
   // Create-new is the preselected default (the common outcome). A launch from a
@@ -1358,24 +1354,6 @@ function ExposeAndIndexPhase({
   const [choice, setChoice] = useState<"connect" | "mcp" | "later">("connect");
   // Reuse installs nothing, so with no sources the indexing link starts done.
   const [indexingDone, setIndexingDone] = useState(applied.sources.length === 0);
-
-  useEffect(() => {
-    if (presetGrant) return; // locked to the launching grant — no list needed
-    let alive = true;
-    listAttachableGrantsAction()
-      .then((list) => {
-        if (!alive) return;
-        setGrants(list);
-        // Preselect a grant for the "existing" path without switching the default
-        // away from "create new" — the operator chooses where to go.
-        const first = list[0];
-        if (first) setSelectedGrantId(first.id);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [presetGrant]);
 
   const canAttach = grants.length > 0;
   const showChoice = canAttach && canProvision;

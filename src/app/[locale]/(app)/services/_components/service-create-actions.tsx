@@ -1,55 +1,22 @@
-"use client";
-
 /**
- * ONE create path for services: a split button where the guided build is the
- * primary action and the blank declaration is the secondary menu choice — the
- * hierarchy the design review asked for (two competing buttons read as two
- * products). Falls back to the plain "Ny tjänst" button when the funnel is
- * unavailable (no helper model / missing rights).
+ * ONE create path for services: the full-page builder at /services/new. The
+ * builder persists a draft after its first step and resumes from persisted
+ * state, so it replaces both the old modal wizard and the blank dialog. The
+ * CTA is always visible — AI helpers and integrations are checked inside the
+ * journey, never as a prerequisite for starting it.
  */
-import { useState } from "react";
-import { SquarePen, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
-import { useGoalFunnel } from "../../_components/goal-funnel/goal-funnel-context";
-import { GoalFunnelSplitButton } from "../../_components/goal-funnel/goal-funnel-split-button";
-import { NewServiceDialog } from "./new-service-dialog";
+import { Link } from "@/i18n/navigation";
+import { buttonVariants } from "@/components/ui/button";
 
 export function ServiceCreateActions() {
   const t = useTranslations("Services");
-  const funnel = useGoalFunnel();
-  const [blankOpen, setBlankOpen] = useState(false);
-
   return (
-    <>
-      {funnel.canUse ? (
-        <GoalFunnelSplitButton
-          menuLabel={t("createMenu.label")}
-          funnelFirst
-          funnelItem={{
-            label: t("createMenu.guidedTitle"),
-            description: t("createMenu.guidedDescription"),
-            badge: t("createMenu.recommended"),
-          }}
-          blankItem={{
-            icon: <SquarePen />,
-            label: t("createMenu.blankTitle"),
-            description: t("createMenu.blankDescription"),
-            onSelect: () => setBlankOpen(true),
-          }}
-        >
-          <Button type="button" onClick={() => funnel.open()}>
-            <Sparkles className="size-4" aria-hidden />
-            {t("buildService")}
-          </Button>
-        </GoalFunnelSplitButton>
-      ) : (
-        <Button type="button" onClick={() => setBlankOpen(true)}>
-          {t("newDialog.openButton")}
-        </Button>
-      )}
-      <NewServiceDialog open={blankOpen} onOpenChange={setBlankOpen} renderTrigger={false} />
-    </>
+    <Link href="/services/new" className={buttonVariants()}>
+      <Plus className="size-4" aria-hidden />
+      {t("buildService")}
+    </Link>
   );
 }

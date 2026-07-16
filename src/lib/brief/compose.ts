@@ -65,7 +65,10 @@ function composeEmpty(facts: BriefFacts, i18n: BriefI18n): Omit<BriefModel, "mod
         id: "build",
         label: t("empty.actionBuild"),
         primary: true,
-        behavior: { type: "goalFunnel" },
+        // The service builder is THE getting-started journey — the operator
+        // describes a service, uploads documents, and publishes; the chain
+        // primitives stay backstage.
+        behavior: { type: "href", href: "/services/new" },
       },
       {
         id: "add-source",
@@ -74,7 +77,7 @@ function composeEmpty(facts: BriefFacts, i18n: BriefI18n): Omit<BriefModel, "mod
         behavior: { type: "addSource" },
       },
     ],
-    section: { kind: "chainIntro", nextStep: "sources" },
+    section: { kind: "none" },
     footer: footer(facts, i18n, { statusLink: false }),
   };
 }

@@ -20,11 +20,14 @@ import { getFormatter, getTranslations } from "next-intl/server";
 
 import { authorize } from "@/lib/auth/authz";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { listConnections } from "@/lib/eneo/connection";
+import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
+import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
 import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
 import { loadServiceBySlug } from "@/lib/services/store";
 import { enabledGroups } from "@/lib/services/capability-groups";
-import type { ServiceReadinessIssue } from "@/lib/services/readiness";
+import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -37,10 +40,13 @@ import { ChannelIcon, channelLine } from "../_components/channel-meta";
 import { issueContent, topIssue } from "../_components/issue-content";
 import { AddChannelDialog } from "./_components/add-channel-dialog";
 import { EditServiceDialog } from "./_components/edit-service-dialog";
+import { MigrationReviewCard } from "./_components/migration-review-card";
 import { ServiceBehaviorSwitches } from "./_components/service-behavior-switches";
 import { ServiceManageActions } from "./_components/service-manage-actions";
 import { ServiceSectionNav } from "./_components/service-section-nav";
 import { ChannelRowMenu } from "./_components/service-channel-actions";
+import { PublishEneoDialog, RetryPublicationButton } from "./_components/service-publication";
+import { ServiceUploadPanel, type ServiceKnowledgeFiles } from "./_components/service-upload-panel";
 import {
   AddServiceCollectionDialog,
   CollectionRowMenu,
@@ -58,26 +64,32 @@ export async function generateMetadata({
   return { title: `${service?.name ?? slug} – ${t("metaTitle")}` };
 }
 
-const READINESS_TONE: Record<ServiceOverview["readiness"]["state"], StatusTone> = {
+const LIFECYCLE_TONE: Record<ServiceOverview["lifecycle"]["state"], StatusTone> = {
   ready: "positive",
   attention: "warning",
-  incomplete: "neutral",
+  draft: "neutral",
+  building: "neutral",
+  updating: "positive",
 };
 
 type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
 type Formatter = Awaited<ReturnType<typeof getFormatter>>;
 
 /**
- * Which checklist row a readiness issue belongs to. Exhaustive on purpose (no
+ * Which checklist row a lifecycle issue belongs to. Exhaustive on purpose (no
  * default): a new issue kind must be mapped here or typecheck fails — nothing
  * can silently drop out of the overview.
  */
-function rowForIssue(kind: ServiceReadinessIssue["kind"]): "knowledge" | "channels" {
+function rowForIssue(kind: ServiceLifecycleIssue["kind"]): "knowledge" | "channels" {
   switch (kind) {
     case "noKnowledge":
+    case "noDocuments":
+    case "documentsFailed":
     case "sourceAttention":
       return "knowledge";
     case "noChannel":
+    case "publishFailed":
+    case "migrationUnreviewed":
     case "channelOutOfSync":
     case "channelWaiting":
     case "channelRevoked":
@@ -101,15 +113,59 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const canManage = ability.can("update", "Service");
   const canManageChannels = canManage && ability.can("manage", "ApiKey");
 
-  const [t, tDelivery, format, overview, collectionsWithStats] = await Promise.all([
-    getTranslations("Services"),
-    getTranslations("DeliveryState"),
-    getFormatter(),
-    loadServiceOverview(slug),
-    listCollectionsWithStats(),
-  ]);
+  const [t, tDelivery, format, overview, collectionsWithStats, eneoConnections] = await Promise.all(
+    [
+      getTranslations("Services"),
+      getTranslations("DeliveryState"),
+      getFormatter(),
+      loadServiceOverview(slug),
+      listCollectionsWithStats(),
+      listConnections(),
+    ],
+  );
   if (!overview) notFound();
-  const { detail, channels, sourceAttention, readiness, endpoints } = overview;
+  const { detail, channels, sourceAttention, lifecycle, endpoints } = overview;
+
+  // Day-two uploads land in the service's own space — the first declared
+  // collection (the builder's dedicated space). Multi-space services manage
+  // additional spaces from their collection pages.
+  const primaryCollection = detail.collections[0] ?? null;
+  let knowledgeFiles: ServiceKnowledgeFiles | null = null;
+  if (primaryCollection) {
+    const [files, clearance] = await Promise.all([
+      listUploadedFilesForCollection(primaryCollection.slug, { limit: 200 }),
+      collectionEmbeddingClearance(primaryCollection.collectionId),
+    ]);
+    knowledgeFiles = {
+      collectionId: primaryCollection.collectionId,
+      slug: primaryCollection.slug,
+      name: primaryCollection.name,
+      modelName: clearance?.modelName ?? null,
+      modelClearance: clearance?.clearance ?? null,
+      files: files.map((f) => ({
+        id: f.id,
+        name: f.name,
+        status: f.status,
+        error: f.error,
+        sensitivity: f.sensitivity,
+      })),
+    };
+  }
+
+  // "Test the service" targets the actual destination: the Eneo space the
+  // channel was published to (never the low-level grant tools page).
+  const eneoByConnection = new Map(eneoConnections.map((c) => [c.id, c]));
+  const publishedChannel = channels.find(
+    (c) => !c.grantRevoked && c.mode === "managed_integration" && c.publicationTarget !== null,
+  );
+  const eneoTestHref = (() => {
+    const target = publishedChannel?.publicationTarget;
+    if (!target || target.targetType !== "eneo") return null;
+    const connection = eneoByConnection.get(target.connectionId);
+    if (!connection) return null;
+    const origin = connection.baseUrl.replace(/\/api\/v\d+\/?$/, "").replace(/\/$/, "");
+    return `${origin}/spaces/${target.targetRef}`;
+  })();
 
   const queryStats =
     (
@@ -129,7 +185,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const liveChannels = channels.filter((c) => !c.grantRevoked);
   const primaryChannel =
     liveChannels.find((c) => c.mode === "direct_mcp") ?? liveChannels[0] ?? null;
-  const audienceMissing = readiness.recommendations.some((r) => r.kind === "audienceMissing");
+  const audienceMissing = lifecycle.recommendations.some((r) => r.kind === "audienceMissing");
 
   const editDialogProps = {
     slug: detail.slug,
@@ -158,9 +214,17 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         title={
           <span className="inline-flex flex-wrap items-center gap-2.5">
             {detail.name}
-            <StatusBadge tone={READINESS_TONE[readiness.state]}>
-              {t(`detail.readiness.${readiness.state}`)}
+            <StatusBadge tone={LIFECYCLE_TONE[lifecycle.state]}>
+              {t(`detail.readiness.${lifecycle.state}`)}
             </StatusBadge>
+            {lifecycle.progress.pendingDocuments > 0 ? (
+              <StatusBadge tone="neutral" indicator="none">
+                {t("detail.indexingChip", {
+                  ready: lifecycle.progress.readyDocuments,
+                  total: lifecycle.progress.readyDocuments + lifecycle.progress.pendingDocuments,
+                })}
+              </StatusBadge>
+            ) : null}
             {detail.archivedAt ? (
               <StatusBadge tone="neutral" indicator="none">
                 {t("detail.archivedBadge")}
@@ -193,7 +257,17 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         }
         action={
           <div className="flex items-center gap-2">
-            {primaryChannel ? (
+            {eneoTestHref ? (
+              <a
+                href={eneoTestHref}
+                target="_blank"
+                rel="noreferrer"
+                className="border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors"
+              >
+                <Play className="size-3.5" aria-hidden />
+                {t("detail.testInEneo")}
+              </a>
+            ) : primaryChannel ? (
               <Link
                 href={`/api-keys/${primaryChannel.apiKeyId}?tab=tools`}
                 className="border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors"
@@ -216,6 +290,10 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       />
 
       <ServiceSectionNav sections={sections} ariaLabel={t("detail.sectionNavLabel")} />
+
+      {detail.origin === "migrated" && detail.migrationReviewedAt === null && canManage ? (
+        <MigrationReviewCard slug={detail.slug} />
+      ) : null}
 
       {/* Översikt — the service's state in the operator's vocabulary. */}
       <section
@@ -341,6 +419,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             </div>
           </Card>
         )}
+        {canManage && knowledgeFiles ? (
+          <ServiceUploadPanel service={detail.slug} knowledge={knowledgeFiles} />
+        ) : null}
       </section>
 
       {/* Beteende */}
@@ -382,12 +463,20 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             <p className="text-muted-foreground text-[12.5px]">{t("detail.channelsLede")}</p>
           </div>
           {canManageChannels ? (
-            <AddChannelDialog
-              slug={detail.slug}
-              serviceName={detail.name}
-              knowledgeCollectionIds={detail.collections.map((c) => c.collectionId)}
-              capabilities={detail.capabilityScope}
-            />
+            <div className="flex items-center gap-2">
+              {eneoConnections.length > 0 ? (
+                <PublishEneoDialog
+                  slug={detail.slug}
+                  connections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
+                />
+              ) : null}
+              <AddChannelDialog
+                slug={detail.slug}
+                serviceName={detail.name}
+                knowledgeCollectionIds={detail.collections.map((c) => c.collectionId)}
+                capabilities={detail.capabilityScope}
+              />
+            </div>
           ) : null}
         </div>
         {channels.length === 0 ? (
@@ -397,6 +486,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               icon={<MessagesSquare className="size-4" strokeWidth={1.75} aria-hidden />}
               title={t("detail.noChannelsTitle")}
               description={t("detail.noChannelsBody")}
+              primaryAction={
+                canManageChannels && eneoConnections.length > 0 ? (
+                  <PublishEneoDialog
+                    slug={detail.slug}
+                    connections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
+                  />
+                ) : undefined
+              }
               secondaryAction={
                 <Link
                   href="/integrations"
@@ -459,9 +556,30 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                           {" · "}
                           {t("detail.followsPolicy")}
                         </p>
+                        {channel.publicationTarget ? (
+                          <p className="text-muted-foreground truncate text-[12px]">
+                            {t("detail.channelDestination", {
+                              space:
+                                channel.publicationTarget.targetName ??
+                                channel.publicationTarget.targetRef,
+                            })}
+                            {channel.publicationTarget.assistantName
+                              ? ` · ${channel.publicationTarget.assistantName}`
+                              : ""}
+                            {channel.accessAcknowledgedAt
+                              ? ` · ${t("detail.accessAcknowledged", {
+                                  time: format.relativeTime(channel.accessAcknowledgedAt),
+                                  actor: channel.accessAcknowledgedBy ?? "?",
+                                })}`
+                              : ""}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      {channel.lastPublishError && !channel.grantRevoked && canManageChannels ? (
+                        <RetryPublicationButton slug={detail.slug} apiKeyId={channel.apiKeyId} />
+                      ) : null}
                       <Link
                         href={`/api-keys/${channel.apiKeyId}`}
                         className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
@@ -479,6 +597,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       ) : null}
                     </div>
                   </div>
+                  {channel.lastPublishError ? (
+                    <div className="border-warning/30 bg-warning-muted/50 mt-1 flex items-start gap-2 rounded-md border px-3 py-2 text-[12.5px] leading-relaxed">
+                      <CircleAlert className="text-warning mt-0.5 size-3.5 shrink-0" aria-hidden />
+                      <span className="min-w-0">
+                        {t("detail.publishErrorLine", { error: channel.lastPublishError })}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
@@ -669,9 +795,9 @@ function ChecklistCard({
   t: ServicesT;
   format: Formatter;
 }) {
-  const { detail, channels, readiness } = overview;
-  const knowledgeIssues = readiness.issues.filter((i) => rowForIssue(i.kind) === "knowledge");
-  const channelIssues = readiness.issues.filter((i) => rowForIssue(i.kind) === "channels");
+  const { detail, channels, lifecycle } = overview;
+  const knowledgeIssues = lifecycle.issues.filter((i) => rowForIssue(i.kind) === "knowledge");
+  const channelIssues = lifecycle.issues.filter((i) => rowForIssue(i.kind) === "channels");
   const knowledgeOk = knowledgeIssues.length === 0;
   const channelsOk = channelIssues.length === 0;
   const met = [knowledgeOk, true, channelsOk].filter(Boolean).length;
@@ -701,12 +827,12 @@ function ChecklistCard({
         <span className="flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
           <ShieldCheck
             className={
-              readiness.state === "ready" ? "text-success size-4" : "text-muted-foreground size-4"
+              lifecycle.state === "ready" ? "text-success size-4" : "text-muted-foreground size-4"
             }
             strokeWidth={1.75}
             aria-hidden
           />
-          {t(`detail.checklist.header.${readiness.state}`)}
+          {t(`detail.checklist.header.${lifecycle.state}`)}
         </span>
         <span className="text-muted-foreground font-mono text-[11px] tracking-[0.08em] uppercase">
           {t("detail.checklist.metCount", { met, total: 3 })}
@@ -789,7 +915,7 @@ function ChecklistRow({
   ok: boolean;
   title: string;
   sub?: string;
-  issues: ServiceReadinessIssue[];
+  issues: ServiceLifecycleIssue[];
   detail: ServiceOverview["detail"];
   t: ServicesT;
 }) {
@@ -861,8 +987,8 @@ function NextStepCard({
   primaryChannelApiKeyId: string | null;
   t: ServicesT;
 }) {
-  const { detail, readiness } = overview;
-  const top = topIssue(readiness.issues);
+  const { detail, lifecycle } = overview;
+  const top = topIssue(lifecycle.issues);
 
   let title: string;
   let body: string;
@@ -872,6 +998,10 @@ function NextStepCard({
     title = t("detail.nextStep.noKnowledgeTitle");
     body = t("detail.nextStep.noKnowledgeBody");
     cta = <NextStepLink href="#knowledge" label={t("detail.nextStep.noKnowledgeCta")} />;
+  } else if (top?.kind === "publishFailed") {
+    title = t("detail.nextStep.publishFailedTitle");
+    body = t("detail.nextStep.publishFailedBody", { label: top.channelLabel });
+    cta = <NextStepLink href="#channels" label={t("detail.nextStep.publishFailedCta")} />;
   } else if (top?.kind === "noChannel") {
     title = t("detail.nextStep.noChannelTitle");
     body = t("detail.nextStep.noChannelBody");

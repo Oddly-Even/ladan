@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { KeyRound } from "lucide-react";
+import { KeyRound, TriangleAlert } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
@@ -104,6 +105,10 @@ export function NewApiKeyDialog({
   );
   const [provisionTarget, setProvisionTarget] = useState<ProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // An unrestricted ceiling (no collections selected) is a deliberate,
+  // separately confirmed choice — and such a grant can never become a service
+  // channel (the attach command rejects it).
+  const [unrestrictedConfirmed, setUnrestrictedConfirmed] = useState(false);
 
   // The optional "Provision to integration" step is only offered in the standalone
   // flow (navigates to the grant page); embedded hosts (`onCreated`) keep 3 steps.
@@ -365,6 +370,25 @@ export function NewApiKeyDialog({
                         }
                       />
                     </div>
+                    {selectedCollections.size === 0 ? (
+                      <div className="border-warning/40 bg-warning-muted/50 grid gap-2.5 rounded-lg border px-4 py-3">
+                        <p className="text-[12.5px] leading-relaxed">
+                          <TriangleAlert
+                            className="text-warning mr-1.5 inline size-3.5 align-[-2px]"
+                            aria-hidden
+                          />
+                          {tw("unrestrictedWarning")}
+                        </p>
+                        <label className="flex items-start gap-2.5 text-[12.5px] leading-relaxed">
+                          <Checkbox
+                            checked={unrestrictedConfirmed}
+                            onCheckedChange={(v) => setUnrestrictedConfirmed(v === true)}
+                            className="mt-0.5"
+                          />
+                          {tw("unrestrictedConfirm")}
+                        </label>
+                      </div>
+                    ) : null}
                     <p className="text-muted-foreground text-[12px] leading-snug">
                       {tw("reviewNextHint")}
                     </p>
@@ -403,7 +427,15 @@ export function NewApiKeyDialog({
                   {step === 1 ? tCommon("cancel") : tw("back")}
                 </Button>
                 {step === lastStep ? (
-                  <Button type="button" onClick={onCreate} disabled={submitting || !step1Valid}>
+                  <Button
+                    type="button"
+                    onClick={onCreate}
+                    disabled={
+                      submitting ||
+                      !step1Valid ||
+                      (selectedCollections.size === 0 && !unrestrictedConfirmed)
+                    }
+                  >
                     {submitting
                       ? t("newDialog.creating")
                       : provisionStepEnabled && provisionTarget

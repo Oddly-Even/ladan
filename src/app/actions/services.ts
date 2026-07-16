@@ -7,22 +7,35 @@ import {
   ServiceAdoptCandidateSchema,
   ServiceAttachChannelSchema,
   ServiceAttachCollectionSchema,
+  ServiceCreateDraftSchema,
   ServiceCreateFromSetupSchema,
   ServiceCreateSchema,
+  ServiceProvisionKnowledgeSchema,
+  ServicePublishChannelSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
+import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
+import { SENSITIVITY_LEVELS, type SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
   adoptServiceCandidateCommand,
   archiveServiceCommand,
   attachServiceChannelCommand,
   attachServiceCollectionCommand,
+  confirmServiceMigrationCommand,
   createServiceCommand,
+  createServiceDraftCommand,
   createServiceFromSetupCommand,
   deleteServiceCommand,
   detachServiceChannelCommand,
   detachServiceCollectionCommand,
+  migrateEligibleServicesCommand,
+  provisionServiceKnowledgeCommand,
+  publishServiceChannelCommand,
+  retryServicePublicationCommand,
   unarchiveServiceCommand,
+  unpublishServiceChannelCommand,
   updateServiceCommand,
+  uploadServiceDocumentCommand,
 } from "@/lib/commands/services";
 
 function revalidateServices(slug?: string) {
@@ -124,4 +137,100 @@ export async function adoptServiceCandidateAction(input: unknown) {
   );
   revalidateServices(detail.slug);
   return detail;
+}
+
+/** The builder's first step — persists the draft the moment Purpose is valid. */
+export async function createServiceDraftAction(input: unknown) {
+  const detail = await createServiceDraftCommand(
+    await authzFromSession(),
+    ServiceCreateDraftSchema.parse(input),
+  );
+  revalidateServices(detail.slug);
+  return detail;
+}
+
+export async function provisionServiceKnowledgeAction(slug: string, input: unknown) {
+  const detail = await provisionServiceKnowledgeCommand(
+    await authzFromSession(),
+    slug,
+    ServiceProvisionKnowledgeSchema.parse(input),
+  );
+  revalidateServices(slug);
+  return detail;
+}
+
+/**
+ * Upload one classified document into a knowledge space owned by the service.
+ * FormData transport (a `File` can't cross a JSON action boundary); multi-file
+ * batches are a client-side loop calling this once per file.
+ */
+export async function uploadServiceDocumentAction(slug: string, formData: FormData) {
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    throw new Error("missing `file` form field");
+  }
+  const collectionId = z.uuid().parse(formData.get("collectionId"));
+  const tierRaw = formData.get("authorityTier");
+  const authorityTier =
+    typeof tierRaw === "string" && (AUTHORITY_TIERS as readonly string[]).includes(tierRaw)
+      ? (tierRaw as AuthorityTier)
+      : undefined;
+  const sensitivityRaw = formData.get("sensitivity");
+  const sensitivity =
+    typeof sensitivityRaw === "string" &&
+    (SENSITIVITY_LEVELS as readonly string[]).includes(sensitivityRaw)
+      ? (sensitivityRaw as SensitivityLevel)
+      : undefined;
+  const result = await uploadServiceDocumentCommand(
+    await authzFromSession(),
+    slug,
+    collectionId,
+    file,
+    { authorityTier, sensitivity },
+  );
+  revalidateServices(slug);
+  return result;
+}
+
+export async function publishServiceChannelAction(slug: string, input: unknown) {
+  const detail = await publishServiceChannelCommand(
+    await authzFromSession(),
+    slug,
+    ServicePublishChannelSchema.parse(input),
+  );
+  revalidateServices(slug);
+  return detail;
+}
+
+export async function retryServicePublicationAction(slug: string, apiKeyId: string) {
+  const detail = await retryServicePublicationCommand(
+    await authzFromSession(),
+    slug,
+    z.uuid().parse(apiKeyId),
+  );
+  revalidateServices(slug);
+  return detail;
+}
+
+export async function unpublishServiceChannelAction(slug: string, apiKeyId: string) {
+  const detail = await unpublishServiceChannelCommand(
+    await authzFromSession(),
+    slug,
+    z.uuid().parse(apiKeyId),
+  );
+  revalidateServices(slug);
+  return detail;
+}
+
+export async function confirmServiceMigrationAction(slug: string) {
+  const row = await confirmServiceMigrationCommand(await authzFromSession(), slug);
+  revalidateServices(slug);
+  return row;
+}
+
+/** Import every safe legacy delivery as a migrated service. Idempotent. */
+export async function migrateEligibleServicesAction() {
+  const result = await migrateEligibleServicesCommand(await authzFromSession());
+  revalidateServices();
+  return result;
 }

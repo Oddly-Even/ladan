@@ -3261,6 +3261,19 @@ export const service = pgTable("service", {
   /** The operator responsible for the outcome. Kept when the user is deleted. */
   ownerUserId: uuid("owner_user_id").references(() => user.id, { onDelete: "set null" }),
   /**
+   * How the row came to exist: declared by an operator (`created`) or adopted
+   * from a pre-existing live grant by the legacy-adoption sweep (`migrated`).
+   * A migrated service stays in `attention` until an operator reviews its
+   * purpose, audience, access, and destination (`migrationReviewedAt`).
+   */
+  origin: text("origin", { enum: ["created", "migrated"] })
+    .notNull()
+    .default("created"),
+  /** When a migrated service passed operator review. Null ⇒ unreviewed. */
+  migrationReviewedAt: timestamp("migration_reviewed_at", { withTimezone: true }),
+  /** Audit-style actor ref of the reviewing operator (label, not an FK). */
+  migrationReviewedBy: text("migration_reviewed_by"),
+  /**
    * Soft lifecycle: an archived service disappears from the working list but
    * keeps its declaration (and never touches the underlying grants/knowledge).
    */
@@ -3312,6 +3325,28 @@ export const serviceChannel = pgTable(
     })
       .notNull()
       .default("direct_mcp"),
+    /**
+     * Vendor-neutral publication intent — the destination the operator chose,
+     * persisted BEFORE the external provisioning call so a failed attempt
+     * stays visible and retryable instead of vanishing with the thrown error.
+     * Normalized config only, never secrets (the connection row owns those).
+     * Null for `direct_mcp` channels (nothing to provision). Live sync state
+     * stays derived from `grant_target_binding` — this column is what SHOULD
+     * be provisioned, the binding is what IS.
+     */
+    publicationTarget: jsonb("publication_target").$type<ServiceChannelPublicationTarget | null>(),
+    /** Last time a publish/retry contacted the integration (success or not). */
+    lastPublishAttemptAt: timestamp("last_publish_attempt_at", { withTimezone: true }),
+    /** Error message of the last failed publish attempt. Null after success. */
+    lastPublishError: text("last_publish_error"),
+    /**
+     * Operator acknowledgment that end-user membership at the destination is
+     * controlled in the integration (Eneo), not by Ladan. Required before a
+     * managed publish; cleared whenever the destination changes.
+     */
+    accessAcknowledgedAt: timestamp("access_acknowledged_at", { withTimezone: true }),
+    /** Audit-style actor ref of the acknowledging operator (label, not an FK). */
+    accessAcknowledgedBy: text("access_acknowledged_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3320,6 +3355,27 @@ export const serviceChannel = pgTable(
     index("service_channel_service_idx").on(t.serviceId),
   ],
 );
+
+/**
+ * The publication intent stored in `service_channel.publication_target`. Same
+ * target vocabulary as `grant_target_binding` (`targetType` + `connectionId` +
+ * `targetRef`), captured at destination-selection time with display names so
+ * the service page can show "Eneo — Analysrummet · Kolada-assistenten" without
+ * a live integration call.
+ */
+export type ServiceChannelPublicationTarget = {
+  /** Integration vendor key — same vocabulary as `grant_target_binding.target_type`. */
+  targetType: "eneo" | "openwebui";
+  connectionId: string;
+  /** Destination within the integration (Eneo space id / OpenWebUI model id). */
+  targetRef: string;
+  /** The destination's display name at selection time. */
+  targetName?: string;
+  /** Sub-destination (Eneo assistant id), when the operator picked one. */
+  assistantRef?: string;
+  /** The sub-destination's display name at selection time. */
+  assistantName?: string;
+};
 
 // ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at

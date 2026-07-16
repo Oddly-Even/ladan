@@ -17,6 +17,7 @@ import { GoalFunnelProvider } from "./_components/goal-funnel/goal-funnel-contex
 import { loadGoalFunnelInputs } from "./_components/goal-funnel/inputs";
 import { hasAnyActiveDelivery } from "@/lib/chain/delivery-status";
 import { countSourcesNeedingAttention } from "@/lib/health/source-overview";
+import { countServicesNeedingAttention } from "@/lib/services/store";
 import { Topbar } from "./_components/topbar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -57,9 +58,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // and Källor while any source needs operator attention (failed/overdue,
   // TTL-cached count). No dot on /collections — an undelivered space already
   // surfaces through the /api-keys dot.
-  const [delivered, sourcesNeedingAttention] = await Promise.all([
+  const [delivered, sourcesNeedingAttention, servicesNeedingAttention] = await Promise.all([
     hasAnyActiveDelivery(),
     countSourcesNeedingAttention(),
+    countServicesNeedingAttention(),
   ]);
 
   return (
@@ -77,7 +79,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   role: user.role,
                 }}
                 featureFlags={featureFlags}
-                navBadges={{ "/api-keys": !delivered, "/sources": sourcesNeedingAttention > 0 }}
+                navBadges={{
+                  "/api-keys": !delivered,
+                  "/sources": sourcesNeedingAttention > 0,
+                  "/services": servicesNeedingAttention > 0,
+                }}
               />
               {/* Per the ladan-design skill the main panel
                   shares `--background` with the sidebar — one continuous warm surface

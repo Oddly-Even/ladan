@@ -20,8 +20,8 @@ import {
 } from "@/components/ui/command";
 import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
 import {
-  ADMIN,
-  BUILDING_BLOCKS,
+  KNOWLEDGE,
+  SETTINGS,
   INTEGRATIONS,
   OPERATIONS,
   QUALITY,
@@ -40,10 +40,10 @@ import {
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
   { groupKey: "services", entries: TOP_LEVEL },
-  { groupKey: "buildingBlocks", entries: BUILDING_BLOCKS },
+  { groupKey: "knowledge", entries: KNOWLEDGE },
   { groupKey: "quality", entries: QUALITY },
   { groupKey: "operations", entries: OPERATIONS },
-  { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS, ...PALETTE_EXTRAS] },
+  { groupKey: "settings", entries: [...SETTINGS, ...INTEGRATIONS, ...PALETTE_EXTRAS] },
   { groupKey: "reference", entries: REFERENCE },
 ];
 

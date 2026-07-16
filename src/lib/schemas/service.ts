@@ -49,10 +49,84 @@ export const ServiceCreateSchema = z
     audience: z.string().min(1).max(500).optional().openapi({
       description: "Who the service serves ('analysts', 'residents'). Optional free text.",
     }),
+    ownerUserId: z.uuid().optional().openapi({
+      description: "The operator responsible for the service's outcome.",
+    }),
     capabilities: ServiceCapabilitiesSchema.optional(),
   })
   .openapi("ServiceCreate");
 export type ServiceCreate = z.infer<typeof ServiceCreateSchema>;
+
+/**
+ * The builder's first step: persist the service as a draft after Purpose is
+ * valid. Slug is derived (and deduped) server-side; everything else — knowledge,
+ * documents, behaviour, destination — is attached step by step and the builder
+ * resumes from whatever is already persisted.
+ */
+export const ServiceCreateDraftSchema = z
+  .object({
+    name: z.string().min(1).max(200),
+    purpose: z.string().min(1).max(2000),
+    audience: z.string().min(1).max(500).optional(),
+    ownerUserId: z.uuid().optional(),
+    capabilities: ServiceCapabilitiesSchema.optional(),
+  })
+  .openapi("ServiceCreateDraft");
+export type ServiceCreateDraft = z.infer<typeof ServiceCreateDraftSchema>;
+
+/**
+ * Give the service its knowledge: a dedicated, isolated space by default
+ * (created and attached in one step), or — the Advanced choice — reuse of an
+ * existing space.
+ */
+export const ServiceProvisionKnowledgeSchema = z
+  .object({
+    collectionId: z.uuid().optional().openapi({
+      description:
+        "Reuse this existing knowledge space instead of creating a dedicated one (Advanced).",
+    }),
+  })
+  .openapi("ServiceProvisionKnowledge");
+export type ServiceProvisionKnowledge = z.infer<typeof ServiceProvisionKnowledgeSchema>;
+
+/**
+ * Publish the service to an existing Eneo destination: mints a dedicated
+ * least-privilege grant scoped to exactly the service's knowledge and
+ * behaviour, persists the intent BEFORE contacting Eneo, then provisions.
+ * `acknowledgeAccess` is required because Ladan cannot verify who is a member
+ * of the destination space — that boundary is controlled in Eneo.
+ */
+export const ServicePublishChannelSchema = z
+  .object({
+    connectionId: z.uuid().openapi({ description: "The stored Eneo connection." }),
+    spaceId: z.uuid().openapi({ description: "The existing Eneo space to publish into." }),
+    spaceName: z.string().min(1).max(200).optional().openapi({
+      description: "The space's display name, captured for the service page.",
+    }),
+    assistantId: z.uuid().optional().openapi({
+      description: "The existing assistant to enable the tools on. Omit for space-level only.",
+    }),
+    assistantName: z.string().min(1).max(200).optional(),
+    label: z.string().min(1).max(200).optional().openapi({
+      description: "Operator-facing channel label. Omit to derive from the destination.",
+    }),
+    acknowledgeAccess: z.literal(true).openapi({
+      description:
+        "Confirmation that user membership at the destination is controlled in Eneo, not by Ladan.",
+    }),
+  })
+  .openapi("ServicePublishChannel");
+export type ServicePublishChannel = z.infer<typeof ServicePublishChannelSchema>;
+
+export const ServiceRetryPublicationSchema = z
+  .object({ apiKeyId: z.uuid() })
+  .openapi("ServiceRetryPublication");
+export type ServiceRetryPublication = z.infer<typeof ServiceRetryPublicationSchema>;
+
+export const ServiceUnpublishChannelSchema = z
+  .object({ apiKeyId: z.uuid() })
+  .openapi("ServiceUnpublishChannel");
+export type ServiceUnpublishChannel = z.infer<typeof ServiceUnpublishChannelSchema>;
 
 export const ServiceUpdateSchema = z
   .object({

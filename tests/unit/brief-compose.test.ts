@@ -173,11 +173,12 @@ describe("composeBrief — links come from fact objects only", () => {
 });
 
 describe("composeBrief — mode sections", () => {
-  it("mode 01: chain intro with step 1 marked next, two actions only", () => {
+  it("mode 01: the empty brief leads with the service builder, two actions only", () => {
     const model = compose(facts(), { kind: "empty" });
-    expect(model.section).toEqual({ kind: "chainIntro", nextStep: "sources" });
+    // No chain pedagogy in the getting-started brief — the builder owns the journey.
+    expect(model.section).toEqual({ kind: "none" });
     expect(model.actions.map((a) => a.id)).toEqual(["build", "add-source"]);
-    expect(model.actions[0]!.behavior).toEqual({ type: "goalFunnel" });
+    expect(model.actions[0]!.behavior).toEqual({ type: "href", href: "/services/new" });
   });
 
   it("wizard dropout lands in chainSteps with 'Skapa åtkomst →'", () => {

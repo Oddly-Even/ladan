@@ -141,7 +141,11 @@ export function pathBodyOp<S extends z.ZodTypeAny>(
   pathSchema: z.ZodType<string>,
   bodySchema: S,
   bodyInputShape: ZodShape,
-  opts: { destructive?: boolean; output?: z.ZodTypeAny },
+  opts: {
+    destructive?: boolean;
+    confirmSummary?: (pathValue: string, body: z.infer<S>) => string;
+    output?: z.ZodTypeAny;
+  },
   run: (authz: AuthzContext, pathValue: string, body: z.infer<S>) => Promise<unknown>,
 ): ManagementOp {
   return defineOp<{ path: string; body: z.infer<S> }>({
@@ -155,6 +159,7 @@ export function pathBodyOp<S extends z.ZodTypeAny>(
       // bodySchema strips the path key (Zod drops unknown keys by default).
       body: bodySchema.parse(raw),
     }),
+    confirmSummary: opts.confirmSummary ? (a) => opts.confirmSummary!(a.path, a.body) : undefined,
     run: (authz, { path, body }) => run(authz, path, body),
   });
 }

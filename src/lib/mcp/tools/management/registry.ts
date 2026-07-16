@@ -310,23 +310,36 @@ import {
   archiveServiceCommand,
   attachServiceChannelCommand,
   attachServiceCollectionCommand,
+  confirmServiceMigrationCommand,
   createServiceCommand,
+  createServiceDraftCommand,
   deleteServiceCommand,
   detachServiceChannelCommand,
   detachServiceCollectionCommand,
   getServiceCommand,
   listServiceCandidatesCommand,
+  listServiceMigrationInboxCommand,
   listServicesCommand,
+  migrateEligibleServicesCommand,
+  provisionServiceKnowledgeCommand,
+  publishServiceChannelCommand,
+  retryServicePublicationCommand,
   unarchiveServiceCommand,
+  unpublishServiceChannelCommand,
   updateServiceCommand,
 } from "@/lib/commands/services";
 import {
   ServiceAdoptCandidateSchema,
   ServiceAttachChannelSchema,
   ServiceAttachCollectionSchema,
+  ServiceCreateDraftSchema,
   ServiceCreateSchema,
   ServiceDetachChannelSchema,
   ServiceDetachCollectionSchema,
+  ServiceProvisionKnowledgeSchema,
+  ServicePublishChannelSchema,
+  ServiceRetryPublicationSchema,
+  ServiceUnpublishChannelSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
@@ -955,6 +968,126 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       confirmSummary: (i) => `Adopt the grant as service "${i.name}" (slug ${i.slug}).`,
     },
     (authz, input) => adoptServiceCandidateCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "create_service_draft",
+      resource: "services",
+      title: "Create service draft",
+      description:
+        "Persist a service draft from name + purpose (slug derived and deduped server-side). The builder's first step: knowledge, documents, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
+    },
+    ServiceCreateDraftSchema,
+    ServiceCreateDraftSchema.shape,
+    {},
+    (authz, input) => createServiceDraftCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "provision_service_knowledge",
+      resource: "services",
+      title: "Provision service knowledge",
+      description:
+        "Give a service its knowledge: create-and-attach a dedicated, isolated knowledge space (default), or attach an existing space by passing collectionId (advanced reuse). The dedicated space uses the deployment's default embedding model.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceProvisionKnowledgeSchema,
+    ServiceProvisionKnowledgeSchema.shape,
+    {},
+    (authz, s, body) => provisionServiceKnowledgeCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "publish_service_channel",
+      resource: "services",
+      title: "Publish service channel",
+      description:
+        "Publish the service to an existing Eneo space (and optionally an assistant): mints a dedicated grant scoped to exactly the service's knowledge and behavior, persists the publication intent and the operator's access acknowledgment BEFORE contacting Eneo, then provisions. A failed external call leaves a visible, retryable channel with the error recorded — inspect the returned channel's lastPublishError. Requires acknowledgeAccess: true because user membership in the Eneo space is controlled in Eneo, not Ladan.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServicePublishChannelSchema,
+    ServicePublishChannelSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (s, i) =>
+        `Publish "${s}" to Eneo space ${i.spaceName ?? i.spaceId}${i.assistantName ? ` (assistant ${i.assistantName})` : ""} with a new dedicated grant.`,
+    },
+    (authz, s, body) => publishServiceChannelCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "retry_service_publication",
+      resource: "services",
+      title: "Retry service publication",
+      description:
+        "Re-run a failed publication using the channel's recorded destination. Idempotent: if the downstream binding already exists, the stale error is cleared without re-provisioning.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceRetryPublicationSchema,
+    ServiceRetryPublicationSchema.shape,
+    {},
+    (authz, s, body) => retryServicePublicationCommand(authz, s, body.apiKeyId),
+  ),
+  pathBodyOp(
+    {
+      name: "unpublish_service_channel",
+      resource: "services",
+      title: "Unpublish service channel",
+      description:
+        "Unpublish a service channel: tears down the downstream provisioning, revokes the dedicated grant, and removes the channel. A teardown failure keeps the channel with the error recorded so the operation can be retried.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceUnpublishChannelSchema,
+    ServiceUnpublishChannelSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (s, i) =>
+        `Unpublish channel ${i.apiKeyId} from "${s}": tear down its provisioning and revoke its grant.`,
+    },
+    (authz, s, body) => unpublishServiceChannelCommand(authz, s, body.apiKeyId),
+  ),
+  argOp(
+    {
+      name: "confirm_service_migration",
+      resource: "services",
+      title: "Confirm service migration",
+      description:
+        "Operator sign-off on a migrated service after reviewing its purpose, audience, access, and destination. Lifts the migration-review attention state.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    {},
+    (authz, s) => confirmServiceMigrationCommand(authz, s),
+  ),
+  listOp(
+    {
+      name: "list_service_migration_inbox",
+      resource: "services",
+      title: "List service migration inbox",
+      description:
+        "Classify every live, not-yet-adopted grant for legacy adoption: 'eligible' entries can be imported automatically as migrated services; 'blocked' entries name the reason (unrestricted ceiling, privileged capabilities, implicit capabilities) so an operator can narrow the grant and adopt it via adopt_service_candidate. Read-only.",
+    },
+    (authz) => listServiceMigrationInboxCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "migrate_eligible_services",
+      resource: "services",
+      title: "Migrate eligible services",
+      description:
+        "Idempotent legacy adoption: create a migrated service for every safe live grant (non-empty explicit collections, explicit non-privileged capabilities, one identifiable channel mode). Grants, tokens, and downstream bindings are preserved untouched; each new service stays in attention until reviewed (confirm_service_migration).",
+    },
+    z.object({}),
+    {},
+    {
+      destructive: true,
+      confirmSummary: () => "Import every safe legacy delivery as a migrated service.",
+    },
+    (authz) => migrateEligibleServicesCommand(authz),
   ),
 
   // -------------------------------------------------------------------------

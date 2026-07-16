@@ -54,30 +54,27 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 // sidebar (app-sidebar.tsx) and the ⌘K command palette (command-palette.tsx)
 // so grouping, ordering, and RBAC gating can never drift between the two.
 //
-// The groups mirror the domain pipeline the operator works along:
-// Innehåll (källor) → Kunskap (kunskapsytor) → Åtkomst (grants to tools),
-// with Drift + Administration as backstage. Kind-specific source pages
-// (/crawls, /sources/push, /sources/curated, /open-data) and the endpoint
-// registries (/mcp-servers, /completion-endpoints) stay routable but are
-// reached from within the plane pages, not from the sidebar.
+// The IA is service-first: AI-tjänster and Översikt on top, then Kunskap
+// (documents/sources + knowledge spaces) and Kvalitet as the service's
+// supporting planes. Grants, endpoints, prompts, models, connections, and the
+// technical system map are backstage — under Drift or Inställningar — because
+// operators no longer assemble them during normal use. Kind-specific source
+// pages (/crawls, /sources/push, /sources/curated, /open-data) stay routable
+// from within the plane pages, not from the sidebar.
 
 export const TOP_LEVEL: NavEntry[] = [
   { href: "/services", labelKey: "nav.services", icon: Blocks, can: ["read", "Service"] },
   { href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
-  // Flöde is the in-app system map — every role gets the read-only lens (it
-  // ships names and connectivity, no bearers or config), so editors and
-  // viewers can learn the källa→yta→åtkomst→verktyg flow too.
-  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
 ];
 
-/** Reusable ingredients an AI service is assembled from. */
-export const BUILDING_BLOCKS: NavEntry[] = [
-  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
+/** The service's knowledge plane: documents/sources and the spaces they fill. */
+export const KNOWLEDGE: NavEntry[] = [
   { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
+  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
 ];
 
-/** Outcome quality and consumption — evaluated in the context of a service. */
+/** Outcome quality — evaluated in the context of a service. */
 export const QUALITY: NavEntry[] = [
   { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },
   {
@@ -86,11 +83,9 @@ export const QUALITY: NavEntry[] = [
     icon: FlaskConical,
     can: ["manage", "Evaluation"],
   },
-  { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
-  { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
 ];
 
-/** Runtime health and traceability. */
+/** Runtime health, spend, and traceability. */
 export const OPERATIONS: NavEntry[] = [
   {
     href: "/observability",
@@ -101,6 +96,11 @@ export const OPERATIONS: NavEntry[] = [
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
+  { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
+  { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
+  // The technical system map (källa→yta→åtkomst→verktyg) — an optional lens,
+  // not the getting-started model.
+  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
   {
     href: "/sessions",
@@ -111,7 +111,8 @@ export const OPERATIONS: NavEntry[] = [
   },
 ];
 
-export const ADMIN: NavEntry[] = [
+/** Backstage configuration: credentials, endpoints, models, connections. */
+export const SETTINGS: NavEntry[] = [
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
@@ -137,7 +138,7 @@ export const ADMIN: NavEntry[] = [
   },
 ];
 
-/** Vendor integrations — grouped under one collapsible parent in Administration. */
+/** Vendor integrations — grouped under one collapsible parent in Inställningar. */
 export const INTEGRATIONS: NavEntry[] = [
   {
     href: "/integrations/eneo",
