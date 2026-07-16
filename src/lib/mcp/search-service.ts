@@ -1441,6 +1441,45 @@ export async function countDocumentsInScope(collectionIds: string[]): Promise<nu
 /** Test seam: drop the scope-count cache so a test sees fresh counts. */
 export function invalidateScopeCountCache(): void {
   scopeCountCache.clear();
+  tabularOnlyCache.clear();
+}
+
+const tabularOnlyCache = new Map<string, { value: boolean; expiresAt: number }>();
+
+/**
+ * True when the scope holds tabular datasets but NO searchable text content —
+ * dataset files are deliberately never chunked/embedded, so `search_knowledge`
+ * over such a scope is guaranteed zero hits. The tool uses this to redirect
+ * the model to the dataset tools instead of returning a "No matches." that
+ * downstream analytics would misread as a content gap. TTL-cached like the
+ * scope count: a model stuck on the wrong tool can zero-hit repeatedly.
+ */
+export async function isTabularOnlyScope(collectionIds: string[]): Promise<boolean> {
+  if (collectionIds.length === 0) return false;
+  const key = [...collectionIds].sort().join(",");
+  const cached = tabularOnlyCache.get(key);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) return cached.value;
+
+  const idArray = sql.raw(idArrayLiteralFor(collectionIds));
+  const result = await db.execute(sql`
+    SELECT
+      (SELECT COUNT(*) FROM source_document
+        WHERE collection_id = ANY(${idArray}) AND status = 'ready')
+      +
+      (SELECT COUNT(*) FROM uploaded_file
+        WHERE collection_id = ANY(${idArray}) AND status = 'ready'
+          AND tabular_metadata IS NULL)
+      AS text_n,
+      (SELECT COUNT(*) FROM uploaded_file
+        WHERE collection_id = ANY(${idArray}) AND status = 'ready'
+          AND tabular_metadata IS NOT NULL)
+      AS tab_n
+  `);
+  const row = (result as unknown as Array<{ text_n: unknown; tab_n: unknown }>)[0];
+  const value = Number(row?.text_n ?? 0) === 0 && Number(row?.tab_n ?? 0) > 0;
+  tabularOnlyCache.set(key, { value, expiresAt: now + SCOPE_COUNT_TTL_MS });
+  return value;
 }
 
 /**

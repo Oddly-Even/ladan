@@ -66,6 +66,28 @@ describe("redactAuditParams — pattern-based", () => {
     expect(out.k).toBe("[REDACTED]");
   });
 
+  it("keeps long readable slugs (dataset filenames) — not credentials", () => {
+    // 43 chars of hyphen-separated lowercase words: the dataset-filename shape
+    // that used to land as [REDACTED] in query signals.
+    const slug = "kolada-utbildning-och-arbetsliv-g2kpi113810.csv";
+    const out = redactAuditParams({ q: `${slug} KPI_title N00905` }) as { q: string };
+    expect(out.q).toContain(slug);
+  });
+
+  it("the slug exemption never applies to sk- keys or mixed-case blobs", () => {
+    const out = redactAuditParams({
+      // Lowercase hyphenated but sk--prefixed: still a provider-key shape.
+      a: "sk-proj-abcdefgh-ijklmnop-qrstuvwx-yzabcdef",
+      // Mixed case breaks the slug shape: stays redacted.
+      b: "Kolada-Utbildning-Och-Arbetsliv-G2kpi113810x",
+      // Separator-free base64-ish blob: stays redacted.
+      c: "QWxhZGRpbjpvcGVuIHNlc2FtZUFsYWRkaW46b3Blbg",
+    }) as { a: string; b: string; c: string };
+    expect(out.a).toBe("[REDACTED]");
+    expect(out.b).toBe("[REDACTED]");
+    expect(out.c).toBe("[REDACTED]");
+  });
+
   it("walks arrays", () => {
     const out = redactAuditParams({ list: ["plain", "700101-1234"] }) as { list: string[] };
     expect(out.list).toEqual(["plain", "[REDACTED]"]);

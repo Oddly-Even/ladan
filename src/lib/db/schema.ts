@@ -2545,7 +2545,8 @@ export const querySignal = pgTable(
      * `QUERY_SIGNAL_RETENTION_DAYS` prune with the rest of the row.
      */
     retrieved: jsonb("retrieved").$type<RetrievedSource[]>(),
-    result: text("result", { enum: ["ok", "error"] }).notNull(),
+    /** `redirected` = tool pointed the model to a better-suited tool (never a weak signal). */
+    result: text("result", { enum: ["ok", "error", "redirected"] }).notNull(),
   },
   (t) => [
     uniqueIndex("query_signal_seq_uq").on(t.seq),

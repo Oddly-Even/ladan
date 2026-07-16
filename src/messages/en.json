@@ -5710,7 +5710,8 @@
       "colResult": "Result",
       "result": {
         "ok": "OK",
-        "error": "Error"
+        "error": "Error",
+        "redirected": "Redirected to datasets"
       },
       "retrievedHeading": "{count, plural, one {# returned source} other {# returned sources}}",
       "filters": {

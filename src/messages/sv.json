@@ -5710,7 +5710,8 @@
       "colResult": "Resultat",
       "result": {
         "ok": "OK",
-        "error": "Fel"
+        "error": "Fel",
+        "redirected": "Omdirigerad till dataset"
       },
       "retrievedHeading": "{count, plural, one {# returnerad källa} other {# returnerade källor}}",
       "filters": {

@@ -135,7 +135,7 @@ export type SessionCall = {
   toolKind: QuerySignalToolKind;
   toolName: string | null;
   queryText: string;
-  result: "ok" | "error";
+  result: "ok" | "error" | "redirected";
   hitCount: number;
   topScore: number | null;
   groundedness: number | null;

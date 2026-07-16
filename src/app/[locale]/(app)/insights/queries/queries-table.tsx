@@ -15,7 +15,7 @@ export type QuerySignalRowView = {
   hitCount: number;
   topScore: string | null;
   groundedness: string | null;
-  result: "ok" | "error";
+  result: "ok" | "error" | "redirected";
   /** Pre-formatted retrieved sources; null for error/zero-hit/pre-feature rows. */
   retrieved: { title: string | null; sourceUrl: string; score: string | null }[] | null;
 };
@@ -83,7 +83,9 @@ export function QueriesTable({ rows }: { rows: QuerySignalRowView[] }) {
                   </td>
                   <td className="px-3 py-2">
                     <Badge
-                      variant={row.result === "ok" ? "secondary" : "destructive"}
+                      // Only a hard error is destructive — a redirect is a
+                      // routing correction, not a failure.
+                      variant={row.result === "error" ? "destructive" : "secondary"}
                       className="text-[10px]"
                     >
                       {t(`result.${row.result}`)}

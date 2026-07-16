@@ -22,6 +22,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import {
   countDocumentsInScope,
+  isTabularOnlyScope,
   searchKnowledge,
   type SearchDeps,
   type SearchHit,
@@ -381,7 +382,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
           let hitCount = 0;
           let topScore: number | null = null;
           let retrieved: RetrievedSource[] | null = null;
-          let outcome: "ok" | "error" = "ok";
+          let outcome: "ok" | "error" | "redirected" = "ok";
           try {
             const {
               topK,
@@ -450,6 +451,20 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             const scopeDocuments = await countDocumentsInScope(args.config.collectionIds).catch(
               () => null,
             );
+            // Zero hits over a scope with no searchable text but tabular
+            // datasets present is by construction, not a content gap: dataset
+            // files are never chunked/embedded. Redirect the model to the
+            // dataset tools in the same turn and record the signal as a
+            // routing correction so gap mining never mints a phantom gap.
+            if (finalHits.length === 0) {
+              const tabularOnly = await isTabularOnlyScope(args.config.collectionIds).catch(
+                () => false,
+              );
+              if (tabularOnly) {
+                outcome = "redirected";
+                return tabularRedirectResult();
+              }
+            }
             return formatSearchKnowledgeResponse(finalHits, {
               ...(args.resultUi ? { query, resultUi: true } : {}),
               ...(scopeDocuments !== null ? { coverage: { scopeDocuments } } : {}),
@@ -653,6 +668,25 @@ function provenanceLine(env: ReturnType<typeof provenanceEnvelope>): string | nu
  * as the attribution header.
  */
 const NO_MATCHES_TEXT = "No matches.";
+
+/**
+ * Redirect sentinel for a tabular-only scope — the mirror of the dataset
+ * tools' "not tabular" pointer. English machine-readable marker like
+ * `NO_MATCHES_TEXT`; names the tools whether or not this endpoint exposes
+ * them (the model discovers the actual surface from its tool list).
+ */
+const TABULAR_ONLY_REDIRECT_TEXT =
+  "No text content to search — the knowledge space(s) in scope hold tabular datasets, which are queried with SQL instead of semantic search. Use `list_datasets` to enumerate them, `inspect_dataset` for schema and sample rows, and `query_dataset` to answer the question.";
+
+function tabularRedirectResult(): CallToolResult {
+  return {
+    content: [{ type: "text", text: TABULAR_ONLY_REDIRECT_TEXT }],
+    isError: false,
+    // Empty-but-present citations array keeps the "every retrieval result
+    // carries structuredContent.citations" invariant for hosts.
+    structuredContent: { citations: [], redirected_to: "datasets" },
+  };
+}
 
 function buildResult(
   hits: SearchHit[],

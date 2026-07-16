@@ -10,11 +10,13 @@ Signal capture is **opt-in and off by default**: no row is written until an oper
 
 With tracking on, every knowledge-tool call records one `query_signal` row: `search_knowledge`, `overview`, `deep_research`, and uploaded-file `qa`. The row holds the caller's query, which knowledge space it hit, and the retrieval outcome the audit log does not carry: how many results came back, the top similarity score, the answer's groundedness (when [groundedness scoring](./rag-retrieval-modes.md#groundedness-scoring) is on), whether the call errored, and **which sources were returned** (document ids, titles, URLs, and scores, capped at `QUERY_SIGNAL_RETRIEVED_CAP`, default 20). The source record is the per-query input-to-output trail that supports the controller's documentation duty, see [Personal data](./personal-data.md).
 
-The query text runs through the audit redactor before storage, so personnummer, emails, and token-shaped strings are stripped. The text is operator-internal and never leaves the deployment.
+The query text runs through the audit redactor before storage, so personnummer, emails, and token-shaped strings are stripped. Long all-lowercase hyphenated slugs (dataset filenames like `kolada-utbildning-och-arbetsliv-g2kpi113810.csv`) are exempt from the token heuristic so query texts stay readable; `sk-`-prefixed and mixed-case blobs are always stripped. The text is operator-internal and never leaves the deployment.
 
 ### 2. Mining
 
 A daily `gap-mine` job on the `worker-eval` worker reads the new low-quality signals: zero hits, a weak top score, an error, or low groundedness. It clusters them PER knowledge space, in that space's embedding model, so questions from different collections never share a theme. Clustering is greedy by cosine similarity and merges into existing open clusters, so a recurring topic accumulates rather than fragmenting.
+
+Rows with result `redirected` are never weak. A `search_knowledge` call over a scope that holds tabular datasets but no text content is guaranteed zero hits (dataset files are never chunked or embedded), so the tool answers with a pointer to the dataset tools (`list_datasets` / `query_dataset`) instead of "No matches." and records the signal as a routing correction. Without this, every dataset-backed space would mint phantom "content missing" gaps. Source: `classifyWeakSignal` in `src/lib/analytics/query-signal.ts`, `isTabularOnlyScope` in `src/lib/mcp/search-service.ts`.
 
 Run a pass on demand (for testing, or a refresh after a burst of activity) with `bun run gaps:mine`.
 

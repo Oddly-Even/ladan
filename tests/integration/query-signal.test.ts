@@ -15,12 +15,19 @@ import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { instanceSettings, querySignal } from "@/lib/db/schema";
-import { listQuerySignals, recordQuerySignal } from "@/lib/analytics/query-signal";
+import {
+  classifyWeakSignal,
+  listQuerySignals,
+  recordQuerySignal,
+} from "@/lib/analytics/query-signal";
 import { invalidateQueryTrackingCache } from "@/lib/analytics/query-tracking";
 import { buildSearchKnowledgeTool } from "@/lib/mcp/tools/search-knowledge";
+import { invalidateScopeCountCache } from "@/lib/mcp/search-service";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
+import { performUpload } from "@/lib/files/upload";
+import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolContext } from "@/lib/mcp/templates/types";
@@ -36,8 +43,11 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, embedding_cache, provider_credential, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
+  // The tabular-only-scope check is TTL-cached per collection set — drop it so
+  // each test sees its own fixtures.
+  invalidateScopeCountCache();
   // Recording is opt-in (default off) — these tests exercise the recorder, so
   // flip the instance toggle on and drop the fail-closed cache.
   await db
@@ -189,5 +199,49 @@ describe("search_knowledge handler — signal capture", () => {
     expect(row.collectionId).toBe(collection.id);
     expect(row.queryText).toContain("öppettider");
     expect(row.queryText).not.toContain("19850101-1234");
+  });
+
+  it("redirects to the dataset tools over a tabular-only scope and records `redirected`", async () => {
+    const collection = await collectionFixture();
+    // Land a ready tabular file so the scope holds datasets but no text.
+    const csv = new File(
+      ["municipality,kpi,year,value\nAle,N00945,2024,42.1\n"],
+      "kolada-utbildning-och-arbetsliv-g2kpi113810.csv",
+      { type: "text/csv" },
+    );
+    const upload = await performUpload("qs-col", csv);
+    await processFileIngest(upload.id);
+    invalidateScopeCountCache();
+
+    const handler = captureHandler(collection.id);
+    const result = (await handler(
+      { query: "KPI_title N00905 N00906", mode: "broad" },
+      { sessionId: "sess-t" },
+    )) as { content: Array<{ type: string; text?: string }> };
+
+    // The model gets a pointer to the dataset tools, not "No matches.".
+    expect(result.content[0]?.text).toContain("list_datasets");
+    expect(result.content[0]?.text).toContain("query_dataset");
+
+    const rows = await db.select().from(querySignal);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.result).toBe("redirected");
+    expect(row.hitCount).toBe(0);
+    // A redirect is a routing correction — never a weak signal / content gap.
+    expect(
+      classifyWeakSignal({
+        result: row.result,
+        hitCount: row.hitCount,
+        topScore: row.topScore,
+        groundedness: row.groundedness,
+      }),
+    ).toEqual([]);
+  });
+
+  it("classifyWeakSignal still flags a genuine zero-hit as a gap", () => {
+    expect(
+      classifyWeakSignal({ result: "ok", hitCount: 0, topScore: null, groundedness: null }),
+    ).toEqual(["zero_hit"]);
   });
 });

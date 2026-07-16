@@ -17,7 +17,7 @@
  * a bookkeeping failure must never turn a good answer into an error. Failures
  * land in `logger.error` so they surface in monitoring.
  */
-import { and, desc, eq, gte, ilike, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { trace } from "@opentelemetry/api";
 import { db } from "@/lib/db/client";
 import { querySignal } from "@/lib/db/schema";
@@ -92,7 +92,12 @@ export type RecordQuerySignalInput = {
   groundedness?: number | null;
   /** Sources the tool returned (see `toRetrievedSources`). */
   retrieved?: RetrievedSource[] | null;
-  result: "ok" | "error";
+  /**
+   * `redirected` = the tool answered with a pointer to a better-suited tool
+   * (e.g. `search_knowledge` over a tabular-only scope steering to the dataset
+   * tools). A routing correction, not a retrieval outcome — never weak.
+   */
+  result: "ok" | "error" | "redirected";
 };
 
 export type QuerySignalRow = {
@@ -106,7 +111,7 @@ export type QuerySignalRow = {
   topScore: number | null;
   groundedness: number | null;
   retrieved: RetrievedSource[] | null;
-  result: "ok" | "error";
+  result: "ok" | "error" | "redirected";
 };
 
 export type ListQuerySignalsOptions = {
@@ -213,11 +218,16 @@ export type SignalKind = "zero_hit" | "low_score" | "error" | "low_groundedness"
 
 /** Which weak-signal kinds a row exhibits ([] = the query went fine). */
 export function classifyWeakSignal(r: {
-  result: "ok" | "error";
+  result: "ok" | "error" | "redirected";
   hitCount: number;
   topScore: number | null;
   groundedness: number | null;
 }): SignalKind[] {
+  // A redirect is a routing correction, not a failed retrieval: the tool told
+  // the model where the content actually lives (dataset tools). Its zero hit
+  // count is by construction, so flagging it would mint phantom content gaps
+  // ("innehållet saknas i dina källor" for a space that answers fine via SQL).
+  if (r.result === "redirected") return [];
   const kinds: SignalKind[] = [];
   if (r.result === "error") kinds.push("error");
   if (r.hitCount === 0) kinds.push("zero_hit");
@@ -228,11 +238,14 @@ export function classifyWeakSignal(r: {
 
 /** SQL predicate matching exactly the rows `classifyWeakSignal` flags. */
 export function weakSignalCondition(): SQL {
-  return or(
-    eq(querySignal.result, "error"),
-    eq(querySignal.hitCount, 0),
-    and(isNotNull(querySignal.topScore), lte(querySignal.topScore, WEAK_TOP_SCORE)),
-    and(isNotNull(querySignal.groundedness), lte(querySignal.groundedness, WEAK_GROUNDEDNESS)),
+  return and(
+    ne(querySignal.result, "redirected"),
+    or(
+      eq(querySignal.result, "error"),
+      eq(querySignal.hitCount, 0),
+      and(isNotNull(querySignal.topScore), lte(querySignal.topScore, WEAK_TOP_SCORE)),
+      and(isNotNull(querySignal.groundedness), lte(querySignal.groundedness, WEAK_GROUNDEDNESS)),
+    ),
   )!;
 }
 

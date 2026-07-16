@@ -56,6 +56,14 @@ const PERSONNUMMER_RE = /\b(?:\d{6}|\d{8})[-+]\d{4}\b/g;
 // long base64-ish blobs). Pure heuristic; over-redacts deliberately.
 const HIGH_ENTROPY_RE = /\b(?:sk-[A-Za-z0-9_-]{20,}|[A-Fa-f0-9]{32,}|[A-Za-z0-9+/=_-]{40,})\b/g;
 
+// Exemption for the 40+-char alternative: a long all-lowercase hyphenated
+// slug ("kolada-utbildning-och-arbetsliv-g2kpi113810.csv") is a filename or
+// URL path segment, not a credential — real tokens are mixed-case or
+// separator-free (a random 40-char base64url blob is all-lowercase+digits
+// with 2+ hyphens with probability ~1e-10). Without this, dataset filenames
+// in query text land as [REDACTED] and make Insikter unreadable.
+const READABLE_SLUG_RE = /^[a-z0-9]{1,24}(?:-[a-z0-9]{1,24}){2,}(?:\.[a-z0-9]{1,8})?$/;
+
 export type RedactOptions = {
   /**
    * When true, also redact email addresses. Defaults to true (strict
@@ -110,7 +118,12 @@ function redactString(s: string, redactEmails: boolean, parentKey?: string): str
 function scrubPlain(s: string, redactEmails: boolean): string {
   let out = s.replace(PERSONNUMMER_RE, CENSOR);
   if (redactEmails) out = out.replace(EMAIL_RE, CENSOR);
-  out = out.replace(HIGH_ENTROPY_RE, CENSOR);
+  // The slug exemption never applies to `sk-`-prefixed matches: a lowercase
+  // hyphenated provider key is exactly the shape the first alternative exists
+  // to catch.
+  out = out.replace(HIGH_ENTROPY_RE, (match) =>
+    !match.startsWith("sk-") && READABLE_SLUG_RE.test(match) ? match : CENSOR,
+  );
   return out;
 }
 
