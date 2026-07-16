@@ -33,6 +33,8 @@ import {
   WizardStepHeader,
   type WizardStepItem,
 } from "@/app/[locale]/(app)/_components/wizard";
+import { ChainStrip, type ChainCellDef } from "@/app/[locale]/(app)/_components/chain-strip";
+import { Link } from "@/i18n/navigation";
 import type { DatasetProviderId } from "@/lib/source-catalog";
 import type { GalleryEntry } from "./open-data-catalog";
 import { KoladaParams } from "./dataset-params/kolada";
@@ -56,6 +58,72 @@ export type EditDatasetTarget = {
 
 /** Sentinel value for the target-space select's auto-mint option. */
 const AUTO_SPACE = "__auto__";
+
+/** What the completion step needs from `installCatalogSourceAction`'s result. */
+type InstallDoneResult = { collectionSlug: string; collectionName: string; title: string };
+
+/**
+ * Terminal step after a successful install — closes the loop that used to end
+ * in a bare toast: names the target kunskapsyta, places the new source on the
+ * källa→yta→åtkomst→verktyg chain, and hands the operator to the space page,
+ * whose chain strip owns the "Gör den sökbar" continuation. Routing there
+ * (instead of nesting the grant wizard here) keeps this dialog single-modal.
+ */
+function InstallDoneStep({
+  result,
+  isDataset,
+  onDone,
+}: {
+  result: InstallDoneResult;
+  isDataset: boolean;
+  onDone: () => void;
+}) {
+  const t = useTranslations("OpenData.install.done");
+  const cells: ChainCellDef[] = [
+    { key: "source", tone: "ok", line: result.title },
+    { key: "space", tone: "ok", line: result.collectionName },
+    { key: "access", tone: "muted", line: t("cellAccess") },
+    { key: "tools", tone: "muted", line: t("cellTools") },
+  ];
+  return (
+    <div className="grid content-start gap-5">
+      <div className="grid gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="bg-success-muted flex size-8 shrink-0 items-center justify-center rounded-full">
+            <Check className="text-success size-[18px]" aria-hidden />
+          </div>
+          <h2 className="font-heading text-lg leading-tight font-medium">{t("title")}</h2>
+        </div>
+        <p className="text-muted-foreground text-[14px] leading-[1.55]">
+          {t("body", { space: result.collectionName })}
+        </p>
+      </div>
+
+      <div className="border-border bg-card rounded-lg border px-3.5 py-2.5">
+        <ChainStrip variant="compact" aria-label={t("chainLabel")} cells={cells} />
+      </div>
+
+      <div className="grid gap-1.5">
+        {isDataset ? (
+          <p className="text-muted-foreground text-[13px] leading-snug">{t("datasetPending")}</p>
+        ) : null}
+        <p className="text-muted-foreground text-[13px] leading-snug">{t("nextHint")}</p>
+      </div>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          {t("close")}
+        </Button>
+        <Button
+          nativeButton={false}
+          render={<Link href={`/collections/${result.collectionSlug}`} />}
+        >
+          {t("openSpace")}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Cadence presets in minutes (dataset entries only). */
 const CADENCES = [
@@ -139,6 +207,7 @@ export function SimpleInstallDialog({
   const [space, setSpace] = useState<string>(AUTO_SPACE);
   const [runNow, setRunNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState<InstallDoneResult | null>(null);
   const munis = useMemo(() => allMunicipalities(), []);
   const registryEmpty = useMemo(() => isRegistryEmpty(), []);
   const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
@@ -160,6 +229,7 @@ export function SimpleInstallDialog({
       setRunNow(true);
       setSelectedMuni(null);
       setSubmitting(false);
+      setDone(null);
     }, 200);
   }
 
@@ -172,29 +242,39 @@ export function SimpleInstallDialog({
     setSubmitting(true);
     try {
       const collectionSlug = space === AUTO_SPACE ? undefined : space;
-      if (isEservice) {
-        await installCatalogSourceAction({
-          kind: "eservice",
-          url: portalUrl!,
-          name: selectedMuni!.name,
-          collectionSlug,
-          runNow,
-        });
-      } else {
-        await installCatalogSourceAction({
-          kind: "entry",
-          entryId: entry!.id,
-          collectionSlug,
-          runNow,
-        });
-      }
-      toast.success(t("toastSuccess"));
-      close();
+      const result = isEservice
+        ? await installCatalogSourceAction({
+            kind: "eservice",
+            url: portalUrl!,
+            name: selectedMuni!.name,
+            collectionSlug,
+            runNow,
+          })
+        : await installCatalogSourceAction({
+            kind: "entry",
+            entryId: entry!.id,
+            collectionSlug,
+            runNow,
+          });
+      // Swap to the completion step instead of closing on a toast — the step
+      // names the target space and points at the expose continuation there.
+      setDone(result);
+      setSubmitting(false);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastFailed"));
       setSubmitting(false);
     }
+  }
+
+  if (done) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
+        <DialogContent className="sm:max-w-lg">
+          <InstallDoneStep result={done} isDataset={false} onDone={close} />
+        </DialogContent>
+      </Dialog>
+    );
   }
 
   return (
@@ -313,16 +393,36 @@ export function DatasetWizardDialog({
   collections: SpaceOption[];
 }) {
   const open = install !== null || edit !== null;
+  // Held here (not in the body) so the dialog can swap the tall wizard frame
+  // for the compact completion card after a successful install.
+  const [done, setDone] = useState<InstallDoneResult | null>(null);
+
+  function close() {
+    onClose();
+    setTimeout(() => setDone(null), 200);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent className="flex h-[min(90vh,720px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-2xl">
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
+      <DialogContent
+        className={
+          done
+            ? "sm:max-w-lg"
+            : "flex h-[min(90vh,720px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-2xl"
+        }
+      >
         {open ? (
-          <DatasetWizardBody
-            install={install}
-            edit={edit}
-            onClose={onClose}
-            collections={collections}
-          />
+          done ? (
+            <InstallDoneStep result={done} isDataset onDone={close} />
+          ) : (
+            <DatasetWizardBody
+              install={install}
+              edit={edit}
+              onClose={close}
+              onInstalled={setDone}
+              collections={collections}
+            />
+          )
         ) : null}
       </DialogContent>
     </Dialog>
@@ -333,11 +433,14 @@ function DatasetWizardBody({
   install,
   edit,
   onClose,
+  onInstalled,
   collections,
 }: {
   install: GalleryEntry | null;
   edit: EditDatasetTarget | null;
   onClose: () => void;
+  /** Successful install → the dialog swaps to the completion step. */
+  onInstalled: (result: InstallDoneResult) => void;
   collections: SpaceOption[];
 }) {
   const t = useTranslations("OpenData.install");
@@ -400,8 +503,10 @@ function DatasetWizardBody({
           edit!.collectionSlug,
         );
         toast.success(tw("toastUpdated"));
+        onClose();
+        router.refresh();
       } else {
-        await installCatalogSourceAction({
+        const result = await installCatalogSourceAction({
           kind: "dataset",
           entryId: install!.id,
           name: name.trim(),
@@ -409,10 +514,11 @@ function DatasetWizardBody({
           collectionSlug: space === AUTO_SPACE ? undefined : space,
           ...params.payload,
         });
-        toast.success(t("toastSuccess"));
+        // Swap to the completion step instead of closing on a toast — the
+        // step names the target space and points at the expose continuation.
+        router.refresh();
+        onInstalled(result);
       }
-      onClose();
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastFailed"));
       setSubmitting(false);

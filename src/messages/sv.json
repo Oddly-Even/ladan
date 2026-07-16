@@ -6383,6 +6383,17 @@
       "submitting": "Lägger till…",
       "toastSuccess": "Källan tillagd",
       "toastFailed": "Kunde inte lägga till källan",
+      "done": {
+        "title": "Källan är på plats",
+        "body": "Källan ligger nu i kunskapsytan {space} och hämtas in därifrån.",
+        "chainLabel": "Kedjan för den nya källan",
+        "cellAccess": "Åtkomst",
+        "cellTools": "Verktyg",
+        "datasetPending": "Första hämtningen pågår — tabellfilerna dyker upp i kunskapsytan inom kort.",
+        "nextHint": "Ytan är inte sökbar i något verktyg än. Öppna kunskapsytan för att skapa en åtkomst.",
+        "openSpace": "Öppna kunskapsytan",
+        "close": "Klar"
+      },
       "spaceLabel": "Kunskapsyta",
       "spaceAuto": "Skapas automatiskt: {name}",
       "spaceAutoEservice": "E-tjänster {name}",

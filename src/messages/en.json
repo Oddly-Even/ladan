@@ -6383,6 +6383,17 @@
       "submitting": "Adding…",
       "toastSuccess": "Source added",
       "toastFailed": "Could not add the source",
+      "done": {
+        "title": "Source installed",
+        "body": "The source now lives in the knowledge space {space} and is fetched from there.",
+        "chainLabel": "The new source's chain",
+        "cellAccess": "Access",
+        "cellTools": "Tools",
+        "datasetPending": "The first fetch is running — the table files will appear in the space shortly.",
+        "nextHint": "The space isn't searchable from any tool yet. Open it to create an access grant.",
+        "openSpace": "Open the knowledge space",
+        "close": "Done"
+      },
       "spaceLabel": "Knowledge space",
       "spaceAuto": "Created automatically: {name}",
       "spaceAutoEservice": "E-services {name}",

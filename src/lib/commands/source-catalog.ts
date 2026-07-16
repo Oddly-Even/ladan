@@ -41,6 +41,8 @@ export type InstallCatalogSourceResult = {
   kind: InstallCatalogSource["kind"];
   sourceId: string;
   collectionSlug: string;
+  /** Display name of the target knowledge space — the install dialog's completion step names it. */
+  collectionName: string;
   /** Operator-facing label for the installed source (for status/progress rows). */
   title: string;
   /** True when the target knowledge space was auto-created by this install. */
@@ -57,14 +59,14 @@ export type InstallCatalogSourceResult = {
 async function resolveTargetCollection(
   authz: AuthzContext,
   input: { pickedSlug?: string; mintSlug: string; mintName: string; provider: string },
-): Promise<{ slug: string; minted: boolean }> {
+): Promise<{ slug: string; name: string; minted: boolean }> {
   if (input.pickedSlug) {
     const existing = await loadCollectionBySlug(input.pickedSlug);
     if (!existing) throw new Error(`collection ${input.pickedSlug} not found`);
-    return { slug: existing.slug, minted: false };
+    return { slug: existing.slug, name: existing.name, minted: false };
   }
   const existing = await loadCollectionBySlug(input.mintSlug);
-  if (existing) return { slug: existing.slug, minted: false };
+  if (existing) return { slug: existing.slug, name: existing.name, minted: false };
 
   authz.require("create", "Collection");
   await withAudit(
@@ -91,7 +93,7 @@ async function resolveTargetCollection(
       return collection;
     },
   );
-  return { slug: input.mintSlug, minted: true };
+  return { slug: input.mintSlug, name: input.mintName, minted: true };
 }
 
 function entryById(entryId: string): CatalogEntry {
@@ -217,6 +219,7 @@ export async function installCatalogSourceCommand(
       kind: input.kind,
       sourceId,
       collectionSlug: target.slug,
+      collectionName: target.name,
       title: entry.label,
       minted: target.minted,
     };
@@ -291,6 +294,7 @@ export async function installCatalogSourceCommand(
       kind: input.kind,
       sourceId,
       collectionSlug: target.slug,
+      collectionName: target.name,
       title: input.name!,
       minted: target.minted,
     };
@@ -350,6 +354,7 @@ export async function installCatalogSourceCommand(
       kind: input.kind,
       sourceId,
       collectionSlug: target.slug,
+      collectionName: target.name,
       title: input.name!,
       minted: target.minted,
     };
@@ -398,6 +403,7 @@ export async function installCatalogSourceCommand(
     kind: input.kind,
     sourceId,
     collectionSlug: target.slug,
+    collectionName: target.name,
     title: `E-tjänster ${name}`,
     minted: target.minted,
   };
