@@ -3237,6 +3237,90 @@ export const otelLog = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// service / service_collection / service_channel — the operator-facing
+// "Tjänst" aggregate (/services): an operator outcome ("Kolada assistant for
+// analysts") declared over the existing control plane. A service NEVER
+// replaces grants and performs no authorization; channel type, health, and
+// readiness are DERIVED from bindings/endpoints at read time — no stored
+// status flags. Vendor-neutral by design: no integration-specific columns.
+// ---------------------------------------------------------------------------
+
+export const service = pgTable("service", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** What the service does, in the operator's words — required on purpose. */
+  purpose: text("purpose").notNull(),
+  /** Who it serves ("handläggare på bygglov"). Optional free text. */
+  audience: text("audience"),
+  /** The operator responsible for the outcome. Kept when the user is deleted. */
+  ownerUserId: uuid("owner_user_id").references(() => user.id, { onDelete: "set null" }),
+  /**
+   * Soft lifecycle: an archived service disappears from the working list but
+   * keeps its declaration (and never touches the underlying grants/knowledge).
+   */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * The knowledge a service declares — the ceiling its channels must stay
+ * within. `role` marks the headline collection (`primary`, at most one per
+ * service) apart from `supporting` ones; `position` orders the detail page.
+ */
+export const serviceCollection = pgTable(
+  "service_collection",
+  {
+    serviceId: uuid("service_id")
+      .references(() => service.id, { onDelete: "cascade" })
+      .notNull(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    role: text("role", { enum: ["primary", "supporting"] })
+      .notNull()
+      .default("supporting"),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.collectionId] }),
+    // At most one primary collection per service.
+    uniqueIndex("service_collection_primary_uq")
+      .on(t.serviceId)
+      .where(sql`role = 'primary'`),
+  ],
+);
+
+/**
+ * A channel connects ONE grant to ONE service (the grant is the credential a
+ * tool presents; the channel is the operator-facing "where this service is
+ * available" row). Globally unique per grant — a grant serves at most one
+ * service. Destination and sync state stay derived from `grant_target_binding`
+ * / `completion_endpoint`; deleting the row detaches, never revokes.
+ */
+export const serviceChannel = pgTable(
+  "service_channel",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    serviceId: uuid("service_id")
+      .references(() => service.id, { onDelete: "cascade" })
+      .notNull(),
+    apiKeyId: uuid("api_key_id")
+      .references(() => apiKey.id, { onDelete: "cascade" })
+      .notNull(),
+    /** Operator-facing label ("Eneo — analysrummet"), independent of the grant name. */
+    label: text("label").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("service_channel_api_key_uq").on(t.apiKeyId),
+    index("service_channel_service_idx").on(t.serviceId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at
 // runtime (lazily, on first registration of an embedding_model with that dim)
 // by `src/lib/db/chunk-embedding-tables.ts`. Read/write queries against them

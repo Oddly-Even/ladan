@@ -1,0 +1,151 @@
+/**
+ * Service overview — the assembled read model behind /services/[slug]: the
+ * persisted declaration (store) + per-channel delivery state (chain) + source
+ * health for the declared knowledge + the derived readiness fold. Read-only;
+ * every piece is resolved from the same sources the chain surfaces use, so a
+ * service page can never disagree with the grant page it links to.
+ */
+import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { resolveDeliveryStatuses, type GrantDeliveryStatus } from "@/lib/chain/delivery-status";
+import { listAllIntegrationConnections } from "@/lib/integrations/registry";
+import { loadSourceHealthOverview } from "@/lib/health/source-overview";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-connections";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { loadServiceBySlug, type ServiceDetail } from "./store";
+import { resolveServiceReadiness, type ServiceReadiness } from "./readiness";
+import type { CandidateChannel } from "./candidates";
+
+export type ServiceOverviewChannel = ServiceDetail["channels"][number] & {
+  /** Where the channel meets its users — same derivation as the candidates. */
+  channel: CandidateChannel | null;
+  deliveryState: GrantDeliveryStatus["state"] | null;
+  /** `[]` ⇒ unrestricted (explicitly approved at attach time). */
+  grantCollectionIds: string[];
+  unrestricted: boolean;
+  /** The grant's capability ceiling. `null` ⇒ every implicit tool bundle. */
+  capabilities: Capability[] | null;
+};
+
+export type ServiceOverview = {
+  detail: ServiceDetail;
+  channels: ServiceOverviewChannel[];
+  /** Failing/attention source count per declared collection id. */
+  sourceAttention: { collectionId: string; count: number }[];
+  readiness: ServiceReadiness;
+  /**
+   * The MCP endpoint URL(s) an external client points at to reach the
+   * service's knowledge — the "use it manually" answer when no chat
+   * integration is configured. Resolved from the declared collections (or all
+   * data endpoints when an approved unrestricted channel exists).
+   */
+  endpoints: GrantEndpoint[];
+};
+
+export async function loadServiceOverview(slug: string): Promise<ServiceOverview | null> {
+  const detail = await loadServiceBySlug(slug);
+  if (!detail) return null;
+
+  const [grants, sourceHealth, integrationConnections] = await Promise.all([
+    Promise.all(detail.channels.map((c) => loadApiKeyWithScope(c.apiKeyId))),
+    loadSourceHealthOverview(),
+    listAllIntegrationConnections(),
+  ]);
+  const activeGrants = grants.filter(
+    (g): g is NonNullable<(typeof grants)[number]> => g !== null && g.revokedAt === null,
+  );
+  const { statuses } = await resolveDeliveryStatuses(activeGrants, { checkDrift: true });
+  const statusByGrant = new Map(statuses.map((s) => [s.apiKeyId, s]));
+  const grantById = new Map(grants.flatMap((g) => (g ? ([[g.id, g]] as const) : [])));
+  const connectionById = new Map(
+    integrationConnections.flatMap(({ integration, connections }) =>
+      connections.map(
+        (c) =>
+          [
+            c.id,
+            {
+              vendorLabel: integration.vendorLabel,
+              connectionLabel: c.label,
+              hubHref: integration.hubHref,
+            },
+          ] as const,
+      ),
+    ),
+  );
+
+  const channels: ServiceOverviewChannel[] = detail.channels.map((c) => {
+    const grant = grantById.get(c.apiKeyId);
+    const status = statusByGrant.get(c.apiKeyId) ?? null;
+    const grantCollectionIds = grant?.collectionIds ?? [];
+    return {
+      ...c,
+      channel: status ? toChannel(status, connectionById) : null,
+      deliveryState: status?.state ?? null,
+      grantCollectionIds,
+      unrestricted: grant !== undefined && grantCollectionIds.length === 0,
+      capabilities: grant?.capabilities ?? null,
+    };
+  });
+
+  const attentionBySlug = new Map<string, number>();
+  for (const entry of sourceHealth.attention) {
+    attentionBySlug.set(entry.collectionSlug, (attentionBySlug.get(entry.collectionSlug) ?? 0) + 1);
+  }
+  const sourceAttention = detail.collections.map((c) => ({
+    collectionId: c.collectionId,
+    count: attentionBySlug.get(c.slug) ?? 0,
+  }));
+
+  const readiness = resolveServiceReadiness({
+    declaredCollectionIds: detail.collections.map((c) => c.collectionId),
+    channels: channels.map((c) => ({
+      apiKeyId: c.apiKeyId,
+      label: c.label,
+      grantRevoked: c.grantRevoked,
+      deliveryState: c.deliveryState,
+      grantCollectionIds: c.grantCollectionIds,
+      unrestricted: c.unrestricted && !c.grantRevoked,
+    })),
+    sourceAttention,
+  });
+
+  // Endpoint URLs for the declared knowledge. A service with no knowledge but
+  // an approved unrestricted channel reaches every data endpoint; a service
+  // with neither has nothing to point a client at yet.
+  const declaredIds = detail.collections.map((c) => c.collectionId);
+  const anyUnrestricted = channels.some((c) => c.unrestricted && !c.grantRevoked);
+  let endpoints: GrantEndpoint[] = [];
+  if (declaredIds.length > 0 || anyUnrestricted) {
+    const servers = await listMcpServers();
+    endpoints = (
+      await resolveGrantConnections({ collectionIds: declaredIds, capabilities: [] }, servers)
+    ).endpoints;
+  }
+
+  return { detail, channels, sourceAttention, readiness, endpoints };
+}
+
+function toChannel(
+  status: GrantDeliveryStatus,
+  connectionById: Map<string, { vendorLabel: string; connectionLabel: string; hubHref: string }>,
+): CandidateChannel {
+  if (status.tool?.kind === "integration") {
+    const conn = connectionById.get(status.tool.connectionId);
+    return {
+      type: "integration",
+      targetType: status.tool.targetType,
+      vendorLabel: conn?.vendorLabel ?? status.tool.targetType,
+      connectionLabel: conn?.connectionLabel ?? null,
+      hubHref: conn?.hubHref ?? null,
+    };
+  }
+  if (status.tool?.kind === "chat") {
+    return {
+      type: "chat",
+      endpointId: status.tool.endpointId,
+      slug: status.tool.slug,
+      name: status.tool.name,
+    };
+  }
+  return { type: "mcp" };
+}

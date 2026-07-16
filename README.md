@@ -180,6 +180,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 **Access, security & operations**
 
+- [Services (operator-facing outcomes)](docs/services.md)
 - [Access model (grants, endpoints, collections)](docs/access-model.md)
 - [Authority tiers (provenance-aware retrieval)](docs/authority-tiers.md) · [Data sensitivity (model↔data gate)](docs/data-sensitivity.md)
 - [OAuth setup](docs/oauth.md) · [End-user authentication & access policy](docs/end-user-auth.md)

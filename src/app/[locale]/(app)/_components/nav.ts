@@ -1,5 +1,6 @@
 import {
   Activity,
+  Blocks,
   BookText,
   Coins,
   Cpu,
@@ -74,6 +75,10 @@ export const CONTENT: NavEntry[] = [
 ];
 
 export const KNOWLEDGE: NavEntry[] = [
+  // The operator-outcome lens (Tjänster) — candidates projected from grants +
+  // tools until the persistent aggregate lands; promoted to primary nav once
+  // the service pages cover the common workflow (IA stage 5).
+  { href: "/services", labelKey: "nav.services", icon: Blocks, can: ["read", "Service"] },
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
   { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },

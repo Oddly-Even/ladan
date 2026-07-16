@@ -62,6 +62,7 @@ import { Link } from "@/i18n/navigation";
 import { WizardRail, type WizardStepItem } from "../_components/wizard";
 import { ChainStrip, type ChainCellDef } from "../_components/chain-strip";
 import { suggestSpaceSetupAction, applySpaceSetupAction } from "@/app/actions/space-setup";
+import { attachServiceChannelAction, createServiceFromSetupAction } from "@/app/actions/services";
 import {
   createApiKeyAction,
   addApiKeyCollectionsAction,
@@ -115,6 +116,13 @@ type AppliedPackage = {
   sources: SetupSource[];
   /** Grant capability ceiling matching the operator's "what can this do?" picks. */
   capabilities: Capability[];
+  /**
+   * The service ("tjänst") declared for this package — the operator outcome the
+   * wizard assembles. Null when the declaration failed (the knowledge still
+   * built; the operator can create the service manually on /services). The
+   * expose step attaches the minted grant to it as the first channel.
+   */
+  serviceSlug: string | null;
 };
 
 const DATASET_PARAMS = {
@@ -384,6 +392,29 @@ export function SpaceSetupWizard({
     if (next) setStep(next);
   }
 
+  /**
+   * Declare the wizard's outcome as a service (name + the goal as purpose +
+   * the applied spaces as knowledge). Non-fatal by design: the knowledge is
+   * already built, so a failed declaration downgrades to serviceSlug null and
+   * the operator can create the service on /services instead.
+   */
+  async function declareService(
+    serviceName: string,
+    collectionIds: string[],
+  ): Promise<string | null> {
+    try {
+      const service = await createServiceFromSetupAction({
+        name: serviceName,
+        purpose: goal.trim() || serviceName,
+        audience: description.trim() || undefined,
+        collectionIds,
+      });
+      return service.slug;
+    } catch {
+      return null;
+    }
+  }
+
   async function onApply() {
     if (!proposal || applying) return;
     setApplying(true);
@@ -416,12 +447,19 @@ export function SpaceSetupWizard({
             };
           }),
         );
+        // Reuse still declares a NEW service — the offering is new even when
+        // the knowledge already exists. Named after the assistant's proposal.
+        const reuseServiceSlug = await declareService(
+          proposal.newSpace.name || reuseSpaces[0]!.name,
+          resolved.map((r) => r.id),
+        );
         setApplied({
           spaces: resolved.map(({ slug, name, mcpServerSlug }) => ({ slug, name, mcpServerSlug })),
           collectionIds: resolved.map((r) => r.id),
           // Reuse installs nothing — existing spaces are used as-is.
           sources: [],
           capabilities: grantCapabilities,
+          serviceSlug: reuseServiceSlug,
         });
         return;
       }
@@ -452,6 +490,7 @@ export function SpaceSetupWizard({
         capabilities: capabilitiesPayload,
       });
       toast.success(t("applySuccess", { count: result.installed.length }));
+      const serviceSlug = await declareService(name, [result.collectionId]);
       // Don't navigate away — transition into the Expose + indexing phase so the
       // operator can expose the knowledge to a chat client and watch it index.
       router.refresh();
@@ -464,6 +503,7 @@ export function SpaceSetupWizard({
           title: s.title,
         })),
         capabilities: grantCapabilities,
+        serviceSlug,
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("applyError"));
@@ -1367,6 +1407,24 @@ function ExposeAndIndexPhase({
     }
   }
 
+  /**
+   * Attach the freshly minted grant to the declared service as its first
+   * channel. Runs BEFORE provisioning so a provisioning failure still leaves
+   * the channel on the service page with a recoverable "sync/publish" action.
+   * Best-effort: a failed attach never blocks the delivery itself. The
+   * widen-existing-grant path deliberately does NOT attach — a shared grant
+   * may reach other services' knowledge, and a grant serves exactly one
+   * service.
+   */
+  async function attachChannelToService(apiKeyId: string) {
+    if (!applied.serviceSlug) return;
+    try {
+      await attachServiceChannelAction(applied.serviceSlug, { apiKeyId });
+    } catch {
+      // The service page's readiness fold surfaces the missing channel.
+    }
+  }
+
   async function exposeToTarget() {
     if (!target || exposeState === "pending") return;
     setExposeState("pending");
@@ -1380,6 +1438,7 @@ function ExposeAndIndexPhase({
         // datasets/file-upload as picked), matching what the endpoint now exposes.
         capabilities: applied.capabilities,
       });
+      await attachChannelToService(grant.id);
       await provisionGrantToTargetAction({ apiKeyId: grant.id, target });
       setExposeState("done");
       toast.success(t("expose.success"));
@@ -1407,6 +1466,7 @@ function ExposeAndIndexPhase({
         collections: applied.collectionIds,
         capabilities: applied.capabilities,
       });
+      await attachChannelToService(grant.id);
       stashBearer(grant.id, grant.cleartext);
       onExit(`/api-keys/${grant.id}`);
     } catch (err) {

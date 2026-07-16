@@ -305,6 +305,30 @@ import {
   SuggestSpaceSetupSchema,
   SuggestSpaceSetupShape,
 } from "@/lib/schemas/space-setup";
+import {
+  adoptServiceCandidateCommand,
+  archiveServiceCommand,
+  attachServiceChannelCommand,
+  attachServiceCollectionCommand,
+  createServiceCommand,
+  deleteServiceCommand,
+  detachServiceChannelCommand,
+  detachServiceCollectionCommand,
+  getServiceCommand,
+  listServiceCandidatesCommand,
+  listServicesCommand,
+  unarchiveServiceCommand,
+  updateServiceCommand,
+} from "@/lib/commands/services";
+import {
+  ServiceAdoptCandidateSchema,
+  ServiceAttachChannelSchema,
+  ServiceAttachCollectionSchema,
+  ServiceCreateSchema,
+  ServiceDetachChannelSchema,
+  ServiceDetachCollectionSchema,
+  ServiceUpdateSchema,
+} from "@/lib/schemas/service";
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
@@ -480,6 +504,7 @@ const slug = (desc: string): z.ZodType<string> => z.string().describe(desc);
 
 const COLLECTION_SLUG = "Collection slug.";
 const SOURCE_ID = "Crawl source id (UUID).";
+const SERVICE_SLUG = "Service slug.";
 
 /** Resource tags (collections + sources): no shared Zod schema exists — the UI
  * slugifies keys client-side — so the wire shape is defined here. */
@@ -748,6 +773,188 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       },
     },
     (authz, input) => applySpaceSetupCommand(authz, input),
+  ),
+
+  // -------------------------------------------------------------------------
+  // Services
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_service_candidates",
+      resource: "services",
+      title: "List service candidates",
+      description:
+        "Project the current configuration into operator-facing service candidates: one per grant that is actually served (integration binding, enabled chat endpoint, or live direct-MCP use), with its channel, knowledge (collection ceiling), delivery state, and review flags (unrestricted scope, out-of-sync provisioning). Headless never-used grants are listed separately as technical access. Read-only.",
+    },
+    (authz) => listServiceCandidatesCommand(authz),
+  ),
+  listOp(
+    {
+      name: "list_services",
+      resource: "services",
+      title: "List services",
+      description:
+        "List the persistent services (operator outcomes) with their collection and channel counts.",
+    },
+    (authz) => listServicesCommand(authz),
+  ),
+  argOp(
+    {
+      name: "get_service",
+      resource: "services",
+      title: "Get service",
+      description:
+        "Get a service with its knowledge (collections, primary first) and channels (grants). Channel destination and sync state stay derived — read them via the grant (get_api_key / provisioning ops).",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    { readOnly: true },
+    (authz, s) => getServiceCommand(authz, s),
+  ),
+  bodyOp(
+    {
+      name: "create_service",
+      resource: "services",
+      title: "Create service",
+      description:
+        "Create a service — an operator outcome ('Kolada assistant for analysts') declared over the existing control plane. Knowledge and channels are attached separately (attach_service_collection / attach_service_channel). Creating a service provisions nothing.",
+    },
+    ServiceCreateSchema,
+    ServiceCreateSchema.shape,
+    {},
+    (authz, input) => createServiceCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_service",
+      resource: "services",
+      title: "Update service",
+      description: "Update a service's name, purpose, audience, or owner. Slug is immutable.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceUpdateSchema,
+    ServiceUpdateSchema.shape,
+    {},
+    (authz, s, body) => updateServiceCommand(authz, s, body),
+  ),
+  argOp(
+    {
+      name: "archive_service",
+      resource: "services",
+      title: "Archive service",
+      description:
+        "Archive a service (hide it from the working list). Grants, collections, and downstream resources are untouched; unarchive_service restores it.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    {},
+    (authz, s) => archiveServiceCommand(authz, s),
+  ),
+  argOp(
+    {
+      name: "unarchive_service",
+      resource: "services",
+      title: "Unarchive service",
+      description: "Restore an archived service to the working list.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    {},
+    (authz, s) => unarchiveServiceCommand(authz, s),
+  ),
+  argOp(
+    {
+      name: "delete_service",
+      resource: "services",
+      title: "Delete service",
+      description:
+        "Delete a service. Only the service declaration and its channel/knowledge links are removed — the grants, collections, endpoints, and downstream integration resources are NEVER deleted.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    {
+      destructive: true,
+      confirmSummary: (s) =>
+        `Delete service "${s}" (declaration + links only; grants and collections are kept).`,
+    },
+    (authz, s) => deleteServiceCommand(authz, s),
+  ),
+  pathBodyOp(
+    {
+      name: "attach_service_collection",
+      resource: "services",
+      title: "Attach collection to service",
+      description:
+        "Declare a collection as part of a service's knowledge. role 'primary' marks the headline collection (at most one; replaces the current primary). Attaching knowledge never widens any grant.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceAttachCollectionSchema,
+    ServiceAttachCollectionSchema.shape,
+    {},
+    (authz, s, body) => attachServiceCollectionCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "detach_service_collection",
+      resource: "services",
+      title: "Detach collection from service",
+      description:
+        "Remove a collection from a service's knowledge. Blocked while an attached channel's grant still reaches the collection (narrow the grant or detach the channel first).",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceDetachCollectionSchema,
+    ServiceDetachCollectionSchema.shape,
+    {},
+    (authz, s, body) => detachServiceCollectionCommand(authz, s, body.collectionId),
+  ),
+  pathBodyOp(
+    {
+      name: "attach_service_channel",
+      resource: "services",
+      title: "Attach channel to service",
+      description:
+        "Connect a grant to a service as a channel ('where the service is available'). The grant's collection ceiling must be a subset of the service's knowledge; an UNRESTRICTED grant is rejected unless acceptUnrestricted is true. A grant serves exactly one service. Nothing is provisioned — the grant keeps its token, binding, and endpoints.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceAttachChannelSchema,
+    ServiceAttachChannelSchema.shape,
+    {},
+    (authz, s, body) => attachServiceChannelCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "detach_service_channel",
+      resource: "services",
+      title: "Detach channel from service",
+      description:
+        "Remove a channel link from a service. The grant itself is untouched — it is never revoked or unprovisioned here.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceDetachChannelSchema,
+    ServiceDetachChannelSchema.shape,
+    {},
+    (authz, s, body) => detachServiceChannelCommand(authz, s, body.apiKeyId),
+  ),
+  bodyOp(
+    {
+      name: "adopt_service_candidate",
+      resource: "services",
+      title: "Adopt service candidate",
+      description:
+        "Adopt a candidate from list_service_candidates as a persistent service: creates the service, declares the grant's collection ceiling as its knowledge, and attaches the grant as the first channel. Composes the create/attach ops (each audited); nothing downstream is recreated or re-provisioned.",
+    },
+    ServiceAdoptCandidateSchema,
+    ServiceAdoptCandidateSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (i) => `Adopt the grant as service "${i.name}" (slug ${i.slug}).`,
+    },
+    (authz, input) => adoptServiceCandidateCommand(authz, input),
   ),
 
   // -------------------------------------------------------------------------

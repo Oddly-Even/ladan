@@ -60,6 +60,12 @@ export type Subject =
   // and sources; viewers read it. Assignment itself is gated by the tagged
   // resource's own subject (Collection / Source).
   | "Tag"
+  // The operator-facing service aggregate (/services — "Tjänster"): purpose,
+  // audience, knowledge attachments. A knowledge-org concern like Collection/
+  // Tag, so editors manage it and viewers read it. Channel operations (linking
+  // a grant to a service) are ADDITIONALLY gated on `manage ApiKey` at the
+  // command layer, so anything credential-touching stays admin-only.
+  | "Service"
   | "Health"
   | "AuditLog"
   // Platform-storage / hosting-cost meter (the `/usage` page + the
@@ -88,11 +94,11 @@ export function defineAbilityFor(role: UserRole): AppAbility {
       can("manage", "all");
       break;
     case "editor":
-      can(["read", "create", "update", "delete"], ["Collection", "Source", "Tag"]);
+      can(["read", "create", "update", "delete"], ["Collection", "Source", "Tag", "Service"]);
       can("read", ["Health", "AuditLog", "Insights"]);
       break;
     case "viewer":
-      can("read", ["Collection", "Source", "Tag", "Health", "AuditLog", "Insights"]);
+      can("read", ["Collection", "Source", "Tag", "Service", "Health", "AuditLog", "Insights"]);
       break;
   }
 
