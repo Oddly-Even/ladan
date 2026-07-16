@@ -16,6 +16,7 @@ import { GlobalChatWidget } from "./_components/global-chat/global-chat-widget";
 import { GoalFunnelProvider } from "./_components/goal-funnel/goal-funnel-context";
 import { loadGoalFunnelInputs } from "./_components/goal-funnel/inputs";
 import { hasAnyActiveDelivery } from "@/lib/chain/delivery-status";
+import { countSourcesNeedingAttention } from "@/lib/health/source-overview";
 import { Topbar } from "./_components/topbar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -50,10 +51,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     sessionViewer: loadConfig().SESSION_VIEWER_ENABLED,
   };
 
-  // The Åtkomster nav item carries a warning dot until the first ACTIVE
-  // delivery exists (a provisioned grant or an enabled chat endpoint) — the
-  // same broken-chain signal Översikt's kedjeremsa shows. One EXISTS query.
-  const delivered = await hasAnyActiveDelivery();
+  // Exactly two sidebar attention dots, each with crisp semantics: Åtkomster
+  // until the first ACTIVE delivery exists (a provisioned grant or an enabled
+  // chat endpoint — the same broken-chain signal Översikt's kedjeremsa shows),
+  // and Källor while any source needs operator attention (failed/overdue,
+  // TTL-cached count). No dot on /collections — an undelivered space already
+  // surfaces through the /api-keys dot.
+  const [delivered, sourcesNeedingAttention] = await Promise.all([
+    hasAnyActiveDelivery(),
+    countSourcesNeedingAttention(),
+  ]);
 
   return (
     <TooltipProvider delay={150}>
@@ -70,7 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   role: user.role,
                 }}
                 featureFlags={featureFlags}
-                navBadges={{ "/api-keys": !delivered }}
+                navBadges={{ "/api-keys": !delivered, "/sources": sourcesNeedingAttention > 0 }}
               />
               {/* Per the ladan-design skill the main panel
                   shares `--background` with the sidebar — one continuous warm surface

@@ -612,7 +612,9 @@
   },
   "Sidebar": {
     "badge": {
-      "attention": "Behöver åtgärd"
+      "attention": "Behöver åtgärd",
+      "apiKeys": "Ingen aktiv åtkomst än",
+      "sources": "Källor behöver åtgärd"
     },
     "submenuToggle": "Visa undermeny",
     "groups": {

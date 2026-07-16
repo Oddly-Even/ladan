@@ -62,6 +62,25 @@ export async function loadSourceHealthOverview(): Promise<SourceHealthOverview> 
   return { counts, attention, all };
 }
 
+let attentionCache: { at: number; count: number } | null = null;
+const ATTENTION_COUNT_TTL_MS = 30_000;
+
+/**
+ * Count of sources needing operator attention — the sidebar dot on /sources.
+ * Runs the same classifier as Källhälsa (a bespoke count-only SQL would drift
+ * from `computeSourceHealth`), behind a short process-local TTL so the app
+ * shell doesn't recompute the full overview on every navigation.
+ */
+export async function countSourcesNeedingAttention(): Promise<number> {
+  const now = Date.now();
+  if (attentionCache && now - attentionCache.at < ATTENTION_COUNT_TTL_MS) {
+    return attentionCache.count;
+  }
+  const overview = await loadSourceHealthOverview();
+  attentionCache = { at: now, count: overview.attention.length };
+  return attentionCache.count;
+}
+
 // --- web ---------------------------------------------------------------------
 
 type WebRow = {

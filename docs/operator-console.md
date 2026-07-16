@@ -67,9 +67,11 @@ unified.
   → access → tool carries the onboarding modes as numbered steps or a live
   status list. Chain and grant states are derived in `src/lib/chain/`
   (waiting for a tool, active, out of sync via the provision fingerprint).
-  The sidebar's Access item carries a warning dot until the first active
-  grant exists, computed per request in the app layout. See
-  [Morning brief](morning-brief.md).
+  The sidebar carries exactly two attention dots, computed in the app layout:
+  Access until the first active grant exists, and Sources while any source
+  needs attention (same classifier as Källhälsa, behind a short TTL cache —
+  `countSourcesNeedingAttention` in `src/lib/health/source-overview.ts`). Each
+  dot has its own screen-reader text. See [Morning brief](morning-brief.md).
 - **Flöde** (`/pipeline`) — four fixed lanes (sources, spaces, grants,
   tools). Selecting a card floats everything transitively connected to the top
   of each lane and dims the rest, which turns "why does this assistant answer

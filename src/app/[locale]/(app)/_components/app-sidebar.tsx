@@ -199,6 +199,13 @@ export function AppSidebar({
   const [integrationsMenuOpen, setIntegrationsMenuOpen] = useState(false);
   const integrationsMenuVisible = integrationsActive || integrationsMenuOpen;
 
+  // Per-href screen-reader text for the attention dot — "attention" alone
+  // doesn't tell a screen-reader user WHAT needs attention.
+  const badgeLabelKeys: Record<string, string> = {
+    "/api-keys": "badge.apiKeys",
+    "/sources": "badge.sources",
+  };
+
   function renderItem(entry: NavEntry) {
     const active = isHrefActive(pathname, entry.href, entry.exact);
     const label = t(entry.labelKey);
@@ -226,7 +233,7 @@ export function AppSidebar({
                 aria-hidden
                 className="bg-warning ml-auto size-1.5 shrink-0 rounded-full group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1"
               />
-              <span className="sr-only">{t("badge.attention")}</span>
+              <span className="sr-only">{t(badgeLabelKeys[entry.href] ?? "badge.attention")}</span>
             </>
           ) : null}
         </SidebarMenuButton>

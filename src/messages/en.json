@@ -612,7 +612,9 @@
   },
   "Sidebar": {
     "badge": {
-      "attention": "Needs attention"
+      "attention": "Needs attention",
+      "apiKeys": "No active grant yet",
+      "sources": "Sources need attention"
     },
     "submenuToggle": "Toggle submenu",
     "groups": {
