@@ -105,9 +105,10 @@ describe("isCalmDay", () => {
     expect(
       isCalmDay(facts({ ...base, services: services({ draft: 1, building: 2, ready: 1 }) })),
     ).toBe(true);
-    expect(
-      resolveBriefMode(facts({ ...base, services: services({ attention: 1 }) })),
-    ).toEqual({ kind: "operating", calm: false });
+    expect(resolveBriefMode(facts({ ...base, services: services({ attention: 1 }) }))).toEqual({
+      kind: "operating",
+      calm: false,
+    });
   });
 
   it("delayed jobs, open gaps, cap breaches and source failures each break calm", () => {

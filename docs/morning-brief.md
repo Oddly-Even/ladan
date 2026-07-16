@@ -19,12 +19,12 @@ The caps (two paragraphs, three actions, one primary) are enforced in code by `c
 
 Mode selection is deterministic data rules (`resolveBriefMode`), never the LLM:
 
-| Mode               | Rule                                                | Section                                                                                       |
-| ------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Mode               | Rule                                                | Section                                                                                                                        |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | 1 Tom instans      | No sources and no knowledge spaces                  | One primary action into the service builder. No zeros, no KPIs. Superseded by the Översikt empty state when no services exist. |
-| 2 Under uppbyggnad | Chain incomplete, or indexing in flight             | The same four steps as a live status list, with "Skapa åtkomst →" on the missing link.        |
-| 3 Utan spårning    | Chain complete but the query-tracking opt-in is off | A dimmed, dashed, labeled ghost preview of the question list. Never mistakable for real data. |
-| 4 Full drift       | Otherwise                                           | The most-asked questions over 7 days, weak hits in warning tone.                              |
+| 2 Under uppbyggnad | Chain incomplete, or indexing in flight             | The same four steps as a live status list, with "Skapa åtkomst →" on the missing link.                                         |
+| 3 Utan spårning    | Chain complete but the query-tracking opt-in is off | A dimmed, dashed, labeled ghost preview of the question list. Never mistakable for real data.                                  |
+| 4 Full drift       | Otherwise                                           | The most-asked questions over 7 days, weak hits in warning tone.                                                               |
 
 Mode 2 polls a read-only server action every 5 s and refreshes the page when the numbers move or the chain heals. Creating the åtkomst while indexing still runs flips the headline to a receipt ("Klart — ställ en testfråga …").
 

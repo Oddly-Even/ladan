@@ -46,20 +46,18 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OverviewPage() {
   const auth = await authorize();
   const { ability } = auth;
-  const [{ prevVisitAt }, t, tServices, tBrief, format, now, locale, services] = await Promise.all(
-    [
-      recordBriefVisit(auth.user.id),
-      getTranslations("Overview"),
-      getTranslations("Services"),
-      getTranslations("Brief"),
-      getFormatter(),
-      getNow(),
-      getLocale(),
-      ability.can("read", "Service")
-        ? loadServiceCommandView()
-        : Promise.resolve<ServiceCommandView | null>(null),
-    ],
-  );
+  const [{ prevVisitAt }, t, tServices, tBrief, format, now, locale, services] = await Promise.all([
+    recordBriefVisit(auth.user.id),
+    getTranslations("Overview"),
+    getTranslations("Services"),
+    getTranslations("Brief"),
+    getFormatter(),
+    getNow(),
+    getLocale(),
+    ability.can("read", "Service")
+      ? loadServiceCommandView()
+      : Promise.resolve<ServiceCommandView | null>(null),
+  ]);
 
   const facts = await loadBriefFacts(ability, {
     prevVisitAt,

@@ -59,7 +59,10 @@ describe("projectServiceCommandView", () => {
     // Bygglov leads on usage; Avfall/Cykelvägar tie at 0 and fall back to name.
     expect(view.ready.map((s) => s.detail.name)).toEqual(["Bygglov", "Avfall", "Cykelvägar"]);
 
-    const drafts = projectServiceCommandView([svc("Östersund", "draft"), svc("Ale", "draft")], null);
+    const drafts = projectServiceCommandView(
+      [svc("Östersund", "draft"), svc("Ale", "draft")],
+      null,
+    );
     expect(drafts.ongoing.map((s) => s.detail.name)).toEqual(["Ale", "Östersund"]);
   });
 
@@ -84,9 +87,9 @@ describe("serviceRowHref — the one row action", () => {
 
   it("viewers always get the read-only service page — never setup or a fix link", () => {
     for (const state of ["draft", "building", "updating", "ready", "attention"] as const) {
-      expect(
-        serviceRowHref(at(state), { canEdit: false, issueHref: "/collections/broken" }),
-      ).toBe("/services/medborgarsvar");
+      expect(serviceRowHref(at(state), { canEdit: false, issueHref: "/collections/broken" })).toBe(
+        "/services/medborgarsvar",
+      );
     }
   });
 
