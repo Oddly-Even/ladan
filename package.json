@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev.ts",
+    "clean": "find .next -mindepth 1 -delete",
     "prebuild": "bun run build:mcp-apps",
     "build": "next build",
     "start": "next start -p 3001 -H 0.0.0.0",
