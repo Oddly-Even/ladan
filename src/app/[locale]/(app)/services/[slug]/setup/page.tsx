@@ -85,6 +85,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       hasDefaultModel={defaultModel !== null}
       eneoConnections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
       canPublish={ability.can("manage", "ApiKey") && ability.can("manage", "McpServer")}
+      setupState={overview.detail.setupState}
     />
   );
 }

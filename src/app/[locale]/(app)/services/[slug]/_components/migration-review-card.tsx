@@ -7,7 +7,7 @@
  * right. Confirming is one audited operation.
  */
 import { useState } from "react";
-import { CircleCheck, Import } from "lucide-react";
+import { Check, CircleCheck, CircleDashed, Import } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -16,10 +16,23 @@ import { confirmServiceMigrationAction } from "@/app/actions/services";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
-export function MigrationReviewCard({ slug }: { slug: string }) {
+export function MigrationReviewCard({
+  slug,
+  checks,
+}: {
+  slug: string;
+  checks: {
+    purpose: boolean;
+    audience: boolean;
+    unambiguous: boolean;
+    destination: boolean;
+    access: boolean;
+  };
+}) {
   const t = useTranslations("Services.detail.migration");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const ready = Object.values(checks).every(Boolean);
 
   function confirm() {
     if (busy) return;
@@ -38,7 +51,7 @@ export function MigrationReviewCard({ slug }: { slug: string }) {
   }
 
   return (
-    <Card className="border-warning/30 bg-warning-muted/40 flex flex-row flex-wrap items-center justify-between gap-4 px-5 py-4">
+    <Card className="border-warning/30 bg-warning-muted/40 grid gap-4 px-5 py-4">
       <div className="flex min-w-0 items-start gap-3">
         <Import className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="grid gap-0.5">
@@ -46,10 +59,24 @@ export function MigrationReviewCard({ slug }: { slug: string }) {
           <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("body")}</p>
         </div>
       </div>
-      <Button size="sm" variant="outline" onClick={confirm} disabled={busy}>
-        <CircleCheck className="size-3.5" aria-hidden />
-        {t("confirmCta")}
-      </Button>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {Object.entries(checks).map(([key, complete]) => (
+          <li key={key} className="flex items-center gap-2 text-[12.5px]">
+            {complete ? (
+              <Check className="text-success size-3.5" aria-hidden />
+            ) : (
+              <CircleDashed className="text-warning size-3.5" aria-hidden />
+            )}
+            {t(`check.${key}`)}
+          </li>
+        ))}
+      </ul>
+      <div>
+        <Button size="sm" variant="outline" onClick={confirm} disabled={busy || !ready}>
+          <CircleCheck className="size-3.5" aria-hidden />
+          {t("confirmCta")}
+        </Button>
+      </div>
     </Card>
   );
 }

@@ -22,7 +22,9 @@ export type MigrationBlockReason =
   /** Carries a privileged control-plane capability (management, …). */
   | "privileged"
   /** Capabilities are implicit (`null`) — the scope was never made explicit. */
-  | "implicitCapabilities";
+  | "implicitCapabilities"
+  /** More than one independently live delivery uses the same grant. */
+  | "multipleDeliveries";
 
 export type MigrationClassification =
   | { eligible: true; mode: ServiceChannelMode; capabilities: Capability[] }
@@ -30,7 +32,9 @@ export type MigrationClassification =
 
 /** Map a candidate's derived channel to the stored channel-mode vocabulary. */
 export function candidateChannelMode(candidate: ServiceCandidate): ServiceChannelMode {
-  switch (candidate.channel.type) {
+  const channel = candidate.channels[0];
+  if (!channel) return "direct_mcp";
+  switch (channel.type) {
     case "integration":
       return "managed_integration";
     case "chat":
@@ -47,6 +51,9 @@ export function classifyForMigration(
   const reasons: MigrationBlockReason[] = [];
   if (candidate.unrestricted || candidate.collections.length === 0) {
     reasons.push("unrestricted");
+  }
+  if (candidate.channels.length !== 1) {
+    reasons.push("multipleDeliveries");
   }
   if (grantCapabilities === null) {
     reasons.push("implicitCapabilities");

@@ -118,7 +118,7 @@ export default async function CollectionPage({
               ? (binding.targetMeta?.spaceName ?? binding.targetRef)
               : binding.targetRef,
         }
-      : g.tool?.kind === "chat"
+      : g.deliveries.some((entry) => entry.kind === "chat")
         ? { type: "chat", label: null }
         : null;
     return { id: g.apiKeyId, name: g.name, destination, unrestricted: g.unrestricted };

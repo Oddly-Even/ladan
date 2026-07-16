@@ -130,7 +130,7 @@ describe("resolveDeliveryStatuses", () => {
     const { statuses } = await resolveDeliveryStatuses([await scoped(grant.id)]);
     expect(statuses).toHaveLength(1);
     expect(statuses[0]?.state).toBe("waiting");
-    expect(statuses[0]?.tool).toBeNull();
+    expect(statuses[0]?.deliveries).toEqual([]);
   });
 
   it("binding with a matching fingerprint ⇒ active; null stored fingerprint ⇒ outOfSync", async () => {
@@ -146,7 +146,9 @@ describe("resolveDeliveryStatuses", () => {
     ]);
     const byId = new Map(statuses.map((s) => [s.apiKeyId, s]));
     expect(byId.get(fresh.id)?.state).toBe("active");
-    expect(byId.get(fresh.id)?.tool).toMatchObject({ kind: "integration", targetType: "eneo" });
+    expect(byId.get(fresh.id)?.deliveries).toContainEqual(
+      expect.objectContaining({ kind: "integration", targetType: "eneo" }),
+    );
     expect(byId.get(stale.id)?.state).toBe("outOfSync");
   });
 
@@ -167,7 +169,9 @@ describe("resolveDeliveryStatuses", () => {
 
     const { statuses: enabled } = await resolveDeliveryStatuses([await scoped(ep.grantId)]);
     expect(enabled[0]?.state).toBe("active");
-    expect(enabled[0]?.tool).toMatchObject({ kind: "chat", slug: "demo" });
+    expect(enabled[0]?.deliveries).toContainEqual(
+      expect.objectContaining({ kind: "chat", slug: "demo" }),
+    );
 
     await updateCompletionEndpointBySlug("demo", { enabled: false });
     const { statuses: disabled } = await resolveDeliveryStatuses([await scoped(ep.grantId)]);

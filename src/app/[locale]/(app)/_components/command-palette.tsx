@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Sparkles } from "lucide-react";
+import { Blocks } from "lucide-react";
 
 import { useAbility } from "@casl/react";
 
@@ -18,13 +18,11 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
 import {
-  KNOWLEDGE,
-  SETTINGS,
+  ACTIVITY,
+  ADVANCED,
+  SYSTEM,
   INTEGRATIONS,
-  OPERATIONS,
-  QUALITY,
   REFERENCE,
   TOP_LEVEL,
   PALETTE_EXTRAS,
@@ -40,10 +38,9 @@ import {
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
   { groupKey: "services", entries: TOP_LEVEL },
-  { groupKey: "knowledge", entries: KNOWLEDGE },
-  { groupKey: "quality", entries: QUALITY },
-  { groupKey: "operations", entries: OPERATIONS },
-  { groupKey: "settings", entries: [...SETTINGS, ...INTEGRATIONS, ...PALETTE_EXTRAS] },
+  { groupKey: "activity", entries: ACTIVITY },
+  { groupKey: "advanced", entries: [...ADVANCED, ...PALETTE_EXTRAS] },
+  { groupKey: "system", entries: [...SYSTEM, ...INTEGRATIONS] },
   { groupKey: "reference", entries: REFERENCE },
 ];
 
@@ -56,9 +53,7 @@ export function CommandPalette({ featureFlags }: { featureFlags: NavFeatureFlags
   const router = useRouter();
   const tSidebar = useTranslations("Sidebar");
   const t = useTranslations("CommandPalette");
-  const tFunnel = useTranslations("GoalFunnel");
   const ability = useAbility<AppAbility>();
-  const funnel = useGoalFunnel();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -115,23 +110,23 @@ export function CommandPalette({ featureFlags }: { featureFlags: NavFeatureFlags
         <CommandInput placeholder={t("placeholder")} />
         <CommandList>
           <CommandEmpty>{t("noMatches")}</CommandEmpty>
-          {funnel.canUse ? (
+          {ability.can("create", "Service") ? (
             <CommandGroup heading={t("actionsHeading")}>
               <CommandItem
-                value={tFunnel("paletteCommand")}
+                value={t("newService")}
                 onSelect={() => {
                   setOpen(false);
-                  funnel.open();
+                  router.push("/services/new");
                 }}
               >
-                <Sparkles className="text-muted-foreground size-4" strokeWidth={1.5} />
-                <span>{tFunnel("paletteCommand")}</span>
+                <Blocks className="text-muted-foreground size-4" strokeWidth={1.5} />
+                <span>{t("newService")}</span>
               </CommandItem>
             </CommandGroup>
           ) : null}
           {sections.map((section, index) => (
             <div key={section.groupKey}>
-              {index > 0 || funnel.canUse ? <CommandSeparator /> : null}
+              {index > 0 || ability.can("create", "Service") ? <CommandSeparator /> : null}
               <CommandGroup heading={tSidebar(`groups.${section.groupKey}`)}>
                 {section.entries.map(renderItem)}
               </CommandGroup>

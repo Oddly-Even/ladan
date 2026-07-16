@@ -24,8 +24,15 @@ export async function generateMetadata(): Promise<Metadata> {
  * chat integrations (vendor pairing pages) and the direct MCP-client path,
  * which needs no pairing — a delivery's endpoint URL + key is enough.
  */
-export default async function IntegrationsHubPage() {
+export default async function IntegrationsHubPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
   await requireCan("manage", "McpServer");
+  const requestedNext = (await searchParams).next;
+  const returnTo =
+    requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : null;
   const [t, integrations] = await Promise.all([
     getTranslations("IntegrationsHub"),
     listAllIntegrationConnections(),
@@ -40,7 +47,9 @@ export default async function IntegrationsHubPage() {
 
   const rows = integrations.map(({ integration, connections }) => ({
     key: integration.key,
-    href: integration.hubHref,
+    href: returnTo
+      ? `${integration.hubHref}?next=${encodeURIComponent(returnTo)}`
+      : integration.hubHref,
     icon: icons[integration.key] ?? null,
     name: integration.vendorLabel,
     description: t(integration.descriptionKey),

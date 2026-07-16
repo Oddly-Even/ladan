@@ -1,6 +1,6 @@
-# Morning brief (Översikt)
+# Morning brief (Sedan sist)
 
-The console's start page is a generated, text-first brief that answers "what do I need to do?" instead of showing KPI cards. Facts come from the database on every render. An LLM writes only the mode-4 headline and transition sentences, cached to about one call per day, with a templated fallback so the page never blocks on generation.
+The brief is the compact "Sedan sist" section of the service-led Översikt (`/`). The page leads with the service ledger (see [AI services](./services.md)); the brief answers "what happened since my last visit?" below it as generated, text-first prose instead of KPI cards. Facts come from the database on every render. An LLM writes only the mode-4 headline and transition sentences, cached to about one call per day, with a templated fallback so the page never blocks on generation. On a service-less empty instance the mode-1 brief collapses entirely: the service builder empty state is the onboarding.
 
 ## Anatomy
 
@@ -11,7 +11,7 @@ Fixed in every mode, top to bottom:
 3. **Body**. At most two paragraphs, each stating a condition plus its consequence. Nouns link to their objects. States render as inline chips (green ok, yellow warning, brand in-progress).
 4. **Action row**. At most three buttons, exactly one primary. When candidates compete, priority order wins: broken things (failed jobs and stuck retries, provider faults, cost caps), then weak or unanswered questions, then aging content, then receipts. "Delayed" means STUCK retry-backoff jobs only (`attemptsMade > 0`, no scheduler key). Scheduler ticks always park in the BullMQ delayed set, so raw counts would cry wolf on every healthy instance. "Kör om fördröjda jobb" opens a confirm dialog that lists the exact failed and stuck jobs (same labels as `/systemstatus`) before anything runs, with a link to the per-job controls on `/systemstatus`.
 5. **Phase section** under a hairline (see modes below).
-6. **Status footer**. Services, masking, and month cost as quiet dot badges plus "Hela läget →" to `/systemstatus`. Deviations move UP into the body. The footer stays calm.
+6. **Status footer**. Quiet dot badges plus "Hela läget →" to `/systemstatus`. The **services** dot is derived from the service lifecycle counts (attention, ongoing builds, all live), never from queues. The **system** dot reports processing health (failed or stuck jobs, provider faults), so it can never claim "alla tjänster aktiva". Masking and month cost follow. Deviations move UP into the body. The footer stays calm.
 
 The caps (two paragraphs, three actions, one primary) are enforced in code by `clampModel`, not requested in a prompt. Overruns throw outside production.
 
@@ -21,14 +21,14 @@ Mode selection is deterministic data rules (`resolveBriefMode`), never the LLM:
 
 | Mode               | Rule                                                | Section                                                                                       |
 | ------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 1 Tom instans      | No sources and no knowledge spaces                  | The chain's four concepts as numbered steps. The brief is the onboarding. No zeros, no KPIs.  |
+| 1 Tom instans      | No sources and no knowledge spaces                  | One primary action into the service builder. No zeros, no KPIs. Superseded by the Översikt empty state when no services exist. |
 | 2 Under uppbyggnad | Chain incomplete, or indexing in flight             | The same four steps as a live status list, with "Skapa åtkomst →" on the missing link.        |
 | 3 Utan spårning    | Chain complete but the query-tracking opt-in is off | A dimmed, dashed, labeled ghost preview of the question list. Never mistakable for real data. |
 | 4 Full drift       | Otherwise                                           | The most-asked questions over 7 days, weak hits in warning tone.                              |
 
 Mode 2 polls a read-only server action every 5 s and refreshes the page when the numbers move or the chain heals. Creating the åtkomst while indexing still runs flips the headline to a receipt ("Klart — ställ en testfråga …").
 
-A calm day in mode 4 (nothing failed, delayed, capped, weak, or open) collapses the brief to three sentences with zero action buttons. The question list and footer remain. Shorter is the feature.
+A calm day in mode 4 (nothing failed, delayed, capped, weak, or open, and no service in attention) collapses the brief to three sentences with zero action buttons. The question list and footer remain. Shorter is the feature. Drafts and active builds never fake calm prose: with ongoing services the calm copy states that builds are in progress instead of claiming everything is in sync.
 
 ## Query tracking is opt-in
 
@@ -38,7 +38,7 @@ A calm day in mode 4 (nothing failed, delayed, capped, weak, or open) collapses 
 
 The deterministic brief (facts, mode, template sentences) recomputes on every render. Only mode 4's headline and paragraph lead-ins come from the LLM:
 
-- The page hashes the sentence-bearing fact subset (job counts, weak-query ids, gap ids, query totals) into a **facts signature**. Volatile telemetry (indexing progress, cost, timestamps) is excluded so a quiet instance keeps one signature all day.
+- The page hashes the sentence-bearing fact subset (job counts, weak-query ids, gap ids, query totals, service lifecycle counts) into a **facts signature**. Volatile telemetry (indexing progress, cost, timestamps) is excluded so a quiet instance keeps one signature all day.
 - Cache table `morning_brief`, one row per (reporting day, locale). A `ready` row with a matching signature renders. Anything else renders the template NOW and enqueues a `brief-enrich` job on the `eval` queue. The job id folds in the signature, so repeat visits coalesce.
 - The worker generates with the helper-default completion model (`runHelperObject`, call phase `brief-headline`, feature `operator-assist`) and then **hydrates** the output against the facts snapshot carried on the job: refs the prompt never handed out are dropped, and any digit-bearing claim the facts don't contain rejects the whole output. Links come from object ids, never from model text.
 - Every failure path (no helper model, timeout, disabled feature, cost cap, failed hydration) writes a `failed` row and the template stands. The page cannot break on generation.

@@ -24,15 +24,16 @@ import { computeDriftForBindings } from "@/lib/grants/provision-fingerprint";
 
 export type GrantDeliveryState = "waiting" | "active" | "outOfSync";
 
+export type DeliveryTool =
+  | { kind: "integration"; targetType: string; connectionId: string; targetRef: string }
+  | { kind: "chat"; endpointId: string; slug: string; name: string };
+
 export type GrantDeliveryStatus = {
   apiKeyId: string;
   name: string;
   state: GrantDeliveryState;
-  /** The tool serving the delivery; null ⇔ `waiting`. */
-  tool:
-    | { kind: "integration"; targetType: string; connectionId: string; targetRef: string }
-    | { kind: "chat"; endpointId: string; slug: string; name: string }
-    | null;
+  /** Every independently detected delivery. Empty ⇔ `waiting`. */
+  deliveries: DeliveryTool[];
   /** Empty collection ceiling ⇒ the grant reaches ALL collections. */
   unrestricted: boolean;
 };
@@ -90,35 +91,28 @@ export async function resolveDeliveryStatuses(
   const statuses = active.map((grant): GrantDeliveryStatus => {
     const binding = bindingByGrant.get(grant.id);
     const chat = chatByGrant.get(grant.id);
+    const deliveries: DeliveryTool[] = [];
     if (binding) {
-      return {
-        apiKeyId: grant.id,
-        name: grant.name,
-        state: checkDrift && drift.get(grant.id) ? "outOfSync" : "active",
-        tool: {
-          kind: "integration",
-          targetType: binding.targetType,
-          connectionId: binding.connectionId,
-          targetRef: binding.targetRef,
-        },
-        unrestricted: grant.collectionIds.length === 0,
-      };
+      deliveries.push({
+        kind: "integration",
+        targetType: binding.targetType,
+        connectionId: binding.connectionId,
+        targetRef: binding.targetRef,
+      });
     }
     if (chat?.enabled) {
-      return {
-        apiKeyId: grant.id,
-        name: grant.name,
-        state: "active",
-        tool: { kind: "chat", endpointId: chat.id, slug: chat.slug, name: chat.name },
-        unrestricted: grant.collectionIds.length === 0,
-      };
+      deliveries.push({ kind: "chat", endpointId: chat.id, slug: chat.slug, name: chat.name });
     }
-    // A chat grant whose endpoint is disabled also waits — nothing serves it.
     return {
       apiKeyId: grant.id,
       name: grant.name,
-      state: "waiting",
-      tool: null,
+      state:
+        binding && checkDrift && drift.get(grant.id)
+          ? "outOfSync"
+          : deliveries.length > 0
+            ? "active"
+            : "waiting",
+      deliveries,
       unrestricted: grant.collectionIds.length === 0,
     };
   });

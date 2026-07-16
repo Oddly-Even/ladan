@@ -9,15 +9,13 @@
 import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import {
-  apiKey,
-  collection,
-  service,
-  serviceChannel,
-  serviceCollection,
-  type ServiceChannelPublicationTarget,
-} from "@/lib/db/schema";
-import type { ServiceChannelMode } from "@/lib/schemas/service";
+import { apiKey, collection, service, serviceChannel, serviceCollection } from "@/lib/db/schema";
+import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
+import type {
+  ServiceChannelMode,
+  ServicePublicationPresentation,
+  ServiceSetupState,
+} from "@/lib/schemas/service";
 
 export type ServiceRow = typeof service.$inferSelect;
 export type ServiceListEntry = ServiceRow & {
@@ -38,9 +36,11 @@ export type ServiceDetail = ServiceRow & {
     mode: ServiceChannelMode;
     grantName: string;
     grantRevoked: boolean;
-    publicationTarget: ServiceChannelPublicationTarget | null;
-    lastPublishAttemptAt: Date | null;
-    lastPublishError: string | null;
+    publicationTarget: ProvisionGrantTarget | null;
+    publicationPresentation: ServicePublicationPresentation | null;
+    lastOperation: "publish" | "sync" | "unpublish" | null;
+    lastOperationAttemptAt: Date | null;
+    lastOperationError: string | null;
     accessAcknowledgedAt: Date | null;
     accessAcknowledgedBy: string | null;
     createdAt: Date;
@@ -102,8 +102,10 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
         grantName: apiKey.name,
         revokedAt: apiKey.revokedAt,
         publicationTarget: serviceChannel.publicationTarget,
-        lastPublishAttemptAt: serviceChannel.lastPublishAttemptAt,
-        lastPublishError: serviceChannel.lastPublishError,
+        publicationPresentation: serviceChannel.publicationPresentation,
+        lastOperation: serviceChannel.lastOperation,
+        lastOperationAttemptAt: serviceChannel.lastOperationAttemptAt,
+        lastOperationError: serviceChannel.lastOperationError,
         accessAcknowledgedAt: serviceChannel.accessAcknowledgedAt,
         accessAcknowledgedBy: serviceChannel.accessAcknowledgedBy,
         createdAt: serviceChannel.createdAt,
@@ -156,6 +158,7 @@ export async function updateService(
       | "archivedAt"
       | "migrationReviewedAt"
       | "migrationReviewedBy"
+      | "setupState"
     > & {
       capabilities: ServiceRow["capabilityScope"];
     }
@@ -217,7 +220,8 @@ export async function attachServiceChannel(
   label: string,
   mode: ServiceChannelMode,
   publication?: {
-    publicationTarget?: ServiceChannelPublicationTarget | null;
+    publicationTarget?: ProvisionGrantTarget | null;
+    publicationPresentation?: ServicePublicationPresentation | null;
     accessAcknowledgedAt?: Date | null;
     accessAcknowledgedBy?: string | null;
   },
@@ -240,9 +244,11 @@ export async function updateServiceChannel(
     apiKeyId: string;
     label: string;
     mode: ServiceChannelMode;
-    publicationTarget: ServiceChannelPublicationTarget | null;
-    lastPublishAttemptAt: Date | null;
-    lastPublishError: string | null;
+    publicationTarget: ProvisionGrantTarget | null;
+    publicationPresentation: ServicePublicationPresentation | null;
+    lastOperation: "publish" | "sync" | "unpublish" | null;
+    lastOperationAttemptAt: Date | null;
+    lastOperationError: string | null;
     accessAcknowledgedAt: Date | null;
     accessAcknowledgedBy: string | null;
   }>,
@@ -290,9 +296,16 @@ export async function countServicesNeedingAttention(): Promise<number> {
     db
       .select({ total: count() })
       .from(serviceChannel)
-      .where(isNotNull(serviceChannel.lastPublishError)),
+      .where(isNotNull(serviceChannel.lastOperationError)),
   ]);
   return (unreviewed[0]?.total ?? 0) + (failed[0]?.total ?? 0);
+}
+
+export async function saveServiceSetupState(
+  serviceId: string,
+  setupState: ServiceSetupState | null,
+): Promise<ServiceRow | null> {
+  return updateService(serviceId, { setupState });
 }
 
 /** The service a grant already serves as a channel, if any (global 1:1). */

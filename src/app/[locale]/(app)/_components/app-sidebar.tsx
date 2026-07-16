@@ -20,11 +20,10 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
 import type { AppAbility, UserRole } from "@/lib/auth/rbac";
 import {
-  KNOWLEDGE,
-  SETTINGS,
+  ACTIVITY,
+  ADVANCED,
+  SYSTEM,
   INTEGRATIONS,
-  OPERATIONS,
-  QUALITY,
   REFERENCE,
   TOP_LEVEL,
   isHrefActive,
@@ -179,10 +178,9 @@ export function AppSidebar({
     (!entry.can || ability.can(entry.can[0], entry.can[1])) && navFlagOn(entry, featureFlags);
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
-  const knowledge = KNOWLEDGE.filter(visible);
-  const quality = QUALITY.filter(visible);
-  const operations = OPERATIONS.filter(visible);
-  const settings = SETTINGS.filter(visible);
+  const activity = ACTIVITY.filter(visible);
+  const advanced = ADVANCED.filter(visible);
+  const system = SYSTEM.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
 
@@ -385,15 +383,14 @@ export function AppSidebar({
             <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {renderGroup({ groupKey: "knowledge", entries: knowledge })}
-        {renderGroup({ groupKey: "quality", entries: quality })}
-        {renderGroup({ groupKey: "operations", entries: operations })}
+        {renderGroup({ groupKey: "activity", entries: activity })}
+        {renderGroup({ groupKey: "advanced", entries: advanced })}
         {renderGroup({
-          groupKey: "settings",
-          entries: [...settings, ...integrations],
+          groupKey: "system",
+          entries: [...system, ...integrations],
           content: (
             <>
-              {settings.map(renderItem)}
+              {system.map(renderItem)}
               {integrations.length > 0
                 ? renderSubmenu({
                     labelKey: "nav.integrations",

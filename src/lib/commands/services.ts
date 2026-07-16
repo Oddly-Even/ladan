@@ -21,7 +21,6 @@ import { findBindingForGrant, sharedToolServerUrls } from "@/lib/grants/target-b
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
-import type { ServiceChannelPublicationTarget } from "@/lib/db/schema";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
@@ -44,6 +43,7 @@ import {
   loadServiceBySlug,
   updateService,
   updateServiceChannel,
+  saveServiceSetupState,
   type ServiceDetail,
   type ServiceListEntry,
   type ServiceRow,
@@ -57,16 +57,24 @@ import type {
   ServiceCreateFromSetup,
   ServiceProvisionKnowledge,
   ServicePublishChannel,
+  ServiceSaveSetupState,
   ServiceUpdate,
 } from "@/lib/schemas/service";
-import type { ProvisionGrantTargetInput } from "@/lib/schemas/provisioning";
+import { ProvisionTargetSchema, type ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { slugify } from "@/lib/text/slug";
 import { IMPLICIT_CAPABILITIES, isExplicitOnlyCapability } from "@/lib/mcp/tools/capabilities";
 import { actorFields } from "./audit";
 import { createApiKeyCommand, revokeApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
 import { createCollectionCommand } from "./collections";
-import { provisionGrantToTargetCommand, unprovisionGrantFromTargetCommand } from "./provisioning";
+import {
+  provisionGrantToTargetCommand,
+  syncGrantProvisioningCommand,
+  unprovisionGrantFromTargetCommand,
+} from "./provisioning";
 import { uploadFileCommand } from "./uploaded-files";
+import { loadServiceDocumentStats } from "@/lib/services/document-stats";
+import { ServiceCommandError } from "@/lib/services/errors";
+import { resolveServiceAccessBoundaryGuidance } from "@/lib/integrations/registry";
 
 /**
  * The service candidates derivable from the current control plane (grants +
@@ -129,7 +137,7 @@ export async function updateServiceCommand(
     async () => {
       const row = await updateService(existing.id, patch);
       if (!row) throw new Error(`service "${slug}" not found`);
-      if (patch.capabilities) await syncServiceChannelScopes(existing.id);
+      if (patch.capabilities) await syncServiceChannels(authz, existing.id);
       return row;
     },
   );
@@ -221,7 +229,7 @@ export async function attachServiceCollectionCommand(
     },
     async () => {
       await attachServiceCollection(existing.id, input.collectionId);
-      await syncServiceChannelScopes(existing.id);
+      await syncServiceChannels(authz, existing.id);
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -258,7 +266,7 @@ export async function detachServiceCollectionCommand(
     },
     async () => {
       await detachServiceCollection(existing.id, collectionId);
-      await syncServiceChannelScopes(existing.id);
+      await syncServiceChannels(authz, existing.id);
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -420,9 +428,9 @@ export async function adoptServiceCandidateCommand(
   return attachServiceChannelCommand(authz, input.slug, {
     apiKeyId: input.apiKeyId,
     mode:
-      candidate?.channel.type === "integration"
+      candidate?.channels[0]?.type === "integration"
         ? "managed_integration"
-        : candidate?.channel.type === "chat"
+        : candidate?.channels[0]?.type === "chat"
           ? "completion_chat"
           : "direct_mcp",
   });
@@ -474,7 +482,41 @@ export async function createServiceDraftCommand(
   authz.require("create", "Service");
   const slug = await uniqueServiceSlug(slugify(input.name, "tjanst"));
   await createServiceCommand(authz, { slug, ...input });
+  await saveServiceSetupStateCommand(authz, slug, { step: "knowledge" });
   return requireService(slug);
+}
+
+export async function saveServiceSetupStateCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceSaveSetupState,
+): Promise<ServiceDetail> {
+  authz.require("update", "Service");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.save_setup",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, ...input },
+    },
+    async () => {
+      const setupState = input.publicationDraft?.accessAcknowledgedAt
+        ? {
+            ...input,
+            publicationDraft: {
+              ...input.publicationDraft,
+              accessAcknowledgedAt: new Date().toISOString(),
+              accessAcknowledgedBy: authz.actorRef ?? "operator",
+            },
+          }
+        : input;
+      const row = await saveServiceSetupState(existing.id, setupState);
+      if (!row) throw new Error(`service "${slug}" not found`);
+      return requireService(slug);
+    },
+  );
 }
 
 /**
@@ -530,7 +572,7 @@ export async function uploadServiceDocumentCommand(
 }
 
 /**
- * Publish the service to an existing Eneo destination. Order matters:
+ * Publish the service to an integration destination. Order matters:
  *
  *  1. Mint a DEDICATED grant scoped to exactly the service's collections and
  *     capabilities (least privilege; never widens or reuses an existing grant).
@@ -538,7 +580,7 @@ export async function uploadServiceDocumentCommand(
  *     acknowledgment persisted — BEFORE any external call, so a crash or
  *     failure leaves a visible, retryable channel instead of nothing.
  *  3. Provision the destination. Failure is recorded on the channel
- *     (`lastPublishError`) and audited — never swallowed, never a lost row.
+ *     (`lastOperationError`) and audited — never swallowed, never a lost row.
  *
  * Returns the refreshed detail either way; the caller reads the channel's
  * publish state rather than catching exceptions.
@@ -553,7 +595,24 @@ export async function publishServiceChannelCommand(
   const existing = await requireService(slug);
   const declaredIds = existing.collections.map((c) => c.collectionId);
   if (declaredIds.length === 0) {
-    throw new Error("attach knowledge to the service before publishing");
+    throw new ServiceCommandError("NO_KNOWLEDGE");
+  }
+  const documents = await loadServiceDocumentStats(declaredIds);
+  if (documents.ready + documents.pending + documents.failed === 0) {
+    throw new ServiceCommandError("NO_DOCUMENTS");
+  }
+  if (documents.ready + documents.pending === 0) {
+    throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+  }
+  if (input.acknowledgeAccess !== true) {
+    throw new ServiceCommandError("ACCESS_ACK_REQUIRED");
+  }
+  if (
+    input.target.type === "eneo" &&
+    input.target.assistant === undefined &&
+    input.allowTargetWithoutUserSurface !== true
+  ) {
+    throw new ServiceCommandError("ASSISTANT_REQUIRED");
   }
 
   // Pre-flight the endpoint collision the Eneo provisioner would reject: an
@@ -563,22 +622,28 @@ export async function publishServiceChannelCommand(
   // orphaned grant plus a channel whose retry can never succeed. Typical
   // cause: the service reuses a knowledge space that an older delivery
   // already exposes; adopt that delivery via the migration inbox instead.
-  const servers = await listMcpServers();
-  const { endpoints } = await resolveGrantConnections(
-    { collectionIds: declaredIds, capabilities: existing.capabilityScope },
-    servers,
-  );
-  const occupied = await sharedToolServerUrls(input.connectionId, "");
-  const conflicts = endpoints.filter((e) => occupied.has(e.mcpUrl));
-  if (conflicts.length > 0) {
-    throw new Error(
-      `knowledge already published to this Eneo by another grant (${conflicts
-        .map((e) => e.slug)
-        .join(", ")}) — unpublish or adopt that delivery first, or use a dedicated knowledge space`,
+  if (input.target.type === "eneo") {
+    const servers = await listMcpServers();
+    const { endpoints } = await resolveGrantConnections(
+      { collectionIds: declaredIds, capabilities: existing.capabilityScope },
+      servers,
     );
+    const occupied = await sharedToolServerUrls(input.target.connectionId, "");
+    const conflicts = endpoints.filter((e) => occupied.has(e.mcpUrl));
+    if (conflicts.length > 0) {
+      throw new Error(
+        `knowledge already published to this integration by another grant (${conflicts
+          .map((e) => e.slug)
+          .join(
+            ", ",
+          )}) — unpublish or adopt that delivery first, or use a dedicated knowledge space`,
+      );
+    }
   }
 
-  const label = input.label ?? (input.spaceName ? `Eneo · ${input.spaceName}` : "Eneo");
+  const label =
+    input.label ??
+    `${input.presentation.integrationLabel} · ${input.presentation.destinationLabel}`;
   const grant = await createApiKeyCommand(authz, {
     name: `${existing.name} · ${label}`,
     collections: declaredIds,
@@ -587,26 +652,18 @@ export async function publishServiceChannelCommand(
     groupLabel: existing.name,
   });
 
-  const target: ServiceChannelPublicationTarget = {
-    targetType: "eneo",
-    connectionId: input.connectionId,
-    targetRef: input.spaceId,
-    ...(input.spaceName ? { targetName: input.spaceName } : {}),
-    ...(input.assistantId ? { assistantRef: input.assistantId } : {}),
-    ...(input.assistantName ? { assistantName: input.assistantName } : {}),
-  };
-
   await withAudit(
     {
       action: "admin.service.publish_channel",
       ...actorFields(authz),
       targetType: "service",
       targetId: existing.id,
-      params: { slug, apiKeyId: grant.id, label, target },
+      params: { slug, apiKeyId: grant.id, label, target: input.target },
     },
     async () => {
       await attachServiceChannel(existing.id, grant.id, label, "managed_integration", {
-        publicationTarget: target,
+        publicationTarget: input.target,
+        publicationPresentation: input.presentation,
         accessAcknowledgedAt: new Date(),
         accessAcknowledgedBy: authz.actorRef,
       });
@@ -614,7 +671,10 @@ export async function publishServiceChannelCommand(
     },
   );
 
-  await attemptChannelPublication(authz, existing.id, grant.id, target);
+  await attemptChannelOperation(authz, existing.id, grant.id, "publish", async () =>
+    provisionGrantToTargetCommand(authz, { apiKeyId: grant.id, target: input.target }),
+  );
+  await saveServiceSetupState(existing.id, null);
   return requireService(slug);
 }
 
@@ -622,7 +682,7 @@ export async function publishServiceChannelCommand(
  * Re-run a failed publication with the channel's recorded intent. Idempotent:
  * a channel whose downstream already exists just clears the stale error.
  */
-export async function retryServicePublicationCommand(
+export async function syncServiceChannelCommand(
   authz: AuthzContext,
   slug: string,
   apiKeyId: string,
@@ -642,7 +702,7 @@ export async function retryServicePublicationCommand(
 
   return withAudit(
     {
-      action: "admin.service.retry_publication",
+      action: "admin.service.sync_channel",
       ...actorFields(authz),
       targetType: "service",
       targetId: existing.id,
@@ -652,9 +712,13 @@ export async function retryServicePublicationCommand(
       const binding = await findBindingForGrant(apiKeyId);
       if (binding) {
         // Already provisioned — the recorded failure is stale.
-        await updateServiceChannel(existing.id, apiKeyId, { lastPublishError: null });
+        await attemptChannelOperation(authz, existing.id, apiKeyId, "sync", async () =>
+          syncGrantProvisioningCommand(authz, apiKeyId),
+        );
       } else {
-        await attemptChannelPublication(authz, existing.id, apiKeyId, target);
+        await attemptChannelOperation(authz, existing.id, apiKeyId, "publish", async () =>
+          provisionGrantToTargetCommand(authz, { apiKeyId, target }),
+        );
       }
       return requireService(slug);
     },
@@ -692,8 +756,9 @@ export async function unpublishServiceChannelCommand(
           await unprovisionGrantFromTargetCommand(authz, { apiKeyId });
         } catch (error) {
           await updateServiceChannel(existing.id, apiKeyId, {
-            lastPublishAttemptAt: new Date(),
-            lastPublishError: truncateError(error),
+            lastOperation: "unpublish",
+            lastOperationAttemptAt: new Date(),
+            lastOperationError: truncateError(error),
           });
           throw error;
         }
@@ -720,6 +785,31 @@ export async function confirmServiceMigrationCommand(
   const existing = await requireService(slug);
   if (existing.origin !== "migrated") {
     throw new Error(`service "${slug}" was not migrated — nothing to review`);
+  }
+  if (existing.purpose.startsWith("Importerad från åtkomsten")) {
+    throw new ServiceCommandError("MIGRATION_PURPOSE_REQUIRED");
+  }
+  if (!existing.audience?.trim()) {
+    throw new ServiceCommandError("MIGRATION_AUDIENCE_REQUIRED");
+  }
+  if (existing.channels.length !== 1) {
+    throw new ServiceCommandError("MIGRATION_AMBIGUOUS_DELIVERY");
+  }
+  const channel = existing.channels[0]!;
+  if (
+    channel.mode === "managed_integration" &&
+    !ProvisionTargetSchema.safeParse(channel.publicationTarget).success
+  ) {
+    throw new ServiceCommandError("MIGRATION_DESTINATION_REQUIRED");
+  }
+  if (
+    channel.mode === "managed_integration" &&
+    channel.publicationTarget &&
+    resolveServiceAccessBoundaryGuidance(channel.publicationTarget)?.kind ===
+      "external-membership" &&
+    !channel.accessAcknowledgedAt
+  ) {
+    throw new ServiceCommandError("MIGRATION_ACCESS_ACK_REQUIRED");
   }
   return withAudit(
     {
@@ -750,14 +840,14 @@ export type ServiceMigrationInbox = {
     apiKeyId: string;
     name: string;
     collections: { id: string; name: string }[];
-    channel: ServiceCandidate["channel"];
+    channels: ServiceCandidate["channels"];
   }[];
   /** Needs an operator: the reasons name exactly what blocks adoption. */
   blocked: {
     apiKeyId: string;
     name: string;
     reasons: MigrationBlockReason[];
-    channel: ServiceCandidate["channel"];
+    channels: ServiceCandidate["channels"];
   }[];
 };
 
@@ -780,14 +870,14 @@ export async function listServiceMigrationInboxCommand(
         apiKeyId: candidate.apiKeyId,
         name: candidate.name,
         collections: candidate.collections.map((c) => ({ id: c.id, name: c.name })),
-        channel: candidate.channel,
+        channels: candidate.channels,
       });
     } else {
       inbox.blocked.push({
         apiKeyId: candidate.apiKeyId,
         name: candidate.name,
         reasons: verdict.reasons,
-        channel: candidate.channel,
+        channels: candidate.channels,
       });
     }
   }
@@ -833,21 +923,8 @@ export async function migrateEligibleServicesCommand(
 
     const slug = await uniqueServiceSlug(slugify(grant.name, "tjanst"));
     const binding = await findBindingForGrant(entry.apiKeyId);
-    const publicationTarget: ServiceChannelPublicationTarget | null =
-      verdict.mode === "managed_integration" && binding
-        ? {
-            targetType: binding.targetType,
-            connectionId: binding.connectionId,
-            targetRef: binding.targetRef,
-            ...(binding.targetMeta?.spaceName ? { targetName: binding.targetMeta.spaceName } : {}),
-            ...(binding.targetMeta?.assistantId
-              ? { assistantRef: binding.targetMeta.assistantId }
-              : {}),
-            ...(binding.targetMeta?.assistantName
-              ? { assistantName: binding.targetMeta.assistantName }
-              : {}),
-          }
-        : null;
+    const publicationTarget: ProvisionGrantTarget | null =
+      verdict.mode === "managed_integration" && binding ? targetFromBinding(binding) : null;
 
     await withAudit(
       {
@@ -877,6 +954,16 @@ export async function migrateEligibleServicesCommand(
         }
         await attachServiceChannel(row.id, entry.apiKeyId, grant.name, verdict.mode, {
           publicationTarget,
+          publicationPresentation: publicationTarget
+            ? {
+                integrationLabel: binding?.targetType ?? "Integration",
+                destinationLabel:
+                  binding?.targetMeta?.spaceName ?? binding?.targetRef ?? grant.name,
+                ...(binding?.targetMeta?.assistantName
+                  ? { surfaceLabel: binding.targetMeta.assistantName }
+                  : {}),
+              }
+            : null,
         });
         return { serviceId: row.id };
       },
@@ -892,39 +979,48 @@ export async function migrateEligibleServicesCommand(
  * the provisioner, record success (error cleared) or failure (error kept).
  * Never throws — the channel row is the source of truth for the outcome.
  */
-async function attemptChannelPublication(
+async function attemptChannelOperation(
   authz: AuthzContext,
   serviceId: string,
   apiKeyId: string,
-  target: ServiceChannelPublicationTarget,
+  operation: "publish" | "sync",
+  run: () => Promise<unknown>,
 ): Promise<void> {
-  await updateServiceChannel(serviceId, apiKeyId, { lastPublishAttemptAt: new Date() });
+  await updateServiceChannel(serviceId, apiKeyId, {
+    lastOperation: operation,
+    lastOperationAttemptAt: new Date(),
+  });
   try {
-    await provisionGrantToTargetCommand(authz, provisionInputFromTarget(apiKeyId, target));
-    await updateServiceChannel(serviceId, apiKeyId, { lastPublishError: null });
+    await run();
+    await updateServiceChannel(serviceId, apiKeyId, { lastOperationError: null });
   } catch (error) {
-    await updateServiceChannel(serviceId, apiKeyId, { lastPublishError: truncateError(error) });
+    await updateServiceChannel(serviceId, apiKeyId, {
+      lastOperationError: truncateError(error),
+    });
   }
 }
 
-/** Reconstruct the provisioner input from a channel's persisted intent. */
-function provisionInputFromTarget(
-  apiKeyId: string,
-  target: ServiceChannelPublicationTarget,
-): ProvisionGrantTargetInput {
-  if (target.targetType !== "eneo") {
-    throw new Error(`unsupported publication target type "${target.targetType}"`);
+function targetFromBinding(binding: Awaited<ReturnType<typeof findBindingForGrant>>) {
+  if (!binding) return null;
+  if (binding.targetType === "eneo") {
+    return {
+      type: "eneo" as const,
+      connectionId: binding.connectionId,
+      space: { mode: "existing" as const, spaceId: binding.targetRef },
+      ...(binding.targetMeta?.assistantId
+        ? {
+            assistant: {
+              mode: "existing" as const,
+              assistantId: binding.targetMeta.assistantId,
+            },
+          }
+        : {}),
+    };
   }
   return {
-    apiKeyId,
-    target: {
-      type: "eneo",
-      connectionId: target.connectionId,
-      space: { mode: "existing", spaceId: target.targetRef },
-      ...(target.assistantRef
-        ? { assistant: { mode: "existing" as const, assistantId: target.assistantRef } }
-        : {}),
-    },
+    type: "openwebui" as const,
+    connectionId: binding.connectionId,
+    model: { mode: "existing" as const, modelId: binding.targetRef },
   };
 }
 
@@ -956,7 +1052,7 @@ async function requireService(slug: string): Promise<ServiceDetail> {
 }
 
 /** Full-replace the collection ceiling on every live channel owned by a service. */
-async function syncServiceChannelScopes(serviceId: string): Promise<void> {
+async function syncServiceChannels(authz: AuthzContext, serviceId: string): Promise<void> {
   const detail = await loadServiceById(serviceId);
   if (!detail) return;
   const collectionIds = detail.collections.map((collection) => collection.collectionId);
@@ -967,5 +1063,24 @@ async function syncServiceChannelScopes(serviceId: string): Promise<void> {
       collectionIds,
       capabilities: detail.capabilityScope,
     });
+    if (channel.mode === "managed_integration" && channel.publicationTarget) {
+      await withAudit(
+        {
+          action: "admin.service.sync_channel",
+          ...actorFields(authz),
+          targetType: "service",
+          targetId: serviceId,
+          params: {
+            slug: detail.slug,
+            apiKeyId: channel.apiKeyId,
+            trigger: "service_reconcile",
+          },
+        },
+        async () =>
+          attemptChannelOperation(authz, serviceId, channel.apiKeyId, "sync", async () =>
+            syncGrantProvisioningCommand(authz, channel.apiKeyId),
+          ),
+      );
+    }
   }
 }

@@ -34,7 +34,6 @@ import {
 } from "@/components/ui/select";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
 import { Link, useRouter } from "@/i18n/navigation";
-import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
 import { SourceTypeAdvisor } from "./source-type-advisor";
 import type { SourceType } from "@/lib/schemas/source-type-advisor";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
@@ -92,7 +91,7 @@ export const AddSourceTypePicker = forwardRef<
 ) {
   const t = useTranslations("Sources.create");
   const router = useRouter();
-  const { canUse: canAdvise } = useGoalFunnel();
+  const canAdvise = true;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [step, setStep] = useState<Step>("picker");
   const [webOpen, setWebOpen] = useState(false);

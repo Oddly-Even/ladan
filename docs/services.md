@@ -18,14 +18,14 @@ Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `docume
 
 Three tables define the aggregate:
 
-- `service` — slug, name, purpose, optional audience/owner, lifecycle archive marker, the authoritative capability policy, plus `origin` (`created` or `migrated`) and the migration review stamp (`migration_reviewed_at`/`_by`).
+- `service` — slug, name, purpose, optional audience/owner, lifecycle archive marker, the authoritative capability policy, persisted setup state, plus `origin` (`created` or `migrated`) and the migration review stamp (`migration_reviewed_at`/`_by`).
 - `service_collection` — the authoritative knowledge policy.
 - `service_channel` — one dedicated grant per channel, globally unique per grant, with an explicit mode:
   - `direct_mcp`
   - `managed_integration`
   - `completion_chat`
 
-A managed channel also persists its **publication intent**: the vendor-neutral destination (`publication_target`: target type, connection, space, optional assistant, display names, never secrets), the last publish attempt and error, and the operator's access acknowledgment (time and actor). The intent is written before Ladan contacts the integration, so a failed or interrupted publish always leaves a visible, retryable channel.
+A managed channel also persists its **publication intent** as the generic `ProvisionGrantTarget`, separate operator-facing presentation metadata (integration, destination, and optional user-surface labels), generic operation state (`publish`, `sync`, or `unpublish`), and the operator's access acknowledgment. The intent is written before Ladan contacts the integration, so a failed or interrupted operation always leaves a visible, retryable channel.
 
 Channel intent is stored because it cannot safely be inferred from delivery state. A managed publication that has not completed is still a managed channel; it must not appear as direct MCP.
 
@@ -58,7 +58,7 @@ The operator must revoke or unpublish delivery first. This makes retirement expl
 
 `resolveServiceLifecycle` folds the declaration, the document pipeline, and the live control plane into five states:
 
-- **Draft** (`draft`): the declaration has a hole. No knowledge, no channel, or no documents at all. The builder resumes from here.
+- **Draft** (`draft`): the declaration has a hole. No knowledge, no channel, or no accepted documents. The builder resumes from its persisted exact step and destination draft.
 - **Building** (`building`): not usable yet (zero indexed documents) but work is in flight: uploads indexing or a publication being provisioned.
 - **Updating** (`updating`): usable and live, but new content is still indexing. Users are unaffected.
 - **Ready** (`ready`): live exact-scope channel, at least one indexed document, no pending work, no failures, no drift, no revocation.
@@ -80,16 +80,20 @@ The service page leads with state, not building blocks:
 
 The list page mirrors the same vocabulary: named fact rows (knowledge, channels, audience), a status pill, and one concrete footer action per state.
 
+## The service command view (Översikt)
+
+The start page (`/`) and `/services` read the same read model, `src/lib/services/command-view.ts`. One loader assembles every active service's overview plus the batched 7-day query stats. One pure projection groups them (attention, draft, building, updating, ready), sorts each group by name, and sorts ready services by trailing 7-day usage. `/services` renders the full registry in that order. Översikt renders three ledger sections: attention (never capped), ongoing, and live (both capped at four with a link onward). Every row carries exactly one action. Editors resume drafts in the builder and jump to an attention service's fix. Viewers always get the read-only service page. The morning brief renders below as the compact "Sedan sist" section, see [Morning brief](./morning-brief.md).
+
 ## The builder
 
-The creation path is a full-page, resumable journey. `/services/new` collects name, purpose, audience, and owner; the moment that step is valid the service persists as a draft and the journey continues under `/services/[slug]/setup`. There is no setup-session state: the builder resumes from the persisted service, its attached knowledge, its upload jobs, and its publication intent, so the page can be left and reloaded at any point.
+The creation path is a full-page, resumable journey. `/services/new` collects name, purpose, audience, and owner; the moment that step is valid the service persists as a draft and the journey continues under `/services/[slug]/setup`. `service.setup_state` persists the exact step, generic publication target, presentation labels, access acknowledgment, and explicit advanced space-only choice. Reloading therefore restores the operator's exact place instead of deriving a later step merely because documents already exist.
 
 The setup steps:
 
 1. **Knowledge**: a dedicated, isolated knowledge space is created and attached by default (`provision_service_knowledge`); reusing an existing space is an Advanced choice. Documents upload in batches with a confirmed classification (default `Internal`); a sensitivity the space's embedding model may not process blocks the upload. Per-file states (queued, indexing, ready, failed with retry) stay live.
 2. **Behaviour**: the service starts with the minimum capabilities (`knowledge`). Temporary chat attachments are a separate group, off by default.
-3. **Destination**: an existing Eneo connection, space, and optional assistant. The exact destination is shown and the operator must acknowledge that user membership is controlled in Eneo. Changing the destination invalidates the acknowledgment.
-4. **Review and publish**: one summary of knowledge, documents, behaviour, classification, destination, and the actual access scope. Publishing begins as soon as uploads are queued; indexing continues asynchronously and the journey finishes on the service page.
+3. **Destination**: the standard route requires an existing Eneo connection, space, and assistant. The exact destination is shown and the operator must acknowledge that user membership is controlled in Eneo. Changing any destination component immediately invalidates the persisted acknowledgment. Space-only publication is an explicit Advanced option and is described as having no end-user test surface.
+4. **Review and publish**: one summary of knowledge, accepted/ready/processing/failed documents, behaviour, classification, destination, and the actual access scope. Publishing requires at least one queued, processing, or ready document. Indexing may continue asynchronously and the journey finishes on the service page.
 
 Missing prerequisites (no default embedding model, no Eneo connection) surface as contextual guidance inside the affected step; the draft always survives the detour. The creation CTA is never hidden.
 
@@ -99,17 +103,20 @@ Missing prerequisites (no default embedding model, no Eneo connection) surface a
 
 1. Mint a dedicated grant with exactly the service's collections and capabilities. Normal service workflows never widen or reuse an existing grant.
 2. Attach the channel with the publication intent and the access acknowledgment persisted, BEFORE any external call.
-3. Provision the destination. Success clears the error; failure records `last_publish_error` on the channel (audited, never swallowed) and leaves the channel retryable.
+3. Provision the destination through the integration adapter. Success clears the operation error; failure records `last_operation_error` on the channel (audited, never swallowed) and leaves the channel retryable.
 
-`retry_service_publication` re-runs a failed publish from the recorded intent (idempotent: an already-provisioned channel just clears the stale error). `unpublish_service_channel` tears down the downstream provisioning, revokes the dedicated grant, and removes the channel; a teardown failure keeps the channel with the error recorded. Changing destination is unpublish followed by a fresh publish with a fresh acknowledgment.
+After publication, edits to service knowledge or capabilities update each owned grant locally and automatically synchronize every managed integration. A downstream synchronization failure never rolls back the valid least-privilege local change: the affected channel records a failed `sync` operation and the service enters Attention. `sync_service_channel` retries from the recorded intent. `unpublish_service_channel` tears down downstream provisioning, revokes the dedicated grant, and removes the channel; a teardown failure keeps the channel with the error recorded.
+
+Launch actions are adapter-owned. An Eneo assistant target resolves to its exact assistant chat and is labelled **Test service**. The advanced Eneo space-only target resolves to the space and is labelled **Open Eneo space**, never as a test.
 
 ## Legacy adoption
 
 Deployments that predate services import their live deliveries via the migration inbox on `/services` (management ops `list_service_migration_inbox` / `migrate_eligible_services`):
 
-- A grant auto-migrates when it is live, has a non-empty explicit collection ceiling, explicit non-privileged capabilities, and exactly one identifiable channel mode. The adoption is idempotent, preserves the grant and its downstream binding untouched, backfills the channel's publication intent from the binding, uses a deterministic slug and a neutral imported purpose, and marks the service `migrated`.
+- A grant auto-migrates when it is live, has a non-empty explicit collection ceiling, explicit non-privileged capabilities, exactly one independently detected delivery, and no conflicting service ownership. The adoption is idempotent, preserves the grant and its downstream delivery untouched, backfills managed publication intent from the binding, uses a deterministic slug and a neutral imported purpose, and marks the service `migrated`.
 - A migrated service stays in **Attention** until an operator reviews purpose, audience, access, and destination and confirms (`confirm_service_migration`).
-- Unrestricted, privileged, or implicitly-scoped grants land in the inbox with the reason named; the operator narrows the grant and adopts it through one audited operation (`adopt_service_candidate`).
+- Binding and completion-chat delivery are detected independently. Multiple-delivery candidates are quarantined with every detected mode shown; unrestricted, privileged, implicitly scoped, ambiguous, and conflicting candidates also land in the inbox with a named reason.
+- Safe import runs as an idempotent, versioned reconcile-queue job on worker startup with a stable job id and a system audit actor. The UI exposes retry only when automatic reconciliation needs another attempt.
 
 `list_service_candidates` remains the read-only projection behind both flows. Existing deliveries keep functioning until reviewed.
 

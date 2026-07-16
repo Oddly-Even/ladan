@@ -16,6 +16,7 @@ import { migrateEligibleServicesAction } from "@/app/actions/services";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { MigrationBlockReason } from "@/lib/services/migration";
+import type { CandidateChannel } from "@/lib/services/candidates";
 
 export function MigrateEligibleButton({ count }: { count: number }) {
   const t = useTranslations("Services.migrationInbox");
@@ -39,7 +40,7 @@ export function MigrateEligibleButton({ count }: { count: number }) {
   }
 
   return (
-    <Button size="sm" onClick={run} disabled={busy}>
+    <Button size="sm" variant="outline" onClick={run} disabled={busy}>
       {busy ? (
         <Loader2 className="size-3.5 animate-spin" aria-hidden />
       ) : (
@@ -54,21 +55,40 @@ export function BlockedGrantRow({
   apiKeyId,
   name,
   reasons,
+  channels,
 }: {
   apiKeyId: string;
   name: string;
   reasons: MigrationBlockReason[];
+  channels: CandidateChannel[];
 }) {
   const t = useTranslations("Services.migrationInbox");
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="text-[13.5px] font-medium">{name}</span>
-        {reasons.map((reason) => (
-          <StatusBadge key={reason} tone="warning" indicator="none">
-            {t(`reason.${reason}`)}
-          </StatusBadge>
-        ))}
+      <div className="grid min-w-0 gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-[13.5px] font-medium">{name}</span>
+          {reasons.map((reason) => (
+            <StatusBadge key={reason} tone="warning" indicator="none">
+              {t(`reason.${reason}`)}
+            </StatusBadge>
+          ))}
+        </div>
+        {channels.length > 1 ? (
+          <p className="text-muted-foreground text-[12px]">
+            {t("detectedDeliveries", {
+              deliveries: channels
+                .map((channel) =>
+                  channel.type === "integration"
+                    ? channel.vendorLabel
+                    : channel.type === "chat"
+                      ? channel.name
+                      : t("directMcp"),
+                )
+                .join(", "),
+            })}
+          </p>
+        ) : null}
       </div>
       <Link
         href={`/api-keys/${apiKeyId}?tab=access`}

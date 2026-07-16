@@ -1,12 +1,9 @@
 "use client";
 
 /**
- * The plain knowledge-space creator — surfaced as "Ny kunskapsyta" on the
- * Kunskapsytor page. A focused artifact action: name + slug + embedding model,
- * sources are added afterward on the collection page. The outcome-led "build a
- * full package from a goal" flow is a separate concept (the goal funnel /
- * package builder), reached from the dashboard and from the caret attached to
- * this button by `GoalFunnelSplitButton` — not from inside this dialog.
+ * The advanced, knowledge-only package builder. It creates the stable space;
+ * the operator adds sources on the resulting page. It deliberately stops
+ * before access or delivery — Services own those decisions.
  */
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";

@@ -20,6 +20,8 @@ import type { GoalExample } from "@/lib/goal-settings/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
 import type { BriefEnrichment } from "@/lib/brief/types";
+import type { ServicePublicationPresentation, ServiceSetupState } from "@/lib/schemas/service";
+import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
 import { DATA_LOCALITY_VALUES, SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
@@ -3273,6 +3275,8 @@ export const service = pgTable("service", {
   migrationReviewedAt: timestamp("migration_reviewed_at", { withTimezone: true }),
   /** Audit-style actor ref of the reviewing operator (label, not an FK). */
   migrationReviewedBy: text("migration_reviewed_by"),
+  /** Persisted progress for the resumable operator setup flow. */
+  setupState: jsonb("setup_state").$type<ServiceSetupState>(),
   /**
    * Soft lifecycle: an archived service disappears from the working list but
    * keeps its declaration (and never touches the underlying grants/knowledge).
@@ -3334,11 +3338,17 @@ export const serviceChannel = pgTable(
      * stays derived from `grant_target_binding` — this column is what SHOULD
      * be provisioned, the binding is what IS.
      */
-    publicationTarget: jsonb("publication_target").$type<ServiceChannelPublicationTarget | null>(),
-    /** Last time a publish/retry contacted the integration (success or not). */
-    lastPublishAttemptAt: timestamp("last_publish_attempt_at", { withTimezone: true }),
-    /** Error message of the last failed publish attempt. Null after success. */
-    lastPublishError: text("last_publish_error"),
+    publicationTarget: jsonb("publication_target").$type<ProvisionGrantTarget | null>(),
+    /** Captured labels used by the operator UI without a live vendor call. */
+    publicationPresentation: jsonb(
+      "publication_presentation",
+    ).$type<ServicePublicationPresentation | null>(),
+    /** The most recent external operation attempted for this channel. */
+    lastOperation: text("last_operation", { enum: ["publish", "sync", "unpublish"] }),
+    /** Last time an external channel operation was attempted. */
+    lastOperationAttemptAt: timestamp("last_operation_attempt_at", { withTimezone: true }),
+    /** Error from the last external operation. Null after success. */
+    lastOperationError: text("last_operation_error"),
     /**
      * Operator acknowledgment that end-user membership at the destination is
      * controlled in the integration (Eneo), not by Ladan. Required before a
@@ -3355,27 +3365,6 @@ export const serviceChannel = pgTable(
     index("service_channel_service_idx").on(t.serviceId),
   ],
 );
-
-/**
- * The publication intent stored in `service_channel.publication_target`. Same
- * target vocabulary as `grant_target_binding` (`targetType` + `connectionId` +
- * `targetRef`), captured at destination-selection time with display names so
- * the service page can show "Eneo — Analysrummet · Kolada-assistenten" without
- * a live integration call.
- */
-export type ServiceChannelPublicationTarget = {
-  /** Integration vendor key — same vocabulary as `grant_target_binding.target_type`. */
-  targetType: "eneo" | "openwebui";
-  connectionId: string;
-  /** Destination within the integration (Eneo space id / OpenWebUI model id). */
-  targetRef: string;
-  /** The destination's display name at selection time. */
-  targetName?: string;
-  /** Sub-destination (Eneo assistant id), when the operator picked one. */
-  assistantRef?: string;
-  /** The sub-destination's display name at selection time. */
-  assistantName?: string;
-};
 
 // ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at

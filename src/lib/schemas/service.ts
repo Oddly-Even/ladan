@@ -1,5 +1,6 @@
 import { z } from "@/lib/openapi/zod";
 import { unsatisfiedCapabilityDependencies, type Capability } from "@/lib/mcp/tools/capabilities";
+import { ProvisionTargetSchema } from "@/lib/schemas/provisioning";
 
 export const SERVICE_CAPABILITIES = [
   "knowledge",
@@ -90,23 +91,21 @@ export const ServiceProvisionKnowledgeSchema = z
 export type ServiceProvisionKnowledge = z.infer<typeof ServiceProvisionKnowledgeSchema>;
 
 /**
- * Publish the service to an existing Eneo destination: mints a dedicated
- * least-privilege grant scoped to exactly the service's knowledge and
- * behaviour, persists the intent BEFORE contacting Eneo, then provisions.
- * `acknowledgeAccess` is required because Ladan cannot verify who is a member
- * of the destination space — that boundary is controlled in Eneo.
+ * Publish the service to a generic integration target: mint a dedicated
+ * least-privilege grant, persist intent before the external call, then let the
+ * target's adapter provision it.
  */
+export const ServicePublicationPresentationSchema = z.object({
+  integrationLabel: z.string().min(1).max(200),
+  destinationLabel: z.string().min(1).max(200),
+  surfaceLabel: z.string().min(1).max(200).optional(),
+});
+export type ServicePublicationPresentation = z.infer<typeof ServicePublicationPresentationSchema>;
+
 export const ServicePublishChannelSchema = z
   .object({
-    connectionId: z.uuid().openapi({ description: "The stored Eneo connection." }),
-    spaceId: z.uuid().openapi({ description: "The existing Eneo space to publish into." }),
-    spaceName: z.string().min(1).max(200).optional().openapi({
-      description: "The space's display name, captured for the service page.",
-    }),
-    assistantId: z.uuid().optional().openapi({
-      description: "The existing assistant to enable the tools on. Omit for space-level only.",
-    }),
-    assistantName: z.string().min(1).max(200).optional(),
+    target: ProvisionTargetSchema,
+    presentation: ServicePublicationPresentationSchema,
     label: z.string().min(1).max(200).optional().openapi({
       description: "Operator-facing channel label. Omit to derive from the destination.",
     }),
@@ -114,14 +113,52 @@ export const ServicePublishChannelSchema = z
       description:
         "Confirmation that user membership at the destination is controlled in Eneo, not by Ladan.",
     }),
+    allowTargetWithoutUserSurface: z.literal(true).optional().openapi({
+      description:
+        "Explicit advanced override for a destination without a direct end-user surface.",
+    }),
+  })
+  .superRefine((input, ctx) => {
+    if (
+      input.target.type === "eneo" &&
+      input.target.assistant === undefined &&
+      input.allowTargetWithoutUserSurface !== true
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["target", "assistant"],
+        message:
+          "an Eneo assistant is required unless allowTargetWithoutUserSurface is explicitly true",
+      });
+    }
   })
   .openapi("ServicePublishChannel");
 export type ServicePublishChannel = z.infer<typeof ServicePublishChannelSchema>;
 
-export const ServiceRetryPublicationSchema = z
+export const ServiceSetupStepSchema = z.enum(["knowledge", "behavior", "destination", "review"]);
+export type ServiceSetupStep = z.infer<typeof ServiceSetupStepSchema>;
+
+export const ServiceSetupStateSchema = z.object({
+  step: ServiceSetupStepSchema,
+  publicationDraft: z
+    .object({
+      target: ProvisionTargetSchema,
+      presentation: ServicePublicationPresentationSchema,
+      accessAcknowledgedAt: z.string().datetime().optional(),
+      accessAcknowledgedBy: z.string().min(1).optional(),
+      allowTargetWithoutUserSurface: z.literal(true).optional(),
+    })
+    .optional(),
+});
+export type ServiceSetupState = z.infer<typeof ServiceSetupStateSchema>;
+
+export const ServiceSaveSetupStateSchema = ServiceSetupStateSchema;
+export type ServiceSaveSetupState = z.infer<typeof ServiceSaveSetupStateSchema>;
+
+export const ServiceSyncChannelSchema = z
   .object({ apiKeyId: z.uuid() })
-  .openapi("ServiceRetryPublication");
-export type ServiceRetryPublication = z.infer<typeof ServiceRetryPublicationSchema>;
+  .openapi("ServiceSyncChannel");
+export type ServiceSyncChannel = z.infer<typeof ServiceSyncChannelSchema>;
 
 export const ServiceUnpublishChannelSchema = z
   .object({ apiKeyId: z.uuid() })

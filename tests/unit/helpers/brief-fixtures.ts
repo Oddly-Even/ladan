@@ -30,6 +30,7 @@ export function facts(over: Partial<BriefFacts> = {}): BriefFacts {
     lastSuccess: null,
     sourceFailures: 0,
     toolLabel: null,
+    services: null,
     queues: { failed: 0, delayed: 0, retryQueues: [], affected: [] },
     providerFaults: 0,
     caps: { exceeded: 0, warning: 0 },
@@ -37,6 +38,17 @@ export function facts(over: Partial<BriefFacts> = {}): BriefFacts {
     queries: { windowDays: 1, total: 0, weak: [], top: [] },
     gaps: [],
     ...over,
+  };
+}
+
+/** Aggregate service lifecycle facts — total derived from the counts. */
+export function services(
+  over: Partial<NonNullable<BriefFacts["services"]>["counts"]> = {},
+): NonNullable<BriefFacts["services"]> {
+  const counts = { draft: 0, building: 0, updating: 0, ready: 0, attention: 0, ...over };
+  return {
+    total: counts.draft + counts.building + counts.updating + counts.ready + counts.attention,
+    counts,
   };
 }
 

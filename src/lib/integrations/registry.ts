@@ -10,7 +10,16 @@
  * (`src/lib/eneo/`, `src/lib/openwebui/`); this file only aggregates.
  */
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
+import { eneoServiceAdapter } from "@/lib/eneo/service-adapter";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
+import type { AuthzContext } from "@/lib/auth/authz-context";
+import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
+import type {
+  ServiceAccessBoundaryGuidance,
+  ServiceDestinationOption,
+  ServiceIntegrationAdapter,
+  ServiceLaunchTarget,
+} from "@/lib/integrations/service-adapter";
 
 export type IntegrationConnection = { id: string; label: string };
 
@@ -24,6 +33,7 @@ export type IntegrationDescriptor = {
   /** i18n key under `IntegrationsHub` for the hub card's description line. */
   descriptionKey: string;
   listConnections: () => Promise<IntegrationConnection[]>;
+  serviceAdapter?: ServiceIntegrationAdapter;
 };
 
 export const INTEGRATIONS: IntegrationDescriptor[] = [
@@ -32,6 +42,7 @@ export const INTEGRATIONS: IntegrationDescriptor[] = [
     vendorLabel: "Eneo",
     hubHref: "/integrations/eneo",
     descriptionKey: "eneoDescription",
+    serviceAdapter: eneoServiceAdapter,
     listConnections: async () =>
       (await listEneoConnections()).map((c) => ({ id: c.id, label: c.label })),
   },
@@ -55,4 +66,49 @@ export async function listAllIntegrationConnections(): Promise<
       connections: await integration.listConnections(),
     })),
   );
+}
+
+function integrationForTarget(target: ProvisionGrantTarget): IntegrationDescriptor | undefined {
+  return INTEGRATIONS.find((integration) => integration.key === target.type);
+}
+
+export async function discoverServiceDestinations(
+  authz: AuthzContext,
+  integrationKey: IntegrationDescriptor["key"],
+  connectionId: string,
+): Promise<ServiceDestinationOption[]> {
+  const adapter = INTEGRATIONS.find(
+    (integration) => integration.key === integrationKey,
+  )?.serviceAdapter;
+  if (!adapter) return [];
+  return adapter.discoverDestinations(authz, connectionId);
+}
+
+export async function discoverServiceUserSurfaces(
+  authz: AuthzContext,
+  integrationKey: IntegrationDescriptor["key"],
+  connectionId: string,
+  destinationId: string,
+): Promise<ServiceDestinationOption[]> {
+  const adapter = INTEGRATIONS.find(
+    (integration) => integration.key === integrationKey,
+  )?.serviceAdapter;
+  if (!adapter) return [];
+  return adapter.discoverUserSurfaces(authz, connectionId, destinationId);
+}
+
+export function resolveServiceAccessBoundaryGuidance(
+  target: ProvisionGrantTarget,
+): ServiceAccessBoundaryGuidance | null {
+  return integrationForTarget(target)?.serviceAdapter?.accessBoundaryGuidance(target) ?? null;
+}
+
+/**
+ * Resolve the operator's launch action from the generic persisted target.
+ * Vendor route knowledge stays in the integration layer, never in Services.
+ */
+export async function resolveServiceLaunchTarget(
+  target: ProvisionGrantTarget,
+): Promise<ServiceLaunchTarget | null> {
+  return integrationForTarget(target)?.serviceAdapter?.resolveLaunchTarget(target) ?? null;
 }

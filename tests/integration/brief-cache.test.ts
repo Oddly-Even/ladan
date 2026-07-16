@@ -39,6 +39,7 @@ const snapshot: BriefFactsSnapshot = {
   queryTotal: 12,
   weakQueries: [],
   gaps: [],
+  serviceCounts: { draft: 0, building: 0, updating: 0, ready: 0, attention: 0 },
 };
 
 describe("morning_brief cache", () => {

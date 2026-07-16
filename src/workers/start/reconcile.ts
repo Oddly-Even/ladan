@@ -17,31 +17,52 @@ import {
   EMBEDDING_CACHE_PURGE_JOB,
   RECONCILE_QUEUE,
   RECONCILE_TUPLE_JOB,
+  SERVICE_LEGACY_RECONCILE_JOB,
+  enqueueServiceLegacyReconcile,
   registerEmbeddingCachePurgeSchedule,
+  type ReconcileJobData,
   type ReconcileTupleJobData,
 } from "@/lib/queue/reconcile-queue";
 import { reconcileTuple } from "@/lib/reconcile/reconcile-tuple";
 import { purgeOrphanedEmbeddingCache } from "@/lib/reconcile/purge-embedding-cache";
 import { attachWorkerHeartbeat } from "@/lib/queue/worker-heartbeat";
 import { logger } from "@/lib/logger";
+import { abilityForRole } from "@/lib/auth/rbac";
+import { makeAuthzContext } from "@/lib/auth/authz-context";
+import { migrateEligibleServicesCommand } from "@/lib/commands/services";
 
-export async function startReconcileWorker(): Promise<Worker<ReconcileTupleJobData>> {
+export async function startReconcileWorker(): Promise<Worker<ReconcileJobData>> {
   // Register the daily Tier-1 orphan purge schedule (idempotent).
   await registerEmbeddingCachePurgeSchedule();
-  logger.info({ schedulers: ["embedding-cache-purge"] }, "registered");
+  await enqueueServiceLegacyReconcile();
+  logger.info(
+    { schedulers: ["embedding-cache-purge"], startupJobs: [SERVICE_LEGACY_RECONCILE_JOB] },
+    "registered",
+  );
 
-  const worker = new Worker<ReconcileTupleJobData>(
+  const worker = new Worker<ReconcileJobData>(
     RECONCILE_QUEUE,
     async (job) => {
       const log = logger.child({ jobId: job.id, jobName: job.name });
       if (job.name === RECONCILE_TUPLE_JOB) {
         log.info(job.data, "reconciling derived table");
-        await reconcileTuple(job.data);
+        await reconcileTuple(job.data as ReconcileTupleJobData);
         return;
       }
       if (job.name === EMBEDDING_CACHE_PURGE_JOB) {
         const result = await purgeOrphanedEmbeddingCache();
         log.info(result, "embedding-cache purge complete");
+        return;
+      }
+      if (job.name === SERVICE_LEGACY_RECONCILE_JOB) {
+        const result = await migrateEligibleServicesCommand(
+          makeAuthzContext({
+            actorKind: "system",
+            actorRef: "reconcile-worker",
+            ability: abilityForRole("admin"),
+          }),
+        );
+        log.info(result, "safe legacy services imported");
         return;
       }
       log.warn({ jobName: job.name }, "unknown job kind; skipping");

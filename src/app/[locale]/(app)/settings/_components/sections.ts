@@ -3,7 +3,7 @@
  * sub-nav. Kept out of the `"use client"` nav module so the server component can
  * call `asSettingsSection` directly.
  */
-export const SETTINGS_SECTIONS = ["allmant", "bygg", "marke"] as const;
+export const SETTINGS_SECTIONS = ["allmant", "marke"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** Coerce the `?s=` search param to a known section, defaulting to Allmänt. */

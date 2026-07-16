@@ -13,6 +13,7 @@ export const RECONCILE_QUEUE = "reconcile";
 export const RECONCILE_TUPLE_JOB = "reconcile-tuple" as const;
 /** Repeatable Tier-1 orphan purge. Rides the reconcile worker (see start/reconcile.ts). */
 export const EMBEDDING_CACHE_PURGE_JOB = "embedding-cache-purge" as const;
+export const SERVICE_LEGACY_RECONCILE_JOB = "service-legacy-reconcile-v1" as const;
 const EMBEDDING_CACHE_PURGE_SCHEDULER_ID = "embedding-cache-purge";
 const EMBEDDING_CACHE_PURGE_INTERVAL_MS = 24 * 60 * 60_000; // daily
 
@@ -22,15 +23,16 @@ export type ReconcileTupleJobData = {
   modelKey: number;
   dim: number;
 };
+export type ReconcileJobData = ReconcileTupleJobData | Record<string, never>;
 
 /** Default coalescing delay — absorbs a burst of enqueue calls into one run. */
 const DEFAULT_DELAY_MS = 3_000;
 
-let cachedQueue: Queue<ReconcileTupleJobData> | null = null;
+let cachedQueue: Queue<ReconcileJobData> | null = null;
 
-export function reconcileQueue(): Queue<ReconcileTupleJobData> {
+export function reconcileQueue(): Queue<ReconcileJobData> {
   if (cachedQueue) return cachedQueue;
-  cachedQueue = new Queue<ReconcileTupleJobData>(RECONCILE_QUEUE, {
+  cachedQueue = new Queue<ReconcileJobData>(RECONCILE_QUEUE, {
     connection: redisConnection(),
     defaultJobOptions: {
       attempts: 3,
@@ -59,9 +61,8 @@ export async function enqueueReconcileTuple(
 
 /**
  * Register (or upsert) the daily embedding-cache purge scheduler. Idempotent —
- * safe to call on every reconcile-worker startup. Data carries a dummy tuple to
- * satisfy the queue's payload type (the worker dispatches on job name, see
- * start/reconcile.ts).
+ * safe to call on every reconcile-worker startup. The worker dispatches on job
+ * name, so maintenance jobs carry no tuple payload.
  */
 export async function registerEmbeddingCachePurgeSchedule(): Promise<void> {
   await reconcileQueue().upsertJobScheduler(
@@ -69,7 +70,24 @@ export async function registerEmbeddingCachePurgeSchedule(): Promise<void> {
     { every: EMBEDDING_CACHE_PURGE_INTERVAL_MS, immediately: false },
     {
       name: EMBEDDING_CACHE_PURGE_JOB,
-      data: { collectionId: "", type: "web_page", modelKey: 0, dim: 0 },
+      data: {},
+    },
+  );
+}
+
+/** Enqueue the idempotent safe legacy-service import on every worker startup. */
+export async function enqueueServiceLegacyReconcile(): Promise<void> {
+  const queue = reconcileQueue();
+  const existing = await queue.getJob(SERVICE_LEGACY_RECONCILE_JOB);
+  if (existing && (await existing.getState()) === "failed") {
+    await existing.remove();
+  }
+  await queue.add(
+    SERVICE_LEGACY_RECONCILE_JOB,
+    {},
+    {
+      jobId: SERVICE_LEGACY_RECONCILE_JOB,
+      delay: 0,
     },
   );
 }

@@ -53,9 +53,9 @@ export class AuthzError extends Error {
 }
 
 export type AuthzContext = {
-  /** Audit actor kind — `operator` (UI/playground) or `api-key` (wire). */
-  actorKind: Extract<ActorKind, "operator" | "api-key">;
-  /** `user.id` for operators, `api_key.id` for keys. */
+  /** Audit actor kind for UI, wire, background reconciliation, or workers. */
+  actorKind: Extract<ActorKind, "operator" | "api-key" | "system" | "worker">;
+  /** Stable actor id where the actor kind has one; otherwise null. */
   actorRef: string | null;
   sessionRef: string | null;
   ability: AppAbility;

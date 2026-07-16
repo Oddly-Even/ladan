@@ -115,7 +115,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
       grantCollectionIds: c.grantCollectionIds,
       unrestricted: c.unrestricted && !c.grantRevoked,
       hasPublicationTarget: c.publicationTarget !== null,
-      lastPublishError: c.lastPublishError,
+      lastOperationError: c.lastOperationError,
     })),
     sourceAttention,
     audience: detail.audience,
@@ -146,22 +146,26 @@ function toChannel(
   mode: ServiceChannelMode,
   connectionById: Map<string, { vendorLabel: string; connectionLabel: string; hubHref: string }>,
 ): CandidateChannel | null {
-  if (mode === "managed_integration" && status.tool?.kind === "integration") {
-    const conn = connectionById.get(status.tool.connectionId);
+  const delivery =
+    mode === "managed_integration"
+      ? status.deliveries.find((entry) => entry.kind === "integration")
+      : status.deliveries.find((entry) => entry.kind === "chat");
+  if (mode === "managed_integration" && delivery?.kind === "integration") {
+    const conn = connectionById.get(delivery.connectionId);
     return {
       type: "integration",
-      targetType: status.tool.targetType,
-      vendorLabel: conn?.vendorLabel ?? status.tool.targetType,
+      targetType: delivery.targetType,
+      vendorLabel: conn?.vendorLabel ?? delivery.targetType,
       connectionLabel: conn?.connectionLabel ?? null,
       hubHref: conn?.hubHref ?? null,
     };
   }
-  if (mode === "completion_chat" && status.tool?.kind === "chat") {
+  if (mode === "completion_chat" && delivery?.kind === "chat") {
     return {
       type: "chat",
-      endpointId: status.tool.endpointId,
-      slug: status.tool.slug,
-      name: status.tool.name,
+      endpointId: delivery.endpointId,
+      slug: delivery.slug,
+      name: delivery.name,
     };
   }
   return null;

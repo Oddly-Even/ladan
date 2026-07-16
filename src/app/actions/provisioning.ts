@@ -9,14 +9,16 @@ import {
 } from "@/lib/schemas/provisioning";
 import { loadIntegrationList } from "@/lib/net/integration-fetch";
 import {
+  discoverServiceDestinations,
+  discoverServiceUserSurfaces,
+} from "@/lib/integrations/registry";
+import {
   getGrantTargetBindingCommand,
   getProvisionBindingDetailCommand,
   getProvisionChangesCommand,
   getProvisionDriftCommand,
-  listProvisionableAssistantsCommand,
   listProvisionableGroupsCommand,
   listProvisionableModelsCommand,
-  listProvisionableSpacesCommand,
   provisionGrantToTargetCommand,
   syncGrantProvisioningCommand,
   unprovisionGrantFromTargetCommand,
@@ -94,12 +96,12 @@ export async function listProvisionableGroupsAction(connectionId: string) {
 
 export async function listProvisionableSpacesAction(connectionId: string) {
   const authz = await authzFromSession();
-  return loadIntegrationList(() => listProvisionableSpacesCommand(authz, connectionId));
+  return loadIntegrationList(() => discoverServiceDestinations(authz, "eneo", connectionId));
 }
 
 export async function listProvisionableAssistantsAction(connectionId: string, spaceId: string) {
   const authz = await authzFromSession();
   return loadIntegrationList(() =>
-    listProvisionableAssistantsCommand(authz, connectionId, spaceId),
+    discoverServiceUserSurfaces(authz, "eneo", connectionId, spaceId),
   );
 }

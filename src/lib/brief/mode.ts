@@ -26,12 +26,13 @@ export function resolveBriefMode(f: BriefFacts): BriefMode {
 }
 
 /**
- * Calm = nothing broken, nothing weak, nothing open. RBAC-hidden facets
- * (null) count as calm — the brief never asks you to act on what you can't
- * see.
+ * Calm = nothing broken, nothing weak, nothing open — and no service waiting
+ * on an operator. RBAC-hidden facets (null) count as calm — the brief never
+ * asks you to act on what you can't see.
  */
 export function isCalmDay(f: BriefFacts): boolean {
   return (
+    (f.services?.counts.attention ?? 0) === 0 &&
     (f.queues?.failed ?? 0) === 0 &&
     (f.queues?.delayed ?? 0) === 0 &&
     (f.providerFaults ?? 0) === 0 &&

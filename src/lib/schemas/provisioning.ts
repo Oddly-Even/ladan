@@ -50,7 +50,7 @@ const OpenWebUiModelChoice = z.discriminatedUnion("mode", [
   }),
 ]);
 
-const OpenWebUiTarget = z.object({
+export const OpenWebUiTargetSchema = z.object({
   type: z.literal("openwebui"),
   connectionId: z.string().uuid().describe("The stored OpenWebUI connection to provision into."),
   model: OpenWebUiModelChoice,
@@ -88,7 +88,7 @@ const EneoAssistantChoice = z.discriminatedUnion("mode", [
   }),
 ]);
 
-const EneoTarget = z.object({
+export const EneoTargetSchema = z.object({
   type: z.literal("eneo"),
   connectionId: z.string().uuid().describe("The stored Eneo connection to provision into."),
   space: EneoSpaceChoice,
@@ -102,8 +102,9 @@ export const ProvisionGrantTargetSchema = z.object({
     .string()
     .uuid()
     .describe("The grant to provision (it becomes the integration's bearer to Ladan)."),
-  target: z.discriminatedUnion("type", [OpenWebUiTarget, EneoTarget]),
+  target: z.discriminatedUnion("type", [OpenWebUiTargetSchema, EneoTargetSchema]),
 });
+export const ProvisionTargetSchema = ProvisionGrantTargetSchema.shape.target;
 export const ProvisionGrantTargetShape = ProvisionGrantTargetSchema.shape;
 export type ProvisionGrantTargetInput = z.infer<typeof ProvisionGrantTargetSchema>;
 export type ProvisionGrantTarget = ProvisionGrantTargetInput["target"];

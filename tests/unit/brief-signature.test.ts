@@ -64,4 +64,14 @@ describe("briefFactsSignature", () => {
     day.day = "2026-07-14";
     expect(briefFactsSignature(day)).not.toBe(a);
   });
+
+  it("changes when the service lifecycle counts change", () => {
+    const a = briefFactsSignature(base());
+    const svc = base();
+    svc.services = {
+      total: 3,
+      counts: { draft: 0, building: 0, updating: 0, ready: 2, attention: 1 },
+    };
+    expect(briefFactsSignature(svc)).not.toBe(a);
+  });
 });

@@ -14,7 +14,7 @@ function candidate(overrides: Partial<ServiceCandidate> = {}): ServiceCandidate 
     apiKeyId: "g1",
     name: "Kolada-assistenten",
     groupLabel: null,
-    channel: { type: "mcp" },
+    channels: [{ type: "mcp" }],
     state: "active",
     collections: [{ id: "c1", slug: "kolada", name: "Kolada" }],
     unrestricted: false,
@@ -59,24 +59,36 @@ describe("classifyForMigration", () => {
   });
 
   it("maps every candidate channel to its stored mode", () => {
-    expect(candidateChannelMode(candidate({ channel: { type: "mcp" } }))).toBe("direct_mcp");
+    expect(candidateChannelMode(candidate({ channels: [{ type: "mcp" }] }))).toBe("direct_mcp");
     expect(
       candidateChannelMode(
         candidate({
-          channel: {
-            type: "integration",
-            targetType: "eneo",
-            vendorLabel: "Eneo",
-            connectionLabel: null,
-            hubHref: null,
-          },
+          channels: [
+            {
+              type: "integration",
+              targetType: "eneo",
+              vendorLabel: "Eneo",
+              connectionLabel: null,
+              hubHref: null,
+            },
+          ],
         }),
       ),
     ).toBe("managed_integration");
     expect(
       candidateChannelMode(
-        candidate({ channel: { type: "chat", endpointId: "e1", slug: "chat", name: "Chat" } }),
+        candidate({ channels: [{ type: "chat", endpointId: "e1", slug: "chat", name: "Chat" }] }),
       ),
     ).toBe("completion_chat");
+  });
+
+  it("blocks a grant that serves multiple delivery modes", () => {
+    const verdict = classifyForMigration(
+      candidate({
+        channels: [{ type: "mcp" }, { type: "chat", endpointId: "e1", slug: "chat", name: "Chat" }],
+      }),
+      ["knowledge"],
+    );
+    expect(verdict).toEqual({ eligible: false, reasons: ["multipleDeliveries"] });
   });
 });

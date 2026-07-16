@@ -13,7 +13,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
-import { publishServiceChannelAction, retryServicePublicationAction } from "@/app/actions/services";
+import { publishServiceChannelAction, retryServiceChannelAction } from "@/app/actions/services";
 import {
   listProvisionableAssistantsAction,
   listProvisionableSpacesAction,
@@ -48,10 +48,10 @@ export function RetryPublicationButton({ slug, apiKeyId }: { slug: string; apiKe
     setBusy(true);
     void (async () => {
       try {
-        const detail = await retryServicePublicationAction(slug, apiKeyId);
+        const detail = await retryServiceChannelAction(slug, apiKeyId);
         const channel = detail.channels.find((c) => c.apiKeyId === apiKeyId);
-        if (channel?.lastPublishError) {
-          toast.error(t("retryFailed"), { description: channel.lastPublishError });
+        if (channel?.lastOperationError) {
+          toast.error(t("retryFailed"), { description: channel.lastOperationError });
         } else {
           toast.success(t("retrySucceeded"));
         }
@@ -97,6 +97,7 @@ export function PublishEneoDialog({
   const [assistants, setAssistants] = useState<{ id: string; name: string }[] | null>(null);
   const [assistantId, setAssistantId] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
+  const [allowSpaceOnly, setAllowSpaceOnly] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
   function fetchSpaces(forConnectionId: string) {
@@ -121,6 +122,7 @@ export function PublishEneoDialog({
     setAssistants(null);
     setAssistantId("");
     setAcknowledged(false);
+    setAllowSpaceOnly(false);
     if (next) fetchSpaces(next);
   }
 
@@ -129,6 +131,7 @@ export function PublishEneoDialog({
     setAssistants(null);
     setAssistantId("");
     setAcknowledged(false);
+    setAllowSpaceOnly(false);
     if (!connectionId || !next) return;
     listProvisionableAssistantsAction(connectionId, next)
       .then((result) => {
@@ -157,18 +160,25 @@ export function PublishEneoDialog({
         const spaceName = spaces?.find((s) => s.id === spaceId)?.name;
         const assistantName = assistants?.find((a) => a.id === assistantId)?.name;
         const detail = await publishServiceChannelAction(slug, {
-          connectionId,
-          spaceId,
-          ...(spaceName ? { spaceName } : {}),
-          ...(assistantId ? { assistantId } : {}),
-          ...(assistantName ? { assistantName } : {}),
+          target: {
+            type: "eneo",
+            connectionId,
+            space: { mode: "existing", spaceId },
+            ...(assistantId ? { assistant: { mode: "existing", assistantId } } : {}),
+          },
+          presentation: {
+            integrationLabel: "Eneo",
+            destinationLabel: spaceName ?? spaceId,
+            ...(assistantName ? { surfaceLabel: assistantName } : {}),
+          },
           acknowledgeAccess: true,
+          ...(allowSpaceOnly ? { allowTargetWithoutUserSurface: true } : {}),
         });
         const failed = detail.channels.find(
-          (c) => c.mode === "managed_integration" && c.lastPublishError,
+          (c) => c.mode === "managed_integration" && c.lastOperationError,
         );
         if (failed) {
-          toast.error(tPub("publishFailed"), { description: failed.lastPublishError });
+          toast.error(tPub("publishFailed"), { description: failed.lastOperationError });
         } else {
           toast.success(tPub("publishSucceeded"));
         }
@@ -262,7 +272,14 @@ export function PublishEneoDialog({
                   {t("loadingAssistants")}
                 </span>
               ) : (
-                <Select value={assistantId} onValueChange={(v) => setAssistantId(v ?? "")}>
+                <Select
+                  value={assistantId}
+                  onValueChange={(value) => {
+                    setAssistantId(value ?? "");
+                    setAcknowledged(false);
+                    setAllowSpaceOnly(false);
+                  }}
+                >
                   <SelectTrigger id="pub-assistant">
                     <SelectValue placeholder={t("assistantPlaceholder")}>
                       {(v) => assistants.find((a) => a.id === v)?.name ?? String(v)}
@@ -278,6 +295,20 @@ export function PublishEneoDialog({
                 </Select>
               )}
               <p className="text-muted-foreground text-[11.5px]">{t("assistantHint")}</p>
+              <button
+                type="button"
+                className="text-muted-foreground hover:text-foreground w-fit text-[12px] underline underline-offset-4"
+                onClick={() => {
+                  setAllowSpaceOnly((value) => !value);
+                  setAssistantId("");
+                  setAcknowledged(false);
+                }}
+              >
+                {allowSpaceOnly ? t("spaceOnlyDisable") : t("spaceOnlyEnable")}
+              </button>
+              {allowSpaceOnly ? (
+                <p className="text-warning text-[12px] leading-relaxed">{t("spaceOnlyWarning")}</p>
+              ) : null}
             </div>
           ) : null}
 
@@ -301,7 +332,13 @@ export function PublishEneoDialog({
         <DialogFooter>
           <Button
             onClick={publish}
-            disabled={!connectionId || !spaceId || !acknowledged || publishing}
+            disabled={
+              !connectionId ||
+              !spaceId ||
+              (!assistantId && !allowSpaceOnly) ||
+              !acknowledged ||
+              publishing
+            }
           >
             {publishing ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden />

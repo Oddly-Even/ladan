@@ -24,7 +24,13 @@ export type ConnectionDialogConnection = {
  * button; the service-key field is left blank and only sent when the operator
  * types a new one (the server keeps the stored key otherwise).
  */
-export function ConnectionDialog({ connection }: { connection?: ConnectionDialogConnection }) {
+export function ConnectionDialog({
+  connection,
+  returnTo,
+}: {
+  connection?: ConnectionDialogConnection;
+  returnTo?: string;
+}) {
   const t = useTranslations("Eneo.connection");
   const router = useRouter();
   const editing = Boolean(connection);
@@ -60,8 +66,12 @@ export function ConnectionDialog({ connection }: { connection?: ConnectionDialog
         await createEneoConnectionAction({ label, baseUrl, serviceKey });
         toast.success(t("toastAdded"));
       }
-      router.refresh();
       close();
+      if (!connection && returnTo) {
+        router.push(returnTo);
+      } else {
+        router.refresh();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastFailed"));
     } finally {

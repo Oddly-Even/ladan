@@ -25,6 +25,14 @@ export type BriefFactsSnapshot = {
   queryTotal: number;
   weakQueries: Array<{ id: string; text: string }>;
   gaps: Array<{ id: string; theme: string; suggestedAction: string | null }>;
+  /** Aggregate service lifecycle counts; all zeros when the facet is hidden. */
+  serviceCounts: {
+    draft: number;
+    building: number;
+    updating: number;
+    ready: number;
+    attention: number;
+  };
 };
 
 export function briefFactsSnapshot(f: BriefFacts): BriefFactsSnapshot {
@@ -45,6 +53,13 @@ export function briefFactsSnapshot(f: BriefFacts): BriefFactsSnapshot {
       theme: g.theme,
       suggestedAction: g.suggestedAction,
     })),
+    serviceCounts: {
+      draft: f.services?.counts.draft ?? 0,
+      building: f.services?.counts.building ?? 0,
+      updating: f.services?.counts.updating ?? 0,
+      ready: f.services?.counts.ready ?? 0,
+      attention: f.services?.counts.attention ?? 0,
+    },
   };
 }
 

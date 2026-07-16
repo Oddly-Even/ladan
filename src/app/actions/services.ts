@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { z } from "@/lib/openapi/zod";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
@@ -12,6 +13,7 @@ import {
   ServiceCreateSchema,
   ServiceProvisionKnowledgeSchema,
   ServicePublishChannelSchema,
+  ServiceSaveSetupStateSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
 import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
@@ -31,12 +33,36 @@ import {
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
-  retryServicePublicationCommand,
+  syncServiceChannelCommand,
+  saveServiceSetupStateCommand,
   unarchiveServiceCommand,
   unpublishServiceChannelCommand,
   updateServiceCommand,
   uploadServiceDocumentCommand,
 } from "@/lib/commands/services";
+import { ServiceCommandError } from "@/lib/services/errors";
+
+async function translateServiceError<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof ServiceCommandError)) throw error;
+    const t = await getTranslations("Errors.services");
+    const keys = {
+      NO_KNOWLEDGE: "noKnowledge",
+      NO_DOCUMENTS: "noDocuments",
+      NO_USABLE_DOCUMENTS: "noUsableDocuments",
+      ACCESS_ACK_REQUIRED: "accessAckRequired",
+      ASSISTANT_REQUIRED: "assistantRequired",
+      MIGRATION_PURPOSE_REQUIRED: "migrationPurposeRequired",
+      MIGRATION_AUDIENCE_REQUIRED: "migrationAudienceRequired",
+      MIGRATION_DESTINATION_REQUIRED: "migrationDestinationRequired",
+      MIGRATION_ACCESS_ACK_REQUIRED: "migrationAccessAckRequired",
+      MIGRATION_AMBIGUOUS_DELIVERY: "migrationAmbiguousDelivery",
+    } as const;
+    throw new Error(t(keys[error.code], error.metadata));
+  }
+}
 
 function revalidateServices(slug?: string) {
   revalidatePath("/");
@@ -54,10 +80,8 @@ export async function createServiceAction(input: unknown) {
 }
 
 export async function updateServiceAction(slug: string, input: unknown) {
-  const updated = await updateServiceCommand(
-    await authzFromSession(),
-    slug,
-    ServiceUpdateSchema.parse(input),
+  const updated = await translateServiceError(async () =>
+    updateServiceCommand(await authzFromSession(), slug, ServiceUpdateSchema.parse(input)),
   );
   revalidateServices(slug);
   return updated;
@@ -193,17 +217,19 @@ export async function uploadServiceDocumentAction(slug: string, formData: FormDa
 }
 
 export async function publishServiceChannelAction(slug: string, input: unknown) {
-  const detail = await publishServiceChannelCommand(
-    await authzFromSession(),
-    slug,
-    ServicePublishChannelSchema.parse(input),
+  const detail = await translateServiceError(async () =>
+    publishServiceChannelCommand(
+      await authzFromSession(),
+      slug,
+      ServicePublishChannelSchema.parse(input),
+    ),
   );
   revalidateServices(slug);
   return detail;
 }
 
-export async function retryServicePublicationAction(slug: string, apiKeyId: string) {
-  const detail = await retryServicePublicationCommand(
+export async function retryServiceChannelAction(slug: string, apiKeyId: string) {
+  const detail = await syncServiceChannelCommand(
     await authzFromSession(),
     slug,
     z.uuid().parse(apiKeyId),
@@ -223,9 +249,21 @@ export async function unpublishServiceChannelAction(slug: string, apiKeyId: stri
 }
 
 export async function confirmServiceMigrationAction(slug: string) {
-  const row = await confirmServiceMigrationCommand(await authzFromSession(), slug);
+  const row = await translateServiceError(async () =>
+    confirmServiceMigrationCommand(await authzFromSession(), slug),
+  );
   revalidateServices(slug);
   return row;
+}
+
+export async function saveServiceSetupStateAction(slug: string, input: unknown) {
+  const detail = await saveServiceSetupStateCommand(
+    await authzFromSession(),
+    slug,
+    ServiceSaveSetupStateSchema.parse(input),
+  );
+  revalidateServices(slug);
+  return detail;
 }
 
 /** Import every safe legacy delivery as a migrated service. Idempotent. */

@@ -67,14 +67,9 @@ function composeEmpty(facts: BriefFacts, i18n: BriefI18n): Omit<BriefModel, "mod
         primary: true,
         // The service builder is THE getting-started journey — the operator
         // describes a service, uploads documents, and publishes; the chain
-        // primitives stay backstage.
+        // primitives (and manual source creation) stay backstage on their
+        // own pages.
         behavior: { type: "href", href: "/services/new" },
-      },
-      {
-        id: "add-source",
-        label: t("empty.actionAddSource"),
-        primary: false,
-        behavior: { type: "addSource" },
       },
     ],
     section: { kind: "none" },
@@ -334,21 +329,28 @@ function composeOperating(
 
   // Calm day: three sentences, zero actions. Shorter is the feature. Zero
   // questions get their own phrasing — "0 frågor, alla fick bra svar" reads
-  // as a contradiction.
+  // as a contradiction. Calm never claims "allt i synk" while services are
+  // still being built — ongoing work is stated as ongoing.
   if (calm) {
     const total = q?.total ?? 0;
+    const c = facts.services?.counts;
+    const ongoingServices = c ? c.draft + c.building + c.updating : 0;
+    const paragraph = [
+      text(
+        total > 0
+          ? t("operating.pCalm", { count: total, window })
+          : t("operating.pCalmNoQuestions", { window }),
+      ),
+    ];
+    if (ongoingServices > 0) {
+      paragraph.push(text(` ${t("operating.pCalmOngoing", { count: ongoingServices })}`));
+    }
     return {
       ...base,
-      headline: [text(t("operating.headlineCalm"))],
-      paragraphs: [
-        [
-          text(
-            total > 0
-              ? t("operating.pCalm", { count: total, window })
-              : t("operating.pCalmNoQuestions", { window }),
-          ),
-        ],
+      headline: [
+        text(t(ongoingServices > 0 ? "operating.headlineCalmOngoing" : "operating.headlineCalm")),
       ],
+      paragraphs: [paragraph],
       actions: [],
     };
   }
@@ -574,12 +576,32 @@ function footer(
   const { t } = i18n;
   const dots: BriefModel["footer"]["dots"] = [];
 
+  // The service dot speaks lifecycle, never queue health: attention means an
+  // operator is needed, ongoing builds are named as ongoing, and "alla i
+  // drift" is only claimed when every service actually is.
+  if (facts.services !== null && facts.services.total > 0) {
+    const c = facts.services.counts;
+    const ongoing = c.draft + c.building + c.updating;
+    dots.push({
+      key: "services",
+      tone: c.attention > 0 ? "warning" : "positive",
+      label:
+        c.attention > 0
+          ? t("footer.servicesAttention", { count: c.attention })
+          : ongoing > 0
+            ? t("footer.servicesOngoing", { ready: c.ready, ongoing })
+            : t("footer.servicesReady", { count: c.ready }),
+    });
+  }
+
+  // System/processing health — the queue-derived indicator. It reports jobs,
+  // not services, so it can never claim "alla tjänster aktiva".
   if (facts.queues !== null) {
     const broken = facts.queues.failed + (facts.providerFaults ?? 0);
     dots.push({
-      key: "services",
+      key: "system",
       tone: broken > 0 ? "negative" : facts.queues.delayed > 0 ? "warning" : "positive",
-      label: broken > 0 ? t("footer.servicesIssues", { count: broken }) : t("footer.servicesOk"),
+      label: broken > 0 ? t("footer.systemIssues", { count: broken }) : t("footer.systemOk"),
     });
   }
 

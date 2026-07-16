@@ -12,9 +12,9 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 
 import { authorize, authzFromSession } from "@/lib/auth/authz";
-import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
-import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
-import { listServices } from "@/lib/services/store";
+import { loadServiceCommandView } from "@/lib/services/command-view";
+import type { ServiceOverview } from "@/lib/services/overview";
+import type { ServiceQueryStats } from "@/lib/services/query-stats";
 import {
   listServiceMigrationInboxCommand,
   type ServiceMigrationInbox,
@@ -22,10 +22,10 @@ import {
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ChannelIcon } from "./_components/channel-meta";
-import { cardIssueContent, topIssue } from "./_components/issue-content";
+import { cardIssueContent, LIFECYCLE_TONE, topIssue } from "./_components/issue-content";
 import { BlockedGrantRow, MigrateEligibleButton } from "./_components/migration-inbox";
 import { ServiceCreateActions } from "./_components/service-create-actions";
 import { ServiceModelExplainer } from "./_components/service-model-explainer";
@@ -37,37 +37,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-const TONE = {
-  ready: "positive",
-  attention: "warning",
-  draft: "neutral",
-  building: "neutral",
-  updating: "positive",
-} satisfies Record<string, StatusTone>;
-
 export default async function ServicesPage() {
   const { ability } = await authorize();
   if (!ability.can("read", "Service")) redirect("/");
 
   const canMigrate = ability.can("create", "Service") && ability.can("manage", "ApiKey");
-  const [t, services, inbox] = await Promise.all([
+  const [t, view, inbox] = await Promise.all([
     getTranslations("Services"),
-    listServices(),
+    loadServiceCommandView(),
     canMigrate
       ? listServiceMigrationInboxCommand(await authzFromSession())
       : Promise.resolve<ServiceMigrationInbox>({ eligible: [], blocked: [] }),
   ]);
-  const active = services.filter((service) => service.archivedAt === null);
-  const archived = services.filter((service) => service.archivedAt !== null);
-  const overviews = (
-    await Promise.all(active.map((service) => loadServiceOverview(service.slug)))
-  ).flatMap((overview) => (overview ? [overview] : []));
-  const queryStats = await loadServiceQueryStats(
-    overviews.map((o) => ({
-      serviceId: o.detail.id,
-      apiKeyIds: o.detail.channels.map((c) => c.apiKeyId),
-    })),
-  );
+  const { ordered: overviews, queryStats } = view;
 
   return (
     <div className="grid gap-7">
@@ -128,6 +110,7 @@ export default async function ServicesPage() {
                     apiKeyId={entry.apiKeyId}
                     name={entry.name}
                     reasons={entry.reasons}
+                    channels={entry.channels}
                   />
                 ))}
               </ul>
@@ -136,9 +119,9 @@ export default async function ServicesPage() {
         </section>
       ) : null}
 
-      {archived.length > 0 ? (
+      {view.archivedCount > 0 ? (
         <p className="text-muted-foreground text-[12.5px]">
-          {t("archivedNote", { count: archived.length })}
+          {t("archivedNote", { count: view.archivedCount })}
         </p>
       ) : null}
     </div>
@@ -164,7 +147,7 @@ function ServiceCard({
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{detail.name}</h2>
-          <StatusBadge tone={TONE[lifecycle.state]}>
+          <StatusBadge tone={LIFECYCLE_TONE[lifecycle.state]}>
             {t(`detail.readiness.${lifecycle.state}`)}
           </StatusBadge>
         </div>

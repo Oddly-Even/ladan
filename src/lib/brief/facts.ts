@@ -28,7 +28,17 @@ const AFFECTED_CAP = 3;
 
 export async function loadBriefFacts(
   ability: AppAbility,
-  opts: { prevVisitAt: Date | null; now?: Date } = { prevVisitAt: null },
+  opts: {
+    prevVisitAt: Date | null;
+    now?: Date;
+    /**
+     * Aggregate service lifecycle counts, passed by the Översikt page which
+     * already assembled the command view — never re-loaded here (a per-service
+     * overview resolves delivery statuses with drift checks; loading it twice
+     * per render would double the page's heaviest work).
+     */
+    services?: BriefFacts["services"];
+  } = { prevVisitAt: null },
 ): Promise<BriefFacts> {
   const now = opts.now ?? new Date();
   const canHealth = ability.can("read", "Health");
@@ -127,6 +137,7 @@ export async function loadBriefFacts(
     toolLabel:
       integrations.find(({ connections }) => connections.length > 0)?.integration.vendorLabel ??
       null,
+    services: opts.services ?? null,
     queues,
     providerFaults: faults ? faults.length : null,
     caps: caps

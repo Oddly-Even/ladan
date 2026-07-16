@@ -44,7 +44,7 @@ function status(
   return {
     name: overrides.apiKeyId,
     state: "waiting",
-    tool: null,
+    deliveries: [],
     unrestricted: false,
     ...overrides,
   };
@@ -72,12 +72,14 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g1",
           state: "active",
-          tool: {
-            kind: "integration",
-            targetType: "eneo",
-            connectionId: "conn-eneo",
-            targetRef: "space-1",
-          },
+          deliveries: [
+            {
+              kind: "integration",
+              targetType: "eneo",
+              connectionId: "conn-eneo",
+              targetRef: "space-1",
+            },
+          ],
         }),
       ],
     );
@@ -87,13 +89,15 @@ describe("projectServiceCandidates", () => {
     const c = candidates[0]!;
     expect(c.name).toBe("Kolada-assistenten");
     expect(c.state).toBe("active");
-    expect(c.channel).toEqual({
-      type: "integration",
-      targetType: "eneo",
-      vendorLabel: "Eneo",
-      connectionLabel: "Kommunhub",
-      hubHref: "/integrations/eneo",
-    });
+    expect(c.channels).toEqual([
+      {
+        type: "integration",
+        targetType: "eneo",
+        vendorLabel: "Eneo",
+        connectionLabel: "Kommunhub",
+        hubHref: "/integrations/eneo",
+      },
+    ]);
     expect(c.collections).toEqual([{ id: "col-1", slug: "kolada", name: "Kolada" }]);
     expect(c.needsReview).toEqual([]);
   });
@@ -105,18 +109,20 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g2",
           state: "active",
-          tool: { kind: "chat", endpointId: "ep-1", slug: "fraga", name: "Fråga kommunen" },
+          deliveries: [{ kind: "chat", endpointId: "ep-1", slug: "fraga", name: "Fråga kommunen" }],
         }),
       ],
     );
 
     expect(candidates).toHaveLength(1);
-    expect(candidates[0]!.channel).toEqual({
-      type: "chat",
-      endpointId: "ep-1",
-      slug: "fraga",
-      name: "Fråga kommunen",
-    });
+    expect(candidates[0]!.channels).toEqual([
+      {
+        type: "chat",
+        endpointId: "ep-1",
+        slug: "fraga",
+        name: "Fråga kommunen",
+      },
+    ]);
   });
 
   it("lists a never-used headless grant as technical access, not a candidate", () => {
@@ -139,7 +145,7 @@ describe("projectServiceCandidates", () => {
 
     expect(technicalAccess).toHaveLength(0);
     expect(candidates).toHaveLength(1);
-    expect(candidates[0]!.channel).toEqual({ type: "mcp" });
+    expect(candidates[0]!.channels).toEqual([{ type: "mcp" }]);
   });
 
   it("flags unrestricted grants for review instead of expanding their knowledge", () => {
@@ -150,12 +156,14 @@ describe("projectServiceCandidates", () => {
           apiKeyId: "g4",
           state: "active",
           unrestricted: true,
-          tool: {
-            kind: "integration",
-            targetType: "eneo",
-            connectionId: "conn-eneo",
-            targetRef: "space-1",
-          },
+          deliveries: [
+            {
+              kind: "integration",
+              targetType: "eneo",
+              connectionId: "conn-eneo",
+              targetRef: "space-1",
+            },
+          ],
         }),
       ],
     );
@@ -173,12 +181,14 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g5",
           state: "outOfSync",
-          tool: {
-            kind: "integration",
-            targetType: "eneo",
-            connectionId: "conn-eneo",
-            targetRef: "space-1",
-          },
+          deliveries: [
+            {
+              kind: "integration",
+              targetType: "eneo",
+              connectionId: "conn-eneo",
+              targetRef: "space-1",
+            },
+          ],
         }),
       ],
     );
@@ -193,23 +203,27 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g6",
           state: "active",
-          tool: {
-            kind: "integration",
-            targetType: "openwebui",
-            connectionId: "conn-missing",
-            targetRef: "model-1",
-          },
+          deliveries: [
+            {
+              kind: "integration",
+              targetType: "openwebui",
+              connectionId: "conn-missing",
+              targetRef: "model-1",
+            },
+          ],
         }),
       ],
     );
 
-    expect(candidates[0]!.channel).toEqual({
-      type: "integration",
-      targetType: "openwebui",
-      vendorLabel: "openwebui",
-      connectionLabel: null,
-      hubHref: null,
-    });
+    expect(candidates[0]!.channels).toEqual([
+      {
+        type: "integration",
+        targetType: "openwebui",
+        vendorLabel: "openwebui",
+        connectionLabel: null,
+        hubHref: null,
+      },
+    ]);
   });
 
   it("drops ceiling ids whose collection no longer exists", () => {
@@ -219,7 +233,7 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g7",
           state: "active",
-          tool: { kind: "chat", endpointId: "ep-1", slug: "s", name: "n" },
+          deliveries: [{ kind: "chat", endpointId: "ep-1", slug: "s", name: "n" }],
         }),
       ],
     );
@@ -234,7 +248,7 @@ describe("projectServiceCandidates", () => {
         status({
           apiKeyId: "g8",
           state: "active",
-          tool: { kind: "chat", endpointId: "ep-1", slug: "s", name: "n" },
+          deliveries: [{ kind: "chat", endpointId: "ep-1", slug: "s", name: "n" }],
         }),
         status({ apiKeyId: "g9", state: "waiting" }),
       ],

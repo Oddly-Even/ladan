@@ -323,7 +323,8 @@ import {
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
-  retryServicePublicationCommand,
+  syncServiceChannelCommand,
+  saveServiceSetupStateCommand,
   unarchiveServiceCommand,
   unpublishServiceChannelCommand,
   updateServiceCommand,
@@ -338,7 +339,8 @@ import {
   ServiceDetachCollectionSchema,
   ServiceProvisionKnowledgeSchema,
   ServicePublishChannelSchema,
-  ServiceRetryPublicationSchema,
+  ServiceSaveSetupStateSchema,
+  ServiceSyncChannelSchema,
   ServiceUnpublishChannelSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
@@ -703,6 +705,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
   ),
   pathBodyOp(
     {
+      name: "save_service_setup_state",
+      resource: "services",
+      title: "Save service setup state",
+      description:
+        "Persist the current service-builder step and optional generic publication draft so the operator can resume the flow after a reload.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceSaveSetupStateSchema,
+    ServiceSaveSetupStateSchema.shape,
+    {},
+    (authz, s, body) => saveServiceSetupStateCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
       name: "update_collection",
       resource: "collections",
       title: "Update collection",
@@ -1003,7 +1020,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Publish service channel",
       description:
-        "Publish the service to an existing Eneo space (and optionally an assistant): mints a dedicated grant scoped to exactly the service's knowledge and behavior, persists the publication intent and the operator's access acknowledgment BEFORE contacting Eneo, then provisions. A failed external call leaves a visible, retryable channel with the error recorded — inspect the returned channel's lastPublishError. Requires acknowledgeAccess: true because user membership in the Eneo space is controlled in Eneo, not Ladan.",
+        "Publish the service to a generic integration target: mints a dedicated exact-scope grant, persists the target and access acknowledgment before the external call, then provisions. A failed call remains visible on lastOperationError. Destinations without a direct user surface require an explicit advanced override.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -1012,24 +1029,24 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {
       destructive: true,
       confirmSummary: (s, i) =>
-        `Publish "${s}" to Eneo space ${i.spaceName ?? i.spaceId}${i.assistantName ? ` (assistant ${i.assistantName})` : ""} with a new dedicated grant.`,
+        `Publish "${s}" to ${i.presentation.integrationLabel} · ${i.presentation.destinationLabel} with a new dedicated grant.`,
     },
     (authz, s, body) => publishServiceChannelCommand(authz, s, body),
   ),
   pathBodyOp(
     {
-      name: "retry_service_publication",
+      name: "sync_service_channel",
       resource: "services",
-      title: "Retry service publication",
+      title: "Synchronize service channel",
       description:
-        "Re-run a failed publication using the channel's recorded destination. Idempotent: if the downstream binding already exists, the stale error is cleared without re-provisioning.",
+        "Reconcile a managed service channel with its recorded target. Existing bindings are re-provisioned from the service's current least-privilege policy; missing bindings are recreated from the persisted target.",
     },
     "slug",
     slug(SERVICE_SLUG),
-    ServiceRetryPublicationSchema,
-    ServiceRetryPublicationSchema.shape,
+    ServiceSyncChannelSchema,
+    ServiceSyncChannelSchema.shape,
     {},
-    (authz, s, body) => retryServicePublicationCommand(authz, s, body.apiKeyId),
+    (authz, s, body) => syncServiceChannelCommand(authz, s, body.apiKeyId),
   ),
   pathBodyOp(
     {

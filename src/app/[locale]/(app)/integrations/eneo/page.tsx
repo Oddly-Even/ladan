@@ -23,8 +23,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-export default async function EneoIntegrationPage() {
+export default async function EneoIntegrationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
   await requireCan("manage", "McpServer");
+  const requestedNext = (await searchParams).next;
+  const returnTo =
+    requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : undefined;
   const t = await getTranslations("Eneo.page");
   const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
 
@@ -80,7 +87,7 @@ export default async function EneoIntegrationPage() {
           icon={<EneoIcon className="size-5" />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
-          primaryAction={<ConnectionDialog />}
+          primaryAction={<ConnectionDialog returnTo={returnTo} />}
         />
       ) : (
         <div className="grid gap-5">

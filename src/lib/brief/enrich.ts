@@ -113,6 +113,7 @@ export function hydrateBriefEnrichment(
 
 /** Every number the model may legitimately mention. */
 function snapshotNumbers(s: BriefFactsSnapshot): Set<number> {
+  const c = s.serviceCounts;
   const nums = new Set<number>([
     s.queryTotal,
     s.queuesFailed,
@@ -123,6 +124,13 @@ function snapshotNumbers(s: BriefFactsSnapshot): Set<number> {
     s.queryWindowDays,
     s.weakQueries.length,
     s.gaps.length,
+    c.draft,
+    c.building,
+    c.updating,
+    c.ready,
+    c.attention,
+    c.draft + c.building + c.updating,
+    c.draft + c.building + c.updating + c.ready + c.attention,
   ]);
   return nums;
 }

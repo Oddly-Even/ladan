@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { clampModel, composeBrief } from "@/lib/brief/compose";
 import type { BriefFacts, BriefModel, BriefSegment } from "@/lib/brief/types";
-import { chain, completeChain, facts, stubI18n } from "./helpers/brief-fixtures";
+import { chain, completeChain, facts, services, stubI18n } from "./helpers/brief-fixtures";
 
 function compose(f: BriefFacts, mode: Parameters<typeof composeBrief>[1]) {
   return composeBrief(f, mode, stubI18n);
@@ -144,6 +144,67 @@ describe("composeBrief — action ranking", () => {
   });
 });
 
+describe("composeBrief — service footer + calm ongoing copy", () => {
+  it("footer: lifecycle-driven service dot + queue-driven system dot, in order", () => {
+    const model = compose(operatingFacts({ services: services({ ready: 2, building: 1 }) }), {
+      kind: "operating",
+      calm: false,
+    });
+    expect(model.footer.dots.map((d) => d.key)).toEqual(["services", "system", "masking", "cost"]);
+    // Ongoing builds are named as ongoing — never "alla i drift".
+    expect(model.footer.dots[0]).toMatchObject({
+      tone: "positive",
+      label: "footer.servicesOngoing",
+    });
+    // Failed jobs land on the SYSTEM dot: it reports processing, not services.
+    expect(model.footer.dots[1]).toMatchObject({ tone: "negative", label: "footer.systemIssues" });
+  });
+
+  it("attention flips the service dot to warning; all-ready claims i drift", () => {
+    const warn = compose(operatingFacts({ services: services({ attention: 1, ready: 3 }) }), {
+      kind: "operating",
+      calm: false,
+    });
+    expect(warn.footer.dots[0]).toMatchObject({
+      tone: "warning",
+      label: "footer.servicesAttention",
+    });
+    const ready = compose(operatingFacts({ services: services({ ready: 3 }) }), {
+      kind: "operating",
+      calm: false,
+    });
+    expect(ready.footer.dots[0]).toMatchObject({
+      tone: "positive",
+      label: "footer.servicesReady",
+    });
+  });
+
+  it("no service dot when the facet is hidden or the instance has no services", () => {
+    const hidden = compose(operatingFacts(), { kind: "operating", calm: false });
+    expect(hidden.footer.dots.map((d) => d.key)).toEqual(["system", "masking", "cost"]);
+    const zero = compose(operatingFacts({ services: services() }), {
+      kind: "operating",
+      calm: false,
+    });
+    expect(zero.footer.dots.map((d) => d.key)).toEqual(["system", "masking", "cost"]);
+  });
+
+  it("calm day with ongoing builds says ongoing — never 'allt i synk'", () => {
+    const model = compose(
+      facts({
+        chain: completeChain(),
+        trackingEnabled: true,
+        services: services({ building: 2, ready: 1 }),
+        queries: { windowDays: 1, total: 12, weak: [], top: [] },
+      }),
+      { kind: "operating", calm: true },
+    );
+    expect((model.headline[0] as { text: string }).text).toBe("operating.headlineCalmOngoing");
+    expect(model.paragraphs[0]!.map((s) => s.text).join("")).toContain("operating.pCalmOngoing");
+    expect(model.actions).toHaveLength(0);
+  });
+});
+
 describe("composeBrief — links come from fact objects only", () => {
   it("every href in a loaded brief is a known object route", () => {
     const model = compose(operatingFacts(), { kind: "operating", calm: false });
@@ -173,11 +234,11 @@ describe("composeBrief — links come from fact objects only", () => {
 });
 
 describe("composeBrief — mode sections", () => {
-  it("mode 01: the empty brief leads with the service builder, two actions only", () => {
+  it("mode 01: the empty brief leads only with the service builder", () => {
     const model = compose(facts(), { kind: "empty" });
     // No chain pedagogy in the getting-started brief — the builder owns the journey.
     expect(model.section).toEqual({ kind: "none" });
-    expect(model.actions.map((a) => a.id)).toEqual(["build", "add-source"]);
+    expect(model.actions.map((a) => a.id)).toEqual(["build"]);
     expect(model.actions[0]!.behavior).toEqual({ type: "href", href: "/services/new" });
   });
 

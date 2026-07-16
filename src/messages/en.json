@@ -620,6 +620,9 @@
     "submenuToggle": "Toggle submenu",
     "groups": {
       "services": "AI services",
+      "activity": "Activity and attention",
+      "advanced": "Technical configuration",
+      "system": "System",
       "quality": "Quality",
       "operations": "Operations",
       "reference": "Reference",
@@ -724,6 +727,7 @@
     "placeholder": "Jump to…",
     "noMatches": "No matches",
     "actionsHeading": "Actions",
+    "newService": "Create AI service",
     "hints": {
       "navigate": "navigate",
       "select": "select",
@@ -1047,14 +1051,35 @@
       "exceeded": "Cost cap reached: {scopes} hit the cap and new paid calls are blocked."
     }
   },
-  "GoalFunnel": {
-    "paletteCommand": "Describe a goal — set up knowledge for an outcome",
-    "splitMenuAria": "More ways to create",
-    "menuItem": "Build from goal",
-    "menuItemDescription": "AI suggests a space and sources"
+  "Overview": {
+    "metaTitle": "Overview",
+    "title": "Overview",
+    "subtitle": "Your AI services: where they stand right now and what happened since your last visit.",
+    "summary": {
+      "attention": "{count} of {total, plural, one {# service} other {# services}} need your attention.",
+      "mixed": "{ready, plural, one {# service} other {# services}} live, {ongoing} in progress.",
+      "buildingOnly": "{count, plural, one {# service is being built} other {# services are being built}} — none is live yet.",
+      "allReady": "{count, plural, one {Your AI service is live} other {All # services are live}} with no known issues."
+    },
+    "sections": {
+      "attention": "Needs your attention",
+      "ongoing": "In progress",
+      "ready": "Live",
+      "sinceLast": "Since last time"
+    },
+    "viewAll": "View all services ({count, plural, one {# more} other {# more}})",
+    "empty": {
+      "title": "Build your first AI service",
+      "body": "An AI service brings everything together: describe what it should do, upload the knowledge it should master, and publish it where your users are. Test, follow up, and update from the service's own page."
+    },
+    "row": {
+      "open": "Open service",
+      "queries7d": "{count, plural, =1 {1 question} other {# questions}} last 7 days",
+      "zeroHit": "{count} with no source hit",
+      "publishing": "Publishing in progress"
+    }
   },
   "Brief": {
-    "metaTitle": "Overview",
     "dateline": {
       "firstVisit": "first time here",
       "yesterday": "since yesterday",
@@ -1078,8 +1103,7 @@
       "headline": "Welcome. Ladan is empty — build your first AI service.",
       "p1": "An [strong]AI service[/strong] is where everything comes together: you describe what the service should do, upload the documents it should know, choose how it may behave, and publish it to an existing Eneo assistant. Test, monitor, and update — all from the service's own page.",
       "p2": "It usually takes [strong]under ten minutes[/strong] from description to the first answered question.",
-      "actionBuild": "Build your first AI service",
-      "actionAddSource": "Add a source manually"
+      "actionBuild": "Build your first AI service"
     },
     "chain": {
       "introHeading": "How it fits together",
@@ -1183,8 +1207,10 @@
       "headlineBrokenNoQuestions": "{jobs, plural, one {# job needs your help} other {# jobs need your help}} — the content is falling behind its source.",
       "headlineSteadyNoQuestions": "No questions {window} — but not everything is in sync yet.",
       "headlineCalm": "Everything is in sync.",
+      "headlineCalmOngoing": "All calm — builds in progress.",
       "pCalm": "{count} questions {window} — all got good answers. Nothing needs you today.",
       "pCalmNoQuestions": "No questions {window} — and nothing needs you today.",
+      "pCalmOngoing": "{count, plural, one {One service is still being built} other {# services are still being built}}.",
       "windowDay": "since yesterday",
       "windowWeekend": "over the weekend",
       "windowDays": "over the last {days} days",
@@ -1209,8 +1235,11 @@
       "questionWeak": "weak hit"
     },
     "footer": {
-      "servicesOk": "All services active",
-      "servicesIssues": "{count, plural, one {# job needs attention} other {# jobs need attention}}",
+      "servicesAttention": "{count, plural, one {# service needs action} other {# services need action}}",
+      "servicesOngoing": "Services: {ready} live, {ongoing} in progress",
+      "servicesReady": "{count, plural, one {The service is live} other {All # services live}}",
+      "systemOk": "Processing in sync",
+      "systemIssues": "{count, plural, one {# job needs action} other {# jobs need action}}",
       "maskingOn": "Masking active",
       "cost": "Cost {month}: {amount}",
       "statusLink": "Full picture"
@@ -2308,16 +2337,9 @@
       "page": "Go to page {page}"
     },
     "newDialog": {
-      "openButton": "New knowledge space",
-      "openGoal": "Build from a goal",
-      "moreOptions": "More create options",
-      "menuGoal": "From a goal",
-      "menuGoalDescription": "AI proposes the space and sources",
-      "menuGoalUnavailable": "Requires a helper model",
-      "menuManual": "Blank knowledge space",
-      "menuManualDescription": "Create one and add sources yourself",
-      "title": "Create knowledge space",
-      "description": "Pick the stable identity and embedding model for this knowledge space. Add sources and expose it through MCP afterward.",
+      "openButton": "Build knowledge package",
+      "title": "Build advanced knowledge package",
+      "description": "Create a standalone knowledge space, then add sources. This flow stops at knowledge — access and publication are managed from a service.",
       "slugLabel": "Slug",
       "slugPlaceholder": "my-knowledge-space",
       "slugInvalid": "Use lowercase letters, numbers and hyphens only (no leading or trailing hyphen).",
@@ -3110,23 +3132,12 @@
     "toastSaved": "Prompts saved.",
     "toastFailed": "Could not save prompts."
   },
-  "GoalExamples": {
-    "labelPlaceholder": "Label, e.g. Answer customers about returns",
-    "valuePlaceholder": "The sentence to prefill, e.g. I'm building an assistant that …",
-    "badgeStandard": "Standard",
-    "removeExample": "Remove example",
-    "addExample": "Add example",
-    "emptyHint": "No examples — the wizard shows no example row. Add one or turn off Customize.",
-    "toastSaved": "Examples saved.",
-    "toastFailed": "Could not save examples."
-  },
   "Settings": {
     "metaTitle": "Settings",
     "title": "Settings",
     "subtitle": "Instance-wide settings for this Ladan deployment.",
     "nav": {
       "allmant": "General",
-      "bygg": "Build wizard",
       "marke": "Branding"
     },
     "footer": {
@@ -3485,6 +3496,7 @@
         "updated": "Updated {time}"
       },
       "testService": "Test the service",
+      "openSpace": "Open {integration} space",
       "checklist": {
         "header": {
           "ready": "Ready to use",
@@ -3517,7 +3529,11 @@
         "audienceBody": "Insights and evaluations can then be followed per user group, and the assistant can suggest tone and example questions that fit the recipients.",
         "audienceCta": "Set audience",
         "testTitle": "Test the service",
-        "testBody": "Everything looks good. Try the service in the sandbox to see how it answers.",
+        "testBody": "Everything looks good. Open the exact assistant chat and ask a representative question.",
+        "openSpaceTitle": "Open the destination space",
+        "openSpaceBody": "This advanced channel has no direct end-user test surface. Open the space to inspect the publication.",
+        "readyTitle": "Service ready",
+        "readyBody": "Everything looks good. This channel has no launchable user surface in Ladan.",
         "publishFailedTitle": "Publishing failed",
         "publishFailedBody": "The channel {label} could not be published. The error is recorded on the channel — retry from there.",
         "publishFailedCta": "Go to channels"
@@ -3657,9 +3673,10 @@
       "toastErrorFallback": "The action could not be completed.",
       "indexingChip": "Indexing {ready}/{total}",
       "testInEneo": "Test in Eneo",
+      "openDestination": "Open destination",
       "channelDestination": "Published to {space}",
       "accessAcknowledged": "access acknowledged {time} by {actor}",
-      "publishErrorLine": "The last publish attempt failed: {error}",
+      "publishErrorLine": "The last channel operation failed: {error}",
       "unpublishChannel": "Unpublish",
       "unpublishChannelHint": "Removes the service from its destination, revokes the grant, and removes the channel.",
       "unpublishChannelBlocked": "The channel is already revoked — detach it instead.",
@@ -3668,9 +3685,9 @@
       "unpublishChannelConfirm": "Unpublish",
       "toastChannelUnpublished": "The channel is unpublished",
       "publication": {
-        "retryCta": "Retry",
-        "retryFailed": "Publishing failed again",
-        "retrySucceeded": "Publishing succeeded",
+        "retryCta": "Synchronize",
+        "retryFailed": "Synchronization failed",
+        "retrySucceeded": "The channel is synchronized",
         "publishCta": "Publish to Eneo",
         "publishTitle": "Publish to Eneo",
         "publishLede": "The service is published to an existing Eneo space with a new dedicated grant, locked to exactly the service's knowledge and capabilities.",
@@ -3683,23 +3700,15 @@
         "title": "Imported service — review before it counts as ready",
         "body": "This service was created automatically from an existing grant. Check purpose, audience, knowledge, and destination, then confirm the review.",
         "confirmCta": "Mark as reviewed",
-        "confirmed": "The service is reviewed"
+        "confirmed": "The service is reviewed",
+        "check": {
+          "purpose": "Purpose is written in the operator's own words",
+          "audience": "Audience is specified",
+          "unambiguous": "Delivery is unambiguous",
+          "destination": "Destination is identified",
+          "access": "Access boundary is acknowledged"
+        }
       }
-    },
-    "addChannel": {
-      "openButton": "Add channel",
-      "title": "Add channel",
-      "description": "Choose how users should reach this service. Direct MCP creates a dedicated channel that follows the service policy.",
-      "newTitle": "Create a new MCP key",
-      "newDesc": "For your own client (Claude, opencode, any MCP client). The key is locked to the service's knowledge and you get the endpoint URL + key right away.",
-      "keyNameLabel": "Key name",
-      "newNeedsKnowledge": "The service has no knowledge yet — attach a collection first, or the key has nothing to reach.",
-      "newHandoffHint": "After creation you land on the grant page with the endpoint URL and a one-time key to paste into the client.",
-      "chatToolHint": "Want to publish to a chat tool (Eneo, OpenWebUI)?",
-      "chatToolLink": "Open integrations",
-      "createAndConnect": "Create key and connect",
-      "adding": "Adding…",
-      "toastErrorFallback": "The channel could not be added."
     },
     "builder": {
       "eyebrow": "Service builder",
@@ -3797,9 +3806,12 @@
         "spaceLabel": "Space",
         "spacePlaceholder": "Choose a space",
         "loadingSpaces": "Fetching spaces …",
-        "assistantLabel": "Assistant (optional)",
+        "assistantLabel": "Assistant",
         "assistantPlaceholder": "Choose an assistant",
-        "assistantHint": "Without an assistant, the service's tools are enabled at the space level.",
+        "assistantHint": "Choose the assistant where users will test and use the service.",
+        "spaceOnlyEnable": "Advanced: publish to the space only",
+        "spaceOnlyDisable": "Require an assistant",
+        "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
         "loadingAssistants": "Fetching assistants …",
         "exactDestination": "{connection} · {space}",
         "membershipNote": "Which users reach the service is controlled by the Eneo space's membership — Ladan cannot see or control it.",
@@ -3813,12 +3825,13 @@
         "rowKnowledge": "Knowledge",
         "rowDocuments": "Documents",
         "rowDocumentsCount": "{count, plural, one {# document} other {# documents}}",
+        "rowDocumentStatuses": "{accepted} accepted · {ready} ready · {pending} indexing · {failed} failed",
         "rowBehavior": "Behaviour",
         "rowDestination": "Destination",
         "rowAccess": "Access",
         "rowAccessScope": "Dedicated grant with exactly the service's knowledge and capabilities",
         "rowEmpty": "Not chosen yet",
-        "noDocumentsWarning": "No documents uploaded yet — the service can be published but has nothing to answer from.",
+        "noDocumentsWarning": "Upload at least one document before the service can be published.",
         "publishNote": "Publishing starts immediately; document indexing continues in the background and is visible on the service page.",
         "publishCta": "Publish the service",
         "publishing": "Publishing …",
@@ -3829,14 +3842,17 @@
     "migrationInbox": {
       "title": "Migration inbox",
       "lede": "Existing deliveries that are not services yet. Safe ones import automatically; the rest need narrowing first.",
-      "migrateCta": "{count, plural, one {Import # safe service} other {Import # safe services}}",
+      "migrateCta": "{count, plural, one {Retry automatic import for # service} other {Retry automatic import for # services}}",
       "migrated": "{count, plural, =0 {Nothing to import} one {# service imported — review it} other {# services imported — review them}}",
       "narrowGrant": "Narrow the grant",
       "reason": {
         "unrestricted": "Unrestricted knowledge",
         "privileged": "Privileged capabilities",
-        "implicitCapabilities": "Capabilities not explicit"
-      }
+        "implicitCapabilities": "Capabilities not explicit",
+        "multipleDeliveries": "Multiple delivery modes"
+      },
+      "detectedDeliveries": "Detected deliveries: {deliveries}",
+      "directMcp": "Direct MCP"
     }
   },
   "ApiKeys": {
@@ -5856,6 +5872,18 @@
     }
   },
   "Errors": {
+    "services": {
+      "noKnowledge": "Add a knowledge space before publishing the service.",
+      "noDocuments": "Upload at least one document before publishing the service.",
+      "noUsableDocuments": "Every uploaded document has failed. Retry at least one document before publishing.",
+      "accessAckRequired": "Acknowledge where user access is controlled before publishing the service.",
+      "assistantRequired": "Choose an Eneo assistant, or explicitly enable the advanced space-only option.",
+      "migrationPurposeRequired": "Replace the imported placeholder with the service's real purpose.",
+      "migrationAudienceRequired": "Specify who the service is for before confirming the migration.",
+      "migrationDestinationRequired": "Identify the managed channel's destination before confirming the migration.",
+      "migrationAccessAckRequired": "Acknowledge where user access is controlled before confirming the migration.",
+      "migrationAmbiguousDelivery": "The service has multiple or missing deliveries. Resolve them before confirming the migration."
+    },
     "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",
     "templateSetupUnsupported": "This template does not support guided setup.",

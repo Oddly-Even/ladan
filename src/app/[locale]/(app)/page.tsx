@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Blocks } from "lucide-react";
 import { getFormatter, getLocale, getNow, getTranslations } from "next-intl/server";
 
 import { authorize } from "@/lib/auth/authz";
@@ -13,39 +14,58 @@ import { enqueueBriefEnrich } from "@/lib/queue/eval-queue";
 import { REPORTING_TIME_ZONE } from "@/lib/usage/period";
 import { formatCost } from "@/lib/format";
 import { logger } from "@/lib/logger";
-import { listCollectionsWithStats } from "@/lib/providers/collections";
-import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
+import {
+  loadServiceCommandView,
+  OVERVIEW_PREVIEW_CAP,
+  type ServiceCommandView,
+} from "@/lib/services/command-view";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
 import { BriefView } from "./_components/brief/brief-view";
-import type { BriefAddSourceProps } from "./_components/brief/brief-actions";
+import { ServiceLedgerSection } from "./_components/overview-service-ledger";
+import { ServiceCreateActions } from "./services/_components/service-create-actions";
 
 export const dynamic = "force-dynamic";
 
-const log = logger.child({ component: "brief-page" });
+const log = logger.child({ component: "overview-page" });
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("Brief");
+  const t = await getTranslations("Overview");
   return { title: t("metaTitle") };
 }
 
 /**
- * Morgonbriefen — the Översikt page. Deterministic on every render: record the
- * visit, load the facts the operator's ability may see, resolve the life-phase
- * mode, compose the templated brief. The LLM layer (mode 04's headline +
- * lead-ins) is read from the day cache when its facts signature matches;
- * otherwise the templated text renders NOW and generation is enqueued in the
- * background — the page is never blocked by, and can never break on, the LLM.
+ * Översikt — the operator command view. Leads with service state and one
+ * concrete next action per service; the morning brief is the compact
+ * secondary "Sedan sist" section below the ledger. Deterministic on every
+ * render: the LLM layer (mode 04's headline + lead-ins) is read from the day
+ * cache when its facts signature matches; otherwise the templated text
+ * renders NOW and generation is enqueued in the background — the page is
+ * never blocked by, and can never break on, the LLM.
  */
-export default async function BriefPage() {
+export default async function OverviewPage() {
   const auth = await authorize();
-  const [{ prevVisitAt }, t, format, now, locale] = await Promise.all([
-    recordBriefVisit(auth.user.id),
-    getTranslations("Brief"),
-    getFormatter(),
-    getNow(),
-    getLocale(),
-  ]);
+  const { ability } = auth;
+  const [{ prevVisitAt }, t, tServices, tBrief, format, now, locale, services] = await Promise.all(
+    [
+      recordBriefVisit(auth.user.id),
+      getTranslations("Overview"),
+      getTranslations("Services"),
+      getTranslations("Brief"),
+      getFormatter(),
+      getNow(),
+      getLocale(),
+      ability.can("read", "Service")
+        ? loadServiceCommandView()
+        : Promise.resolve<ServiceCommandView | null>(null),
+    ],
+  );
 
-  const facts = await loadBriefFacts(auth.ability, { prevVisitAt, now });
+  const facts = await loadBriefFacts(ability, {
+    prevVisitAt,
+    now,
+    services: services ? { total: services.total, counts: services.counts } : null,
+  });
   const mode = resolveBriefMode(facts);
 
   // Mode 04 (non-calm) carries the LLM layer. Cache hit on (day, locale,
@@ -77,7 +97,7 @@ export default async function BriefPage() {
   }
 
   const i18n: BriefI18n = {
-    t: (key, values) => t(key, values),
+    t: (key, values) => tBrief(key, values),
     formatDate: (d) =>
       format.dateTime(d, {
         weekday: "long",
@@ -94,23 +114,98 @@ export default async function BriefPage() {
 
   const model = composeBrief(facts, mode, i18n, enrichment);
 
-  // Mode 01's "Lägg till en källa manuellt" mounts the shared source-type
-  // picker, which wants the collection + embedding-model options (both trivial
-  // reads on an empty instance).
-  let addSource: BriefAddSourceProps | null = null;
-  if (model.actions.some((a) => a.behavior.type === "addSource")) {
-    const [collections, modelOptions] = await Promise.all([
-      listCollectionsWithStats(),
-      listEmbeddingModelOptions(),
-    ]);
-    addSource = {
-      availableCollections: collections
-        .filter((c) => !c.externallyManaged)
-        .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName })),
-      embeddingModels: modelOptions.models,
-      defaultEmbeddingModelId: modelOptions.defaultId ?? undefined,
-    };
-  }
+  const canCreate = ability.can("create", "Service");
+  const canEdit = ability.can("update", "Service");
+  const trackingEnabled = services !== null && services.queryStats !== null;
 
-  return <BriefView model={model} addSource={addSource} />;
+  // On a service-less empty instance the mode-01 brief and the empty state
+  // would say the same thing — the empty state IS the journey, so the brief
+  // section collapses. Everywhere else "Sedan sist" renders.
+  const showBrief = !(services !== null && services.total === 0 && mode.kind === "empty");
+
+  return (
+    <div className="grid gap-7">
+      <PageHeader
+        title={t("title")}
+        subtitle={t("subtitle")}
+        action={canCreate ? <ServiceCreateActions /> : undefined}
+      />
+
+      {services !== null && services.total === 0 ? (
+        <EmptyState
+          icon={<Blocks className="size-5" strokeWidth={1.75} aria-hidden />}
+          title={t("empty.title")}
+          description={t("empty.body")}
+          primaryAction={canCreate ? <ServiceCreateActions /> : undefined}
+        />
+      ) : services !== null ? (
+        <>
+          <p className="text-fg-2 -mt-2 max-w-[62ch] text-[14px] leading-relaxed">
+            {serviceSummary(services, t)}
+          </p>
+
+          <ServiceLedgerSection
+            id="attention-services"
+            heading={t("sections.attention")}
+            services={services.attention}
+            queryStats={services.queryStats}
+            trackingEnabled={trackingEnabled}
+            canEdit={canEdit}
+            overflowCount={0}
+            t={t}
+            tServices={tServices}
+          />
+          <ServiceLedgerSection
+            id="ongoing-services"
+            heading={t("sections.ongoing")}
+            services={services.ongoing.slice(0, OVERVIEW_PREVIEW_CAP)}
+            queryStats={services.queryStats}
+            trackingEnabled={trackingEnabled}
+            canEdit={canEdit}
+            overflowCount={Math.max(0, services.ongoing.length - OVERVIEW_PREVIEW_CAP)}
+            t={t}
+            tServices={tServices}
+          />
+          <ServiceLedgerSection
+            id="ready-services"
+            heading={t("sections.ready")}
+            services={services.ready.slice(0, OVERVIEW_PREVIEW_CAP)}
+            queryStats={services.queryStats}
+            trackingEnabled={trackingEnabled}
+            canEdit={canEdit}
+            overflowCount={Math.max(0, services.ready.length - OVERVIEW_PREVIEW_CAP)}
+            t={t}
+            tServices={tServices}
+          />
+        </>
+      ) : null}
+
+      {showBrief ? (
+        <section
+          aria-labelledby="since-last-title"
+          className="border-border-subtle grid gap-5 border-t pt-6"
+        >
+          <h2
+            id="since-last-title"
+            className="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.08em] uppercase"
+          >
+            {t("sections.sinceLast")}
+          </h2>
+          <BriefView model={model} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+type OverviewT = Awaited<ReturnType<typeof getTranslations<"Overview">>>;
+
+/** Plain-language conclusion over the lifecycle counts — attention first. */
+function serviceSummary(services: ServiceCommandView, t: OverviewT): string {
+  const c = services.counts;
+  const ongoing = c.draft + c.building + c.updating;
+  if (c.attention > 0) return t("summary.attention", { count: c.attention, total: services.total });
+  if (ongoing > 0 && c.ready > 0) return t("summary.mixed", { ready: c.ready, ongoing });
+  if (ongoing > 0) return t("summary.buildingOnly", { count: ongoing });
+  return t("summary.allReady", { count: c.ready });
 }

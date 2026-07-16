@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import {
+  ArrowUpRight,
   ArrowRight,
   Check,
   ChevronDown,
@@ -22,6 +23,10 @@ import { authorize } from "@/lib/auth/authz";
 import { loadUserById } from "@/lib/auth/users";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listConnections } from "@/lib/eneo/connection";
+import {
+  resolveServiceAccessBoundaryGuidance,
+  resolveServiceLaunchTarget,
+} from "@/lib/integrations/registry";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
@@ -39,7 +44,6 @@ import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ChannelIcon, channelLine } from "../_components/channel-meta";
 import { issueContent, topIssue } from "../_components/issue-content";
-import { AddChannelDialog } from "./_components/add-channel-dialog";
 import { EditServiceDialog } from "./_components/edit-service-dialog";
 import { MigrationReviewCard } from "./_components/migration-review-card";
 import { ServiceBehaviorSwitches } from "./_components/service-behavior-switches";
@@ -89,7 +93,7 @@ function rowForIssue(kind: ServiceLifecycleIssue["kind"]): "knowledge" | "channe
     case "sourceAttention":
       return "knowledge";
     case "noChannel":
-    case "publishFailed":
+    case "channelOperationFailed":
     case "migrationUnreviewed":
     case "channelOutOfSync":
     case "channelWaiting":
@@ -155,18 +159,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
 
   // "Test the service" targets the actual destination: the Eneo space the
   // channel was published to (never the low-level grant tools page).
-  const eneoByConnection = new Map(eneoConnections.map((c) => [c.id, c]));
   const publishedChannel = channels.find(
     (c) => !c.grantRevoked && c.mode === "managed_integration" && c.publicationTarget !== null,
   );
-  const eneoTestHref = (() => {
-    const target = publishedChannel?.publicationTarget;
-    if (!target || target.targetType !== "eneo") return null;
-    const connection = eneoByConnection.get(target.connectionId);
-    if (!connection) return null;
-    const origin = connection.baseUrl.replace(/\/api\/v\d+\/?$/, "").replace(/\/$/, "");
-    return `${origin}/spaces/${target.targetRef}`;
-  })();
+  const launchTarget = publishedChannel?.publicationTarget
+    ? await resolveServiceLaunchTarget(publishedChannel.publicationTarget)
+    : null;
 
   // The acknowledgment stores an audit actor ref (a user id for sessions) —
   // resolve it to a display name so the channel row never shows a raw UUID.
@@ -198,8 +196,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const attentionByCollection = new Map(sourceAttention.map((s) => [s.collectionId, s.count]));
 
   const liveChannels = channels.filter((c) => !c.grantRevoked);
-  const primaryChannel =
-    liveChannels.find((c) => c.mode === "direct_mcp") ?? liveChannels[0] ?? null;
   const audienceMissing = lifecycle.recommendations.some((r) => r.kind === "audienceMissing");
 
   const editDialogProps = {
@@ -272,24 +268,16 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         }
         action={
           <div className="flex items-center gap-2">
-            {eneoTestHref ? (
+            {launchTarget ? (
               <a
-                href={eneoTestHref}
+                href={launchTarget.href}
                 target="_blank"
                 rel="noreferrer"
                 className="border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors"
               >
                 <Play className="size-3.5" aria-hidden />
-                {t("detail.testInEneo")}
+                {t(launchTarget.kind === "test" ? "detail.testService" : "detail.openDestination")}
               </a>
-            ) : primaryChannel ? (
-              <Link
-                href={`/api-keys/${primaryChannel.apiKeyId}?tab=tools`}
-                className="border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors"
-              >
-                <Play className="size-3.5" aria-hidden />
-                {t("detail.testService")}
-              </Link>
             ) : null}
             {canManage ? <EditServiceDialog {...editDialogProps} /> : null}
             {canManage ? (
@@ -307,7 +295,25 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <ServiceSectionNav sections={sections} ariaLabel={t("detail.sectionNavLabel")} />
 
       {detail.origin === "migrated" && detail.migrationReviewedAt === null && canManage ? (
-        <MigrationReviewCard slug={detail.slug} />
+        <MigrationReviewCard
+          slug={detail.slug}
+          checks={{
+            purpose: !detail.purpose.startsWith("Importerad från åtkomsten"),
+            audience: Boolean(detail.audience?.trim()),
+            unambiguous: detail.channels.length === 1,
+            destination:
+              detail.channels.length === 1 &&
+              (detail.channels[0]?.mode !== "managed_integration" ||
+                detail.channels[0]?.publicationTarget !== null),
+            access:
+              detail.channels.length === 1 &&
+              (detail.channels[0]?.mode !== "managed_integration" ||
+                !detail.channels[0]?.publicationTarget ||
+                resolveServiceAccessBoundaryGuidance(detail.channels[0].publicationTarget)?.kind !==
+                  "external-membership" ||
+                detail.channels[0]?.accessAcknowledgedAt !== null),
+          }}
+        />
       ) : null}
 
       {/* Översikt — the service's state in the operator's vocabulary. */}
@@ -337,7 +343,10 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             audienceMissing={audienceMissing}
             canManage={canManage}
             editDialogProps={editDialogProps}
-            primaryChannelApiKeyId={primaryChannel?.apiKeyId ?? null}
+            launchTarget={launchTarget}
+            launchIntegrationLabel={
+              publishedChannel?.publicationPresentation?.integrationLabel ?? null
+            }
             t={t}
           />
         </div>
@@ -485,12 +494,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                   connections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
                 />
               ) : null}
-              <AddChannelDialog
-                slug={detail.slug}
-                serviceName={detail.name}
-                knowledgeCollectionIds={detail.collections.map((c) => c.collectionId)}
-                capabilities={detail.capabilityScope}
-              />
             </div>
           ) : null}
         </div>
@@ -510,13 +513,15 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                 ) : undefined
               }
               secondaryAction={
-                <Link
-                  href="/integrations"
-                  className="text-brand inline-flex items-center gap-1 text-[13px] font-medium underline-offset-4 hover:underline"
-                >
-                  {t("detail.noChannelsCta")}
-                  <ArrowRight className="size-3.5" aria-hidden />
-                </Link>
+                canManageChannels ? (
+                  <Link
+                    href={`/integrations?next=${encodeURIComponent(`/services/${detail.slug}`)}`}
+                    className="text-brand inline-flex items-center gap-1 text-[13px] font-medium underline-offset-4 hover:underline"
+                  >
+                    {t("detail.noChannelsCta")}
+                    <ArrowRight className="size-3.5" aria-hidden />
+                  </Link>
+                ) : undefined
               }
             />
           </Card>
@@ -575,11 +580,10 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                           <p className="text-muted-foreground truncate text-[12px]">
                             {t("detail.channelDestination", {
                               space:
-                                channel.publicationTarget.targetName ??
-                                channel.publicationTarget.targetRef,
+                                channel.publicationPresentation?.destinationLabel ?? channel.label,
                             })}
-                            {channel.publicationTarget.assistantName
-                              ? ` · ${channel.publicationTarget.assistantName}`
+                            {channel.publicationPresentation?.surfaceLabel
+                              ? ` · ${channel.publicationPresentation.surfaceLabel}`
                               : ""}
                             {channel.accessAcknowledgedAt
                               ? ` · ${t("detail.accessAcknowledged", {
@@ -595,16 +599,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {channel.lastPublishError && !channel.grantRevoked && canManageChannels ? (
+                      {channel.lastOperationError && !channel.grantRevoked && canManageChannels ? (
                         <RetryPublicationButton slug={detail.slug} apiKeyId={channel.apiKeyId} />
                       ) : null}
-                      <Link
-                        href={`/api-keys/${channel.apiKeyId}`}
-                        className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
-                      >
-                        {t("openGrant")}
-                        <ArrowRight className="size-3.5" aria-hidden />
-                      </Link>
                       {canManageChannels ? (
                         <ChannelRowMenu
                           slug={detail.slug}
@@ -615,42 +612,17 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       ) : null}
                     </div>
                   </div>
-                  {channel.lastPublishError ? (
+                  {channel.lastOperationError ? (
                     <div className="border-warning/30 bg-warning-muted/50 mt-1 flex items-start gap-2 rounded-md border px-3 py-2 text-[12.5px] leading-relaxed">
                       <CircleAlert className="text-warning mt-0.5 size-3.5 shrink-0" aria-hidden />
                       <span className="min-w-0">
-                        {t("detail.publishErrorLine", { error: channel.lastPublishError })}
+                        {t("detail.publishErrorLine", { error: channel.lastOperationError })}
                       </span>
                     </div>
                   ) : null}
                 </div>
               );
             })}
-            <div className="bg-surface-2/50 flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase">
-                  {t("detail.moreModes")}
-                </span>
-                {(["direct_mcp", "managed_integration", "completion_chat"] as const).map((mode) => (
-                  <span
-                    key={mode}
-                    className="border-border-subtle bg-background text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-[0.05em] uppercase"
-                  >
-                    <ChannelIcon channel={null} mode={mode} />
-                    {t(`mode.${mode}`)}
-                  </span>
-                ))}
-              </div>
-              {canManageChannels ? (
-                <AddChannelDialog
-                  slug={detail.slug}
-                  serviceName={detail.name}
-                  knowledgeCollectionIds={detail.collections.map((c) => c.collectionId)}
-                  capabilities={detail.capabilityScope}
-                  variant="link"
-                />
-              ) : null}
-            </div>
           </Card>
         )}
       </section>
@@ -995,14 +967,16 @@ function NextStepCard({
   audienceMissing,
   canManage,
   editDialogProps,
-  primaryChannelApiKeyId,
+  launchTarget,
+  launchIntegrationLabel,
   t,
 }: {
   overview: ServiceOverview;
   audienceMissing: boolean;
   canManage: boolean;
   editDialogProps: React.ComponentProps<typeof EditServiceDialog>;
-  primaryChannelApiKeyId: string | null;
+  launchTarget: Awaited<ReturnType<typeof resolveServiceLaunchTarget>>;
+  launchIntegrationLabel: string | null;
   t: ServicesT;
 }) {
   const { detail, lifecycle } = overview;
@@ -1016,7 +990,7 @@ function NextStepCard({
     title = t("detail.nextStep.noKnowledgeTitle");
     body = t("detail.nextStep.noKnowledgeBody");
     cta = <NextStepLink href="#knowledge" label={t("detail.nextStep.noKnowledgeCta")} />;
-  } else if (top?.kind === "publishFailed") {
+  } else if (top?.kind === "channelOperationFailed") {
     title = t("detail.nextStep.publishFailedTitle");
     body = t("detail.nextStep.publishFailedBody", { label: top.channelLabel });
     cta = <NextStepLink href="#channels" label={t("detail.nextStep.publishFailedCta")} />;
@@ -1041,13 +1015,32 @@ function NextStepCard({
       />
     ) : null;
   } else {
-    title = t("detail.nextStep.testTitle");
-    body = t("detail.nextStep.testBody");
-    cta = primaryChannelApiKeyId ? (
-      <NextStepLink
-        href={`/api-keys/${primaryChannelApiKeyId}?tab=tools`}
-        label={t("detail.testService")}
-      />
+    const isTest = launchTarget?.kind === "test";
+    const isSpace = launchTarget?.kind === "open-space";
+    title = isTest
+      ? t("detail.nextStep.testTitle")
+      : isSpace
+        ? t("detail.nextStep.openSpaceTitle")
+        : t("detail.nextStep.readyTitle");
+    body = isTest
+      ? t("detail.nextStep.testBody")
+      : isSpace
+        ? t("detail.nextStep.openSpaceBody")
+        : t("detail.nextStep.readyBody");
+    cta = launchTarget ? (
+      <a
+        href={launchTarget.href}
+        target="_blank"
+        rel="noreferrer"
+        className="text-brand-strong hover:text-brand inline-flex items-center gap-1.5 text-[12.5px] font-medium"
+      >
+        {isTest
+          ? t("detail.testService")
+          : isSpace
+            ? t("detail.openSpace", { integration: launchIntegrationLabel ?? "Eneo" })
+            : t("detail.openDestination")}
+        <ArrowUpRight className="size-3.5" aria-hidden />
+      </a>
     ) : null;
   }
 

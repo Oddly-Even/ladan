@@ -359,7 +359,6 @@ export default async function ApiKeyDetailPage({
                 // rather than keeping its initial-state snapshot.
                 key={key.collectionIds.join(",")}
                 apiKeyId={key.id}
-                grantName={key.name}
                 surfaces={key.surfaces}
                 collectionIds={key.collectionIds}
                 capabilities={key.capabilities}

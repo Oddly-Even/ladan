@@ -12,7 +12,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
 import { NewCollectionDialog } from "../new-collection-dialog";
-import { GoalFunnelSplitButton } from "../_components/goal-funnel/goal-funnel-split-button";
 import { CollectionsList } from "./collections-list";
 import { type CollectionTableRow } from "./collections-table";
 import { ListFilterControls } from "../_components/list-filter-controls";
@@ -182,12 +181,10 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
         title={t("header.title")}
         subtitle={t("header.subtitle")}
         action={
-          <GoalFunnelSplitButton>
-            <NewCollectionDialog
-              availableModels={modelsWithProvider}
-              defaultEmbeddingModelId={defaultEmbeddingModelId}
-            />
-          </GoalFunnelSplitButton>
+          <NewCollectionDialog
+            availableModels={modelsWithProvider}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+          />
         }
       />
 
@@ -197,12 +194,10 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
           title={t("empty.title")}
           description={t("empty.description")}
           primaryAction={
-            <GoalFunnelSplitButton>
-              <NewCollectionDialog
-                availableModels={modelsWithProvider}
-                defaultEmbeddingModelId={defaultEmbeddingModelId}
-              />
-            </GoalFunnelSplitButton>
+            <NewCollectionDialog
+              availableModels={modelsWithProvider}
+              defaultEmbeddingModelId={defaultEmbeddingModelId}
+            />
           }
           secondaryAction={
             models.length === 0 ? (

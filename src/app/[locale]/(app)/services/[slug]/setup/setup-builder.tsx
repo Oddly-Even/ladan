@@ -26,12 +26,14 @@ import { Link, useRouter } from "@/i18n/navigation";
 import {
   provisionServiceKnowledgeAction,
   publishServiceChannelAction,
+  saveServiceSetupStateAction,
 } from "@/app/actions/services";
 import {
   listProvisionableAssistantsAction,
   listProvisionableSpacesAction,
 } from "@/app/actions/provisioning";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { ServiceSetupState, ServiceSetupStep } from "@/lib/schemas/service";
 import { enabledGroups } from "@/lib/services/capability-groups";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -64,29 +66,130 @@ type Props = {
   hasDefaultModel: boolean;
   eneoConnections: { id: string; label: string }[];
   canPublish: boolean;
+  setupState: ServiceSetupState | null;
 };
 
-type StepId = "knowledge" | "behavior" | "destination" | "review";
+type StepId = ServiceSetupStep;
 const STEPS: StepId[] = ["knowledge", "behavior", "destination", "review"];
 
 export function SetupBuilder(props: Props) {
   const t = useTranslations("Services.builder");
   const router = useRouter();
   const totalFiles = props.knowledge.reduce((n, k) => n + k.files.length, 0);
-
-  const [step, setStep] = useState<StepId>(() =>
-    props.knowledge.length === 0 || totalFiles === 0 ? "knowledge" : "destination",
+  const readyFiles = props.knowledge.reduce(
+    (n, k) => n + k.files.filter((file) => file.status === "ready").length,
+    0,
   );
+  const pendingFiles = props.knowledge.reduce(
+    (n, k) =>
+      n + k.files.filter((file) => file.status === "queued" || file.status === "processing").length,
+    0,
+  );
+  const failedFiles = props.knowledge.reduce(
+    (n, k) => n + k.files.filter((file) => file.status === "failed").length,
+    0,
+  );
+
+  const persistedDraft = props.setupState?.publicationDraft;
+  const persistedTarget = persistedDraft?.target;
+  const persistedEneo = persistedTarget?.type === "eneo" ? persistedTarget : null;
+  const persistedSpaceId =
+    persistedEneo?.space.mode === "existing" ? persistedEneo.space.spaceId : "";
+  const persistedDestinationComplete =
+    persistedSpaceId !== "" &&
+    (persistedEneo?.assistant?.mode === "existing" ||
+      persistedDraft?.allowTargetWithoutUserSurface === true) &&
+    persistedDraft?.accessAcknowledgedAt !== undefined;
+  const requestedStep = props.setupState?.step ?? "knowledge";
+  const initialStep: StepId =
+    props.knowledge.length === 0
+      ? "knowledge"
+      : requestedStep === "review" && !persistedDestinationComplete
+        ? "destination"
+        : requestedStep;
+  const [step, setStep] = useState<StepId>(initialStep);
 
   // Destination state — persisted only at publish (as the channel's intent).
   const [connectionId, setConnectionId] = useState(
-    props.eneoConnections.length === 1 ? (props.eneoConnections[0]?.id ?? "") : "",
+    persistedEneo?.connectionId ??
+      (props.eneoConnections.length === 1 ? (props.eneoConnections[0]?.id ?? "") : ""),
   );
   const [spaces, setSpaces] = useState<{ id: string; name: string }[] | null>(null);
-  const [spaceId, setSpaceId] = useState("");
+  const [spaceId, setSpaceId] = useState(persistedSpaceId);
   const [assistants, setAssistants] = useState<{ id: string; name: string }[] | null>(null);
-  const [assistantId, setAssistantId] = useState("");
-  const [acknowledged, setAcknowledged] = useState(false);
+  const [assistantId, setAssistantId] = useState(
+    persistedEneo?.assistant?.mode === "existing" ? persistedEneo.assistant.assistantId : "",
+  );
+  const [acknowledged, setAcknowledged] = useState(
+    persistedDraft?.accessAcknowledgedAt !== undefined,
+  );
+  const [allowSpaceOnly, setAllowSpaceOnly] = useState(
+    persistedDraft?.allowTargetWithoutUserSurface === true,
+  );
+
+  const persistSetup = useCallback(
+    async (
+      nextStep: StepId,
+      draft?: {
+        connectionId: string;
+        spaceId: string;
+        spaceName: string | null;
+        assistantId: string;
+        assistantName: string | null;
+        acknowledged: boolean;
+        allowSpaceOnly: boolean;
+      },
+    ) => {
+      const publicationDraft =
+        draft?.connectionId && draft.spaceId
+          ? {
+              target: {
+                type: "eneo" as const,
+                connectionId: draft.connectionId,
+                space: { mode: "existing" as const, spaceId: draft.spaceId },
+                ...(draft.assistantId
+                  ? {
+                      assistant: {
+                        mode: "existing" as const,
+                        assistantId: draft.assistantId,
+                      },
+                    }
+                  : {}),
+              },
+              presentation: {
+                integrationLabel: "Eneo",
+                destinationLabel: draft.spaceName ?? draft.spaceId,
+                ...(draft.assistantName ? { surfaceLabel: draft.assistantName } : {}),
+              },
+              ...(draft.acknowledged
+                ? {
+                    accessAcknowledgedAt: new Date().toISOString(),
+                    accessAcknowledgedBy: "operator",
+                  }
+                : {}),
+              ...(draft.allowSpaceOnly ? { allowTargetWithoutUserSurface: true as const } : {}),
+            }
+          : undefined;
+      await saveServiceSetupStateAction(props.slug, {
+        step: nextStep,
+        ...(publicationDraft ? { publicationDraft } : {}),
+      });
+    },
+    [props.slug],
+  );
+
+  function goToStep(next: StepId) {
+    setStep(next);
+    void persistSetup(next, {
+      connectionId,
+      spaceId,
+      spaceName,
+      assistantId,
+      assistantName,
+      acknowledged,
+      allowSpaceOnly,
+    });
+  }
 
   // Poll while any upload is still indexing so per-file states stay live.
   const anyPending = props.knowledge.some((k) =>
@@ -147,6 +250,8 @@ export function SetupBuilder(props: Props) {
     setAssistants(null);
     setAssistantId("");
     setAcknowledged(false);
+    setAllowSpaceOnly(false);
+    void persistSetup(step);
     if (nextConnectionId) fetchSpaces(nextConnectionId);
   }
   function selectSpace(nextSpaceId: string) {
@@ -154,7 +259,47 @@ export function SetupBuilder(props: Props) {
     setAssistants(null);
     setAssistantId("");
     setAcknowledged(false);
+    setAllowSpaceOnly(false);
+    const nextSpaceName = spaces?.find((space) => space.id === nextSpaceId)?.name ?? null;
+    void persistSetup(step, {
+      connectionId,
+      spaceId: nextSpaceId,
+      spaceName: nextSpaceName,
+      assistantId: "",
+      assistantName: null,
+      acknowledged: false,
+      allowSpaceOnly: false,
+    });
     if (connectionId && nextSpaceId) fetchAssistants(connectionId, nextSpaceId);
+  }
+  function selectAssistant(nextAssistantId: string) {
+    setAssistantId(nextAssistantId);
+    setAcknowledged(false);
+    setAllowSpaceOnly(false);
+    void persistSetup(step, {
+      connectionId,
+      spaceId,
+      spaceName,
+      assistantId: nextAssistantId,
+      assistantName:
+        assistants?.find((assistant) => assistant.id === nextAssistantId)?.name ?? null,
+      acknowledged: false,
+      allowSpaceOnly: false,
+    });
+  }
+  function selectSpaceOnly(nextAllowSpaceOnly: boolean) {
+    setAllowSpaceOnly(nextAllowSpaceOnly);
+    if (nextAllowSpaceOnly) setAssistantId("");
+    setAcknowledged(false);
+    void persistSetup(step, {
+      connectionId,
+      spaceId,
+      spaceName,
+      assistantId: nextAllowSpaceOnly ? "" : assistantId,
+      assistantName: nextAllowSpaceOnly ? null : assistantName,
+      acknowledged: false,
+      allowSpaceOnly: nextAllowSpaceOnly,
+    });
   }
 
   // The single-connection default needs its spaces fetched once on first render
@@ -178,9 +323,29 @@ export function SetupBuilder(props: Props) {
   const currentIndex = STEPS.indexOf(step);
 
   const connectionLabel = props.eneoConnections.find((c) => c.id === connectionId)?.label ?? null;
-  const spaceName = spaces?.find((s) => s.id === spaceId)?.name ?? null;
-  const assistantName = assistants?.find((a) => a.id === assistantId)?.name ?? null;
+  const spaceName =
+    spaces?.find((s) => s.id === spaceId)?.name ??
+    (spaceId === persistedSpaceId ? (persistedDraft?.presentation.destinationLabel ?? null) : null);
+  const assistantName =
+    assistants?.find((a) => a.id === assistantId)?.name ??
+    (assistantId !== "" &&
+    persistedEneo?.assistant?.mode === "existing" &&
+    assistantId === persistedEneo.assistant.assistantId
+      ? (persistedDraft?.presentation.surfaceLabel ?? null)
+      : null);
   const destinationChosen = connectionId !== "" && spaceId !== "";
+  const destinationReady =
+    destinationChosen && (assistantId !== "" || allowSpaceOnly) && acknowledged;
+  const maxNavigable =
+    props.knowledge.length === 0
+      ? 1
+      : step === "knowledge"
+        ? 2
+        : step === "behavior"
+          ? 3
+          : destinationReady
+            ? 4
+            : 3;
 
   return (
     <div className="grid gap-7">
@@ -198,8 +363,8 @@ export function SetupBuilder(props: Props) {
           <WizardRail
             steps={stepItems}
             current={currentIndex + 1}
-            maxNavigable={STEPS.length}
-            onStepSelect={(value) => setStep(STEPS[value - 1] ?? "knowledge")}
+            maxNavigable={maxNavigable}
+            onStepSelect={(value) => goToStep(STEPS[value - 1] ?? "knowledge")}
           />
           <p className="text-muted-foreground text-[11.5px] leading-relaxed">
             {t("draftPersists")}
@@ -208,19 +373,20 @@ export function SetupBuilder(props: Props) {
 
         <div className="grid min-w-0 gap-4">
           {step === "knowledge" ? (
-            <KnowledgeStep {...props} onContinue={() => setStep("behavior")} />
+            <KnowledgeStep {...props} onContinue={() => goToStep("behavior")} />
           ) : null}
           {step === "behavior" ? (
             <BehaviorStep
               slug={props.slug}
               capabilities={props.capabilities}
-              onBack={() => setStep("knowledge")}
-              onContinue={() => setStep("destination")}
+              onBack={() => goToStep("knowledge")}
+              onContinue={() => goToStep("destination")}
             />
           ) : null}
           {step === "destination" ? (
             <DestinationStep
               t={t}
+              slug={props.slug}
               canPublish={props.canPublish}
               connections={props.eneoConnections}
               connectionId={connectionId}
@@ -230,20 +396,36 @@ export function SetupBuilder(props: Props) {
               onSpaceChange={selectSpace}
               assistants={assistants}
               assistantId={assistantId}
-              onAssistantChange={setAssistantId}
+              onAssistantChange={selectAssistant}
+              allowSpaceOnly={allowSpaceOnly}
+              onAllowSpaceOnlyChange={selectSpaceOnly}
               acknowledged={acknowledged}
-              onAcknowledgedChange={setAcknowledged}
+              onAcknowledgedChange={(value) => {
+                setAcknowledged(value);
+                void persistSetup("destination", {
+                  connectionId,
+                  spaceId,
+                  spaceName,
+                  assistantId,
+                  assistantName,
+                  acknowledged: value,
+                  allowSpaceOnly,
+                });
+              }}
               connectionLabel={connectionLabel}
               spaceName={spaceName}
               assistantName={assistantName}
-              onBack={() => setStep("behavior")}
-              onContinue={() => setStep("review")}
+              onBack={() => goToStep("behavior")}
+              onContinue={() => goToStep("review")}
             />
           ) : null}
           {step === "review" ? (
             <ReviewStep
               {...props}
               totalFiles={totalFiles}
+              readyFiles={readyFiles}
+              pendingFiles={pendingFiles}
+              failedFiles={failedFiles}
               destination={
                 destinationChosen
                   ? {
@@ -257,7 +439,8 @@ export function SetupBuilder(props: Props) {
                   : null
               }
               acknowledged={acknowledged}
-              onBack={() => setStep("destination")}
+              allowSpaceOnly={allowSpaceOnly}
+              onBack={() => goToStep("destination")}
             />
           ) : null}
         </div>
@@ -308,7 +491,7 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
         {!props.hasDefaultModel ? (
           <PrereqCard
             text={t("noModel")}
-            href="/providers"
+            href={`/providers?next=${encodeURIComponent(`/services/${props.slug}/setup`)}`}
             linkLabel={t("noModelCta")}
             note={t("draftSurvives")}
           />
@@ -426,6 +609,7 @@ function BehaviorStep({
 
 type DestinationStepProps = {
   t: ReturnType<typeof useTranslations<"Services.builder">>;
+  slug: string;
   canPublish: boolean;
   connections: { id: string; label: string }[];
   connectionId: string;
@@ -436,6 +620,8 @@ type DestinationStepProps = {
   assistants: { id: string; name: string }[] | null;
   assistantId: string;
   onAssistantChange: (id: string) => void;
+  allowSpaceOnly: boolean;
+  onAllowSpaceOnlyChange: (value: boolean) => void;
   acknowledged: boolean;
   onAcknowledgedChange: (v: boolean) => void;
   connectionLabel: string | null;
@@ -453,7 +639,7 @@ function DestinationStep(p: DestinationStepProps) {
       <div className="grid gap-4">
         <PrereqCard
           text={t("noConnection")}
-          href="/integrations"
+          href={`/integrations?next=${encodeURIComponent(`/services/${p.slug}/setup`)}`}
           linkLabel={t("noConnectionCta")}
           note={t("draftSurvives")}
         />
@@ -471,6 +657,7 @@ function DestinationStep(p: DestinationStepProps) {
   }
 
   const destinationChosen = p.connectionId !== "" && p.spaceId !== "";
+  const userSurfaceChosen = p.assistantId !== "" || p.allowSpaceOnly;
   return (
     <div className="grid gap-4">
       <Card className="grid gap-4 px-5 py-5">
@@ -543,6 +730,16 @@ function DestinationStep(p: DestinationStepProps) {
               </Select>
             )}
             <p className="text-muted-foreground text-[11.5px]">{t("assistantHint")}</p>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground w-fit text-[12px] underline underline-offset-4"
+              onClick={() => p.onAllowSpaceOnlyChange(!p.allowSpaceOnly)}
+            >
+              {p.allowSpaceOnly ? t("spaceOnlyDisable") : t("spaceOnlyEnable")}
+            </button>
+            {p.allowSpaceOnly ? (
+              <p className="text-warning text-[12px] leading-relaxed">{t("spaceOnlyWarning")}</p>
+            ) : null}
           </div>
         ) : null}
       </Card>
@@ -576,7 +773,10 @@ function DestinationStep(p: DestinationStepProps) {
       ) : null}
 
       <StepFooter onBack={p.onBack}>
-        <Button onClick={p.onContinue} disabled={!destinationChosen || !p.acknowledged}>
+        <Button
+          onClick={p.onContinue}
+          disabled={!destinationChosen || !userSurfaceChosen || !p.acknowledged}
+        >
           {t("continue")}
           <ArrowRight className="size-3.5" aria-hidden />
         </Button>
@@ -592,6 +792,9 @@ function DestinationStep(p: DestinationStepProps) {
 function ReviewStep(
   props: Props & {
     totalFiles: number;
+    readyFiles: number;
+    pendingFiles: number;
+    failedFiles: number;
     destination: {
       connectionId: string;
       spaceId: string;
@@ -601,6 +804,7 @@ function ReviewStep(
       connectionLabel: string | null;
     } | null;
     acknowledged: boolean;
+    allowSpaceOnly: boolean;
     onBack: () => void;
   },
 ) {
@@ -609,7 +813,12 @@ function ReviewStep(
   const router = useRouter();
   const [publishing, setPublishing] = useState(false);
 
-  const readyToPublish = props.destination !== null && props.acknowledged;
+  const readyToPublish =
+    props.destination !== null &&
+    props.acknowledged &&
+    props.totalFiles > 0 &&
+    props.readyFiles + props.pendingFiles > 0 &&
+    (props.destination.assistantId !== null || props.allowSpaceOnly);
 
   function publish() {
     const destination = props.destination;
@@ -618,16 +827,30 @@ function ReviewStep(
     void (async () => {
       try {
         const detail = await publishServiceChannelAction(props.slug, {
-          connectionId: destination.connectionId,
-          spaceId: destination.spaceId,
-          ...(destination.spaceName ? { spaceName: destination.spaceName } : {}),
-          ...(destination.assistantId ? { assistantId: destination.assistantId } : {}),
-          ...(destination.assistantName ? { assistantName: destination.assistantName } : {}),
+          target: {
+            type: "eneo",
+            connectionId: destination.connectionId,
+            space: { mode: "existing", spaceId: destination.spaceId },
+            ...(destination.assistantId
+              ? {
+                  assistant: {
+                    mode: "existing",
+                    assistantId: destination.assistantId,
+                  },
+                }
+              : {}),
+          },
+          presentation: {
+            integrationLabel: "Eneo",
+            destinationLabel: destination.spaceName ?? destination.spaceId,
+            ...(destination.assistantName ? { surfaceLabel: destination.assistantName } : {}),
+          },
           acknowledgeAccess: true,
+          ...(props.allowSpaceOnly ? { allowTargetWithoutUserSurface: true } : {}),
         });
         const channel = detail.channels.find((c) => c.mode === "managed_integration");
-        if (channel?.lastPublishError) {
-          toast.error(t("publishFailed"), { description: channel.lastPublishError });
+        if (channel?.lastOperationError) {
+          toast.error(t("publishFailed"), { description: channel.lastOperationError });
         } else {
           toast.success(t("published"));
         }
@@ -654,7 +877,12 @@ function ReviewStep(
           </ReviewRow>
           <ReviewRow label={t("rowDocuments")}>
             {props.totalFiles > 0
-              ? t("rowDocumentsCount", { count: props.totalFiles })
+              ? t("rowDocumentStatuses", {
+                  accepted: props.totalFiles,
+                  ready: props.readyFiles,
+                  pending: props.pendingFiles,
+                  failed: props.failedFiles,
+                })
               : t("rowEmpty")}
           </ReviewRow>
           <ReviewRow label={t("rowBehavior")}>

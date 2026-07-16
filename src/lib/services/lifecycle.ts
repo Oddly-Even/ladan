@@ -33,7 +33,7 @@ export type ServiceLifecycleIssue =
   /** Declared and connected but empty: no documents uploaded or ingested yet. */
   | { kind: "noDocuments" }
   /** The last publish attempt failed — visible and retryable, never swallowed. */
-  | { kind: "publishFailed"; channelLabel: string; apiKeyId: string; error: string }
+  | { kind: "channelOperationFailed"; channelLabel: string; apiKeyId: string; error: string }
   /** Documents in the service's knowledge failed extraction/indexing. */
   | { kind: "documentsFailed"; count: number }
   /** The channel's downstream tool serves a stale config — re-sync it. */
@@ -94,7 +94,7 @@ export type ChannelLifecycleInput = {
   /** True when a publication destination is persisted on the channel. */
   hasPublicationTarget: boolean;
   /** The last failed publish attempt's error; null after success. */
-  lastPublishError: string | null;
+  lastOperationError: string | null;
 };
 
 export type ServiceLifecycleInputs = {
@@ -113,7 +113,7 @@ export type ServiceLifecycleInputs = {
 
 /** Issue kinds that mean "an operator must act" (the `attention` tier). */
 const ATTENTION_KINDS: ReadonlySet<ServiceLifecycleIssue["kind"]> = new Set([
-  "publishFailed",
+  "channelOperationFailed",
   "documentsFailed",
   "channelOutOfSync",
   "channelWaiting",
@@ -142,12 +142,12 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
       });
       continue;
     }
-    if (channel.lastPublishError !== null) {
+    if (channel.lastOperationError !== null) {
       issues.push({
-        kind: "publishFailed",
+        kind: "channelOperationFailed",
         channelLabel: channel.label,
         apiKeyId: channel.apiKeyId,
-        error: channel.lastPublishError,
+        error: channel.lastOperationError,
       });
     }
     // A managed channel whose persisted intent has no downstream yet and no
@@ -156,7 +156,7 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
     const inFlight =
       channel.mode === "managed_integration" &&
       channel.hasPublicationTarget &&
-      channel.lastPublishError === null &&
+      channel.lastOperationError === null &&
       channel.deliveryState === "waiting";
     if (inFlight) publishPending = true;
 
@@ -177,7 +177,7 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
       channel.deliveryState === "waiting" &&
       channel.mode !== "direct_mcp" &&
       !inFlight &&
-      channel.lastPublishError === null
+      channel.lastOperationError === null
     ) {
       issues.push({
         kind: "channelWaiting",

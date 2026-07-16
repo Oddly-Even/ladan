@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, serviceChannel } from "@/lib/db/schema";
+import { apiKey, auditLog, serviceChannel, uploadedFile } from "@/lib/db/schema";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
@@ -34,10 +34,13 @@ import {
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
-  retryServicePublicationCommand,
+  syncServiceChannelCommand,
+  saveServiceSetupStateCommand,
   unpublishServiceChannelCommand,
+  updateServiceCommand,
 } from "@/lib/commands/services";
 import { loadServiceBySlug } from "@/lib/services/store";
+import { resolveServiceLaunchTarget } from "@/lib/integrations/registry";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register templates (collection create pairs an MCP server).
 import "@/mcp-templates";
@@ -52,6 +55,7 @@ afterEach(() => {
 
 let connectionId: string;
 let collectionId: string;
+let embeddingModelId: string;
 
 beforeEach(async () => {
   await db.execute(
@@ -74,6 +78,7 @@ beforeEach(async () => {
     embeddingModelId: model.id,
   });
   collectionId = c.collection.id;
+  embeddingModelId = model.id;
   const conn = await createEneoConnection({
     label: "Prod Eneo",
     baseUrl: "https://eneo.example.org",
@@ -188,7 +193,44 @@ async function draftWithKnowledge(): Promise<string> {
     purpose: "Svarar på frågor om Kolada",
   });
   await provisionServiceKnowledgeCommand(admin(), detail.slug, { collectionId });
+  await db.insert(uploadedFile).values({
+    collectionId,
+    name: "test.pdf",
+    mimeType: "application/pdf",
+    sizeBytes: 100,
+    status: "queued",
+    embeddingModelId,
+    storageKey: `tests/${detail.slug}/test.pdf`,
+  });
   return detail.slug;
+}
+
+function eneoInput(
+  spaceId: string,
+  opts: { spaceName?: string; label?: string; assistantId?: string } = {},
+) {
+  return {
+    target: {
+      type: "eneo" as const,
+      connectionId,
+      space: { mode: "existing" as const, spaceId },
+      ...(opts.assistantId
+        ? {
+            assistant: {
+              mode: "existing" as const,
+              assistantId: opts.assistantId,
+            },
+          }
+        : {}),
+    },
+    presentation: {
+      integrationLabel: "Eneo",
+      destinationLabel: opts.spaceName ?? spaceId,
+    },
+    acknowledgeAccess: true as const,
+    ...(opts.assistantId ? {} : { allowTargetWithoutUserSurface: true as const }),
+    ...(opts.label ? { label: opts.label } : {}),
+  };
 }
 
 describe("publishServiceChannelCommand", () => {
@@ -199,26 +241,26 @@ describe("publishServiceChannelCommand", () => {
     const bystander = await createApiKey({ name: "Bystander", collectionIds: [collectionId] });
     const slug = await draftWithKnowledge();
 
-    const detail = await publishServiceChannelCommand(admin(), slug, {
-      connectionId,
-      spaceId: spaceUuid,
-      spaceName: "Analysrummet",
-      acknowledgeAccess: true,
-      label: "Eneo · Analysrummet",
-    });
+    const detail = await publishServiceChannelCommand(
+      admin(),
+      slug,
+      eneoInput(spaceUuid, {
+        spaceName: "Analysrummet",
+        label: "Eneo · Analysrummet",
+      }),
+    );
 
     const channel = detail.channels[0]!;
     expect(channel.mode).toBe("managed_integration");
     expect(channel.publicationTarget).toMatchObject({
-      targetType: "eneo",
+      type: "eneo",
       connectionId,
-      targetRef: spaceUuid,
-      targetName: "Analysrummet",
+      space: { mode: "existing", spaceId: spaceUuid },
     });
     expect(channel.accessAcknowledgedAt).not.toBeNull();
     expect(channel.accessAcknowledgedBy).toBe("user-admin");
-    expect(channel.lastPublishAttemptAt).not.toBeNull();
-    expect(channel.lastPublishError).toBeNull();
+    expect(channel.lastOperationAttemptAt).not.toBeNull();
+    expect(channel.lastOperationError).toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).not.toBeNull();
 
     // Dedicated grant: exactly the service's knowledge + behaviour, never a reuse.
@@ -238,37 +280,60 @@ describe("publishServiceChannelCommand", () => {
     const slug = await draftWithKnowledge();
     const spaceUuid = "22222222-2222-2222-2222-222222222222";
 
-    const detail = await publishServiceChannelCommand(admin(), slug, {
-      connectionId,
-      spaceId: spaceUuid,
-      acknowledgeAccess: true,
-    });
+    const detail = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
 
     const channel = detail.channels[0]!;
-    expect(channel.lastPublishError).toBeTruthy();
+    expect(channel.lastOperationError).toBeTruthy();
     expect(channel.publicationTarget).not.toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).toBeNull();
 
     // Eneo comes back (and knows the space this time) — retry with the
     // recorded intent clears the error and records the binding.
     stubEneoWithSpace(spaceUuid);
-    const healed = await retryServicePublicationCommand(admin(), slug, channel.apiKeyId);
+    const healed = await syncServiceChannelCommand(admin(), slug, channel.apiKeyId);
     const healedChannel = healed.channels[0]!;
-    expect(healedChannel.lastPublishError).toBeNull();
+    expect(healedChannel.lastOperationError).toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).not.toBeNull();
+  });
+
+  it("reconciles managed channels after behavior changes and audits the synchronization", async () => {
+    const spaceUuid = "77777777-7777-7777-7777-777777777777";
+    stubEneoWithSpace(spaceUuid);
+    const slug = await draftWithKnowledge();
+    const published = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
+    const channel = published.channels[0]!;
+
+    await updateServiceCommand(admin(), slug, {
+      capabilities: ["knowledge", "deep_retrieve"],
+    });
+
+    const reconciled = await loadServiceBySlug(slug);
+    expect(reconciled?.channels[0]).toMatchObject({
+      apiKeyId: channel.apiKeyId,
+      lastOperation: "sync",
+      lastOperationError: null,
+    });
+    const grant = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(grant?.capabilities).toEqual(["knowledge", "deep_retrieve"]);
+    const syncAudits = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "admin.service.sync_channel"));
+    expect(syncAudits).toHaveLength(1);
+    expect(syncAudits[0]?.params).toMatchObject({
+      slug,
+      apiKeyId: channel.apiKeyId,
+      trigger: "service_reconcile",
+    });
   });
 
   it("unpublish tears down, revokes the dedicated grant, and removes the channel", async () => {
     const spaceUuid = "33333333-3333-3333-3333-333333333333";
     stubEneoWithSpace(spaceUuid);
     const slug = await draftWithKnowledge();
-    const detail = await publishServiceChannelCommand(admin(), slug, {
-      connectionId,
-      spaceId: spaceUuid,
-      acknowledgeAccess: true,
-    });
+    const detail = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
     const channel = detail.channels[0]!;
-    expect(channel.lastPublishError).toBeNull();
+    expect(channel.lastOperationError).toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).not.toBeNull();
 
     const after = await unpublishServiceChannelCommand(admin(), slug, channel.apiKeyId);
@@ -285,12 +350,133 @@ describe("publishServiceChannelCommand", () => {
       purpose: "Saknar kunskap",
     });
     await expect(
-      publishServiceChannelCommand(admin(), detail.slug, {
+      publishServiceChannelCommand(
+        admin(),
+        detail.slug,
+        eneoInput("44444444-4444-4444-4444-444444444444"),
+      ),
+    ).rejects.toThrow(/NO_KNOWLEDGE/);
+  });
+
+  it("rejects empty and failed-only knowledge, but accepts queued documents", async () => {
+    stubEneo();
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Dokumentgrind",
+      purpose: "Verifierar dokumentkravet",
+    });
+    await provisionServiceKnowledgeCommand(admin(), detail.slug, { collectionId });
+    const input = eneoInput("55555555-5555-5555-5555-555555555555");
+
+    await expect(publishServiceChannelCommand(admin(), detail.slug, input)).rejects.toThrow(
+      /NO_DOCUMENTS/,
+    );
+
+    await db.insert(uploadedFile).values({
+      collectionId,
+      name: "failed.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 100,
+      status: "failed",
+      embeddingModelId,
+      storageKey: `tests/${detail.slug}/failed.pdf`,
+    });
+    await expect(publishServiceChannelCommand(admin(), detail.slug, input)).rejects.toThrow(
+      /NO_USABLE_DOCUMENTS/,
+    );
+
+    await db.insert(uploadedFile).values({
+      collectionId,
+      name: "queued.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 100,
+      status: "queued",
+      embeddingModelId,
+      storageKey: `tests/${detail.slug}/queued.pdf`,
+    });
+    const published = await publishServiceChannelCommand(admin(), detail.slug, input);
+    expect(published.channels).toHaveLength(1);
+  });
+
+  it("requires an assistant unless the operator explicitly chooses advanced space-only", async () => {
+    const slug = await draftWithKnowledge();
+    const input = eneoInput("66666666-6666-6666-6666-666666666666");
+    const { allowTargetWithoutUserSurface: _advanced, ...standardInput } = input;
+
+    await expect(publishServiceChannelCommand(admin(), slug, standardInput)).rejects.toThrow(
+      /ASSISTANT_REQUIRED/,
+    );
+  });
+
+  it("persists the exact setup step and clears acknowledgment with a replacement draft", async () => {
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Återupptagbar",
+      purpose: "Kan återupptas efter omladdning",
+    });
+    const acknowledged = await saveServiceSetupStateCommand(admin(), detail.slug, {
+      step: "review",
+      publicationDraft: {
+        target: {
+          type: "eneo",
+          connectionId,
+          space: { mode: "existing", spaceId: "space-a" },
+          assistant: { mode: "existing", assistantId: "assistant-a" },
+        },
+        presentation: {
+          integrationLabel: "Eneo",
+          destinationLabel: "Space A",
+          surfaceLabel: "Assistant A",
+        },
+        accessAcknowledgedAt: new Date().toISOString(),
+        accessAcknowledgedBy: "ignored-client-value",
+      },
+    });
+    expect(acknowledged.setupState?.step).toBe("review");
+    expect(acknowledged.setupState?.publicationDraft?.accessAcknowledgedBy).toBe("user-admin");
+
+    const changed = await saveServiceSetupStateCommand(admin(), detail.slug, {
+      step: "destination",
+      publicationDraft: {
+        target: {
+          type: "eneo",
+          connectionId,
+          space: { mode: "existing", spaceId: "space-b" },
+          assistant: { mode: "existing", assistantId: "assistant-b" },
+        },
+        presentation: {
+          integrationLabel: "Eneo",
+          destinationLabel: "Space B",
+          surfaceLabel: "Assistant B",
+        },
+      },
+    });
+    expect(changed.setupState?.step).toBe("destination");
+    expect(changed.setupState?.publicationDraft?.accessAcknowledgedAt).toBeUndefined();
+    expect(changed.setupState?.publicationDraft?.accessAcknowledgedBy).toBeUndefined();
+  });
+
+  it("resolves assistant and space-only launch actions without leaking Eneo URLs into Services", async () => {
+    await expect(
+      resolveServiceLaunchTarget({
+        type: "eneo",
         connectionId,
-        spaceId: "44444444-4444-4444-4444-444444444444",
-        acknowledgeAccess: true,
+        space: { mode: "existing", spaceId: "space-1" },
+        assistant: { mode: "existing", assistantId: "assistant-1" },
       }),
-    ).rejects.toThrow(/attach knowledge/);
+    ).resolves.toEqual({
+      kind: "test",
+      href: "https://eneo.example.org/spaces/space-1/chat/?type=assistant&id=assistant-1&tab=chat",
+    });
+
+    await expect(
+      resolveServiceLaunchTarget({
+        type: "eneo",
+        connectionId,
+        space: { mode: "existing", spaceId: "space-1" },
+      }),
+    ).resolves.toEqual({
+      kind: "open-space",
+      href: "https://eneo.example.org/spaces/space-1",
+    });
   });
 });
 
@@ -330,9 +516,20 @@ function stubEneoWithSpace(spaceId: string) {
       return json({ items: [{ id: `tool-${sid}`, name: "search_knowledge" }], count: 1 });
     }
     const serverIdOp = rel.match(/^\/mcp-servers\/([^/]+)\/$/);
-    if (serverIdOp && method === "DELETE") {
-      servers.delete(decodeURIComponent(serverIdOp[1]!));
-      return json(null);
+    if (serverIdOp) {
+      const id = decodeURIComponent(serverIdOp[1]!);
+      if (method === "GET") {
+        const server = servers.get(id);
+        return server ? json(server) : json({}, 404);
+      }
+      if (method === "POST") {
+        servers.set(id, { ...servers.get(id), ...(body as Record<string, unknown>), id });
+        return json(servers.get(id));
+      }
+      if (method === "DELETE") {
+        servers.delete(id);
+        return json(null);
+      }
     }
     if (rel === "/spaces/" && method === "GET") return json([...spaces.values()]);
     const spaceIdOp = rel.match(/^\/spaces\/([^/]+)\/$/);
@@ -397,6 +594,10 @@ describe("legacy adoption", () => {
     expect(second.migrated).toHaveLength(0);
 
     // Review confirmation stamps the operator.
+    await updateServiceCommand(admin(), slug, {
+      purpose: "Svarar på frågor om Kolada",
+      audience: "Analytiker",
+    });
     const reviewed = await confirmServiceMigrationCommand(admin(), slug);
     expect(reviewed.migrationReviewedAt).not.toBeNull();
     expect(reviewed.migrationReviewedBy).toBe("user-admin");
@@ -417,14 +618,14 @@ describe("channel publication state on the stored row", () => {
   it("persists intent before the external call (row exists even when Eneo is down)", async () => {
     stubEneo({ failRegistration: true });
     const slug = await draftWithKnowledge();
-    await publishServiceChannelCommand(admin(), slug, {
-      connectionId,
-      spaceId: "55555555-5555-5555-5555-555555555555",
-      acknowledgeAccess: true,
-    });
+    await publishServiceChannelCommand(
+      admin(),
+      slug,
+      eneoInput("55555555-5555-5555-5555-555555555555"),
+    );
     const rows = await db.select().from(serviceChannel);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.publicationTarget).not.toBeNull();
-    expect(rows[0]!.lastPublishError).toBeTruthy();
+    expect(rows[0]!.lastOperationError).toBeTruthy();
   });
 });

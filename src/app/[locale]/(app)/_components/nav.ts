@@ -64,18 +64,11 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 
 export const TOP_LEVEL: NavEntry[] = [
   { href: "/services", labelKey: "nav.services", icon: Blocks, can: ["read", "Service"] },
+];
+
+/** What needs attention and whether published services are being used. */
+export const ACTIVITY: NavEntry[] = [
   { href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
-];
-
-/** The service's knowledge plane: documents/sources and the spaces they fill. */
-export const KNOWLEDGE: NavEntry[] = [
-  { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
-  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
-  { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
-];
-
-/** Outcome quality — evaluated in the context of a service. */
-export const QUALITY: NavEntry[] = [
   { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },
   {
     href: "/evaluations",
@@ -83,16 +76,33 @@ export const QUALITY: NavEntry[] = [
     icon: FlaskConical,
     can: ["manage", "Evaluation"],
   },
-];
-
-/** Runtime health, spend, and traceability. */
-export const OPERATIONS: NavEntry[] = [
   {
     href: "/observability",
     labelKey: "nav.observability",
     icon: Activity,
     can: ["read", "Health"],
   },
+];
+
+/** Lower-level control-plane objects used for expert troubleshooting. */
+export const ADVANCED: NavEntry[] = [
+  { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
+  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
+  { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
+  { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
+  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
+  {
+    href: "/completion-endpoints",
+    labelKey: "nav.completionEndpoints",
+    icon: MessagesSquare,
+    can: ["manage", "CompletionEndpoint"],
+  },
+  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
+];
+
+/** Deployment, governance, runtime, and integration settings. */
+export const SYSTEM: NavEntry[] = [
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
@@ -100,7 +110,6 @@ export const OPERATIONS: NavEntry[] = [
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
   // The technical system map (källa→yta→åtkomst→verktyg) — an optional lens,
   // not the getting-started model.
-  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
   {
     href: "/sessions",
@@ -109,12 +118,6 @@ export const OPERATIONS: NavEntry[] = [
     can: ["read", "AuditLog"],
     flag: "sessionViewer",
   },
-];
-
-/** Backstage configuration: credentials, endpoints, models, connections. */
-export const SETTINGS: NavEntry[] = [
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
-  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   {
@@ -128,13 +131,6 @@ export const SETTINGS: NavEntry[] = [
     labelKey: "nav.settings",
     icon: SlidersHorizontal,
     can: ["manage", "McpServer"],
-  },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
-  {
-    href: "/completion-endpoints",
-    labelKey: "nav.completionEndpoints",
-    icon: MessagesSquare,
-    can: ["manage", "CompletionEndpoint"],
   },
 ];
 

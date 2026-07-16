@@ -1,26 +1,29 @@
 # Operator console — information architecture
 
-The operator UI is organized along the domain pipeline instead of by resource
-type. An operator gathers content, organizes it into knowledge spaces, and
-grants AI tools access to it — the navigation mirrors exactly that.
+The operator UI is organized around **Services**, the unit an administrator
+creates, publishes, tests, monitors, and repairs. The underlying source →
+knowledge → grant → endpoint chain remains available for technical inspection,
+but ordinary delivery work never requires navigating through those registries.
 
 Source: `src/app/[locale]/(app)/_components/nav.ts` (shared by the sidebar and
 the ⌘K palette), `src/app/[locale]/(app)/_components/chain-strip.tsx`,
 `src/lib/chain/`, `src/app/[locale]/(app)/pipeline/`,
 `src/app/[locale]/(app)/api-keys/matrix/`.
 
-## The three planes
+## Navigation hierarchy
 
-| Plane     | Nav group           | Pages                                                | What lives here                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| --------- | ------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Content   | Innehåll / Content  | `/sources`                                           | One registry for every source kind (web, push, upload, dataset, curated), with kind-matched row actions (run, pull, pause, retry, delete) and a next-run column. A persistent view switcher (Alla · Webb · Push · Kurerade · Öppna data) links the per-kind consoles (`/crawls`, `/sources/push`, `/sources/curated`, `/open-data`) and renders on each of them, replacing their back links. `/health` stays a drill-down reached from the attention KPI. |
-| Knowledge | Kunskap / Knowledge | `/collections`, `/tags`, `/insights`, `/evaluations` | Knowledge spaces and their quality loop. The collection detail is a workspace: Sources, Access, and Quality tabs scoped to the space.                                                                                                                                                                                                                                                                                                                     |
-| Access    | Åtkomst / Access    | `/api-keys`, `/prompts`                              | The grant, labeled **Access** ("åtkomst"): the named unit that carries knowledge to one AI tool. See [Access model](access-model.md) for the underlying entities.                                                                                                                                                                                                                                                                                         |
+| Level                  | Pages                                                                                   | Operator meaning                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Services               | `/services`                                                                             | Create, publish, test, update, and repair complete AI services. This is the default starting point. |
+| Activity and attention | `/`, `/insights`, `/evaluations`, `/observability`                                      | What needs attention and how live services are performing.                                          |
+| Advanced configuration | `/sources`, `/collections`, `/tags`, `/api-keys`, `/prompts`, endpoint registries, flow | Reusable knowledge packages and low-level control-plane troubleshooting.                            |
+| System settings        | integrations, providers, users, status, costs, audit, privacy, settings                 | Deployment-wide configuration and governance.                                                       |
 
-Operations (Drift) and Administration are backstage. The endpoint registries
-(`/mcp-servers`, `/completion-endpoints`) live under Operations: paired
-knowledge endpoints are auto-provisioned plumbing and surface inside the
-collection and grant pages that own them, not as top-level objects.
+The command palette follows the same hierarchy. Its primary creation action is
+**Create AI service** and routes to `/services/new`. The former goal funnel and
+its alternate grant/endpoint provisioning path have been removed. The
+collection registry remains an explicitly advanced knowledge-package builder
+and stops after knowledge creation.
 
 ## The grant object
 
@@ -38,8 +41,9 @@ endpoint, or headless). The detail pane is the grant's mission control:
   the same feature buckets as `/costs`.
 
 The domain term in code, docs, and the API stays `grant`/`api_key`; only the
-operator-facing label is Access ("åtkomst"). Same convention as
-collection/kunskapsyta.
+operator-facing label is Access ("åtkomst"). A service owns a dedicated,
+exact-scope grant for each published channel, but grant creation is not a
+normal service decision.
 
 ## The chain grammar
 
@@ -51,21 +55,22 @@ primitive (`ChainStrip` in
 `src/app/[locale]/(app)/_components/chain-strip.tsx`, variants full / compact /
 bare) with two emphasis treatments: `warning` marks the first broken link
 (warm box, carries the fix CTA), `current` marks "you are here" on strips
-scoped to one object (brand ring). Consumers: the collection page's strip
-(space cell = current, CTA on the first broken link), the /api-keys empty
-state's illustrative strip, the goal-funnel wizard's compact mini-chain, the
-open-data install completion step, and the morning brief's step list (same
-node names, editorial layout). Code identifiers keep their historical names
-(`deliveries` in `src/lib/chain/`) — only the operator-facing vocabulary is
-unified.
+scoped to one object (brand ring). Consumers include the collection page's
+strip, the access empty state, open-data installation, and the morning brief.
+Code identifiers keep their historical names (`deliveries` in
+`src/lib/chain/`) — only the operator-facing vocabulary is unified.
 
 ## Overview lenses
 
-- **Morgonbriefen** (Översikt, `/`) — a generated, text-first brief that
-  answers "what do I need to do?" in four deterministic life-phase modes
-  (empty, building, untracked, operating). The chain source → knowledge space
-  → access → tool carries the onboarding modes as numbered steps or a live
-  status list. Chain and grant states are derived in `src/lib/chain/`
+- **Översikt** (`/`) — the operator command view. Leads with the service
+  ledger: a plain-language summary over the lifecycle counts, every
+  `attention` service (never capped), then ongoing and live services (capped
+  at four, ready ordered by 7-day usage) with exactly one action per row.
+  `/` and `/services` share the read model in
+  `src/lib/services/command-view.ts`. Below the ledger, **Morgonbriefen**
+  renders as the compact "Sedan sist" section — a generated, text-first brief
+  in four deterministic life-phase modes (empty, building, untracked,
+  operating). Chain and grant states are derived in `src/lib/chain/`
   (waiting for a tool, active, out of sync via the provision fingerprint).
   The sidebar carries exactly two attention dots, computed in the app layout:
   Access until the first active grant exists, and Sources while any source

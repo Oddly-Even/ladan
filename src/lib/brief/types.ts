@@ -10,6 +10,7 @@
 import type { InstanceChainState } from "@/lib/chain/chain-state";
 import type { SurfacedQueue } from "@/lib/queue/surfaced";
 import type { TopQuestionRow, WeakQueryRow } from "@/lib/analytics/query-signal";
+import type { ServiceLifecycleCounts } from "@/lib/services/command-view";
 
 // ---------------------------------------------------------------------------
 // Facts — everything the brief may talk about, loaded once per render.
@@ -44,6 +45,12 @@ export type BriefFacts = {
   sourceFailures: number;
   /** Label of the connected chat tool ("Eneo", "OpenWebUI", …), never hardcoded. */
   toolLabel: string | null;
+  /**
+   * Aggregate service lifecycle counts (active services only) — the brief's
+   * service status dot and the calm gate read THESE, never queue health. Null
+   * when the caller can't read services.
+   */
+  services: { total: number; counts: ServiceLifecycleCounts } | null;
   queues: {
     failed: number;
     delayed: number;
@@ -104,8 +111,6 @@ export type BriefEnrichment = {
 
 export type BriefActionBehavior =
   | { type: "href"; href: string }
-  | { type: "goalFunnel" }
-  | { type: "addSource" }
   | { type: "retryJobs"; queues: SurfacedQueue[] }
   | { type: "enableTracking" }
   | { type: "piiDialog" };
@@ -145,7 +150,7 @@ export type BriefSection =
     };
 
 export type BriefFooterDot = {
-  key: "services" | "masking" | "cost";
+  key: "services" | "system" | "masking" | "cost";
   tone: "positive" | "warning" | "negative";
   label: string;
 };

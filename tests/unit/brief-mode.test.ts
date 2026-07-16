@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { isCalmDay, resolveBriefMode } from "@/lib/brief/mode";
-import { chain, completeChain, facts } from "./helpers/brief-fixtures";
+import { chain, completeChain, facts, services } from "./helpers/brief-fixtures";
 
 describe("resolveBriefMode", () => {
   it("empty instance → empty (01)", () => {
@@ -95,6 +95,19 @@ describe("isCalmDay", () => {
       gaps: null,
     });
     expect(isCalmDay(f)).toBe(true);
+  });
+
+  it("a service in attention breaks the calm — drafts and builds do not", () => {
+    const base = { chain: completeChain(), trackingEnabled: true };
+    expect(isCalmDay(facts({ ...base, services: services({ attention: 1, ready: 3 }) }))).toBe(
+      false,
+    );
+    expect(
+      isCalmDay(facts({ ...base, services: services({ draft: 1, building: 2, ready: 1 }) })),
+    ).toBe(true);
+    expect(
+      resolveBriefMode(facts({ ...base, services: services({ attention: 1 }) })),
+    ).toEqual({ kind: "operating", calm: false });
   });
 
   it("delayed jobs, open gaps, cap breaches and source failures each break calm", () => {

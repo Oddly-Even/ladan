@@ -5,19 +5,29 @@
  * never describe the same problem differently.
  */
 import type { getTranslations } from "next-intl/server";
-import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
+import type { StatusTone } from "@/components/ui/status-badge";
+import type { ServiceLifecycleIssue, ServiceLifecycleState } from "@/lib/services/lifecycle";
 import type { ServiceOverview } from "@/lib/services/overview";
 
 type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
 
 export type IssueContent = { text: string; href: string | null; linkLabel: string };
 
+/** Badge tone per lifecycle state — shared by /services and Översikt. */
+export const LIFECYCLE_TONE = {
+  ready: "positive",
+  attention: "warning",
+  draft: "neutral",
+  building: "neutral",
+  updating: "positive",
+} satisfies Record<ServiceLifecycleState, StatusTone>;
+
 /** Blocking-first severity order — drives `topIssue` and the next-step card. */
 const ISSUE_PRIORITY: ServiceLifecycleIssue["kind"][] = [
   "noKnowledge",
   "noChannel",
   "noDocuments",
-  "publishFailed",
+  "channelOperationFailed",
   "channelRevoked",
   "migrationUnreviewed",
   "channelOutOfSync",
@@ -71,7 +81,7 @@ export function issueContent(
         href: null,
         linkLabel: "",
       };
-    case "publishFailed":
+    case "channelOperationFailed":
       return {
         text: t("detail.issue.publishFailed", { label: issue.channelLabel, error: issue.error }),
         // Retry lives on THIS page (channel row).
@@ -93,20 +103,20 @@ export function issueContent(
     case "channelOutOfSync":
       return {
         text: t("detail.issue.channelOutOfSync", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("detail.issue.grantLink"),
+        href: null,
+        linkLabel: "",
       };
     case "channelWaiting":
       return {
         text: t("detail.issue.channelWaiting", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("detail.issue.grantLink"),
+        href: null,
+        linkLabel: "",
       };
     case "channelRevoked":
       return {
         text: t("detail.issue.channelRevoked", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("detail.issue.grantLink"),
+        href: null,
+        linkLabel: "",
       };
     case "channelScopeExceeded":
       return {
@@ -114,8 +124,8 @@ export function issueContent(
           label: issue.channelLabel,
           count: issue.outside,
         }),
-        href: `/api-keys/${issue.apiKeyId}?tab=access`,
-        linkLabel: t("detail.issue.grantLink"),
+        href: null,
+        linkLabel: "",
       };
     case "channelScopeMissing":
       return {
@@ -123,14 +133,14 @@ export function issueContent(
           label: issue.channelLabel,
           count: issue.missing,
         }),
-        href: `/api-keys/${issue.apiKeyId}?tab=access`,
-        linkLabel: t("detail.issue.grantLink"),
+        href: null,
+        linkLabel: "",
       };
     case "channelUnrestricted":
       return {
         text: t("detail.issue.channelUnrestricted", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}?tab=access`,
-        linkLabel: t("detail.issue.grantLink"),
+        href: null,
+        linkLabel: "",
       };
     case "sourceAttention": {
       const collection = detail.collections.find((c) => c.collectionId === issue.collectionId);
@@ -165,7 +175,7 @@ export function cardIssueContent(
         href: `/services/${detail.slug}/setup`,
         linkLabel: t("card.continueBuild"),
       };
-    case "publishFailed":
+    case "channelOperationFailed":
       return {
         text: t("card.issue.publishFailed", { label: issue.channelLabel }),
         href: `/services/${detail.slug}`,
@@ -188,16 +198,16 @@ export function cardIssueContent(
     case "channelRevoked":
       return {
         text: t(`card.issue.${issue.kind}`, { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("card.issue.grantLink"),
+        href: `/services/${detail.slug}`,
+        linkLabel: t("card.issue.openService"),
       };
     case "channelScopeExceeded":
     case "channelScopeMissing":
     case "channelUnrestricted":
       return {
         text: t(`card.issue.${issue.kind}`, { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}?tab=access`,
-        linkLabel: t("card.issue.grantLink"),
+        href: `/services/${detail.slug}`,
+        linkLabel: t("card.issue.openService"),
       };
     case "sourceAttention": {
       const collection = detail.collections.find((c) => c.collectionId === issue.collectionId);

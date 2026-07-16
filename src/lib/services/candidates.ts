@@ -50,7 +50,7 @@ export type ServiceCandidate = {
   name: string;
   /** Grouping bucket the minting path recorded, when any ("Eneo · Kommunhub"). */
   groupLabel: string | null;
-  channel: CandidateChannel;
+  channels: CandidateChannel[];
   state: GrantDeliveryState;
   /**
    * The knowledge the candidate's grant reaches. Empty + `unrestricted` ⇒ the
@@ -128,7 +128,7 @@ export function projectServiceCandidates(
     const grant = grantById.get(status.apiKeyId);
     if (!grant || adopted.has(grant.id)) continue;
 
-    const served = status.tool !== null;
+    const served = status.deliveries.length > 0;
     const everUsed = grant.lastUsedAt !== null;
     if (!served && !everUsed) {
       technicalAccess.push({
@@ -148,7 +148,10 @@ export function projectServiceCandidates(
       apiKeyId: grant.id,
       name: grant.name,
       groupLabel: grant.groupLabel,
-      channel: candidateChannel(status),
+      channels:
+        status.deliveries.length > 0
+          ? status.deliveries.map((delivery) => candidateChannel(delivery))
+          : [{ type: "mcp" }],
       state: status.state,
       collections: grant.collectionIds.flatMap((id) => {
         const c = collectionById.get(id);
@@ -161,28 +164,23 @@ export function projectServiceCandidates(
 
   return { candidates, technicalAccess };
 
-  function candidateChannel(status: GrantDeliveryStatus): CandidateChannel {
-    if (status.tool?.kind === "integration") {
-      const conn = connectionById.get(status.tool.connectionId);
+  function candidateChannel(delivery: GrantDeliveryStatus["deliveries"][number]): CandidateChannel {
+    if (delivery.kind === "integration") {
+      const conn = connectionById.get(delivery.connectionId);
       return {
         type: "integration",
-        targetType: status.tool.targetType,
-        vendorLabel: conn?.vendorLabel ?? status.tool.targetType,
+        targetType: delivery.targetType,
+        vendorLabel: conn?.vendorLabel ?? delivery.targetType,
         connectionLabel: conn?.connectionLabel ?? null,
         hubHref: conn?.hubHref ?? null,
       };
     }
-    if (status.tool?.kind === "chat") {
-      return {
-        type: "chat",
-        endpointId: status.tool.endpointId,
-        slug: status.tool.slug,
-        name: status.tool.name,
-      };
-    }
-    // Served by nothing Ladan pushes to, but a live client authenticates with
-    // it — a direct MCP channel.
-    return { type: "mcp" };
+    return {
+      type: "chat",
+      endpointId: delivery.endpointId,
+      slug: delivery.slug,
+      name: delivery.name,
+    };
   }
 }
 

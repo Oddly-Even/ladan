@@ -13,8 +13,6 @@ import { OperatorAbilityProvider } from "./_components/ability-provider";
 import { CommandPalette } from "./_components/command-palette";
 import { GlobalChatProvider } from "./_components/global-chat/global-chat-context";
 import { GlobalChatWidget } from "./_components/global-chat/global-chat-widget";
-import { GoalFunnelProvider } from "./_components/goal-funnel/goal-funnel-context";
-import { loadGoalFunnelInputs } from "./_components/goal-funnel/inputs";
 import { hasAnyActiveDelivery } from "@/lib/chain/delivery-status";
 import { countSourcesNeedingAttention } from "@/lib/health/source-overview";
 import { countServicesNeedingAttention } from "@/lib/services/store";
@@ -45,8 +43,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ])
     : [[], null];
 
-  const goalFunnelInputs = await loadGoalFunnelInputs();
-
   // Deployment flags that gate nav entries (sidebar + ⌘K palette stay in sync).
   const featureFlags: NavFeatureFlags = {
     sessionViewer: loadConfig().SESSION_VIEWER_ENABLED,
@@ -67,50 +63,48 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <TooltipProvider delay={150}>
       <OperatorAbilityProvider role={user.role}>
-        <GoalFunnelProvider inputs={goalFunnelInputs}>
-          <GlobalChatProvider>
-            <SidebarProvider>
-              <AppSidebar
-                user={{
-                  id: user.id,
-                  displayName: user.displayName,
-                  username: user.username,
-                  email: user.email,
-                  role: user.role,
-                }}
-                featureFlags={featureFlags}
-                navBadges={{
-                  "/api-keys": !delivered,
-                  "/sources": sourcesNeedingAttention > 0,
-                  "/services": servicesNeedingAttention > 0,
-                }}
-              />
-              {/* Per the ladan-design skill the main panel
+        <GlobalChatProvider>
+          <SidebarProvider>
+            <AppSidebar
+              user={{
+                id: user.id,
+                displayName: user.displayName,
+                username: user.username,
+                email: user.email,
+                role: user.role,
+              }}
+              featureFlags={featureFlags}
+              navBadges={{
+                "/api-keys": !delivered,
+                "/sources": sourcesNeedingAttention > 0,
+                "/services": servicesNeedingAttention > 0,
+              }}
+            />
+            {/* Per the ladan-design skill the main panel
                   shares `--background` with the sidebar — one continuous warm surface
                   (`.side` and `.main` are both `var(--bg)`); cards/tables read as raised
                   via `--card` (0.985) against it, not via a darker content canvas. */}
-              <SidebarInset className="bg-background">
-                <Topbar assistant={isAdmin && managementSlug !== null} />
-                {/* `data-fullbleed` (set by workbench pages like the curated editor)
+            <SidebarInset className="bg-background">
+              <Topbar assistant={isAdmin && managementSlug !== null} />
+              {/* `data-fullbleed` (set by workbench pages like the curated editor)
                     drops the centered max-width + padding and lets the page fill the
                     inset full-height, so it can render its own second-level sidebar. */}
-                <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-6xl px-[34px] pt-[30px] pb-10 duration-300 ease-[var(--ease-out-quart)] has-[[data-fullbleed]]:min-h-0 has-[[data-fullbleed]]:max-w-none has-[[data-fullbleed]]:flex-1 has-[[data-fullbleed]]:p-0">
-                  {children}
-                </main>
-              </SidebarInset>
-            </SidebarProvider>
-            {/*
+              <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-6xl px-[34px] pt-[30px] pb-10 duration-300 ease-[var(--ease-out-quart)] has-[[data-fullbleed]]:min-h-0 has-[[data-fullbleed]]:max-w-none has-[[data-fullbleed]]:flex-1 has-[[data-fullbleed]]:p-0">
+                {children}
+              </main>
+            </SidebarInset>
+          </SidebarProvider>
+          {/*
             Portals + fixed-position siblings live outside the sidebar grid so
             their mount elements (e.g. Sonner's <section>) don't auto-place as
             extra rows that compress the aside's height. The palette stays inside
             OperatorAbilityProvider (context only, no DOM) for capability checks.
           */}
-            <CommandPalette featureFlags={featureFlags} />
-            {isAdmin && managementSlug ? (
-              <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
-            ) : null}
-          </GlobalChatProvider>
-        </GoalFunnelProvider>
+          <CommandPalette featureFlags={featureFlags} />
+          {isAdmin && managementSlug ? (
+            <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
+          ) : null}
+        </GlobalChatProvider>
       </OperatorAbilityProvider>
       <Toaster />
     </TooltipProvider>

@@ -21,6 +21,7 @@ const snapshot = (over: Partial<BriefFactsSnapshot> = {}): BriefFactsSnapshot =>
   queryTotal: 41,
   weakQueries: [{ id: "q1", text: "sommarlovsaktiviteter för barn" }],
   gaps: [{ id: "g1", theme: "sommarlov", suggestedAction: "sundsvall.se/uppleva" }],
+  serviceCounts: { draft: 0, building: 0, updating: 0, ready: 0, attention: 0 },
   ...over,
 });
 

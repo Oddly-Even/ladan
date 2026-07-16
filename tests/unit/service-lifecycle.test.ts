@@ -24,7 +24,7 @@ function channel(overrides: Partial<ChannelLifecycleInput> = {}): ChannelLifecyc
     grantCollectionIds: ["col-1"],
     unrestricted: false,
     hasPublicationTarget: true,
-    lastPublishError: null,
+    lastOperationError: null,
     ...overrides,
   };
 }
@@ -103,12 +103,12 @@ describe("resolveServiceLifecycle", () => {
   it("a failed publish is attention with the error carried, never swallowed", () => {
     const r = resolveServiceLifecycle(
       inputs({
-        channels: [channel({ deliveryState: "waiting", lastPublishError: "Eneo 502" })],
+        channels: [channel({ deliveryState: "waiting", lastOperationError: "Eneo 502" })],
       }),
     );
     expect(r.state).toBe("attention");
     expect(r.issues).toContainEqual({
-      kind: "publishFailed",
+      kind: "channelOperationFailed",
       channelLabel: "Eneo-kanalen",
       apiKeyId: "g1",
       error: "Eneo 502",

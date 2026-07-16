@@ -620,6 +620,9 @@
     "submenuToggle": "Visa undermeny",
     "groups": {
       "services": "AI-tjänster",
+      "activity": "Aktivitet och åtgärder",
+      "advanced": "Teknisk konfiguration",
+      "system": "System",
       "quality": "Kvalitet",
       "operations": "Drift",
       "reference": "Referens",
@@ -724,6 +727,7 @@
     "placeholder": "Hoppa till…",
     "noMatches": "Inga träffar",
     "actionsHeading": "Åtgärder",
+    "newService": "Skapa AI-tjänst",
     "hints": {
       "navigate": "navigera",
       "select": "välj",
@@ -1047,14 +1051,35 @@
       "exceeded": "Kostnadstak nått: {scopes} har nått taket och nya betalda anrop spärras."
     }
   },
-  "GoalFunnel": {
-    "paletteCommand": "Beskriv ett ändamål — sätt upp kunskap för ett mål",
-    "splitMenuAria": "Fler sätt att skapa",
-    "menuItem": "Bygg från ändamål",
-    "menuItemDescription": "AI föreslår yta och källor"
+  "Overview": {
+    "metaTitle": "Översikt",
+    "title": "Översikt",
+    "subtitle": "Dina AI-tjänster: läget just nu och vad som hänt sedan sist.",
+    "summary": {
+      "attention": "{count} av {total, plural, one {# tjänst} other {# tjänster}} behöver din uppmärksamhet.",
+      "mixed": "{ready, plural, one {# tjänst} other {# tjänster}} i drift, {ongoing} under arbete.",
+      "buildingOnly": "{count, plural, one {# tjänst är under uppbyggnad} other {# tjänster är under uppbyggnad}} — ingen är i drift ännu.",
+      "allReady": "{count, plural, one {Din AI-tjänst är i drift} other {Alla # tjänster är i drift}} utan kända problem."
+    },
+    "sections": {
+      "attention": "Behöver din uppmärksamhet",
+      "ongoing": "Pågående",
+      "ready": "I drift",
+      "sinceLast": "Sedan sist"
+    },
+    "viewAll": "Visa alla tjänster ({count, plural, one {# till} other {# till}})",
+    "empty": {
+      "title": "Bygg din första AI-tjänst",
+      "body": "En AI-tjänst samlar allt: du beskriver vad den ska göra, laddar upp kunskapen den ska kunna och publicerar den där användarna finns. Testa, följ upp och uppdatera från tjänstens egen sida."
+    },
+    "row": {
+      "open": "Öppna tjänsten",
+      "queries7d": "{count, plural, =1 {1 fråga} other {# frågor}} senaste 7 d",
+      "zeroHit": "{count} utan källträff",
+      "publishing": "Publicering pågår"
+    }
   },
   "Brief": {
-    "metaTitle": "Översikt",
     "dateline": {
       "firstVisit": "första gången här",
       "yesterday": "sedan i går",
@@ -1078,8 +1103,7 @@
       "headline": "Välkommen. Ladan är tom — bygg din första AI-tjänst.",
       "p1": "En [strong]AI-tjänst[/strong] är stället där allt hänger ihop: du beskriver vad tjänsten ska göra, laddar upp dokumenten den ska kunna, väljer hur den får bete sig och publicerar den till en befintlig Eneo-assistent. Testa, följ upp och uppdatera — allt från tjänstens egen sida.",
       "p2": "Det brukar ta [strong]under tio minuter[/strong] från beskrivning till första besvarade fråga.",
-      "actionBuild": "Bygg din första AI-tjänst",
-      "actionAddSource": "Lägg till en källa manuellt"
+      "actionBuild": "Bygg din första AI-tjänst"
     },
     "chain": {
       "introHeading": "Så hänger det ihop",
@@ -1183,8 +1207,10 @@
       "headlineBrokenNoQuestions": "{jobs, plural, one {# jobb behöver din hjälp} other {# jobb behöver din hjälp}} — innehållet ligger efter källan.",
       "headlineSteadyNoQuestions": "Inga frågor {window} — men allt är inte helt i synk än.",
       "headlineCalm": "Allt är i synk.",
+      "headlineCalmOngoing": "Lugnt läge — bygget pågår.",
       "pCalm": "{count} frågor {window} — alla fick bra svar. Inget kräver dig i dag.",
       "pCalmNoQuestions": "Inga frågor {window} — och inget kräver dig i dag.",
+      "pCalmOngoing": "{count, plural, one {En tjänst är fortfarande under uppbyggnad} other {# tjänster är fortfarande under uppbyggnad}}.",
       "windowDay": "sedan i går",
       "windowWeekend": "i helgen",
       "windowDays": "de senaste {days} dagarna",
@@ -1209,8 +1235,11 @@
       "questionWeak": "svag träff"
     },
     "footer": {
-      "servicesOk": "Alla tjänster aktiva",
-      "servicesIssues": "{count, plural, one {# jobb behöver åtgärd} other {# jobb behöver åtgärd}}",
+      "servicesAttention": "{count, plural, one {# tjänst behöver åtgärd} other {# tjänster behöver åtgärd}}",
+      "servicesOngoing": "Tjänster: {ready} i drift, {ongoing} under arbete",
+      "servicesReady": "{count, plural, one {Tjänsten är i drift} other {Alla # tjänster i drift}}",
+      "systemOk": "Bearbetning i synk",
+      "systemIssues": "{count, plural, one {# jobb behöver åtgärd} other {# jobb behöver åtgärd}}",
       "maskingOn": "Maskning aktiv",
       "cost": "Kostnad {month}: {amount}",
       "statusLink": "Hela läget"
@@ -2283,16 +2312,9 @@
       "page": "Gå till sida {page}"
     },
     "newDialog": {
-      "openButton": "Ny kunskapsyta",
-      "openGoal": "Bygg från ändamål",
-      "moreOptions": "Fler alternativ",
-      "menuGoal": "Från ett ändamål",
-      "menuGoalDescription": "AI föreslår yta och källor",
-      "menuGoalUnavailable": "Kräver en hjälpmodell",
-      "menuManual": "Tom kunskapsyta",
-      "menuManualDescription": "Skapa och lägg till källor själv",
-      "title": "Skapa kunskapsyta",
-      "description": "Välj stabil identitet och embedding-modell för kunskapsytan. Lägg till källor och exponera via MCP efteråt.",
+      "openButton": "Bygg kunskapspaket",
+      "title": "Bygg avancerat kunskapspaket",
+      "description": "Skapa en fristående kunskapsyta och lägg sedan till källor. Flödet stannar vid kunskapen — åtkomst och publicering hanteras från en tjänst.",
       "slugLabel": "Slug",
       "slugPlaceholder": "min-kunskapsyta",
       "slugInvalid": "Använd endast små bokstäver, siffror och bindestreck (inget inledande eller avslutande bindestreck).",
@@ -3008,15 +3030,15 @@
     "page": {
       "metaTitle": "Eneo",
       "title": "Eneo",
-      "subtitle": "Anslut en Eneo-instans så att du kan provisionera åtkomster till dess spaces och assistenter.",
+      "subtitle": "Anslut en Eneo-instans så att du kan provisionera åtkomster till dess ytor och assistenter.",
       "emptyTitle": "Inga Eneo-anslutningar",
-      "emptyDescription": "Lägg till en Eneo-instans för att provisionera åtkomster till dess spaces och assistenter, så att de kan söka i Ladans kunskap.",
+      "emptyDescription": "Lägg till en Eneo-instans för att provisionera åtkomster till dess ytor och assistenter, så att de kan söka i Ladans kunskap.",
       "keyPreview": "nyckel …{preview}",
       "provisionedSectionTitle": "Provisionerade åtkomster",
-      "noProvisioned": "Inga åtkomster provisionerade ännu. Provisionera en åtkomst till en space från dess sida.",
+      "noProvisioned": "Inga åtkomster provisionerade ännu. Provisionera en åtkomst till en yta från dess sida.",
       "createdBadge": "Skapad av Ladan",
       "assistantCreatedBadge": "Assistent skapad av Ladan",
-      "spaceHeader": "Space",
+      "spaceHeader": "Yta",
       "assistantHeader": "Assistent",
       "grantLabel": "Åtkomst"
     },
@@ -3042,7 +3064,7 @@
       "toastFailed": "Kunde inte spara anslutningen",
       "deleteTooltip": "Ta bort anslutning",
       "deleteTitle": "Ta bort Eneo-anslutning",
-      "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”? Avprovisionera åtkomster som är kopplade till dess spaces först.",
+      "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”? Avprovisionera åtkomster som är kopplade till dess ytor först.",
       "deleteConfirmButton": "Ta bort",
       "toastDeleted": "Anslutning borttagen",
       "toastDeleteFailed": "Kunde inte ta bort anslutningen"
@@ -3085,23 +3107,12 @@
     "toastSaved": "Prompts sparade.",
     "toastFailed": "Kunde inte spara prompts."
   },
-  "GoalExamples": {
-    "labelPlaceholder": "Etikett, t.ex. Svara kunder om returer",
-    "valuePlaceholder": "Meningen som fylls i, t.ex. Jag bygger en assistent som …",
-    "badgeStandard": "Standard",
-    "removeExample": "Ta bort exempel",
-    "addExample": "Lägg till exempel",
-    "emptyHint": "Inga exempel — guiden visar ingen exempelrad. Lägg till ett eller slå av Anpassa.",
-    "toastSaved": "Exempel sparade.",
-    "toastFailed": "Kunde inte spara exempel."
-  },
   "Settings": {
     "metaTitle": "Inställningar",
     "title": "Inställningar",
     "subtitle": "Instansomfattande inställningar för den här Ladan-instansen.",
     "nav": {
       "allmant": "Allmänt",
-      "bygg": "Bygg-guiden",
       "marke": "Märke"
     },
     "footer": {
@@ -3460,6 +3471,7 @@
         "updated": "Uppdaterad {time}"
       },
       "testService": "Testa tjänsten",
+      "openSpace": "Öppna {integration}-ytan",
       "checklist": {
         "header": {
           "ready": "Redo att användas",
@@ -3492,7 +3504,11 @@
         "audienceBody": "Insikter och utvärderingar kan då följas per användargrupp, och assistenten kan föreslå ton och exempelfrågor som passar mottagarna.",
         "audienceCta": "Ange målgrupp",
         "testTitle": "Testa tjänsten",
-        "testBody": "Allt ser bra ut. Prova tjänsten i sandlådan för att se hur den svarar.",
+        "testBody": "Allt ser bra ut. Öppna den exakta assistentchatten och ställ en representativ fråga.",
+        "openSpaceTitle": "Öppna destinationsytan",
+        "openSpaceBody": "Den här avancerade kanalen har inget direkt testgränssnitt för slutanvändare. Öppna ytan för att kontrollera publiceringen.",
+        "readyTitle": "Tjänsten är redo",
+        "readyBody": "Allt ser bra ut. Den här kanalen har ingen användaryta som Ladan kan öppna.",
         "publishFailedTitle": "Publiceringen misslyckades",
         "publishFailedBody": "Kanalen {label} kunde inte publiceras. Felet finns kvar på kanalen — försök igen därifrån.",
         "publishFailedCta": "Gå till kanalerna"
@@ -3632,9 +3648,10 @@
       "toastErrorFallback": "Åtgärden kunde inte utföras.",
       "indexingChip": "Indexerar {ready}/{total}",
       "testInEneo": "Testa i Eneo",
+      "openDestination": "Öppna destinationen",
       "channelDestination": "Publicerad till {space}",
       "accessAcknowledged": "åtkomst bekräftad {time} av {actor}",
-      "publishErrorLine": "Senaste publiceringen misslyckades: {error}",
+      "publishErrorLine": "Senaste kanalåtgärden misslyckades: {error}",
       "unpublishChannel": "Avpublicera",
       "unpublishChannelHint": "Tar bort tjänsten från destinationen, återkallar åtkomsten och tar bort kanalen.",
       "unpublishChannelBlocked": "Kanalen är redan återkallad — ta bort den i stället.",
@@ -3643,12 +3660,12 @@
       "unpublishChannelConfirm": "Avpublicera",
       "toastChannelUnpublished": "Kanalen är avpublicerad",
       "publication": {
-        "retryCta": "Försök igen",
-        "retryFailed": "Publiceringen misslyckades igen",
-        "retrySucceeded": "Publiceringen lyckades",
+        "retryCta": "Synkronisera",
+        "retryFailed": "Synkroniseringen misslyckades",
+        "retrySucceeded": "Kanalen är synkroniserad",
         "publishCta": "Publicera till Eneo",
         "publishTitle": "Publicera till Eneo",
-        "publishLede": "Tjänsten publiceras till ett befintligt Eneo-space med en ny dedikerad åtkomst, låst till exakt tjänstens kunskap och förmågor.",
+        "publishLede": "Tjänsten publiceras till en befintlig Eneo-yta med en ny dedikerad åtkomst, låst till exakt tjänstens kunskap och förmågor.",
         "publishConfirm": "Publicera",
         "publishing": "Publicerar …",
         "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen",
@@ -3658,23 +3675,15 @@
         "title": "Importerad tjänst — granska innan den räknas som redo",
         "body": "Tjänsten skapades automatiskt från en befintlig åtkomst. Kontrollera syfte, målgrupp, kunskap och destination, och bekräfta sedan granskningen.",
         "confirmCta": "Markera som granskad",
-        "confirmed": "Tjänsten är granskad"
+        "confirmed": "Tjänsten är granskad",
+        "check": {
+          "purpose": "Syftet är beskrivet med egna ord",
+          "audience": "Målgruppen är angiven",
+          "unambiguous": "Leveransen är entydig",
+          "destination": "Destinationen är identifierad",
+          "access": "Åtkomstgränsen är bekräftad"
+        }
       }
-    },
-    "addChannel": {
-      "openButton": "Lägg till kanal",
-      "title": "Lägg till kanal",
-      "description": "Välj hur användarna ska nå tjänsten. Direkt MCP skapar en egen kanal som följer tjänstens policy.",
-      "newTitle": "Skapa en ny MCP-nyckel",
-      "newDesc": "För din egen klient (Claude, opencode, valfri MCP-klient). Nyckeln låses till tjänstens kunskap och du får endpoint-URL + nyckel direkt.",
-      "keyNameLabel": "Namn på nyckeln",
-      "newNeedsKnowledge": "Tjänsten har ingen kunskap än — koppla en kunskapsyta först, annars har nyckeln inget att nå.",
-      "newHandoffHint": "Efter skapandet landar du på åtkomstsidan med endpoint-URL och engångsnyckel att klistra in i klienten.",
-      "chatToolHint": "Vill du publicera i ett chattverktyg (Eneo, OpenWebUI)?",
-      "chatToolLink": "Öppna integrationer",
-      "createAndConnect": "Skapa nyckel och anslut",
-      "adding": "Lägger till …",
-      "toastErrorFallback": "Kanalen kunde inte läggas till."
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",
@@ -3762,23 +3771,26 @@
       },
       "destination": {
         "title": "Destination",
-        "lede": "Välj var användarna möter tjänsten: en befintlig Eneo-anslutning, ett space och en assistent.",
+        "lede": "Välj var användarna möter tjänsten: en befintlig Eneo-anslutning, en yta och en assistent.",
         "noConnection": "Ingen Eneo-anslutning är konfigurerad än. Anslut Eneo så kan tjänsten publiceras dit.",
         "noConnectionCta": "Öppna integrationer",
         "noPermission": "Publicering kräver administratörsbehörighet. Be en administratör publicera tjänsten, eller spara utkastet så länge.",
         "draftSurvives": "Utkastet sparas — du kan återvända hit när anslutningen finns.",
         "connectionLabel": "Eneo-anslutning",
         "connectionPlaceholder": "Välj anslutning",
-        "spaceLabel": "Space",
-        "spacePlaceholder": "Välj space",
-        "loadingSpaces": "Hämtar spaces …",
-        "assistantLabel": "Assistent (valfritt)",
+        "spaceLabel": "Yta",
+        "spacePlaceholder": "Välj yta",
+        "loadingSpaces": "Hämtar ytor …",
+        "assistantLabel": "Assistent",
         "assistantPlaceholder": "Välj assistent",
-        "assistantHint": "Utan assistent aktiveras tjänstens verktyg på space-nivå.",
+        "assistantHint": "Välj assistenten där användarna ska testa och använda tjänsten.",
+        "spaceOnlyEnable": "Avancerat: publicera endast till ytan",
+        "spaceOnlyDisable": "Kräv en assistent",
+        "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
         "loadingAssistants": "Hämtar assistenter …",
         "exactDestination": "{connection} · {space}",
-        "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-spacet — Ladan kan inte se eller styra det.",
-        "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av spacets medlemskap i Eneo.",
+        "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det.",
+        "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av ytans medlemskap i Eneo.",
         "continue": "Fortsätt till granskning",
         "unreachable": "Eneo på {baseUrl} kan inte nås just nu. Kontrollera anslutningen och försök igen."
       },
@@ -3788,12 +3800,13 @@
         "rowKnowledge": "Kunskap",
         "rowDocuments": "Dokument",
         "rowDocumentsCount": "{count, plural, one {# dokument} other {# dokument}}",
+        "rowDocumentStatuses": "{accepted} mottagna · {ready} klara · {pending} indexeras · {failed} misslyckades",
         "rowBehavior": "Beteende",
         "rowDestination": "Destination",
         "rowAccess": "Åtkomst",
         "rowAccessScope": "Dedikerad åtkomst med exakt tjänstens kunskap och förmågor",
         "rowEmpty": "Inte valt än",
-        "noDocumentsWarning": "Inga dokument uppladdade än — tjänsten kan publiceras men har inget att svara utifrån.",
+        "noDocumentsWarning": "Ladda upp minst ett dokument innan tjänsten kan publiceras.",
         "publishNote": "Publiceringen startar direkt; indexering av dokument fortsätter i bakgrunden och syns på tjänstesidan.",
         "publishCta": "Publicera tjänsten",
         "publishing": "Publicerar …",
@@ -3804,14 +3817,17 @@
     "migrationInbox": {
       "title": "Migreringsinkorg",
       "lede": "Befintliga leveranser som ännu inte är tjänster. Säkra importeras automatiskt; övriga behöver smalnas av först.",
-      "migrateCta": "{count, plural, one {Importera # säker tjänst} other {Importera # säkra tjänster}}",
+      "migrateCta": "{count, plural, one {Försök importera # tjänst igen} other {Försök importera # tjänster igen}}",
       "migrated": "{count, plural, =0 {Inget att importera} one {# tjänst importerad — granska den} other {# tjänster importerade — granska dem}}",
       "narrowGrant": "Smalna av åtkomsten",
       "reason": {
         "unrestricted": "Obegränsad kunskap",
         "privileged": "Privilegierade förmågor",
-        "implicitCapabilities": "Förmågor ej explicita"
-      }
+        "implicitCapabilities": "Förmågor ej explicita",
+        "multipleDeliveries": "Flera leveranssätt"
+      },
+      "detectedDeliveries": "Upptäckta leveranser: {deliveries}",
+      "directMcp": "Direkt MCP"
     }
   },
   "ApiKeys": {
@@ -4163,7 +4179,7 @@
       "cancel": "Avbryt",
       "boundTo": "Kopplad modell",
       "boundToClick": "Kopplad modell · visa detaljer",
-      "boundToStatic": "Kopplad space",
+      "boundToStatic": "Kopplad yta",
       "detailTitle": "Provisioneringsdetaljer",
       "detailLoading": "Hämtar detaljer från OpenWebUI…",
       "detailConnection": "Anslutning",
@@ -4221,7 +4237,7 @@
         "reactivateFailed": "Kunde inte regenerera token.",
         "detailFailed": "Kunde inte hämta provisioneringsdetaljer.",
         "loadModelsFailed": "Kunde inte ladda modeller.",
-        "loadSpacesFailed": "Kunde inte ladda spaces.",
+        "loadSpacesFailed": "Kunde inte ladda ytor.",
         "loadAssistantsFailed": "Kunde inte ladda assistenter.",
         "loadGroupsFailed": "Kunde inte ladda grupper.",
         "unreachable": {
@@ -4240,22 +4256,22 @@
       "integrationOpenWebUi": "OpenWebUI",
       "integrationEneo": "Eneo",
       "noConnectionsAny": "Ingen OpenWebUI- eller Eneo-integration konfigurerad.",
-      "spaceLabel": "Space",
+      "spaceLabel": "Yta",
       "spaceExisting": "Befintlig",
       "spaceCreate": "Ny",
-      "pickSpace": "Välj en space",
-      "spacesLoading": "Laddar spaces…",
-      "newSpaceName": "Namn på ny space",
+      "pickSpace": "Välj en yta",
+      "spacesLoading": "Laddar ytor…",
+      "newSpaceName": "Namn på ny yta",
       "newSpaceNamePlaceholder": "t.ex. Support",
       "assistantLabel": "Assistent",
-      "assistantNone": "Endast space",
+      "assistantNone": "Endast yta",
       "assistantExisting": "Befintlig",
       "assistantCreate": "Ny",
       "pickAssistant": "Välj en assistent",
       "assistantsLoading": "Laddar assistenter…",
       "newAssistantName": "Namn på ny assistent",
       "newAssistantNamePlaceholder": "t.ex. Supportassistent",
-      "createNeedsUserKey": "Att skapa en space eller assistent kräver en användarägd Eneo-API-nyckel på anslutningen.",
+      "createNeedsUserKey": "Att skapa en yta eller assistent kräver en användarägd Eneo-API-nyckel på anslutningen.",
       "noEneoConnections": "Ingen Eneo-anslutning konfigurerad.",
       "noEneoConnectionsLink": "Konfigurera Eneo"
     },
@@ -5856,6 +5872,18 @@
     }
   },
   "Errors": {
+    "services": {
+      "noKnowledge": "Lägg till en kunskapsyta innan tjänsten publiceras.",
+      "noDocuments": "Ladda upp minst ett dokument innan tjänsten publiceras.",
+      "noUsableDocuments": "Alla uppladdade dokument har misslyckats. Försök igen med minst ett dokument innan publicering.",
+      "accessAckRequired": "Bekräfta var användarnas åtkomst styrs innan tjänsten publiceras.",
+      "assistantRequired": "Välj en Eneo-assistent, eller aktivera det avancerade valet för publicering endast till ytan.",
+      "migrationPurposeRequired": "Ersätt den importerade platshållaren med tjänstens verkliga syfte.",
+      "migrationAudienceRequired": "Ange vem tjänsten är till för innan migreringen bekräftas.",
+      "migrationDestinationRequired": "Identifiera den hanterade kanalens destination innan migreringen bekräftas.",
+      "migrationAccessAckRequired": "Bekräfta var användarnas åtkomst styrs innan migreringen bekräftas.",
+      "migrationAmbiguousDelivery": "Tjänsten har flera eller saknade leveranser. Lös leveranserna innan migreringen bekräftas."
+    },
     "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
     "templateNotFound": "Mallen hittades inte.",
     "templateSetupUnsupported": "Den här mallen stöder inte guidat upplägg.",

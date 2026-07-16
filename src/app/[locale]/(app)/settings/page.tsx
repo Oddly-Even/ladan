@@ -3,13 +3,11 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
-import { loadGoalExamplesAction } from "@/app/actions/goal-settings";
 import { loadInstanceSettingsAction } from "@/app/actions/instance-settings";
 import { PageHeader } from "@/components/ui/page-header";
 import { SettingsTabs } from "./_components/settings-tabs";
 import { asSettingsSection } from "./_components/sections";
 import { GeneralSection } from "./_components/sections/general-section";
-import { BuildWizardSection } from "./_components/sections/build-wizard-section";
 import { BrandingSection } from "./_components/sections/branding-section";
 
 export const dynamic = "force-dynamic";
@@ -29,10 +27,9 @@ function instanceHost(): string {
 }
 
 /**
- * Instance-wide settings hub. A `PageHeader` over top tabs — Allmänt (identity +
- * data residency), Bygg-guiden (wizard examples), Märke (branding). The active
- * tab comes from `?s=` so a save's refresh keeps the operator in place. Gated on
- * `manage McpServer` (the section commands' authz).
+ * Instance-wide settings hub. A `PageHeader` over General and Branding. The
+ * active tab comes from `?s=` so a save's refresh keeps the operator in place.
+ * Gated on `manage McpServer` (the section commands' authz).
  */
 export default async function SettingsPage({
   searchParams,
@@ -44,10 +41,7 @@ export default async function SettingsPage({
   const { s } = await searchParams;
   const active = asSettingsSection(s);
 
-  const [goalExamples, settings] = await Promise.all([
-    loadGoalExamplesAction(),
-    loadInstanceSettingsAction(),
-  ]);
+  const settings = await loadInstanceSettingsAction();
 
   return (
     <div className="grid gap-8">
@@ -55,13 +49,6 @@ export default async function SettingsPage({
       <SettingsTabs
         initialSection={active}
         general={<GeneralSection settings={settings} address={instanceHost()} />}
-        build={
-          <BuildWizardSection
-            effective={goalExamples.effective}
-            customized={goalExamples.customized}
-            defaults={goalExamples.defaults}
-          />
-        }
         branding={<BrandingSection settings={settings} />}
       />
     </div>
