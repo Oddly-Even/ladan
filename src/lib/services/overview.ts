@@ -12,6 +12,7 @@ import { loadSourceHealthOverview } from "@/lib/health/source-overview";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-connections";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { ServiceChannelMode } from "@/lib/schemas/service";
 import { loadServiceBySlug, type ServiceDetail } from "./store";
 import { resolveServiceReadiness, type ServiceReadiness } from "./readiness";
 import type { CandidateChannel } from "./candidates";
@@ -79,7 +80,12 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
     const grantCollectionIds = grant?.collectionIds ?? [];
     return {
       ...c,
-      channel: status ? toChannel(status, connectionById) : null,
+      channel:
+        c.mode === "direct_mcp"
+          ? { type: "mcp" }
+          : status
+            ? toChannel(status, c.mode, connectionById)
+            : null,
       deliveryState: status?.state ?? null,
       grantCollectionIds,
       unrestricted: grant !== undefined && grantCollectionIds.length === 0,
@@ -107,15 +113,17 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
       unrestricted: c.unrestricted && !c.grantRevoked,
     })),
     sourceAttention,
+    audience: detail.audience,
   });
 
   // Endpoint URLs for the declared knowledge. A service with no knowledge but
   // an approved unrestricted channel reaches every data endpoint; a service
   // with neither has nothing to point a client at yet.
   const declaredIds = detail.collections.map((c) => c.collectionId);
-  const anyUnrestricted = channels.some((c) => c.unrestricted && !c.grantRevoked);
+  const directChannels = channels.filter((c) => c.mode === "direct_mcp" && !c.grantRevoked);
+  const anyUnrestricted = directChannels.some((c) => c.unrestricted);
   let endpoints: GrantEndpoint[] = [];
-  if (declaredIds.length > 0 || anyUnrestricted) {
+  if (directChannels.length > 0 && (declaredIds.length > 0 || anyUnrestricted)) {
     const servers = await listMcpServers();
     endpoints = (
       await resolveGrantConnections({ collectionIds: declaredIds, capabilities: [] }, servers)
@@ -127,9 +135,10 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
 
 function toChannel(
   status: GrantDeliveryStatus,
+  mode: ServiceChannelMode,
   connectionById: Map<string, { vendorLabel: string; connectionLabel: string; hubHref: string }>,
-): CandidateChannel {
-  if (status.tool?.kind === "integration") {
+): CandidateChannel | null {
+  if (mode === "managed_integration" && status.tool?.kind === "integration") {
     const conn = connectionById.get(status.tool.connectionId);
     return {
       type: "integration",
@@ -139,7 +148,7 @@ function toChannel(
       hubHref: conn?.hubHref ?? null,
     };
   }
-  if (status.tool?.kind === "chat") {
+  if (mode === "completion_chat" && status.tool?.kind === "chat") {
     return {
       type: "chat",
       endpointId: status.tool.endpointId,
@@ -147,5 +156,5 @@ function toChannel(
       name: status.tool.name,
     };
   }
-  return { type: "mcp" };
+  return null;
 }

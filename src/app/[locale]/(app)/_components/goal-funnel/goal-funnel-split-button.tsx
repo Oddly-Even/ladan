@@ -38,6 +38,8 @@ export function GoalFunnelSplitButton({
   children,
   menuLabel,
   blankItem,
+  funnelItem,
+  funnelFirst = false,
   size = "default",
 }: {
   children: React.ReactNode;
@@ -45,12 +47,36 @@ export function GoalFunnelSplitButton({
   menuLabel?: string;
   /** Optional plain path; omit when the main button already covers "blank". */
   blankItem?: SplitBlankItem;
+  /** Surface-specific copy for the funnel item; defaults to the shared one. */
+  funnelItem?: { label: string; description: string; badge?: string };
+  /** Put the funnel item on top (when the main button IS the funnel path). */
+  funnelFirst?: boolean;
   /** Match the caret to a compact (`sm`) main button. */
   size?: "default" | "sm";
 }) {
   const t = useTranslations("GoalFunnel");
   const funnel = useGoalFunnel();
   if (!funnel.canUse) return <>{children}</>;
+
+  const funnelMenuItem = (
+    <SplitMenuItem
+      icon={<Sparkles />}
+      title={funnelItem?.label ?? t("menuItem")}
+      description={funnelItem?.description ?? t("menuItemDescription")}
+      badge={funnelItem?.badge}
+      onSelect={() => funnel.open()}
+      tone="brand"
+    />
+  );
+  const blankMenuItem = blankItem ? (
+    <SplitMenuItem
+      icon={blankItem.icon}
+      title={blankItem.label}
+      description={blankItem.description}
+      onSelect={blankItem.onSelect}
+      tone="plain"
+    />
+  ) : null;
 
   return (
     <ButtonGroup>
@@ -67,31 +93,33 @@ export function GoalFunnelSplitButton({
         >
           <ChevronDown className="size-4" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={6} className="w-66 p-[5px]">
+        <DropdownMenuContent align="end" sideOffset={6} className="w-80 p-[5px]">
           {menuLabel ? (
             <div className="text-muted-foreground px-2.5 pt-1.5 pb-1 font-mono text-[10.5px] tracking-[0.1em] uppercase">
               {menuLabel}
             </div>
           ) : null}
-          {blankItem ? (
+          {funnelFirst ? (
             <>
-              <SplitMenuItem
-                icon={blankItem.icon}
-                title={blankItem.label}
-                description={blankItem.description}
-                onSelect={blankItem.onSelect}
-                tone="plain"
-              />
-              <DropdownMenuSeparator />
+              {funnelMenuItem}
+              {blankMenuItem ? (
+                <>
+                  <DropdownMenuSeparator />
+                  {blankMenuItem}
+                </>
+              ) : null}
             </>
-          ) : null}
-          <SplitMenuItem
-            icon={<Sparkles />}
-            title={t("menuItem")}
-            description={t("menuItemDescription")}
-            onSelect={() => funnel.open()}
-            tone="brand"
-          />
+          ) : (
+            <>
+              {blankMenuItem ? (
+                <>
+                  {blankMenuItem}
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              {funnelMenuItem}
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </ButtonGroup>
@@ -102,17 +130,23 @@ function SplitMenuItem({
   icon,
   title,
   description,
+  badge,
   onSelect,
   tone,
 }: {
   icon: React.ReactNode;
   title: string;
   description: string;
+  /** Small mono tag after the title (e.g. "Rekommenderas"). */
+  badge?: string;
   onSelect: () => void;
   tone: "brand" | "plain";
 }) {
   return (
-    <DropdownMenuItem onClick={onSelect} className="items-start gap-3 px-[11px] py-[9px]">
+    <DropdownMenuItem
+      onClick={onSelect}
+      className="items-start gap-3 px-[11px] py-[9px] whitespace-normal"
+    >
       <span
         className={cn(
           "mt-px grid size-[30px] shrink-0 place-items-center rounded-lg [&_svg]:size-[17px]",
@@ -121,9 +155,14 @@ function SplitMenuItem({
       >
         {icon}
       </span>
-      <span className="grid gap-0.5">
-        <span className="text-[14.5px] leading-tight font-semibold tracking-[-0.005em]">
+      <span className="grid min-w-0 gap-0.5">
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[14.5px] leading-tight font-semibold tracking-[-0.005em]">
           {title}
+          {badge ? (
+            <span className="bg-brand-muted text-brand rounded-sm px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] uppercase">
+              {badge}
+            </span>
+          ) : null}
         </span>
         <span className="text-muted-foreground text-[12.5px] leading-snug">{description}</span>
       </span>

@@ -392,27 +392,16 @@ export function SpaceSetupWizard({
     if (next) setStep(next);
   }
 
-  /**
-   * Declare the wizard's outcome as a service (name + the goal as purpose +
-   * the applied spaces as knowledge). Non-fatal by design: the knowledge is
-   * already built, so a failed declaration downgrades to serviceSlug null and
-   * the operator can create the service on /services instead.
-   */
-  async function declareService(
-    serviceName: string,
-    collectionIds: string[],
-  ): Promise<string | null> {
-    try {
-      const service = await createServiceFromSetupAction({
-        name: serviceName,
-        purpose: goal.trim() || serviceName,
-        audience: description.trim() || undefined,
-        collectionIds,
-      });
-      return service.slug;
-    } catch {
-      return null;
-    }
+  /** Declare the outcome before the wizard can call the setup complete. */
+  async function declareService(serviceName: string, collectionIds: string[]): Promise<string> {
+    const service = await createServiceFromSetupAction({
+      name: serviceName,
+      purpose: goal.trim() || serviceName,
+      audience: description.trim() || undefined,
+      collectionIds,
+      capabilities: grantCapabilities,
+    });
+    return service.slug;
   }
 
   async function onApply() {
@@ -512,9 +501,9 @@ export function SpaceSetupWizard({
     }
   }
 
-  /** Leave the post-apply phase: land on the primary space's page and close. */
+  /** Leave the post-apply phase at the outcome the operator just built. */
   function finishToCollection() {
-    if (applied?.spaces[0]) router.push(`/collections/${applied.spaces[0].slug}`);
+    if (applied?.serviceSlug) router.push(`/services/${applied.serviceSlug}`);
     reset();
   }
 
@@ -1416,10 +1405,13 @@ function ExposeAndIndexPhase({
    * may reach other services' knowledge, and a grant serves exactly one
    * service.
    */
-  async function attachChannelToService(apiKeyId: string) {
+  async function attachChannelToService(
+    apiKeyId: string,
+    mode: "direct_mcp" | "managed_integration",
+  ) {
     if (!applied.serviceSlug) return;
     try {
-      await attachServiceChannelAction(applied.serviceSlug, { apiKeyId });
+      await attachServiceChannelAction(applied.serviceSlug, { apiKeyId, mode });
     } catch {
       // The service page's readiness fold surfaces the missing channel.
     }
@@ -1438,7 +1430,7 @@ function ExposeAndIndexPhase({
         // datasets/file-upload as picked), matching what the endpoint now exposes.
         capabilities: applied.capabilities,
       });
-      await attachChannelToService(grant.id);
+      await attachChannelToService(grant.id, "managed_integration");
       await provisionGrantToTargetAction({ apiKeyId: grant.id, target });
       setExposeState("done");
       toast.success(t("expose.success"));
@@ -1466,7 +1458,7 @@ function ExposeAndIndexPhase({
         collections: applied.collectionIds,
         capabilities: applied.capabilities,
       });
-      await attachChannelToService(grant.id);
+      await attachChannelToService(grant.id, "direct_mcp");
       stashBearer(grant.id, grant.cleartext);
       onExit(`/api-keys/${grant.id}`);
     } catch (err) {

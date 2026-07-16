@@ -21,11 +21,10 @@ import {
 import { useGoalFunnel } from "./goal-funnel/goal-funnel-context";
 import {
   ADMIN,
-  CONTENT,
-  DELIVERY,
+  BUILDING_BLOCKS,
   INTEGRATIONS,
-  KNOWLEDGE,
   OPERATIONS,
+  QUALITY,
   REFERENCE,
   TOP_LEVEL,
   PALETTE_EXTRAS,
@@ -40,11 +39,11 @@ import {
  * parent group's section; the top-level dashboard rides with Knowledge.
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
-  { groupKey: "content", entries: CONTENT },
-  { groupKey: "knowledge", entries: [...TOP_LEVEL, ...KNOWLEDGE] },
-  { groupKey: "delivery", entries: [...DELIVERY, ...PALETTE_EXTRAS] },
+  { groupKey: "services", entries: TOP_LEVEL },
+  { groupKey: "buildingBlocks", entries: BUILDING_BLOCKS },
+  { groupKey: "quality", entries: QUALITY },
   { groupKey: "operations", entries: OPERATIONS },
-  { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS] },
+  { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS, ...PALETTE_EXTRAS] },
   { groupKey: "reference", entries: REFERENCE },
 ];
 

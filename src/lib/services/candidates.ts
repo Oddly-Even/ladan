@@ -39,7 +39,7 @@ export type CandidateChannel =
   | { type: "mcp" };
 
 export type CandidateReview =
-  /** Unrestricted ceiling — adopting requires restricting or explicit approval. */
+  /** Unrestricted ceiling — the grant must be restricted before adoption. */
   | "unrestrictedGrant"
   /** Provisioned but drifted — the downstream tool serves a stale config. */
   | "outOfSync";

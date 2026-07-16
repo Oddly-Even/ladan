@@ -1,21 +1,26 @@
 "use client";
 
 /**
- * Knowledge attachments on the service page: multi-select attach, a per-row
- * "make primary" action (re-attach with role primary — the command demotes the
- * previous primary), and detach. Detach is server-validated — it fails while a
- * channel's grant still reaches the collection, and the error message says
- * what to do instead.
+ * Knowledge attachments on the service page: multi-select attach and a per-row
+ * ⋯ menu with detach. Detach is server-validated — it fails while a channel's
+ * grant still reaches the collection, and the error message says what to do
+ * instead; the menu item's guard line says what detaching leaves behind.
  */
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { X } from "lucide-react";
+import { MoreHorizontal, Plus, Unlink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormDialog } from "@/components/ui/form-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   attachServiceCollectionAction,
   detachServiceCollectionAction,
@@ -24,10 +29,13 @@ import {
 export function AddServiceCollectionDialog({
   slug,
   available,
+  variant = "button",
 }: {
   slug: string;
   /** Collections not yet attached to the service. */
   available: { id: string; name: string }[];
+  /** "link" renders a text trigger (the section footer affordance). */
+  variant?: "button" | "link";
 }) {
   const t = useTranslations("Services.detail");
   const router = useRouter();
@@ -70,15 +78,27 @@ export function AddServiceCollectionDialog({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={available.length === 0}
-        onClick={() => setOpen(true)}
-      >
-        {t("addCollection")}
-      </Button>
+      {variant === "link" ? (
+        <button
+          type="button"
+          disabled={available.length === 0}
+          onClick={() => setOpen(true)}
+          className="text-foreground/80 hover:text-foreground text-[12.5px] underline underline-offset-4 disabled:opacity-50"
+        >
+          {t("addCollection")}
+        </button>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={available.length === 0}
+          onClick={() => setOpen(true)}
+        >
+          <Plus className="size-3.5" aria-hidden />
+          {t("addCollection")}
+        </Button>
+      )}
       <FormDialog
         open={open}
         onOpenChange={(o) => (o ? setOpen(o) : close())}
@@ -105,33 +125,8 @@ export function AddServiceCollectionDialog({
   );
 }
 
-/** Promote a supporting collection — the command demotes the current primary. */
-export function SetPrimaryButton({ slug, collectionId }: { slug: string; collectionId: string }) {
-  const t = useTranslations("Services.detail");
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-
-  async function onPromote() {
-    setBusy(true);
-    try {
-      await attachServiceCollectionAction(slug, { collectionId, role: "primary" });
-      toast.success(t("toastPrimarySet"));
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onPromote}>
-      {t("makePrimary")}
-    </Button>
-  );
-}
-
-export function DetachCollectionButton({
+/** Per-row ⋯ menu — detach lives here, not as a bare inline X. */
+export function CollectionRowMenu({
   slug,
   collectionId,
   collectionName,
@@ -158,15 +153,35 @@ export function DetachCollectionButton({
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      disabled={busy}
-      aria-label={t("detachCollectionAria", { name: collectionName })}
-      onClick={onDetach}
-    >
-      <X className="size-3.5" aria-hidden />
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("collectionMenuAria", { name: collectionName })}
+          >
+            <MoreHorizontal />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuItem
+          disabled={busy}
+          variant="destructive"
+          onClick={onDetach}
+          className="items-start gap-2.5 px-2.5 py-2 whitespace-normal"
+        >
+          <Unlink aria-hidden className="mt-0.5 size-4" />
+          <span className="grid gap-0.5">
+            <span className="text-[13.5px] leading-tight font-medium">{t("detachCollection")}</span>
+            <span className="text-muted-foreground text-[12px] leading-snug">
+              {t("detachCollectionHint")}
+            </span>
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

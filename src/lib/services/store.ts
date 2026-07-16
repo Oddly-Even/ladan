@@ -10,10 +10,9 @@ import { and, asc, count, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { apiKey, collection, service, serviceChannel, serviceCollection } from "@/lib/db/schema";
+import type { ServiceChannelMode } from "@/lib/schemas/service";
 
 export type ServiceRow = typeof service.$inferSelect;
-export type ServiceCollectionRole = "primary" | "supporting";
-
 export type ServiceListEntry = ServiceRow & {
   collectionCount: number;
   channelCount: number;
@@ -24,13 +23,12 @@ export type ServiceDetail = ServiceRow & {
     collectionId: string;
     slug: string;
     name: string;
-    role: ServiceCollectionRole;
-    position: number;
   }[];
   channels: {
     id: string;
     apiKeyId: string;
     label: string;
+    mode: ServiceChannelMode;
     grantName: string;
     grantRevoked: boolean;
     createdAt: Date;
@@ -78,19 +76,17 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
         collectionId: serviceCollection.collectionId,
         slug: collection.slug,
         name: collection.name,
-        role: serviceCollection.role,
-        position: serviceCollection.position,
       })
       .from(serviceCollection)
       .innerJoin(collection, eq(collection.id, serviceCollection.collectionId))
       .where(eq(serviceCollection.serviceId, row.id))
-      // Primary first ('supporting' > 'primary' lexically), then operator order.
-      .orderBy(asc(serviceCollection.role), asc(serviceCollection.position)),
+      .orderBy(asc(collection.name)),
     db
       .select({
         id: serviceChannel.id,
         apiKeyId: serviceChannel.apiKeyId,
         label: serviceChannel.label,
+        mode: serviceChannel.mode,
         grantName: apiKey.name,
         revokedAt: apiKey.revokedAt,
         createdAt: serviceChannel.createdAt,
@@ -112,6 +108,7 @@ export async function createService(input: {
   name: string;
   purpose: string;
   audience?: string;
+  capabilities?: ServiceRow["capabilityScope"];
   ownerUserId?: string | null;
 }): Promise<ServiceRow> {
   const [row] = await db
@@ -121,6 +118,7 @@ export async function createService(input: {
       name: input.name,
       purpose: input.purpose,
       audience: input.audience ?? null,
+      capabilityScope: input.capabilities,
       ownerUserId: input.ownerUserId ?? null,
     })
     .returning();
@@ -129,11 +127,20 @@ export async function createService(input: {
 
 export async function updateService(
   id: string,
-  patch: Partial<Pick<ServiceRow, "name" | "purpose" | "audience" | "ownerUserId" | "archivedAt">>,
+  patch: Partial<
+    Pick<ServiceRow, "name" | "purpose" | "audience" | "ownerUserId" | "archivedAt"> & {
+      capabilities: ServiceRow["capabilityScope"];
+    }
+  >,
 ): Promise<ServiceRow | null> {
+  const { capabilities, ...rowPatch } = patch;
   const [row] = await db
     .update(service)
-    .set({ ...patch, updatedAt: new Date() })
+    .set({
+      ...rowPatch,
+      ...(capabilities !== undefined ? { capabilityScope: capabilities } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(service.id, id))
     .returning();
   return row ?? null;
@@ -145,36 +152,11 @@ export async function deleteService(id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/**
- * Attach (or re-role) a collection. `primary` demotes the current primary in
- * the same transaction so the partial unique index can never trip mid-flight.
- */
 export async function attachServiceCollection(
   serviceId: string,
   collectionId: string,
-  role: ServiceCollectionRole,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    if (role === "primary") {
-      await tx
-        .update(serviceCollection)
-        .set({ role: "supporting" })
-        .where(
-          and(eq(serviceCollection.serviceId, serviceId), eq(serviceCollection.role, "primary")),
-        );
-    }
-    const [row] = await tx
-      .select({ max: count() })
-      .from(serviceCollection)
-      .where(eq(serviceCollection.serviceId, serviceId));
-    await tx
-      .insert(serviceCollection)
-      .values({ serviceId, collectionId, role, position: row?.max ?? 0 })
-      .onConflictDoUpdate({
-        target: [serviceCollection.serviceId, serviceCollection.collectionId],
-        set: { role },
-      });
-  });
+  await db.insert(serviceCollection).values({ serviceId, collectionId }).onConflictDoNothing();
 }
 
 export async function detachServiceCollection(
@@ -205,10 +187,11 @@ export async function attachServiceChannel(
   serviceId: string,
   apiKeyId: string,
   label: string,
+  mode: ServiceChannelMode,
 ): Promise<{ id: string }> {
   const [row] = await db
     .insert(serviceChannel)
-    .values({ serviceId, apiKeyId, label })
+    .values({ serviceId, apiKeyId, label, mode })
     .returning({ id: serviceChannel.id });
   return row!;
 }

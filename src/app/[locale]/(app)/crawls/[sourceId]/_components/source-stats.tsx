@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SourceStats } from "@/lib/sources/crawl-sources";
-import { StatStrip, StatTile } from "../../_components/stat-strip";
+import { StatStrip, StatTile } from "@/components/ui/stat-strip";
 
 /**
  * Stat tiles at the top of the Source detail page. Bare numbers with

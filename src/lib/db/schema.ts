@@ -3253,6 +3253,11 @@ export const service = pgTable("service", {
   purpose: text("purpose").notNull(),
   /** Who it serves ("handläggare på bygglov"). Optional free text. */
   audience: text("audience"),
+  /** The behavior/tool bundles every generated channel must expose. */
+  capabilityScope: jsonb("capability_scope")
+    .$type<Capability[]>()
+    .notNull()
+    .default(sql`'["knowledge"]'::jsonb`),
   /** The operator responsible for the outcome. Kept when the user is deleted. */
   ownerUserId: uuid("owner_user_id").references(() => user.id, { onDelete: "set null" }),
   /**
@@ -3264,11 +3269,7 @@ export const service = pgTable("service", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/**
- * The knowledge a service declares — the ceiling its channels must stay
- * within. `role` marks the headline collection (`primary`, at most one per
- * service) apart from `supporting` ones; `position` orders the detail page.
- */
+/** The knowledge policy a service declares. Every space contributes equally. */
 export const serviceCollection = pgTable(
   "service_collection",
   {
@@ -3278,18 +3279,8 @@ export const serviceCollection = pgTable(
     collectionId: uuid("collection_id")
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
-    role: text("role", { enum: ["primary", "supporting"] })
-      .notNull()
-      .default("supporting"),
-    position: integer("position").notNull().default(0),
   },
-  (t) => [
-    primaryKey({ columns: [t.serviceId, t.collectionId] }),
-    // At most one primary collection per service.
-    uniqueIndex("service_collection_primary_uq")
-      .on(t.serviceId)
-      .where(sql`role = 'primary'`),
-  ],
+  (t) => [primaryKey({ columns: [t.serviceId, t.collectionId] })],
 );
 
 /**
@@ -3311,6 +3302,16 @@ export const serviceChannel = pgTable(
       .notNull(),
     /** Operator-facing label ("Eneo — analysrummet"), independent of the grant name. */
     label: text("label").notNull(),
+    /**
+     * Operator intent. This must not be inferred from whether provisioning has
+     * succeeded: a managed channel that is waiting is still a managed channel,
+     * not a direct MCP connection.
+     */
+    mode: text("mode", {
+      enum: ["direct_mcp", "managed_integration", "completion_chat"],
+    })
+      .notNull()
+      .default("direct_mcp"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

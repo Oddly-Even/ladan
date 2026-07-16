@@ -1,12 +1,18 @@
 "use client";
 
 /**
- * Archive/unarchive + delete for a service. Deleting removes only the
- * declaration and its links — the confirm copy says so explicitly, because the
- * one thing this surface must never imply is that credentials or knowledge go
- * with it.
+ * The header's ⋯ menu: archive/unarchive + delete, tucked away from the
+ * primary actions per the design review ("destruktivt i topp"). Every item
+ * carries a guard line — the description says what the action leaves behind
+ * (never credentials or knowledge), and a blocked item shows WHY inline
+ * (tooltips never fire on disabled elements).
+ *
+ * Note the guard direction: it is ARCHIVING that requires every channel to be
+ * inactive (the command refuses to hide live delivery); unarchiving is always
+ * allowed.
  */
 import { useState } from "react";
+import { Archive, ArchiveRestore, MoreHorizontal, Trash2 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -14,12 +20,29 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   archiveServiceAction,
   deleteServiceAction,
   unarchiveServiceAction,
 } from "@/app/actions/services";
 
-export function ServiceManageActions({ slug, archived }: { slug: string; archived: boolean }) {
+export function ServiceManageActions({
+  slug,
+  archived,
+  hasChannels,
+  hasActiveChannels,
+}: {
+  slug: string;
+  archived: boolean;
+  hasChannels: boolean;
+  hasActiveChannels: boolean;
+}) {
   const t = useTranslations("Services.detail");
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -52,38 +75,44 @@ export function ServiceManageActions({ slug, archived }: { slug: string; archive
   }
 
   return (
-    <div className="flex items-center gap-2">
-      {archived ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => run(() => unarchiveServiceAction(slug), "toastUnarchived")}
-        >
-          {t("unarchive")}
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => run(() => archiveServiceAction(slug), "toastArchived")}
-        >
-          {t("archive")}
-        </Button>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={busy}
-        className="text-destructive"
-        onClick={() => setConfirmDelete(true)}
-      >
-        {t("delete")}
-      </Button>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button type="button" variant="outline" size="icon-sm" aria-label={t("manageMenuAria")}>
+              <MoreHorizontal />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="w-72">
+          {archived ? (
+            <ManageItem
+              icon={<ArchiveRestore />}
+              title={t("unarchive")}
+              description={t("unarchiveHint")}
+              disabled={busy}
+              onSelect={() => run(() => unarchiveServiceAction(slug), "toastUnarchived")}
+            />
+          ) : (
+            <ManageItem
+              icon={<Archive />}
+              title={t("archive")}
+              description={hasActiveChannels ? t("archiveBlocked") : t("archiveHint")}
+              disabled={busy || hasActiveChannels}
+              onSelect={() => run(() => archiveServiceAction(slug), "toastArchived")}
+            />
+          )}
+          <DropdownMenuSeparator />
+          <ManageItem
+            icon={<Trash2 />}
+            title={t("delete")}
+            description={hasChannels ? t("deleteBlocked") : t("deleteHint")}
+            disabled={busy || hasChannels}
+            destructive
+            onSelect={() => setConfirmDelete(true)}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
@@ -93,6 +122,40 @@ export function ServiceManageActions({ slug, archived }: { slug: string; archive
         cancelLabel={t("cancel")}
         onConfirm={onDelete}
       />
-    </div>
+    </>
+  );
+}
+
+function ManageItem({
+  icon,
+  title,
+  description,
+  disabled,
+  destructive = false,
+  onSelect,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  /** Guard line — swaps to the blocked reason when the item is disabled. */
+  description: string;
+  disabled: boolean;
+  destructive?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem
+      disabled={disabled}
+      variant={destructive ? "destructive" : "default"}
+      onClick={onSelect}
+      className="items-start gap-2.5 px-2.5 py-2 whitespace-normal"
+    >
+      <span aria-hidden className="mt-0.5 [&_svg]:size-4">
+        {icon}
+      </span>
+      <span className="grid gap-0.5">
+        <span className="text-[13.5px] leading-tight font-medium">{title}</span>
+        <span className="text-muted-foreground text-[12px] leading-snug">{description}</span>
+      </span>
+    </DropdownMenuItem>
   );
 }

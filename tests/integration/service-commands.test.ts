@@ -5,9 +5,9 @@
  *      mutations land none.
  *   2. RBAC split: editors manage the service and its knowledge but CANNOT
  *      attach channels (needs `manage ApiKey`); viewers read only.
- *   3. Invariants: ceiling-subset validation, explicit-unrestricted rule, one
- *      service per grant, unique primary collection, detach-knowledge block.
- *   4. Deletion removes only link rows — grants and collections survive.
+ *   3. Invariants: exact service policy, no unrestricted channels, one service
+ *      per grant, and no removal that leaves a live delivery orphaned.
+ *   4. Draft deletion keeps grants and collections.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
@@ -78,7 +78,7 @@ async function seedCollections(): Promise<{ colA: string; colB: string }> {
 }
 
 async function seedGrant(name: string, collectionIds: string[]): Promise<string> {
-  const created = await createApiKey({ name, collectionIds });
+  const created = await createApiKey({ name, collectionIds, capabilities: ["knowledge"] });
   return created.id;
 }
 
@@ -121,13 +121,21 @@ describe("service CRUD", () => {
     expect(await auditRows("admin.service.create")).toHaveLength(0);
   });
 
-  it("delete is idempotent and removes only link rows", async () => {
+  it("deletes only after channels are inactive and removed", async () => {
     const { colA } = await seedCollections();
     const grantId = await seedGrant("Kolada-grant", [colA]);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
-    await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", { apiKeyId: grantId });
+    await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
+      apiKeyId: grantId,
+      mode: "direct_mcp",
+    });
 
+    await expect(deleteServiceCommand(ctx("admin"), "kolada-assistent")).rejects.toThrow(
+      /with channels cannot be deleted/,
+    );
+    await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, grantId));
+    await detachServiceChannelCommand(ctx("admin"), "kolada-assistent", grantId);
     const first = await deleteServiceCommand(ctx("admin"), "kolada-assistent");
     expect(first.found).toBe(true);
     const second = await deleteServiceCommand(ctx("admin"), "kolada-assistent");
@@ -144,45 +152,45 @@ describe("service CRUD", () => {
 });
 
 describe("knowledge attachments", () => {
-  it("attaches collections, keeps a single primary, and hydrates the detail", async () => {
+  it("attaches knowledge spaces without artificial primary/supporting roles", async () => {
     const { colA, colB } = await seedCollections();
     await createServiceCommand(ctx("editor"), CREATE_INPUT);
 
     await attachServiceCollectionCommand(ctx("editor"), "kolada-assistent", {
       collectionId: colA,
-      role: "primary",
     });
     await attachServiceCollectionCommand(ctx("editor"), "kolada-assistent", {
       collectionId: colB,
-      role: "primary",
     });
 
     const detail = await getServiceCommand(ctx("viewer"), "kolada-assistent");
     expect(detail.collections).toHaveLength(2);
-    // The second primary demoted the first — exactly one primary remains.
-    const primaries = detail.collections.filter((c) => c.role === "primary");
-    expect(primaries).toHaveLength(1);
-    expect(primaries[0]!.collectionId).toBe(colB);
-    expect(detail.collections[0]!.role).toBe("primary");
+    expect(detail.collections.map((entry) => entry.collectionId).sort()).toEqual(
+      [colA, colB].sort(),
+    );
     expect(await auditRows("admin.service.attach_collection")).toHaveLength(2);
   });
 
-  it("blocks detaching knowledge a channel's grant still reaches", async () => {
+  it("blocks removing the last knowledge space while a channel is active", async () => {
     const { colA } = await seedCollections();
     const grantId = await seedGrant("Kolada-grant", [colA]);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
-    await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", { apiKeyId: grantId });
+    await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
+      apiKeyId: grantId,
+      mode: "direct_mcp",
+    });
 
     await expect(
       detachServiceCollectionCommand(ctx("admin"), "kolada-assistent", colA),
-    ).rejects.toThrow(/still reach/);
+    ).rejects.toThrow(/last knowledge space/);
     // Nothing changed, no audit row for the refused detach.
     const detail = await getServiceCommand(ctx("admin"), "kolada-assistent");
     expect(detail.collections).toHaveLength(1);
     expect(await auditRows("admin.service.detach_collection")).toHaveLength(0);
 
-    // Detach the channel, then the knowledge detaches cleanly.
+    // Revoke, detach the inactive channel, then the knowledge detaches cleanly.
+    await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, grantId));
     await detachServiceChannelCommand(ctx("admin"), "kolada-assistent", grantId);
     const after = await detachServiceCollectionCommand(ctx("admin"), "kolada-assistent", colA);
     expect(after.collections).toHaveLength(0);
@@ -190,7 +198,7 @@ describe("knowledge attachments", () => {
 });
 
 describe("channel attachments", () => {
-  it("enforces the ceiling-subset invariant", async () => {
+  it("enforces an exact knowledge policy", async () => {
     const { colA, colB } = await seedCollections();
     const grantId = await seedGrant("Bred grant", [colA, colB]);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
@@ -198,33 +206,36 @@ describe("channel attachments", () => {
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
 
     await expect(
-      attachServiceChannelCommand(ctx("admin"), "kolada-assistent", { apiKeyId: grantId }),
-    ).rejects.toThrow(/outside this service's knowledge/);
+      attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
+        apiKeyId: grantId,
+        mode: "direct_mcp",
+      }),
+    ).rejects.toThrow(/does not match the service policy/);
     expect(await auditRows("admin.service.attach_channel")).toHaveLength(0);
 
     // Declaring colB too makes the same attach valid.
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colB });
     const detail = await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
       apiKeyId: grantId,
+      mode: "direct_mcp",
     });
     expect(detail.channels).toHaveLength(1);
     expect(detail.channels[0]!.label).toBe("Bred grant");
     expect(await auditRows("admin.service.attach_channel")).toHaveLength(1);
   });
 
-  it("rejects unrestricted grants unless explicitly accepted", async () => {
+  it("always rejects unrestricted grants", async () => {
+    const { colA } = await seedCollections();
     const grantId = await seedGrant("Obegränsad", []);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
+    await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
 
     await expect(
-      attachServiceChannelCommand(ctx("admin"), "kolada-assistent", { apiKeyId: grantId }),
+      attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
+        apiKeyId: grantId,
+        mode: "direct_mcp",
+      }),
     ).rejects.toThrow(/unrestricted/);
-
-    const detail = await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
-      apiKeyId: grantId,
-      acceptUnrestricted: true,
-    });
-    expect(detail.channels).toHaveLength(1);
   });
 
   it("a grant serves exactly one service", async () => {
@@ -232,7 +243,10 @@ describe("channel attachments", () => {
     const grantId = await seedGrant("Kolada-grant", [colA]);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
-    await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", { apiKeyId: grantId });
+    await attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
+      apiKeyId: grantId,
+      mode: "direct_mcp",
+    });
 
     await createServiceCommand(ctx("admin"), {
       slug: "andra-tjansten",
@@ -241,7 +255,10 @@ describe("channel attachments", () => {
     });
     await attachServiceCollectionCommand(ctx("admin"), "andra-tjansten", { collectionId: colA });
     await expect(
-      attachServiceChannelCommand(ctx("admin"), "andra-tjansten", { apiKeyId: grantId }),
+      attachServiceChannelCommand(ctx("admin"), "andra-tjansten", {
+        apiKeyId: grantId,
+        mode: "direct_mcp",
+      }),
     ).rejects.toThrow(/already a channel of service/);
   });
 
@@ -252,7 +269,10 @@ describe("channel attachments", () => {
     await attachServiceCollectionCommand(ctx("editor"), "kolada-assistent", { collectionId: colA });
 
     await expect(
-      attachServiceChannelCommand(ctx("editor"), "kolada-assistent", { apiKeyId: grantId }),
+      attachServiceChannelCommand(ctx("editor"), "kolada-assistent", {
+        apiKeyId: grantId,
+        mode: "direct_mcp",
+      }),
     ).rejects.toThrow(AuthzError);
     expect(await auditRows("admin.service.attach_channel")).toHaveLength(0);
 
@@ -269,13 +289,16 @@ describe("channel attachments", () => {
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
 
     await expect(
-      attachServiceChannelCommand(ctx("admin"), "kolada-assistent", { apiKeyId: grantId }),
+      attachServiceChannelCommand(ctx("admin"), "kolada-assistent", {
+        apiKeyId: grantId,
+        mode: "direct_mcp",
+      }),
     ).rejects.toThrow(/revoked/);
   });
 });
 
 describe("create from setup (wizard orchestration)", () => {
-  it("derives a deduped slug, marks the first collection primary, allows editors", async () => {
+  it("derives a deduped slug, attaches knowledge, and allows editors", async () => {
     const { colA, colB } = await seedCollections();
 
     const first = await createServiceFromSetupCommand(ctx("editor"), {
@@ -284,8 +307,9 @@ describe("create from setup (wizard orchestration)", () => {
       collectionIds: [colA, colB],
     });
     expect(first.slug).toBe("kolada-assistenten");
-    expect(first.collections.find((c) => c.collectionId === colA)?.role).toBe("primary");
-    expect(first.collections.find((c) => c.collectionId === colB)?.role).toBe("supporting");
+    expect(first.collections.map((entry) => entry.collectionId).sort()).toEqual(
+      [colA, colB].sort(),
+    );
     expect(first.channels).toHaveLength(0);
 
     // Same name again ⇒ the slug dedupes instead of failing.
@@ -321,7 +345,7 @@ describe("adopt candidate", () => {
     expect(await auditRows("admin.service.attach_channel")).toHaveLength(1);
   });
 
-  it("refuses an unrestricted candidate without explicit approval, creates nothing", async () => {
+  it("refuses an unrestricted candidate and creates nothing", async () => {
     const grantId = await seedGrant("Obegränsad", []);
 
     await expect(
@@ -335,15 +359,5 @@ describe("adopt candidate", () => {
     // Fail-fast: no service row, no audit rows.
     expect(await db.select().from(service)).toHaveLength(0);
     expect(await auditRows("admin.service.create")).toHaveLength(0);
-
-    const detail = await adoptServiceCandidateCommand(ctx("admin"), {
-      apiKeyId: grantId,
-      slug: "bred-tjanst",
-      name: "Bred tjänst",
-      purpose: "Allt.",
-      acceptUnrestricted: true,
-    });
-    expect(detail.collections).toHaveLength(0);
-    expect(detail.channels).toHaveLength(1);
   });
 });

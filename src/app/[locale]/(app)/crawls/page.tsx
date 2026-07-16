@@ -24,7 +24,7 @@ import { type CrawlRow } from "./crawls-table";
 import { CrawlsList } from "./crawls-list";
 import { LiveRunsSummary } from "@/app/[locale]/(app)/_components/live-runs-summary";
 import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
-import { StatStrip, StatTile } from "./_components/stat-strip";
+import { StatStrip, StatTile } from "@/components/ui/stat-strip";
 
 export const dynamic = "force-dynamic";
 

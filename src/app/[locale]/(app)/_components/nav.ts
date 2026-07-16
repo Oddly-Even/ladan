@@ -62,6 +62,7 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 // reached from within the plane pages, not from the sidebar.
 
 export const TOP_LEVEL: NavEntry[] = [
+  { href: "/services", labelKey: "nav.services", icon: Blocks, can: ["read", "Service"] },
   { href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
   // Flöde is the in-app system map — every role gets the read-only lens (it
   // ships names and connectivity, no bearers or config), so editors and
@@ -69,18 +70,15 @@ export const TOP_LEVEL: NavEntry[] = [
   { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
 ];
 
-/** Innehåll — everything the deployment knows, one registry for every source kind. */
-export const CONTENT: NavEntry[] = [
+/** Reusable ingredients an AI service is assembled from. */
+export const BUILDING_BLOCKS: NavEntry[] = [
+  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
+  { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
 ];
 
-export const KNOWLEDGE: NavEntry[] = [
-  // The operator-outcome lens (Tjänster) — candidates projected from grants +
-  // tools until the persistent aggregate lands; promoted to primary nav once
-  // the service pages cover the common workflow (IA stage 5).
-  { href: "/services", labelKey: "nav.services", icon: Blocks, can: ["read", "Service"] },
-  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
-  { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
+/** Outcome quality and consumption — evaluated in the context of a service. */
+export const QUALITY: NavEntry[] = [
   { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },
   {
     href: "/evaluations",
@@ -88,21 +86,12 @@ export const KNOWLEDGE: NavEntry[] = [
     icon: FlaskConical,
     can: ["manage", "Evaluation"],
   },
-];
-
-/**
- * Åtkomst — the grants ("åtkomster") that carry knowledge to AI tools, and
- * the prompts they ship with. Vendor pairing pages live in INTEGRATIONS.
- */
-export const DELIVERY: NavEntry[] = [
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
-  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
-];
-
-/** Operations / observability (group header "Drift"): spend, storage, telemetry, endpoint registries, system + audit. */
-export const OPERATIONS: NavEntry[] = [
   { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
+];
+
+/** Runtime health and traceability. */
+export const OPERATIONS: NavEntry[] = [
   {
     href: "/observability",
     labelKey: "nav.observability",
@@ -112,16 +101,6 @@ export const OPERATIONS: NavEntry[] = [
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
-  // Endpoint registries are plumbing (auto-provisioned per collection / owned
-  // by an åtkomst); they surface inside those objects and live here as the
-  // raw admin registries only.
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
-  {
-    href: "/completion-endpoints",
-    labelKey: "nav.completionEndpoints",
-    icon: MessagesSquare,
-    can: ["manage", "CompletionEndpoint"],
-  },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
   {
     href: "/sessions",
@@ -133,6 +112,8 @@ export const OPERATIONS: NavEntry[] = [
 ];
 
 export const ADMIN: NavEntry[] = [
+  { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
+  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   {
@@ -146,6 +127,13 @@ export const ADMIN: NavEntry[] = [
     labelKey: "nav.settings",
     icon: SlidersHorizontal,
     can: ["manage", "McpServer"],
+  },
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
+  {
+    href: "/completion-endpoints",
+    labelKey: "nav.completionEndpoints",
+    icon: MessagesSquare,
+    can: ["manage", "CompletionEndpoint"],
   },
 ];
 

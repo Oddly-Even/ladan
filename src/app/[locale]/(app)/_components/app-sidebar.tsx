@@ -21,11 +21,10 @@ import { routing, type AppLocale } from "@/i18n/routing";
 import type { AppAbility, UserRole } from "@/lib/auth/rbac";
 import {
   ADMIN,
-  CONTENT,
-  DELIVERY,
+  BUILDING_BLOCKS,
   INTEGRATIONS,
-  KNOWLEDGE,
   OPERATIONS,
+  QUALITY,
   REFERENCE,
   TOP_LEVEL,
   isHrefActive,
@@ -180,9 +179,8 @@ export function AppSidebar({
     (!entry.can || ability.can(entry.can[0], entry.can[1])) && navFlagOn(entry, featureFlags);
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
-  const content = CONTENT.filter(visible);
-  const knowledge = KNOWLEDGE.filter(visible);
-  const delivery = DELIVERY.filter(visible);
+  const buildingBlocks = BUILDING_BLOCKS.filter(visible);
+  const quality = QUALITY.filter(visible);
   const operations = OPERATIONS.filter(visible);
   const admin = ADMIN.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
@@ -386,9 +384,8 @@ export function AppSidebar({
             <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {renderGroup({ groupKey: "content", entries: content })}
-        {renderGroup({ groupKey: "knowledge", entries: knowledge })}
-        {renderGroup({ groupKey: "delivery", entries: delivery })}
+        {renderGroup({ groupKey: "buildingBlocks", entries: buildingBlocks })}
+        {renderGroup({ groupKey: "quality", entries: quality })}
         {renderGroup({ groupKey: "operations", entries: operations })}
         {renderGroup({
           groupKey: "administration",

@@ -6,9 +6,8 @@
  * it declares purpose + knowledge (collections) + channels (each channel = one
  * grant). Invariants enforced HERE, not in the store:
  *
- *  - A channel's grant ceiling must be a subset of the service's collections.
- *    Unrestricted grants (`[]` ceiling) are never silently adopted — attach
- *    requires an explicit `acceptUnrestricted: true` (audited in params).
+ *  - A channel's grant ceiling must exactly match the service's collections.
+ *    Unrestricted grants (`[]` ceiling) can never be service channels.
  *  - Channel attach/detach touches credentials, so it is gated on
  *    `manage ApiKey` IN ADDITION to the Service subject — editors manage the
  *    service's own fields and knowledge; channels stay admin-only.
@@ -17,7 +16,7 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
 import { loadServiceCandidates, type ServiceCandidateProjection } from "@/lib/services/candidates";
 import {
   attachServiceChannel,
@@ -29,6 +28,7 @@ import {
   findServiceForGrant,
   listServiceCollectionIds,
   listServices,
+  loadServiceById,
   loadServiceBySlug,
   updateService,
   type ServiceDetail,
@@ -44,6 +44,7 @@ import type {
   ServiceUpdate,
 } from "@/lib/schemas/service";
 import { slugify } from "@/lib/text/slug";
+import { IMPLICIT_CAPABILITIES, isExplicitOnlyCapability } from "@/lib/mcp/tools/capabilities";
 import { actorFields } from "./audit";
 
 /**
@@ -107,6 +108,7 @@ export async function updateServiceCommand(
     async () => {
       const row = await updateService(existing.id, patch);
       if (!row) throw new Error(`service "${slug}" not found`);
+      if (patch.capabilities) await syncServiceChannelScopes(existing.id);
       return row;
     },
   );
@@ -133,6 +135,9 @@ async function setArchived(
 ): Promise<ServiceRow> {
   authz.require("update", "Service");
   const existing = await requireService(slug);
+  if (archived && existing.channels.some((channel) => !channel.grantRevoked)) {
+    throw new Error("remove or revoke every active channel before archiving the service");
+  }
   return withAudit(
     {
       action: archived ? "admin.service.archive" : "admin.service.unarchive",
@@ -160,6 +165,9 @@ export async function deleteServiceCommand(
   authz.require("delete", "Service");
   const existing = await loadServiceBySlug(slug);
   if (!existing) return { found: false, id: null };
+  if (existing.channels.length > 0) {
+    throw new Error("a service with channels cannot be deleted; remove the channels first");
+  }
   return withAudit(
     {
       action: "admin.service.delete",
@@ -191,16 +199,17 @@ export async function attachServiceCollectionCommand(
       params: { slug, ...input },
     },
     async () => {
-      await attachServiceCollection(existing.id, input.collectionId, input.role ?? "supporting");
+      await attachServiceCollection(existing.id, input.collectionId);
+      await syncServiceChannelScopes(existing.id);
       return (await loadServiceBySlug(slug))!;
     },
   );
 }
 
 /**
- * Detach knowledge from the service. Blocked when an attached channel's grant
- * still reaches the collection — the ceiling-subset invariant would break
- * silently. Narrow the grant (or detach the channel) first.
+ * Detach knowledge from the service and narrow every owned channel to the new
+ * declaration. The service is authoritative; operators never have to repeat
+ * the same scope edit on each generated grant.
  */
 export async function detachServiceCollectionCommand(
   authz: AuthzContext,
@@ -209,19 +218,12 @@ export async function detachServiceCollectionCommand(
 ): Promise<ServiceDetail> {
   authz.require("update", "Service");
   const existing = await requireService(slug);
-
-  const blocking: string[] = [];
-  for (const channel of existing.channels) {
-    const grant = await loadApiKeyWithScope(channel.apiKeyId);
-    if (!grant || grant.revokedAt !== null) continue;
-    // Unrestricted channels were explicitly approved at attach time; detaching
-    // knowledge cannot narrow them either way.
-    if (grant.collectionIds.length === 0) continue;
-    if (grant.collectionIds.includes(collectionId)) blocking.push(channel.label);
-  }
-  if (blocking.length > 0) {
+  if (
+    existing.collections.length === 1 &&
+    existing.channels.some((channel) => !channel.grantRevoked)
+  ) {
     throw new Error(
-      `cannot detach: channel(s) ${blocking.map((l) => `"${l}"`).join(", ")} still reach this collection — narrow the grant or detach the channel first`,
+      "cannot remove the service's last knowledge space while it has active channels",
     );
   }
 
@@ -235,6 +237,7 @@ export async function detachServiceCollectionCommand(
     },
     async () => {
       await detachServiceCollection(existing.id, collectionId);
+      await syncServiceChannelScopes(existing.id);
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -267,20 +270,31 @@ export async function attachServiceChannelCommand(
     );
   }
 
+  const declaredIds = await listServiceCollectionIds(existing.id);
+  if (declaredIds.length === 0) {
+    throw new Error("attach knowledge to the service before adding a channel");
+  }
   if (grant.collectionIds.length === 0) {
-    if (input.acceptUnrestricted !== true) {
-      throw new Error(
-        `grant "${grant.name}" is unrestricted (reaches every collection) — restrict it to the service's collections first, or pass acceptUnrestricted: true to approve its full reach explicitly`,
-      );
-    }
-  } else {
-    const declared = new Set(await listServiceCollectionIds(existing.id));
-    const outside = grant.collectionIds.filter((id) => !declared.has(id));
-    if (outside.length > 0) {
-      throw new Error(
-        `grant "${grant.name}" reaches ${outside.length} collection(s) outside this service's knowledge — attach those collections to the service or narrow the grant first`,
-      );
-    }
+    throw new Error(
+      `grant "${grant.name}" is unrestricted — service channels must be locked to exactly the service's knowledge`,
+    );
+  }
+  const declared = new Set(declaredIds);
+  const reached = new Set(grant.collectionIds);
+  const outside = grant.collectionIds.filter((id) => !declared.has(id));
+  const missing = declaredIds.filter((id) => !reached.has(id));
+  if (outside.length > 0 || missing.length > 0) {
+    throw new Error(
+      `grant "${grant.name}" does not match the service policy (${outside.length} outside, ${missing.length} missing)`,
+    );
+  }
+  const grantCapabilities = grant.capabilities;
+  if (
+    grantCapabilities === null ||
+    grantCapabilities.length !== existing.capabilityScope.length ||
+    existing.capabilityScope.some((capability) => !grantCapabilities.includes(capability))
+  ) {
+    throw new Error(`grant "${grant.name}" does not match the service's behavior policy`);
   }
 
   return withAudit(
@@ -292,7 +306,12 @@ export async function attachServiceChannelCommand(
       params: { slug, ...input },
     },
     async () => {
-      await attachServiceChannel(existing.id, input.apiKeyId, input.label ?? grant.name);
+      await attachServiceChannel(
+        existing.id,
+        input.apiKeyId,
+        input.label ?? grant.name,
+        input.mode,
+      );
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -307,6 +326,14 @@ export async function detachServiceChannelCommand(
   authz.require("update", "Service");
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
+  if (!channel) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+  const grant = await loadApiKeyWithScope(apiKeyId);
+  if (grant && grant.revokedAt === null) {
+    throw new Error(
+      `channel "${channel.label}" is still active — revoke or unpublish its grant before removing it from the service`,
+    );
+  }
   return withAudit(
     {
       action: "admin.service.detach_channel",
@@ -341,14 +368,17 @@ export async function adoptServiceCandidateCommand(
   const grant = await loadApiKeyWithScope(input.apiKeyId);
   if (!grant) throw new Error(`api key ${input.apiKeyId} not found`);
   if (grant.revokedAt !== null) throw new Error(`grant "${grant.name}" is revoked`);
-  if (grant.collectionIds.length === 0 && input.acceptUnrestricted !== true) {
+  if (grant.collectionIds.length === 0) {
     throw new Error(
-      `grant "${grant.name}" is unrestricted — restrict it first, or pass acceptUnrestricted: true to adopt it with its full reach`,
+      `grant "${grant.name}" is unrestricted — restrict it before reconciling it as a service`,
     );
   }
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
     throw new Error(`grant "${grant.name}" is already a channel of service "${already.name}"`);
+  }
+  if (grant.capabilities?.some(isExplicitOnlyCapability)) {
+    throw new Error(`grant "${grant.name}" contains administrative capabilities`);
   }
 
   await createServiceCommand(authz, {
@@ -356,13 +386,24 @@ export async function adoptServiceCandidateCommand(
     name: input.name,
     purpose: input.purpose,
     audience: input.audience,
+    capabilities: [...(grant.capabilities ?? IMPLICIT_CAPABILITIES)].filter(
+      (capability) => !isExplicitOnlyCapability(capability),
+    ) as NonNullable<ServiceCreate["capabilities"]>,
   });
   for (const collectionId of grant.collectionIds) {
     await attachServiceCollectionCommand(authz, input.slug, { collectionId });
   }
+  const candidate = (await loadServiceCandidates()).candidates.find(
+    (entry) => entry.apiKeyId === input.apiKeyId,
+  );
   return attachServiceChannelCommand(authz, input.slug, {
     apiKeyId: input.apiKeyId,
-    acceptUnrestricted: input.acceptUnrestricted,
+    mode:
+      candidate?.channel.type === "integration"
+        ? "managed_integration"
+        : candidate?.channel.type === "chat"
+          ? "completion_chat"
+          : "direct_mcp",
   });
 }
 
@@ -386,11 +427,8 @@ export async function createServiceFromSetupCommand(
     purpose: input.purpose,
     audience: input.audience,
   });
-  for (const [i, collectionId] of input.collectionIds.entries()) {
-    await attachServiceCollectionCommand(authz, slug, {
-      collectionId,
-      role: i === 0 ? "primary" : undefined,
-    });
+  for (const collectionId of input.collectionIds) {
+    await attachServiceCollectionCommand(authz, slug, { collectionId });
   }
   return requireService(slug);
 }
@@ -407,4 +445,19 @@ async function requireService(slug: string): Promise<ServiceDetail> {
   const detail = await loadServiceBySlug(slug);
   if (!detail) throw new Error(`service "${slug}" not found`);
   return detail;
+}
+
+/** Full-replace the collection ceiling on every live channel owned by a service. */
+async function syncServiceChannelScopes(serviceId: string): Promise<void> {
+  const detail = await loadServiceById(serviceId);
+  if (!detail) return;
+  const collectionIds = detail.collections.map((collection) => collection.collectionId);
+  for (const channel of detail.channels) {
+    const grant = await loadApiKeyWithScope(channel.apiKeyId);
+    if (!grant || grant.revokedAt !== null) continue;
+    await setApiKeyScope(channel.apiKeyId, {
+      collectionIds,
+      capabilities: detail.capabilityScope,
+    });
+  }
 }

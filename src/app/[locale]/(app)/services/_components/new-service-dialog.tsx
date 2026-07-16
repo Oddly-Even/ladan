@@ -21,10 +21,24 @@ import { createServiceAction } from "@/app/actions/services";
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
-export function NewServiceDialog() {
+export function NewServiceDialog({
+  buttonVariant = "default",
+  open: openProp,
+  onOpenChange,
+  renderTrigger = true,
+}: {
+  buttonVariant?: "default" | "outline";
+  /** Controlled open state (pair with onOpenChange); omit for uncontrolled. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** False when an external control (split-button menu) opens the dialog. */
+  renderTrigger?: boolean;
+}) {
   const t = useTranslations("Services.newDialog");
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -61,7 +75,7 @@ export function NewServiceDialog() {
         audience: audience.trim() === "" ? undefined : audience,
       });
       toast.success(t("toastSuccess"));
-      router.refresh();
+      router.push(`/services/${slug}`);
       close();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
@@ -72,9 +86,11 @@ export function NewServiceDialog() {
 
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        {t("openButton")}
-      </Button>
+      {renderTrigger ? (
+        <Button type="button" variant={buttonVariant} onClick={() => setOpen(true)}>
+          {t("openButton")}
+        </Button>
+      ) : null}
 
       <FormDialog
         open={open}

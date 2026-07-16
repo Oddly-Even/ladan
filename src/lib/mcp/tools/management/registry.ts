@@ -804,7 +804,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Get service",
       description:
-        "Get a service with its knowledge (collections, primary first) and channels (grants). Channel destination and sync state stay derived — read them via the grant (get_api_key / provisioning ops).",
+        "Get an AI service with its purpose, audience, behavior policy, knowledge, and explicitly typed channels. Live destination and sync state remain derived from the delivery control plane.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -829,7 +829,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "update_service",
       resource: "services",
       title: "Update service",
-      description: "Update a service's name, purpose, audience, or owner. Slug is immutable.",
+      description:
+        "Update a service's name, purpose, audience, owner, or behavior capabilities. Behavior changes are propagated to every live service channel. Slug is immutable.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -844,7 +845,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Archive service",
       description:
-        "Archive a service (hide it from the working list). Grants, collections, and downstream resources are untouched; unarchive_service restores it.",
+        "Archive an inactive service. Refused while any channel grant is still active, so hiding a service can never leave an invisible live delivery.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -868,8 +869,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "delete_service",
       resource: "services",
       title: "Delete service",
-      description:
-        "Delete a service. Only the service declaration and its channel/knowledge links are removed — the grants, collections, endpoints, and downstream integration resources are NEVER deleted.",
+      description: "Delete a draft service with no channels. Knowledge spaces are never deleted.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -886,7 +886,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Attach collection to service",
       description:
-        "Declare a collection as part of a service's knowledge. role 'primary' marks the headline collection (at most one; replaces the current primary). Attaching knowledge never widens any grant.",
+        "Declare a knowledge space as part of a service's authoritative policy. Every live service channel is updated to the same collection policy.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -901,7 +901,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Detach collection from service",
       description:
-        "Remove a collection from a service's knowledge. Blocked while an attached channel's grant still reaches the collection (narrow the grant or detach the channel first).",
+        "Remove a collection from a service's knowledge and narrow every live service channel automatically. The last knowledge space cannot be removed while a channel is active.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -916,7 +916,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Attach channel to service",
       description:
-        "Connect a grant to a service as a channel ('where the service is available'). The grant's collection ceiling must be a subset of the service's knowledge; an UNRESTRICTED grant is rejected unless acceptUnrestricted is true. A grant serves exactly one service. Nothing is provisioned — the grant keeps its token, binding, and endpoints.",
+        "Connect a grant to a service as a channel ('where the service is available'). The grant's collection ceiling must exactly match the service's knowledge; unrestricted grants are rejected. Pass the intended channel mode explicitly. A grant serves exactly one service. Nothing is provisioned — the grant keeps its token, binding, and endpoints.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -931,7 +931,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Detach channel from service",
       description:
-        "Remove a channel link from a service. The grant itself is untouched — it is never revoked or unprovisioned here.",
+        "Remove an inactive channel link from a service. Refused while its grant is still active, so no live delivery becomes an orphan.",
     },
     "slug",
     slug(SERVICE_SLUG),

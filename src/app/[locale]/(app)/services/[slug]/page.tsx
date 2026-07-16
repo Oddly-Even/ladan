@@ -1,29 +1,50 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ArrowRight, Library, MessagesSquare, Plug } from "lucide-react";
-import { getTranslations } from "next-intl/server";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Clock,
+  CodeXml,
+  HeartPulse,
+  Library,
+  MessagesSquare,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { getFormatter, getTranslations } from "next-intl/server";
 
 import { authorize } from "@/lib/auth/authz";
-import { listCollections } from "@/lib/providers/collections";
-import { listApiKeys } from "@/lib/auth/api-keys";
+import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
-import { listAllChannelGrantIds, loadServiceBySlug } from "@/lib/services/store";
+import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
+import { loadServiceBySlug } from "@/lib/services/store";
+import { enabledGroups } from "@/lib/services/capability-groups";
 import type { ServiceReadinessIssue } from "@/lib/services/readiness";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CopyRow } from "@/components/ui/copy-row";
 import { PageHeader } from "@/components/ui/page-header";
+import { StatStrip, StatTile } from "@/components/ui/stat-strip";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ChannelIcon, channelLine } from "../_components/channel-meta";
+import { issueContent, topIssue } from "../_components/issue-content";
+import { AddChannelDialog } from "./_components/add-channel-dialog";
+import { EditServiceDialog } from "./_components/edit-service-dialog";
+import { ServiceBehaviorSwitches } from "./_components/service-behavior-switches";
 import { ServiceManageActions } from "./_components/service-manage-actions";
+import { ServiceSectionNav } from "./_components/service-section-nav";
+import { ChannelRowMenu } from "./_components/service-channel-actions";
 import {
   AddServiceCollectionDialog,
-  DetachCollectionButton,
-  SetPrimaryButton,
+  CollectionRowMenu,
 } from "./_components/service-knowledge-actions";
-import { DetachChannelButton } from "./_components/service-channel-actions";
-import { AddChannelDialog, type EligibleGrant } from "./_components/add-channel-dialog";
 
 export const dynamic = "force-dynamic";
 
@@ -43,12 +64,35 @@ const READINESS_TONE: Record<ServiceOverview["readiness"]["state"], StatusTone> 
   incomplete: "neutral",
 };
 
+type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
+type Formatter = Awaited<ReturnType<typeof getFormatter>>;
+
 /**
- * /services/[slug] — one service, operator-first: what it is (header), what
- * needs doing (Åtgärder), what it knows (Kunskap), where it is available
- * (Kanaler, incl. attaching a channel in place), and how a client connects
- * (Anslutning — endpoint URLs + per-channel capabilities). Every warning links
- * to the control-plane page that resolves it.
+ * Which checklist row a readiness issue belongs to. Exhaustive on purpose (no
+ * default): a new issue kind must be mapped here or typecheck fails — nothing
+ * can silently drop out of the overview.
+ */
+function rowForIssue(kind: ServiceReadinessIssue["kind"]): "knowledge" | "channels" {
+  switch (kind) {
+    case "noKnowledge":
+    case "sourceAttention":
+      return "knowledge";
+    case "noChannel":
+    case "channelOutOfSync":
+    case "channelWaiting":
+    case "channelRevoked":
+    case "channelScopeExceeded":
+    case "channelScopeMissing":
+    case "channelUnrestricted":
+      return "channels";
+  }
+}
+
+/**
+ * /services/[slug] — one service in the operator's vocabulary: state first
+ * (checklist + recommended next step), then the parts (Kunskap, Beteende,
+ * Kanaler), then whether it is actually useful (Kvalitet), with the raw
+ * control-plane details collapsed at the bottom for troubleshooting.
  */
 export default async function ServiceDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -57,48 +101,57 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const canManage = ability.can("update", "Service");
   const canManageChannels = canManage && ability.can("manage", "ApiKey");
 
-  const [t, tDelivery, tApiKeys, overview, allCollections] = await Promise.all([
+  const [t, tDelivery, format, overview, collectionsWithStats] = await Promise.all([
     getTranslations("Services"),
     getTranslations("DeliveryState"),
-    getTranslations("ApiKeys"),
+    getFormatter(),
     loadServiceOverview(slug),
-    listCollections(),
+    listCollectionsWithStats(),
   ]);
   if (!overview) notFound();
   const { detail, channels, sourceAttention, readiness, endpoints } = overview;
 
+  const queryStats =
+    (
+      await loadServiceQueryStats([
+        { serviceId: detail.id, apiKeyIds: detail.channels.map((c) => c.apiKeyId) },
+      ])
+    )?.get(detail.id) ?? null;
+  const trackingEnabled = queryStats !== null;
+
   const attachedIds = new Set(detail.collections.map((c) => c.collectionId));
-  const attachable = allCollections
+  const attachable = collectionsWithStats
     .filter((c) => !attachedIds.has(c.id))
     .map((c) => ({ id: c.id, name: c.name }));
+  const statsByCollection = new Map(collectionsWithStats.map((c) => [c.id, c]));
   const attentionByCollection = new Map(sourceAttention.map((s) => [s.collectionId, s.count]));
 
-  // Grants the add-channel dialog may attach: active, not already a channel of
-  // any service, ceiling within this service's knowledge (or unrestricted,
-  // which the dialog gates behind the explicit-approval checkbox). Only
-  // computed for admins — the dialog is theirs alone.
-  let eligibleGrants: EligibleGrant[] = [];
-  if (canManageChannels) {
-    const [grants, channelGrantIds] = await Promise.all([listApiKeys(), listAllChannelGrantIds()]);
-    const taken = new Set(channelGrantIds);
-    eligibleGrants = grants
-      .filter(
-        (g) =>
-          g.revokedAt === null &&
-          !taken.has(g.id) &&
-          (g.collectionIds.length === 0 || g.collectionIds.every((id) => attachedIds.has(id))),
-      )
-      .map((g) => ({
-        id: g.id,
-        name: g.name,
-        groupLabel: g.groupLabel,
-        unrestricted: g.collectionIds.length === 0,
-      }));
-  }
+  const liveChannels = channels.filter((c) => !c.grantRevoked);
+  const primaryChannel =
+    liveChannels.find((c) => c.mode === "direct_mcp") ?? liveChannels[0] ?? null;
+  const audienceMissing = readiness.recommendations.some((r) => r.kind === "audienceMissing");
+
+  const editDialogProps = {
+    slug: detail.slug,
+    initialName: detail.name,
+    initialPurpose: detail.purpose,
+    initialAudience: detail.audience,
+    initialCapabilities: detail.capabilityScope,
+  } as const;
+
+  const sections = [
+    { id: "overview", label: t("detail.overviewTab") },
+    { id: "knowledge", label: t("detail.knowledgeTab") },
+    { id: "behavior", label: t("detail.behaviorTab") },
+    { id: "channels", label: t("detail.channelsTab") },
+    { id: "quality", label: t("detail.qualityTab") },
+    { id: "technical", label: t("detail.technicalTab") },
+  ];
 
   return (
     <div className="grid gap-8">
       <PageHeader
+        className="mb-0"
         backHref="/services"
         backLabel={t("title")}
         eyebrow={t("detail.eyebrow")}
@@ -116,31 +169,93 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </span>
         }
         subtitle={
-          detail.audience
-            ? `${detail.purpose} · ${t("detail.audienceLine", { audience: detail.audience })}`
-            : detail.purpose
+          <span className="grid gap-1.5">
+            <span>{detail.purpose}</span>
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="size-3.5" strokeWidth={1.75} aria-hidden />
+                {detail.audience ?? t("detail.meta.noAudience")}
+                {!detail.audience && canManage ? (
+                  <EditServiceDialog
+                    {...editDialogProps}
+                    triggerVariant="link"
+                    triggerLabel={t("detail.meta.setAudience")}
+                    focusAudience
+                  />
+                ) : null}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="size-3.5" strokeWidth={1.75} aria-hidden />
+                {t("detail.meta.updated", { time: format.relativeTime(detail.updatedAt) })}
+              </span>
+            </span>
+          </span>
         }
         action={
-          canManage ? (
-            <ServiceManageActions slug={detail.slug} archived={detail.archivedAt !== null} />
-          ) : undefined
+          <div className="flex items-center gap-2">
+            {primaryChannel ? (
+              <Link
+                href={`/api-keys/${primaryChannel.apiKeyId}?tab=tools`}
+                className="border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors"
+              >
+                <Play className="size-3.5" aria-hidden />
+                {t("detail.testService")}
+              </Link>
+            ) : null}
+            {canManage ? <EditServiceDialog {...editDialogProps} /> : null}
+            {canManage ? (
+              <ServiceManageActions
+                slug={detail.slug}
+                archived={detail.archivedAt !== null}
+                hasChannels={channels.length > 0}
+                hasActiveChannels={liveChannels.length > 0}
+              />
+            ) : null}
+          </div>
         }
       />
 
-      {readiness.issues.length > 0 ? (
-        <section aria-labelledby="service-issues-title" className="grid gap-3">
-          <h2 id="service-issues-title" className="text-[16px] font-semibold">
-            {t("detail.issuesTitle")}
-          </h2>
-          <Card className="divide-border-subtle grid divide-y px-0 py-0">
-            {readiness.issues.map((issue, i) => (
-              <IssueRow key={i} issue={issue} detail={detail} t={t} />
-            ))}
-          </Card>
-        </section>
-      ) : null}
+      <ServiceSectionNav sections={sections} ariaLabel={t("detail.sectionNavLabel")} />
 
-      <section aria-labelledby="service-knowledge-title" className="grid gap-3">
+      {/* Översikt — the service's state in the operator's vocabulary. */}
+      <section
+        id="overview"
+        aria-labelledby="service-overview-title"
+        className="grid scroll-mt-28 gap-3"
+      >
+        <div className="grid gap-0.5">
+          <h2 id="service-overview-title" className="text-[16px] font-semibold">
+            {t("detail.overviewTitle")}
+          </h2>
+          <p className="text-muted-foreground text-[12.5px]">{t("detail.overviewLede")}</p>
+        </div>
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
+          <ChecklistCard
+            overview={overview}
+            statsByCollection={statsByCollection}
+            canManage={canManage}
+            editDialogProps={editDialogProps}
+            audienceMissing={audienceMissing}
+            t={t}
+            format={format}
+          />
+          <NextStepCard
+            overview={overview}
+            audienceMissing={audienceMissing}
+            canManage={canManage}
+            editDialogProps={editDialogProps}
+            primaryChannelApiKeyId={primaryChannel?.apiKeyId ?? null}
+            t={t}
+          />
+        </div>
+      </section>
+
+      {/* Kunskap */}
+      <section
+        id="knowledge"
+        aria-labelledby="service-knowledge-title"
+        className="grid scroll-mt-28 gap-3"
+      >
         <div className="flex items-end justify-between gap-4">
           <div className="grid gap-0.5">
             <h2 id="service-knowledge-title" className="text-[16px] font-semibold">
@@ -165,49 +280,100 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           <Card className="divide-border-subtle grid divide-y px-0 py-0">
             {detail.collections.map((c) => {
               const attention = attentionByCollection.get(c.collectionId) ?? 0;
+              const stats = statsByCollection.get(c.collectionId);
+              const subParts = [
+                stats ? t("detail.knowledgeMeta.sources", { count: stats.sourceCount }) : null,
+                stats?.lastCrawlStartedAt
+                  ? t("detail.knowledgeMeta.synced", {
+                      time: format.relativeTime(stats.lastCrawlStartedAt),
+                    })
+                  : null,
+                attention === 0 ? t("detail.knowledgeMeta.noProblems") : null,
+              ].filter(Boolean);
               return (
                 <div
                   key={c.collectionId}
-                  className="flex items-center justify-between gap-4 px-5 py-3"
+                  className="flex items-center justify-between gap-4 px-5 py-3.5"
                 >
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="bg-surface-2 border-border-subtle flex size-9 shrink-0 items-center justify-center rounded-lg border">
+                      <Library
+                        className="text-muted-foreground size-4"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
+                    </div>
+                    <div className="grid min-w-0 gap-0.5">
+                      <span className="truncate text-[13.5px] font-medium">{c.name}</span>
+                      <span className="text-muted-foreground truncate font-mono text-[11.5px]">
+                        {subParts.join(" · ")}
+                        {attention > 0 ? (
+                          <span className="text-warning">
+                            {subParts.length > 0 ? " · " : ""}
+                            {t("detail.knowledgeMeta.needsAction", { count: attention })}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
                     <Link
                       href={`/collections/${c.slug}`}
-                      className="truncate text-[13.5px] font-medium underline-offset-4 hover:underline"
+                      className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
                     >
-                      {c.name}
+                      {t("detail.openCollection")}
+                      <ArrowRight className="size-3.5" aria-hidden />
                     </Link>
-                    {c.role === "primary" ? (
-                      <StatusBadge tone="neutral" indicator="none">
-                        {t("detail.primaryBadge")}
-                      </StatusBadge>
-                    ) : null}
-                    {attention > 0 ? (
-                      <StatusBadge tone="warning">
-                        {t("detail.sourceAttentionBadge", { count: attention })}
-                      </StatusBadge>
-                    ) : null}
-                  </div>
-                  {canManage ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                      {c.role !== "primary" ? (
-                        <SetPrimaryButton slug={detail.slug} collectionId={c.collectionId} />
-                      ) : null}
-                      <DetachCollectionButton
+                    {canManage ? (
+                      <CollectionRowMenu
                         slug={detail.slug}
                         collectionId={c.collectionId}
                         collectionName={c.name}
                       />
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </div>
               );
             })}
+            <div className="text-muted-foreground bg-surface-2/50 flex items-center gap-2 px-5 py-2.5 text-[12px]">
+              <RefreshCw className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+              {t("detail.knowledgeSyncNote")}
+            </div>
           </Card>
         )}
       </section>
 
-      <section aria-labelledby="service-channels-title" className="grid gap-3">
+      {/* Beteende */}
+      <section
+        id="behavior"
+        aria-labelledby="service-behavior-title"
+        className="grid scroll-mt-28 gap-3"
+      >
+        <div className="grid gap-0.5">
+          <h2 id="service-behavior-title" className="text-[16px] font-semibold">
+            {t("detail.behaviorTitle")}
+          </h2>
+          <p className="text-muted-foreground text-[12.5px]">{t("detail.behaviorLede")}</p>
+        </div>
+        <Card className="grid px-0 py-0">
+          <ServiceBehaviorSwitches
+            slug={detail.slug}
+            capabilities={detail.capabilityScope}
+            disabled={!canManage}
+          />
+          <div className="text-muted-foreground bg-surface-2/50 border-border-subtle flex items-center gap-2 border-t px-5 py-2.5 text-[12px]">
+            <RefreshCw className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+            {t("detail.behaviorSyncNote")}
+          </div>
+        </Card>
+      </section>
+
+      {/* Kanaler */}
+      <section
+        id="channels"
+        aria-labelledby="service-channels-title"
+        className="grid scroll-mt-28 gap-3"
+      >
         <div className="flex items-end justify-between gap-4">
           <div className="grid gap-0.5">
             <h2 id="service-channels-title" className="text-[16px] font-semibold">
@@ -220,7 +386,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               slug={detail.slug}
               serviceName={detail.name}
               knowledgeCollectionIds={detail.collections.map((c) => c.collectionId)}
-              eligibleGrants={eligibleGrants}
+              capabilities={detail.capabilityScope}
             />
           ) : null}
         </div>
@@ -243,16 +409,21 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             />
           </Card>
         ) : (
-          <ul className="grid gap-3">
-            {channels.map((channel) => (
-              <li key={channel.id}>
-                <Card className="grid gap-3 px-5 py-4">
+          <Card className="divide-border-subtle grid divide-y px-0 py-0">
+            {channels.map((channel) => {
+              const groups = enabledGroups(channel.capabilities ?? detail.capabilityScope);
+              const functionsLabel = format.list(
+                groups.map((group) => t(`detail.behavior.group.${group}`)),
+                { type: "conjunction" },
+              );
+              return (
+                <div key={channel.id} className="grid gap-1 px-5 py-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex min-w-0 items-center gap-3.5">
                       <div className="bg-surface-2 border-border-subtle flex size-9 shrink-0 items-center justify-center rounded-lg border">
-                        <ChannelIcon channel={channel.channel} />
+                        <ChannelIcon channel={channel.channel} mode={channel.mode} />
                       </div>
-                      <div className="grid min-w-0 gap-0.5">
+                      <div className="grid min-w-0 gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[14px] font-medium tracking-[-0.005em]">
                             {channel.label}
@@ -274,198 +445,614 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                               {tDelivery(channel.deliveryState)}
                             </StatusBadge>
                           ) : null}
+                          <span className="border-border-subtle bg-surface-2 text-muted-foreground inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[9.5px] tracking-[0.07em] uppercase">
+                            {t(`mode.${channel.mode}`)}
+                          </span>
                           {channel.unrestricted && !channel.grantRevoked ? (
                             <StatusBadge tone="warning">{t("unrestricted")}</StatusBadge>
                           ) : null}
                         </div>
                         <p className="text-muted-foreground truncate text-[12.5px]">
-                          {channelLine(channel.channel, t)}
+                          {channelLine(channel.channel, t, channel.mode)}
+                          {" · "}
+                          {t("detail.channelFunctions", { functions: functionsLabel })}
+                          {" · "}
+                          {t("detail.followsPolicy")}
                         </p>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-3">
-                      {canManageChannels ? (
-                        <DetachChannelButton
-                          slug={detail.slug}
-                          apiKeyId={channel.apiKeyId}
-                          channelLabel={channel.label}
-                        />
-                      ) : null}
+                    <div className="flex shrink-0 items-center gap-2">
                       <Link
                         href={`/api-keys/${channel.apiKeyId}`}
-                        className="text-brand inline-flex items-center gap-1 text-[13px] font-medium underline-offset-4 hover:underline"
+                        className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
                       >
                         {t("openGrant")}
                         <ArrowRight className="size-3.5" aria-hidden />
                       </Link>
+                      {canManageChannels ? (
+                        <ChannelRowMenu
+                          slug={detail.slug}
+                          apiKeyId={channel.apiKeyId}
+                          channelLabel={channel.label}
+                          active={!channel.grantRevoked}
+                        />
+                      ) : null}
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted-foreground text-[11px] font-medium tracking-[0.04em] uppercase">
-                      {t("detail.capabilitiesLabel")}
-                    </span>
-                    {channel.capabilities === null ? (
-                      <span className="bg-surface-2 border-border-subtle rounded-full border px-2.5 py-0.5 text-[12px] font-medium">
-                        {t("detail.allCapabilities")}
-                      </span>
-                    ) : (
-                      channel.capabilities.map((cap) => (
-                        <span
-                          key={cap}
-                          className="bg-surface-2 border-border-subtle rounded-full border px-2.5 py-0.5 text-[12px] font-medium"
-                        >
-                          {tApiKeys(`scope.capabilityShort.${cap}`)}
-                        </span>
-                      ))
-                    )}
-                  </div>
-                </Card>
-              </li>
-            ))}
-          </ul>
+                </div>
+              );
+            })}
+            <div className="bg-surface-2/50 flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase">
+                  {t("detail.moreModes")}
+                </span>
+                {(["direct_mcp", "managed_integration", "completion_chat"] as const).map((mode) => (
+                  <span
+                    key={mode}
+                    className="border-border-subtle bg-background text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-[0.05em] uppercase"
+                  >
+                    <ChannelIcon channel={null} mode={mode} />
+                    {t(`mode.${mode}`)}
+                  </span>
+                ))}
+              </div>
+              {canManageChannels ? (
+                <AddChannelDialog
+                  slug={detail.slug}
+                  serviceName={detail.name}
+                  knowledgeCollectionIds={detail.collections.map((c) => c.collectionId)}
+                  capabilities={detail.capabilityScope}
+                  variant="link"
+                />
+              ) : null}
+            </div>
+          </Card>
         )}
       </section>
 
-      <section aria-labelledby="service-connection-title" className="grid gap-3">
+      {/* Kvalitet */}
+      <section
+        id="quality"
+        aria-labelledby="service-quality-title"
+        className="grid scroll-mt-28 gap-3"
+      >
         <div className="grid gap-0.5">
-          <h2 id="service-connection-title" className="text-[16px] font-semibold">
-            {t("detail.connectionTitle")}
+          <h2 id="service-quality-title" className="text-[16px] font-semibold">
+            {t("detail.qualityTitle")}
           </h2>
-          <p className="text-muted-foreground text-[12.5px]">{t("detail.connectionLede")}</p>
+          <p className="text-muted-foreground text-[12.5px]">{t("detail.qualityLede")}</p>
         </div>
-        {endpoints.length === 0 ? (
-          <Card className="px-5 py-6">
-            <EmptyState
-              size="sm"
-              icon={<Plug className="size-4" strokeWidth={1.75} aria-hidden />}
-              title={t("detail.noEndpointsTitle")}
-              description={t("detail.noEndpointsBody")}
-            />
-          </Card>
-        ) : (
-          <Card className="grid gap-3 px-5 py-4">
-            {endpoints.map((e) => (
-              <CopyRow
-                key={e.slug}
-                label={e.name}
-                value={e.mcpUrl}
-                copyAria={t("detail.copyEndpointAria", { name: e.name })}
-              />
-            ))}
-            <p className="text-muted-foreground text-[12.5px]">{t("detail.connectionHint")}</p>
-          </Card>
-        )}
+        <QualityStrip
+          overview={overview}
+          stats={queryStats}
+          trackingEnabled={trackingEnabled}
+          statsByCollection={statsByCollection}
+          t={t}
+          format={format}
+        />
         <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-          {(
-            [
-              ["/api-keys", "technicalGrants"],
-              ["/mcp-servers", "technicalEndpoints"],
-              ["/completion-endpoints", "technicalChat"],
-              ["/integrations", "technicalIntegrations"],
-            ] as const
-          ).map(([href, key]) => (
-            <Link
-              key={href}
-              href={href}
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12.5px] underline-offset-4 hover:underline"
-            >
-              {t(`detail.${key}`)}
-              <ArrowRight className="size-3" aria-hidden />
-            </Link>
-          ))}
+          <Link
+            href="/insights"
+            className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.technicalInsights")}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+          <Link
+            href="/evaluations"
+            className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.technicalEvaluations")}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
         </div>
+      </section>
+
+      {/* Tekniskt — the control-plane escape hatch, collapsed by default. */}
+      <section id="technical" aria-label={t("detail.technicalTab")} className="scroll-mt-28">
+        <Collapsible>
+          <Card className="overflow-hidden px-0 py-0">
+            <CollapsibleTrigger className="hover:bg-surface-2/60 flex w-full items-center justify-between gap-4 px-5 py-3.5 transition-colors [&[data-panel-open]>span>svg.chevron]:rotate-180">
+              <span className="text-foreground flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+                <CodeXml className="size-4" strokeWidth={1.75} aria-hidden />
+                {t("detail.technicalTitle")}
+              </span>
+              <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10px] tracking-[0.08em] uppercase">
+                <span className="hidden sm:inline">{t("detail.technicalHint")}</span>
+                <ChevronDown className="chevron size-4 transition-transform" aria-hidden />
+              </span>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="divide-border-subtle border-border-subtle grid divide-y border-t">
+                {channels.map((channel) => (
+                  <div
+                    key={channel.id}
+                    className="flex items-center justify-between gap-4 px-5 py-3"
+                  >
+                    <span className="text-muted-foreground font-mono text-[11.5px]">
+                      {t("detail.technicalAccessLabel")}
+                    </span>
+                    <span className="flex min-w-0 items-center gap-2 font-mono text-[11.5px]">
+                      <Link
+                        href={`/api-keys/${channel.apiKeyId}`}
+                        className="truncate underline-offset-4 hover:underline"
+                      >
+                        {channel.grantName}
+                      </Link>
+                      <span className="text-muted-foreground shrink-0">
+                        · {t("detail.technicalGeneratedByService")}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+                {endpoints.map((endpoint) => (
+                  <div key={endpoint.slug} className="px-5 py-3">
+                    <CopyRow
+                      label={t("detail.technicalEndpointLabel")}
+                      value={endpoint.mcpUrl}
+                      copyAria={t("detail.copyEndpointAria", { name: endpoint.name })}
+                    />
+                  </div>
+                ))}
+                {channels.flatMap((channel) =>
+                  channel.channel?.type === "chat"
+                    ? [
+                        <div
+                          key={`chat-${channel.id}`}
+                          className="flex items-center justify-between gap-4 px-5 py-3"
+                        >
+                          <span className="text-muted-foreground font-mono text-[11.5px]">
+                            {t("detail.technicalChatEndpointLabel")}
+                          </span>
+                          <Link
+                            href={`/completion-endpoints`}
+                            className="truncate font-mono text-[11.5px] underline-offset-4 hover:underline"
+                          >
+                            {channel.channel.name}
+                          </Link>
+                        </div>,
+                      ]
+                    : [],
+                )}
+                <div className="flex flex-wrap gap-x-5 gap-y-1.5 px-5 py-3">
+                  {(
+                    [
+                      ["/api-keys", "technicalGrants"],
+                      ["/mcp-servers", "technicalEndpoints"],
+                      ["/completion-endpoints", "technicalChat"],
+                      ["/integrations", "technicalIntegrations"],
+                    ] as const
+                  ).map(([href, key]) => (
+                    <Link
+                      key={href}
+                      href={href}
+                      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12.5px] underline-offset-4 hover:underline"
+                    >
+                      {t(`detail.${key}`)}
+                      <ArrowRight className="size-3" aria-hidden />
+                    </Link>
+                  ))}
+                </div>
+                <div className="text-muted-foreground bg-surface-2/50 flex items-center gap-2 px-5 py-2.5 text-[12px]">
+                  <RefreshCw className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                  {t("detail.technicalFootnote")}
+                </div>
+              </div>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
       </section>
     </div>
   );
 }
 
-/** One actionable row per readiness issue — concrete copy + the fixing link. */
-function IssueRow({
-  issue,
+/**
+ * The readiness checklist: three requirements + the non-blocking audience
+ * recommendation. Every `ServiceReadinessIssue` surfaces under exactly one row
+ * (see `rowForIssue`), so nothing the old issue list showed can get lost.
+ */
+function ChecklistCard({
+  overview,
+  statsByCollection,
+  canManage,
+  editDialogProps,
+  audienceMissing,
+  t,
+  format,
+}: {
+  overview: ServiceOverview;
+  statsByCollection: Map<string, { sourceCount: number; lastCrawlStartedAt: Date | null }>;
+  canManage: boolean;
+  editDialogProps: React.ComponentProps<typeof EditServiceDialog>;
+  audienceMissing: boolean;
+  t: ServicesT;
+  format: Formatter;
+}) {
+  const { detail, channels, readiness } = overview;
+  const knowledgeIssues = readiness.issues.filter((i) => rowForIssue(i.kind) === "knowledge");
+  const channelIssues = readiness.issues.filter((i) => rowForIssue(i.kind) === "channels");
+  const knowledgeOk = knowledgeIssues.length === 0;
+  const channelsOk = channelIssues.length === 0;
+  const met = [knowledgeOk, true, channelsOk].filter(Boolean).length;
+
+  const lastSync = detail.collections.reduce<Date | null>((latest, c) => {
+    const at = statsByCollection.get(c.collectionId)?.lastCrawlStartedAt ?? null;
+    return at && (!latest || at > latest) ? at : latest;
+  }, null);
+  const knowledgeSub = [
+    detail.collections.map((c) => c.name).join(", "),
+    lastSync ? t("detail.checklist.synced", { time: format.relativeTime(lastSync) }) : null,
+    t("detail.checklist.noSourceProblems"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const behaviorGroups = format.list(
+    enabledGroups(detail.capabilityScope).map((group) => t(`detail.behavior.group.${group}`)),
+    { type: "conjunction" },
+  );
+
+  const liveChannels = channels.filter((c) => !c.grantRevoked);
+
+  return (
+    <Card className="grid px-0 py-0">
+      <div className="border-border-subtle flex items-center justify-between gap-4 border-b px-5 py-3">
+        <span className="flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+          <ShieldCheck
+            className={
+              readiness.state === "ready" ? "text-success size-4" : "text-muted-foreground size-4"
+            }
+            strokeWidth={1.75}
+            aria-hidden
+          />
+          {t(`detail.checklist.header.${readiness.state}`)}
+        </span>
+        <span className="text-muted-foreground font-mono text-[11px] tracking-[0.08em] uppercase">
+          {t("detail.checklist.metCount", { met, total: 3 })}
+        </span>
+      </div>
+      <div className="divide-border-subtle grid divide-y">
+        <ChecklistRow
+          ok={knowledgeOk}
+          title={t("detail.checklist.knowledgeTitle")}
+          sub={knowledgeOk ? knowledgeSub : undefined}
+          issues={knowledgeIssues}
+          detail={detail}
+          t={t}
+        />
+        <ChecklistRow
+          ok
+          title={t("detail.checklist.behaviorTitle")}
+          sub={t("detail.checklist.behaviorSub", { groups: behaviorGroups })}
+          issues={[]}
+          detail={detail}
+          t={t}
+        />
+        <ChecklistRow
+          ok={channelsOk}
+          title={t("detail.checklist.channelsTitle", { count: liveChannels.length })}
+          sub={
+            channelsOk
+              ? liveChannels
+                  .map((c) => `${c.label} · ${t(`mode.${c.mode}`)} · ${t("detail.followsPolicy")}`)
+                  .join("\n")
+              : undefined
+          }
+          issues={channelIssues}
+          detail={detail}
+          t={t}
+        />
+        {audienceMissing ? (
+          <div className="flex items-start justify-between gap-4 px-5 py-3.5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span
+                aria-hidden
+                className="bg-brand-muted text-brand mt-0.5 grid size-5 shrink-0 place-items-center rounded-full"
+              >
+                <ArrowRight className="size-3" />
+              </span>
+              <div className="grid gap-0.5">
+                <span className="text-[13.5px] font-medium">
+                  {t("detail.checklist.audienceTitle")}
+                </span>
+                <span className="text-muted-foreground text-[12.5px] leading-relaxed">
+                  {t("detail.checklist.audienceSub")}
+                </span>
+              </div>
+            </div>
+            {canManage ? (
+              <span className="text-brand shrink-0 text-[12.5px] font-medium">
+                <EditServiceDialog
+                  {...editDialogProps}
+                  triggerVariant="link"
+                  triggerLabel={t("detail.checklist.audienceAction")}
+                  focusAudience
+                />
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+function ChecklistRow({
+  ok,
+  title,
+  sub,
+  issues,
   detail,
   t,
 }: {
-  issue: ServiceReadinessIssue;
+  ok: boolean;
+  title: string;
+  sub?: string;
+  issues: ServiceReadinessIssue[];
   detail: ServiceOverview["detail"];
-  t: Awaited<ReturnType<typeof getTranslations<"Services">>>;
+  t: ServicesT;
 }) {
-  const { text, href, linkLabel } = issueContent(issue, detail, t);
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-3">
-      <div className="flex min-w-0 items-start gap-2">
-        <span aria-hidden className="bg-warning mt-1.5 size-1.5 shrink-0 rounded-full" />
-        <p className="text-[13px]">{text}</p>
-      </div>
-      {href ? (
-        <Link
-          href={href}
-          className="text-brand inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+    <div className="grid gap-1.5 px-5 py-3.5">
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className={
+            ok
+              ? "bg-success-muted text-success mt-0.5 grid size-5 shrink-0 place-items-center rounded-full"
+              : "bg-warning-muted text-warning mt-0.5 grid size-5 shrink-0 place-items-center rounded-full"
+          }
         >
-          {linkLabel}
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
-      ) : null}
+          {ok ? <Check className="size-3" strokeWidth={3} /> : <CircleAlert className="size-3.5" />}
+        </span>
+        <div className="grid min-w-0 gap-0.5">
+          <span className="text-[13.5px] font-medium">{title}</span>
+          {ok && sub ? (
+            <span className="text-muted-foreground text-[12.5px] leading-relaxed whitespace-pre-line">
+              {sub}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      {!ok
+        ? issues.map((issue, i) => {
+            const content = issueContent(issue, detail, t);
+            return (
+              <div
+                key={i}
+                className="flex items-center justify-between gap-4 pl-8 text-[12.5px] leading-relaxed"
+              >
+                <span className="text-muted-foreground min-w-0">{content.text}</span>
+                {content.href ? (
+                  <Link
+                    href={content.href}
+                    className="text-brand inline-flex shrink-0 items-center gap-1 font-medium underline-offset-4 hover:underline"
+                  >
+                    {content.linkLabel}
+                    <ArrowRight className="size-3" aria-hidden />
+                  </Link>
+                ) : null}
+              </div>
+            );
+          })
+        : null}
     </div>
   );
 }
 
-function issueContent(
-  issue: ServiceReadinessIssue,
-  detail: ServiceOverview["detail"],
-  t: Awaited<ReturnType<typeof getTranslations<"Services">>>,
-): { text: string; href: string | null; linkLabel: string } {
-  switch (issue.kind) {
-    case "noKnowledge":
-      return {
-        text: t("detail.issue.noKnowledge"),
-        // The fix lives on THIS page (Koppla kunskapsyta) — no away-link.
-        href: null,
-        linkLabel: "",
-      };
-    case "noChannel":
-      return {
-        text: t("detail.issue.noChannel"),
-        // Same: the Kanaler section's "Lägg till kanal" is the fix.
-        href: null,
-        linkLabel: "",
-      };
-    case "channelOutOfSync":
-      return {
-        text: t("detail.issue.channelOutOfSync", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("detail.issue.grantLink"),
-      };
-    case "channelWaiting":
-      return {
-        text: t("detail.issue.channelWaiting", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("detail.issue.grantLink"),
-      };
-    case "channelRevoked":
-      return {
-        text: t("detail.issue.channelRevoked", { label: issue.channelLabel }),
-        href: `/api-keys/${issue.apiKeyId}`,
-        linkLabel: t("detail.issue.grantLink"),
-      };
-    case "channelScopeExceeded":
-      return {
-        text: t("detail.issue.channelScopeExceeded", {
-          label: issue.channelLabel,
-          count: issue.outside,
-        }),
-        href: `/api-keys/${issue.apiKeyId}?tab=access`,
-        linkLabel: t("detail.issue.grantLink"),
-      };
-    case "sourceAttention": {
-      const collection = detail.collections.find((c) => c.collectionId === issue.collectionId);
-      return {
-        text: t("detail.issue.sourceAttention", {
-          collection: collection?.name ?? issue.collectionId,
-          count: issue.count,
-        }),
-        href: collection ? `/collections/${collection.slug}` : "/sources",
-        linkLabel: t("detail.issue.collectionLink"),
-      };
-    }
+/**
+ * One recommended action, by priority: a blocking hole > the worst drift >
+ * the audience recommendation > (all good) try the service in the playground.
+ * Always rendered so the overview always answers "what should I do next?".
+ */
+function NextStepCard({
+  overview,
+  audienceMissing,
+  canManage,
+  editDialogProps,
+  primaryChannelApiKeyId,
+  t,
+}: {
+  overview: ServiceOverview;
+  audienceMissing: boolean;
+  canManage: boolean;
+  editDialogProps: React.ComponentProps<typeof EditServiceDialog>;
+  primaryChannelApiKeyId: string | null;
+  t: ServicesT;
+}) {
+  const { detail, readiness } = overview;
+  const top = topIssue(readiness.issues);
+
+  let title: string;
+  let body: string;
+  let cta: React.ReactNode = null;
+
+  if (top?.kind === "noKnowledge") {
+    title = t("detail.nextStep.noKnowledgeTitle");
+    body = t("detail.nextStep.noKnowledgeBody");
+    cta = <NextStepLink href="#knowledge" label={t("detail.nextStep.noKnowledgeCta")} />;
+  } else if (top?.kind === "noChannel") {
+    title = t("detail.nextStep.noChannelTitle");
+    body = t("detail.nextStep.noChannelBody");
+    cta = <NextStepLink href="#channels" label={t("detail.nextStep.noChannelCta")} />;
+  } else if (top) {
+    const content = issueContent(top, detail, t);
+    title = t("detail.nextStep.fixIssueTitle");
+    body = content.text;
+    cta = content.href ? <NextStepLink href={content.href} label={content.linkLabel} /> : null;
+  } else if (audienceMissing) {
+    title = t("detail.nextStep.audienceTitle");
+    body = t("detail.nextStep.audienceBody");
+    cta = canManage ? (
+      <EditServiceDialog
+        {...editDialogProps}
+        triggerVariant="outline"
+        triggerLabel={t("detail.nextStep.audienceCta")}
+        focusAudience
+      />
+    ) : null;
+  } else {
+    title = t("detail.nextStep.testTitle");
+    body = t("detail.nextStep.testBody");
+    cta = primaryChannelApiKeyId ? (
+      <NextStepLink
+        href={`/api-keys/${primaryChannelApiKeyId}?tab=tools`}
+        label={t("detail.testService")}
+      />
+    ) : null;
   }
+
+  return (
+    <Card className="border-brand/20 bg-brand-muted/35 grid content-start gap-2.5 px-5 py-4">
+      <span className="text-brand-strong font-mono text-[10.5px] tracking-[0.08em] uppercase">
+        {t("detail.nextStep.eyebrow")}
+      </span>
+      <div className="grid gap-1">
+        <h3 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h3>
+        <p className="text-muted-foreground text-[12.5px] leading-relaxed">{body}</p>
+      </div>
+      {cta ? <div className="mt-1">{cta}</div> : null}
+    </Card>
+  );
+}
+
+function NextStepLink({ href, label }: { href: string; label: string }) {
+  const external = href.startsWith("#");
+  const className =
+    "border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors";
+  if (external) {
+    return (
+      <a href={href} className={className}>
+        {label}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className}>
+      {label}
+    </Link>
+  );
+}
+
+/** The Kvalitet tiles: usage, groundedness, source health. */
+function QualityStrip({
+  overview,
+  stats,
+  trackingEnabled,
+  statsByCollection,
+  t,
+  format,
+}: {
+  overview: ServiceOverview;
+  stats: ServiceQueryStats | null;
+  trackingEnabled: boolean;
+  statsByCollection: Map<string, { lastCrawlStartedAt: Date | null }>;
+  t: ServicesT;
+  format: Formatter;
+}) {
+  const { detail, sourceAttention } = overview;
+  const attentionTotal = sourceAttention.reduce((sum, entry) => sum + entry.count, 0);
+  const firstCollection = detail.collections[0] ?? null;
+  const firstSync = firstCollection
+    ? (statsByCollection.get(firstCollection.collectionId)?.lastCrawlStartedAt ?? null)
+    : null;
+
+  const total = stats?.total7d ?? 0;
+  const prior = stats?.prior7d ?? 0;
+  const zeroHitPct = total > 0 ? Math.round(((stats?.zeroHit7d ?? 0) / total) * 100) : 0;
+  const deltaPct = prior > 0 ? Math.round(((total - prior) / prior) * 100) : null;
+
+  return (
+    <StatStrip cols={3}>
+      <StatTile
+        icon={TrendingUp}
+        label={t("detail.quality.queriesLabel")}
+        value={trackingEnabled ? format.number(total) : t("detail.quality.trackingOffValue")}
+      >
+        {trackingEnabled ? (
+          total === 0 ? (
+            <span className="text-muted-foreground text-[12px]">
+              {t("detail.quality.noQueriesYet")}
+            </span>
+          ) : deltaPct !== null ? (
+            <span className="text-muted-foreground text-[12px]">
+              <span className="text-foreground font-medium">
+                {deltaPct >= 0 ? "+" : ""}
+                {deltaPct} %
+              </span>{" "}
+              {t("detail.quality.vsPriorWeek")}
+            </span>
+          ) : (
+            <span className="text-muted-foreground text-[12px]">
+              {t("detail.quality.firstWeek")}
+            </span>
+          )
+        ) : (
+          <Link
+            href="/settings"
+            className="text-brand text-[12px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.quality.enableTracking")}
+          </Link>
+        )}
+      </StatTile>
+      <StatTile
+        icon={ShieldCheck}
+        label={t("detail.quality.groundedLabel")}
+        value={
+          trackingEnabled && total > 0
+            ? `${100 - zeroHitPct} %`
+            : trackingEnabled
+              ? t("detail.quality.noQueriesValue")
+              : t("detail.quality.trackingOffValue")
+        }
+      >
+        {trackingEnabled && total > 0 ? (
+          <span className="text-muted-foreground text-[12px]">
+            {t("detail.quality.zeroHitShare", { pct: zeroHitPct })}{" "}
+            <Link
+              href="/evaluations"
+              className="text-brand font-medium underline-offset-4 hover:underline"
+            >
+              {t("detail.quality.seeEvaluations")}
+            </Link>
+          </span>
+        ) : trackingEnabled ? (
+          <span className="text-muted-foreground text-[12px]">
+            {t("detail.quality.noQueriesYet")}
+          </span>
+        ) : (
+          <Link
+            href="/settings"
+            className="text-brand text-[12px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.quality.enableTracking")}
+          </Link>
+        )}
+      </StatTile>
+      <StatTile
+        icon={HeartPulse}
+        label={t("detail.quality.healthLabel")}
+        value={
+          attentionTotal === 0
+            ? t("detail.quality.healthOk")
+            : t("detail.quality.healthIssues", { count: attentionTotal })
+        }
+      >
+        {firstCollection ? (
+          <span className="text-muted-foreground text-[12px]">
+            {firstCollection.name}
+            {firstSync
+              ? ` · ${t("detail.checklist.synced", { time: format.relativeTime(firstSync) })}`
+              : null}
+          </span>
+        ) : (
+          <span className="text-muted-foreground text-[12px]">
+            {t("detail.quality.noKnowledge")}
+          </span>
+        )}
+      </StatTile>
+    </StatStrip>
+  );
 }

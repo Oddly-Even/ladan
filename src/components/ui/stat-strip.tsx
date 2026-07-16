@@ -5,15 +5,16 @@ import { cn } from "@/lib/utils";
 /**
  * A connected stat strip: a single card with thin dividers between tiles
  * (drawn by a `gap-px` over a `bg-border` backplate, so they read at any
- * breakpoint). Shared by the Webbkällor list summary and the source-detail
- * header so both surfaces use the exact same chrome.
+ * breakpoint). Shared by the Webbkällor list summary, the source-detail
+ * header, and the service page's Kvalitet section so every stat surface uses
+ * the exact same chrome.
  */
 export function StatStrip({
   cols,
   className,
   children,
 }: {
-  cols: 4 | 5;
+  cols: 3 | 4 | 5;
   className?: string;
   children: ReactNode;
 }) {
@@ -22,7 +23,9 @@ export function StatStrip({
       <div
         className={cn(
           "bg-border grid gap-px sm:grid-cols-2",
-          cols === 5 ? "lg:grid-cols-3 xl:grid-cols-5" : "xl:grid-cols-4",
+          cols === 5 ? "lg:grid-cols-3 xl:grid-cols-5" : null,
+          cols === 4 ? "xl:grid-cols-4" : null,
+          cols === 3 ? "md:grid-cols-3" : null,
         )}
       >
         {children}

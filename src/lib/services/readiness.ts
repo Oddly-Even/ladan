@@ -19,7 +19,7 @@ import type { GrantDeliveryState } from "@/lib/chain/delivery-status";
 export type ServiceReadinessState = "ready" | "attention" | "incomplete";
 
 export type ServiceReadinessIssue =
-  /** No collections declared (and no explicitly approved unrestricted channel). */
+  /** No collections declared. */
   | { kind: "noKnowledge" }
   /** Knowledge indexed but not published anywhere. */
   | { kind: "noChannel" }
@@ -31,12 +31,25 @@ export type ServiceReadinessIssue =
   | { kind: "channelRevoked"; channelLabel: string; apiKeyId: string }
   /** The grant reaches collections outside the service's declared knowledge. */
   | { kind: "channelScopeExceeded"; channelLabel: string; apiKeyId: string; outside: number }
+  /** The grant does not yet reach all knowledge declared by the service. */
+  | { kind: "channelScopeMissing"; channelLabel: string; apiKeyId: string; missing: number }
+  /** The grant has no collection ceiling, so the service is not authoritative. */
+  | { kind: "channelUnrestricted"; channelLabel: string; apiKeyId: string }
   /** A declared collection has sources needing attention. */
   | { kind: "sourceAttention"; collectionId: string; count: number };
+
+/**
+ * Non-blocking guidance — surfaced in the checklist and next-step card but
+ * NEVER part of the state fold. A service is Redo without a målgrupp.
+ */
+export type ServiceRecommendation =
+  /** No audience declared — insights/evaluations can't be steered per group. */
+  { kind: "audienceMissing" };
 
 export type ServiceReadiness = {
   state: ServiceReadinessState;
   issues: ServiceReadinessIssue[];
+  recommendations: ServiceRecommendation[];
 };
 
 export type ChannelReadinessInput = {
@@ -56,14 +69,15 @@ export type ServiceReadinessInputs = {
   channels: ChannelReadinessInput[];
   /** Sources needing attention per declared collection id. */
   sourceAttention: { collectionId: string; count: number }[];
+  /** Declared audience; empty/null yields the audienceMissing recommendation. */
+  audience: string | null;
 };
 
 export function resolveServiceReadiness(inputs: ServiceReadinessInputs): ServiceReadiness {
   const issues: ServiceReadinessIssue[] = [];
   const declared = new Set(inputs.declaredCollectionIds);
 
-  const hasApprovedUnrestricted = inputs.channels.some((c) => c.unrestricted && !c.grantRevoked);
-  if (declared.size === 0 && !hasApprovedUnrestricted) issues.push({ kind: "noKnowledge" });
+  if (declared.size === 0) issues.push({ kind: "noKnowledge" });
   if (inputs.channels.length === 0) issues.push({ kind: "noChannel" });
 
   for (const channel of inputs.channels) {
@@ -89,9 +103,13 @@ export function resolveServiceReadiness(inputs: ServiceReadinessInputs): Service
         apiKeyId: channel.apiKeyId,
       });
     }
-    // Scope drift AFTER attach (the attach command enforces the subset; the
-    // grant may have been widened since). Unrestricted channels were approved.
-    if (!channel.unrestricted) {
+    if (channel.unrestricted) {
+      issues.push({
+        kind: "channelUnrestricted",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+      });
+    } else {
       const outside = channel.grantCollectionIds.filter((id) => !declared.has(id)).length;
       if (outside > 0) {
         issues.push({
@@ -99,6 +117,16 @@ export function resolveServiceReadiness(inputs: ServiceReadinessInputs): Service
           channelLabel: channel.label,
           apiKeyId: channel.apiKeyId,
           outside,
+        });
+      }
+      const reached = new Set(channel.grantCollectionIds);
+      const missing = [...declared].filter((id) => !reached.has(id)).length;
+      if (missing > 0) {
+        issues.push({
+          kind: "channelScopeMissing",
+          channelLabel: channel.label,
+          apiKeyId: channel.apiKeyId,
+          missing,
         });
       }
     }
@@ -110,9 +138,13 @@ export function resolveServiceReadiness(inputs: ServiceReadinessInputs): Service
     }
   }
 
+  const recommendations: ServiceRecommendation[] = [];
+  if (!inputs.audience?.trim()) recommendations.push({ kind: "audienceMissing" });
+
   const incomplete = issues.some((i) => i.kind === "noKnowledge" || i.kind === "noChannel");
   return {
     state: incomplete ? "incomplete" : issues.length > 0 ? "attention" : "ready",
     issues,
+    recommendations,
   };
 }
