@@ -11,6 +11,13 @@ MCP-client path (Claude, Cursor, custom agents), which needs no pairing — a
 grant's endpoint URL and key are enough. `Source:`
 `src/app/[locale]/(app)/integrations/page.tsx`.
 
+The set of available integrations lives in one registry
+(`src/lib/integrations/registry.ts`): a descriptor per vendor (key, display
+name, hub page, connection lister). The hub cards, Översikt's chain state, the
+morning brief's tool label, and Flöde's tools lane all derive from it, so
+adding integration #3 means one new descriptor plus its own vendor module —
+not a sweep across the chain surfaces.
+
 For OpenWebUI this splits into a one-time connection setup and the actual exposure:
 
 - **Connection setup** (`/integrations/openwebui`): the connection bootstrap, run automatically when the connection is created. It mints one callback key, pushes the file bridge + its valves, enables forwarded user-info headers, and installs the curated knowledge slash-commands (toggled per connection under Edit content). It also optionally provisions a model-administration endpoint (`openwebui-models`, on by default). Setup does **not** expose any MCP endpoint connection-wide. See [OpenWebUI](./openwebui.md).

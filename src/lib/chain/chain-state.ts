@@ -13,8 +13,7 @@ import { completionEndpoint } from "@/lib/db/schema";
 import { listCollections } from "@/lib/providers/collections";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { countBoundConnections } from "@/lib/grants/target-bindings";
-import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
-import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
+import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
 import type { SourceHealthOverview } from "@/lib/health/source-overview";
 import {
@@ -30,7 +29,7 @@ export type InstanceChainState = {
   /** `indexing` = operator spaces with at least one source running or queued. */
   spaces: { count: number; indexing: number };
   deliveries: DeliveryStatusCounts;
-  /** `connections` = configured integrations (OpenWebUI + Eneo), bound or not. */
+  /** `connections` = configured integration connections (from the registry), bound or not. */
   tools: { connections: number; chatEndpoints: number; boundConnections: number };
   /** The FIRST broken link, or null when the chain is complete (health mode). */
   firstBroken: ChainLinkKey | null;
@@ -40,14 +39,13 @@ export async function loadInstanceChainState(preloaded?: {
   sourceHealth?: SourceHealthOverview;
   completionEndpointCount?: number;
 }): Promise<InstanceChainState> {
-  const [sourceHealth, collections, grants, boundConnections, owui, eneo, chatEndpointCount] =
+  const [sourceHealth, collections, grants, boundConnections, integrations, chatEndpointCount] =
     await Promise.all([
       preloaded?.sourceHealth ?? loadSourceHealthOverview(),
       listCollections(),
       listApiKeys(),
       countBoundConnections(),
-      listOpenWebUiConnections(),
-      listEneoConnections(),
+      listAllIntegrationConnections(),
       preloaded?.completionEndpointCount ?? countCompletionEndpoints(),
     ]);
 
@@ -74,7 +72,7 @@ export async function loadInstanceChainState(preloaded?: {
     spaces: { count: operatorSlugs.size, indexing: indexingSlugs.size },
     deliveries,
     tools: {
-      connections: owui.length + eneo.length,
+      connections: integrations.reduce((sum, i) => sum + i.connections.length, 0),
       chatEndpoints: chatEndpointCount,
       boundConnections,
     },

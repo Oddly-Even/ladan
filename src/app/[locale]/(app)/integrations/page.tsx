@@ -3,8 +3,7 @@ import { ArrowRight, TerminalSquare } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
-import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
-import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
+import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -27,30 +26,26 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function IntegrationsHubPage() {
   await requireCan("manage", "McpServer");
-  const [t, eneo, openwebui] = await Promise.all([
+  const [t, integrations] = await Promise.all([
     getTranslations("IntegrationsHub"),
-    listEneoConnections(),
-    listOpenWebUiConnections(),
+    listAllIntegrationConnections(),
   ]);
 
-  const rows = [
-    {
-      key: "eneo",
-      href: "/integrations/eneo",
-      icon: <EneoIcon className="size-4" />,
-      name: "Eneo",
-      description: t("eneoDescription"),
-      connections: eneo.length,
-    },
-    {
-      key: "openwebui",
-      href: "/integrations/openwebui",
-      icon: <OpenWebUiIcon className="text-foreground size-4" />,
-      name: "OpenWebUI",
-      description: t("openwebuiDescription"),
-      connections: openwebui.length,
-    },
-  ];
+  // Vendor icons stay a presentation concern of this page; the registry owns
+  // everything else about the card.
+  const icons: Record<string, React.ReactNode> = {
+    eneo: <EneoIcon className="size-4" />,
+    openwebui: <OpenWebUiIcon className="text-foreground size-4" />,
+  };
+
+  const rows = integrations.map(({ integration, connections }) => ({
+    key: integration.key,
+    href: integration.hubHref,
+    icon: icons[integration.key] ?? null,
+    name: integration.vendorLabel,
+    description: t(integration.descriptionKey),
+    connections: connections.length,
+  }));
 
   return (
     <div className="grid gap-6">

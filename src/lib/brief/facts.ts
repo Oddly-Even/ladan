@@ -11,8 +11,7 @@ import type { AppAbility } from "@/lib/auth/rbac";
 import { loadInstanceChainState } from "@/lib/chain/chain-state";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
 import { listCollections } from "@/lib/providers/collections";
-import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
-import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
+import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadQueueHealth } from "@/lib/queue/health";
 import { listProviderFaultBanners } from "@/lib/providers/provider-faults";
 import { listCapStatuses } from "@/lib/usage/cost-caps";
@@ -45,8 +44,7 @@ export async function loadBriefFacts(
     collections,
     trackingEnabled,
     indexing,
-    owui,
-    eneo,
+    integrations,
     queueRows,
     faults,
     caps,
@@ -59,8 +57,7 @@ export async function loadBriefFacts(
     listCollections(),
     isQueryTrackingEnabled(),
     loadIndexingAggregate(),
-    listOpenWebUiConnections(),
-    listEneoConnections(),
+    listAllIntegrationConnections(),
     canHealth ? loadQueueHealth() : null,
     canHealth ? listProviderFaultBanners() : null,
     canUsage ? listCapStatuses() : null,
@@ -126,7 +123,10 @@ export async function loadBriefFacts(
         }
       : null,
     sourceFailures: sourceHealth.counts.failed,
-    toolLabel: eneo.length > 0 ? "Eneo" : owui.length > 0 ? "OpenWebUI" : null,
+    // The first configured integration in registry order names the tool.
+    toolLabel:
+      integrations.find(({ connections }) => connections.length > 0)?.integration.vendorLabel ??
+      null,
     queues,
     providerFaults: faults ? faults.length : null,
     caps: caps
