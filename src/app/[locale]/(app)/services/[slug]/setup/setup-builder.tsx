@@ -366,7 +366,7 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
   const primary = props.knowledge[0]!;
   return (
     <div className="grid gap-4">
-      <Card className="flex items-center gap-3 px-5 py-3.5">
+      <Card className="flex flex-row items-center gap-3 px-5 py-3.5">
         <Library className="text-muted-foreground size-4 shrink-0" aria-hidden />
         <div className="grid min-w-0 gap-0.5">
           <span className="text-[13.5px] font-medium">{primary.name}</span>

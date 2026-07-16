@@ -19,6 +19,7 @@ import {
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { authorize } from "@/lib/auth/authz";
+import { loadUserById } from "@/lib/auth/users";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listConnections } from "@/lib/eneo/connection";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
@@ -166,6 +167,20 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     const origin = connection.baseUrl.replace(/\/api\/v\d+\/?$/, "").replace(/\/$/, "");
     return `${origin}/spaces/${target.targetRef}`;
   })();
+
+  // The acknowledgment stores an audit actor ref (a user id for sessions) —
+  // resolve it to a display name so the channel row never shows a raw UUID.
+  const ackNameByRef = new Map<string, string>();
+  for (const channel of channels) {
+    const ref = channel.accessAcknowledgedBy;
+    if (!ref || ackNameByRef.has(ref)) continue;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref)) {
+      const ackUser = await loadUserById(ref);
+      ackNameByRef.set(ref, ackUser?.displayName ?? ref);
+    } else {
+      ackNameByRef.set(ref, ref);
+    }
+  }
 
   const queryStats =
     (
@@ -569,7 +584,10 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                             {channel.accessAcknowledgedAt
                               ? ` · ${t("detail.accessAcknowledged", {
                                   time: format.relativeTime(channel.accessAcknowledgedAt),
-                                  actor: channel.accessAcknowledgedBy ?? "?",
+                                  actor: channel.accessAcknowledgedBy
+                                    ? (ackNameByRef.get(channel.accessAcknowledgedBy) ??
+                                      channel.accessAcknowledgedBy)
+                                    : "?",
                                 })}`
                               : ""}
                           </p>

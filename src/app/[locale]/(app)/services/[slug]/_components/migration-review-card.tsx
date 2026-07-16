@@ -38,7 +38,7 @@ export function MigrationReviewCard({ slug }: { slug: string }) {
   }
 
   return (
-    <Card className="border-warning/30 bg-warning-muted/40 flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+    <Card className="border-warning/30 bg-warning-muted/40 flex flex-row flex-wrap items-center justify-between gap-4 px-5 py-4">
       <div className="flex min-w-0 items-start gap-3">
         <Import className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="grid gap-0.5">

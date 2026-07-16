@@ -17,7 +17,9 @@
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
-import { findBindingForGrant } from "@/lib/grants/target-bindings";
+import { findBindingForGrant, sharedToolServerUrls } from "@/lib/grants/target-bindings";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
 import type { ServiceChannelPublicationTarget } from "@/lib/db/schema";
 import type { AuthorityTier } from "@/lib/authority/tiers";
@@ -552,6 +554,28 @@ export async function publishServiceChannelCommand(
   const declaredIds = existing.collections.map((c) => c.collectionId);
   if (declaredIds.length === 0) {
     throw new Error("attach knowledge to the service before publishing");
+  }
+
+  // Pre-flight the endpoint collision the Eneo provisioner would reject: an
+  // Eneo MCP server is keyed by URL, so a collection already exposed on this
+  // connection by ANOTHER grant cannot be published again. Failing here — a
+  // deterministic local check, before anything is minted — beats leaving an
+  // orphaned grant plus a channel whose retry can never succeed. Typical
+  // cause: the service reuses a knowledge space that an older delivery
+  // already exposes; adopt that delivery via the migration inbox instead.
+  const servers = await listMcpServers();
+  const { endpoints } = await resolveGrantConnections(
+    { collectionIds: declaredIds, capabilities: existing.capabilityScope },
+    servers,
+  );
+  const occupied = await sharedToolServerUrls(input.connectionId, "");
+  const conflicts = endpoints.filter((e) => occupied.has(e.mcpUrl));
+  if (conflicts.length > 0) {
+    throw new Error(
+      `knowledge already published to this Eneo by another grant (${conflicts
+        .map((e) => e.slug)
+        .join(", ")}) — unpublish or adopt that delivery first, or use a dedicated knowledge space`,
+    );
   }
 
   const label = input.label ?? (input.spaceName ? `Eneo · ${input.spaceName}` : "Eneo");
