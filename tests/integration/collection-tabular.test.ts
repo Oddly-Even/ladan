@@ -23,7 +23,12 @@ import { db } from "@/lib/db/client";
 import { chunk, uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollection } from "@/lib/providers/collections";
+import { createCollection, listCollectionTabularStates } from "@/lib/providers/collections";
+import {
+  createDatasetSourceForCollection,
+  ensureManualUploadDataSourceForCollection,
+  listAllDataSources,
+} from "@/lib/data-sources/data-sources";
 import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ApiKeyCeiling } from "@/lib/auth/api-keys";
@@ -147,6 +152,112 @@ describe("collection tabular ingest", () => {
 
     const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, upload.id));
     expect(chunks.length).toBe(0);
+  });
+});
+
+describe("listCollectionTabularStates", () => {
+  it("a dataset source with no ingested files reads `pending` — intent counts before the first pull lands", async () => {
+    const model = await makeModel("col-tab-state-pend");
+    const col = await createCollection({
+      slug: "tab-state-a",
+      name: "Tab State A",
+      embeddingModelId: model.id,
+    });
+    await createDatasetSourceForCollection("tab-state-a", {
+      name: "Kolada KPIs",
+      config: { provider: "kolada" },
+    });
+
+    const states = await listCollectionTabularStates();
+    expect(states.get(col.id)).toBe("pending");
+  });
+
+  it("a ready tabular file reads `ready`, and wins over a coexisting dataset source", async () => {
+    const model = await makeModel("col-tab-state-ready");
+    const col = await createCollection({
+      slug: "tab-state-b",
+      name: "Tab State B",
+      embeddingModelId: model.id,
+    });
+    await createDatasetSourceForCollection("tab-state-b", {
+      name: "Kolada KPIs",
+      config: { provider: "kolada" },
+    });
+    await uploadCollectionCsv("tab-state-b");
+
+    const states = await listCollectionTabularStates();
+    expect(states.get(col.id)).toBe("ready");
+  });
+
+  it("an uploaded csv without any dataset source still reads `ready`", async () => {
+    const model = await makeModel("col-tab-state-csv");
+    const col = await createCollection({
+      slug: "tab-state-c",
+      name: "Tab State C",
+      embeddingModelId: model.id,
+    });
+    await uploadCollectionCsv("tab-state-c");
+
+    const states = await listCollectionTabularStates();
+    expect(states.get(col.id)).toBe("ready");
+  });
+
+  it("a collection with neither tabular files nor dataset sources is absent", async () => {
+    const model = await makeModel("col-tab-state-none");
+    const col = await createCollection({
+      slug: "tab-state-d",
+      name: "Tab State D",
+      embeddingModelId: model.id,
+    });
+
+    const states = await listCollectionTabularStates();
+    expect(states.has(col.id)).toBe(false);
+  });
+});
+
+describe("listAllDataSources — dataset tabular tallies", () => {
+  it("reports table files + rows for dataset sources (documents stay 0)", async () => {
+    const model = await makeModel("col-tab-overview");
+    await createCollection({
+      slug: "tab-state-e",
+      name: "Tab State E",
+      embeddingModelId: model.id,
+    });
+    const ds = await createDatasetSourceForCollection("tab-state-e", {
+      name: "Kolada KPIs",
+      config: { provider: "kolada" },
+    });
+
+    // Before the first pull lands: source exists, zero files — not null.
+    let item = (await listAllDataSources()).find((i) => i.id === ds.id);
+    expect(item?.documentCount).toBe(0);
+    expect(item?.tabularFileCount).toBe(0);
+    expect(item?.tabularRowCount).toBe(0);
+
+    // Land a CSV attributed to the dataset source (what processDatasetPull does).
+    const file = new File([CSV_FIXTURE], "kolada.csv", { type: "text/csv" });
+    const upload = await performUpload("tab-state-e", file, { dataSourceId: ds.id });
+    await processFileIngest(upload.id);
+
+    item = (await listAllDataSources()).find((i) => i.id === ds.id);
+    expect(item?.documentCount).toBe(0);
+    expect(item?.tabularFileCount).toBe(1);
+    expect(item?.tabularRowCount).toBe(5);
+  });
+
+  it("non-dataset sources carry null tallies — they keep the document metric", async () => {
+    const model = await makeModel("col-tab-overview-null");
+    const col = await createCollection({
+      slug: "tab-state-f",
+      name: "Tab State F",
+      embeddingModelId: model.id,
+    });
+    await ensureManualUploadDataSourceForCollection({ collectionId: col.id });
+
+    const item = (await listAllDataSources()).find((i) => i.collectionSlug === "tab-state-f");
+    expect(item?.kind).toBe("manual_upload");
+    expect(item?.tabularFileCount).toBeNull();
+    expect(item?.tabularRowCount).toBeNull();
   });
 });
 

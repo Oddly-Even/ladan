@@ -29,10 +29,7 @@ import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
-import {
-  listCollectionIdsWithTabularFiles,
-  listCollectionsWithStats,
-} from "@/lib/providers/collections";
+import { listCollectionTabularStates, listCollectionsWithStats } from "@/lib/providers/collections";
 import { grantCostFor, grantUsageSummary } from "@/lib/usage/summary";
 import { listGapClusters } from "@/lib/analytics/gap-clusters";
 import { evalRunCosts, listRunsForGrant } from "@/lib/eval/store";
@@ -110,7 +107,7 @@ export default async function ApiKeyDetailPage({
     tList,
     tProvision,
     fmt,
-    tabularCollectionIds,
+    tabularStates,
     binding,
     owuiConnections,
     eneoConnections,
@@ -131,7 +128,7 @@ export default async function ApiKeyDetailPage({
     getTranslations("ApiKeys.list"),
     getTranslations("ApiKeys.provision"),
     getFormatter(),
-    listCollectionIdsWithTabularFiles(),
+    listCollectionTabularStates(),
     findBindingForGrant(id),
     listOpenWebUiConnections(),
     listEneoConnections(),
@@ -202,7 +199,7 @@ export default async function ApiKeyDetailPage({
     id: c.id,
     slug: c.slug,
     name: c.name,
-    hasTabularFiles: tabularCollectionIds.has(c.id),
+    tabularState: tabularStates.get(c.id),
   }));
 
   // Endpoints this grant can reach. When it's anchored to specific knowledge

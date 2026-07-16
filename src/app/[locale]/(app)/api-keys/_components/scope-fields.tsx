@@ -51,8 +51,13 @@ export type CollectionOption = {
   id: string;
   slug: string;
   name: string;
-  /** Collection holds ≥1 ready tabular (csv/xlsx) file the `tabular` bundle can query. */
-  hasTabularFiles?: boolean;
+  /**
+   * Tabular (csv/xlsx) availability for the `tabular` bundle: `ready` = ≥1
+   * ingested file is queryable now; `pending` = a dataset source is configured
+   * but its first pull hasn't landed a file yet (intent counts — see
+   * `listCollectionTabularStates`). Absent = no tabular data or plans for any.
+   */
+  tabularState?: "pending" | "ready";
 };
 
 /**
@@ -195,7 +200,9 @@ export function ScopeFields({
     sublabel: c.slug,
     // Flag structured-data collections so the operator recognizes at pick time
     // that the data is reached via the Dataset capability, not text search.
-    badge: c.hasTabularFiles ? t("datasetBadge") : undefined,
+    badge: c.tabularState
+      ? t(c.tabularState === "ready" ? "datasetBadge" : "datasetBadgePending")
+      : undefined,
   }));
   // Retrieval bundles in the main picker; the explicit-only control planes
   // (management, openwebui_admin) live in their own admin-warned section —
@@ -218,21 +225,26 @@ export function ScopeFields({
   }
 
   // Whether the grant's collection scope (empty selection = all collections)
-  // actually holds tabular files for the `tabular` bundle to query. Rendered
-  // as an always-present sublabel whose text swaps — the row never appears or
-  // disappears, only the message changes as collections are toggled.
+  // holds — or is about to hold — tabular data for the `tabular` bundle to
+  // query. Rendered as an always-present sublabel whose text swaps — the row
+  // never appears or disappears, only the message changes as collections are
+  // toggled. `pending` (dataset source configured, first pull not landed)
+  // counts as in-scope: the wizard is typically opened right after installing
+  // a dataset source, before its async pull completes.
   const scopedCollections =
     selectedCollections.size === 0
       ? collections
       : collections.filter((c) => selectedCollections.has(c.id));
-  const tabularFilesInScope = scopedCollections.some((c) => c.hasTabularFiles);
+  const tabularReadyInScope = scopedCollections.some((c) => c.tabularState === "ready");
+  const tabularInScope =
+    tabularReadyInScope || scopedCollections.some((c) => c.tabularState === "pending");
 
   // Empty capabilities = "All" (Dataset included), so the nudge only fires once
   // the operator has narrowed the set and left Dataset out — otherwise the
   // tabular files in scope are unreachable. A nudge, not a hard gate: a mixed
   // collection may legitimately be scoped to search over its prose only.
   const datasetCapabilityMissing =
-    tabularFilesInScope && selectedCapabilities.size > 0 && !selectedCapabilities.has("tabular");
+    tabularInScope && selectedCapabilities.size > 0 && !selectedCapabilities.has("tabular");
 
   // Dead datasets/file-upload capabilities we can fix inline: checked + granted,
   // but no reachable endpoint materializes the tool. Rendered as an actionable
@@ -276,7 +288,22 @@ export function ScopeFields({
           : cap === "file_workbench"
             ? t("fileWorkbenchHint")
             : cap === "tabular"
-              ? t(tabularFilesInScope ? "tabularHintHasFiles" : "tabularHintNoFiles")
+              ? // Three-message machine: with tabular in scope and the default
+                // empty ("All") selection, say out loud that Dataset is already
+                // included — the silence here is what made operators think the
+                // grant couldn't reach their dataset. Narrowed sets get the
+                // availability hint; no tabular in scope keeps the neutral text.
+                t(
+                  !tabularInScope
+                    ? "tabularHintNoFiles"
+                    : selectedCapabilities.size === 0
+                      ? tabularReadyInScope
+                        ? "tabularIncludedReady"
+                        : "tabularIncludedPending"
+                      : tabularReadyInScope
+                        ? "tabularHintHasFiles"
+                        : "tabularHintPending",
+                )
               : undefined,
       // Actionable dead caps get the inline "enable on endpoint" alert instead,
       // so suppress their passive row warning to avoid saying it twice.
@@ -328,7 +355,7 @@ export function ScopeFields({
         {datasetCapabilityMissing ? (
           <Alert className="text-warning border-warning/40 flex items-center justify-between gap-3">
             <AlertDescription className="text-warning/90 text-[11px] leading-snug">
-              {t("tabularMissingWarning")}
+              {t(tabularReadyInScope ? "tabularMissingWarning" : "tabularMissingWarningPending")}
             </AlertDescription>
             <Button
               type="button"

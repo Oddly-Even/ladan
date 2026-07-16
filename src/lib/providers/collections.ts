@@ -14,6 +14,7 @@ import {
   collectionSource,
   crawlRun,
   crawlSource,
+  dataSource,
   embeddingModel,
   mcpServer,
   resourceTag,
@@ -152,23 +153,40 @@ export async function listCollections(): Promise<CollectionPublic[]> {
   return db.select().from(collection);
 }
 
+export type CollectionTabularState = "pending" | "ready";
+
 /**
- * Ids of collections holding at least one ready tabular (csv/xlsx) file —
- * the data the collection-scoped dataset tools (`tabular` bundle) can query.
- * Feeds the grant editor's availability hint on the Dataset capability.
+ * Tabular (csv/xlsx) availability per collection — the data the
+ * collection-scoped dataset tools (`tabular` bundle) can query. Feeds the
+ * grant editor's availability hint on the Dataset capability.
+ *
+ * `ready` = ≥1 ingested tabular file is queryable right now. `pending` = a
+ * dataset-kind source is configured but no file has finished ingesting —
+ * intent counts: a freshly installed dataset source pulls its files
+ * asynchronously, and the grant wizard is typically opened before the first
+ * pull lands, so configuration alone must already read as tabular.
  */
-export async function listCollectionIdsWithTabularFiles(): Promise<Set<string>> {
-  const rows = await db
-    .selectDistinct({ collectionId: uploadedFile.collectionId })
-    .from(uploadedFile)
-    .where(
-      and(
-        isNotNull(uploadedFile.collectionId),
-        isNotNull(uploadedFile.tabularMetadata),
-        eq(uploadedFile.status, "ready"),
+export async function listCollectionTabularStates(): Promise<Map<string, CollectionTabularState>> {
+  const [readyRows, datasetRows] = await Promise.all([
+    db
+      .selectDistinct({ collectionId: uploadedFile.collectionId })
+      .from(uploadedFile)
+      .where(
+        and(
+          isNotNull(uploadedFile.collectionId),
+          isNotNull(uploadedFile.tabularMetadata),
+          eq(uploadedFile.status, "ready"),
+        ),
       ),
-    );
-  return new Set(rows.flatMap((r) => (r.collectionId ? [r.collectionId] : [])));
+    db
+      .selectDistinct({ collectionId: dataSource.collectionId })
+      .from(dataSource)
+      .where(eq(dataSource.kind, "dataset")),
+  ]);
+  const states = new Map<string, CollectionTabularState>();
+  for (const r of datasetRows) states.set(r.collectionId, "pending");
+  for (const r of readyRows) if (r.collectionId) states.set(r.collectionId, "ready");
+  return states;
 }
 
 /**

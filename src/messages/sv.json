@@ -3483,8 +3483,13 @@
       "fileWorkbenchHint": "Ladda upp tillfälliga filer i chatten: frågor och svar, sammanfattning, SQL mot tabellfiler. Inget sparas i kunskapsytan.",
       "tabularHintHasFiles": "Kunskapsytorna i åtkomsten innehåller tabellfiler (csv/xlsx) som verktygen kan fråga.",
       "tabularHintNoFiles": "Kunskapsytorna i åtkomsten innehåller inga tabellfiler (csv/xlsx) ännu.",
+      "tabularHintPending": "Kunskapsytorna i åtkomsten får tabelldata — första hämtningen pågår.",
+      "tabularIncludedReady": "Ingår i Alla funktioner — kunskapsytorna i åtkomsten innehåller tabellfiler (csv/xlsx).",
+      "tabularIncludedPending": "Ingår i Alla funktioner — tabelldata är på väg in, första hämtningen pågår.",
       "datasetBadge": "Dataset",
+      "datasetBadgePending": "Dataset på väg",
       "tabularMissingWarning": "Kunskapsytorna i åtkomsten innehåller tabellfiler (csv/xlsx). Utan funktionen Dataset kan klienten inte fråga dem.",
+      "tabularMissingWarningPending": "Kunskapsytorna i åtkomsten får snart tabelldata (första hämtningen pågår). Utan funktionen Dataset kan klienten inte fråga den.",
       "tabularMissingAddAction": "Lägg till Dataset",
       "capabilityRequires": {
         "introspection": "Kräver minst en av funktionerna ovan"
@@ -3612,6 +3617,7 @@
       "summaryUnnamed": "Namnlös åtkomst",
       "allCollections": "Alla kunskapsytor",
       "allCapabilities": "Alla funktioner",
+      "allCapabilitiesInclDataset": "Alla funktioner · inkl. dataset-verktyg",
       "next": "Nästa",
       "back": "Tillbaka",
       "valueYes": "Ja",

@@ -44,6 +44,8 @@ Four collection-scoped tools cover the flow, mirroring the file-workbench tabula
 
 They are gated by the **`tabular`** capability bundle (distinct from `file_workbench`, which grants session file intake) and exposed via the `knowledge` template's **Expose dataset tools** toggle and on the grant chat surface. The operator file list marks tabular files with a dataset badge and total row count.
 
+The grant editor's Dataset hint reflects intent, not just ingest state. A collection reads as tabular when it holds a ready tabular file (`ready`) or when a dataset-kind source is configured whose first pull has not landed yet (`pending`), so a freshly installed open-data source counts immediately. With the default empty capability selection ("All capabilities", which includes `tabular` at serve time) the Dataset row confirms the tools are included instead of staying silent. A narrowed selection that leaves `tabular` out while tabular data is in scope gets a warning nudge. Source: `listCollectionTabularStates` in `src/lib/providers/collections.ts`, `src/app/[locale]/(app)/api-keys/_components/scope-fields.tsx`.
+
 Datasets can also arrive automatically: a [source-catalog](./source-catalog.md) dataset source (e.g. Kolada KPIs) pulls an open-data API on a schedule, and a crawl source with [Index linked datasets](./crawling.md#linked-datasets-csvxlsx) enabled ingests tabular files linked from crawled pages — both upsert through the same pipeline.
 
 Source: `src/lib/mcp/tools/collection-tables/`, `src/lib/mcp/tools/tabular-shared.ts`, `src/lib/files/tabular/`.

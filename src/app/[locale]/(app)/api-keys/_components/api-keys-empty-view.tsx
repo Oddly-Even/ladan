@@ -9,7 +9,12 @@ import { NewApiKeyDialog } from "../new-api-key-dialog";
 
 const MAX_PENDING_LINKS = 5;
 
-type CollectionOption = { id: string; slug: string; name: string; hasTabularFiles?: boolean };
+type CollectionOption = {
+  id: string;
+  slug: string;
+  name: string;
+  tabularState?: "pending" | "ready";
+};
 
 /**
  * The Åtkomster zero-state — the only sidebar object a new operator can't

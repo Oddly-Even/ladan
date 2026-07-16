@@ -5,7 +5,7 @@ import {
   listApiKeyTagOptions,
   listGrantDestinationTypes,
 } from "@/lib/auth/api-keys";
-import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { listCollectionTabularStates, listCollections } from "@/lib/providers/collections";
 import { ApiKeysPanel } from "./_components/api-keys-panel";
 import { API_KEY_PANEL_PAGE_SIZE } from "./_components/api-key-panel-row";
 import { toApiKeyPanelRows } from "./_components/api-key-panel-rows.server";
@@ -22,13 +22,13 @@ import { DetailPane } from "./_components/detail-pane";
 export default async function ApiKeysLayout({ children }: { children: React.ReactNode }) {
   await requireCan("manage", "ApiKey");
 
-  const [firstPage, origins, tagOptions, collections, tabularCollectionIds, destinationTypes] =
+  const [firstPage, origins, tagOptions, collections, tabularStates, destinationTypes] =
     await Promise.all([
       listApiKeysGroupedPage("group", {}, { offset: 0, limit: API_KEY_PANEL_PAGE_SIZE }),
       listApiKeyOrigins(),
       listApiKeyTagOptions(),
       listCollections(),
-      listCollectionIdsWithTabularFiles(),
+      listCollectionTabularStates(),
       listGrantDestinationTypes(),
     ]);
 
@@ -37,7 +37,7 @@ export default async function ApiKeysLayout({ children }: { children: React.Reac
     id: c.id,
     slug: c.slug,
     name: c.name,
-    hasTabularFiles: tabularCollectionIds.has(c.id),
+    tabularState: tabularStates.get(c.id),
   }));
 
   // Zero grants (revoked included) ⇒ there is nothing to master–detail: skip

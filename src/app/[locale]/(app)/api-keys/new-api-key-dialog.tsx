@@ -140,6 +140,19 @@ export function NewApiKeyDialog({
 
   const step1Valid = name.trim().length > 0 && surfaces.size > 0;
 
+  // Whether the current collection scope (empty = all) reaches tabular data
+  // (ready or on its way in). With the default empty capability set ("Alla
+  // funktioner" — Dataset included), the summary + review say so explicitly
+  // instead of leaving the operator to guess whether datasets are covered.
+  const scopedForTabular =
+    selectedCollections.size === 0
+      ? collections
+      : collections.filter((c) => selectedCollections.has(c.id));
+  const tabularInScope = scopedForTabular.some((c) => c.tabularState !== undefined);
+  const allCapabilitiesLabel = tabularInScope
+    ? tw("allCapabilitiesInclDataset")
+    : tw("allCapabilities");
+
   async function onCreate() {
     if (!step1Valid) {
       setStep(1);
@@ -265,7 +278,7 @@ export function NewApiKeyDialog({
                     ))}
                     <Badge variant="soft" className="font-mono text-[10px]">
                       {selectedCapabilities.size === 0
-                        ? tw("allCapabilities")
+                        ? allCapabilitiesLabel
                         : t("scope.capabilitiesCount", { count: selectedCapabilities.size })}
                     </Badge>
                     <Badge variant="soft" className="font-mono text-[10px]">
@@ -339,7 +352,7 @@ export function NewApiKeyDialog({
                         label={t("scope.capabilitiesLabel")}
                         value={
                           selectedCapabilities.size === 0
-                            ? tw("allCapabilities")
+                            ? allCapabilitiesLabel
                             : t("scope.capabilitiesCount", { count: selectedCapabilities.size })
                         }
                       />

@@ -3508,8 +3508,13 @@
       "fileWorkbenchHint": "Upload temporary files in the chat: Q&A, summarization, SQL over tabular files. Nothing is stored in the collection.",
       "tabularHintHasFiles": "The collections in scope contain tabular files (csv/xlsx) the tools can query.",
       "tabularHintNoFiles": "The collections in scope contain no tabular files (csv/xlsx) yet.",
+      "tabularHintPending": "The collections in scope are receiving tabular data — the first fetch is running.",
+      "tabularIncludedReady": "Included in All capabilities — the collections in scope contain tabular files (csv/xlsx).",
+      "tabularIncludedPending": "Included in All capabilities — tabular data is on its way, the first fetch is running.",
       "datasetBadge": "Dataset",
+      "datasetBadgePending": "Dataset incoming",
       "tabularMissingWarning": "The collections in scope contain tabular files (csv/xlsx). Without the Dataset capability the client can't query them.",
+      "tabularMissingWarningPending": "The collections in scope will soon hold tabular data (first fetch running). Without the Dataset capability the client can't query it.",
       "tabularMissingAddAction": "Add Dataset",
       "capabilityRequires": {
         "introspection": "Requires at least one of the capabilities above"
@@ -3637,6 +3642,7 @@
       "summaryUnnamed": "Unnamed grant",
       "allCollections": "All knowledge spaces",
       "allCapabilities": "All capabilities",
+      "allCapabilitiesInclDataset": "All capabilities · incl. dataset tools",
       "next": "Next",
       "back": "Back",
       "valueYes": "Yes",

@@ -3,7 +3,7 @@ import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { countApiKeys } from "@/lib/auth/api-keys";
-import { listCollectionIdsWithTabularFiles, listCollections } from "@/lib/providers/collections";
+import { listCollectionTabularStates, listCollections } from "@/lib/providers/collections";
 import { listUndeliveredCollections } from "@/lib/chain/delivery-status";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ApiKeysEmptyView } from "./_components/api-keys-empty-view";
@@ -25,9 +25,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ApiKeysIndexPage() {
   const total = await countApiKeys();
   if (total === 0) {
-    const [collections, tabularCollectionIds, pending] = await Promise.all([
+    const [collections, tabularStates, pending] = await Promise.all([
       listCollections(),
-      listCollectionIdsWithTabularFiles(),
+      listCollectionTabularStates(),
       listUndeliveredCollections(),
     ]);
     return (
@@ -36,7 +36,7 @@ export default async function ApiKeysIndexPage() {
           id: c.id,
           slug: c.slug,
           name: c.name,
-          hasTabularFiles: tabularCollectionIds.has(c.id),
+          tabularState: tabularStates.get(c.id),
         }))}
         pending={pending}
       />
