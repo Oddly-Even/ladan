@@ -272,6 +272,7 @@ export default async function CollectionPage({
           capabilityCount={capabilityCount}
           delivery={{
             state: delivery.state,
+            grantCount: delivery.grants.length,
             activeCount: delivery.grants.filter((g) => g.state === "active").length,
           }}
           collectionId={c.id}

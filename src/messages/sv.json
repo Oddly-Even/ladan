@@ -207,6 +207,13 @@
     "indexLinkedDocsFeedLabel": "Indexera dokumentet varje post länkar till",
     "indexLinkedDocsFeedHelp": "Hämta sidan eller filen som varje flödespost länkar till. HTML-artiklar vävs in i posten; PDF:er och andra dokument indexeras som separata, bifogade filer."
   },
+  "Chain": {
+    "sources": "Källor",
+    "space": "Kunskapsyta",
+    "spaceCurrent": "Denna yta",
+    "access": "Åtkomst",
+    "tools": "Verktyg"
+  },
   "Common": {
     "cancel": "Avbryt",
     "save": "Spara",
@@ -1064,19 +1071,15 @@
       "next": "Nästa steg",
       "intro": {
         "sources": {
-          "title": "Källor",
           "desc": "Webbplatser, dokument eller push via API — innehållet Ladan hämtar och håller färskt."
         },
         "space": {
-          "title": "Kunskapsyta",
           "desc": "Ett sökbart index över utvalda källor, avgränsat för sitt ändamål."
         },
         "access": {
-          "title": "Åtkomst",
           "desc": "Publicerar ytan på en endpoint så att verktyg får söka i den — det här steget glöms oftast."
         },
         "tools": {
-          "title": "Verktyg",
           "desc": "Eneo, OpenWebUI eller din egen MCP-klient — där frågorna faktiskt ställs."
         }
       },
@@ -2329,18 +2332,18 @@
       },
       "chain": {
         "ariaLabel": "Ytans kedja",
-        "sourcesEyebrow": "Källor",
         "sourcesCount": "{count, plural, =0 {Inga källor} one {# källa} other {# källor}}",
         "sourcesRunning": "{count, plural, one {# hämtas nu} other {# hämtas nu}}",
         "sourcesAttention": "{count, plural, one {# behöver åtgärd} other {# behöver åtgärd}}",
-        "spaceEyebrow": "Denna yta",
         "spaceCapabilities": "{count, plural, one {# förmåga} other {# förmågor}}",
         "spaceSub": "Söka i kunskapsytan",
-        "deliveryEyebrow": "Åtkomst",
+        "accessCount": "{count, plural, one {# åtkomst} other {# åtkomster}}",
         "notDeliveredSub": "Ytan syns inte i något verktyg än.",
         "waitingSub": "Åtkomsten är inte kopplad till något verktyg än.",
         "outOfSyncSub": "En åtkomst behöver synkas om.",
-        "activeSub": "{count, plural, one {# åtkomst når ytan} other {# åtkomster når ytan}}"
+        "activeSub": "{count, plural, one {# åtkomst når ytan} other {# åtkomster når ytan}}",
+        "toolsNone": "Inga verktyg än",
+        "toolsConnectCta": "Koppla ett verktyg"
       },
       "tabs": {
         "overview": "Översikt",
@@ -3389,7 +3392,7 @@
       "title": "Räckvidd",
       "subtitle": "vad den här nyckeln når",
       "editLink": "Ändra under Räckvidd",
-      "surfacesLabel": "Ytor",
+      "surfacesLabel": "Kunskapsytor",
       "surfacesCount": "{selected} av {total}",
       "moreSelected": "+{count} till",
       "outside": "+ {count} utanför",
@@ -3423,11 +3426,10 @@
     "emptyView": {
       "title": "En åtkomst gör en kunskapsyta sökbar i ett verktyg",
       "body": "Ytan i sig är bara ett index. Åtkomsten publicerar den på en endpoint och kopplar den till chatten eller MCP-klienten där ditt team ställer frågorna.",
-      "diagramSpace": "Kunskapsyta",
+      "diagramLabel": "Kedjan källa → kunskapsyta → åtkomst → verktyg",
+      "diagramSourceDetail": "Webb · filer · öppna data",
       "diagramSpaceFallback": "Din kunskapsyta",
-      "diagramDelivery": "Åtkomst",
       "diagramDeliveryDetail": "endpoint + nyckel",
-      "diagramTool": "Verktyg",
       "diagramToolDetail": "Eneo · OpenWebUI · MCP",
       "ctaDeliver": "Gör en yta sökbar",
       "ctaConnectTool": "Koppla ett verktyg först",

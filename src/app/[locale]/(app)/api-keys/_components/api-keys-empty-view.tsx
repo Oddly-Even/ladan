@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronRight, PackageCheck } from "lucide-react";
+import { PackageCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
+import { ChainStrip, type ChainCellDef } from "@/app/[locale]/(app)/_components/chain-strip";
 import { NewApiKeyDialog } from "../new-api-key-dialog";
 
 const MAX_PENDING_LINKS = 5;
@@ -19,11 +20,11 @@ type CollectionOption = {
 /**
  * The Åtkomster zero-state — the only sidebar object a new operator can't
  * guess at, so the empty page defines it: what a delivery IS (the link that
- * makes a knowledge space searchable in a tool), a three-node diagram in the
- * same chain grammar as the wizard and Översikt, and two entrances that both
- * lead to the one delivery dialog ("Leverera en yta" here, "Koppla ett verktyg
- * först" via Integrations). The trailing line lists the spaces waiting for
- * their first delivery so the page is never a dead end.
+ * makes a knowledge space searchable in a tool), the shared four-link chain
+ * strip in the same grammar as the wizard and Översikt, and two entrances that
+ * both lead to the one delivery dialog ("Leverera en yta" here, "Koppla ett
+ * verktyg först" via Integrations). The trailing line lists the spaces waiting
+ * for their first delivery so the page is never a dead end.
  */
 export function ApiKeysEmptyView({
   collections,
@@ -34,30 +35,43 @@ export function ApiKeysEmptyView({
   pending: { slug: string; name: string }[];
 }) {
   const t = useTranslations("ApiKeys.emptyView");
+  const tChain = useTranslations("Chain");
   const shownPending = pending.slice(0, MAX_PENDING_LINKS);
   const pendingOverflow = pending.length - shownPending.length;
   const firstPendingName = pending[0]?.name ?? null;
 
-  /* Illustrative diagram, not a status strip — the nodes carry no live state,
-     so the shared ChainStrip (tone icons, hrefs) is deliberately not reused. */
-  const nodes = [
+  // Illustrative strip (`icon: null` — no live state to report), in the same
+  // four-link grammar and vocabulary as every other chain surface. The access
+  // cell is the one this page mints, hence the "current" emphasis.
+  const cells: ChainCellDef[] = [
+    {
+      key: "sources",
+      eyebrow: tChain("sources"),
+      line: t("diagramSourceDetail"),
+      tone: "ok",
+      icon: null,
+    },
     {
       key: "space",
-      eyebrow: t("diagramSpace"),
-      value: firstPendingName ?? t("diagramSpaceFallback"),
-      emphasized: false,
+      eyebrow: tChain("space"),
+      line: firstPendingName ?? t("diagramSpaceFallback"),
+      tone: "ok",
+      icon: null,
     },
     {
-      key: "delivery",
-      eyebrow: t("diagramDelivery"),
-      value: t("diagramDeliveryDetail"),
-      emphasized: true,
+      key: "access",
+      eyebrow: tChain("access"),
+      line: t("diagramDeliveryDetail"),
+      tone: "ok",
+      icon: null,
+      emphasis: "current",
     },
     {
-      key: "tool",
-      eyebrow: t("diagramTool"),
-      value: t("diagramToolDetail"),
-      emphasized: false,
+      key: "tools",
+      eyebrow: tChain("tools"),
+      line: t("diagramToolDetail"),
+      tone: "ok",
+      icon: null,
     },
   ];
 
@@ -75,29 +89,12 @@ export function ApiKeysEmptyView({
           <p className="text-muted-foreground text-[13px] leading-relaxed">{t("body")}</p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {nodes.map((node, index) => (
-            <span key={node.key} className="flex items-center gap-2">
-              {index > 0 ? (
-                <ChevronRight aria-hidden className="text-faint size-3.5" strokeWidth={1.75} />
-              ) : null}
-              <span
-                className={
-                  node.emphasized
-                    ? "border-brand/40 bg-card grid gap-0.5 rounded-lg border px-3.5 py-2"
-                    : "border-border bg-card grid gap-0.5 rounded-lg border px-3.5 py-2"
-                }
-              >
-                <span className="text-muted-foreground font-mono text-[10px] font-medium tracking-[0.07em] uppercase">
-                  {node.eyebrow}
-                </span>
-                <span className="text-foreground max-w-[13rem] truncate text-[12.5px] font-medium">
-                  {node.value}
-                </span>
-              </span>
-            </span>
-          ))}
-        </div>
+        <ChainStrip
+          variant="bare"
+          aria-label={t("diagramLabel")}
+          cells={cells}
+          className="justify-center"
+        />
 
         <div className="flex flex-wrap items-center justify-center gap-2">
           <NewApiKeyDialog collections={collections} triggerLabel={t("ctaDeliver")} />

@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { CircleDashed } from "lucide-react";
 
+import { Link } from "@/i18n/navigation";
 import {
   ChainStrip,
   type ChainCellDef,
@@ -10,13 +11,12 @@ import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialo
 import type { CollectionDeliveryState } from "@/lib/chain/delivery-status";
 
 /**
- * The collection page's kedjeremsa — the same chain grammar as Översikt,
- * scoped to ONE space: KÄLLOR · n → DENNA YTA → ÅTKOMST. Its whole reason to
- * exist is lifting "Gör denna yta sökbar" out of the Åtkomst tab: the button is
- * visible (and highlighted while the space is undelivered) without opening any
- * tab, and opens the SAME pre-scoped grant dialog the tab uses. Once the space
- * IS delivered the CTA retires (same rule as Översikt's strip: the action
- * belongs to the broken link) and the cell links into the Åtkomst tab instead.
+ * The collection page's kedjeremsa — the full four-link chain grammar
+ * (KÄLLOR → DENNA YTA → ÅTKOMST → VERKTYG) scoped to ONE space, with the yta
+ * cell marked "you are here". Its whole reason to exist is lifting "Gör denna
+ * yta sökbar" out of the Åtkomst tab: the CTA sits on whichever link is the
+ * first broken one — mint a grant when none reaches the space, connect a tool
+ * when a grant waits unbound — and retires once the chain is complete.
  */
 export async function CollectionChainStrip({
   sources,
@@ -37,13 +37,20 @@ export async function CollectionChainStrip({
   };
   /** Capability bundles the paired knowledge endpoint exposes (search is always one). */
   capabilityCount: number;
-  delivery: { state: CollectionDeliveryState; activeCount: number };
+  delivery: {
+    state: CollectionDeliveryState;
+    /** Non-revoked grants reaching this space. */
+    grantCount: number;
+    /** Reaching grants that are live in a tool right now. */
+    activeCount: number;
+  };
   collectionId: string;
   collectionSlug: string;
   wizardCollections: { id: string; slug: string; name: string }[];
 }) {
-  const [t, tStates, tExposure] = await Promise.all([
+  const [t, tChain, tStates, tExposure] = await Promise.all([
     getTranslations("Collections.detail.chain"),
+    getTranslations("Chain"),
     getTranslations("DeliveryState"),
     getTranslations("Collections.mcpExposure"),
   ]);
@@ -58,7 +65,7 @@ export async function CollectionChainStrip({
           : "ok";
   const sourcesCell: ChainCellDef = {
     key: "sources",
-    eyebrow: sources.count > 0 ? `${t("sourcesEyebrow")} · ${sources.count}` : t("sourcesEyebrow"),
+    eyebrow: sources.count > 0 ? `${tChain("sources")} · ${sources.count}` : tChain("sources"),
     line: sources.soleTitle ?? t("sourcesCount", { count: sources.count }),
     tone: sourcesTone,
     subline:
@@ -71,47 +78,88 @@ export async function CollectionChainStrip({
 
   const spaceCell: ChainCellDef = {
     key: "space",
-    eyebrow: t("spaceEyebrow"),
+    eyebrow: tChain("spaceCurrent"),
     line: t("spaceCapabilities", { count: capabilityCount }),
     tone: "ok",
     subline: t("spaceSub"),
+    emphasis: "current",
   };
 
-  const undelivered = delivery.state === "notDelivered" || delivery.state === "waiting";
-  const deliveryCell: ChainCellDef = {
-    key: "delivery",
-    eyebrow: t("deliveryEyebrow"),
-    line: tStates(delivery.state),
-    tone: delivery.state === "active" ? "ok" : "warning",
-    // Not-yet-delivered reads as an open link (dashed circle), not a fault —
-    // warm-toned per the design, hence the icon override over the tone default.
-    icon:
-      delivery.state === "notDelivered" ? (
-        <CircleDashed aria-hidden className="text-warning size-4 shrink-0" />
-      ) : undefined,
-    subline:
-      delivery.state === "notDelivered"
-        ? t("notDeliveredSub")
-        : delivery.state === "waiting"
-          ? t("waitingSub")
-          : delivery.state === "outOfSync"
-            ? t("outOfSyncSub")
-            : t("activeSub", { count: delivery.activeCount }),
-    highlighted: undelivered,
-    // Delivered ⇒ the create-CTA has done its job: the status line links to
-    // the Åtkomst tab (where the reaching grants and their sync state live)
-    // instead of offering to mint yet another grant.
-    href: undelivered ? undefined : `/collections/${collectionSlug}?tab=endpoints`,
-    action: undelivered ? (
-      <NewApiKeyDialog
-        collections={wizardCollections}
-        initialCollectionIds={[collectionId]}
-        triggerLabel={tExposure("createGrant")}
-        triggerSize="sm"
-        triggerVariant="default"
-      />
-    ) : undefined,
-  };
+  const notDelivered = delivery.state === "notDelivered";
+  const accessCell: ChainCellDef = notDelivered
+    ? {
+        key: "access",
+        eyebrow: tChain("access"),
+        line: tStates("notDelivered"),
+        tone: "warning",
+        // Not-yet-delivered reads as an open link (dashed circle), not a fault —
+        // warm-toned per the design, hence the icon override over the tone default.
+        icon: <CircleDashed aria-hidden className="text-warning size-4 shrink-0" />,
+        subline: t("notDeliveredSub"),
+        emphasis: "warning",
+        action: (
+          <NewApiKeyDialog
+            collections={wizardCollections}
+            initialCollectionIds={[collectionId]}
+            triggerLabel={tExposure("createGrant")}
+            triggerSize="sm"
+            triggerVariant="default"
+          />
+        ),
+      }
+    : {
+        key: "access",
+        eyebrow: tChain("access"),
+        line: t("accessCount", { count: delivery.grantCount }),
+        tone: "ok",
+        // The reaching grants and their sync state live on the Åtkomst tab.
+        href: `/collections/${collectionSlug}?tab=endpoints`,
+      };
 
-  return <ChainStrip aria-label={t("ariaLabel")} cells={[sourcesCell, spaceCell, deliveryCell]} />;
+  // The tool link carries what the folded delivery state says about the LAST
+  // hop: a grant exists but no tool consumes it (waiting), a bound tool
+  // drifted (outOfSync), or the space is live (active). Dimmed until a grant
+  // exists at all — the access cell owns that first fix.
+  const toolsCell: ChainCellDef = notDelivered
+    ? { key: "tools", eyebrow: tChain("tools"), line: t("toolsNone"), tone: "muted" }
+    : delivery.state === "waiting"
+      ? {
+          key: "tools",
+          eyebrow: tChain("tools"),
+          line: tStates("waiting"),
+          tone: "warning",
+          subline: t("waitingSub"),
+          emphasis: "warning",
+          action: (
+            <Link
+              href="/integrations"
+              className="text-brand hover:text-brand-strong text-[12.5px] font-medium underline-offset-4 hover:underline"
+            >
+              {t("toolsConnectCta")}
+            </Link>
+          ),
+        }
+      : delivery.state === "outOfSync"
+        ? {
+            key: "tools",
+            eyebrow: tChain("tools"),
+            line: tStates("outOfSync"),
+            tone: "warning",
+            subline: t("outOfSyncSub"),
+            href: `/collections/${collectionSlug}?tab=endpoints`,
+          }
+        : {
+            key: "tools",
+            eyebrow: tChain("tools"),
+            line: tStates("active"),
+            tone: "ok",
+            subline: t("activeSub", { count: delivery.activeCount }),
+          };
+
+  return (
+    <ChainStrip
+      aria-label={t("ariaLabel")}
+      cells={[sourcesCell, spaceCell, accessCell, toolsCell]}
+    />
+  );
 }

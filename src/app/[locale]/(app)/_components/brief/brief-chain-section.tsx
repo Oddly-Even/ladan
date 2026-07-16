@@ -17,7 +17,9 @@ export async function BriefChainSection({
 }: {
   section: Extract<BriefSection, { kind: "chainIntro" | "chainSteps" }>;
 }) {
-  const t = await getTranslations("Brief.chain");
+  // Node names come from the shared `Chain` vocabulary so the brief's steps
+  // read identically to every chain strip; the per-step prose stays local.
+  const [t, tChain] = await Promise.all([getTranslations("Brief.chain"), getTranslations("Chain")]);
 
   if (section.kind === "chainIntro") {
     return (
@@ -39,9 +41,7 @@ export async function BriefChainSection({
                   {idx + 1}
                 </span>
                 <div className="grid gap-0.5">
-                  <span className="text-foreground text-[14px] font-semibold">
-                    {t(`intro.${key}.title`)}
-                  </span>
+                  <span className="text-foreground text-[14px] font-semibold">{tChain(key)}</span>
                   <span className="text-muted-foreground text-[13px] leading-[1.5]">
                     {t(`intro.${key}.desc`)}
                   </span>

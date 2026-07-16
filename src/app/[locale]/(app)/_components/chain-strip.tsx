@@ -15,8 +15,13 @@ export type ChainCellDef = {
   key: string;
   /** Mono eyelabel above the status line, e.g. "KÄLLOR · 1". Full variant only. */
   eyebrow?: string;
-  /** Leading status icon; omit to get the tone's default (check/spinner/warning/dashed). */
-  icon?: ReactNode;
+  /**
+   * Leading status icon; omit to get the tone's default
+   * (check/spinner/warning/dashed); pass `null` for none — the illustrative
+   * cell shape (eyebrow + value) used when the strip teaches the chain rather
+   * than reports live state.
+   */
+  icon?: ReactNode | null;
   /** The status line, e.g. "Inte levererad". */
   line: string;
   /** Muted explainer under the line, e.g. "Ytan syns inte i något verktyg än." */
@@ -27,11 +32,15 @@ export type ChainCellDef = {
   /**
    * Inline CTA (Button-as-Link, dialog trigger). Full variant only. Rendered on
    * the subline's row so the cell keeps its neighbors' height; on the
-   * highlighted cell it gets its own row instead.
+   * warning-emphasized cell it gets its own row instead.
    */
   action?: ReactNode;
-  /** The FIRST broken link in the chain — gets the warm warning surface. */
-  highlighted?: boolean;
+  /**
+   * Cell emphasis: `warning` = the FIRST broken link in the chain (warm box,
+   * meant to stand taller); `current` = the "you are here" cell on strips
+   * scoped to one object (brand ring, otherwise a regular cell).
+   */
+  emphasis?: "warning" | "current";
 };
 
 const TONE_LINE: Record<ChainCellTone, string> = {
@@ -75,8 +84,12 @@ export function ChainStrip({
   className,
 }: {
   cells: ChainCellDef[];
-  /** `compact` = the wizard mini-chain: bare row, icons + lines only. */
-  variant?: "full" | "compact";
+  /**
+   * `compact` = the wizard mini-chain: bare row, icons + lines only. `bare` =
+   * full cells without the Card frame, for hosts that provide their own
+   * surface (empty states, dialogs).
+   */
+  variant?: "full" | "compact" | "bare";
   "aria-label": string;
   className?: string;
 }) {
@@ -85,10 +98,11 @@ export function ChainStrip({
   // Row normalization: if ANY cell has an eyebrow/subline, every cell reserves
   // that row (typography-matched placeholder), so all cells share one three-row
   // skeleton and their texts align across the strip — otherwise the centered
-  // flex row staggers a 2-row cell against its 3-row neighbors. The highlighted
-  // cell opts out: its emphasized box is meant to stand taller.
+  // flex row staggers a 2-row cell against its 3-row neighbors. The
+  // warning-emphasized cell opts out: its box is meant to stand taller.
   const reserveEyebrow = !compact && cells.some((c) => c.eyebrow);
-  const reserveSubline = !compact && cells.some((c) => c.subline || (c.action && !c.highlighted));
+  const reserveSubline =
+    !compact && cells.some((c) => c.subline || (c.action && c.emphasis !== "warning"));
 
   const list = (
     <ol
@@ -119,7 +133,7 @@ export function ChainStrip({
     </ol>
   );
 
-  if (compact) return list;
+  if (variant !== "full") return list;
   return <Card className="px-4 py-3">{list}</Card>;
 }
 
@@ -134,7 +148,8 @@ function ChainCell({
   reserveEyebrow: boolean;
   reserveSubline: boolean;
 }) {
-  const icon = cell.icon ?? defaultIcon(cell.tone, compact);
+  const warn = cell.emphasis === "warning";
+  const icon = cell.icon === null ? null : (cell.icon ?? defaultIcon(cell.tone, compact));
 
   const line = (
     <span
@@ -163,7 +178,8 @@ function ChainCell({
     <span
       className={cn(
         "grid min-w-0 content-start gap-0.5",
-        cell.highlighted && "bg-warning-muted/30 ring-warning/30 rounded-lg px-3 py-2 ring-1",
+        warn && "bg-warning-muted/30 ring-warning/30 rounded-lg px-3 py-2 ring-1",
+        cell.emphasis === "current" && "ring-brand/35 rounded-lg px-3 py-2 ring-1",
       )}
     >
       {cell.eyebrow ? (
@@ -181,23 +197,23 @@ function ChainCell({
         line
       )}
       {/* The action shares the subline's row so a regular cell stays three rows
-          tall like its neighbors. Only the highlighted (emphasized) cell stacks
-          the action on its own row — that box is meant to stand taller. Keep
+          tall like its neighbors. Only the warning-emphasized cell stacks the
+          action on its own row — that box is meant to stand taller. Keep
           shared-row actions text-sized (links, not buttons) or they re-stagger
           the strip. */}
-      {cell.subline || (cell.action && !cell.highlighted) ? (
+      {cell.subline || (cell.action && !warn) ? (
         <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           {cell.subline ? (
             <span className="text-muted-foreground text-[12px] leading-snug">{cell.subline}</span>
           ) : null}
-          {!cell.highlighted && cell.action ? cell.action : null}
+          {!warn && cell.action ? cell.action : null}
         </span>
-      ) : reserveSubline && !cell.highlighted ? (
+      ) : reserveSubline && !warn ? (
         <span aria-hidden className="text-[12px] leading-snug">
           {"\u00A0"}
         </span>
       ) : null}
-      {cell.highlighted && cell.action ? <span className="pt-1.5">{cell.action}</span> : null}
+      {warn && cell.action ? <span className="pt-1.5">{cell.action}</span> : null}
     </span>
   );
 }

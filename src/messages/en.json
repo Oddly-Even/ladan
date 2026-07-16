@@ -207,6 +207,13 @@
     "indexLinkedDocsFeedLabel": "Index the document each entry links to",
     "indexLinkedDocsFeedHelp": "Fetch the page or file each feed item links to. HTML articles are folded into the entry; PDFs and other documents are indexed as separate, attached files."
   },
+  "Chain": {
+    "sources": "Sources",
+    "space": "Knowledge space",
+    "spaceCurrent": "This space",
+    "access": "Access",
+    "tools": "Tools"
+  },
   "Common": {
     "cancel": "Cancel",
     "save": "Save",
@@ -1064,19 +1071,15 @@
       "next": "Next step",
       "intro": {
         "sources": {
-          "title": "Sources",
           "desc": "Websites, documents, or push via API — the content Ladan fetches and keeps fresh."
         },
         "space": {
-          "title": "Knowledge space",
           "desc": "A searchable index over chosen sources, scoped to its purpose."
         },
         "access": {
-          "title": "Access",
           "desc": "Publishes the space on an endpoint so tools can search it — this is the step people forget."
         },
         "tools": {
-          "title": "Tools",
           "desc": "Eneo, OpenWebUI, or your own MCP client — where the questions actually get asked."
         }
       },
@@ -2354,18 +2357,18 @@
       },
       "chain": {
         "ariaLabel": "This space's chain",
-        "sourcesEyebrow": "Sources",
         "sourcesCount": "{count, plural, =0 {No sources} one {# source} other {# sources}}",
         "sourcesRunning": "{count, plural, one {# fetching now} other {# fetching now}}",
         "sourcesAttention": "{count, plural, one {# needs attention} other {# need attention}}",
-        "spaceEyebrow": "This space",
         "spaceCapabilities": "{count, plural, one {# capability} other {# capabilities}}",
         "spaceSub": "Search the knowledge space",
-        "deliveryEyebrow": "Access",
+        "accessCount": "{count, plural, one {# grant} other {# grants}}",
         "notDeliveredSub": "The space isn't visible in any tool yet.",
         "waitingSub": "The grant isn't connected to a tool yet.",
         "outOfSyncSub": "A grant needs a re-sync.",
-        "activeSub": "{count, plural, one {# grant reaches this space} other {# grants reach this space}}"
+        "activeSub": "{count, plural, one {# grant reaches this space} other {# grants reach this space}}",
+        "toolsNone": "No tools yet",
+        "toolsConnectCta": "Connect a tool"
       },
       "tabs": {
         "overview": "Overview",
@@ -3414,7 +3417,7 @@
       "title": "Reach",
       "subtitle": "what this key reaches",
       "editLink": "Edit under Reach",
-      "surfacesLabel": "Spaces",
+      "surfacesLabel": "Knowledge spaces",
       "surfacesCount": "{selected} of {total}",
       "moreSelected": "+{count} more",
       "outside": "+ {count} outside",
@@ -3448,11 +3451,10 @@
     "emptyView": {
       "title": "A grant makes a knowledge space searchable in a tool",
       "body": "The space by itself is just an index. The grant publishes it on an endpoint and connects it to the chat or MCP client where your team asks the questions.",
-      "diagramSpace": "Knowledge space",
+      "diagramLabel": "The source → knowledge space → access → tools chain",
+      "diagramSourceDetail": "Web · files · open data",
       "diagramSpaceFallback": "Your knowledge space",
-      "diagramDelivery": "Access",
       "diagramDeliveryDetail": "endpoint + key",
-      "diagramTool": "Tool",
       "diagramToolDetail": "Eneo · OpenWebUI · MCP",
       "ctaDeliver": "Make a space searchable",
       "ctaConnectTool": "Connect a tool first",

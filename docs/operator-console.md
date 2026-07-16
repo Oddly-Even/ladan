@@ -41,6 +41,24 @@ The domain term in code, docs, and the API stays `grant`/`api_key`; only the
 operator-facing label is Access ("åtkomst"). Same convention as
 collection/kunskapsyta.
 
+## The chain grammar
+
+Every surface that draws the product's mental model uses the same four-link
+chain: **Källa → Kunskapsyta → Åtkomst → Verktyg** (source → knowledge space →
+access → tool). The node names live in one i18n namespace (`Chain` in
+`src/messages/sv.json` / `en.json`) and the strip itself is one shared
+primitive (`ChainStrip` in
+`src/app/[locale]/(app)/_components/chain-strip.tsx`, variants full / compact /
+bare) with two emphasis treatments: `warning` marks the first broken link
+(warm box, carries the fix CTA), `current` marks "you are here" on strips
+scoped to one object (brand ring). Consumers: the collection page's strip
+(space cell = current, CTA on the first broken link), the /api-keys empty
+state's illustrative strip, the goal-funnel wizard's compact mini-chain, the
+open-data install completion step, and the morning brief's step list (same
+node names, editorial layout). Code identifiers keep their historical names
+(`deliveries` in `src/lib/chain/`) — only the operator-facing vocabulary is
+unified.
+
 ## Overview lenses
 
 - **Morgonbriefen** (Översikt, `/`) — a generated, text-first brief that
