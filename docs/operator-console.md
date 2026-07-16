@@ -77,7 +77,13 @@ unified.
   grant, or tool), the sources lane switches to the **topic altitude**: the
   connected spaces' mined topics with document counts, so the lane stays
   bounded no matter the corpus size. Lanes cap at 40 cards and link onward to
-  their plane pages.
+  their plane pages. Flöde doubles as the in-app **system map**: it is open to
+  every role (gate `read Health` — the projection in
+  `src/lib/chain/flow-data.ts` ships names and connectivity, never bearers or
+  config), each lane header carries a one-line hint explaining what belongs
+  there, and empty lanes explain themselves with a create-CTA for roles that
+  can act. Operators with grant rights also get a "Matrisvy" header action to
+  `/api-keys/matrix` (also reachable via ⌘K).
 - **Topic map** (collection page → Ämnen tab) — each space's mined
   `space_topic` aggregate as a drillable tree: topic → sub-topics → most
   central documents, with per-topic document counts and freshness. Built by

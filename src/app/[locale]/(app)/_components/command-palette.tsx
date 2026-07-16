@@ -28,6 +28,7 @@ import {
   OPERATIONS,
   REFERENCE,
   TOP_LEVEL,
+  PALETTE_EXTRAS,
   navFlagOn,
   type NavEntry,
   type NavFeatureFlags,
@@ -41,7 +42,7 @@ import {
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
   { groupKey: "content", entries: CONTENT },
   { groupKey: "knowledge", entries: [...TOP_LEVEL, ...KNOWLEDGE] },
-  { groupKey: "delivery", entries: DELIVERY },
+  { groupKey: "delivery", entries: [...DELIVERY, ...PALETTE_EXTRAS] },
   { groupKey: "operations", entries: OPERATIONS },
   { groupKey: "administration", entries: [...ADMIN, ...INTEGRATIONS] },
   { groupKey: "reference", entries: REFERENCE },

@@ -6,27 +6,7 @@ import { AlertTriangle, ArrowUpRight } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
-
-export type FlowData = {
-  sources: {
-    id: string;
-    name: string;
-    kind: string;
-    collectionId: string;
-    attention: boolean;
-  }[];
-  spaces: { id: string; slug: string; name: string }[];
-  deliveries: {
-    id: string;
-    name: string;
-    /** Collection ceiling; empty ⇒ unrestricted (reaches every space). */
-    spaceIds: string[];
-    toolKey: string | null;
-  }[];
-  tools: { key: string; vendor: string; label: string }[];
-  /** Top-level mined topics per space — the sources lane's aggregate altitude. */
-  topics: { id: string; spaceId: string; label: string; docCount: number }[];
-};
+import type { FlowData } from "@/lib/chain/flow-data";
 
 type Selection = { lane: "sources" | "spaces" | "deliveries" | "tools"; id: string } | null;
 
@@ -37,8 +17,13 @@ const LANE_CAP = 40;
  * Fixed-lane pipeline board. Selection dims everything not transitively
  * connected to the selected card — connection is shown by focus, not by drawn
  * edges, which stays legible at realistic municipal scale (5–50 per lane).
+ *
+ * Doubles as the system map: each lane header carries a persistent one-line
+ * hint ("what belongs here"), and an empty lane explains itself with a CTA
+ * into the page where the missing object is created (`showCtas` gates the
+ * CTAs to roles that can actually act — viewers get the explanation only).
  */
-export function FlowBoard({ data }: { data: FlowData }) {
+export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas?: boolean }) {
   const t = useTranslations("Pipeline");
   const [selection, setSelection] = useState<Selection>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -155,6 +140,7 @@ export function FlowBoard({ data }: { data: FlowData }) {
       {showTopics ? (
         <Lane
           title={t("lanes.topics")}
+          hint={t("lanes.hint.sources")}
           count={topicCards.length}
           connectedCount={null}
           moreHref="/sources"
@@ -179,11 +165,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
       ) : (
         <Lane
           title={t("lanes.sources")}
+          hint={t("lanes.hint.sources")}
           count={data.sources.length}
           connectedCount={connected ? connected.sourceIds.size : null}
           moreHref="/sources"
           moreLabel={t("more", { count: Math.max(0, data.sources.length - LANE_CAP) })}
           emptyLabel={t("empty.sources")}
+          emptyCta={showCtas ? { href: "/sources", label: t("empty.sourcesCta") } : null}
           className={laneClass}
         >
           {sources.slice(0, LANE_CAP).map((source) => (
@@ -204,11 +192,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
 
       <Lane
         title={t("lanes.spaces")}
+        hint={t("lanes.hint.spaces")}
         count={data.spaces.length}
         connectedCount={connected ? connected.spaceIds.size : null}
         moreHref="/collections"
         moreLabel={t("more", { count: Math.max(0, data.spaces.length - LANE_CAP) })}
         emptyLabel={t("empty.spaces")}
+        emptyCta={showCtas ? { href: "/collections", label: t("empty.spacesCta") } : null}
         className={laneClass}
       >
         {spaces.slice(0, LANE_CAP).map((space) => (
@@ -227,11 +217,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
 
       <Lane
         title={t("lanes.deliveries")}
+        hint={t("lanes.hint.deliveries")}
         count={data.deliveries.length}
         connectedCount={connected ? connected.deliveryIds.size : null}
         moreHref="/api-keys"
         moreLabel={t("more", { count: Math.max(0, data.deliveries.length - LANE_CAP) })}
         emptyLabel={t("empty.deliveries")}
+        emptyCta={showCtas ? { href: "/api-keys", label: t("empty.deliveriesCta") } : null}
         className={laneClass}
       >
         {deliveries.slice(0, LANE_CAP).map((delivery) => (
@@ -254,11 +246,13 @@ export function FlowBoard({ data }: { data: FlowData }) {
 
       <Lane
         title={t("lanes.tools")}
+        hint={t("lanes.hint.tools")}
         count={data.tools.length}
         connectedCount={connected ? connected.toolKeys.size : null}
         moreHref="/api-keys"
         moreLabel={t("more", { count: Math.max(0, data.tools.length - LANE_CAP) })}
         emptyLabel={t("empty.tools")}
+        emptyCta={showCtas ? { href: "/integrations", label: t("empty.toolsCta") } : null}
         className={laneClass}
       >
         {tools.slice(0, LANE_CAP).map((tool) => (
@@ -266,13 +260,7 @@ export function FlowBoard({ data }: { data: FlowData }) {
             key={tool.key}
             title={tool.label}
             sub={tool.vendor}
-            href={
-              tool.key.startsWith("chat:")
-                ? "/completion-endpoints"
-                : tool.vendor === "Eneo"
-                  ? "/integrations/eneo"
-                  : "/integrations/openwebui"
-            }
+            href={tool.href}
             openLabel={t("open")}
             selected={selection?.lane === "tools" && selection.id === tool.key}
             dimmed={connected !== null && !connected.toolKeys.has(tool.key)}
@@ -286,34 +274,53 @@ export function FlowBoard({ data }: { data: FlowData }) {
 
 function Lane({
   title,
+  hint,
   count,
   connectedCount,
   moreHref,
   moreLabel,
   emptyLabel,
+  emptyCta,
   className,
   children,
 }: {
   title: string;
+  /** Persistent one-line teaching hint under the lane header — always visible, no client state. */
+  hint: string;
   count: number;
   /** Connected cards in this lane while a selection is active; null otherwise. */
   connectedCount: number | null;
   moreHref: string;
   moreLabel: string;
   emptyLabel: string;
+  /** Shown under the empty label; omit for roles that can't create the object. */
+  emptyCta?: { href: string; label: string } | null;
   className: string;
   children: React.ReactNode;
 }) {
   return (
     <section className={className} aria-label={title}>
-      <div className="flex items-baseline gap-1.5 px-0.5 pb-1 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
-        <span className="text-muted-foreground">{title}</span>
-        <span className="text-faint tabular-nums">
-          {connectedCount !== null ? `${connectedCount} / ${count}` : count}
-        </span>
+      <div className="grid gap-0.5 px-0.5 pb-1.5">
+        <div className="flex items-baseline gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.07em] uppercase">
+          <span className="text-muted-foreground">{title}</span>
+          <span className="text-faint tabular-nums">
+            {connectedCount !== null ? `${connectedCount} / ${count}` : count}
+          </span>
+        </div>
+        <p className="text-muted-foreground text-[11.5px] leading-snug">{hint}</p>
       </div>
       {count === 0 ? (
-        <p className="text-muted-foreground px-0.5 text-[12px]">{emptyLabel}</p>
+        <div className="grid gap-1 px-0.5">
+          <p className="text-muted-foreground text-[12px]">{emptyLabel}</p>
+          {emptyCta ? (
+            <Link
+              href={emptyCta.href}
+              className="text-brand hover:text-brand-strong w-fit text-[12.5px] font-medium underline-offset-4 hover:underline"
+            >
+              {emptyCta.label}
+            </Link>
+          ) : null}
+        </div>
       ) : (
         children
       )}

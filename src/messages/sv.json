@@ -628,6 +628,7 @@
     "nav": {
       "dashboard": "Översikt",
       "pipeline": "Flöde",
+      "accessMatrix": "Åtkomstmatris",
       "sources": "Källor",
       "collections": "Kunskapsytor",
       "tags": "Taggar",
@@ -669,7 +670,13 @@
       "topics": "Ämnen",
       "spaces": "Kunskapsytor",
       "deliveries": "Åtkomster",
-      "tools": "Verktyg"
+      "tools": "Verktyg",
+      "hint": {
+        "sources": "Var innehållet kommer ifrån: webb, filer, push och öppna data.",
+        "spaces": "Var innehållet samlas och indexeras för sitt ändamål.",
+        "deliveries": "Vem som får nå vilka ytor — nyckeln som gör dem sökbara.",
+        "tools": "Var frågorna ställs: chattplattformar, MCP-klienter och chatt-endpoints."
+      }
     },
     "topicDocs": "{count, plural, one {# dokument} other {# dokument}}",
     "kind": {
@@ -686,10 +693,15 @@
     "open": "Öppna",
     "empty": {
       "sources": "Inga källor än.",
+      "sourcesCta": "Lägg till en källa",
       "spaces": "Inga kunskapsytor än.",
+      "spacesCta": "Skapa en kunskapsyta",
       "deliveries": "Inga åtkomster än.",
-      "tools": "Inga verktyg anslutna än."
-    }
+      "deliveriesCta": "Skapa en åtkomst",
+      "tools": "Inga verktyg anslutna än.",
+      "toolsCta": "Koppla ett verktyg"
+    },
+    "matrixLink": "Matrisvy"
   },
   "Theme": {
     "ariaLabel": "Tema",

@@ -6,6 +6,7 @@ import {
   Database,
   FlaskConical,
   Footprints,
+  Grid3x3,
   HardDrive,
   LayoutDashboard,
   Library,
@@ -61,8 +62,10 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 
 export const TOP_LEVEL: NavEntry[] = [
   { href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
-  // The pipeline lens shows delivery reach, so it is gated like /api-keys.
-  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["manage", "ApiKey"] },
+  // Flöde is the in-app system map — every role gets the read-only lens (it
+  // ships names and connectivity, no bearers or config), so editors and
+  // viewers can learn the källa→yta→åtkomst→verktyg flow too.
+  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
 ];
 
 /** Innehåll — everything the deployment knows, one registry for every source kind. */
@@ -159,6 +162,20 @@ export const INTEGRATIONS: NavEntry[] = [
 
 export const REFERENCE: NavEntry[] = [
   { href: "/api-docs", labelKey: "nav.apiDocs", icon: BookText, external: true },
+];
+
+/**
+ * Palette-only entries — reachable via ⌘K (and in-page links) but kept out of
+ * the sidebar, which stays plane-level. Same NavEntry shape so the palette's
+ * RBAC filtering applies unchanged.
+ */
+export const PALETTE_EXTRAS: NavEntry[] = [
+  {
+    href: "/api-keys/matrix",
+    labelKey: "nav.accessMatrix",
+    icon: Grid3x3,
+    can: ["manage", "ApiKey"],
+  },
 ];
 
 export function isHrefActive(pathname: string, href: string, exact = false) {

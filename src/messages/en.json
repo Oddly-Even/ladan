@@ -628,6 +628,7 @@
     "nav": {
       "dashboard": "Dashboard",
       "pipeline": "Flow",
+      "accessMatrix": "Access matrix",
       "sources": "Sources",
       "collections": "Knowledge spaces",
       "tags": "Tags",
@@ -669,7 +670,13 @@
       "topics": "Topics",
       "spaces": "Knowledge spaces",
       "deliveries": "Access",
-      "tools": "Tools"
+      "tools": "Tools",
+      "hint": {
+        "sources": "Where the content comes from: web, files, push, and open data.",
+        "spaces": "Where content is gathered and indexed for its purpose.",
+        "deliveries": "Who may reach which spaces — the key that makes them searchable.",
+        "tools": "Where the questions get asked: chat platforms, MCP clients, and chat endpoints."
+      }
     },
     "topicDocs": "{count, plural, one {# document} other {# documents}}",
     "kind": {
@@ -686,10 +693,15 @@
     "open": "Open",
     "empty": {
       "sources": "No sources yet.",
+      "sourcesCta": "Add a source",
       "spaces": "No knowledge spaces yet.",
+      "spacesCta": "Create a knowledge space",
       "deliveries": "No grants yet.",
-      "tools": "No tools connected yet."
-    }
+      "deliveriesCta": "Create a grant",
+      "tools": "No tools connected yet.",
+      "toolsCta": "Connect a tool"
+    },
+    "matrixLink": "Matrix view"
   },
   "Theme": {
     "ariaLabel": "Theme",
