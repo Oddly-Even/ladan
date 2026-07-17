@@ -182,7 +182,7 @@ function ServiceCard({
               >
                 <ChannelIcon channel={channel.channel} mode={channel.mode} />
                 <span className="truncate">{channel.label}</span>
-                <span className="text-muted-foreground border-border-subtle border-l pl-1.5 font-mono text-[9.5px] tracking-[0.06em] uppercase">
+                <span className="text-muted-foreground border-border-subtle shrink-0 border-l pl-1.5 font-mono text-[9.5px] tracking-[0.06em] whitespace-nowrap uppercase">
                   {t(`mode.short.${channel.mode}`)}
                 </span>
               </span>

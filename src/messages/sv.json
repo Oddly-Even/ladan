@@ -3587,13 +3587,20 @@
       "toastCollectionsAttached": "{count, plural, =1 {Kunskapsytan kopplades} other {# kunskapsytor kopplades}}.",
       "toastCollectionDetached": "Kunskapsytan kopplades bort.",
       "knowledgeMeta": {
-        "sources": "{count, plural, =1 {1 källa} other {# källor}}",
+        "mixWeb": "{count, plural, =1 {1 webbplats} other {# webbplatser}}",
+        "mixFiles": "{count, plural, =1 {1 fil} other {# filer}}",
+        "mixDatasets": "{count, plural, =1 {1 dataset} other {# dataset}}",
+        "mixCurated": "{count, plural, =1 {1 kurerad källa} other {# kurerade källor}}",
+        "mixPush": "{count, plural, =1 {1 push-källa} other {# push-källor}}",
+        "noSourcesYet": "inga källor än",
         "synced": "synkad {time}",
         "noProblems": "inga källproblem",
         "needsAction": "{count, plural, =1 {1 källa behöver åtgärd} other {# källor behöver åtgärd}}"
       },
       "openCollection": "Öppna kunskapsytan",
       "knowledgeSyncNote": "Ändringar i kunskapspolicyn synkas automatiskt till tjänstens kanaler.",
+      "uploadCollapsedTitle": "Ladda upp dokument",
+      "uploadCollapsedCount": "{count, plural, =1 {1 dokument} other {# dokument}}",
       "collectionMenuAria": "Åtgärder för {name}",
       "detachCollection": "Koppla bort",
       "detachCollectionHint": "Ytan tas bara bort ur tjänsten — inget innehåll raderas.",
@@ -3788,6 +3795,9 @@
         "spaceAttached": "Kunskapsytan är kopplad",
         "spaceMeta": "Tjänstens kunskapsyta · {model}",
         "spaceMetaBare": "Tjänstens kunskapsyta",
+        "sourcesTitle": "Anslutna källor",
+        "sourcesLede": "Källor som fyller tjänstens kunskapsyta löpande. Hämtningen fortsätter i bakgrunden.",
+        "sourcesManage": "Hantera i kunskapsytan",
         "continue": "Fortsätt till beteende"
       },
       "upload": {
@@ -3847,18 +3857,24 @@
         "rowDocuments": "Dokument",
         "rowDocumentsCount": "{count, plural, one {# dokument} other {# dokument}}",
         "rowDocumentStatuses": "{accepted} mottagna · {ready} klara · {pending} indexeras · {failed} misslyckades",
+        "rowSources": "Källor",
+        "rowSourcesValue": "{count, plural, =1 {1 källa} other {# källor}}",
         "rowBehavior": "Beteende",
         "rowDestination": "Destination",
         "rowAccess": "Åtkomst",
         "rowAccessScope": "Dedikerad åtkomst med exakt tjänstens kunskap och förmågor",
         "rowEmpty": "Inte valt än",
-        "noDocumentsWarning": "Ladda upp minst ett dokument innan tjänsten kan publiceras.",
+        "noDocumentsWarning": "Lägg till kunskap innan tjänsten kan publiceras — ladda upp ett dokument eller koppla en källa i kunskapssteget.",
         "publishNote": "Publiceringen startar direkt; indexering av dokument fortsätter i bakgrunden och syns på tjänstesidan.",
         "publishCta": "Publicera tjänsten",
         "publishing": "Publicerar …",
         "published": "Tjänsten är publicerad",
         "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen från tjänstesidan"
       }
+    },
+    "knowledgeSources": {
+      "title": "Fler sätt att hämta kunskap",
+      "lede": "Tjänsten kan också hämta kunskap från webbplatser, öppna data, kurerade dokument och push-API — allt hamnar i tjänstens kunskapsyta."
     },
     "migrationInbox": {
       "title": "Migreringsinkorg",
@@ -6999,6 +7015,7 @@
         "datasetPending": "Första hämtningen pågår — tabellfilerna dyker upp i kunskapsytan inom kort.",
         "nextHint": "Ytan är inte sökbar i något verktyg än. Öppna kunskapsytan för att skapa en åtkomst.",
         "openSpace": "Öppna kunskapsytan",
+        "backTo": "Fortsätt där du var",
         "close": "Klar"
       },
       "spaceLabel": "Kunskapsyta",

@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, auditLog, serviceChannel, uploadedFile } from "@/lib/db/schema";
+import { apiKey, auditLog, dataSource, serviceChannel, uploadedFile } from "@/lib/db/schema";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
@@ -392,6 +392,37 @@ describe("publishServiceChannelCommand", () => {
       status: "queued",
       embeddingModelId,
       storageKey: `tests/${detail.slug}/queued.pdf`,
+    });
+    const published = await publishServiceChannelCommand(admin(), detail.slug, input);
+    expect(published.channels).toHaveLength(1);
+  });
+
+  it("accepts a configured non-file source in place of documents", async () => {
+    stubEneo();
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Källgrind",
+      purpose: "Verifierar att en konfigurerad källa räcker",
+    });
+    await provisionServiceKnowledgeCommand(admin(), detail.slug, { collectionId });
+    const input = eneoInput("77777777-7777-7777-7777-777777777777");
+
+    // A bare manual_upload container is not knowledge on its way — still blocked.
+    await db.insert(dataSource).values({
+      collectionId,
+      kind: "manual_upload",
+      name: "Uppladdningar",
+      slug: "manual-uploads",
+    });
+    await expect(publishServiceChannelCommand(admin(), detail.slug, input)).rejects.toThrow(
+      /NO_DOCUMENTS/,
+    );
+
+    // A configured web source publishes before its first crawl lands documents.
+    await db.insert(dataSource).values({
+      collectionId,
+      kind: "web",
+      name: "Kommunens webbplats",
+      slug: "kommunens-webbplats",
     });
     const published = await publishServiceChannelCommand(admin(), detail.slug, input);
     expect(published.channels).toHaveLength(1);

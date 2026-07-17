@@ -57,9 +57,13 @@ export type ServiceKnowledgeFiles = {
 export function ServiceUploadPanel({
   service,
   knowledge,
+  variant = "card",
 }: {
   service: string;
   knowledge: ServiceKnowledgeFiles;
+  /** "bare" renders without the Card chrome and title — for hosts that
+   *  provide their own frame (the detail page's collapsible upload row). */
+  variant?: "card" | "bare";
 }) {
   const t = useTranslations("Services.builder.upload");
   const tLevels = useTranslations("Confidentiality.level");
@@ -112,12 +116,17 @@ export function ServiceUploadPanel({
       );
   }
 
+  const Wrapper = variant === "bare" ? "div" : Card;
   return (
-    <Card className="grid gap-4 px-5 py-5">
-      <div className="grid gap-1">
-        <h2 className="text-[15px] font-semibold">{t("title")}</h2>
+    <Wrapper className={variant === "bare" ? "grid gap-4" : "grid gap-4 px-5 py-5"}>
+      {variant === "bare" ? (
         <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
-      </div>
+      ) : (
+        <div className="grid gap-1">
+          <h2 className="text-[15px] font-semibold">{t("title")}</h2>
+          <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
@@ -213,7 +222,7 @@ export function ServiceUploadPanel({
           ))}
         </ul>
       ) : null}
-    </Card>
+    </Wrapper>
   );
 }
 

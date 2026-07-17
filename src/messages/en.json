@@ -3612,13 +3612,20 @@
       "toastCollectionsAttached": "{count, plural, =1 {The collection was attached} other {# collections were attached}}.",
       "toastCollectionDetached": "The collection was detached.",
       "knowledgeMeta": {
-        "sources": "{count, plural, =1 {1 source} other {# sources}}",
+        "mixWeb": "{count, plural, =1 {1 website} other {# websites}}",
+        "mixFiles": "{count, plural, =1 {1 file} other {# files}}",
+        "mixDatasets": "{count, plural, =1 {1 dataset} other {# datasets}}",
+        "mixCurated": "{count, plural, =1 {1 curated source} other {# curated sources}}",
+        "mixPush": "{count, plural, =1 {1 push source} other {# push sources}}",
+        "noSourcesYet": "no sources yet",
         "synced": "synced {time}",
         "noProblems": "no source problems",
         "needsAction": "{count, plural, =1 {1 source needs attention} other {# sources need attention}}"
       },
       "openCollection": "Open the collection",
       "knowledgeSyncNote": "Changes to the knowledge policy sync automatically to the service's channels.",
+      "uploadCollapsedTitle": "Upload documents",
+      "uploadCollapsedCount": "{count, plural, =1 {1 document} other {# documents}}",
       "collectionMenuAria": "Actions for {name}",
       "detachCollection": "Detach",
       "detachCollectionHint": "The collection is only removed from the service — no content is deleted.",
@@ -3813,6 +3820,9 @@
         "spaceAttached": "The knowledge space is attached",
         "spaceMeta": "The service's knowledge space · {model}",
         "spaceMetaBare": "The service's knowledge space",
+        "sourcesTitle": "Connected sources",
+        "sourcesLede": "Sources that keep filling the service's knowledge space. Fetching continues in the background.",
+        "sourcesManage": "Manage in the knowledge space",
         "continue": "Continue to behaviour"
       },
       "upload": {
@@ -3872,18 +3882,24 @@
         "rowDocuments": "Documents",
         "rowDocumentsCount": "{count, plural, one {# document} other {# documents}}",
         "rowDocumentStatuses": "{accepted} accepted · {ready} ready · {pending} indexing · {failed} failed",
+        "rowSources": "Sources",
+        "rowSourcesValue": "{count, plural, =1 {1 source} other {# sources}}",
         "rowBehavior": "Behaviour",
         "rowDestination": "Destination",
         "rowAccess": "Access",
         "rowAccessScope": "Dedicated grant with exactly the service's knowledge and capabilities",
         "rowEmpty": "Not chosen yet",
-        "noDocumentsWarning": "Upload at least one document before the service can be published.",
+        "noDocumentsWarning": "Add knowledge before the service can be published — upload a document or connect a source in the knowledge step.",
         "publishNote": "Publishing starts immediately; document indexing continues in the background and is visible on the service page.",
         "publishCta": "Publish the service",
         "publishing": "Publishing …",
         "published": "The service is published",
         "publishFailed": "Publishing failed — the channel remains and can be retried from the service page"
       }
+    },
+    "knowledgeSources": {
+      "title": "More ways to bring in knowledge",
+      "lede": "The service can also draw knowledge from websites, open data, curated documents, and the push API — everything lands in the service's knowledge space."
     },
     "migrationInbox": {
       "title": "Migration inbox",
@@ -6999,6 +7015,7 @@
         "datasetPending": "The first fetch is running — the table files will appear in the space shortly.",
         "nextHint": "The space isn't searchable from any tool yet. Open it to create an access grant.",
         "openSpace": "Open the knowledge space",
+        "backTo": "Continue where you were",
         "close": "Done"
       },
       "spaceLabel": "Knowledge space",

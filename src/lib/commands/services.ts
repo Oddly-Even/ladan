@@ -86,6 +86,7 @@ import {
 } from "./provisioning";
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
+import { loadServiceSourceStats } from "@/lib/services/source-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
 import { resolveServiceAccessBoundaryGuidance } from "@/lib/integrations/registry";
 
@@ -656,12 +657,20 @@ export async function publishServiceChannelCommand(
   if (declaredIds.length === 0) {
     throw new ServiceCommandError("NO_KNOWLEDGE");
   }
-  const documents = await loadServiceDocumentStats(declaredIds);
-  if (documents.ready + documents.pending + documents.failed === 0) {
-    throw new ServiceCommandError("NO_DOCUMENTS");
-  }
-  if (documents.ready + documents.pending === 0) {
-    throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+  const [documents, sources] = await Promise.all([
+    loadServiceDocumentStats(declaredIds),
+    loadServiceSourceStats(declaredIds),
+  ]);
+  // A configured non-file source (web/dataset/curated/push) is knowledge on
+  // its way — a crawl-only service is publishable before ingest has landed
+  // documents. Only a service with neither documents nor sources is blocked.
+  if (sources.nonFileCount === 0) {
+    if (documents.ready + documents.pending + documents.failed === 0) {
+      throw new ServiceCommandError("NO_DOCUMENTS");
+    }
+    if (documents.ready + documents.pending === 0) {
+      throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+    }
   }
   if (input.acknowledgeAccess !== true) {
     throw new ServiceCommandError("ACCESS_ACK_REQUIRED");

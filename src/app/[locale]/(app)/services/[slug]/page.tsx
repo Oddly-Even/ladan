@@ -8,6 +8,7 @@ import {
   CircleAlert,
   Clock,
   CodeXml,
+  FileText,
   HeartPulse,
   Library,
   MessagesSquare,
@@ -31,6 +32,7 @@ import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
 import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
+import { loadServiceSourceStats, type SourceKindCounts } from "@/lib/services/source-stats";
 import { grantCostMap } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import { loadServiceBySlug } from "@/lib/services/store";
@@ -53,6 +55,7 @@ import { ServiceManageActions } from "./_components/service-manage-actions";
 import { ServiceSectionNav } from "./_components/service-section-nav";
 import { ChannelRowMenu } from "./_components/service-channel-actions";
 import { PublishEneoDialog, RetryPublicationButton } from "./_components/service-publication";
+import { ServiceKnowledgeSourceOptions } from "./_components/service-knowledge-source-options";
 import { ServiceUploadPanel, type ServiceKnowledgeFiles } from "./_components/service-upload-panel";
 import {
   AddServiceCollectionDialog,
@@ -81,6 +84,27 @@ const LIFECYCLE_TONE: Record<ServiceOverview["lifecycle"]["state"], StatusTone> 
 
 type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
 type Formatter = Awaited<ReturnType<typeof getFormatter>>;
+
+/**
+ * The knowledge row's source mix — one part per kind with content, files from
+ * the per-file count (the manual_upload container row itself is skipped).
+ */
+function sourceMixParts(
+  kinds: SourceKindCounts | undefined,
+  fileCount: number,
+  t: ServicesT,
+): string[] {
+  const parts: string[] = [];
+  if ((kinds?.web ?? 0) > 0) parts.push(t("detail.knowledgeMeta.mixWeb", { count: kinds!.web! }));
+  if (fileCount > 0) parts.push(t("detail.knowledgeMeta.mixFiles", { count: fileCount }));
+  if ((kinds?.dataset ?? 0) > 0)
+    parts.push(t("detail.knowledgeMeta.mixDatasets", { count: kinds!.dataset! }));
+  if ((kinds?.curated ?? 0) > 0)
+    parts.push(t("detail.knowledgeMeta.mixCurated", { count: kinds!.curated! }));
+  if ((kinds?.push ?? 0) > 0)
+    parts.push(t("detail.knowledgeMeta.mixPush", { count: kinds!.push! }));
+  return parts;
+}
 
 /**
  * Which checklist row a lifecycle issue belongs to. Exhaustive on purpose (no
@@ -134,6 +158,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   );
   if (!overview) notFound();
   const { detail, channels, sourceAttention, lifecycle, endpoints } = overview;
+
+  // Source-mix per space (webbplatser/dataset/kurerat/push) — the crawl-only
+  // sourceCount from listCollectionsWithStats undercounts, so the knowledge
+  // rows render from data_source kind counts + the per-file count instead.
+  const sourceStats = await loadServiceSourceStats(detail.collections.map((c) => c.collectionId));
 
   // Day-two uploads land in the service's own space — the first declared
   // collection (the builder's dedicated space). Multi-space services manage
@@ -404,8 +433,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             {detail.collections.map((c) => {
               const attention = attentionByCollection.get(c.collectionId) ?? 0;
               const stats = statsByCollection.get(c.collectionId);
+              const mix = sourceMixParts(
+                sourceStats.byCollection.get(c.collectionId),
+                stats?.fileCount ?? 0,
+                t,
+              );
               const subParts = [
-                stats ? t("detail.knowledgeMeta.sources", { count: stats.sourceCount }) : null,
+                mix.length > 0 ? mix.join(" · ") : t("detail.knowledgeMeta.noSourcesYet"),
                 stats?.lastCrawlStartedAt
                   ? t("detail.knowledgeMeta.synced", {
                       time: format.relativeTime(stats.lastCrawlStartedAt),
@@ -464,8 +498,42 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             </div>
           </Card>
         )}
+        {canManage && primaryCollection ? (
+          <ServiceKnowledgeSourceOptions
+            collectionSlug={primaryCollection.slug}
+            modelName={knowledgeFiles?.modelName ?? null}
+          />
+        ) : null}
         {canManage && knowledgeFiles ? (
-          <ServiceUploadPanel service={detail.slug} knowledge={knowledgeFiles} />
+          // Day-two the page stays operator-oriented: the classified uploader
+          // collapses once the space holds documents, open while it is empty.
+          <Collapsible defaultOpen={knowledgeFiles.files.length === 0}>
+            <Card className="overflow-hidden px-0 py-0">
+              <CollapsibleTrigger className="hover:bg-surface-2/60 flex w-full items-center justify-between gap-4 px-5 py-3.5 transition-colors [&[data-panel-open]>span>svg.chevron]:rotate-180">
+                <span className="text-foreground flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+                  <FileText className="size-4" strokeWidth={1.75} aria-hidden />
+                  {t("detail.uploadCollapsedTitle")}
+                </span>
+                <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10px] tracking-[0.08em] uppercase">
+                  {knowledgeFiles.files.length > 0 ? (
+                    <span className="hidden sm:inline">
+                      {t("detail.uploadCollapsedCount", { count: knowledgeFiles.files.length })}
+                    </span>
+                  ) : null}
+                  <ChevronDown className="chevron size-4 transition-transform" aria-hidden />
+                </span>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="border-border-subtle border-t px-5 py-4">
+                  <ServiceUploadPanel
+                    service={detail.slug}
+                    knowledge={knowledgeFiles}
+                    variant="bare"
+                  />
+                </div>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
         ) : null}
       </section>
 

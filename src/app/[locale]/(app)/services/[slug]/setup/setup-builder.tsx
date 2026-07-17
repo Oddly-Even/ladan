@@ -12,12 +12,16 @@ import {
   ArrowLeft,
   ArrowRight,
   CircleAlert,
+  Globe,
   Library,
   Loader2,
+  NotebookPen,
   Plus,
   Send,
   ShieldCheck,
   Sparkles,
+  Table2,
+  Webhook,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -49,6 +53,7 @@ import {
 } from "@/components/ui/select";
 import { WizardRail } from "../../../_components/wizard";
 import { ServiceBehaviorSwitches } from "../_components/service-behavior-switches";
+import { ServiceKnowledgeSourceOptions } from "../_components/service-knowledge-source-options";
 import {
   ServiceUploadPanel,
   type ServiceKnowledgeFiles,
@@ -62,6 +67,10 @@ type Props = {
   purpose: string;
   capabilities: Capability[];
   knowledge: SetupKnowledge[];
+  /** Non-file sources (web/dataset/curated/push) across the declared spaces. */
+  sourceCount: number;
+  /** The same sources listed — so an attached website/dataset is visible here. */
+  sources: { id: string; kind: "web" | "push" | "dataset" | "curated"; name: string }[];
   attachable: { id: string; name: string }[];
   hasDefaultModel: boolean;
   eneoConnections: { id: string; label: string }[];
@@ -559,6 +568,10 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
         </div>
       </Card>
       <ServiceUploadPanel service={props.slug} knowledge={primary} />
+      {props.sources.length > 0 ? (
+        <ConnectedSourcesCard sources={props.sources} collectionSlug={primary.slug} />
+      ) : null}
+      <ServiceKnowledgeSourceOptions collectionSlug={primary.slug} modelName={primary.modelName} />
       <StepFooter>
         <Button onClick={props.onContinue}>
           {t("continue")}
@@ -566,6 +579,63 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
         </Button>
       </StepFooter>
     </div>
+  );
+}
+
+const SOURCE_KIND_ICON = {
+  web: Globe,
+  dataset: Table2,
+  curated: NotebookPen,
+  push: Webhook,
+} as const;
+
+/**
+ * The knowledge step's proof that a non-file source landed: web/dataset/
+ * curated/push sources attached to the service's space, with a manage link
+ * to the collection page (the builder never edits sources itself).
+ */
+function ConnectedSourcesCard({
+  sources,
+  collectionSlug,
+}: {
+  sources: Props["sources"];
+  collectionSlug: string;
+}) {
+  const t = useTranslations("Services.builder.knowledge");
+  const tKind = useTranslations("Sources.overview.kind");
+  return (
+    <Card className="grid gap-3 px-5 py-5">
+      <div className="flex items-end justify-between gap-4">
+        <div className="grid gap-1">
+          <h2 className="text-[15px] font-semibold">{t("sourcesTitle")}</h2>
+          <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("sourcesLede")}</p>
+        </div>
+        <Link
+          href={`/collections/${collectionSlug}`}
+          className="text-brand shrink-0 text-[12.5px] font-medium underline-offset-4 hover:underline"
+        >
+          {t("sourcesManage")}
+        </Link>
+      </div>
+      <ul className="divide-border-subtle border-border-subtle grid divide-y rounded-md border">
+        {sources.map((source) => {
+          const Icon = SOURCE_KIND_ICON[source.kind];
+          return (
+            <li key={source.id} className="flex items-center gap-3 px-3.5 py-2.5">
+              <Icon
+                className="text-muted-foreground size-4 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{source.name}</span>
+              <span className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
+                {tKind(source.kind)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
 
@@ -813,11 +883,14 @@ function ReviewStep(
   const router = useRouter();
   const [publishing, setPublishing] = useState(false);
 
+  // Knowledge can arrive as classified uploads OR as configured sources (web,
+  // dataset, curated, push) still ingesting — either one makes the service
+  // publishable. Mirrors the server gate in publishServiceChannelCommand.
+  const hasKnowledgeContent = props.readyFiles + props.pendingFiles > 0 || props.sourceCount > 0;
   const readyToPublish =
     props.destination !== null &&
     props.acknowledged &&
-    props.totalFiles > 0 &&
-    props.readyFiles + props.pendingFiles > 0 &&
+    hasKnowledgeContent &&
     (props.destination.assistantId !== null || props.allowSpaceOnly);
 
   function publish() {
@@ -885,6 +958,11 @@ function ReviewStep(
                 })
               : t("rowEmpty")}
           </ReviewRow>
+          <ReviewRow label={t("rowSources")}>
+            {props.sourceCount > 0
+              ? t("rowSourcesValue", { count: props.sourceCount })
+              : t("rowEmpty")}
+          </ReviewRow>
           <ReviewRow label={t("rowBehavior")}>
             {enabledGroups(props.capabilities)
               .map((group) => tGroups(group))
@@ -899,7 +977,7 @@ function ReviewStep(
             {props.destination ? t("rowAccessScope") : t("rowEmpty")}
           </ReviewRow>
         </dl>
-        {props.totalFiles === 0 ? (
+        {props.totalFiles === 0 && props.sourceCount === 0 ? (
           <p className="text-warning flex items-start gap-1.5 text-[12.5px] leading-relaxed">
             <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {t("noDocumentsWarning")}

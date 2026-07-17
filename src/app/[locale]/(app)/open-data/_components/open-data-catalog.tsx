@@ -124,10 +124,16 @@ export function OpenDataCatalog({
   entries,
   installed,
   collections,
+  defaultCollectionSlug,
+  returnTo,
 }: {
   entries: GalleryEntry[];
   installed: Record<string, InstalledItem[]>;
   collections: { slug: string; name: string }[];
+  /** Preselected target space — set when a source picker linked here. */
+  defaultCollectionSlug?: string;
+  /** Where the done-step's "continue" action points back to. */
+  returnTo?: string;
 }) {
   const t = useTranslations("OpenData.gallery");
   const tStatus = useTranslations("OpenData.status");
@@ -300,6 +306,8 @@ export function OpenDataCatalog({
         target={simpleTarget}
         onClose={() => setSimpleTarget(null)}
         collections={collections}
+        defaultCollectionSlug={defaultCollectionSlug}
+        returnTo={returnTo}
       />
       <DatasetWizardDialog
         install={datasetInstall}
@@ -309,6 +317,8 @@ export function OpenDataCatalog({
           setEditTarget(null);
         }}
         collections={collections}
+        defaultCollectionSlug={defaultCollectionSlug}
+        returnTo={returnTo}
       />
     </>
   );

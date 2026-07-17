@@ -33,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { SourceTypeAdvisor } from "./source-type-advisor";
 import type { SourceType } from "@/lib/schemas/source-type-advisor";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
@@ -56,6 +56,8 @@ export type AddSourceHandle = {
   openPicker: () => void;
 };
 
+export type SourceTypeCardKey = "advisor" | "web" | "file" | "push" | "curated" | "open-data";
+
 type Step = "picker" | "file";
 
 export const AddSourceTypePicker = forwardRef<
@@ -75,6 +77,15 @@ export const AddSourceTypePicker = forwardRef<
      * into the file-upload step — the Uppladdningar view's direct action.
      */
     trigger?: "picker" | "file";
+    /**
+     * "dialog" (default): trigger button + picker dialog. "inline": the type
+     * card grid renders directly in page flow (no trigger, no picker step) —
+     * the service surfaces embed it under their own upload panel.
+     */
+    variant?: "dialog" | "inline";
+    /** Cards to omit — e.g. service surfaces exclude "file" because their
+     *  uploads must go through the sensitivity-guarded ServiceUploadPanel. */
+    excludeTypes?: ReadonlyArray<SourceTypeCardKey>;
   }
 >(function AddSourceTypePicker(
   {
@@ -86,12 +97,15 @@ export const AddSourceTypePicker = forwardRef<
     maxUploadMb = 50,
     hideTrigger,
     trigger = "picker",
+    variant = "dialog",
+    excludeTypes,
   },
   ref,
 ) {
   const t = useTranslations("Sources.create");
   const router = useRouter();
-  const canAdvise = true;
+  const pathname = usePathname();
+  const canAdvise = !excludeTypes?.includes("advisor");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [step, setStep] = useState<Step>("picker");
   const [webOpen, setWebOpen] = useState(false);
@@ -135,18 +149,35 @@ export const AddSourceTypePicker = forwardRef<
     setPickerOpen(false);
     setAdvisorOpen(true);
   }
+  // Open-data installs happen on the dedicated /open-data surface — carry the
+  // target space and the way back so the operator returns where they left off.
+  const openDataHref = collectionSlug
+    ? `/open-data?collection=${encodeURIComponent(collectionSlug)}&next=${encodeURIComponent(pathname)}`
+    : "/open-data";
+
   // Route an advisor recommendation into the matching create flow. The advisor
   // ranks the four source types; it never creates the source itself.
   function routeFromAdvisor(sourceType: SourceType) {
     if (sourceType === "web") chooseWeb();
     else if (sourceType === "push") choosePush();
     else if (sourceType === "curated") chooseCurated();
-    else router.push("/open-data");
+    else router.push(openDataHref);
   }
 
   return (
     <>
-      {hideTrigger ? null : trigger === "file" ? (
+      {variant === "inline" ? (
+        <TypeCardGrid
+          className="sm:grid-cols-2"
+          exclude={excludeTypes}
+          onAdvisor={openAdvisor}
+          onWeb={() => setWebOpen(true)}
+          onFile={() => openFileStep()}
+          onPush={() => setPushOpen(true)}
+          onCurated={() => setCuratedOpen(true)}
+          openDataHref={openDataHref}
+        />
+      ) : hideTrigger ? null : trigger === "file" ? (
         <Button onClick={() => openFileStep()}>{t("uploadButton")}</Button>
       ) : (
         <Button onClick={openPicker}>{t("openButton")}</Button>
@@ -160,51 +191,16 @@ export const AddSourceTypePicker = forwardRef<
                 <DialogTitle>{t("title")}</DialogTitle>
                 <DialogDescription>{t("description")}</DialogDescription>
               </DialogHeader>
-              <div className="grid gap-2">
-                {canAdvise ? (
-                  <TypeCard
-                    icon={<Sparkles strokeWidth={1.75} />}
-                    title={t("advisorButton")}
-                    description={t("advisorButtonDescription")}
-                    onClick={openAdvisor}
-                    accent
-                  />
-                ) : null}
-                <TypeCard
-                  icon={<Globe strokeWidth={1.75} />}
-                  title={t("webTitle")}
-                  description={t("webDescription")}
-                  onClick={chooseWeb}
-                />
-                <TypeCard
-                  icon={<FileText strokeWidth={1.75} />}
-                  title={t("fileTitle")}
-                  description={t("fileDescription")}
-                  onClick={() => setStep("file")}
-                />
-                <TypeCard
-                  icon={<Webhook strokeWidth={1.75} />}
-                  title={t("pushTitle")}
-                  description={t("pushDescription")}
-                  onClick={choosePush}
-                />
-                <TypeCard
-                  icon={<NotebookPen strokeWidth={1.75} />}
-                  title={t("curatedTitle")}
-                  description={t("curatedDescription")}
-                  onClick={chooseCurated}
-                />
-                {/* Open-data sources are installed from the dedicated /open-data
-                    surface — dashed card links out rather than opening a step. */}
-                <TypeCard
-                  icon={<Landmark strokeWidth={1.75} />}
-                  title={t("openDataTitle")}
-                  description={t("openDataDescription")}
-                  href="/open-data"
-                  onNavigate={() => setPickerOpen(false)}
-                  dashed
-                />
-              </div>
+              <TypeCardGrid
+                exclude={excludeTypes}
+                onAdvisor={openAdvisor}
+                onWeb={chooseWeb}
+                onFile={() => setStep("file")}
+                onPush={choosePush}
+                onCurated={chooseCurated}
+                openDataHref={openDataHref}
+                onOpenDataNavigate={() => setPickerOpen(false)}
+              />
             </>
           ) : (
             <FileUploadStep
@@ -256,6 +252,92 @@ export const AddSourceTypePicker = forwardRef<
     </>
   );
 });
+
+/**
+ * The source-type card menu, shared between the picker dialog and the inline
+ * variant so the two surfaces can never present different palettes.
+ */
+function TypeCardGrid({
+  exclude,
+  onAdvisor,
+  onWeb,
+  onFile,
+  onPush,
+  onCurated,
+  openDataHref,
+  onOpenDataNavigate,
+  className,
+}: {
+  exclude?: ReadonlyArray<SourceTypeCardKey>;
+  onAdvisor: () => void;
+  onWeb: () => void;
+  onFile: () => void;
+  onPush: () => void;
+  onCurated: () => void;
+  openDataHref: string;
+  onOpenDataNavigate?: () => void;
+  className?: string;
+}) {
+  const t = useTranslations("Sources.create");
+  const show = (key: SourceTypeCardKey) => !exclude?.includes(key);
+  return (
+    <div className={cn("grid gap-2", className)}>
+      {show("advisor") ? (
+        <TypeCard
+          icon={<Sparkles strokeWidth={1.75} />}
+          title={t("advisorButton")}
+          description={t("advisorButtonDescription")}
+          onClick={onAdvisor}
+          accent
+        />
+      ) : null}
+      {show("web") ? (
+        <TypeCard
+          icon={<Globe strokeWidth={1.75} />}
+          title={t("webTitle")}
+          description={t("webDescription")}
+          onClick={onWeb}
+        />
+      ) : null}
+      {show("file") ? (
+        <TypeCard
+          icon={<FileText strokeWidth={1.75} />}
+          title={t("fileTitle")}
+          description={t("fileDescription")}
+          onClick={onFile}
+        />
+      ) : null}
+      {show("push") ? (
+        <TypeCard
+          icon={<Webhook strokeWidth={1.75} />}
+          title={t("pushTitle")}
+          description={t("pushDescription")}
+          onClick={onPush}
+        />
+      ) : null}
+      {show("curated") ? (
+        <TypeCard
+          icon={<NotebookPen strokeWidth={1.75} />}
+          title={t("curatedTitle")}
+          description={t("curatedDescription")}
+          onClick={onCurated}
+        />
+      ) : null}
+      {/* Open-data sources are installed from the dedicated /open-data
+          surface — dashed card links out rather than opening a step. */}
+      {show("open-data") ? (
+        <TypeCard
+          icon={<Landmark strokeWidth={1.75} />}
+          title={t("openDataTitle")}
+          description={t("openDataDescription")}
+          href={openDataHref}
+          onNavigate={onOpenDataNavigate}
+          dashed
+        />
+      ) : null}
+    </div>
+  );
+}
 
 function TypeCard({
   icon,

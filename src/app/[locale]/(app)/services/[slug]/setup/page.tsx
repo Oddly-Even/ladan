@@ -9,6 +9,7 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview } from "@/lib/services/overview";
+import { listServiceSources, loadServiceSourceStats } from "@/lib/services/source-stats";
 import { loadServiceBySlug } from "@/lib/services/store";
 import { SetupBuilder, type SetupKnowledge } from "./setup-builder";
 
@@ -40,11 +41,15 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
   if (!overview) notFound();
   if (overview.detail.channels.length > 0) redirect(`/services/${slug}`);
 
-  const [defaultModel, eneoConnections, collectionsWithStats] = await Promise.all([
-    loadDefaultEmbeddingModel(),
-    listConnections(),
-    listCollectionsWithStats(),
-  ]);
+  const declaredIds = overview.detail.collections.map((c) => c.collectionId);
+  const [defaultModel, eneoConnections, collectionsWithStats, sourceStats, sources] =
+    await Promise.all([
+      loadDefaultEmbeddingModel(),
+      listConnections(),
+      listCollectionsWithStats(),
+      loadServiceSourceStats(declaredIds),
+      listServiceSources(declaredIds),
+    ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
     overview.detail.collections.map(async (c) => {
@@ -81,6 +86,8 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       purpose={overview.detail.purpose}
       capabilities={overview.detail.capabilityScope}
       knowledge={knowledge}
+      sourceCount={sourceStats.nonFileCount}
+      sources={sources.map((s) => ({ id: s.id, kind: s.kind, name: s.name }))}
       attachable={attachable}
       hasDefaultModel={defaultModel !== null}
       eneoConnections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}

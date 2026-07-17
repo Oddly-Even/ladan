@@ -73,10 +73,13 @@ function InstallDoneStep({
   result,
   isDataset,
   onDone,
+  returnTo,
 }: {
   result: InstallDoneResult;
   isDataset: boolean;
   onDone: () => void;
+  /** Set when a source picker linked here — the primary action goes back. */
+  returnTo?: string;
 }) {
   const t = useTranslations("OpenData.install.done");
   const cells: ChainCellDef[] = [
@@ -115,11 +118,17 @@ function InstallDoneStep({
           {t("close")}
         </Button>
         <Button
+          variant={returnTo ? "outline" : "default"}
           nativeButton={false}
           render={<Link href={`/collections/${result.collectionSlug}`} />}
         >
           {t("openSpace")}
         </Button>
+        {returnTo ? (
+          <Button nativeButton={false} render={<Link href={returnTo} />}>
+            {t("backTo")}
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -197,14 +206,18 @@ export function SimpleInstallDialog({
   target,
   onClose,
   collections,
+  defaultCollectionSlug,
+  returnTo,
 }: {
   target: InstallTarget | null;
   onClose: () => void;
   collections: SpaceOption[];
+  defaultCollectionSlug?: string;
+  returnTo?: string;
 }) {
   const t = useTranslations("OpenData.install");
   const router = useRouter();
-  const [space, setSpace] = useState<string>(AUTO_SPACE);
+  const [space, setSpace] = useState<string>(defaultCollectionSlug ?? AUTO_SPACE);
   const [runNow, setRunNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<InstallDoneResult | null>(null);
@@ -225,7 +238,7 @@ export function SimpleInstallDialog({
   function close() {
     onClose();
     setTimeout(() => {
-      setSpace(AUTO_SPACE);
+      setSpace(defaultCollectionSlug ?? AUTO_SPACE);
       setRunNow(true);
       setSelectedMuni(null);
       setSubmitting(false);
@@ -271,7 +284,7 @@ export function SimpleInstallDialog({
     return (
       <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
         <DialogContent className="sm:max-w-lg">
-          <InstallDoneStep result={done} isDataset={false} onDone={close} />
+          <InstallDoneStep result={done} isDataset={false} onDone={close} returnTo={returnTo} />
         </DialogContent>
       </Dialog>
     );
@@ -386,11 +399,15 @@ export function DatasetWizardDialog({
   edit,
   onClose,
   collections,
+  defaultCollectionSlug,
+  returnTo,
 }: {
   install: GalleryEntry | null;
   edit: EditDatasetTarget | null;
   onClose: () => void;
   collections: SpaceOption[];
+  defaultCollectionSlug?: string;
+  returnTo?: string;
 }) {
   const open = install !== null || edit !== null;
   // Held here (not in the body) so the dialog can swap the tall wizard frame
@@ -413,7 +430,7 @@ export function DatasetWizardDialog({
       >
         {open ? (
           done ? (
-            <InstallDoneStep result={done} isDataset onDone={close} />
+            <InstallDoneStep result={done} isDataset onDone={close} returnTo={returnTo} />
           ) : (
             <DatasetWizardBody
               install={install}
@@ -421,6 +438,7 @@ export function DatasetWizardDialog({
               onClose={close}
               onInstalled={setDone}
               collections={collections}
+              defaultCollectionSlug={defaultCollectionSlug}
             />
           )
         ) : null}
@@ -435,6 +453,7 @@ function DatasetWizardBody({
   onClose,
   onInstalled,
   collections,
+  defaultCollectionSlug,
 }: {
   install: GalleryEntry | null;
   edit: EditDatasetTarget | null;
@@ -442,6 +461,7 @@ function DatasetWizardBody({
   /** Successful install → the dialog swaps to the completion step. */
   onInstalled: (result: InstallDoneResult) => void;
   collections: SpaceOption[];
+  defaultCollectionSlug?: string;
 }) {
   const t = useTranslations("OpenData.install");
   const tw = useTranslations("OpenData.install.wizard");
@@ -463,7 +483,7 @@ function DatasetWizardBody({
   const [cadence, setCadence] = useState(() =>
     edit ? String(edit.refreshIntervalMinutes) : CADENCES[0].value,
   );
-  const [space, setSpace] = useState(AUTO_SPACE);
+  const [space, setSpace] = useState(defaultCollectionSlug ?? AUTO_SPACE);
   const [submitting, setSubmitting] = useState(false);
 
   const nameValid = name.trim().length > 0;

@@ -104,6 +104,16 @@ import {
 import { runBulk, type BulkResult } from "@/lib/commands/bulk";
 import type { ListPushDocumentsOptions } from "@/lib/data-sources/documents";
 
+/**
+ * A collection's source set renders on the service surfaces too (the builder's
+ * connected-sources list, the detail page's source mix, the publish gate) —
+ * purge the whole /services segment so returning there after a source
+ * mutation is never stale. Cheap: those pages are force-dynamic anyway.
+ */
+function revalidateServiceSurfaces() {
+  revalidatePath("/services", "layout");
+}
+
 export async function listSourcesAction(collectionSlug: string) {
   return listSourcesCommand(await authzFromSession(), collectionSlug);
 }
@@ -116,6 +126,7 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return source;
 }
 
@@ -133,6 +144,7 @@ export async function createSubScopeAction(targetCollectionSlug: string, input: 
   );
   revalidatePath(`/collections/${targetCollectionSlug}`);
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -150,6 +162,7 @@ export async function linkExistingSourceAction(collectionSlug: string, input: un
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -168,6 +181,7 @@ export async function linkSourceToCollectionsAction(sourceId: string, collection
   for (const slug of result.slugs) revalidatePath(`/collections/${slug}`);
   revalidatePath(`/crawls/${sourceId}`);
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return { linked: result.linked };
 }
 
@@ -229,6 +243,7 @@ export async function createPushSourceAction(collectionSlug: string, input: unkn
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources/push");
   revalidatePath("/sources");
+  revalidateServiceSurfaces();
   return source;
 }
 
@@ -265,6 +280,7 @@ export async function deletePushSourceAction(id: string) {
   const result = await deletePushSourceCommand(await authzFromSession(), id);
   revalidatePath("/sources/push");
   revalidatePath("/sources");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -277,6 +293,7 @@ export async function createDatasetSourceAction(collectionSlug: string, input: u
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
   revalidatePath("/open-data");
+  revalidateServiceSurfaces();
   return source;
 }
 
@@ -366,6 +383,7 @@ export async function deleteDatasetSourceAction(id: string, collectionSlug: stri
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
   revalidatePath("/open-data");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -380,6 +398,7 @@ export async function installCatalogSourceAction(input: unknown) {
   revalidatePath("/crawls");
   revalidatePath(`/collections/${result.collectionSlug}`);
   if (result.minted) revalidatePath("/collections");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -553,6 +572,7 @@ export async function deleteCrawledPageAction(input: unknown) {
 export async function deleteSourceStandaloneAction(sourceId: string) {
   const result = await deleteSourceStandaloneCommand(await authzFromSession(), sourceId);
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -564,6 +584,7 @@ export async function deleteSourceStandaloneAction(sourceId: string) {
 export async function unlinkSourceAction(collectionSlug: string, sourceId: string) {
   const result = await unlinkSourceCommand(await authzFromSession(), collectionSlug, sourceId);
   revalidatePath(`/collections/${collectionSlug}`);
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -741,6 +762,7 @@ export async function bulkDeleteSourcesAction(ids: string[]): Promise<BulkResult
   authz.require("update", "Source");
   const result = await runBulk(ids, (id) => deleteSourceStandaloneCommand(authz, id));
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -806,6 +828,7 @@ export async function bulkLinkSourcesToCollectionAction(
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/crawls");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -818,6 +841,7 @@ export async function bulkDeletePushSourcesAction(ids: string[]): Promise<BulkRe
   const result = await runBulk(ids, (id) => deletePushSourceCommand(authz, id));
   revalidatePath("/sources/push");
   revalidatePath("/sources");
+  revalidateServiceSurfaces();
   return result;
 }
 
@@ -943,6 +967,7 @@ export async function createCuratedSourceAction(collectionSlug: string, input: u
   );
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/sources");
+  revalidateServiceSurfaces();
   return source;
 }
 
@@ -961,6 +986,7 @@ export async function bulkSourceCatalogAction(collectionSlug: string, input: unk
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/crawls");
   revalidatePath("/sources");
+  revalidateServiceSurfaces();
   return result;
 }
 

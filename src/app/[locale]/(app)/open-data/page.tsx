@@ -50,6 +50,15 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name }));
 
+  // Source pickers link here with ?collection=<slug>&next=<path> so an install
+  // targets the caller's space and the done-step can hand the operator back.
+  const collectionParam = firstParam(params.collection);
+  const defaultCollectionSlug = availableCollections.some((c) => c.slug === collectionParam)
+    ? collectionParam
+    : undefined;
+  const nextParam = firstParam(params.next);
+  const returnTo = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : undefined;
+
   // Installed sets. Identity per kind: datasets by `kind="dataset"`,
   // e-services by `crawlType`, catalog crawls/feeds by their provenance tag.
   const datasetSources = dataSources.filter((s) => s.kind === "dataset" && s.catalogEntryId);
@@ -221,6 +230,8 @@ export default async function OpenDataPage({ searchParams }: { searchParams: Sea
             entries={entries}
             installed={installedByEntry}
             collections={availableCollections}
+            defaultCollectionSlug={defaultCollectionSlug}
+            returnTo={returnTo}
           />
         </div>
       </section>
