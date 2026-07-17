@@ -15,7 +15,8 @@
  */
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { completionEndpoint } from "@/lib/db/schema";
+import { apiKey, completionEndpoint } from "@/lib/db/schema";
+import { invalidateApiKey } from "@/lib/auth/api-key-auth-cache";
 import { turnstileConfig } from "./turnstile";
 import {
   createApiKey,
@@ -271,12 +272,21 @@ export async function updateCompletionEndpointBySlug(
 export async function deleteCompletionEndpointBySlug(
   slug: string,
 ): Promise<{ found: boolean; id: string | null }> {
-  const [row] = await db
-    .delete(completionEndpoint)
-    .where(eq(completionEndpoint.slug, slug))
-    .returning({ id: completionEndpoint.id, grantId: completionEndpoint.grantId });
-  // The endpoint owns its grant — delete it with the row (FK is `restrict`,
-  // so the order is endpoint first, then the now-unreferenced grant).
-  if (row) await deleteApiKey(row.grantId).catch(() => {});
-  return { found: !!row, id: row?.id ?? null };
+  const deleted = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .delete(completionEndpoint)
+      .where(eq(completionEndpoint.slug, slug))
+      .returning({ id: completionEndpoint.id, grantId: completionEndpoint.grantId });
+    if (!row) return null;
+    const grantRows = await tx
+      .delete(apiKey)
+      .where(eq(apiKey.id, row.grantId))
+      .returning({ id: apiKey.id });
+    if (grantRows.length !== 1) throw new Error(`api_key ${row.grantId} not found`);
+    return row;
+  });
+  // Invalidate only after commit so no concurrent lookup can repopulate a
+  // credential that the transaction is about to remove.
+  if (deleted) invalidateApiKey(deleted.grantId);
+  return { found: deleted !== null, id: deleted?.id ?? null };
 }

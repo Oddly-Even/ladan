@@ -13,6 +13,7 @@ import {
 import { loadCollectionById } from "@/lib/providers/collections";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
 import { CuratedWorkspace } from "../_components/curated-workspace";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
 
 export const dynamic = "force-dynamic";
 
@@ -40,12 +41,13 @@ export default async function CuratedSourcePage({
   const authz = await authzFromSession();
   const source = await loadCuratedSourceCommand(authz, id);
   if (!source) notFound();
-  const [docs, collection, helper, creators, session] = await Promise.all([
+  const [docs, collection, helper, creators, session, servicesByCollection] = await Promise.all([
     listCuratedDocsCommand(authz, id),
     loadCollectionById(source.collectionId),
     loadDefaultHelperCompletionModel(),
     loadCreators("data_source", [id]),
     getSession(),
+    mapServicesByCollectionIds([source.collectionId]),
   ]);
   const createdBy = creators.get(id) ?? null;
 
@@ -68,6 +70,7 @@ export default async function CuratedSourcePage({
           !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
         }
         helperAvailable={helper !== null}
+        services={servicesByCollection.get(source.collectionId) ?? []}
         initialDocs={docs.map((d) => ({
           conceptId: d.conceptId,
           title: d.title,

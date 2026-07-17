@@ -59,6 +59,8 @@ import { type ActorLabelData } from "@/components/ui/actor-label";
 import { CreatedByMeta } from "@/components/ui/created-by";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 import { MarkdownEditor, type ConceptOption } from "./markdown-editor";
 import { MarkdownMark } from "./markdown-mark";
 
@@ -182,6 +184,7 @@ export function CuratedWorkspace({
   initialDocs,
   initialDoc,
   helperAvailable,
+  services,
 }: {
   sourceId: string;
   sourceName: string;
@@ -198,6 +201,7 @@ export function CuratedWorkspace({
   initialDoc: CuratedInitialDoc | null;
   /** Whether a deployment helper model is configured (gates the Assist panel). */
   helperAvailable: boolean;
+  services: ServiceRef[];
 }) {
   const t = useTranslations("Curated");
   const tClass = useTranslations("Classification");
@@ -524,6 +528,7 @@ export function CuratedWorkspace({
                   {t("headerMeta", { collection: collectionName, count: docs.length })}
                 </div>
               ) : null}
+              <ServiceChips services={services} anchor="knowledge" compact className="mt-1" />
             </div>
           </div>
         </div>

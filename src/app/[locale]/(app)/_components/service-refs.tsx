@@ -18,8 +18,9 @@
 import { Blocks, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Callout } from "@/components/ui/callout";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Link } from "@/i18n/navigation";
 import type { ServiceRef } from "@/lib/services/relations";
 import { cn } from "@/lib/utils";
@@ -75,11 +76,40 @@ export function ServiceChips({
   const t = useTranslations("ServiceRefs");
   if (services.length === 0) return null;
   if (compact) {
+    if (services.length === 1) {
+      const service = services[0]!;
+      return (
+        <Badge
+          variant="neutral"
+          className={className}
+          title={service.name}
+          render={<Link href={href(service, anchor)} />}
+        >
+          <Blocks aria-hidden />
+          {t("usedByCount", { count: 1 })}
+        </Badge>
+      );
+    }
     return (
-      <Badge variant="neutral" className={className} title={services.map((s) => s.name).join(", ")}>
-        <Blocks aria-hidden />
-        {t("usedByCount", { count: services.length })}
-      </Badge>
+      <Popover>
+        <PopoverTrigger
+          className={cn(badgeVariants({ variant: "neutral" }), className)}
+          aria-label={t("showServices", { count: services.length })}
+        >
+          <Blocks aria-hidden />
+          {t("usedByCount", { count: services.length })}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64">
+          <PopoverTitle className="font-mono text-[11px] tracking-wide uppercase">
+            {t("popoverTitle")}
+          </PopoverTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {services.map((service) => (
+              <ServiceChip key={service.id} service={service} anchor={anchor} />
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
     );
   }
   const shown = services.slice(0, max);

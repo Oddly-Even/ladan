@@ -1,4 +1,23 @@
 export type ServiceCommandErrorCode =
+  | "SERVICE_NOT_FOUND"
+  | "ACTIVE_CHANNELS_BLOCK_ARCHIVE"
+  | "CHANNELS_BLOCK_DELETE"
+  | "COLLECTION_NOT_ATTACHED"
+  | "LAST_KNOWLEDGE_ACTIVE_CHANNEL"
+  | "GRANT_NOT_FOUND"
+  | "GRANT_REVOKED"
+  | "GRANT_ALREADY_ATTACHED"
+  | "GRANT_ADMIN_CAPABILITIES"
+  | "SERVICE_KNOWLEDGE_REQUIRED"
+  | "GRANT_UNRESTRICTED"
+  | "CHANNEL_SCOPE_MISMATCH"
+  | "CHANNEL_CAPABILITY_MISMATCH"
+  | "CHANNEL_NOT_FOUND"
+  | "CHANNEL_ACTIVE"
+  | "CHANNEL_REVOKED"
+  | "CHANNEL_TARGET_MISSING"
+  | "INTEGRATION_KNOWLEDGE_CONFLICT"
+  | "MIGRATION_NOT_APPLICABLE"
   | "NO_KNOWLEDGE"
   | "NO_DOCUMENTS"
   | "NO_USABLE_DOCUMENTS"
@@ -18,7 +37,11 @@ export type ServiceCommandErrorCode =
   /** Connection deletion blocked while grant bindings remain on it. */
   | "CONNECTION_HAS_BINDINGS"
   /** Rotation is not available for this channel mode (internal bearer). */
-  | "ROTATION_UNAVAILABLE";
+  | "ROTATION_UNAVAILABLE"
+  /** A channel mode does not match the grant surface or existing delivery. */
+  | "CHANNEL_MODE_INCOMPATIBLE"
+  /** A managed channel operation failed after its retry state was persisted. */
+  | "CHANNEL_OPERATION_FAILED";
 
 /**
  * Command-layer error with a stable code. The `message` is a clear, stable

@@ -38,6 +38,8 @@ import { getSession } from "@/lib/auth/session";
 import { CreatedByMeta } from "@/components/ui/created-by";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
+import { collectAffectedServices, mapServicesByCollectionIds } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
 export const dynamic = "force-dynamic";
 
@@ -121,6 +123,7 @@ export default async function SourceDetailPage({
     allCollections,
     modelOptions,
     rootTitle,
+    servicesByCollection,
     t,
     tIndex,
     tKind,
@@ -146,6 +149,7 @@ export default async function SourceDetailPage({
     listCollections(),
     listEmbeddingModelOptions(),
     rootPageTitleForSource(sourceId, source.url),
+    mapServicesByCollectionIds(source.collections.map((collection) => collection.id)),
     getTranslations("Sources.detail"),
     // The back target is /crawls, so its label is that page's own title.
     getTranslations("Sources.index"),
@@ -153,6 +157,10 @@ export default async function SourceDetailPage({
     getTranslations("Classification"),
     getFormatter(),
   ]);
+  const affectedServices = collectAffectedServices(
+    servicesByCollection,
+    source.collections.map((collection) => collection.id),
+  );
 
   // Per-URL collection membership for the visible page batch — powers the
   // "Kunskapsytor" column. Cheap: scoped to the URLs actually on screen.
@@ -269,6 +277,7 @@ export default async function SourceDetailPage({
                 !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId
               }
             />
+            <ServiceChips services={affectedServices} anchor="knowledge" max={4} />
           </span>
         }
         action={
@@ -278,6 +287,7 @@ export default async function SourceDetailPage({
             sourceId={sourceId}
             paused={source.paused}
             activeRunId={inflightRun?.id ?? null}
+            services={affectedServices}
           />
         }
       />
@@ -327,6 +337,7 @@ export default async function SourceDetailPage({
                     sourceId={sourceId}
                     collection={{ slug: c.slug, name: c.name }}
                     isLast={source.collections.length === 1}
+                    services={servicesByCollection.get(c.id) ?? []}
                   />
                 ))}
                 <LinkToCollectionDialog

@@ -42,6 +42,8 @@ import type { PiiFilter } from "@/lib/pii/list";
 import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree";
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
+import type { ServiceRef } from "@/lib/services/relations";
+import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 
 type Counts = { pending: number; indexing: number; ready: number; failed: number };
 type DocStatus = keyof Counts;
@@ -88,6 +90,7 @@ export function PushSourceDetail({
   counts,
   endpointPath,
   wizardCollections,
+  services,
 }: {
   id: string;
   name: string;
@@ -96,6 +99,7 @@ export function PushSourceDetail({
   counts: Counts;
   endpointPath: string;
   wizardCollections: CollectionOption[];
+  services: ServiceRef[];
 }) {
   const t = useTranslations("Sources.push");
   const tPii = useTranslations("Sources.indexedPages.pii");
@@ -103,6 +107,7 @@ export function PushSourceDetail({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingPause, setConfirmingPause] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const [view, setView] = useState<DocView>("flat");
@@ -296,12 +301,16 @@ export function PushSourceDetail({
           variant="outline"
           size="sm"
           disabled={isPending}
-          onClick={() =>
+          onClick={() => {
+            if (!paused && services.length > 0) {
+              setConfirmingPause(true);
+              return;
+            }
             runAction(
               () => setPushSourcePausedAction(id, !paused),
               paused ? t("detail.resumedToast") : t("detail.pausedToast"),
-            )
-          }
+            );
+          }}
         >
           {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
           {paused ? t("detail.resume") : t("detail.pause")}
@@ -513,11 +522,35 @@ export function PushSourceDetail({
         open={confirmingDelete}
         onOpenChange={setConfirmingDelete}
         title={t("detail.deleteConfirmTitle")}
-        description={t("detail.deleteConfirmBody")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{t("detail.deleteConfirmBody")}</span>
+            <AffectedServicesWarning services={services} anchor="knowledge" />
+          </>
+        }
         destructive
         pending={deleting}
         confirmLabel={t("detail.confirmDelete")}
         onConfirm={onConfirmDelete}
+      />
+      <ConfirmDialog
+        open={confirmingPause}
+        onOpenChange={setConfirmingPause}
+        title={t("detail.pauseConfirmTitle")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{t("detail.pauseConfirmBody", { name })}</span>
+            <AffectedServicesWarning services={services} anchor="knowledge" />
+          </>
+        }
+        pending={isPending}
+        confirmLabel={t("detail.confirmPause")}
+        onConfirm={() => {
+          runAction(() => setPushSourcePausedAction(id, true), t("detail.pausedToast"));
+          setConfirmingPause(false);
+        }}
       />
 
       <DocumentPreviewDialog

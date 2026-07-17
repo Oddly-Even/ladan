@@ -17,6 +17,7 @@
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
+  deleteApiKey,
   loadApiKeyWithScope,
   revokeApiKey,
   rotateApiKey,
@@ -108,7 +109,7 @@ export function listServicesCommand(authz: AuthzContext): Promise<ServiceListEnt
 export async function getServiceCommand(authz: AuthzContext, slug: string): Promise<ServiceDetail> {
   authz.require("read", "Service");
   const detail = await loadServiceBySlug(slug);
-  if (!detail) throw new Error(`service "${slug}" not found`);
+  if (!detail) throw serviceNotFound(slug);
   return detail;
 }
 
@@ -148,7 +149,7 @@ export async function updateServiceCommand(
     },
     async () => {
       const row = await updateService(existing.id, patch);
-      if (!row) throw new Error(`service "${slug}" not found`);
+      if (!row) throw serviceNotFound(slug);
       if (patch.capabilities) await syncServiceChannels(authz, existing.id);
       return row;
     },
@@ -177,7 +178,11 @@ async function setArchived(
   authz.require("update", "Service");
   const existing = await requireService(slug);
   if (archived && existing.channels.some((channel) => !channel.grantRevoked)) {
-    throw new Error("remove or revoke every active channel before archiving the service");
+    throw new ServiceCommandError(
+      "ACTIVE_CHANNELS_BLOCK_ARCHIVE",
+      {},
+      "remove or revoke every active channel before archiving the service",
+    );
   }
   return withAudit(
     {
@@ -189,7 +194,7 @@ async function setArchived(
     },
     async () => {
       const row = await updateService(existing.id, { archivedAt: archived ? new Date() : null });
-      if (!row) throw new Error(`service "${slug}" not found`);
+      if (!row) throw serviceNotFound(slug);
       return row;
     },
   );
@@ -207,7 +212,11 @@ export async function deleteServiceCommand(
   const existing = await loadServiceBySlug(slug);
   if (!existing) return { found: false, id: null };
   if (existing.channels.length > 0) {
-    throw new Error("a service with channels cannot be deleted; remove the channels first");
+    throw new ServiceCommandError(
+      "CHANNELS_BLOCK_DELETE",
+      {},
+      "a service with channels cannot be deleted; remove the channels first",
+    );
   }
   return withAudit(
     {
@@ -263,7 +272,9 @@ export async function detachServiceCollectionCommand(
     existing.collections.length === 1 &&
     existing.channels.some((channel) => !channel.grantRevoked)
   ) {
-    throw new Error(
+    throw new ServiceCommandError(
+      "LAST_KNOWLEDGE_ACTIVE_CHANNEL",
+      {},
       "cannot remove the service's last knowledge space while it has active channels",
     );
   }
@@ -299,12 +310,20 @@ export async function attachServiceChannelCommand(
   const existing = await requireService(slug);
 
   const grant = await loadApiKeyWithScope(input.apiKeyId);
-  if (!grant) throw new Error(`api key ${input.apiKeyId} not found`);
-  if (grant.revokedAt !== null) throw new Error(`grant "${grant.name}" is revoked`);
+  if (!grant) throw grantNotFound(input.apiKeyId);
+  if (grant.revokedAt !== null) throw grantRevoked(grant.name);
+
+  const [binding, endpoint] = await Promise.all([
+    findBindingForGrant(input.apiKeyId),
+    findCompletionEndpointByGrantId(input.apiKeyId),
+  ]);
+  assertChannelModeCompatible(input.mode, grant, { binding, endpoint });
 
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
-    throw new Error(
+    throw new ServiceCommandError(
+      "GRANT_ALREADY_ATTACHED",
+      { grant: grant.name, service: already.name },
       already.serviceId === existing.id
         ? `grant "${grant.name}" is already a channel of this service`
         : `grant "${grant.name}" is already a channel of service "${already.name}" — a grant serves exactly one service`,
@@ -313,10 +332,16 @@ export async function attachServiceChannelCommand(
 
   const declaredIds = await listServiceCollectionIds(existing.id);
   if (declaredIds.length === 0) {
-    throw new Error("attach knowledge to the service before adding a channel");
+    throw new ServiceCommandError(
+      "SERVICE_KNOWLEDGE_REQUIRED",
+      {},
+      "attach knowledge to the service before adding a channel",
+    );
   }
   if (grant.collectionIds.length === 0) {
-    throw new Error(
+    throw new ServiceCommandError(
+      "GRANT_UNRESTRICTED",
+      { grant: grant.name },
       `grant "${grant.name}" is unrestricted — service channels must be locked to exactly the service's knowledge`,
     );
   }
@@ -325,7 +350,9 @@ export async function attachServiceChannelCommand(
   const outside = grant.collectionIds.filter((id) => !declared.has(id));
   const missing = declaredIds.filter((id) => !reached.has(id));
   if (outside.length > 0 || missing.length > 0) {
-    throw new Error(
+    throw new ServiceCommandError(
+      "CHANNEL_SCOPE_MISMATCH",
+      { grant: grant.name, outside: outside.length, missing: missing.length },
       `grant "${grant.name}" does not match the service policy (${outside.length} outside, ${missing.length} missing)`,
     );
   }
@@ -335,7 +362,11 @@ export async function attachServiceChannelCommand(
     grantCapabilities.length !== existing.capabilityScope.length ||
     existing.capabilityScope.some((capability) => !grantCapabilities.includes(capability))
   ) {
-    throw new Error(`grant "${grant.name}" does not match the service's behavior policy`);
+    throw new ServiceCommandError(
+      "CHANNEL_CAPABILITY_MISMATCH",
+      { grant: grant.name },
+      `grant "${grant.name}" does not match the service's behavior policy`,
+    );
   }
 
   return withAudit(
@@ -368,10 +399,12 @@ export async function detachServiceChannelCommand(
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
   const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
-  if (!channel) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+  if (!channel) throw channelNotFound(apiKeyId, existing.name);
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (grant && grant.revokedAt === null) {
-    throw new Error(
+    throw new ServiceCommandError(
+      "CHANNEL_ACTIVE",
+      { channel: channel.label },
       `channel "${channel.label}" is still active — revoke or unpublish its grant before removing it from the service`,
     );
   }
@@ -385,7 +418,7 @@ export async function detachServiceChannelCommand(
     },
     async () => {
       const found = await detachServiceChannel(existing.id, apiKeyId);
-      if (!found) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+      if (!found) throw channelNotFound(apiKeyId, existing.name);
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -407,19 +440,29 @@ export async function adoptServiceCandidateCommand(
   authz.require("manage", "ApiKey");
 
   const grant = await loadApiKeyWithScope(input.apiKeyId);
-  if (!grant) throw new Error(`api key ${input.apiKeyId} not found`);
-  if (grant.revokedAt !== null) throw new Error(`grant "${grant.name}" is revoked`);
+  if (!grant) throw grantNotFound(input.apiKeyId);
+  if (grant.revokedAt !== null) throw grantRevoked(grant.name);
   if (grant.collectionIds.length === 0) {
-    throw new Error(
+    throw new ServiceCommandError(
+      "GRANT_UNRESTRICTED",
+      { grant: grant.name },
       `grant "${grant.name}" is unrestricted — restrict it before reconciling it as a service`,
     );
   }
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
-    throw new Error(`grant "${grant.name}" is already a channel of service "${already.name}"`);
+    throw new ServiceCommandError(
+      "GRANT_ALREADY_ATTACHED",
+      { grant: grant.name, service: already.name },
+      `grant "${grant.name}" is already a channel of service "${already.name}"`,
+    );
   }
   if (grant.capabilities?.some(isExplicitOnlyCapability)) {
-    throw new Error(`grant "${grant.name}" contains administrative capabilities`);
+    throw new ServiceCommandError(
+      "GRANT_ADMIN_CAPABILITIES",
+      { grant: grant.name },
+      `grant "${grant.name}" contains administrative capabilities`,
+    );
   }
 
   await createServiceCommand(authz, {
@@ -525,7 +568,7 @@ export async function saveServiceSetupStateCommand(
           }
         : input;
       const row = await saveServiceSetupState(existing.id, setupState);
-      if (!row) throw new Error(`service "${slug}" not found`);
+      if (!row) throw serviceNotFound(slug);
       return requireService(slug);
     },
   );
@@ -572,7 +615,11 @@ export async function uploadServiceDocumentCommand(
   const existing = await requireService(slug);
   const collection = existing.collections.find((c) => c.collectionId === collectionId);
   if (!collection) {
-    throw new Error(`collection ${collectionId} is not part of service "${slug}"`);
+    throw new ServiceCommandError(
+      "COLLECTION_NOT_ATTACHED",
+      { collection: collectionId, service: existing.name },
+      `collection ${collectionId} is not part of service "${slug}"`,
+    );
   }
   return uploadFileCommand(
     authz,
@@ -643,7 +690,9 @@ export async function publishServiceChannelCommand(
     const occupied = await sharedToolServerUrls(input.target.connectionId, "");
     const conflicts = endpoints.filter((e) => occupied.has(e.mcpUrl));
     if (conflicts.length > 0) {
-      throw new Error(
+      throw new ServiceCommandError(
+        "INTEGRATION_KNOWLEDGE_CONFLICT",
+        { collections: conflicts.map((endpoint) => endpoint.slug).join(", ") },
         `knowledge already published to this integration by another grant (${conflicts
           .map((e) => e.slug)
           .join(
@@ -703,13 +752,17 @@ export async function syncServiceChannelCommand(
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
   const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
-  if (!channel) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+  if (!channel) throw channelNotFound(apiKeyId, existing.name);
   if (channel.grantRevoked) {
-    throw new Error(`channel "${channel.label}" is revoked — publish a new channel instead`);
+    throw channelRevoked(channel.label);
   }
   const target = channel.publicationTarget;
   if (!target) {
-    throw new Error(`channel "${channel.label}" has no recorded destination to retry`);
+    throw new ServiceCommandError(
+      "CHANNEL_TARGET_MISSING",
+      { channel: channel.label },
+      `channel "${channel.label}" has no recorded destination to retry`,
+    );
   }
 
   return withAudit(
@@ -758,7 +811,7 @@ export async function unpublishServiceChannelCommand(
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
   const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
-  if (!channel) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+  if (!channel) throw channelNotFound(apiKeyId, existing.name);
 
   return withAudit(
     {
@@ -772,15 +825,16 @@ export async function unpublishServiceChannelCommand(
       if (channel.mode === "completion_chat") {
         const endpoint = await findCompletionEndpointByGrantId(apiKeyId);
         if (endpoint) {
-          // Deletes the endpoint row first, then its grant; the grant's FK
-          // cascade removes the channel row.
-          await deleteCompletionEndpointBySlug(endpoint.slug);
+          // Endpoint + grant are deleted in one transaction; deleting the
+          // grant cascades the channel row only after the transaction commits.
+          const deleted = await deleteCompletionEndpointBySlug(endpoint.slug);
+          if (!deleted.found) throw new Error(`completion endpoint "${endpoint.slug}" not found`);
         } else {
-          // Endpoint already gone — clean up the orphaned grant.
-          const grant = await loadApiKeyWithScope(apiKeyId);
-          if (grant && grant.revokedAt === null) await revokeApiKey(apiKeyId);
+          // Endpoint already gone — hard-delete the orphaned internal grant;
+          // its FK cascade removes the channel row.
+          const deleted = await deleteApiKey(apiKeyId);
+          if (!deleted) throw new Error(`api_key ${apiKeyId} not found`);
         }
-        await detachServiceChannel(existing.id, apiKeyId);
         return requireService(slug);
       }
 
@@ -815,8 +869,8 @@ export async function unpublishServiceChannelCommand(
  *    configures by hand — rotate the grant and return the one-time cleartext.
  *  - `managed_integration`: the bearer is INSTALLED in the destination; a raw
  *    rotation would silently break it. Refresh by re-provisioning the recorded
- *    destination — the provisioner rotates and installs the new bearer
- *    atomically. No cleartext to show.
+ *    destination — the provisioner rotates and installs the new bearer. No
+ *    cleartext to show.
  *  - `completion_chat`: the grant's bearer is internal and unusable (the
  *    `chat` surface is rejected on every wire) — rotation is meaningless and
  *    hidden in the UI.
@@ -830,9 +884,9 @@ export async function rotateServiceChannelCommand(
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
   const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
-  if (!channel) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+  if (!channel) throw channelNotFound(apiKeyId, existing.name);
   if (channel.grantRevoked) {
-    throw new Error(`channel "${channel.label}" is revoked — publish a new channel instead`);
+    throw channelRevoked(channel.label);
   }
   if (channel.mode === "completion_chat") {
     throw new ServiceCommandError(
@@ -859,9 +913,16 @@ export async function rotateServiceChannelCommand(
       // Managed integration: re-provision the recorded destination. The
       // attempt is stamped on the channel like every external operation; a
       // failure lands the service in Attention with a retryable error.
-      await attemptChannelOperation(existing.id, apiKeyId, "sync", async () =>
+      const outcome = await attemptChannelOperation(existing.id, apiKeyId, "sync", async () =>
         syncGrantProvisioningCore(apiKeyId),
       );
+      if (!outcome.ok) {
+        throw new ServiceCommandError(
+          "CHANNEL_OPERATION_FAILED",
+          { channel: channel.label, error: outcome.error },
+          `managed channel "${channel.label}" could not be rotated and re-installed: ${outcome.error}`,
+        );
+      }
       return { detail: await requireService(slug), cleartext: null };
     },
   );
@@ -878,7 +939,11 @@ export async function confirmServiceMigrationCommand(
   authz.require("update", "Service");
   const existing = await requireService(slug);
   if (existing.origin !== "migrated") {
-    throw new Error(`service "${slug}" was not migrated — nothing to review`);
+    throw new ServiceCommandError(
+      "MIGRATION_NOT_APPLICABLE",
+      { service: existing.name },
+      `service "${slug}" was not migrated — nothing to review`,
+    );
   }
   if (existing.purpose.startsWith("Importerad från åtkomsten")) {
     throw new ServiceCommandError("MIGRATION_PURPOSE_REQUIRED");
@@ -918,7 +983,7 @@ export async function confirmServiceMigrationCommand(
         migrationReviewedAt: new Date(),
         migrationReviewedBy: authz.actorRef,
       });
-      if (!row) throw new Error(`service "${slug}" not found`);
+      if (!row) throw serviceNotFound(slug);
       return row;
     },
   );
@@ -1071,14 +1136,17 @@ export async function migrateEligibleServicesCommand(
 /**
  * One publish attempt against the persisted intent: stamp the attempt, call
  * the provisioner, record success (error cleared) or failure (error kept).
- * Never throws — the channel row is the source of truth for the outcome.
+ * Never throws — the channel row is the source of truth for the outcome, and
+ * the caller decides whether a failed attempt is returned as state or thrown.
  */
+type ChannelOperationOutcome = { ok: true } | { ok: false; error: string };
+
 async function attemptChannelOperation(
   serviceId: string,
   apiKeyId: string,
   operation: "publish" | "sync",
   run: () => Promise<unknown>,
-): Promise<void> {
+): Promise<ChannelOperationOutcome> {
   await updateServiceChannel(serviceId, apiKeyId, {
     lastOperation: operation,
     lastOperationAttemptAt: new Date(),
@@ -1086,11 +1154,38 @@ async function attemptChannelOperation(
   try {
     await run();
     await updateServiceChannel(serviceId, apiKeyId, { lastOperationError: null });
+    return { ok: true };
   } catch (error) {
+    const message = truncateError(error);
     await updateServiceChannel(serviceId, apiKeyId, {
-      lastOperationError: truncateError(error),
+      lastOperationError: message,
     });
+    return { ok: false, error: message };
   }
+}
+
+function assertChannelModeCompatible(
+  mode: ServiceAttachChannel["mode"],
+  grant: NonNullable<Awaited<ReturnType<typeof loadApiKeyWithScope>>>,
+  relationships: {
+    binding: Awaited<ReturnType<typeof findBindingForGrant>>;
+    endpoint: Awaited<ReturnType<typeof findCompletionEndpointByGrantId>>;
+  },
+): void {
+  const hasMcp = grant.surfaces.includes("mcp");
+  const isChatOnly = grant.surfaces.length === 1 && grant.surfaces[0] === "chat";
+  const compatible =
+    mode === "completion_chat"
+      ? isChatOnly && relationships.endpoint !== null && relationships.binding === null
+      : mode === "managed_integration"
+        ? hasMcp && relationships.binding !== null && relationships.endpoint === null
+        : hasMcp && relationships.binding === null && relationships.endpoint === null;
+  if (compatible) return;
+  throw new ServiceCommandError(
+    "CHANNEL_MODE_INCOMPATIBLE",
+    { channel: grant.name, mode },
+    `grant "${grant.name}" is incompatible with channel mode ${mode}`,
+  );
 }
 
 function targetFromBinding(binding: Awaited<ReturnType<typeof findBindingForGrant>>) {
@@ -1140,8 +1235,40 @@ async function uniqueCollectionSlug(base: string): Promise<string> {
 
 async function requireService(slug: string): Promise<ServiceDetail> {
   const detail = await loadServiceBySlug(slug);
-  if (!detail) throw new Error(`service "${slug}" not found`);
+  if (!detail) throw serviceNotFound(slug);
   return detail;
+}
+
+function serviceNotFound(slug: string): ServiceCommandError {
+  return new ServiceCommandError(
+    "SERVICE_NOT_FOUND",
+    { service: slug },
+    `service "${slug}" not found`,
+  );
+}
+
+function grantNotFound(id: string): ServiceCommandError {
+  return new ServiceCommandError("GRANT_NOT_FOUND", { grant: id }, `api key ${id} not found`);
+}
+
+function grantRevoked(name: string): ServiceCommandError {
+  return new ServiceCommandError("GRANT_REVOKED", { grant: name }, `grant "${name}" is revoked`);
+}
+
+function channelNotFound(apiKeyId: string, service: string): ServiceCommandError {
+  return new ServiceCommandError(
+    "CHANNEL_NOT_FOUND",
+    { grant: apiKeyId, service },
+    `no channel for grant ${apiKeyId} on service "${service}"`,
+  );
+}
+
+function channelRevoked(label: string): ServiceCommandError {
+  return new ServiceCommandError(
+    "CHANNEL_REVOKED",
+    { channel: label },
+    `channel "${label}" is revoked — publish a new channel instead`,
+  );
 }
 
 /** Full-replace the collection ceiling on every live channel owned by a service. */

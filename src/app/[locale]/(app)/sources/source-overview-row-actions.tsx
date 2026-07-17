@@ -53,6 +53,7 @@ export function SourceOverviewRowActions({ row }: { row: SourceOverviewActionRow
   const tMenu = useTranslations("Sources.overview.rowActionsMenu");
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmPauseOpen, setConfirmPauseOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   async function run(fn: () => Promise<unknown>, successMessage: string) {
@@ -65,7 +66,7 @@ export function SourceOverviewRowActions({ row }: { row: SourceOverviewActionRow
     }
   }
 
-  const togglePaused = () => {
+  const performTogglePaused = () => {
     const next = !row.paused;
     const done = next ? tMenu("toastPaused") : tMenu("toastResumed");
     switch (row.kind) {
@@ -82,6 +83,14 @@ export function SourceOverviewRowActions({ row }: { row: SourceOverviewActionRow
       case "curated":
         return undefined;
     }
+  };
+
+  const togglePaused = () => {
+    if (!row.paused && row.services.length > 0) {
+      setConfirmPauseOpen(true);
+      return;
+    }
+    return performTogglePaused();
   };
 
   async function retryFailed() {
@@ -203,6 +212,25 @@ export function SourceOverviewRowActions({ row }: { row: SourceOverviewActionRow
         pending={deleting}
         confirmLabel={deleting ? tMenu("deleting") : tMenu("deleteConfirm")}
         onConfirm={onConfirmDelete}
+      />
+      <ConfirmDialog
+        open={confirmPauseOpen}
+        onOpenChange={setConfirmPauseOpen}
+        contentClassName="sm:max-w-sm"
+        title={tMenu("pauseTitle")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{tMenu("pauseBody", { name: row.name })}</span>
+            <AffectedServicesWarning services={row.services} anchor="knowledge" />
+          </>
+        }
+        pending={false}
+        confirmLabel={tMenu("pauseConfirm")}
+        onConfirm={() => {
+          void performTogglePaused();
+          setConfirmPauseOpen(false);
+        }}
       />
     </>
   );

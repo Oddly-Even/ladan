@@ -1078,7 +1078,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Rotate service channel credential",
       description:
-        "Rotate a service channel's credential, mode-aware: a direct MCP channel rotates the grant and returns the new one-time bearer cleartext; a managed integration re-provisions the recorded destination (the provisioner rotates and installs the new bearer atomically, nothing to copy); a completion-chat channel has no rotatable bearer and is rejected.",
+        "Rotate a service channel's credential, mode-aware: a direct MCP channel rotates the grant and returns the new one-time bearer cleartext; a managed integration rotates and re-provisions the recorded destination, recording and returning a failure when installation does not complete; a completion-chat channel has no rotatable bearer and is rejected.",
     },
     "slug",
     slug(SERVICE_SLUG),

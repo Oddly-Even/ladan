@@ -23,6 +23,8 @@ import {
   setDatasetSourcePausedAction,
   triggerDatasetPullAction,
 } from "@/app/actions/sources";
+import type { ServiceRef } from "@/lib/services/relations";
+import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 
 /** Mirrors the install wizard's cadence presets (install-entry-dialog.tsx). */
 const CADENCES = [
@@ -43,6 +45,7 @@ export function DatasetScheduleCard({
   paused,
   nextRefreshAt,
   refreshIntervalMinutes,
+  services,
 }: {
   id: string;
   name: string;
@@ -50,12 +53,14 @@ export function DatasetScheduleCard({
   paused: boolean;
   nextRefreshAt: string | null;
   refreshIntervalMinutes: number | null;
+  services: ServiceRef[];
 }) {
   const t = useTranslations("Sources.dataset.schedule");
   const format = useFormatter();
   const now = useNow();
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmPauseOpen, setConfirmPauseOpen] = useState(false);
   const [pending, setPending] = useState(false);
 
   const cadenceValue = refreshIntervalMinutes !== null ? String(refreshIntervalMinutes) : null;
@@ -124,12 +129,16 @@ export function DatasetScheduleCard({
             variant="outline"
             size="sm"
             disabled={pending}
-            onClick={() =>
-              act(
+            onClick={() => {
+              if (!paused && services.length > 0) {
+                setConfirmPauseOpen(true);
+                return;
+              }
+              void act(
                 () => setDatasetSourcePausedAction(id, !paused, collectionSlug),
                 paused ? t("toastResumed") : t("toastPaused"),
-              )
-            }
+              );
+            }}
           >
             {paused ? <Play /> : <Pause />}
             {paused ? t("resume") : t("pause")}
@@ -180,11 +189,37 @@ export function DatasetScheduleCard({
         onOpenChange={setConfirmOpen}
         contentClassName="sm:max-w-sm"
         title={t("deleteTitle")}
-        description={t("deleteBody", { name })}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{t("deleteBody", { name })}</span>
+            <AffectedServicesWarning services={services} anchor="knowledge" />
+          </>
+        }
         destructive
         pending={pending}
         confirmLabel={pending ? t("deleting") : t("deleteConfirm")}
         onConfirm={onConfirmDelete}
+      />
+      <ConfirmDialog
+        open={confirmPauseOpen}
+        onOpenChange={setConfirmPauseOpen}
+        contentClassName="sm:max-w-sm"
+        title={t("pauseTitle")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{t("pauseBody", { name })}</span>
+            <AffectedServicesWarning services={services} anchor="knowledge" />
+          </>
+        }
+        pending={pending}
+        confirmLabel={t("pauseConfirm")}
+        onConfirm={() =>
+          act(() => setDatasetSourcePausedAction(id, true, collectionSlug), t("toastPaused")).then(
+            () => setConfirmPauseOpen(false),
+          )
+        }
       />
     </Card>
   );

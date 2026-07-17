@@ -34,7 +34,7 @@ import { recordBinding } from "@/lib/grants/target-bindings";
 import { createConnection } from "@/lib/eneo/connection";
 import { mapServicesByCollectionIds, mapServicesByGrantIds } from "@/lib/services/relations";
 import { ServiceCommandError } from "@/lib/services/errors";
-import { updateService } from "@/lib/services/store";
+import { loadServiceBySlug, updateService } from "@/lib/services/store";
 import {
   deleteApiKeyCommand,
   revokeApiKeyCommand,
@@ -169,6 +169,103 @@ describe("service relation maps", () => {
   });
 });
 
+describe("service channel mode compatibility", () => {
+  it("rejects incompatible surfaces and delivery relationships before attachment", async () => {
+    const { colA } = await seedCollections();
+    await createServiceCommand(admin(), SERVICE);
+    await attachServiceCollectionCommand(admin(), SERVICE.slug, { collectionId: colA });
+
+    const expectMismatch = async (run: () => Promise<unknown>) => {
+      const error = await run().then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(ServiceCommandError);
+      expect((error as ServiceCommandError).code).toBe("CHANNEL_MODE_INCOMPATIBLE");
+    };
+
+    const restOnly = await createApiKey({
+      name: "REST-only",
+      surfaces: ["rest"],
+      collectionIds: [colA],
+      capabilities: ["knowledge"],
+    });
+    await expectMismatch(() =>
+      attachServiceChannelCommand(admin(), SERVICE.slug, {
+        apiKeyId: restOnly.id,
+        mode: "direct_mcp",
+      }),
+    );
+
+    const unbound = await createApiKey({
+      name: "Unbound MCP",
+      surfaces: ["mcp"],
+      collectionIds: [colA],
+      capabilities: ["knowledge"],
+    });
+    await expectMismatch(() =>
+      attachServiceChannelCommand(admin(), SERVICE.slug, {
+        apiKeyId: unbound.id,
+        mode: "managed_integration",
+      }),
+    );
+
+    const credential = await createProviderCredential({
+      kind: "openai",
+      label: "mode-matrix-chat",
+      apiKey: "sk-test-mode-matrix-XXXX",
+    });
+    const completion = await createCompletionModel({
+      name: "Mode matrix chat",
+      providerCredentialId: credential.id,
+      modelName: "gpt-test",
+    });
+    const endpoint = await createCompletionEndpoint({
+      slug: "mode-matrix-chat",
+      name: "Mode matrix chat",
+      completionModelId: completion.id,
+      collections: [colA],
+      capabilities: ["knowledge"],
+    });
+    await expectMismatch(() =>
+      attachServiceChannelCommand(admin(), SERVICE.slug, {
+        apiKeyId: endpoint.grantId,
+        mode: "direct_mcp",
+      }),
+    );
+
+    await attachServiceChannelCommand(admin(), SERVICE.slug, {
+      apiKeyId: endpoint.grantId,
+      mode: "completion_chat",
+    });
+
+    const bound = await createApiKey({
+      name: "Bound MCP",
+      surfaces: ["mcp"],
+      collectionIds: [colA],
+      capabilities: ["knowledge"],
+    });
+    await recordBinding({
+      apiKeyId: bound.id,
+      targetType: "eneo",
+      connectionId: "11111111-1111-1111-1111-111111111111",
+      targetRef: "space-mode-matrix",
+      toolServerUrls: [],
+      modelCreated: false,
+    });
+    await attachServiceChannelCommand(admin(), SERVICE.slug, {
+      apiKeyId: bound.id,
+      mode: "managed_integration",
+    });
+
+    const detail = await loadServiceBySlug(SERVICE.slug);
+    expect(detail?.channels.map((channel) => channel.mode).sort()).toEqual([
+      "completion_chat",
+      "managed_integration",
+    ]);
+  });
+});
+
 describe("generic grant mutations on service-owned channels", () => {
   it("rejects scope, widen, rotate, revoke, delete, and provisioning with GRANT_SERVICE_OWNED", async () => {
     const { colA, colB } = await seedCollections();
@@ -291,6 +388,45 @@ describe("service channel rotation", () => {
     });
 
     await expect(rotateApiKeyCommand(admin(), grant.id)).rejects.toThrow(/sync_grant_provisioning/);
+  });
+
+  it("persists managed rotation failure, rejects the command, and audits the error", async () => {
+    const { colA } = await seedCollections();
+    const grant = await createApiKey({
+      name: "Broken managed channel",
+      surfaces: ["mcp"],
+      collectionIds: [colA],
+      capabilities: ["knowledge"],
+    });
+    await recordBinding({
+      apiKeyId: grant.id,
+      targetType: "eneo",
+      connectionId: "22222222-2222-2222-2222-222222222222",
+      targetRef: "missing-destination",
+      toolServerUrls: [],
+      modelCreated: false,
+    });
+    await createServiceCommand(admin(), SERVICE);
+    await attachServiceCollectionCommand(admin(), SERVICE.slug, { collectionId: colA });
+    await attachServiceChannelCommand(admin(), SERVICE.slug, {
+      apiKeyId: grant.id,
+      mode: "managed_integration",
+    });
+
+    const error = await rotateServiceChannelCommand(admin(), SERVICE.slug, grant.id).then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(ServiceCommandError);
+    expect((error as ServiceCommandError).code).toBe("CHANNEL_OPERATION_FAILED");
+
+    const detail = await loadServiceBySlug(SERVICE.slug);
+    expect(detail?.channels[0]?.lastOperation).toBe("sync");
+    expect(detail?.channels[0]?.lastOperationError).toBeTruthy();
+
+    const rows = await auditRows("admin.service.rotate_channel");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.result).toBe("error");
   });
 });
 

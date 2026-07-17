@@ -5,10 +5,30 @@
  * NOT use this: it shows the error's stable English `message` verbatim.
  */
 import { getTranslations } from "next-intl/server";
+import { logger } from "@/lib/logger";
 
 import { ServiceCommandError, type ServiceCommandErrorCode } from "./errors";
 
 const KEYS: Record<ServiceCommandErrorCode, string> = {
+  SERVICE_NOT_FOUND: "serviceNotFound",
+  ACTIVE_CHANNELS_BLOCK_ARCHIVE: "activeChannelsBlockArchive",
+  CHANNELS_BLOCK_DELETE: "channelsBlockDelete",
+  COLLECTION_NOT_ATTACHED: "collectionNotAttached",
+  LAST_KNOWLEDGE_ACTIVE_CHANNEL: "lastKnowledgeActiveChannel",
+  GRANT_NOT_FOUND: "grantNotFound",
+  GRANT_REVOKED: "grantRevoked",
+  GRANT_ALREADY_ATTACHED: "grantAlreadyAttached",
+  GRANT_ADMIN_CAPABILITIES: "grantAdminCapabilities",
+  SERVICE_KNOWLEDGE_REQUIRED: "serviceKnowledgeRequired",
+  GRANT_UNRESTRICTED: "grantUnrestricted",
+  CHANNEL_SCOPE_MISMATCH: "channelScopeMismatch",
+  CHANNEL_CAPABILITY_MISMATCH: "channelCapabilityMismatch",
+  CHANNEL_NOT_FOUND: "channelNotFound",
+  CHANNEL_ACTIVE: "channelActive",
+  CHANNEL_REVOKED: "channelRevoked",
+  CHANNEL_TARGET_MISSING: "channelTargetMissing",
+  INTEGRATION_KNOWLEDGE_CONFLICT: "integrationKnowledgeConflict",
+  MIGRATION_NOT_APPLICABLE: "migrationNotApplicable",
   NO_KNOWLEDGE: "noKnowledge",
   NO_DOCUMENTS: "noDocuments",
   NO_USABLE_DOCUMENTS: "noUsableDocuments",
@@ -24,14 +44,19 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   ENDPOINT_SERVICE_CHANNEL: "endpointServiceChannel",
   CONNECTION_HAS_BINDINGS: "connectionHasBindings",
   ROTATION_UNAVAILABLE: "rotationUnavailable",
+  CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",
+  CHANNEL_OPERATION_FAILED: "channelOperationFailed",
 };
 
 export async function withServiceErrorTranslation<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (!(error instanceof ServiceCommandError)) throw error;
     const t = await getTranslations("Errors.services");
-    throw new Error(t(KEYS[error.code], error.metadata));
+    if (error instanceof ServiceCommandError) {
+      throw new Error(t(KEYS[error.code], error.metadata));
+    }
+    logger.error({ err: error }, "unexpected service action failure");
+    throw new Error(t("operationFailed"));
   }
 }

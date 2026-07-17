@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +38,8 @@ import { formatCost } from "@/lib/format";
 import type { CrawlRunPageRow } from "@/lib/sources/crawl-runs";
 import { useRunPoll } from "./run-poll-context";
 import { RunDuration } from "./run-duration";
+import type { ServiceRef } from "@/lib/services/relations";
+import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 
 export type UrlFilter = "indexed" | "unchanged" | "errors" | "new" | "skipped";
 
@@ -222,17 +225,20 @@ export function SourceRunActions({
   sourceId,
   paused,
   activeRunId,
+  services,
 }: {
   collectionSlug: string | null;
   sourceId: string;
   paused: boolean;
   activeRunId: string | null;
+  services: ServiceRef[];
 }) {
   const t = useTranslations("Sources.detail");
   const router = useRouter();
   const { refreshNow } = useRunPoll();
   const [pending, startTransition] = useTransition();
   const [isPaused, setIsPaused] = useState(paused);
+  const [confirmPauseOpen, setConfirmPauseOpen] = useState(false);
   const [currentActiveRunId, setCurrentActiveRunId] = useState(activeRunId);
   const runDisabled = pending || !collectionSlug;
 
@@ -272,17 +278,26 @@ export function SourceRunActions({
     });
   }
 
-  function handlePause() {
+  function performPause() {
     startTransition(async () => {
       try {
         await pauseSourceAction(sourceId);
         setIsPaused(true);
+        setConfirmPauseOpen(false);
         toast.success(t("toastPaused"));
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : String(err));
       }
     });
+  }
+
+  function handlePause() {
+    if (services.length > 0) {
+      setConfirmPauseOpen(true);
+      return;
+    }
+    performPause();
   }
 
   function handleResume() {
@@ -324,42 +339,60 @@ export function SourceRunActions({
   }
 
   return (
-    <ButtonGroup className="bg-primary [&:has(:focus-visible)]:ring-brand-ring overflow-hidden rounded-lg [&:has(:focus-visible)]:ring-[3px]">
-      <Button
-        variant="default"
-        className="border-0 focus-visible:border-transparent focus-visible:ring-0"
-        disabled={runDisabled}
-        onClick={() => trigger(false)}
-        title={!collectionSlug ? t("noCollectionForRun") : undefined}
-      >
-        <Play className="size-3" />
-        {t("runNow")}
-      </Button>
-      <ButtonGroupSeparator className="bg-primary-foreground/20" />
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="default"
-              size="icon"
-              // Ring intentionally on the ButtonGroup wrapper ([&:has(:focus-visible)]).
-              className="border-0 focus-visible:border-transparent focus-visible:ring-0"
-              disabled={pending}
-              aria-label={t("moreRunActions")}
-            >
-              <ChevronDown className="size-3.5" />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
-          <DropdownMenuItem disabled={!collectionSlug} onClick={() => trigger(true)}>
-            {t("runForce")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={handlePause}>{t("pauseSource")}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </ButtonGroup>
+    <>
+      <ButtonGroup className="bg-primary [&:has(:focus-visible)]:ring-brand-ring overflow-hidden rounded-lg [&:has(:focus-visible)]:ring-[3px]">
+        <Button
+          variant="default"
+          className="border-0 focus-visible:border-transparent focus-visible:ring-0"
+          disabled={runDisabled}
+          onClick={() => trigger(false)}
+          title={!collectionSlug ? t("noCollectionForRun") : undefined}
+        >
+          <Play className="size-3" />
+          {t("runNow")}
+        </Button>
+        <ButtonGroupSeparator className="bg-primary-foreground/20" />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="default"
+                size="icon"
+                // Ring intentionally on the ButtonGroup wrapper ([&:has(:focus-visible)]).
+                className="border-0 focus-visible:border-transparent focus-visible:ring-0"
+                disabled={pending}
+                aria-label={t("moreRunActions")}
+              >
+                <ChevronDown className="size-3.5" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+            <DropdownMenuItem disabled={!collectionSlug} onClick={() => trigger(true)}>
+              {t("runForce")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={handlePause}>{t("pauseSource")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
+      <ConfirmDialog
+        open={confirmPauseOpen}
+        onOpenChange={setConfirmPauseOpen}
+        contentClassName="sm:max-w-sm"
+        title={t("pauseConfirmTitle")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{t("pauseConfirmBody")}</span>
+            <AffectedServicesWarning services={services} anchor="knowledge" />
+          </>
+        }
+        pending={pending}
+        confirmLabel={t("pauseConfirm")}
+        onConfirm={performPause}
+      />
+    </>
   );
 }
 

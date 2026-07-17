@@ -24,6 +24,7 @@ function channel(overrides: Partial<ChannelLifecycleInput> = {}): ChannelLifecyc
     grantCollectionIds: ["col-1"],
     unrestricted: false,
     grantCapabilities: ["knowledge"],
+    grantSurfaces: ["mcp"],
     deliveredKinds: ["integration"],
     hasPublicationTarget: true,
     lastOperationError: null,
@@ -259,6 +260,7 @@ describe("resolveServiceLifecycle", () => {
         channelLabel: "Eneo-kanalen",
         apiKeyId: "g1",
         mode: "direct_mcp",
+        reason: "delivery",
         delivered: "integration",
       },
     ]);
@@ -276,9 +278,44 @@ describe("resolveServiceLifecycle", () => {
         channelLabel: "Eneo-kanalen",
         apiKeyId: "g1",
         mode: "managed_integration",
+        reason: "delivery",
         delivered: "chat",
       },
     ]);
+  });
+
+  it("flags a channel whose grant surface does not match its mode", () => {
+    const directWithoutMcp = resolveServiceLifecycle(
+      inputs({
+        channels: [channel({ mode: "direct_mcp", grantSurfaces: ["rest"], deliveredKinds: [] })],
+      }),
+    );
+    expect(directWithoutMcp.state).toBe("attention");
+    expect(directWithoutMcp.issues).toContainEqual({
+      kind: "channelModeMismatch",
+      channelLabel: "Eneo-kanalen",
+      apiKeyId: "g1",
+      mode: "direct_mcp",
+      reason: "surface",
+    });
+
+    const chatWithMcp = resolveServiceLifecycle(
+      inputs({
+        channels: [
+          channel({
+            mode: "completion_chat",
+            grantSurfaces: ["mcp"],
+            deliveredKinds: ["chat"],
+          }),
+        ],
+      }),
+    );
+    expect(chatWithMcp.state).toBe("attention");
+    expect(chatWithMcp.issues[0]).toMatchObject({
+      kind: "channelModeMismatch",
+      mode: "completion_chat",
+      reason: "surface",
+    });
   });
 
   it("skips capability and mode checks on revoked channels — revocation already explains them", () => {

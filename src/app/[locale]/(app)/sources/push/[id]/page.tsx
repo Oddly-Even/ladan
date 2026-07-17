@@ -14,6 +14,8 @@ import { listResourceTagsById } from "@/lib/resource-tags";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { PushSourceDetail } from "./push-source-detail";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +73,9 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
     );
   }
 
+  const servicesByCollection = await mapServicesByCollectionIds([loaded.source.collectionId]);
+  const affectedServices = servicesByCollection.get(loaded.source.collectionId) ?? [];
+
   return (
     <div className="grid gap-6">
       <div className="grid gap-2">
@@ -85,6 +90,7 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
           {t("detail.backToList")}
         </Button>
         <PageHeader title={loaded.source.name} />
+        <ServiceChips services={affectedServices} anchor="knowledge" max={4} />
       </div>
 
       <section className="grid gap-3">
@@ -119,6 +125,7 @@ export default async function PushSourceDetailPage({ params }: { params: Params 
         counts={loaded.counts}
         endpointPath={`/api/sources/${id}/documents`}
         wizardCollections={wizardCollections}
+        services={affectedServices}
       />
     </div>
   );

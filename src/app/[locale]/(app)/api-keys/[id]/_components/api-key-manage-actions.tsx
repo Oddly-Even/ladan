@@ -95,10 +95,12 @@ export function ApiKeyManageActions({
         stashBearer(apiKeyId, rotated.cleartext);
         toast.success(tToast("rotated"));
       }
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tErr("rotateFailed"));
     } finally {
+      // Managed rotation failures persist Attention state on the channel; the
+      // service/grant views must refresh on both success and failure.
+      router.refresh();
       setRotating(false);
       setConfirmRotate(false);
     }

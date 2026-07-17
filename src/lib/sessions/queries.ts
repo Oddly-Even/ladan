@@ -176,6 +176,8 @@ export type SessionCall = {
 export type SessionDetail = {
   sessionId: string;
   grant: { id: string; name: string } | null;
+  /** The grant's owning service, or null for a standalone grant. */
+  service: ServiceRef | null;
   firstTs: string;
   lastTs: string;
   cost: GrantCostByCurrency;
@@ -212,10 +214,11 @@ export async function getSession(sessionId: string): Promise<SessionDetail | nul
   const collectionIds = [
     ...new Set(rows.map((r) => r.collectionId).filter((c): c is string => c !== null)),
   ];
-  const [cost, grantNames, collectionNames] = await Promise.all([
+  const [cost, grantNames, collectionNames, serviceByGrant] = await Promise.all([
     sessionCostMap([sessionId]),
     grantId ? grantNameMap([grantId]) : Promise.resolve(new Map<string, string>()),
     collectionNameMap(collectionIds),
+    grantId ? mapServicesByGrantIds([grantId]) : Promise.resolve(new Map()),
   ]);
 
   const langfuseEnabled = langfuseExportStatus().enabled;
@@ -223,6 +226,12 @@ export async function getSession(sessionId: string): Promise<SessionDetail | nul
   return {
     sessionId,
     grant: grantId ? { id: grantId, name: grantNames.get(grantId) ?? grantId } : null,
+    service: (() => {
+      const owner = grantId ? serviceByGrant.get(grantId) : undefined;
+      return owner
+        ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+        : null;
+    })(),
     firstTs: rows[0]!.ts.toISOString(),
     lastTs: rows[rows.length - 1]!.ts.toISOString(),
     cost: cost.get(sessionId) ?? [],

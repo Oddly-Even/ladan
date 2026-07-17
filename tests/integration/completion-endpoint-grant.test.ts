@@ -173,6 +173,38 @@ describe("completion endpoints scope chat through a grant", () => {
     expect(await loadApiKeyWithScope(resolved!.grantId)).toBeNull();
   });
 
+  it("rolls back endpoint deletion when grant deletion fails", async () => {
+    const { completion, a } = await fixtures();
+    await createCompletionEndpoint({
+      slug: "rollback",
+      name: "Rollback chat",
+      completionModelId: completion.id,
+      collections: [a.id],
+    });
+    const resolved = await resolveCompletionEndpointBySlug("rollback");
+
+    await db.execute(sql`
+      CREATE FUNCTION test_reject_api_key_delete() RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'forced api key delete failure';
+      END;
+      $$ LANGUAGE plpgsql
+    `);
+    await db.execute(sql`
+      CREATE TRIGGER test_reject_api_key_delete
+      BEFORE DELETE ON api_key
+      FOR EACH ROW EXECUTE FUNCTION test_reject_api_key_delete()
+    `);
+    try {
+      await expect(deleteCompletionEndpointBySlug("rollback")).rejects.toThrow();
+      expect(await resolveCompletionEndpointBySlug("rollback")).not.toBeNull();
+      expect(await loadApiKeyWithScope(resolved!.grantId)).not.toBeNull();
+    } finally {
+      await db.execute(sql`DROP TRIGGER IF EXISTS test_reject_api_key_delete ON api_key`);
+      await db.execute(sql`DROP FUNCTION IF EXISTS test_reject_api_key_delete()`);
+    }
+  });
+
   it("rejects privileged capabilities — a public chat never carries a control plane", async () => {
     const { completion } = await fixtures();
     await expect(

@@ -19,6 +19,8 @@ import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { DatasetConfigCard } from "./_components/dataset-config-card";
 import { DatasetScheduleCard } from "./_components/dataset-schedule-card";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
 export const dynamic = "force-dynamic";
 
@@ -59,12 +61,14 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
     );
   }
 
-  const [collection, tabularStats, tagRows, editData] = await Promise.all([
+  const [collection, tabularStats, tagRows, editData, servicesByCollection] = await Promise.all([
     loadCollectionById(source.collectionId),
     tabularStatsForDataSources([id]),
     listResourceTagsById("data_source", id),
     loadDatasetSourceForEdit(id),
+    mapServicesByCollectionIds([source.collectionId]),
   ]);
+  const affectedServices = servicesByCollection.get(source.collectionId) ?? [];
   // Dataset content is uploaded_file rows with tabular metadata — never
   // source_document — so the header counts table files + rows, not documents.
   const stats = tabularStats.get(id) ?? { fileCount: 0, rowCount: 0 };
@@ -97,6 +101,7 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
                 })
           }
         />
+        <ServiceChips services={affectedServices} anchor="knowledge" max={4} />
       </div>
 
       <section className="grid gap-3">
@@ -110,6 +115,7 @@ export default async function DatasetSourcePage({ params }: { params: Params }) 
           paused={source.paused}
           nextRefreshAt={source.nextRefreshAt ? new Date(source.nextRefreshAt).toISOString() : null}
           refreshIntervalMinutes={source.refreshIntervalMinutes}
+          services={affectedServices}
         />
       </section>
 

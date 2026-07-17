@@ -6,6 +6,7 @@
  * service page can never disagree with the grant page it links to.
  */
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { resolveDeliveryStatuses, type GrantDeliveryStatus } from "@/lib/chain/delivery-status";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
@@ -27,6 +28,8 @@ export type ServiceOverviewChannel = ServiceDetail["channels"][number] & {
   unrestricted: boolean;
   /** The grant's capability ceiling. `null` ⇒ every implicit tool bundle. */
   capabilities: Capability[] | null;
+  /** Wire surfaces on which this channel's grant can authenticate. */
+  grantSurfaces: ApiKeySurface[];
 };
 
 export type ServiceOverview = {
@@ -92,6 +95,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
       grantCollectionIds,
       unrestricted: grant !== undefined && grantCollectionIds.length === 0,
       capabilities: grant?.capabilities ?? null,
+      grantSurfaces: grant?.surfaces ?? [],
     };
   });
 
@@ -116,6 +120,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
       grantCollectionIds: c.grantCollectionIds,
       unrestricted: c.unrestricted && !c.grantRevoked,
       grantCapabilities: c.capabilities ?? [...IMPLICIT_CAPABILITIES],
+      grantSurfaces: c.grantSurfaces,
       deliveredKinds: [...new Set(statusByGrant.get(c.apiKeyId)?.deliveries.map((d) => d.kind))],
       hasPublicationTarget: c.publicationTarget !== null,
       lastOperationError: c.lastOperationError,

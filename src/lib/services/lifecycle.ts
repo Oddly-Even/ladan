@@ -20,6 +20,7 @@
  *                  documents, scope mismatch, drift, a revoked credential, or
  *                  a migrated service awaiting review.
  */
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { GrantDeliveryState } from "@/lib/chain/delivery-status";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
 
@@ -59,7 +60,8 @@ export type ServiceLifecycleIssue =
       channelLabel: string;
       apiKeyId: string;
       mode: ServiceChannelMode;
-      delivered: "integration" | "chat";
+      reason: "surface" | "delivery";
+      delivered?: "integration" | "chat";
     }
   /** The grant has no collection ceiling, so the service is not authoritative. */
   | { kind: "channelUnrestricted"; channelLabel: string; apiKeyId: string }
@@ -108,6 +110,8 @@ export type ChannelLifecycleInput = {
   unrestricted: boolean;
   /** The grant's EFFECTIVE capability ceiling (implicit bundle already expanded). */
   grantCapabilities: string[];
+  /** Wire surfaces on which this grant can authenticate. */
+  grantSurfaces: ApiKeySurface[];
   /** Delivery surfaces the grant actually has downstream (deduped kinds). */
   deliveredKinds: ("integration" | "chat")[];
   /** True when a publication destination is persisted on the channel. */
@@ -246,19 +250,26 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
         apiKeyId: channel.apiKeyId,
       });
     }
-    for (const delivered of channel.deliveredKinds) {
-      const allowed =
-        (channel.mode === "managed_integration" && delivered === "integration") ||
-        (channel.mode === "completion_chat" && delivered === "chat");
-      if (!allowed) {
-        issues.push({
-          kind: "channelModeMismatch",
-          channelLabel: channel.label,
-          apiKeyId: channel.apiKeyId,
-          mode: channel.mode,
-          delivered,
-        });
-      }
+    const surfaceCompatible =
+      channel.mode === "completion_chat"
+        ? channel.grantSurfaces.length === 1 && channel.grantSurfaces[0] === "chat"
+        : channel.grantSurfaces.includes("mcp") && !channel.grantSurfaces.includes("chat");
+    const incompatibleDelivery = channel.deliveredKinds.find(
+      (delivered) =>
+        !(
+          (channel.mode === "managed_integration" && delivered === "integration") ||
+          (channel.mode === "completion_chat" && delivered === "chat")
+        ),
+    );
+    if (!surfaceCompatible || incompatibleDelivery) {
+      issues.push({
+        kind: "channelModeMismatch",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+        mode: channel.mode,
+        reason: surfaceCompatible ? "delivery" : "surface",
+        ...(incompatibleDelivery ? { delivered: incompatibleDelivery } : {}),
+      });
     }
   }
 

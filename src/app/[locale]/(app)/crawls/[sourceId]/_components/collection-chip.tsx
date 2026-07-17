@@ -8,6 +8,8 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { useTranslations } from "next-intl";
 import { unlinkSourceAction } from "@/app/actions/sources";
+import type { ServiceRef } from "@/lib/services/relations";
+import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 
 /**
  * A linked-kunskapsyta pill on the source overview: icon + name (links to the
@@ -18,11 +20,13 @@ export function CollectionChip({
   sourceId,
   collection,
   isLast,
+  services,
 }: {
   sourceId: string;
   collection: { slug: string; name: string };
   /** True when this is the source's only collection — unlink deletes the source. */
   isLast: boolean;
+  services: ServiceRef[];
 }) {
   const t = useTranslations("Sources.detail.collectionChip");
   const router = useRouter();
@@ -68,7 +72,15 @@ export function CollectionChip({
         onOpenChange={setConfirmOpen}
         contentClassName="sm:max-w-md"
         title={t("title", { name: collection.name })}
-        description={isLast ? t("descriptionLast") : t("description", { name: collection.name })}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>
+              {isLast ? t("descriptionLast") : t("description", { name: collection.name })}
+            </span>
+            <AffectedServicesWarning services={services} anchor="knowledge" />
+          </>
+        }
         destructive
         pending={pending}
         confirmLabel={pending ? t("removing") : t("confirm")}
