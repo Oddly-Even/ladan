@@ -16,7 +16,16 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
+import {
+  loadApiKeyWithScope,
+  revokeApiKey,
+  rotateApiKey,
+  setApiKeyScope,
+} from "@/lib/auth/api-keys";
+import {
+  deleteCompletionEndpointBySlug,
+  findCompletionEndpointByGrantId,
+} from "@/lib/completion-endpoints/store";
 import { findBindingForGrant, sharedToolServerUrls } from "@/lib/grants/target-bindings";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
@@ -64,12 +73,15 @@ import { ProvisionTargetSchema, type ProvisionGrantTarget } from "@/lib/schemas/
 import { slugify } from "@/lib/text/slug";
 import { IMPLICIT_CAPABILITIES, isExplicitOnlyCapability } from "@/lib/mcp/tools/capabilities";
 import { actorFields } from "./audit";
-import { createApiKeyCommand, revokeApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
+import { createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
 import { createCollectionCommand } from "./collections";
+// The service is the aggregate root over its channels' grants: it mutates
+// them through the NON-PUBLIC cores (the generic commands would reject a
+// service-owned grant), and audits every step as `admin.service.*`.
 import {
-  provisionGrantToTargetCommand,
-  syncGrantProvisioningCommand,
-  unprovisionGrantFromTargetCommand,
+  provisionGrantToTargetCore,
+  syncGrantProvisioningCore,
+  unprovisionGrantFromTargetCore,
 } from "./provisioning";
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
@@ -671,8 +683,8 @@ export async function publishServiceChannelCommand(
     },
   );
 
-  await attemptChannelOperation(authz, existing.id, grant.id, "publish", async () =>
-    provisionGrantToTargetCommand(authz, { apiKeyId: grant.id, target: input.target }),
+  await attemptChannelOperation(existing.id, grant.id, "publish", async () =>
+    provisionGrantToTargetCore({ apiKeyId: grant.id, target: input.target }),
   );
   await saveServiceSetupState(existing.id, null);
   return requireService(slug);
@@ -712,12 +724,12 @@ export async function syncServiceChannelCommand(
       const binding = await findBindingForGrant(apiKeyId);
       if (binding) {
         // Already provisioned — the recorded failure is stale.
-        await attemptChannelOperation(authz, existing.id, apiKeyId, "sync", async () =>
-          syncGrantProvisioningCommand(authz, apiKeyId),
+        await attemptChannelOperation(existing.id, apiKeyId, "sync", async () =>
+          syncGrantProvisioningCore(apiKeyId),
         );
       } else {
-        await attemptChannelOperation(authz, existing.id, apiKeyId, "publish", async () =>
-          provisionGrantToTargetCommand(authz, { apiKeyId, target }),
+        await attemptChannelOperation(existing.id, apiKeyId, "publish", async () =>
+          provisionGrantToTargetCore({ apiKeyId, target }),
         );
       }
       return requireService(slug);
@@ -726,9 +738,16 @@ export async function syncServiceChannelCommand(
 }
 
 /**
- * Unpublish a channel: tear down the downstream provisioning, revoke the
- * dedicated grant, and remove the channel row. A teardown failure keeps the
- * channel (with the error recorded) so the operation stays retryable.
+ * Unpublish a channel — mode-aware, so no half-dead residue is left behind:
+ *
+ *  - `managed_integration`: tear down the downstream provisioning, revoke the
+ *    dedicated grant, detach the channel. A teardown failure keeps the channel
+ *    (with the error recorded) so the operation stays retryable.
+ *  - `direct_mcp`: nothing is provisioned — revoke the grant and detach.
+ *  - `completion_chat`: the endpoint owns its grant, so delete the completion
+ *    endpoint AND its grant as one lifecycle operation (never a disabled
+ *    endpoint backed by a revoked grant). The grant deletion cascades the
+ *    channel row.
  */
 export async function unpublishServiceChannelCommand(
   authz: AuthzContext,
@@ -747,13 +766,28 @@ export async function unpublishServiceChannelCommand(
       ...actorFields(authz),
       targetType: "service",
       targetId: existing.id,
-      params: { slug, apiKeyId },
+      params: { slug, apiKeyId, mode: channel.mode },
     },
     async () => {
+      if (channel.mode === "completion_chat") {
+        const endpoint = await findCompletionEndpointByGrantId(apiKeyId);
+        if (endpoint) {
+          // Deletes the endpoint row first, then its grant; the grant's FK
+          // cascade removes the channel row.
+          await deleteCompletionEndpointBySlug(endpoint.slug);
+        } else {
+          // Endpoint already gone — clean up the orphaned grant.
+          const grant = await loadApiKeyWithScope(apiKeyId);
+          if (grant && grant.revokedAt === null) await revokeApiKey(apiKeyId);
+        }
+        await detachServiceChannel(existing.id, apiKeyId);
+        return requireService(slug);
+      }
+
       const binding = await findBindingForGrant(apiKeyId);
       if (binding) {
         try {
-          await unprovisionGrantFromTargetCommand(authz, { apiKeyId });
+          await unprovisionGrantFromTargetCore(apiKeyId);
         } catch (error) {
           await updateServiceChannel(existing.id, apiKeyId, {
             lastOperation: "unpublish",
@@ -765,10 +799,70 @@ export async function unpublishServiceChannelCommand(
       }
       const grant = await loadApiKeyWithScope(apiKeyId);
       if (grant && grant.revokedAt === null) {
-        await revokeApiKeyCommand(authz, apiKeyId);
+        await revokeApiKey(apiKeyId);
       }
       await detachServiceChannel(existing.id, apiKeyId);
       return requireService(slug);
+    },
+  );
+}
+
+/**
+ * Rotate a channel's credential — mode-aware, because "rotate" means something
+ * different per channel:
+ *
+ *  - `direct_mcp`: the bearer lives with an external client the operator
+ *    configures by hand — rotate the grant and return the one-time cleartext.
+ *  - `managed_integration`: the bearer is INSTALLED in the destination; a raw
+ *    rotation would silently break it. Refresh by re-provisioning the recorded
+ *    destination — the provisioner rotates and installs the new bearer
+ *    atomically. No cleartext to show.
+ *  - `completion_chat`: the grant's bearer is internal and unusable (the
+ *    `chat` surface is rejected on every wire) — rotation is meaningless and
+ *    hidden in the UI.
+ */
+export async function rotateServiceChannelCommand(
+  authz: AuthzContext,
+  slug: string,
+  apiKeyId: string,
+): Promise<{ detail: ServiceDetail; cleartext: string | null }> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === apiKeyId);
+  if (!channel) throw new Error(`no channel for grant ${apiKeyId} on service "${slug}"`);
+  if (channel.grantRevoked) {
+    throw new Error(`channel "${channel.label}" is revoked — publish a new channel instead`);
+  }
+  if (channel.mode === "completion_chat") {
+    throw new ServiceCommandError(
+      "ROTATION_UNAVAILABLE",
+      {},
+      "a completion-chat channel's bearer is internal and never leaves the server — there is nothing to rotate",
+    );
+  }
+
+  return withAudit(
+    {
+      action: "admin.service.rotate_channel",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, apiKeyId, mode: channel.mode },
+    },
+    async () => {
+      if (channel.mode === "direct_mcp") {
+        const rotated = await rotateApiKey(apiKeyId);
+        if (!rotated) throw new Error(`api_key ${apiKeyId} not found`);
+        return { detail: await requireService(slug), cleartext: rotated.cleartext };
+      }
+      // Managed integration: re-provision the recorded destination. The
+      // attempt is stamped on the channel like every external operation; a
+      // failure lands the service in Attention with a retryable error.
+      await attemptChannelOperation(existing.id, apiKeyId, "sync", async () =>
+        syncGrantProvisioningCore(apiKeyId),
+      );
+      return { detail: await requireService(slug), cleartext: null };
     },
   );
 }
@@ -980,7 +1074,6 @@ export async function migrateEligibleServicesCommand(
  * Never throws — the channel row is the source of truth for the outcome.
  */
 async function attemptChannelOperation(
-  authz: AuthzContext,
   serviceId: string,
   apiKeyId: string,
   operation: "publish" | "sync",
@@ -1077,8 +1170,8 @@ async function syncServiceChannels(authz: AuthzContext, serviceId: string): Prom
           },
         },
         async () =>
-          attemptChannelOperation(authz, serviceId, channel.apiKeyId, "sync", async () =>
-            syncGrantProvisioningCommand(authz, channel.apiKeyId),
+          attemptChannelOperation(serviceId, channel.apiKeyId, "sync", async () =>
+            syncGrantProvisioningCore(channel.apiKeyId),
           ),
       );
     }

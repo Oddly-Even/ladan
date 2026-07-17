@@ -24,6 +24,7 @@ export async function listApiKeysPanelAction(input: {
   origins?: string[];
   tagKeys?: string[];
   destination?: string;
+  service?: string;
   offset?: number;
   /** Window size — lets a stale-resync refetch replace every loaded page at once. */
   limit?: number;
@@ -39,6 +40,7 @@ export async function listApiKeysPanelAction(input: {
     tagKeys: input.tagKeys && input.tagKeys.length > 0 ? input.tagKeys : undefined,
     status: input.status === "active" || input.status === "revoked" ? input.status : undefined,
     destination: input.destination?.trim() || undefined,
+    service: input.service?.trim() || undefined,
   };
 
   const page = await listApiKeysGroupedPage("group", filter, { offset, limit });

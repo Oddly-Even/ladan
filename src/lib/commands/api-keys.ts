@@ -31,6 +31,8 @@ import {
   type Capability,
 } from "@/lib/mcp/tools/capabilities";
 import { OPERATOR_GRANT_SURFACES, type ApiKeySurface } from "@/lib/auth/surfaces";
+import { assertGrantNotServiceOwned } from "@/lib/services/ownership";
+import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { actorFields } from "./audit";
 
 const NameSchema = z.string().min(1).max(120);
@@ -199,6 +201,21 @@ export const ApiKeyScopeSchema = ApiKeyScopeObject;
 export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
 
 export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
+
+/**
+ * The end-user (ABAC) plane alone — bindings + unmapped-user fallback. Split
+ * from the scope command so it stays editable on SERVICE-OWNED grants: the
+ * service is authoritative for collections/capabilities/surfaces, but mapping
+ * verified end-user claims onto that ceiling is advanced access
+ * administration, not service policy.
+ */
+const ApiKeyAccessMappingObject = z.object({
+  bindings: BindingsField,
+  unmappedUserAccess: UnmappedUserAccessField,
+});
+export const ApiKeyAccessMappingSchema = ApiKeyAccessMappingObject;
+export type ApiKeyAccessMappingInput = z.infer<typeof ApiKeyAccessMappingSchema>;
+export const ApiKeyAccessMappingShape = ApiKeyAccessMappingObject.shape;
 
 /** Add collections to a grant's ceiling (union with its existing scope). */
 export const AddApiKeyCollectionsSchema = z.object({
@@ -429,6 +446,8 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       params: input,
     },
     async () => {
+      // A service channel's scope is the service's declaration — edit it there.
+      await assertGrantNotServiceOwned(id);
       await assertCollectionsExist(input.collections ?? []);
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
@@ -476,6 +495,8 @@ export function addApiKeyCollectionsCommand(
       params: input,
     },
     async () => {
+      // Widening a service channel would break the exact-scope invariant.
+      await assertGrantNotServiceOwned(id);
       const existing = await loadApiKeyWithScope(id);
       if (!existing) throw new Error(`api_key ${id} not found`);
       // Unrestricted ⇒ already reaches every collection; widening is a no-op.
@@ -557,6 +578,18 @@ export function rotateApiKeyCommand(authz: AuthzContext, id: string) {
       params: { id },
     },
     async () => {
+      // A service channel rotates from the service (rotate_service_channel),
+      // which knows whether the bearer must be re-installed downstream.
+      await assertGrantNotServiceOwned(id);
+      // A provisioned standalone grant's bearer lives inside the target — raw
+      // rotation would silently break it. Sync re-provisions: it rotates AND
+      // installs the new bearer atomically.
+      const binding = await findBindingForGrant(id);
+      if (binding) {
+        throw new Error(
+          "this grant is provisioned to an integration — run sync_grant_provisioning instead (it rotates and installs the new bearer atomically)",
+        );
+      }
       const rotated = await rotateApiKey(id);
       if (!rotated) throw new Error(`api_key ${id} not found`);
       return rotated;
@@ -575,6 +608,9 @@ export function revokeApiKeyCommand(authz: AuthzContext, id: string) {
       params: { id },
     },
     async () => {
+      // Revoking a channel behind the service's back would leave a dead
+      // channel — unpublish it from the service instead.
+      await assertGrantNotServiceOwned(id);
       const revoked = await revokeApiKey(id);
       if (!revoked) throw new Error(`api_key ${id} not found or already revoked`);
       return revoked;
@@ -593,8 +629,43 @@ export function deleteApiKeyCommand(authz: AuthzContext, id: string) {
       params: { id },
     },
     async () => {
+      await assertGrantNotServiceOwned(id);
       const ok = await deleteApiKey(id);
       return { found: ok };
+    },
+  );
+}
+
+/**
+ * Replace a grant's end-user access mapping (ABAC bindings + unmapped-user
+ * fallback) WITHOUT touching the scope axes. Deliberately allowed on
+ * service-owned grants — see `ApiKeyAccessMappingSchema`.
+ */
+export function setApiKeyAccessMappingCommand(
+  authz: AuthzContext,
+  id: string,
+  input: ApiKeyAccessMappingInput,
+) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.set_access_mapping",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: id,
+      params: input,
+    },
+    async () => {
+      const existing = await loadApiKeyWithScope(id);
+      if (!existing) throw new Error(`api_key ${id} not found`);
+      // Full replace of the end-user plane only: always pass bindings so
+      // clearing works; the scope axes are omitted and stay untouched.
+      const updated = await setApiKeyScope(id, {
+        bindings: input.bindings ?? [],
+        unmappedUserAccess: input.unmappedUserAccess ?? "none",
+      });
+      if (!updated) throw new Error(`api_key ${id} not found`);
+      return updated;
     },
   );
 }

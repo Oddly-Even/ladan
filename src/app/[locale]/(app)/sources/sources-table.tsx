@@ -17,6 +17,8 @@ import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill"
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import type { NextRunInfo } from "@/lib/health/source-overview-types";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 import { SourceOverviewRowActions } from "./source-overview-row-actions";
 
 export type SourceRow = {
@@ -57,6 +59,8 @@ export type SourceRow = {
   createdBy: ActorLabelData | null;
   createdByIsSelf: boolean;
   tags: { key: string; label: string }[];
+  /** Services whose knowledge includes this source's collection. */
+  services: ServiceRef[];
 };
 
 function hrefFor(source: SourceRow): string {
@@ -169,13 +173,16 @@ export function SourcesTable({
       id: "collection",
       header: t("columns.collection"),
       cell: ({ row }) => (
-        <Link
-          href={`/collections/${row.original.collectionSlug}`}
-          title={row.original.collectionName}
-          className="text-muted-foreground hover:text-foreground text-[12px] underline-offset-4 hover:underline"
-        >
-          {row.original.collectionName}
-        </Link>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Link
+            href={`/collections/${row.original.collectionSlug}`}
+            title={row.original.collectionName}
+            className="text-muted-foreground hover:text-foreground truncate text-[12px] underline-offset-4 hover:underline"
+          >
+            {row.original.collectionName}
+          </Link>
+          <ServiceChips services={row.original.services} anchor="knowledge" compact />
+        </span>
       ),
       // Flexible (no fixed width): absorbs the table's leftover space so the
       // title column stays bounded and the columns don't drift apart.
@@ -311,6 +318,7 @@ export function SourcesTable({
                   paused: s.paused,
                   runId: s.runId,
                   failedDocumentCount: s.failedDocumentCount,
+                  services: s.services,
                 }}
               />
             ) : null}

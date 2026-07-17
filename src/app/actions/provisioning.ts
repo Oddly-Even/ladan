@@ -23,10 +23,16 @@ import {
   syncGrantProvisioningCommand,
   unprovisionGrantFromTargetCommand,
 } from "@/lib/commands/provisioning";
+import { syncServiceChannelCommand } from "@/lib/commands/services";
+import { findServiceForGrant } from "@/lib/services/store";
+import { withServiceErrorTranslation } from "@/lib/services/error-i18n";
+import type { AuthzContext } from "@/lib/auth/authz-context";
 
 export async function provisionGrantToTargetAction(input: unknown) {
   const parsed = ProvisionGrantTargetSchema.parse(input);
-  const result = await provisionGrantToTargetCommand(await authzFromSession(), parsed);
+  const result = await withServiceErrorTranslation(async () =>
+    provisionGrantToTargetCommand(await authzFromSession(), parsed),
+  );
   revalidatePath("/api-keys");
   revalidatePath(`/api-keys/${parsed.apiKeyId}`);
   return result;
@@ -34,10 +40,24 @@ export async function provisionGrantToTargetAction(input: unknown) {
 
 export async function unprovisionGrantFromTargetAction(input: unknown) {
   const parsed = UnprovisionGrantTargetSchema.parse(input);
-  const result = await unprovisionGrantFromTargetCommand(await authzFromSession(), parsed);
+  const result = await withServiceErrorTranslation(async () =>
+    unprovisionGrantFromTargetCommand(await authzFromSession(), parsed),
+  );
   revalidatePath("/api-keys");
   revalidatePath(`/api-keys/${parsed.apiKeyId}`);
   return result;
+}
+
+/**
+ * Route a sync to the right owner: a service-owned grant syncs through its
+ * service command (so the channel's operation state and timestamps stay
+ * truthful, audited as `admin.service.sync_channel`); a standalone grant syncs
+ * through the generic provisioning command.
+ */
+async function dispatchGrantSync(authz: AuthzContext, apiKeyId: string) {
+  const owner = await findServiceForGrant(apiKeyId);
+  if (owner) return syncServiceChannelCommand(authz, owner.slug, apiKeyId);
+  return syncGrantProvisioningCommand(authz, apiKeyId);
 }
 
 export async function getGrantTargetBindingAction(apiKeyId: string) {
@@ -53,7 +73,9 @@ export async function getProvisionChangesAction(apiKeyId: string) {
 }
 
 export async function syncGrantProvisioningAction(apiKeyId: string) {
-  const result = await syncGrantProvisioningCommand(await authzFromSession(), apiKeyId);
+  const result = await withServiceErrorTranslation(async () =>
+    dispatchGrantSync(await authzFromSession(), apiKeyId),
+  );
   revalidatePath("/api-keys");
   revalidatePath(`/api-keys/${apiKeyId}`);
   return result;
@@ -68,7 +90,7 @@ export async function syncGrantProvisioningAction(apiKeyId: string) {
 export async function syncGrantsProvisioningAction(apiKeyIds: string[]): Promise<BulkResult> {
   const authz = await authzFromSession();
   authz.require("manage", "ApiKey");
-  const result = await runBulk(apiKeyIds, (id) => syncGrantProvisioningCommand(authz, id));
+  const result = await runBulk(apiKeyIds, (id) => dispatchGrantSync(authz, id));
   revalidatePath("/api-keys");
   revalidatePath("/integrations/openwebui");
   revalidatePath("/integrations/eneo");

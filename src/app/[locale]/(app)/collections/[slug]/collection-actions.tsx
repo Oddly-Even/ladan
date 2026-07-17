@@ -9,10 +9,16 @@ import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { deleteCollectionAction } from "@/app/actions/collections";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
-type Props = { slug: string };
+type Props = {
+  slug: string;
+  /** Services declaring this space — deletion is blocked while any remain. */
+  services?: ServiceRef[];
+};
 
-export function CollectionActions({ slug }: Props) {
+export function CollectionActions({ slug, services = [] }: Props) {
   const router = useRouter();
   const t = useTranslations("Collections.actions");
   const tCommon = useTranslations("Common");
@@ -43,9 +49,22 @@ export function CollectionActions({ slug }: Props) {
       <DangerZone title={t("dangerZoneTitle")} description={t("dangerZoneSubtitle")}>
         <DangerZoneRow
           title={t("deleteSectionTitle")}
-          description={t("deleteSubtitle")}
+          description={
+            services.length > 0 ? (
+              <span className="grid gap-1.5">
+                <span>{t("deleteBlockedByServices", { count: services.length })}</span>
+                <ServiceChips services={services} anchor="knowledge" max={4} />
+              </span>
+            ) : (
+              t("deleteSubtitle")
+            )
+          }
           action={
-            <Button variant="destructive" onClick={() => setConfirmingDelete(true)}>
+            <Button
+              variant="destructive"
+              onClick={() => setConfirmingDelete(true)}
+              disabled={services.length > 0}
+            >
               <Trash2 data-icon="inline-start" aria-hidden />
               {t("deleteButton")}
             </Button>

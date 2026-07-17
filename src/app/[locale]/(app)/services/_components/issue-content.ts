@@ -35,6 +35,8 @@ const ISSUE_PRIORITY: ServiceLifecycleIssue["kind"][] = [
   "channelScopeExceeded",
   "channelScopeMissing",
   "channelUnrestricted",
+  "channelCapabilityMismatch",
+  "channelModeMismatch",
   "documentsFailed",
   "sourceAttention",
 ];
@@ -142,6 +144,18 @@ export function issueContent(
         href: null,
         linkLabel: "",
       };
+    case "channelCapabilityMismatch":
+      return {
+        text: t("detail.issue.channelCapabilityMismatch", { label: issue.channelLabel }),
+        href: null,
+        linkLabel: "",
+      };
+    case "channelModeMismatch":
+      return {
+        text: t("detail.issue.channelModeMismatch", { label: issue.channelLabel }),
+        href: null,
+        linkLabel: "",
+      };
     case "sourceAttention": {
       const collection = detail.collections.find((c) => c.collectionId === issue.collectionId);
       return {
@@ -204,6 +218,8 @@ export function cardIssueContent(
     case "channelScopeExceeded":
     case "channelScopeMissing":
     case "channelUnrestricted":
+    case "channelCapabilityMismatch":
+    case "channelModeMismatch":
       return {
         text: t(`card.issue.${issue.kind}`, { label: issue.channelLabel }),
         href: `/services/${detail.slug}`,

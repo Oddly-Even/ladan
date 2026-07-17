@@ -13,7 +13,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Grid3x3, Loader2, MessagesSquare, Search } from "lucide-react";
+import { Blocks, Grid3x3, Loader2, MessagesSquare, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -31,7 +31,7 @@ import { API_KEY_PANEL_PAGE_SIZE, type ApiKeyPanelRow } from "./api-key-panel-ro
 import { NewApiKeySplitButton } from "./new-api-key-split-button";
 import type { CollectionOption } from "./scope-fields";
 
-const FACET_NAMES = ["status", "destination", "origin", "tag"] as const;
+const FACET_NAMES = ["status", "service", "destination", "origin", "tag"] as const;
 
 const DESTINATION_ICONS: Record<
   string,
@@ -64,6 +64,7 @@ export function ApiKeysPanel({
   tagOptions,
   collections,
   destinationTypes,
+  serviceOptions,
 }: {
   initialRows: ApiKeyPanelRow[];
   initialTotal: number;
@@ -72,6 +73,8 @@ export function ApiKeysPanel({
   collections: CollectionOption[];
   /** Destination facet values present in this deployment (binding targetTypes + `chat`). */
   destinationTypes: string[];
+  /** Services with at least one channel — the "Tjänst" facet's options. */
+  serviceOptions: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -94,6 +97,7 @@ export function ApiKeysPanel({
       .getAll("status")
       .filter((v) => v === "active" || v === "revoked")
       .slice(0, 1),
+    service: searchParams.getAll("service").slice(0, 1),
     destination: searchParams.getAll("destination").slice(0, 1),
     origin: searchParams.getAll("origin"),
     tag: searchParams.getAll("tag"),
@@ -126,6 +130,7 @@ export function ApiKeysPanel({
         const res = await listApiKeysPanelAction({
           query: query.trim() || undefined,
           status: nextValues.status?.[0],
+          service: nextValues.service?.[0],
           destination: nextValues.destination?.[0],
           origins: nextValues.origin,
           tagKeys: nextValues.tag,
@@ -302,6 +307,20 @@ export function ApiKeysPanel({
         { value: "revoked", label: t("list.filterRevoked") },
       ],
     },
+    ...(serviceOptions.length > 0
+      ? [
+          {
+            name: "service",
+            label: t("panel.service.label"),
+            value: values.service?.[0] ?? "all",
+            options: [
+              { value: "all", label: t("list.filterAll") },
+              ...serviceOptions.map((s) => ({ value: s.id, label: s.name })),
+              { value: "none", label: t("panel.service.none") },
+            ],
+          },
+        ]
+      : []),
     ...(destinationTypes.length > 0
       ? [
           {
@@ -489,6 +508,15 @@ export function ApiKeysPanel({
                       {t("list.preview", { token: row.tokenPreview })}
                     </span>
                   </span>
+                  {row.service ? (
+                    <span className="text-brand-strong flex items-center gap-1 pl-3.5 text-[11px] leading-tight">
+                      <Blocks aria-hidden className="size-3 shrink-0" strokeWidth={1.75} />
+                      <span className="truncate">
+                        {row.service.name}
+                        {row.service.archived ? ` ${t("panel.service.archived")}` : null}
+                      </span>
+                    </span>
+                  ) : null}
                   {row.destination ? (
                     <span className="text-muted-foreground flex items-center gap-1 pl-3.5 text-[11px] leading-tight">
                       {(() => {

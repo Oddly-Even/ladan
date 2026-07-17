@@ -11,7 +11,7 @@ import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-connections";
-import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { IMPLICIT_CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
 import { loadServiceBySlug, type ServiceDetail } from "./store";
 import { resolveServiceLifecycle, type ServiceLifecycle } from "./lifecycle";
@@ -106,6 +106,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
 
   const lifecycle = resolveServiceLifecycle({
     declaredCollectionIds: detail.collections.map((c) => c.collectionId),
+    capabilityScope: detail.capabilityScope,
     channels: channels.map((c) => ({
       apiKeyId: c.apiKeyId,
       label: c.label,
@@ -114,6 +115,8 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
       deliveryState: c.deliveryState,
       grantCollectionIds: c.grantCollectionIds,
       unrestricted: c.unrestricted && !c.grantRevoked,
+      grantCapabilities: c.capabilities ?? [...IMPLICIT_CAPABILITIES],
+      deliveredKinds: [...new Set(statusByGrant.get(c.apiKeyId)?.deliveries.map((d) => d.kind))],
       hasPublicationTarget: c.publicationTarget !== null,
       lastOperationError: c.lastOperationError,
     })),

@@ -69,8 +69,11 @@ unscoped: every verified caller reaches the whole corpus.
 
 Set bindings on a grant under "End-user access" on the grant page, or over the
 management MCP (`create_api_key` / `set_api_key_scope`, fields `bindings` and
-`unmappedUserAccess`). Attach the grant to the endpoint in the endpoint's auth
-section, or over the management MCP via the endpoint's `auth.grantId`.
+`unmappedUserAccess`; on a SERVICE-OWNED channel grant the scope op is rejected
+and the dedicated `set_api_key_access_mapping` op edits the end-user plane
+alone — see [AI services](./services.md)). Attach the grant to the endpoint in
+the endpoint's auth section, or over the management MCP via the endpoint's
+`auth.grantId`.
 
 ### Bindings vs. a separate grant
 

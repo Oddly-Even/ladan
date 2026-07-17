@@ -11,8 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
 import type { ResourceTagRow } from "@/lib/resource-tags";
+import type { ServiceRef } from "@/lib/services/relations";
 import { resourceTagLabel } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
 export type CollectionTableRow = {
   id: string;
@@ -28,6 +30,8 @@ export type CollectionTableRow = {
   createdByIsSelf: boolean;
   tags: ResourceTagRow[];
   needAttention: number;
+  /** Services declaring this collection as knowledge. */
+  services: ServiceRef[];
 };
 
 type Status = "active" | "stale" | "empty";
@@ -125,6 +129,17 @@ export function CollectionsTable({
         </span>
       ),
       meta: { width: "w-20", align: "right", hideBelow: "lg" },
+    },
+    {
+      id: "services",
+      header: tCol("services"),
+      cell: ({ row }) =>
+        row.original.services.length > 0 ? (
+          <ServiceChips services={row.original.services} anchor="knowledge" max={2} />
+        ) : (
+          <span className="text-muted-foreground font-mono text-[12px]">—</span>
+        ),
+      meta: { width: "w-48", hideBelow: "md" },
     },
     {
       id: "endpoints",

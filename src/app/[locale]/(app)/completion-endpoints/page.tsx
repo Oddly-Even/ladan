@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
 import { turnstileConfig } from "@/lib/completion-endpoints/turnstile";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listTranscriptionModels } from "@/lib/providers/transcription-models";
@@ -24,6 +25,9 @@ export default async function CompletionEndpointsPage() {
     listTranscriptionModels(),
     listCollections(),
   ]);
+  // Which endpoints are service channels (via their owning grant) — drives the
+  // owner chip, the locked knowledge scope, and the hidden delete.
+  const serviceByGrant = await mapServicesByGrantIds(endpoints.map((e) => e.grantId));
 
   return (
     <CompletionEndpointsClient
@@ -43,6 +47,13 @@ export default async function CompletionEndpointsPage() {
         rateLimitWindowSeconds: e.rateLimitWindowSeconds,
         chatMaxPerSession: e.chatMaxPerSession,
         turnstileEnabled: e.turnstileEnabled,
+        grantId: e.grantId,
+        service: (() => {
+          const owner = serviceByGrant.get(e.grantId);
+          return owner
+            ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+            : null;
+        })(),
       }))}
       turnstileAvailable={turnstileConfig() != null}
       models={models.map((m) => ({ id: m.id, name: m.name, modelName: m.modelName }))}

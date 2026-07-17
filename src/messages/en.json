@@ -669,6 +669,9 @@
     }
   },
   "Pipeline": {
+    "serviceLens": {
+      "label": "Service lens"
+    },
     "metaTitle": "Flow",
     "title": "Flow",
     "subtitle": "The whole chain in one view: sources become knowledge spaces that are made searchable in your AI tools. Select a card to see everything connected to it.",
@@ -739,6 +742,11 @@
     "searchPlaceholder": "Search…",
     "sections": {
       "dashboard": "Dashboard",
+      "services": "AI services",
+      "new": "New",
+      "setup": "Setup",
+      "pipeline": "Flow",
+      "tags": "Tags",
       "collections": "Knowledge spaces",
       "crawls": "Web crawls",
       "health": "Health",
@@ -775,6 +783,7 @@
     "emptyTitle": "No sessions match",
     "emptyDescription": "Adjust the filters, or wait for a client to use a grant against a knowledge tool.",
     "noGrant": "No grant",
+    "noService": "Standalone access",
     "allOk": "OK",
     "open": "Open session",
     "errorCount": "{count, plural, one {# error} other {# errors}}",
@@ -782,6 +791,7 @@
     "openTrace": "Full trace",
     "columns": {
       "started": "Last activity",
+      "service": "Service",
       "grant": "Grant",
       "calls": "Calls",
       "collections": "Spaces",
@@ -795,6 +805,8 @@
       "results": "{count, plural, one {# session} other {# sessions}}",
       "grantLabel": "Grant",
       "allGrants": "All grants",
+      "serviceLabel": "Service",
+      "allServices": "All services",
       "periodLabel": "Period",
       "allPeriods": "All time",
       "period24h": "Last 24h",
@@ -931,7 +943,8 @@
       "toolModelHelp": "The model that runs the heavier tools behind the answers (search, summarize, deep research). Leave as default to use the chat model.",
       "transcriptionModelHelp": "The model that turns uploaded audio into text, if a visitor sends audio. Default uses the deployment's default transcription model.",
       "modelsAdvanced": "Tool and transcription model (optional)",
-      "knowledgeCeiling": "Your choices here become the chat's Access grant — a read-only grant Ladan creates and lists on the Access page. The chat can never reach more knowledge or capabilities than you select. Leave empty for all."
+      "knowledgeCeiling": "Your choices here become the chat's Access grant — a read-only grant Ladan creates and lists on the Access page. The chat can never reach more knowledge or capabilities than you select. Leave empty for all.",
+      "serviceOwnedImpact": "Operational settings (model, limits, naming, enabled state) can be changed here and affect the service {service} immediately. Knowledge and capabilities are managed from the service."
     }
   },
   "Costs": {
@@ -998,6 +1011,12 @@
     "alwaysOn": "Always on",
     "grantHeading": "Cost by access",
     "grantEmpty": "No cost to show over the last 30 days.",
+    "serviceRowSurface": "{count, plural, one {Service · 1 channel} other {Service · # channels}}",
+    "csvServiceId": "Service id",
+    "csvServiceSlug": "Service slug",
+    "csvServiceName": "Service",
+    "csvChannel": "Channel",
+    "csvGrantId": "Grant id",
     "grantDeleted": "(deleted grant)",
     "feature": {
       "indexing": "Indexing",
@@ -1355,6 +1374,7 @@
       "templateLabel": "template: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Tool surface",
+      "configAffectsServices": "Changing the endpoint's configuration changes the tool surface the listed services reach.",
       "toolSurfaceReadonlyHint": "The full tool surface this endpoint exposes. A grant narrows it per integration (capabilities + knowledge spaces) and is where you test it.",
       "noTools": "No tools — check configuration is valid.",
       "revealMoreTools": "Show {count} more tools",
@@ -2290,6 +2310,7 @@
       "name": "Name",
       "sources": "Sources",
       "files": "Files",
+      "services": "Services",
       "endpoints": "Endpoints",
       "lastCrawl": "Last indexed",
       "created": "Created"
@@ -2386,6 +2407,7 @@
       "backLabel": "Knowledge spaces",
       "clearanceScope": "knowledge space",
       "derivedClassificationLabel": "Combined classification",
+      "usedByServices": "Used by services:",
       "derivedClassificationHint": "Derived from this space's content: authority is the lowest tier among its sources, sensitivity the highest. Set classification on each source.",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
@@ -2542,6 +2564,7 @@
       "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
       "deleteSectionTitle": "Delete",
       "deleteSubtitle": "Remove this knowledge space entirely. Linked sources are not deleted — they stay for other knowledge spaces.",
+      "deleteBlockedByServices": "{count, plural, one {This space is the knowledge of a service — detach it from the service before deleting.} other {This space is the knowledge of {count} services — detach it from the services before deleting.}}",
       "deleteButton": "Delete knowledge space",
       "toastAlreadyGone": "Knowledge space was already gone.",
       "toastDeleted": "Knowledge space deleted.",
@@ -3213,6 +3236,8 @@
     }
   },
   "Provisioned": {
+    "serviceHeader": "Service",
+    "serviceStandalone": "Standalone access",
     "statusSynced": "Synced",
     "statusStale": "Needs sync",
     "statusHeader": "Status",
@@ -3398,6 +3423,19 @@
     "active": "Searchable",
     "outOfSync": "Out of sync"
   },
+  "ServiceRefs": {
+    "archivedSuffix": "(archived)",
+    "usedByCount": "{count, plural, one {1 service} other {# services}}",
+    "owner": {
+      "title": "Channel of the service {service}",
+      "body": "The service owns this channel's policy and lifecycle. Knowledge, capabilities, and publishing are managed from the service page.",
+      "link": "Open the service"
+    },
+    "affected": {
+      "title": "{count, plural, one {Affects 1 service} other {Affects # services}}",
+      "body": "This change affects what the listed services can answer."
+    }
+  },
   "Services": {
     "metaTitle": "AI services",
     "title": "AI services",
@@ -3433,6 +3471,8 @@
         "channelScopeExceeded": "{label} reaches knowledge outside the service",
         "channelScopeMissing": "{label} does not reach all the service's knowledge",
         "channelUnrestricted": "{label} is unrestricted",
+        "channelCapabilityMismatch": "{label} does not match the service's behavior policy",
+        "channelModeMismatch": "{label} is served outside its channel type",
         "sourceAttention": "Source errors in {collection} block answers",
         "grantLink": "Open the grant",
         "fixSource": "Fix the source",
@@ -3548,6 +3588,8 @@
         "channelScopeExceeded": "The channel {label} reaches {count, plural, =1 {1 collection} other {# collections}} outside this service's knowledge.",
         "channelScopeMissing": "The channel {label} is missing {count, plural, =1 {1 knowledge space} other {# knowledge spaces}} declared by the service.",
         "channelUnrestricted": "The channel {label} is unrestricted. A service channel must follow the service policy exactly.",
+        "channelCapabilityMismatch": "The channel {label} has capabilities that differ from the service's behavior policy.",
+        "channelModeMismatch": "The channel {label} is connected to a tool its channel type does not declare — the service no longer controls where its knowledge is delivered.",
         "grantLink": "Open the grant",
         "sourceAttention": "{collection} has {count, plural, =1 {1 source} other {# sources}} needing attention.",
         "collectionLink": "Open the collection",
@@ -3644,6 +3686,8 @@
       "technicalIntegrations": "Integrations",
       "technicalInsights": "Open insights",
       "technicalEvaluations": "Open evaluations",
+      "economySummary": "Serving cost across the service's channels, last 30 days:",
+      "economyLink": "Open costs",
       "edit": "Edit service",
       "editTitle": "Edit AI service",
       "editBody": "Purpose, audience, and behavior belong to the service. Behavior changes are applied to every active channel.",
@@ -3880,6 +3924,11 @@
         "label": "Destination",
         "chat": "Chat endpoint",
         "none": "No destination"
+      },
+      "service": {
+        "label": "Service",
+        "none": "Standalone",
+        "archived": "(archived)"
       }
     },
     "matrix": {
@@ -3941,6 +3990,8 @@
       "diagramDeliveryDetail": "endpoint + key",
       "diagramToolDetail": "Eneo · OpenWebUI · MCP",
       "ctaDeliver": "Make a space searchable",
+      "ctaCreateService": "Create a service",
+      "ctaStandalone": "Create standalone access",
       "ctaConnectTool": "Connect a tool first",
       "pendingLine": "{count, plural, one {# space is waiting for grant:} other {# spaces are waiting for grant:}}",
       "pendingMore": "+{count} more"
@@ -4408,6 +4459,14 @@
       "reactivateButton": "Regenerate token",
       "rotating": "Rotating…",
       "rotateConfirm": "Rotate this key? The previous token will stop working immediately.",
+      "serviceOwned": {
+        "duplicateSubtitle": "The copy becomes a standalone access outside the service, with its own token.",
+        "rotateManagedSubtitle": "The key is installed in the destination. Rotating re-provisions the destination so the new key is installed automatically.",
+        "rotateManagedConfirm": "Rotate and re-install this channel's key? The destination is re-provisioned with the new key in one step.",
+        "lifecycleTitle": "Lifecycle is owned by the service",
+        "lifecycleBody": "This access is a channel of the service {service}. Revoke or remove it by unpublishing the channel from the service page.",
+        "openService": "Open the service"
+      },
       "revokeSectionTitle": "Revoke",
       "revokeSubtitle": "Mark this grant as revoked. Existing requests fail; the row is kept for audit history.",
       "revokeButton": "Revoke grant",
@@ -4452,6 +4511,7 @@
       "created": "Grant created",
       "duplicated": "Grant duplicated — here is the copy's new token",
       "rotated": "Token rotated",
+      "rotatedReprovisioned": "Key rotated and re-installed in the destination",
       "revoked": "Grant revoked",
       "deleted": "Grant deleted",
       "scopeSaved": "Scope saved",
@@ -4946,6 +5006,7 @@
         "delete": "Delete",
         "deleteTitle": "Delete this source?",
         "deleteBody": "This removes “{name}” and all its documents. This cannot be undone.",
+        "deleteAffectsServices": "The listed services answer from this source's knowledge space — their answers lose this content.",
         "deleteConfirm": "Delete",
         "deleting": "Deleting…",
         "toastRunQueued": "Run queued",
@@ -5882,7 +5943,12 @@
       "migrationAudienceRequired": "Specify who the service is for before confirming the migration.",
       "migrationDestinationRequired": "Identify the managed channel's destination before confirming the migration.",
       "migrationAccessAckRequired": "Acknowledge where user access is controlled before confirming the migration.",
-      "migrationAmbiguousDelivery": "The service has multiple or missing deliveries. Resolve them before confirming the migration."
+      "migrationAmbiguousDelivery": "The service has multiple or missing deliveries. Resolve them before confirming the migration.",
+      "grantServiceOwned": "This access is a channel of the service \"{service}\" — manage it from the service page.",
+      "collectionServiceAttached": "{count, plural, one {This knowledge space belongs to the service {services} — detach it from the service before deleting.} other {This knowledge space belongs to {count} services ({services}) — detach it from the services before deleting.}}",
+      "endpointServiceChannel": "This chat endpoint is a channel of the service \"{service}\" — its knowledge scope and deletion are managed from the service page.",
+      "connectionHasBindings": "{count, plural, one {The connection still has one provisioned access.} other {The connection still has {count} provisioned accesses.}} Unpublish the affected services and unprovision standalone accesses first.",
+      "rotationUnavailable": "This channel's key is internal and never leaves the server — there is nothing to rotate."
     },
     "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",
@@ -6186,6 +6252,7 @@
       "emptyTitle": "No queries logged yet",
       "emptyDescription": "When assistants search the knowledge base, every question shows up here together with the sources that were returned.",
       "colTime": "Time",
+      "colService": "Service",
       "colTool": "Tool",
       "colQuery": "Query",
       "colHits": "Hits",
@@ -6204,7 +6271,9 @@
         "reset": "Clear filters",
         "results": "{count, plural, one {# question} other {# questions}}",
         "tool": "Tool",
-        "toolAll": "All tools"
+        "toolAll": "All tools",
+        "service": "Service",
+        "serviceAll": "All services"
       }
     },
     "tabs": {
@@ -6262,6 +6331,7 @@
       "namePlaceholder": "e.g. Citizen FAQ retrieval",
       "grantLabel": "Test a grant",
       "grantManual": "Choose knowledge spaces manually",
+      "serviceOptionLabel": "Service · {service}",
       "grantHint": "Pick the grant (integration) you want to test — it fills the knowledge spaces it can reach below, and runs default to it. Or choose knowledge spaces manually.",
       "newGrant": "New grant",
       "collectionsLabel": "Knowledge spaces",

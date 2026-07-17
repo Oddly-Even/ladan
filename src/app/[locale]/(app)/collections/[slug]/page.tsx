@@ -22,6 +22,7 @@ import { listGapClusters } from "@/lib/analytics/gap-clusters";
 import { listEvalSetsForCollection } from "@/lib/eval/store";
 import { loadTopicTree } from "@/lib/topics/queries";
 import { findBindingsForGrants } from "@/lib/grants/target-bindings";
+import { mapServicesByCollectionIds, mapServicesByGrantIds } from "@/lib/services/relations";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +43,7 @@ import { SourceCatalogPanel } from "./source-catalog-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +108,14 @@ export default async function CollectionPage({
   // (Eneo space name / OpenWebUI model), the completion-endpoint chat surface,
   // or headless. `delivery.grants` includes unrestricted grants (empty ceiling
   // reaches every space) so the tab list can never contradict the header chip.
-  const scopedBindings = await findBindingsForGrants(delivery.grants.map((g) => g.apiKeyId));
+  const [scopedBindings, serviceByGrant, servicesByCollection] = await Promise.all([
+    findBindingsForGrants(delivery.grants.map((g) => g.apiKeyId)),
+    mapServicesByGrantIds(delivery.grants.map((g) => g.apiKeyId)),
+    mapServicesByCollectionIds([c.id]),
+  ]);
+  // Every service declaring this space as knowledge — the "used by" loop back
+  // to Tjänster, and the reason deletion is blocked while attached.
+  const consumingServices = servicesByCollection.get(c.id) ?? [];
   const bindingByGrant = new Map(scopedBindings.map((b) => [b.apiKeyId, b]));
   const deliveryRows = delivery.grants.map((g) => {
     const binding = bindingByGrant.get(g.apiKeyId);
@@ -121,7 +130,16 @@ export default async function CollectionPage({
       : g.deliveries.some((entry) => entry.kind === "chat")
         ? { type: "chat", label: null }
         : null;
-    return { id: g.apiKeyId, name: g.name, destination, unrestricted: g.unrestricted };
+    const owner = serviceByGrant.get(g.apiKeyId);
+    return {
+      id: g.apiKeyId,
+      name: g.name,
+      destination,
+      unrestricted: g.unrestricted,
+      service: owner
+        ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+        : null,
+    };
   });
 
   // The resource's current user content tags — the editor's starting set.
@@ -223,6 +241,12 @@ export default async function CollectionPage({
                 />
               )}
             </span>
+            {consumingServices.length > 0 ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="text-muted-foreground text-[12px]">{t("usedByServices")}</span>
+                <ServiceChips services={consumingServices} anchor="knowledge" max={4} />
+              </span>
+            ) : null}
             <DerivedClassificationSummary
               authority={derived.authority}
               sensitivity={derived.sensitivity}
@@ -360,7 +384,7 @@ export default async function CollectionPage({
           <UsageSummarySection summary={usage} />
 
           <section className="mt-8">
-            <CollectionActions slug={c.slug} />
+            <CollectionActions slug={c.slug} services={consumingServices} />
           </section>
         </TabsContent>
 

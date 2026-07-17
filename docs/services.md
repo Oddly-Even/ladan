@@ -44,6 +44,40 @@ The service owns its knowledge and behavior policy:
 
 This prevents the declaration from drifting away from what users can actually reach. Grant pages remain useful for inspection, rotation, and advanced access administration, but ordinary service policy is edited once on the service.
 
+## Ownership enforcement
+
+Service policy cannot be changed behind the service's back. When a grant is a service channel, the generic mutation paths reject it with a stable `GRANT_SERVICE_OWNED` error — equally for operator actions and management MCP calls (`set_api_key_scope`, `add_api_key_collections`, `rotate_api_key`, `revoke_api_key`, `delete_api_key`, `provision_grant_to_target`, `unprovision_grant_from_target`, `sync_grant_provisioning`). The service commands mutate through non-public cores instead; there is no bypass flag. Web adapters translate the error via the `Errors.services` catalog; MCP callers see the stable English message naming the owning service.
+
+What stays available on a service-owned grant:
+
+- The end-user (ABAC) plane through the dedicated `set_api_key_access_mapping` op / action — bindings and the unmapped-user fallback are advanced access administration, not service policy.
+- Renaming, grouping, tags, and push-source assignments.
+- Duplication — the copy is explicitly standalone, outside the service.
+
+Credential rotation is mode-aware (`rotate_service_channel`): a direct MCP channel rotates the grant and returns the one-time bearer; a managed channel re-provisions the recorded destination so the provisioner rotates and installs the new bearer atomically; a completion-chat channel has no rotatable bearer and is rejected. A provisioned STANDALONE grant is also protected: raw rotation is rejected in favor of `sync_grant_provisioning`, which rotates and installs in one step.
+
+Unpublish is mode-aware too: managed integrations tear down provisioning, revoke, and detach; direct MCP revokes and detaches; a completion-chat channel deletes the completion endpoint together with its owned grant as one operation, so no disabled endpoint is left over a revoked grant.
+
+Destructive guards on shared infrastructure:
+
+- A collection cannot be deleted while any service declares it as knowledge (`COLLECTION_SERVICE_ATTACHED`).
+- A completion endpoint's knowledge scope and deletion are locked while its grant is a service channel (`ENDPOINT_SERVICE_CHANNEL`); operational config (model, limits, Turnstile, naming, enabled) stays editable with an impact notice.
+- An integration connection cannot be deleted while any grant binding remains on it (`CONNECTION_HAS_BINDINGS`); the error lists the affected services and standalone grants.
+
+Source and MCP-endpoint changes stay allowed, but their pages warn with the affected services first.
+
+Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/services/error-i18n.ts`, and the guards inside `src/lib/commands/{api-keys,provisioning,collections,completion-endpoints,eneo,openwebui}.ts`.
+
+## Service relationships across the console
+
+Every technical surface resolves its service context through two batched relation maps (`src/lib/services/relations.ts`): grant → owning service (via `service_channel`, 1:1) and collection → consuming services (via `service_collection`). Archived services stay visible with an archived treatment so technical objects never appear ownerless. Three shared treatments render them (`src/app/[locale]/(app)/_components/service-refs.tsx`):
+
+- **Owned channel resources** (grants, service-backed chat endpoints) show a singular owner notice that replaces the scope/provision/delete editors.
+- **Shared dependencies** (collections, sources, MCP endpoints, integrations) show "used by services" chips and an affected-services warning before disruptive changes.
+- **Operational evidence** (sessions, insights, evaluations, costs, storage, flow, audit) attributes rows back to services and links into the service page's `#knowledge` / `#channels` / `#quality` sections.
+
+Evidence pages share one filter convention: `?service=<slug>` on Sessions, Insights queries, and Costs. The cost table aggregates a service's channel grants under one summed row (channel details indented beneath), the CSV export carries service id/slug/name and channel/grant columns, and the service page links its trailing-30-day economy line to `/costs?service=<slug>`. Flöde adds a service lens (a selector above the four lanes — never a fifth lane) that highlights the service's sources, spaces, channel grants, and tools.
+
 ## Lifecycle safety
 
 Lifecycle operations never hide live delivery:

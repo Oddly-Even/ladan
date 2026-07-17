@@ -7,6 +7,7 @@ import { ActorLabel } from "@/components/ui/actor-label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { ServiceRef } from "@/lib/services/relations";
 import { AuditRowActions } from "./audit-event-dialog";
 
 export type AuditTableRow = {
@@ -38,6 +39,10 @@ export type AuditTableRow = {
   sourceIp: string | null;
   /** Browser deep-link to the Langfuse trace, or null when unavailable. */
   traceUrl: string | null;
+  /** Owning service when the ACTOR is an api-key that serves a service channel. */
+  actorService: ServiceRef | null;
+  /** Owning service when the TARGET is an api-key that serves a service channel. */
+  targetService: ServiceRef | null;
 };
 
 export function AuditTable({ rows }: { rows: AuditTableRow[] }) {

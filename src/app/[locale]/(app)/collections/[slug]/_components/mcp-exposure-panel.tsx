@@ -12,7 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
+import type { ServiceRef } from "@/lib/services/relations";
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
 
 type WizardOption = { id: string; slug: string; name: string };
 type ScopedKeyDestination = { type: string; label: string | null } | null;
@@ -22,6 +24,8 @@ type ScopedKey = {
   destination: ScopedKeyDestination;
   /** Empty collection ceiling — the grant reaches EVERY space, incl. this one. */
   unrestricted: boolean;
+  /** Owning service when the grant is a service channel. */
+  service: ServiceRef | null;
 };
 
 /**
@@ -101,6 +105,7 @@ export function McpExposurePanel({
                           {t("allSpaces")}
                         </Badge>
                       ) : null}
+                      {key.service ? <ServiceChip service={key.service} anchor="channels" /> : null}
                     </div>
                     <span className="text-muted-foreground truncate pl-3.5 text-[11px]">
                       {destination ?? t("destinationNone")}

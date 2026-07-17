@@ -6,6 +6,7 @@ import {
   listGrantDestinationTypes,
 } from "@/lib/auth/api-keys";
 import { listCollectionTabularStates, listCollections } from "@/lib/providers/collections";
+import { listServices } from "@/lib/services/store";
 import { ApiKeysPanel } from "./_components/api-keys-panel";
 import { API_KEY_PANEL_PAGE_SIZE } from "./_components/api-key-panel-row";
 import { toApiKeyPanelRows } from "./_components/api-key-panel-rows.server";
@@ -22,7 +23,7 @@ import { DetailPane } from "./_components/detail-pane";
 export default async function ApiKeysLayout({ children }: { children: React.ReactNode }) {
   await requireCan("manage", "ApiKey");
 
-  const [firstPage, origins, tagOptions, collections, tabularStates, destinationTypes] =
+  const [firstPage, origins, tagOptions, collections, tabularStates, destinationTypes, services] =
     await Promise.all([
       listApiKeysGroupedPage("group", {}, { offset: 0, limit: API_KEY_PANEL_PAGE_SIZE }),
       listApiKeyOrigins(),
@@ -30,7 +31,13 @@ export default async function ApiKeysLayout({ children }: { children: React.Reac
       listCollections(),
       listCollectionTabularStates(),
       listGrantDestinationTypes(),
+      listServices(),
     ]);
+
+  // The "Tjänst" facet lists only services that actually own channels.
+  const serviceOptions = services
+    .filter((s) => s.channelCount > 0)
+    .map((s) => ({ id: s.id, name: s.name }));
 
   // Options for the "Ny åtkomst" wizard in the panel header.
   const collectionOptions = collections.map((c) => ({
@@ -60,6 +67,7 @@ export default async function ApiKeysLayout({ children }: { children: React.Reac
         tagOptions={tagOptions}
         collections={collectionOptions}
         destinationTypes={destinationTypes}
+        serviceOptions={serviceOptions}
       />
       <DetailPane>{children}</DetailPane>
     </div>

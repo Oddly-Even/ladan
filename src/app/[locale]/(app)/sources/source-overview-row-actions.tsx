@@ -26,6 +26,8 @@ import {
   triggerDatasetPullAction,
   triggerRunAction,
 } from "@/app/actions/sources";
+import type { ServiceRef } from "@/lib/services/relations";
+import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 
 export type SourceOverviewActionRow = {
   id: string;
@@ -37,6 +39,8 @@ export type SourceOverviewActionRow = {
   /** In-flight crawl run id (web rows), null when idle. */
   runId: string | null;
   failedDocumentCount: number;
+  /** Services whose knowledge this source feeds — shown before pause/delete. */
+  services: ServiceRef[];
 };
 
 /**
@@ -184,7 +188,17 @@ export function SourceOverviewRowActions({ row }: { row: SourceOverviewActionRow
         onOpenChange={setConfirmOpen}
         contentClassName="sm:max-w-sm"
         title={tMenu("deleteTitle")}
-        description={tMenu("deleteBody", { name: row.name })}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>{tMenu("deleteBody", { name: row.name })}</span>
+            <AffectedServicesWarning
+              services={row.services}
+              anchor="knowledge"
+              description={tMenu("deleteAffectsServices")}
+            />
+          </>
+        }
         destructive
         pending={deleting}
         confirmLabel={deleting ? tMenu("deleting") : tMenu("deleteConfirm")}

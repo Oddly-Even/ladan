@@ -10,6 +10,7 @@ import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listBindingsForConnection } from "@/lib/grants/target-bindings";
 import { getProvisionDriftCommand } from "@/lib/commands/provisioning";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -53,9 +54,11 @@ export default async function OpenWebUiIntegrationPage() {
   // labels from already-loaded maps; the drift check is a local fingerprint
   // recompute (no downstream call), run in parallel per binding.
   const authz = await authzFromSession();
+  const allKeys = await listApiKeys();
   const grantById = new Map(
-    (await listApiKeys()).map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
+    allKeys.map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
   );
+  const serviceByGrant = await mapServicesByGrantIds(allKeys.map((k) => k.id));
   const endpointByUrl = new Map(
     servers.map((s) => [mcpEndpointFor(s.slug), { slug: s.slug, name: s.name }]),
   );
@@ -69,6 +72,7 @@ export default async function OpenWebUiIntegrationPage() {
         bindings.map(async (b): Promise<ProvisionedRow> => {
           const drift = await getProvisionDriftCommand(authz, b.apiKeyId);
           const grant = grantById.get(b.apiKeyId);
+          const owner = serviceByGrant.get(b.apiKeyId);
           return {
             apiKeyId: b.apiKeyId,
             grantName: grant?.name ?? b.apiKeyId,
@@ -79,6 +83,9 @@ export default async function OpenWebUiIntegrationPage() {
             endpoints: b.toolServerUrls
               .map((u) => endpointByUrl.get(u))
               .filter((e): e is { slug: string; name: string } => e != null),
+            service: owner
+              ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+              : null,
           };
         }),
       );

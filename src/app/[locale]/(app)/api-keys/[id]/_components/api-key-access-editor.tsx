@@ -7,9 +7,11 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { setApiKeyScopeAction } from "@/app/actions/api-keys";
+import { setApiKeyAccessMappingAction, setApiKeyScopeAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceOwnerNotice } from "../../../_components/service-refs";
 import { ScopeFields, SurfacesField, type CollectionOption } from "../../_components/scope-fields";
 import {
   EndUserAccessCard,
@@ -23,6 +25,10 @@ import {
  * oauth-mode endpoints). One atomic Save persists all of it via
  * `setApiKeyScopeAction`, so scope and the end-user plane stay one tab with one
  * button. Rotate/revoke/delete live separately in `ApiKeyManageActions`.
+ *
+ * SERVICE-OWNED grants swap the scope card for the owner notice — the service
+ * declares collections/capabilities/surfaces — while the end-user (ABAC) plane
+ * stays editable and saves through the mapping-only action.
  */
 export function ApiKeyAccessEditor({
   apiKeyId,
@@ -39,6 +45,7 @@ export function ApiKeyAccessEditor({
   defaultCompletionModelId,
   backingOAuthEndpoints,
   revoked,
+  service = null,
 }: {
   apiKeyId: string;
   surfaces: ApiKeySurface[];
@@ -58,6 +65,8 @@ export function ApiKeyAccessEditor({
   /** Oauth-mode endpoints that use this grant as their backing scope (drives the dormancy hint). */
   backingOAuthEndpoints: { slug: string; name: string }[];
   revoked: boolean;
+  /** Owning service — locks the scope axes and reroutes Save to the ABAC-only action. */
+  service?: ServiceRef | null;
 }) {
   const t = useTranslations("ApiKeys.detail");
   const tToast = useTranslations("ApiKeys.toast");
@@ -96,6 +105,26 @@ export function ApiKeyAccessEditor({
   }
 
   async function onSaveScope() {
+    // End-user plane: ABAC bindings + unmapped fallback. Sent on every save
+    // (full replace) so clearing the bindings works.
+    const bindings = access.bindings.filter((b) => b.claimValue.trim().length > 0 && b.tagKey);
+    if (service) {
+      // Scope axes are the service's declaration — only the ABAC plane saves.
+      setSavingScope(true);
+      try {
+        await setApiKeyAccessMappingAction(apiKeyId, {
+          bindings,
+          unmappedUserAccess: access.unmappedUserAccess,
+        });
+        toast.success(tToast("scopeSaved"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : tErr("updateFailed"));
+      } finally {
+        setSavingScope(false);
+      }
+      return;
+    }
     if (surfaces.size === 0) {
       toast.error(tErr("surfacesRequired"));
       return;
@@ -103,9 +132,6 @@ export function ApiKeyAccessEditor({
     setSavingScope(true);
     const collections = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const capabilities = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
-    // End-user plane: ABAC bindings + unmapped fallback. Sent on every save
-    // (full replace) so clearing the bindings works.
-    const bindings = access.bindings.filter((b) => b.claimValue.trim().length > 0 && b.tagKey);
     try {
       await setApiKeyScopeAction(apiKeyId, {
         surfaces: [...surfaces],
@@ -125,27 +151,31 @@ export function ApiKeyAccessEditor({
 
   return (
     <div className="grid gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("scopeSectionTitle")}</CardTitle>
-          <CardDescription>{t("scopeSectionSubtitle")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <SurfacesField surfaces={surfaces} onChange={setSurfaces} />
+      {service ? (
+        <ServiceOwnerNotice service={service} anchor="knowledge" />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("scopeSectionTitle")}</CardTitle>
+            <CardDescription>{t("scopeSectionSubtitle")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <SurfacesField surfaces={surfaces} onChange={setSurfaces} />
 
-          <ScopeFields
-            collections={collections}
-            selectedCollections={selectedCollections}
-            onToggleCollection={toggleCollection}
-            selectedCapabilities={selectedCapabilities}
-            onToggleCapability={toggleCapability}
-            reachableCapabilities={new Set(reachableCapabilities)}
-            reachableEndpoints={reachableEndpoints}
-            completionModels={completionModels}
-            defaultCompletionModelId={defaultCompletionModelId}
-          />
-        </CardContent>
-      </Card>
+            <ScopeFields
+              collections={collections}
+              selectedCollections={selectedCollections}
+              onToggleCollection={toggleCollection}
+              selectedCapabilities={selectedCapabilities}
+              onToggleCapability={toggleCapability}
+              reachableCapabilities={new Set(reachableCapabilities)}
+              reachableEndpoints={reachableEndpoints}
+              completionModels={completionModels}
+              defaultCompletionModelId={defaultCompletionModelId}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <EndUserAccessCard
         value={access}

@@ -9,6 +9,7 @@ import {
   listEneoConnectionsCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
+import { withServiceErrorTranslation } from "@/lib/services/error-i18n";
 
 const REVALIDATE_PATH = "/integrations/eneo";
 
@@ -36,7 +37,9 @@ export async function updateEneoConnectionAction(id: string, input: unknown) {
 }
 
 export async function deleteEneoConnectionAction(id: string) {
-  const res = await deleteEneoConnectionCommand(await authzFromSession(), id);
+  const res = await withServiceErrorTranslation(async () =>
+    deleteEneoConnectionCommand(await authzFromSession(), id),
+  );
   revalidatePath(REVALIDATE_PATH);
   return res;
 }

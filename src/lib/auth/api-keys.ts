@@ -42,6 +42,7 @@ import {
   collection,
   grantTargetBinding,
   resourceTag,
+  serviceChannel,
 } from "@/lib/db/schema";
 import { assertValidSurfaces, type ApiKeySurface } from "@/lib/auth/surfaces";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
@@ -117,6 +118,11 @@ export type ApiKeyListFilter = {
    * (headless — no binding, no chat surface). Omitted ⇒ all.
    */
   destination?: string;
+  /**
+   * Service ownership: a `service.id` (channels of that service) or `none`
+   * (standalone grants — not a channel of any service). Omitted ⇒ all.
+   */
+  service?: string;
 };
 
 type ListPage = { offset: number; limit: number };
@@ -328,6 +334,29 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
                 // sql`` comparison: the column is typed as today's vendor union,
                 // but the facet value is deployment data (any targetType string).
                 sql`${grantTargetBinding.targetType} = ${filter.destination}`,
+              ),
+            ),
+        ),
+      );
+    }
+  }
+  if (filter.service) {
+    const anyChannel = db
+      .select({ one: sql`1` })
+      .from(serviceChannel)
+      .where(eq(serviceChannel.apiKeyId, apiKey.id));
+    if (filter.service === "none") {
+      conds.push(notExists(anyChannel));
+    } else {
+      conds.push(
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(serviceChannel)
+            .where(
+              and(
+                eq(serviceChannel.apiKeyId, apiKey.id),
+                eq(serviceChannel.serviceId, filter.service),
               ),
             ),
         ),

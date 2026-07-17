@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link } from "@/i18n/navigation";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
 import type { AuditTableRow } from "./audit-table";
 
 /**
@@ -123,6 +124,11 @@ function AuditEventDetail({ row }: { row: AuditTableRow }) {
                 <Mono>{row.actorRef}</Mono>
               )
             ) : null}
+            {/* The api-key actor is a service channel — name the service, keep
+                the raw grant ref above for technical traceability. */}
+            {row.actorService ? (
+              <ServiceChip service={row.actorService} anchor="channels" className="w-fit" />
+            ) : null}
           </span>
         </Field>
 
@@ -136,6 +142,9 @@ function AuditEventDetail({ row }: { row: AuditTableRow }) {
               ) : null}
               {row.targetId && (row.targetName || !row.targetHref) ? (
                 <Mono>{row.targetId}</Mono>
+              ) : null}
+              {row.targetService ? (
+                <ServiceChip service={row.targetService} anchor="channels" className="w-fit" />
               ) : null}
             </span>
           </Field>

@@ -12,6 +12,7 @@ import {
   updateCollectionCommand,
 } from "@/lib/commands/collections";
 import { runBulk, type BulkResult } from "@/lib/commands/bulk";
+import { withServiceErrorTranslation } from "@/lib/services/error-i18n";
 
 export async function listCollectionsAction() {
   return listCollectionsCommand(await authzFromSession());
@@ -41,7 +42,9 @@ export async function updateCollectionAction(slug: string, input: unknown) {
 }
 
 export async function deleteCollectionAction(slug: string) {
-  const res = await deleteCollectionCommand(await authzFromSession(), slug);
+  const res = await withServiceErrorTranslation(async () =>
+    deleteCollectionCommand(await authzFromSession(), slug),
+  );
   revalidatePath("/");
   revalidatePath("/collections");
   return res;
@@ -54,7 +57,9 @@ export async function deleteCollectionAction(slug: string) {
 export async function bulkDeleteCollectionsAction(slugs: string[]): Promise<BulkResult> {
   const authz = await authzFromSession();
   authz.require("delete", "Collection");
-  const result = await runBulk(slugs, (slug) => deleteCollectionCommand(authz, slug));
+  const result = await runBulk(slugs, (slug) =>
+    withServiceErrorTranslation(() => deleteCollectionCommand(authz, slug)),
+  );
   revalidatePath("/");
   revalidatePath("/collections");
   revalidatePath("/mcp-servers");

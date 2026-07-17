@@ -4,6 +4,8 @@ import { KeyRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChip } from "../../../_components/service-refs";
 import { ApiKeyNameEditor } from "./api-key-name-editor";
 
 /**
@@ -23,6 +25,7 @@ export async function ApiKeyDetailHeader({
   collectionCount,
   lastUsedAt,
   revoked,
+  service,
 }: {
   apiKeyId: string;
   name: string;
@@ -34,6 +37,8 @@ export async function ApiKeyDetailHeader({
   collectionCount: number;
   lastUsedAt: Date | null;
   revoked: boolean;
+  /** Owning service when the grant is a service channel. */
+  service?: ServiceRef | null;
 }) {
   const [tList, tScope, fmt] = await Promise.all([
     getTranslations("ApiKeys.list"),
@@ -52,8 +57,16 @@ export async function ApiKeyDetailHeader({
       </h1>
 
       {/* Metadata takes only the leftover space (basis-0 grow) and clips inside
-          it, so a narrow window squeezes this before the name or the status. */}
-      <span className="text-muted-foreground flex min-w-0 flex-[1_1_0] items-center gap-2 overflow-hidden font-mono text-[12px] whitespace-nowrap [&>*]:shrink-0">
+          it, so a narrow window squeezes this before the name or the status.
+          The service chip lives INSIDE this clip zone — as a separate shrink-0
+          sibling it would add unshrinkable min-content to the row. `w-0` is
+          load-bearing: with only basis-0, the span's one-line nowrap content
+          still propagates as intrinsic min-content, stretching the whole
+          detail column past the pane (horizontal page overflow); a definite
+          zero width makes its contribution zero so the row can never be wider
+          than icon + name + status. */}
+      <span className="text-muted-foreground flex w-0 min-w-0 flex-[1_1_0] items-center gap-2 overflow-hidden font-mono text-[12px] whitespace-nowrap [&>*]:shrink-0">
+        {service ? <ServiceChip service={service} anchor="channels" /> : null}
         <span>{tList("preview", { token: tokenPreview })}</span>
         <span aria-hidden>·</span>
         {surfaces.map((s) => (

@@ -24,6 +24,8 @@ import { KeysWithAccessPanel, type GrantOnEndpointRow } from "./_components/keys
 import { AuthModeBadge } from "../auth-mode-badge";
 import { ManagementBadge } from "../management-badge";
 import { anyToolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
+import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 import type { AppLocale } from "@/i18n/routing";
 import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
 import { ToolListReveal } from "./_components/tool-list-reveal";
@@ -118,20 +120,33 @@ export default async function McpServerDetailPage({
   // anything — list those. Keeps unscoped keys off the management endpoint,
   // whose surface is entirely explicit-only.
   const toolKinds = tools.map((tool) => tool.kind);
-  const keysWithAccess: GrantOnEndpointRow[] = allKeys
-    .filter(
-      (k) =>
-        k.revokedAt === null &&
-        k.surfaces.includes("mcp") &&
-        anyToolKindAllowedByCapabilities(toolKinds, k.capabilities),
-    )
-    .map((k) => ({
+  const reachingKeys = allKeys.filter(
+    (k) =>
+      k.revokedAt === null &&
+      k.surfaces.includes("mcp") &&
+      anyToolKindAllowedByCapabilities(toolKinds, k.capabilities),
+  );
+  // Label each grant by its owning service — the endpoint's config/deletion
+  // impact is expressed in services, not raw credentials.
+  const serviceByGrant = await mapServicesByGrantIds(reachingKeys.map((k) => k.id));
+  const keysWithAccess: GrantOnEndpointRow[] = reachingKeys.map((k) => {
+    const owner = serviceByGrant.get(k.id);
+    return {
       id: k.id,
       name: k.name,
       tokenPreview: k.tokenPreview,
       revoked: k.revokedAt !== null,
       ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
-    }));
+      service: owner
+        ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+        : null,
+    };
+  });
+  const affectedServices = [
+    ...new Map(
+      keysWithAccess.flatMap((k) => (k.service ? [[k.service.id, k.service] as const] : [])),
+    ).values(),
+  ];
 
   // The editable surface on this read-only page: the server's tool + model
   // configuration (toggles, synthesis / judge / rerank / groundedness model
@@ -221,13 +236,22 @@ export default async function McpServerDetailPage({
         }
         configuration={
           templateForUi && formOptions ? (
-            <EndpointConfigCard
-              serverSlug={server.slug}
-              template={templateForUi}
-              initialValues={server.parameterValues ?? {}}
-              modelOptions={formOptions.modelOptions}
-              collectionOptions={formOptions.collectionOptions}
-            />
+            <div className="grid gap-4">
+              {/* Reconfiguring the endpoint changes the tool surface every
+                  listed service reaches through its channel grants. */}
+              <AffectedServicesWarning
+                services={affectedServices}
+                anchor="channels"
+                description={t("configAffectsServices")}
+              />
+              <EndpointConfigCard
+                serverSlug={server.slug}
+                template={templateForUi}
+                initialValues={server.parameterValues ?? {}}
+                modelOptions={formOptions.modelOptions}
+                collectionOptions={formOptions.collectionOptions}
+              />
+            </div>
           ) : null
         }
         tools={

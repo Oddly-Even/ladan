@@ -19,10 +19,11 @@
  * `recordQuerySignal` is NOT — it also backs Insikter gap-mining and the
  * personal-data explainability duty.
  */
-import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, ilike, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, collection, querySignal, usageEvent } from "@/lib/db/schema";
+import { apiKey, collection, querySignal, serviceChannel, usageEvent } from "@/lib/db/schema";
+import { mapServicesByGrantIds, type ServiceRef } from "@/lib/services/relations";
 import { langfuseTraceUrl } from "@/lib/audit/trace-url";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
 import type { GrantCostByCurrency } from "@/lib/usage/summary";
@@ -39,6 +40,8 @@ const PERIOD_MS: Record<Exclude<SessionPeriod, "all">, number> = {
 export type SessionListOptions = {
   /** Restrict to one grant (the per-grant tab). Omit for the cross-grant browser. */
   grantId?: string;
+  /** Restrict to sessions whose grant is a channel of this service. */
+  serviceId?: string;
   /** Rolling window relative to now, matched on row `ts`. */
   period?: SessionPeriod;
   /** Case-insensitive substring on the (redacted) query text. */
@@ -48,6 +51,8 @@ export type SessionListOptions = {
 export type SessionSummary = {
   sessionId: string;
   grant: { id: string; name: string } | null;
+  /** The grant's owning service, or null for a standalone grant. */
+  service: ServiceRef | null;
   firstTs: string;
   lastTs: string;
   callCount: number;
@@ -64,6 +69,21 @@ export type SessionListResult = {
 function buildWhere(opts: SessionListOptions) {
   const clauses = [isNotNull(querySignal.mcpSessionId)];
   if (opts.grantId) clauses.push(eq(querySignal.apiKeyId, opts.grantId));
+  if (opts.serviceId) {
+    clauses.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(serviceChannel)
+          .where(
+            and(
+              eq(serviceChannel.apiKeyId, querySignal.apiKeyId),
+              eq(serviceChannel.serviceId, opts.serviceId),
+            ),
+          ),
+      ),
+    );
+  }
   if (opts.period && opts.period !== "all") {
     clauses.push(gte(querySignal.ts, new Date(Date.now() - PERIOD_MS[opts.period])));
   }
@@ -109,15 +129,22 @@ export async function listSessions(
 
   const sessionIds = rows.map((r) => r.sessionId).filter((s): s is string => s !== null);
   const grantIds = rows.map((r) => r.apiKeyId).filter((g): g is string => g !== null);
-  const [costBySession, grantNames] = await Promise.all([
+  const [costBySession, grantNames, serviceByGrant] = await Promise.all([
     sessionCostMap(sessionIds),
     grantNameMap(grantIds),
+    mapServicesByGrantIds(grantIds),
   ]);
 
   return {
     rows: rows.map((r) => ({
       sessionId: r.sessionId as string,
       grant: r.apiKeyId ? { id: r.apiKeyId, name: grantNames.get(r.apiKeyId) ?? r.apiKeyId } : null,
+      service: (() => {
+        const owner = r.apiKeyId ? serviceByGrant.get(r.apiKeyId) : undefined;
+        return owner
+          ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+          : null;
+      })(),
       firstTs: new Date(r.firstTs).toISOString(),
       lastTs: new Date(r.lastTs).toISOString(),
       callCount: r.callCount,

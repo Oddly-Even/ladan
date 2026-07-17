@@ -2,13 +2,16 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Blocks } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { FlowData } from "@/lib/chain/flow-data";
 
-type Selection = { lane: "sources" | "spaces" | "deliveries" | "tools"; id: string } | null;
+type Selection = {
+  lane: "sources" | "spaces" | "deliveries" | "tools" | "service";
+  id: string;
+} | null;
 
 /** Legibility cap per lane — beyond it the lane links to its plane page. */
 const LANE_CAP = 40;
@@ -40,7 +43,21 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
 
     // Resolve the selection to a seed set of spaces (the pipeline's hub lane),
     // then expand outward in both directions.
-    if (selection.lane === "sources") {
+    if (selection.lane === "service") {
+      // The service lens: seed with exactly the service's declared chain — its
+      // channel grants and knowledge spaces — then let the outward expansion
+      // below light the sources and tools that serve them. The deliveries lane
+      // stays clamped to the service's own channels.
+      const service = data.services.find((s) => s.id === selection.id);
+      if (service) {
+        for (const id of service.deliveryIds) {
+          deliveryIds.add(id);
+          const delivery = data.deliveries.find((d) => d.id === id);
+          if (delivery?.toolKey) toolKeys.add(delivery.toolKey);
+        }
+        for (const id of service.spaceIds) spaceIds.add(id);
+      }
+    } else if (selection.lane === "sources") {
       const source = data.sources.find((s) => s.id === selection.id);
       if (source) {
         sourceIds.add(source.id);
@@ -74,7 +91,11 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
     if (selection.lane !== "sources") {
       for (const s of data.sources) if (spaceIds.has(s.collectionId)) sourceIds.add(s.id);
     }
-    if (selection.lane !== "deliveries" && selection.lane !== "tools") {
+    if (
+      selection.lane !== "deliveries" &&
+      selection.lane !== "tools" &&
+      selection.lane !== "service"
+    ) {
       for (const d of data.deliveries) {
         if ([...spaceIds].some((id) => reaches(d, id))) {
           deliveryIds.add(d.id);
@@ -136,138 +157,168 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
   const showTopics = topicCards.length > 0;
 
   return (
-    <div ref={boardRef} className="grid scroll-mt-16 gap-4 md:grid-cols-2 xl:grid-cols-4">
-      {showTopics ? (
-        <Lane
-          title={t("lanes.topics")}
-          hint={t("lanes.hint.sources")}
-          count={topicCards.length}
-          connectedCount={null}
-          moreHref="/sources"
-          moreLabel={t("more", { count: Math.max(0, topicCards.length - LANE_CAP) })}
-          emptyLabel={t("empty.sources")}
-          className={laneClass}
-        >
-          {topicCards.slice(0, LANE_CAP).map((topic) => {
-            const space = spaceById.get(topic.spaceId);
+    <div className="grid gap-3">
+      {data.services.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-muted-foreground mr-1 text-[11.5px] font-medium tracking-wide uppercase">
+            {t("serviceLens.label")}
+          </span>
+          {data.services.map((service) => {
+            const active = selection?.lane === "service" && selection.id === service.id;
             return (
-              <TopicCard
-                key={topic.id}
-                label={topic.label}
-                sub={`${t("topicDocs", { count: topic.docCount })}${
-                  connected && connected.spaceIds.size > 1 && space ? ` · ${space.name}` : ""
-                }`}
-                href={space ? `/collections/${space.slug}` : "/collections"}
-              />
+              <button
+                key={service.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggle("service", service.id)}
+                className={cn(
+                  "inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11.5px] transition-colors",
+                  active
+                    ? "border-brand bg-brand-muted text-brand-strong font-medium"
+                    : "border-border text-muted-foreground hover:text-foreground hover:bg-surface-2",
+                )}
+              >
+                <Blocks className="size-3" strokeWidth={1.75} aria-hidden />
+                <span className="max-w-40 truncate">{service.name}</span>
+              </button>
             );
           })}
-        </Lane>
-      ) : (
+        </div>
+      ) : null}
+
+      <div ref={boardRef} className="grid scroll-mt-16 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {showTopics ? (
+          <Lane
+            title={t("lanes.topics")}
+            hint={t("lanes.hint.sources")}
+            count={topicCards.length}
+            connectedCount={null}
+            moreHref="/sources"
+            moreLabel={t("more", { count: Math.max(0, topicCards.length - LANE_CAP) })}
+            emptyLabel={t("empty.sources")}
+            className={laneClass}
+          >
+            {topicCards.slice(0, LANE_CAP).map((topic) => {
+              const space = spaceById.get(topic.spaceId);
+              return (
+                <TopicCard
+                  key={topic.id}
+                  label={topic.label}
+                  sub={`${t("topicDocs", { count: topic.docCount })}${
+                    connected && connected.spaceIds.size > 1 && space ? ` · ${space.name}` : ""
+                  }`}
+                  href={space ? `/collections/${space.slug}` : "/collections"}
+                />
+              );
+            })}
+          </Lane>
+        ) : (
+          <Lane
+            title={t("lanes.sources")}
+            hint={t("lanes.hint.sources")}
+            count={data.sources.length}
+            connectedCount={connected ? connected.sourceIds.size : null}
+            moreHref="/sources"
+            moreLabel={t("more", { count: Math.max(0, data.sources.length - LANE_CAP) })}
+            emptyLabel={t("empty.sources")}
+            emptyCta={showCtas ? { href: "/sources", label: t("empty.sourcesCta") } : null}
+            className={laneClass}
+          >
+            {sources.slice(0, LANE_CAP).map((source) => (
+              <FlowCard
+                key={source.id}
+                title={source.name}
+                sub={t(`kind.${source.kind}`)}
+                href={`/sources/${source.id}`}
+                openLabel={t("open")}
+                warning={source.attention}
+                selected={selection?.lane === "sources" && selection.id === source.id}
+                dimmed={connected !== null && !connected.sourceIds.has(source.id)}
+                onSelect={() => toggle("sources", source.id)}
+              />
+            ))}
+          </Lane>
+        )}
+
         <Lane
-          title={t("lanes.sources")}
-          hint={t("lanes.hint.sources")}
-          count={data.sources.length}
-          connectedCount={connected ? connected.sourceIds.size : null}
-          moreHref="/sources"
-          moreLabel={t("more", { count: Math.max(0, data.sources.length - LANE_CAP) })}
-          emptyLabel={t("empty.sources")}
-          emptyCta={showCtas ? { href: "/sources", label: t("empty.sourcesCta") } : null}
+          title={t("lanes.spaces")}
+          hint={t("lanes.hint.spaces")}
+          count={data.spaces.length}
+          connectedCount={connected ? connected.spaceIds.size : null}
+          moreHref="/collections"
+          moreLabel={t("more", { count: Math.max(0, data.spaces.length - LANE_CAP) })}
+          emptyLabel={t("empty.spaces")}
+          emptyCta={showCtas ? { href: "/collections", label: t("empty.spacesCta") } : null}
           className={laneClass}
         >
-          {sources.slice(0, LANE_CAP).map((source) => (
+          {spaces.slice(0, LANE_CAP).map((space) => (
             <FlowCard
-              key={source.id}
-              title={source.name}
-              sub={t(`kind.${source.kind}`)}
-              href={`/sources/${source.id}`}
+              key={space.id}
+              title={space.name}
+              sub={space.slug}
+              href={`/collections/${space.slug}`}
               openLabel={t("open")}
-              warning={source.attention}
-              selected={selection?.lane === "sources" && selection.id === source.id}
-              dimmed={connected !== null && !connected.sourceIds.has(source.id)}
-              onSelect={() => toggle("sources", source.id)}
+              selected={selection?.lane === "spaces" && selection.id === space.id}
+              dimmed={connected !== null && !connected.spaceIds.has(space.id)}
+              onSelect={() => toggle("spaces", space.id)}
             />
           ))}
         </Lane>
-      )}
 
-      <Lane
-        title={t("lanes.spaces")}
-        hint={t("lanes.hint.spaces")}
-        count={data.spaces.length}
-        connectedCount={connected ? connected.spaceIds.size : null}
-        moreHref="/collections"
-        moreLabel={t("more", { count: Math.max(0, data.spaces.length - LANE_CAP) })}
-        emptyLabel={t("empty.spaces")}
-        emptyCta={showCtas ? { href: "/collections", label: t("empty.spacesCta") } : null}
-        className={laneClass}
-      >
-        {spaces.slice(0, LANE_CAP).map((space) => (
-          <FlowCard
-            key={space.id}
-            title={space.name}
-            sub={space.slug}
-            href={`/collections/${space.slug}`}
-            openLabel={t("open")}
-            selected={selection?.lane === "spaces" && selection.id === space.id}
-            dimmed={connected !== null && !connected.spaceIds.has(space.id)}
-            onSelect={() => toggle("spaces", space.id)}
-          />
-        ))}
-      </Lane>
+        <Lane
+          title={t("lanes.deliveries")}
+          hint={t("lanes.hint.deliveries")}
+          count={data.deliveries.length}
+          connectedCount={connected ? connected.deliveryIds.size : null}
+          moreHref="/api-keys"
+          moreLabel={t("more", { count: Math.max(0, data.deliveries.length - LANE_CAP) })}
+          emptyLabel={t("empty.deliveries")}
+          emptyCta={showCtas ? { href: "/api-keys", label: t("empty.deliveriesCta") } : null}
+          className={laneClass}
+        >
+          {deliveries.slice(0, LANE_CAP).map((delivery) => (
+            <FlowCard
+              key={delivery.id}
+              title={delivery.name}
+              sub={
+                delivery.spaceIds.length === 0
+                  ? t("allSpaces")
+                  : t("spaceCount", { count: delivery.spaceIds.length })
+              }
+              href={`/api-keys/${delivery.id}`}
+              openLabel={t("open")}
+              selected={selection?.lane === "deliveries" && selection.id === delivery.id}
+              dimmed={connected !== null && !connected.deliveryIds.has(delivery.id)}
+              onSelect={() => toggle("deliveries", delivery.id)}
+            />
+          ))}
+        </Lane>
 
-      <Lane
-        title={t("lanes.deliveries")}
-        hint={t("lanes.hint.deliveries")}
-        count={data.deliveries.length}
-        connectedCount={connected ? connected.deliveryIds.size : null}
-        moreHref="/api-keys"
-        moreLabel={t("more", { count: Math.max(0, data.deliveries.length - LANE_CAP) })}
-        emptyLabel={t("empty.deliveries")}
-        emptyCta={showCtas ? { href: "/api-keys", label: t("empty.deliveriesCta") } : null}
-        className={laneClass}
-      >
-        {deliveries.slice(0, LANE_CAP).map((delivery) => (
-          <FlowCard
-            key={delivery.id}
-            title={delivery.name}
-            sub={
-              delivery.spaceIds.length === 0
-                ? t("allSpaces")
-                : t("spaceCount", { count: delivery.spaceIds.length })
-            }
-            href={`/api-keys/${delivery.id}`}
-            openLabel={t("open")}
-            selected={selection?.lane === "deliveries" && selection.id === delivery.id}
-            dimmed={connected !== null && !connected.deliveryIds.has(delivery.id)}
-            onSelect={() => toggle("deliveries", delivery.id)}
-          />
-        ))}
-      </Lane>
-
-      <Lane
-        title={t("lanes.tools")}
-        hint={t("lanes.hint.tools")}
-        count={data.tools.length}
-        connectedCount={connected ? connected.toolKeys.size : null}
-        moreHref="/api-keys"
-        moreLabel={t("more", { count: Math.max(0, data.tools.length - LANE_CAP) })}
-        emptyLabel={t("empty.tools")}
-        emptyCta={showCtas ? { href: "/integrations", label: t("empty.toolsCta") } : null}
-        className={laneClass}
-      >
-        {tools.slice(0, LANE_CAP).map((tool) => (
-          <FlowCard
-            key={tool.key}
-            title={tool.label}
-            sub={tool.vendor}
-            href={tool.href}
-            openLabel={t("open")}
-            selected={selection?.lane === "tools" && selection.id === tool.key}
-            dimmed={connected !== null && !connected.toolKeys.has(tool.key)}
-            onSelect={() => toggle("tools", tool.key)}
-          />
-        ))}
-      </Lane>
+        <Lane
+          title={t("lanes.tools")}
+          hint={t("lanes.hint.tools")}
+          count={data.tools.length}
+          connectedCount={connected ? connected.toolKeys.size : null}
+          moreHref="/api-keys"
+          moreLabel={t("more", { count: Math.max(0, data.tools.length - LANE_CAP) })}
+          emptyLabel={t("empty.tools")}
+          emptyCta={showCtas ? { href: "/integrations", label: t("empty.toolsCta") } : null}
+          className={laneClass}
+        >
+          {tools.slice(0, LANE_CAP).map((tool) => (
+            <FlowCard
+              key={tool.key}
+              title={tool.label}
+              sub={tool.vendor}
+              href={tool.href}
+              openLabel={t("open")}
+              selected={selection?.lane === "tools" && selection.id === tool.key}
+              dimmed={connected !== null && !connected.toolKeys.has(tool.key)}
+              onSelect={() => toggle("tools", tool.key)}
+            />
+          ))}
+        </Lane>
+      </div>
     </div>
   );
 }

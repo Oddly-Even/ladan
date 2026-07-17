@@ -13,6 +13,9 @@ export type ApiKeyPanelDestination =
   | { type: "chat" }
   | null;
 
+/** The owning service when the grant is a service channel (serializable). */
+export type ApiKeyPanelService = { id: string; slug: string; name: string; archived: boolean };
+
 /**
  * Serializable row for the Åtkomster master panel. Deliberately excludes the
  * old table's enrichment (cost, bindings, creators) — the panel row only needs
@@ -35,11 +38,14 @@ export type ApiKeyPanelRow = {
   groupKey: string | null;
   groupSize: number;
   destination: ApiKeyPanelDestination;
+  /** Owning service, or null for a standalone grant. */
+  service: ApiKeyPanelService | null;
 };
 
 export function toApiKeyPanelRow(
   k: ApiKeyWithScope & { groupKey: string | null; groupSize: number },
   destination: ApiKeyPanelDestination,
+  service: ApiKeyPanelService | null,
 ): ApiKeyPanelRow {
   return {
     id: k.id,
@@ -52,5 +58,6 @@ export function toApiKeyPanelRow(
     groupKey: k.groupKey,
     groupSize: k.groupSize,
     destination,
+    service,
   };
 }

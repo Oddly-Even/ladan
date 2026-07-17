@@ -24,6 +24,7 @@ import {
   updateOpenWebUiContentCommand,
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
+import { withServiceErrorTranslation } from "@/lib/services/error-i18n";
 
 const REVALIDATE_PATH = "/integrations/openwebui";
 const CONTENT_PATH = "/integrations/openwebui/content";
@@ -71,7 +72,9 @@ export async function updateOpenWebUiConnectionAction(id: string, input: unknown
 }
 
 export async function deleteOpenWebUiConnectionAction(id: string) {
-  const res = await deleteOpenWebUiConnectionCommand(await authzFromSession(), id);
+  const res = await withServiceErrorTranslation(async () =>
+    deleteOpenWebUiConnectionCommand(await authzFromSession(), id),
+  );
   revalidatePath(REVALIDATE_PATH);
   return res;
 }

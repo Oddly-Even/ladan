@@ -16,6 +16,7 @@ import {
 } from "@/lib/providers/collections";
 import { addResourceTags, replaceResourceTags, type ResourceTagScope } from "@/lib/resource-tags";
 import { db } from "@/lib/db/client";
+import { assertCollectionNotServiceAttached } from "@/lib/services/ownership";
 import { actorFields } from "./audit";
 
 /**
@@ -156,7 +157,13 @@ export async function setCollectionContentTagsCommand(
 }
 
 export async function deleteCollectionCommand(authz: AuthzContext, slug: string) {
-  await requireWritableCollection(authz, "delete", slug);
+  const collectionId = await requireWritableCollection(authz, "delete", slug);
+  // A collection that is a service's declared knowledge cannot be deleted —
+  // deleting it would hollow out the service's policy behind its back. Detach
+  // it from the service(s) first. Runs before the audit row so a blocked
+  // attempt is a clean error, and covers the web action, the MCP op, and the
+  // bulk delete alike.
+  if (collectionId) await assertCollectionNotServiceAttached(collectionId);
   return withAudit(
     {
       action: "admin.collection.delete",

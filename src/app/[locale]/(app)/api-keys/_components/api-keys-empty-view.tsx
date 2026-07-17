@@ -97,7 +97,13 @@ export function ApiKeysEmptyView({
         />
 
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <NewApiKeyDialog collections={collections} triggerLabel={t("ctaDeliver")} />
+          {/* Services own the operator journey — the primary entrance builds a
+              service (which mints its own channel grants); hand-minted access
+              is the standalone/advanced path. */}
+          <Button nativeButton={false} render={<Link href="/services/new" />}>
+            {t("ctaCreateService")}
+          </Button>
+          <NewApiKeyDialog collections={collections} triggerLabel={t("ctaStandalone")} />
           <Button variant="outline" nativeButton={false} render={<Link href="/integrations" />}>
             {t("ctaConnectTool")}
           </Button>

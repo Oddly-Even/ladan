@@ -33,6 +33,7 @@ import {
   resolveOpenWebUiContent,
   upsertOpenWebUiContentOverrides,
 } from "@/lib/openwebui/content";
+import { assertConnectionHasNoBindings } from "@/lib/services/ownership";
 import { actorFields } from "./audit";
 
 export function listOpenWebUiConnectionsCommand(authz: AuthzContext) {
@@ -235,6 +236,11 @@ export function deleteOpenWebUiConnectionCommand(authz: AuthzContext, id: string
       targetId: id,
       params: { id },
     },
-    () => deleteConnection(id),
+    async () => {
+      // Deleting the connection would strand every bearer installed through
+      // it — unpublish/unprovision the listed grants first.
+      await assertConnectionHasNoBindings(id);
+      return deleteConnection(id);
+    },
   );
 }

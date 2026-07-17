@@ -16,12 +16,17 @@ import {
   syncGrantProvisioningAction,
   syncGrantsProvisioningAction,
 } from "@/app/actions/provisioning";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
 
 /**
  * A normalized provisioned-grant row, built by each integration page from its
  * `grant_target_binding` records + drift state. OpenWebUI maps a model to the
  * primary slot; Eneo maps a space (primary) + assistant (secondary). The shared
- * shape keeps the OWUI/Eneo tables identical.
+ * shape keeps the OWUI/Eneo tables identical. Service-owned rows lead with the
+ * service (the operator object); the grant is the technical detail. Sync (row
+ * + bulk) dispatches through the service command for owned rows, so operation
+ * errors and timestamps stay truthful.
  */
 export type ProvisionedRow = {
   apiKeyId: string;
@@ -34,6 +39,8 @@ export type ProvisionedRow = {
   secondaryLabel?: string;
   secondaryBadge?: string;
   endpoints: { slug: string; name: string }[];
+  /** Owning service when the provisioned grant is a service channel. */
+  service: ServiceRef | null;
 };
 
 /**
@@ -66,6 +73,17 @@ export function ProvisionedGrants({
 
   const columns = React.useMemo<ColumnDef<ProvisionedRow>[]>(() => {
     const cols: ColumnDef<ProvisionedRow>[] = [
+      {
+        id: "service",
+        header: t("serviceHeader"),
+        meta: { truncate: true, minWidth: "min-w-[10rem]" },
+        cell: ({ row }) =>
+          row.original.service ? (
+            <ServiceChip service={row.original.service} anchor="channels" />
+          ) : (
+            <span className="text-muted-foreground text-[12px]">{t("serviceStandalone")}</span>
+          ),
+      },
       {
         id: "primary",
         header: primaryHeader,

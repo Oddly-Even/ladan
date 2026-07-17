@@ -7,6 +7,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SourceHealthEntry } from "@/lib/health/source-overview-types";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 import { KIND_ICON } from "./source-kind-icon";
 
 /**
@@ -15,7 +17,16 @@ import { KIND_ICON } from "./source-kind-icon";
  * crawl log for web, the source's own page otherwise). We deliberately link to
  * existing surfaces rather than mint per-row retry mutations here.
  */
-export function AttentionList({ entries, total }: { entries: SourceHealthEntry[]; total: number }) {
+export function AttentionList({
+  entries,
+  total,
+  servicesBySlug = {},
+}: {
+  entries: SourceHealthEntry[];
+  total: number;
+  /** Consuming services per collection slug — whose answers this failure degrades. */
+  servicesBySlug?: Record<string, ServiceRef[]>;
+}) {
   const t = useTranslations("Health.attention");
   const tKind = useTranslations("Health.kind");
 
@@ -59,6 +70,14 @@ export function AttentionList({ entries, total }: { entries: SourceHealthEntry[]
                   </span>
                 </div>
                 <p className="text-muted-foreground truncate text-[12px]">{e.reason}</p>
+                {(servicesBySlug[e.collectionSlug] ?? []).length > 0 ? (
+                  <ServiceChips
+                    services={servicesBySlug[e.collectionSlug]!}
+                    anchor="knowledge"
+                    max={3}
+                    className="mt-0.5"
+                  />
+                ) : null}
               </div>
               {e.href ? (
                 <Button

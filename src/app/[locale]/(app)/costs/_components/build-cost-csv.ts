@@ -106,16 +106,39 @@ export function buildCostCsv({
   }
   lines.push("");
 
-  // Section 3 — per åtkomst (rolling 30).
+  // Section 3 — per åtkomst (rolling 30), with service attribution columns so
+  // a spreadsheet can pivot spend per operator-facing service.
   row(`${t("grantHeading")} (${t("rollingTag")})`);
-  row(t("colCredential"), t("colSurface"), "Valuta", t("colSpend"), t("colShare"));
-  const accessRow = (credential: string, surface: string, amounts: AccessAmount[]) => {
+  row(
+    t("colCredential"),
+    t("colSurface"),
+    t("csvServiceId"),
+    t("csvServiceSlug"),
+    t("csvServiceName"),
+    t("csvChannel"),
+    t("csvGrantId"),
+    "Valuta",
+    t("colSpend"),
+    t("colShare"),
+  );
+  const accessRow = (
+    credential: string,
+    surface: string,
+    service: { id: string; slug: string; name: string; channelLabel: string } | null,
+    grantId: string,
+    amounts: AccessAmount[],
+  ) => {
     amounts.forEach((a, i) => {
       const denom = access.totalByCurrency.get(a.currency) ?? 0;
       const share = denom > 0 ? Math.round((a.costTotal / denom) * 100) : 0;
       row(
         i === 0 ? credential : "",
         i === 0 ? surface : "",
+        i === 0 && service ? service.id : "",
+        i === 0 && service ? service.slug : "",
+        i === 0 && service ? service.name : "",
+        i === 0 && service ? service.channelLabel : "",
+        i === 0 ? grantId : "",
         a.currency,
         amt(a.costTotal),
         `${share}%`,
@@ -127,10 +150,23 @@ export function buildCostCsv({
     const name = g.name ?? t("grantDeleted");
     const credential = g.groupLabel ?? name;
     const surface = g.groupLabel ? [surf, name].filter(Boolean).join(" · ") : (surf ?? "");
-    accessRow(credential, surface, g.amounts);
+    accessRow(
+      credential,
+      surface,
+      g.service
+        ? {
+            id: g.service.id,
+            slug: g.service.slug,
+            name: g.service.name,
+            channelLabel: g.service.channelLabel,
+          }
+        : null,
+      g.apiKeyId,
+      g.amounts,
+    );
   }
   if (access.internal.length > 0) {
-    accessRow(t("internalRow.title"), t("internalRow.surface"), access.internal);
+    accessRow(t("internalRow.title"), t("internalRow.surface"), null, "", access.internal);
   }
 
   return lines.join("\n") + "\n";

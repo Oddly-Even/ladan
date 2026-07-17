@@ -37,6 +37,7 @@ import {
   WizardStepHeader,
   type WizardStepItem,
 } from "../../_components/wizard";
+import { ServiceOwnerNotice } from "../../_components/service-refs";
 import type { CollectionView, EndpointView, ModelView } from "./completion-endpoints-client";
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -121,6 +122,12 @@ export function EndpointWizard({
   const tw = useTranslations("CompletionEndpoints.wizard");
   const tCommon = useTranslations("Common");
 
+  // A service channel's knowledge scope (collections/capabilities) is the
+  // service's declaration — the pickers are replaced by the owner notice and
+  // the save payload never touches those axes. Operational config (model,
+  // limits, Turnstile, naming, enabled) stays editable with an impact notice.
+  const ownerService = editing?.service ?? null;
+
   const [step, setStep] = useState<WizardStep>(1);
   // Highest step reached — lets the rail offer forward jumps once visited (and all
   // steps immediately when editing, since the form is pre-filled and valid).
@@ -193,8 +200,14 @@ export function EndpointWizard({
           // Full replace: "" ⇒ null clears (same-as-chat / deployment default).
           toolCompletionModelId: form.toolCompletionModelId || null,
           transcriptionModelId: form.transcriptionModelId || null,
-          collections: form.collectionIds,
-          ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
+          // Scope axes are omitted for a service-owned endpoint — the service
+          // declares them, and the command rejects edits anyway.
+          ...(ownerService
+            ? {}
+            : {
+                collections: form.collectionIds,
+                ...(form.capabilities.length > 0 ? { capabilities: form.capabilities } : {}),
+              }),
           ...access,
         });
         toast.success(t("toast.updated"));
@@ -302,9 +315,17 @@ export function EndpointWizard({
                     description={tw("step1Description")}
                     indicator={tw("stepIndicator", { current: 1, total: LAST_STEP })}
                   />
-                  <Callout variant="info" icon={<Info />} title={t("form.newTitle")}>
-                    {tw("intro")}
-                  </Callout>
+                  {ownerService ? (
+                    <ServiceOwnerNotice
+                      service={ownerService}
+                      anchor="channels"
+                      description={tw("serviceOwnedImpact", { service: ownerService.name })}
+                    />
+                  ) : (
+                    <Callout variant="info" icon={<Info />} title={t("form.newTitle")}>
+                      {tw("intro")}
+                    </Callout>
+                  )}
                   <div className="grid gap-2">
                     <Label htmlFor="ce-name">{t("form.name")}</Label>
                     <Input
@@ -420,55 +441,65 @@ export function EndpointWizard({
                     description={tw("step3Description")}
                     indicator={tw("stepIndicator", { current: 3, total: LAST_STEP })}
                   />
-                  <Callout variant="info" icon={<Info />} title={t("knowledgeLabel")}>
-                    {tw("knowledgeCeiling")}
-                  </Callout>
-                  <div className="grid gap-2">
-                    <Label>{t("form.collections")}</Label>
-                    <SelectableList
-                      items={collections.map((c) => ({
-                        id: c.id,
-                        label: c.name,
-                        sublabel: c.slug,
-                      }))}
-                      selected={new Set(form.collectionIds)}
-                      onToggle={(id) =>
-                        set(
-                          "collectionIds",
-                          form.collectionIds.includes(id)
-                            ? form.collectionIds.filter((x) => x !== id)
-                            : [...form.collectionIds, id],
-                        )
-                      }
-                      searchPlaceholder={t("form.searchCollections")}
-                      emptyText={t("form.noCollections")}
-                      countLabel={(n) => t("form.collectionsSelected", { count: n })}
-                    />
-                    <p className="text-muted-foreground text-xs">{t("form.collectionsHelp")}</p>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>{t("form.capabilities")}</Label>
-                    <SelectableList
-                      items={CAPABILITIES.filter((c) => !isExplicitOnlyCapability(c)).map((c) => ({
-                        id: c,
-                        label: t(`form.capability.${c}`),
-                      }))}
-                      selected={new Set(form.capabilities)}
-                      onToggle={(id) =>
-                        set(
-                          "capabilities",
-                          form.capabilities.includes(id as Capability)
-                            ? form.capabilities.filter((x) => x !== id)
-                            : [...form.capabilities, id as Capability],
-                        )
-                      }
-                      searchPlaceholder=""
-                      emptyText=""
-                      monoSublabel={false}
-                      searchThreshold={Number.POSITIVE_INFINITY}
-                    />
-                    <p className="text-muted-foreground text-xs">{t("form.capabilitiesHelp")}</p>
-                  </div>
+                  {ownerService ? (
+                    <ServiceOwnerNotice service={ownerService} anchor="knowledge" />
+                  ) : (
+                    <>
+                      <Callout variant="info" icon={<Info />} title={t("knowledgeLabel")}>
+                        {tw("knowledgeCeiling")}
+                      </Callout>
+                      <div className="grid gap-2">
+                        <Label>{t("form.collections")}</Label>
+                        <SelectableList
+                          items={collections.map((c) => ({
+                            id: c.id,
+                            label: c.name,
+                            sublabel: c.slug,
+                          }))}
+                          selected={new Set(form.collectionIds)}
+                          onToggle={(id) =>
+                            set(
+                              "collectionIds",
+                              form.collectionIds.includes(id)
+                                ? form.collectionIds.filter((x) => x !== id)
+                                : [...form.collectionIds, id],
+                            )
+                          }
+                          searchPlaceholder={t("form.searchCollections")}
+                          emptyText={t("form.noCollections")}
+                          countLabel={(n) => t("form.collectionsSelected", { count: n })}
+                        />
+                        <p className="text-muted-foreground text-xs">{t("form.collectionsHelp")}</p>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label>{t("form.capabilities")}</Label>
+                        <SelectableList
+                          items={CAPABILITIES.filter((c) => !isExplicitOnlyCapability(c)).map(
+                            (c) => ({
+                              id: c,
+                              label: t(`form.capability.${c}`),
+                            }),
+                          )}
+                          selected={new Set(form.capabilities)}
+                          onToggle={(id) =>
+                            set(
+                              "capabilities",
+                              form.capabilities.includes(id as Capability)
+                                ? form.capabilities.filter((x) => x !== id)
+                                : [...form.capabilities, id as Capability],
+                            )
+                          }
+                          searchPlaceholder=""
+                          emptyText=""
+                          monoSublabel={false}
+                          searchThreshold={Number.POSITIVE_INFINITY}
+                        />
+                        <p className="text-muted-foreground text-xs">
+                          {t("form.capabilitiesHelp")}
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : null}
 

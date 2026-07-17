@@ -148,6 +148,8 @@ import {
 } from "@/lib/commands/eneo";
 import { importCrawlSourcesCommand } from "@/lib/commands/imports";
 import {
+  ApiKeyAccessMappingSchema,
+  ApiKeyAccessMappingShape,
   ApiKeyCreateSchema,
   ApiKeyCreateWireShape,
   ApiKeyDuplicateSchema,
@@ -171,6 +173,7 @@ import {
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
+  setApiKeyAccessMappingCommand,
   setApiKeyDataSourcesCommand,
   setApiKeyGroupingCommand,
   setApiKeyScopeCommand,
@@ -323,6 +326,7 @@ import {
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
+  rotateServiceChannelCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unarchiveServiceCommand,
@@ -339,6 +343,7 @@ import {
   ServiceDetachCollectionSchema,
   ServiceProvisionKnowledgeSchema,
   ServicePublishChannelSchema,
+  ServiceRotateChannelSchema,
   ServiceSaveSetupStateSchema,
   ServiceSyncChannelSchema,
   ServiceUnpublishChannelSchema,
@@ -1054,7 +1059,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Unpublish service channel",
       description:
-        "Unpublish a service channel: tears down the downstream provisioning, revokes the dedicated grant, and removes the channel. A teardown failure keeps the channel with the error recorded so the operation can be retried.",
+        "Unpublish a service channel, mode-aware: a managed integration tears down the downstream provisioning, revokes the dedicated grant, and removes the channel; a direct MCP channel revokes and detaches; a completion-chat channel deletes the completion endpoint together with its owned grant as one operation. A teardown failure keeps the channel with the error recorded so the operation can be retried.",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -1066,6 +1071,25 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Unpublish channel ${i.apiKeyId} from "${s}": tear down its provisioning and revoke its grant.`,
     },
     (authz, s, body) => unpublishServiceChannelCommand(authz, s, body.apiKeyId),
+  ),
+  pathBodyOp(
+    {
+      name: "rotate_service_channel",
+      resource: "services",
+      title: "Rotate service channel credential",
+      description:
+        "Rotate a service channel's credential, mode-aware: a direct MCP channel rotates the grant and returns the new one-time bearer cleartext; a managed integration re-provisions the recorded destination (the provisioner rotates and installs the new bearer atomically, nothing to copy); a completion-chat channel has no rotatable bearer and is rejected.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceRotateChannelSchema,
+    ServiceRotateChannelSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (s, i) =>
+        `Rotate the credential of channel ${i.apiKeyId} on "${s}" — the previous bearer stops working immediately.`,
+    },
+    (authz, s, body) => rotateServiceChannelCommand(authz, s, body.apiKeyId),
   ),
   argOp(
     {
@@ -1599,7 +1623,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Set API key scope",
       description:
-        "Change an API key's scope: `surfaces` (where the bearer is valid: mcp/rest/provisioning), `collections` (collection-id ceiling), and `capabilities` (bundles). The scope axes are a full replace: omit `collections` for all collections and `capabilities` for all retrieval capabilities (the privileged management/openwebui_admin capabilities must be listed explicitly).",
+        "Change an API key's scope: `surfaces` (where the bearer is valid: mcp/rest/provisioning), `collections` (collection-id ceiling), and `capabilities` (bundles). The scope axes are a full replace: omit `collections` for all collections and `capabilities` for all retrieval capabilities (the privileged management/openwebui_admin capabilities must be listed explicitly). Rejected for a grant that is a service channel — the service owns its scope (update_service / attach_service_collection); only the end-user mapping stays editable via set_api_key_access_mapping.",
     },
     "id",
     uuid("API key id (UUID)."),
@@ -1607,6 +1631,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ApiKeyScopeWireShape,
     {},
     (authz, id, body) => setApiKeyScopeCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "set_api_key_access_mapping",
+      resource: "api_keys",
+      title: "Set API key end-user access mapping",
+      description:
+        "Replace an API key's end-user (ABAC) plane only: `bindings` (verified role/group claims mapped to collection tag keys) and `unmappedUserAccess` (what a user matching no binding gets: none/ceiling). Full replace — pass the complete desired set; omit bindings to clear them. Unlike set_api_key_scope this is allowed on service-owned channels: the service owns the scope axes, but end-user mapping is advanced access administration.",
+    },
+    "id",
+    uuid("API key id (UUID)."),
+    ApiKeyAccessMappingSchema,
+    ApiKeyAccessMappingShape,
+    {},
+    (authz, id, body) => setApiKeyAccessMappingCommand(authz, id, body),
   ),
   pathBodyOp(
     {

@@ -15,6 +15,7 @@ import { listApiKeys } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { materializeServerToolConfigs } from "@/lib/mcp/templates/materialize";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
 import type { EvalToolKind } from "./types";
 
 /** The directly-drivable tools (assistant_chat is offered separately, per grant). */
@@ -43,7 +44,13 @@ export type EvalGrantOption = {
 };
 
 /** A grant offered in the set-creation "test a grant" picker (eval-capable only). */
-export type EvalSetGrantOption = { id: string; name: string; collectionIds: string[] };
+export type EvalSetGrantOption = {
+  id: string;
+  name: string;
+  collectionIds: string[];
+  /** Owning service when the grant is a service channel — the default choice. */
+  service: { id: string; slug: string; name: string } | null;
+};
 
 export type EvalArmOptions = {
   grants: EvalGrantOption[];
@@ -150,5 +157,18 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
  */
 export async function listEvalSetGrantOptions(): Promise<EvalSetGrantOption[]> {
   const { grants } = await listEvalArmOptions();
-  return grants.map((g) => ({ id: g.id, name: g.name, collectionIds: g.collectionIds }));
+  // Label service-backed grants by their service — the dialog offers those
+  // first, so "evaluate the service" is the default mental model and the
+  // channel grant + collections are derived rather than hand-picked.
+  const serviceByGrant = await mapServicesByGrantIds(grants.map((g) => g.id));
+  const options = grants.map((g) => {
+    const owner = serviceByGrant.get(g.id);
+    return {
+      id: g.id,
+      name: g.name,
+      collectionIds: g.collectionIds,
+      service: owner ? { id: owner.id, slug: owner.slug, name: owner.name } : null,
+    };
+  });
+  return [...options.filter((o) => o.service), ...options.filter((o) => !o.service)];
 }

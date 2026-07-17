@@ -8,14 +8,32 @@ export type ServiceCommandErrorCode =
   | "MIGRATION_AUDIENCE_REQUIRED"
   | "MIGRATION_DESTINATION_REQUIRED"
   | "MIGRATION_ACCESS_ACK_REQUIRED"
-  | "MIGRATION_AMBIGUOUS_DELIVERY";
+  | "MIGRATION_AMBIGUOUS_DELIVERY"
+  /** A generic grant mutation hit a grant that is a service channel. */
+  | "GRANT_SERVICE_OWNED"
+  /** Collection deletion blocked while attached to one or more services. */
+  | "COLLECTION_SERVICE_ATTACHED"
+  /** Completion-endpoint scope/delete blocked while its grant is a service channel. */
+  | "ENDPOINT_SERVICE_CHANNEL"
+  /** Connection deletion blocked while grant bindings remain on it. */
+  | "CONNECTION_HAS_BINDINGS"
+  /** Rotation is not available for this channel mode (internal bearer). */
+  | "ROTATION_UNAVAILABLE";
 
+/**
+ * Command-layer error with a stable code. The `message` is a clear, stable
+ * ENGLISH sentence — management-MCP callers see it verbatim. Web adapters
+ * translate by `code` (+ `metadata` as ICU params) via
+ * `withServiceErrorTranslation`, so operators get localized copy while the
+ * machine surface stays stable.
+ */
 export class ServiceCommandError extends Error {
   constructor(
     public readonly code: ServiceCommandErrorCode,
     public readonly metadata: Record<string, string | number> = {},
+    message?: string,
   ) {
-    super(code);
+    super(message ?? code);
     this.name = "ServiceCommandError";
   }
 }

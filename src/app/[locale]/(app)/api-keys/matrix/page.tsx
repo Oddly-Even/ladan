@@ -7,10 +7,12 @@ import { requireCan } from "@/lib/auth/authz";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listCollections } from "@/lib/providers/collections";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { ServiceChip } from "../../_components/service-refs";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +35,8 @@ export default async function AccessMatrixPage() {
 
   const [grants, collections] = await Promise.all([listApiKeys(), listCollections()]);
   const deliveries = grants.filter((g) => g.revokedAt === null);
+  // Service owner per delivery row — one batched service_channel lookup.
+  const serviceByGrant = await mapServicesByGrantIds(deliveries.map((d) => d.id));
   const spaces = collections
     .filter((c) => !c.externallyManaged)
     .sort((a, b) => a.name.localeCompare(b.name, "sv"));
@@ -104,6 +108,7 @@ export default async function AccessMatrixPage() {
             {deliveries.map((delivery) => {
               const unrestricted = delivery.collectionIds.length === 0;
               const hasAbac = delivery.bindings.length > 0;
+              const owner = serviceByGrant.get(delivery.id);
               return (
                 <tr key={delivery.id} className="group/row">
                   <th className="bg-background group-hover/row:bg-surface-1 sticky left-0 z-10 border-b py-1.5 pr-3 text-left font-normal">
@@ -114,6 +119,7 @@ export default async function AccessMatrixPage() {
                       >
                         {delivery.name}
                       </Link>
+                      {owner ? <ServiceChip service={owner} anchor="channels" /> : null}
                       {hasAbac ? (
                         <Tooltip>
                           <TooltipTrigger

@@ -31,6 +31,8 @@ import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
 import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
+import { grantCostMap } from "@/lib/usage/summary";
+import { CostAmounts } from "@/components/cost-amounts";
 import { loadServiceBySlug } from "@/lib/services/store";
 import { enabledGroups } from "@/lib/services/capability-groups";
 import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
@@ -101,6 +103,8 @@ function rowForIssue(kind: ServiceLifecycleIssue["kind"]): "knowledge" | "channe
     case "channelScopeExceeded":
     case "channelScopeMissing":
     case "channelUnrestricted":
+    case "channelCapabilityMismatch":
+    case "channelModeMismatch":
       return "channels";
   }
 }
@@ -187,6 +191,23 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       ])
     )?.get(detail.id) ?? null;
   const trackingEnabled = queryStats !== null;
+
+  // Trailing-30-day serving cost across the service's channel grants, folded
+  // per currency — the compact economy line under Kvalitet, linking to the
+  // filtered /costs view.
+  const channelCostByGrant = await grantCostMap(detail.channels.map((c) => c.apiKeyId));
+  const channelCostMapByCurrency = new Map<string, number>();
+  for (const amounts of channelCostByGrant.values()) {
+    for (const a of amounts) {
+      channelCostMapByCurrency.set(
+        a.currency,
+        (channelCostMapByCurrency.get(a.currency) ?? 0) + a.costTotal,
+      );
+    }
+  }
+  const channelCost = [...channelCostMapByCurrency.entries()]
+    .map(([currency, costTotal]) => ({ currency, costTotal }))
+    .sort((a, b) => b.costTotal - a.costTotal);
 
   const attachedIds = new Set(detail.collections.map((c) => c.collectionId));
   const attachable = collectionsWithStats
@@ -647,9 +668,17 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           t={t}
           format={format}
         />
+        {channelCost.length > 0 ? (
+          <p className="text-muted-foreground text-[12.5px]">
+            {t("detail.economySummary")}{" "}
+            <span className="text-foreground font-mono tabular-nums">
+              <CostAmounts amounts={channelCost} formatter={format} inline />
+            </span>
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-x-5 gap-y-1.5">
           <Link
-            href="/insights"
+            href={`/insights/queries?service=${detail.slug}`}
             className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
           >
             {t("detail.technicalInsights")}
@@ -660,6 +689,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
           >
             {t("detail.technicalEvaluations")}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+          <Link
+            href={`/costs?service=${detail.slug}`}
+            className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.economyLink")}
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         </div>

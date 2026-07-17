@@ -669,6 +669,9 @@
     }
   },
   "Pipeline": {
+    "serviceLens": {
+      "label": "Tjänstelins"
+    },
     "metaTitle": "Flöde",
     "title": "Flöde",
     "subtitle": "Hela kedjan i en vy: källor blir kunskapsytor som görs sökbara i dina AI-verktyg. Välj ett kort för att se allt som hänger ihop med det.",
@@ -739,6 +742,11 @@
     "searchPlaceholder": "Sök…",
     "sections": {
       "dashboard": "Översikt",
+      "services": "AI-tjänster",
+      "new": "Ny",
+      "setup": "Uppsättning",
+      "pipeline": "Flöde",
+      "tags": "Taggar",
       "collections": "Kunskapsytor",
       "crawls": "Webbkällor",
       "health": "Hälsa",
@@ -775,6 +783,7 @@
     "emptyTitle": "Inga sessioner matchar",
     "emptyDescription": "Justera filtren, eller vänta tills en klient använder en åtkomst mot ett kunskapsverktyg.",
     "noGrant": "Ingen åtkomst",
+    "noService": "Fristående åtkomst",
     "allOk": "OK",
     "open": "Öppna session",
     "errorCount": "{count, plural, one {# fel} other {# fel}}",
@@ -782,6 +791,7 @@
     "openTrace": "Fullständigt spår",
     "columns": {
       "started": "Senaste aktivitet",
+      "service": "Tjänst",
       "grant": "Åtkomst",
       "calls": "Anrop",
       "collections": "Kunskapsytor",
@@ -795,6 +805,8 @@
       "results": "{count, plural, one {# session} other {# sessioner}}",
       "grantLabel": "Åtkomst",
       "allGrants": "Alla åtkomster",
+      "serviceLabel": "Tjänst",
+      "allServices": "Alla tjänster",
       "periodLabel": "Period",
       "allPeriods": "All tid",
       "period24h": "Senaste 24h",
@@ -931,7 +943,8 @@
       "toolModelHelp": "Modellen som kör de tyngre verktygen bakom svaren (sökning, sammanfattning, djupresearch). Lämna som standard för att använda chattmodellen.",
       "transcriptionModelHelp": "Modellen som omvandlar uppladdat ljud till text, om besökaren skickar ljud. Standard använder installationens förvalda transkriberingsmodell.",
       "modelsAdvanced": "Verktygs- och transkriberingsmodell (valfritt)",
-      "knowledgeCeiling": "Dina val här blir chattens åtkomst — en skrivskyddad åtkomst som Ladan skapar och visar på Åtkomst-sidan. Chatten når aldrig mer kunskap eller fler funktioner än du väljer. Lämna tomt för allt."
+      "knowledgeCeiling": "Dina val här blir chattens åtkomst — en skrivskyddad åtkomst som Ladan skapar och visar på Åtkomst-sidan. Chatten når aldrig mer kunskap eller fler funktioner än du väljer. Lämna tomt för allt.",
+      "serviceOwnedImpact": "Driftinställningar (modell, gränser, namn, aktivering) kan ändras här och påverkar tjänsten {service} direkt. Kunskap och förmågor hanteras från tjänsten."
     }
   },
   "Costs": {
@@ -998,6 +1011,12 @@
     "alwaysOn": "Alltid på",
     "grantHeading": "Kostnad per åtkomst",
     "grantEmpty": "Ingen kostnad att visa de senaste 30 dagarna.",
+    "serviceRowSurface": "{count, plural, one {Tjänst · 1 kanal} other {Tjänst · # kanaler}}",
+    "csvServiceId": "Tjänst-id",
+    "csvServiceSlug": "Tjänst-slug",
+    "csvServiceName": "Tjänst",
+    "csvChannel": "Kanal",
+    "csvGrantId": "Åtkomst-id",
     "grantDeleted": "(borttagen åtkomst)",
     "feature": {
       "indexing": "Indexering",
@@ -1355,6 +1374,7 @@
       "templateLabel": "mall: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Verktygsyta",
+      "configAffectsServices": "Ändringar i endpointens konfiguration ändrar verktygsytan som de listade tjänsterna når.",
       "toolSurfaceReadonlyHint": "Hela verktygsytan som den här endpointen exponerar. En åtkomst avgränsar den per integration (funktioner + kunskapsytor) och är där du testar den.",
       "noTools": "Inga verktyg — kontrollera att konfigurationen är giltig.",
       "revealMoreTools": "Visa {count} till verktyg",
@@ -2265,6 +2285,7 @@
       "name": "Namn",
       "sources": "Källor",
       "files": "Filer",
+      "services": "Tjänster",
       "endpoints": "Endpoints",
       "lastCrawl": "Senast indexerad",
       "created": "Skapad"
@@ -2361,6 +2382,7 @@
       "backLabel": "Kunskapsytor",
       "clearanceScope": "kunskapsytan",
       "derivedClassificationLabel": "Sammanvägd klassificering",
+      "usedByServices": "Används av tjänster:",
       "derivedClassificationHint": "Härledd från ytans innehåll: auktoriteten är den lägsta nivån bland källorna, känsligheten den högsta. Ange klassificering på respektive källa.",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
@@ -2517,6 +2539,7 @@
       "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
       "deleteSectionTitle": "Ta bort",
       "deleteSubtitle": "Ta bort den här kunskapsytan helt. Kopplade källor raderas inte — de finns kvar för andra kunskapsytor.",
+      "deleteBlockedByServices": "{count, plural, one {Ytan är kunskap i en tjänst — koppla bort den från tjänsten innan den tas bort.} other {Ytan är kunskap i {count} tjänster — koppla bort den från tjänsterna innan den tas bort.}}",
       "deleteButton": "Ta bort kunskapsyta",
       "toastAlreadyGone": "Kunskapsytan var redan borttagen.",
       "toastDeleted": "Kunskapsyta borttagen.",
@@ -3188,6 +3211,8 @@
     }
   },
   "Provisioned": {
+    "serviceHeader": "Tjänst",
+    "serviceStandalone": "Fristående åtkomst",
     "statusSynced": "Synkad",
     "statusStale": "Behöver synkas",
     "statusHeader": "Status",
@@ -3373,6 +3398,19 @@
     "active": "Sökbar",
     "outOfSync": "Ur synk"
   },
+  "ServiceRefs": {
+    "archivedSuffix": "(arkiverad)",
+    "usedByCount": "{count, plural, one {1 tjänst} other {# tjänster}}",
+    "owner": {
+      "title": "Kanal för tjänsten {service}",
+      "body": "Tjänsten äger kanalens policy och livscykel. Kunskap, förmågor och publicering hanteras från tjänstesidan.",
+      "link": "Öppna tjänsten"
+    },
+    "affected": {
+      "title": "{count, plural, one {Påverkar 1 tjänst} other {Påverkar # tjänster}}",
+      "body": "Ändringen påverkar vad de listade tjänsterna kan svara på."
+    }
+  },
   "Services": {
     "metaTitle": "AI-tjänster",
     "title": "AI-tjänster",
@@ -3408,6 +3446,8 @@
         "channelScopeExceeded": "{label} når kunskap utanför tjänsten",
         "channelScopeMissing": "{label} når inte all kunskap i tjänsten",
         "channelUnrestricted": "{label} är obegränsad",
+        "channelCapabilityMismatch": "{label} följer inte tjänstens beteendepolicy",
+        "channelModeMismatch": "{label} serveras utanför sin kanaltyp",
         "sourceAttention": "Källfel i {collection} stoppar svar",
         "grantLink": "Öppna åtkomsten",
         "fixSource": "Åtgärda källan",
@@ -3523,6 +3563,8 @@
         "channelScopeExceeded": "Kanalen {label} når {count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}} utanför tjänstens kunskap.",
         "channelScopeMissing": "Kanalen {label} saknar {count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}} som tjänsten anger.",
         "channelUnrestricted": "Kanalen {label} är obegränsad. En tjänstekanal ska följa tjänstens policy exakt.",
+        "channelCapabilityMismatch": "Kanalen {label} har förmågor som avviker från tjänstens beteendepolicy.",
+        "channelModeMismatch": "Kanalen {label} är kopplad till ett verktyg som dess kanaltyp inte anger — tjänsten styr inte längre var dess kunskap levereras.",
         "grantLink": "Öppna åtkomsten",
         "sourceAttention": "{collection} har {count, plural, =1 {1 källa} other {# källor}} som behöver uppmärksamhet.",
         "collectionLink": "Öppna kunskapsytan",
@@ -3619,6 +3661,8 @@
       "technicalIntegrations": "Integrationer",
       "technicalInsights": "Öppna insikter",
       "technicalEvaluations": "Öppna utvärderingar",
+      "economySummary": "Serveringskostnad för tjänstens kanaler, senaste 30 dagarna:",
+      "economyLink": "Öppna kostnader",
       "edit": "Redigera tjänst",
       "editTitle": "Redigera AI-tjänst",
       "editBody": "Syfte, målgrupp och beteende hör till tjänsten. Beteendeändringar tillämpas på varje aktiv kanal.",
@@ -3855,6 +3899,11 @@
         "label": "Destination",
         "chat": "Chatt-endpoint",
         "none": "Utan destination"
+      },
+      "service": {
+        "label": "Tjänst",
+        "none": "Fristående",
+        "archived": "(arkiverad)"
       }
     },
     "matrix": {
@@ -3916,6 +3965,8 @@
       "diagramDeliveryDetail": "endpoint + nyckel",
       "diagramToolDetail": "Eneo · OpenWebUI · MCP",
       "ctaDeliver": "Gör en yta sökbar",
+      "ctaCreateService": "Skapa en tjänst",
+      "ctaStandalone": "Skapa fristående åtkomst",
       "ctaConnectTool": "Koppla ett verktyg först",
       "pendingLine": "{count, plural, one {# yta väntar på åtkomst:} other {# ytor väntar på åtkomst:}}",
       "pendingMore": "+{count} till"
@@ -4383,6 +4434,14 @@
       "reactivateButton": "Regenerera token",
       "rotating": "Roterar…",
       "rotateConfirm": "Rotera den här åtkomsten? Den tidigare token slutar fungera direkt.",
+      "serviceOwned": {
+        "duplicateSubtitle": "Kopian blir en fristående åtkomst utanför tjänsten, med en egen token.",
+        "rotateManagedSubtitle": "Nyckeln är installerad i destinationen. Rotering provisionerar om destinationen så att den nya nyckeln installeras automatiskt.",
+        "rotateManagedConfirm": "Rotera och ominstallera kanalens nyckel? Destinationen provisioneras om med den nya nyckeln i ett steg.",
+        "lifecycleTitle": "Livscykeln ägs av tjänsten",
+        "lifecycleBody": "Denna åtkomst är en kanal för tjänsten {service}. Återkalla eller ta bort den genom att avpublicera kanalen från tjänstesidan.",
+        "openService": "Öppna tjänsten"
+      },
       "revokeSectionTitle": "Spärra",
       "revokeSubtitle": "Markera åtkomsten som spärrad. Pågående anrop misslyckas; raden ligger kvar för audit-historik.",
       "revokeButton": "Spärra åtkomst",
@@ -4427,6 +4486,7 @@
       "created": "Åtkomst skapad",
       "duplicated": "Åtkomst duplicerad — här är kopians nya token",
       "rotated": "Token roterad",
+      "rotatedReprovisioned": "Nyckeln roterad och ominstallerad i destinationen",
       "revoked": "Åtkomst spärrad",
       "deleted": "Åtkomst borttagen",
       "scopeSaved": "Behörighet sparad",
@@ -4921,6 +4981,7 @@
         "delete": "Ta bort",
         "deleteTitle": "Ta bort källan?",
         "deleteBody": "Detta tar bort ”{name}” och alla dess dokument. Detta kan inte ångras.",
+        "deleteAffectsServices": "De listade tjänsterna svarar utifrån källans kunskapsyta — deras svar förlorar det här innehållet.",
         "deleteConfirm": "Ta bort",
         "deleting": "Tar bort…",
         "toastRunQueued": "Körning köad",
@@ -5882,7 +5943,12 @@
       "migrationAudienceRequired": "Ange vem tjänsten är till för innan migreringen bekräftas.",
       "migrationDestinationRequired": "Identifiera den hanterade kanalens destination innan migreringen bekräftas.",
       "migrationAccessAckRequired": "Bekräfta var användarnas åtkomst styrs innan migreringen bekräftas.",
-      "migrationAmbiguousDelivery": "Tjänsten har flera eller saknade leveranser. Lös leveranserna innan migreringen bekräftas."
+      "migrationAmbiguousDelivery": "Tjänsten har flera eller saknade leveranser. Lös leveranserna innan migreringen bekräftas.",
+      "grantServiceOwned": "Denna åtkomst är en kanal för tjänsten \"{service}\" — hantera den från tjänstesidan.",
+      "collectionServiceAttached": "{count, plural, one {Kunskapsytan tillhör tjänsten {services} — koppla bort den från tjänsten innan den tas bort.} other {Kunskapsytan tillhör {count} tjänster ({services}) — koppla bort den från tjänsterna innan den tas bort.}}",
+      "endpointServiceChannel": "Denna chattyta är en kanal för tjänsten \"{service}\" — dess kunskapsomfång och borttagning hanteras från tjänstesidan.",
+      "connectionHasBindings": "{count, plural, one {Kopplingen har fortfarande en provisionerad åtkomst.} other {Kopplingen har fortfarande {count} provisionerade åtkomster.}} Avpublicera de berörda tjänsterna och avprovisionera fristående åtkomster först.",
+      "rotationUnavailable": "Kanalens nyckel är intern och lämnar aldrig servern — det finns inget att rotera."
     },
     "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
     "templateNotFound": "Mallen hittades inte.",
@@ -6186,6 +6252,7 @@
       "emptyTitle": "Inga frågor loggade ännu",
       "emptyDescription": "När assistenter söker i kunskapsbasen visas varje fråga här tillsammans med de källor som returnerades.",
       "colTime": "Tid",
+      "colService": "Tjänst",
       "colTool": "Verktyg",
       "colQuery": "Fråga",
       "colHits": "Träffar",
@@ -6204,7 +6271,9 @@
         "reset": "Rensa filter",
         "results": "{count, plural, one {# fråga} other {# frågor}}",
         "tool": "Verktyg",
-        "toolAll": "Alla verktyg"
+        "toolAll": "Alla verktyg",
+        "service": "Tjänst",
+        "serviceAll": "Alla tjänster"
       }
     },
     "tabs": {
@@ -6262,6 +6331,7 @@
       "namePlaceholder": "t.ex. Sökning i medborgar­FAQ",
       "grantLabel": "Testa en åtkomst",
       "grantManual": "Välj kunskapsytor manuellt",
+      "serviceOptionLabel": "Tjänst · {service}",
       "grantHint": "Välj den åtkomst (integration) du vill testa — den fyller i kunskapsytorna den når nedan, och körningar utgår från den. Eller välj kunskapsytor manuellt.",
       "newGrant": "Ny åtkomst",
       "collectionsLabel": "Kunskapsytor",

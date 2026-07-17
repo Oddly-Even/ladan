@@ -23,6 +23,8 @@ function channel(overrides: Partial<ChannelLifecycleInput> = {}): ChannelLifecyc
     deliveryState: "active",
     grantCollectionIds: ["col-1"],
     unrestricted: false,
+    grantCapabilities: ["knowledge"],
+    deliveredKinds: ["integration"],
     hasPublicationTarget: true,
     lastOperationError: null,
     ...overrides,
@@ -32,6 +34,7 @@ function channel(overrides: Partial<ChannelLifecycleInput> = {}): ChannelLifecyc
 function inputs(overrides: Partial<ServiceLifecycleInputs> = {}): ServiceLifecycleInputs {
   return {
     declaredCollectionIds: ["col-1"],
+    capabilityScope: ["knowledge"],
     channels: [channel()],
     sourceAttention: [],
     audience: "Analytiker",
@@ -162,7 +165,12 @@ describe("resolveServiceLifecycle", () => {
     const r = resolveServiceLifecycle(
       inputs({
         channels: [
-          channel({ mode: "direct_mcp", deliveryState: "waiting", hasPublicationTarget: false }),
+          channel({
+            mode: "direct_mcp",
+            deliveryState: "waiting",
+            hasPublicationTarget: false,
+            deliveredKinds: [],
+          }),
         ],
       }),
     );
@@ -201,6 +209,91 @@ describe("resolveServiceLifecycle", () => {
     expect(r.issues).toEqual([
       { kind: "channelScopeMissing", channelLabel: "Eneo-kanalen", apiKeyId: "g1", missing: 1 },
     ]);
+  });
+
+  it("flags a grant whose capability ceiling drifted from the service's behavior policy", () => {
+    const r = resolveServiceLifecycle(
+      inputs({
+        capabilityScope: ["knowledge"],
+        channels: [channel({ grantCapabilities: ["knowledge", "audio"] })],
+      }),
+    );
+    expect(r.state).toBe("attention");
+    expect(r.issues).toEqual([
+      { kind: "channelCapabilityMismatch", channelLabel: "Eneo-kanalen", apiKeyId: "g1" },
+    ]);
+
+    const missing = resolveServiceLifecycle(
+      inputs({
+        capabilityScope: ["knowledge", "audio"],
+        channels: [channel({ grantCapabilities: ["knowledge"] })],
+      }),
+    );
+    expect(missing.state).toBe("attention");
+    expect(missing.issues.map((i) => i.kind)).toEqual(["channelCapabilityMismatch"]);
+  });
+
+  it("capability order does not matter — set equality, not array equality", () => {
+    const r = resolveServiceLifecycle(
+      inputs({
+        capabilityScope: ["audio", "knowledge"],
+        channels: [channel({ grantCapabilities: ["knowledge", "audio"] })],
+      }),
+    );
+    expect(r.state).toBe("ready");
+    expect(r.issues).toEqual([]);
+  });
+
+  it("flags a downstream surface the channel mode does not declare", () => {
+    // A direct-MCP channel's grant got provisioned to an integration behind
+    // the service's back.
+    const r = resolveServiceLifecycle(
+      inputs({
+        channels: [channel({ mode: "direct_mcp", deliveredKinds: ["integration"] })],
+      }),
+    );
+    expect(r.state).toBe("attention");
+    expect(r.issues).toEqual([
+      {
+        kind: "channelModeMismatch",
+        channelLabel: "Eneo-kanalen",
+        apiKeyId: "g1",
+        mode: "direct_mcp",
+        delivered: "integration",
+      },
+    ]);
+
+    // A managed channel whose grant also backs a chat endpoint.
+    const chatBehind = resolveServiceLifecycle(
+      inputs({
+        channels: [channel({ deliveredKinds: ["integration", "chat"] })],
+      }),
+    );
+    expect(chatBehind.state).toBe("attention");
+    expect(chatBehind.issues).toEqual([
+      {
+        kind: "channelModeMismatch",
+        channelLabel: "Eneo-kanalen",
+        apiKeyId: "g1",
+        mode: "managed_integration",
+        delivered: "chat",
+      },
+    ]);
+  });
+
+  it("skips capability and mode checks on revoked channels — revocation already explains them", () => {
+    const r = resolveServiceLifecycle(
+      inputs({
+        channels: [
+          channel({
+            grantRevoked: true,
+            grantCapabilities: ["audio"],
+            deliveredKinds: ["chat"],
+          }),
+        ],
+      }),
+    );
+    expect(r.issues.map((i) => i.kind)).toEqual(["channelRevoked"]);
   });
 
   it("folds failing sources in declared collections, ignores other collections", () => {

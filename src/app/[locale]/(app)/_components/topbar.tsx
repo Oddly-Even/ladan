@@ -27,6 +27,7 @@ type Crumb = {
 };
 
 const SECTION_HREF: Record<string, string> = {
+  services: "/services",
   collections: "/collections",
   crawls: "/crawls",
   health: "/health",
@@ -50,6 +51,12 @@ const SECTION_HREF: Record<string, string> = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SECTION_NAV_KEY: Record<string, string> = {
+  services: "services",
+  // /services/new and /services/[slug]/setup — the builder's two entrances.
+  new: "new",
+  setup: "setup",
+  pipeline: "pipeline",
+  tags: "tags",
   collections: "collections",
   crawls: "crawls",
   health: "health",

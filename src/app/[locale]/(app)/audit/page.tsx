@@ -21,6 +21,7 @@ import { resolveActors, actorKey } from "@/lib/audit/actor-resolve";
 import { langfuseTraceUrl } from "@/lib/audit/trace-url";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
 import { AuditTable, type AuditTableRow } from "./audit-table";
 
 export const dynamic = "force-dynamic";
@@ -185,6 +186,25 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
     rows.map((r) => ({ kind: r.actorKind, ref: r.actorRef })),
   );
 
+  // Service attribution: when the actor or target is an api-key that serves as
+  // a service channel, the detail dialog shows the owning service alongside
+  // the raw grant ref.
+  const grantIdsOnPage = [
+    ...new Set(
+      rows.flatMap((r) => [
+        ...(r.actorKind === "api_key" && r.actorRef ? [r.actorRef] : []),
+        ...(r.targetType === "api_key" && r.targetId ? [r.targetId] : []),
+      ]),
+    ),
+  ];
+  const serviceByGrant = await mapServicesByGrantIds(grantIdsOnPage);
+  const serviceRefFor = (id: string | null | undefined) => {
+    const owner = id ? serviceByGrant.get(id) : undefined;
+    return owner
+      ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+      : null;
+  };
+
   const tableRows: AuditTableRow[] = rows.map((r) => {
     const hit =
       r.targetType && r.targetId ? resolvedTargets.get(`${r.targetType}:${r.targetId}`) : undefined;
@@ -214,6 +234,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
       latencyMs: r.latencyMs,
       sourceIp: r.sourceIp,
       traceUrl: langfuseTraceUrl(r.traceId),
+      actorService: r.actorKind === "api_key" ? serviceRefFor(r.actorRef) : null,
+      targetService: r.targetType === "api_key" ? serviceRefFor(r.targetId) : null,
     };
   });
 

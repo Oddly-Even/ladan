@@ -16,9 +16,31 @@ import {
   deleteCompletionEndpointBySlug,
   listCompletionEndpoints,
   loadCompletionEndpointBySlug,
+  resolveCompletionEndpointBySlug,
   updateCompletionEndpointBySlug,
 } from "@/lib/completion-endpoints/store";
+import { findServiceForGrant } from "@/lib/services/store";
+import { ServiceCommandError } from "@/lib/services/errors";
 import { actorFields } from "./audit";
+
+/**
+ * When the endpoint's grant is a service channel, the service owns the
+ * endpoint's SCOPE (collections/capabilities) and its LIFECYCLE (deletion —
+ * the service's unpublish removes endpoint + grant as one operation).
+ * Operational configuration (model, rate limits, Turnstile, naming, enabled)
+ * stays editable here with an impact notice in the UI.
+ */
+async function assertEndpointNotServiceChannel(slug: string): Promise<void> {
+  const resolved = await resolveCompletionEndpointBySlug(slug);
+  if (!resolved) return;
+  const owner = await findServiceForGrant(resolved.grantId);
+  if (!owner) return;
+  throw new ServiceCommandError(
+    "ENDPOINT_SERVICE_CHANNEL",
+    { service: owner.name, slug: owner.slug },
+    `this completion endpoint is a channel of service "${owner.name}" — its knowledge scope and deletion are managed from the service (slug: ${owner.slug})`,
+  );
+}
 
 export function listCompletionEndpointsCommand(authz: AuthzContext) {
   authz.require("manage", "CompletionEndpoint");
@@ -62,6 +84,11 @@ export function updateCompletionEndpointCommand(
       params: { slug, ...input },
     },
     async () => {
+      // Scope axes are the service's declaration when the endpoint is a
+      // service channel; everything else on the endpoint stays editable.
+      if (input.collections !== undefined || input.capabilities !== undefined) {
+        await assertEndpointNotServiceChannel(slug);
+      }
       const updated = await updateCompletionEndpointBySlug(slug, input);
       if (!updated) throw new Error(`completion_endpoint ${slug} not found`);
       return updated;
@@ -79,6 +106,9 @@ export function deleteCompletionEndpointCommand(authz: AuthzContext, slug: strin
       resolveTargetId: (r) => r.id,
       params: { slug },
     },
-    () => deleteCompletionEndpointBySlug(slug),
+    async () => {
+      await assertEndpointNotServiceChannel(slug);
+      return deleteCompletionEndpointBySlug(slug);
+    },
   );
 }

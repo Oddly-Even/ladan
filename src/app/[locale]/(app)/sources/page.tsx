@@ -23,6 +23,7 @@ import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination
 import { KpiCell, KpiGrid, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { LiveRunsSummary } from "@/app/[locale]/(app)/_components/live-runs-summary";
 import { SourceViewSwitcher } from "@/app/[locale]/(app)/_components/source-view-switcher";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
 import { type SourceRow } from "./sources-table";
 import { SourcesList } from "./sources-list";
 
@@ -159,6 +160,9 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
 
   const documentCount = sources.reduce((sum, source) => sum + source.documentCount, 0);
 
+  const servicesByCollection = await mapServicesByCollectionIds(
+    sources.map((source) => source.collectionId),
+  );
   const allRows: SourceRow[] = sources.map((source) => {
     const health = healthById.get(source.id);
     const inflight = source.crawlSourceId
@@ -194,6 +198,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       healthReason: health?.reason ?? null,
       createdAt: new Date(source.createdAt).toISOString(),
       tags: tagsForRow(source),
+      services: servicesByCollection.get(source.collectionId) ?? [],
       // Creator attribution is resolved only for the rendered page slice below;
       // allRows backs filtering/sorting/select-all and needs ids, not display.
       createdBy: null,

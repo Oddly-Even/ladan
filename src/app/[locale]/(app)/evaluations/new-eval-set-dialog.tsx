@@ -137,9 +137,18 @@ export function NewEvalSetDialog({
 
   const grantPicked = grantChoice !== MANUAL;
 
+  // Service-backed grants are the DEFAULT source: opening the dialog
+  // pre-selects the first service so the set derives its channel grant and
+  // collections; "manual" and standalone grants stay one click away.
+  function openDialog() {
+    const firstService = grants.find((g) => g.service);
+    if (firstService && grantChoice === MANUAL) chooseGrant(firstService.id);
+    setOpen(true);
+  }
+
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={collections.length === 0}>
+      <Button onClick={openDialog} disabled={collections.length === 0}>
         {openButtonLabel}
       </Button>
       <FormDialog
@@ -179,20 +188,34 @@ export function NewEvalSetDialog({
             <SelectTrigger id="set-grant" className="w-full">
               {/* Base UI Select.Value renders the raw value — map it to the label. */}
               <SelectValue>
-                {(value: unknown) =>
-                  value === MANUAL || !value
-                    ? t("grantManual")
-                    : (grants.find((g) => g.id === value)?.name ?? t("grantManual"))
-                }
+                {(value: unknown) => {
+                  if (value === MANUAL || !value) return t("grantManual");
+                  const grant = grants.find((g) => g.id === value);
+                  if (!grant) return t("grantManual");
+                  return grant.service
+                    ? t("serviceOptionLabel", { service: grant.service.name })
+                    : grant.name;
+                }}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
+              {/* Services first: evaluating an operator-facing service is the
+                  default framing; its channel grant + collections are derived. */}
+              {grants
+                .filter((g) => g.service)
+                .map((g) => (
+                  <SelectItem key={g.id} value={g.id}>
+                    {t("serviceOptionLabel", { service: g.service!.name })}
+                  </SelectItem>
+                ))}
               <SelectItem value={MANUAL}>{t("grantManual")}</SelectItem>
-              {grants.map((g) => (
-                <SelectItem key={g.id} value={g.id}>
-                  {g.name}
-                </SelectItem>
-              ))}
+              {grants
+                .filter((g) => !g.service)
+                .map((g) => (
+                  <SelectItem key={g.id} value={g.id}>
+                    {g.name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
           <p className="text-muted-foreground text-[11px]">{t("grantHint")}</p>

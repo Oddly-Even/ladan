@@ -46,6 +46,21 @@ export type ServiceLifecycleIssue =
   | { kind: "channelScopeExceeded"; channelLabel: string; apiKeyId: string; outside: number }
   /** The grant does not yet reach all knowledge declared by the service. */
   | { kind: "channelScopeMissing"; channelLabel: string; apiKeyId: string; missing: number }
+  /** The grant's capability ceiling no longer matches the service's behavior policy. */
+  | { kind: "channelCapabilityMismatch"; channelLabel: string; apiKeyId: string }
+  /**
+   * The grant carries a downstream surface its channel mode does not declare —
+   * e.g. a direct-MCP channel's grant was provisioned to an integration behind
+   * the service's back. The service is no longer authoritative for where its
+   * knowledge is delivered.
+   */
+  | {
+      kind: "channelModeMismatch";
+      channelLabel: string;
+      apiKeyId: string;
+      mode: ServiceChannelMode;
+      delivered: "integration" | "chat";
+    }
   /** The grant has no collection ceiling, so the service is not authoritative. */
   | { kind: "channelUnrestricted"; channelLabel: string; apiKeyId: string }
   /** Adopted from a live grant and not yet reviewed by an operator. */
@@ -91,6 +106,10 @@ export type ChannelLifecycleInput = {
   grantCollectionIds: string[];
   /** True when unrestricted reach was explicitly approved at attach time. */
   unrestricted: boolean;
+  /** The grant's EFFECTIVE capability ceiling (implicit bundle already expanded). */
+  grantCapabilities: string[];
+  /** Delivery surfaces the grant actually has downstream (deduped kinds). */
+  deliveredKinds: ("integration" | "chat")[];
   /** True when a publication destination is persisted on the channel. */
   hasPublicationTarget: boolean;
   /** The last failed publish attempt's error; null after success. */
@@ -99,6 +118,8 @@ export type ChannelLifecycleInput = {
 
 export type ServiceLifecycleInputs = {
   declaredCollectionIds: string[];
+  /** The behavior/tool bundles the service declares for every channel. */
+  capabilityScope: string[];
   channels: ChannelLifecycleInput[];
   /** Sources needing attention per declared collection id. */
   sourceAttention: { collectionId: string; count: number }[];
@@ -121,6 +142,8 @@ const ATTENTION_KINDS: ReadonlySet<ServiceLifecycleIssue["kind"]> = new Set([
   "channelScopeExceeded",
   "channelScopeMissing",
   "channelUnrestricted",
+  "channelCapabilityMismatch",
+  "channelModeMismatch",
   "migrationUnreviewed",
   "sourceAttention",
 ]);
@@ -209,6 +232,31 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
           channelLabel: channel.label,
           apiKeyId: channel.apiKeyId,
           missing,
+        });
+      }
+    }
+    const scope = new Set(inputs.capabilityScope);
+    if (
+      channel.grantCapabilities.length !== scope.size ||
+      channel.grantCapabilities.some((capability) => !scope.has(capability))
+    ) {
+      issues.push({
+        kind: "channelCapabilityMismatch",
+        channelLabel: channel.label,
+        apiKeyId: channel.apiKeyId,
+      });
+    }
+    for (const delivered of channel.deliveredKinds) {
+      const allowed =
+        (channel.mode === "managed_integration" && delivered === "integration") ||
+        (channel.mode === "completion_chat" && delivered === "chat");
+      if (!allowed) {
+        issues.push({
+          kind: "channelModeMismatch",
+          channelLabel: channel.label,
+          apiKeyId: channel.apiKeyId,
+          mode: channel.mode,
+          delivered,
         });
       }
     }

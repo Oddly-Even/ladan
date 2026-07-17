@@ -14,6 +14,7 @@ import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { ModelKind } from "@/lib/usage/types";
 import { featureForPhase, isIndexingPhase, type FeatureGroup } from "@/lib/usage/features";
 import { comparisonBounds, periodBounds, ROLLING_30, type CostPeriod } from "@/lib/usage/period";
+import { mapServicesByGrantIds, type ServiceChannelRef } from "@/lib/services/relations";
 
 export type UsageSummaryRow = {
   phase: string;
@@ -362,6 +363,8 @@ export type AccessGrantRow = {
   surfaces: ApiKeySurface[];
   /** Per-currency rolling-30d spend, largest first. */
   amounts: AccessAmount[];
+  /** Owning service (with channel label) when the grant is a service channel. */
+  service: ServiceChannelRef | null;
 };
 
 /**
@@ -406,17 +409,20 @@ export async function accessCostData(): Promise<{
       .sort((a, b) => b.costTotal - a.costTotal);
 
   const ids = [...byGrant.keys()];
-  const labelRows = ids.length
-    ? await db
-        .select({
-          id: apiKey.id,
-          name: apiKey.name,
-          groupLabel: apiKey.groupLabel,
-          surfaces: apiKey.surfaces,
-        })
-        .from(apiKey)
-        .where(inArray(apiKey.id, ids))
-    : [];
+  const [labelRows, serviceByGrant] = ids.length
+    ? await Promise.all([
+        db
+          .select({
+            id: apiKey.id,
+            name: apiKey.name,
+            groupLabel: apiKey.groupLabel,
+            surfaces: apiKey.surfaces,
+          })
+          .from(apiKey)
+          .where(inArray(apiKey.id, ids)),
+        mapServicesByGrantIds(ids),
+      ])
+    : [[], new Map<string, ServiceChannelRef>()];
   const labelFor = new Map(labelRows.map((r) => [r.id, r]));
 
   const grantRows: AccessGrantRow[] = [...byGrant.entries()]
@@ -428,6 +434,7 @@ export async function accessCostData(): Promise<{
         groupLabel: meta?.groupLabel ?? null,
         surfaces: meta?.surfaces ?? [],
         amounts: sortAmounts(m),
+        service: serviceByGrant.get(apiKeyId) ?? null,
       };
     })
     .filter((r) => r.amounts.length > 0)

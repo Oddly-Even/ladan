@@ -22,6 +22,8 @@ import { KNOWLEDGE_TOOL_KINDS } from "@/lib/eval/tool-categories";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import type { AppLocale } from "@/i18n/routing";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
 import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
 import { EvalSetTitleEditor } from "./_components/eval-set-title-editor";
 import { QuestionsPanel, type QuestionView } from "./_components/questions-panel";
@@ -62,6 +64,18 @@ export default async function EvalSetPage({
     getTranslations("Evaluations.detail"),
   ]);
   const judgeModels = completionModels.map((m) => ({ id: m.id, name: m.name }));
+
+  // The origin grant's owning service — the set's results speak for that
+  // service, so the config card names it next to the technical grant.
+  const originService = config?.originGrant
+    ? await (async () => {
+        const map = await mapServicesByGrantIds([config.originGrant!.id]);
+        const owner = map.get(config.originGrant!.id);
+        return owner
+          ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+          : null;
+      })()
+    : null;
 
   // kind → localized title map for the question cards' expected-tool badges
   // (full catalog, so badges stay labeled even if the grant later narrows).
@@ -127,12 +141,15 @@ export default async function EvalSetPage({
           </ConfigItem>
           <ConfigItem label={t("config.grant")}>
             {config.originGrant ? (
-              <Link
-                href={`/api-keys/${config.originGrant.id}`}
-                className="text-foreground hover:text-brand text-[12px] underline-offset-4 hover:underline"
-              >
-                {config.originGrant.name}
-              </Link>
+              <span className="flex flex-wrap items-center gap-1.5">
+                <Link
+                  href={`/api-keys/${config.originGrant.id}`}
+                  className="text-foreground hover:text-brand text-[12px] underline-offset-4 hover:underline"
+                >
+                  {config.originGrant.name}
+                </Link>
+                {originService ? <ServiceChip service={originService} anchor="quality" /> : null}
+              </span>
             ) : (
               <span className="text-muted-foreground text-[12px]">{t("config.noGrant")}</span>
             )}

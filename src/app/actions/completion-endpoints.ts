@@ -12,6 +12,7 @@ import {
   listCompletionEndpointsCommand,
   updateCompletionEndpointCommand,
 } from "@/lib/commands/completion-endpoints";
+import { withServiceErrorTranslation } from "@/lib/services/error-i18n";
 
 export async function listCompletionEndpointsAction() {
   return listCompletionEndpointsCommand(await authzFromSession());
@@ -27,17 +28,21 @@ export async function createCompletionEndpointAction(input: unknown) {
 }
 
 export async function updateCompletionEndpointAction(slug: string, input: unknown) {
-  const updated = await updateCompletionEndpointCommand(
-    await authzFromSession(),
-    slug,
-    CompletionEndpointUpdateSchema.parse(input),
+  const updated = await withServiceErrorTranslation(async () =>
+    updateCompletionEndpointCommand(
+      await authzFromSession(),
+      slug,
+      CompletionEndpointUpdateSchema.parse(input),
+    ),
   );
   revalidatePath("/completion-endpoints");
   return updated;
 }
 
 export async function deleteCompletionEndpointAction(slug: string) {
-  const res = await deleteCompletionEndpointCommand(await authzFromSession(), slug);
+  const res = await withServiceErrorTranslation(async () =>
+    deleteCompletionEndpointCommand(await authzFromSession(), slug),
+  );
   revalidatePath("/completion-endpoints");
   return res;
 }

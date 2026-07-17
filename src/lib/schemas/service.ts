@@ -165,6 +165,11 @@ export const ServiceUnpublishChannelSchema = z
   .openapi("ServiceUnpublishChannel");
 export type ServiceUnpublishChannel = z.infer<typeof ServiceUnpublishChannelSchema>;
 
+export const ServiceRotateChannelSchema = z
+  .object({ apiKeyId: z.uuid() })
+  .openapi("ServiceRotateChannel");
+export type ServiceRotateChannel = z.infer<typeof ServiceRotateChannelSchema>;
+
 export const ServiceUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),

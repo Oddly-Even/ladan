@@ -17,6 +17,8 @@ import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
 import { loadStorageStats } from "@/lib/storage-metrics/aggregates";
 import { loadServiceHealth } from "@/lib/storage-metrics/service-health";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
+import { ServiceChips } from "../_components/service-refs";
 import { RefreshButton } from "./_components/refresh-button";
 import { OperationsPanel } from "./_components/operations-panel";
 
@@ -46,6 +48,11 @@ export default async function UsagePage() {
     loadStorageStats(),
     loadServiceHealth(),
   ]);
+  // Which services consume each space — rendered under the space name so the
+  // storage cost of a service's knowledge is traceable back to it.
+  const servicesByCollection = await mapServicesByCollectionIds(
+    stats.perCollection.map((c) => c.collectionId),
+  );
 
   const splitStorage = (bytes: number | null): { value: string; unit: string } => {
     if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return { value: "—", unit: "" };
@@ -284,12 +291,19 @@ export default async function UsagePage() {
                 {stats.perCollection.map((c) => (
                   <TableRow key={c.collectionId}>
                     <TableCell className="py-3 pl-4 font-medium">
-                      <Link
-                        href={`/collections/${c.slug}`}
-                        className="text-foreground hover:text-brand hover:decoration-brand/40 truncate underline-offset-4 transition-colors hover:underline"
-                      >
-                        {c.name}
-                      </Link>
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/collections/${c.slug}`}
+                          className="text-foreground hover:text-brand hover:decoration-brand/40 truncate underline-offset-4 transition-colors hover:underline"
+                        >
+                          {c.name}
+                        </Link>
+                        <ServiceChips
+                          services={servicesByCollection.get(c.collectionId) ?? []}
+                          anchor="knowledge"
+                          compact
+                        />
+                      </span>
                     </TableCell>
                     <TableCell className="py-3 text-right tabular-nums">
                       {num(c.sourceCount)}

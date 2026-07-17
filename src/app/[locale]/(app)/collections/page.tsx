@@ -5,6 +5,7 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
 import { loadCreators } from "@/lib/audit/creators";
 import { getSession } from "@/lib/auth/session";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
@@ -88,6 +89,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const modelsWithProvider = models;
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
   const mcpCountByCollection = await countMcpServersForCollections(collections);
+  const servicesByCollection = await mapServicesByCollectionIds(collections.map((c) => c.id));
   const modelIds = new Set(["all", ...models.map((model) => model.id)]);
   const query = firstParam(params.q);
   const modelFilter = option(firstParam(params.model), modelIds);
@@ -165,6 +167,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
         !!createdBy && createdBy.kind === "operator" && createdBy.ref === session?.userId,
       tags: c.tags,
       needAttention,
+      services: servicesByCollection.get(c.id) ?? [],
     };
   };
   const pageRows = pageSlice.map((r) => toTableRow(r, true));

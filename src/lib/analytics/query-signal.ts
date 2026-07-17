@@ -17,10 +17,23 @@
  * a bookkeeping failure must never turn a good answer into an error. Failures
  * land in `logger.error` so they surface in monitoring.
  */
-import { and, desc, eq, gte, ilike, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gte,
+  ilike,
+  isNotNull,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { trace } from "@opentelemetry/api";
 import { db } from "@/lib/db/client";
-import { querySignal } from "@/lib/db/schema";
+import { querySignal, serviceChannel } from "@/lib/db/schema";
 import { redactAuditParams } from "@/lib/audit/redact";
 import { isQueryTrackingEnabled } from "@/lib/analytics/query-tracking";
 import { loadConfig } from "@/lib/config";
@@ -107,6 +120,8 @@ export type QuerySignalRow = {
   toolName: string | null;
   queryText: string;
   collectionId: string | null;
+  /** The authenticating grant — maps to an owning service via `service_channel`. */
+  apiKeyId: string | null;
   hitCount: number;
   topScore: number | null;
   groundedness: number | null;
@@ -118,6 +133,8 @@ export type ListQuerySignalsOptions = {
   toolKind?: QuerySignalToolKind;
   /** Substring match on the (redacted) query text — backs deep-links from an Insikter gap into its questions. */
   q?: string;
+  /** Restrict to signals whose grant is a channel of this service. */
+  serviceId?: string;
   limit?: number;
   offset?: number;
 };
@@ -132,6 +149,21 @@ export async function listQuerySignals(
   if (opts.toolKind) filters.push(eq(querySignal.toolKind, opts.toolKind) as SQL);
   const q = opts.q?.trim();
   if (q) filters.push(ilike(querySignal.queryText, `%${q}%`) as SQL);
+  if (opts.serviceId) {
+    filters.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(serviceChannel)
+          .where(
+            and(
+              eq(serviceChannel.apiKeyId, querySignal.apiKeyId),
+              eq(serviceChannel.serviceId, opts.serviceId),
+            ),
+          ),
+      ) as SQL,
+    );
+  }
   const where = filters.length > 0 ? and(...filters) : undefined;
 
   const items = await db
@@ -142,6 +174,7 @@ export async function listQuerySignals(
       toolName: querySignal.toolName,
       queryText: querySignal.queryText,
       collectionId: querySignal.collectionId,
+      apiKeyId: querySignal.apiKeyId,
       hitCount: querySignal.hitCount,
       topScore: querySignal.topScore,
       groundedness: querySignal.groundedness,

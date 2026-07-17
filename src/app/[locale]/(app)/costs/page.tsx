@@ -56,12 +56,17 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CostsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string | string[] }>;
+  searchParams: Promise<{ period?: string | string[]; service?: string | string[] }>;
 }) {
   await requireCan("read", "Usage");
 
-  const rawPeriod = (await searchParams).period;
+  const params = await searchParams;
+  const rawPeriod = params.period;
   const period = parseCostPeriod(Array.isArray(rawPeriod) ? rawPeriod[0] : rawPeriod);
+  // `?service=<slug>` — the shared evidence-filter convention; scopes the
+  // access table to one service's channels.
+  const rawService = Array.isArray(params.service) ? params.service[0] : params.service;
+  const serviceSlug = rawService?.trim() || undefined;
 
   const [
     t,
@@ -272,7 +277,7 @@ export default async function CostsPage({
       </section>
 
       <section className="mb-6">
-        <GrantSection data={access} />
+        <GrantSection data={access} serviceSlug={serviceSlug} />
       </section>
 
       <Callout tone="brand" icon={<Info />}>

@@ -17,21 +17,36 @@ import {
   revokeApiKeyAction,
   rotateApiKeyAction,
 } from "@/app/actions/api-keys";
+import { rotateServiceChannelAction } from "@/app/actions/services";
+import { Link } from "@/i18n/navigation";
+import type { ServiceChannelMode } from "@/lib/schemas/service";
+import type { ServiceRef } from "@/lib/services/relations";
 import { stashBearer } from "../../_components/bearer-handoff";
 
 /**
  * Lifecycle actions for a grant — duplicate, rotate the secret, revoke, delete.
  * Lives in the Settings tab, separate from the access editor so the destructive
  * surface is off the main editing path.
+ *
+ * SERVICE-OWNED grants keep duplicate (the copy is explicitly standalone) but
+ * swap the raw lifecycle verbs: rotation goes through the service-aware action
+ * (mode-aware — a managed channel re-provisions instead of handing out a
+ * bearer; a completion-chat channel has nothing to rotate), and revoke/delete
+ * are replaced by a pointer to the service's unpublish.
  */
 export function ApiKeyManageActions({
   apiKeyId,
   name,
   revoked,
+  service = null,
+  channelMode = null,
 }: {
   apiKeyId: string;
   name: string;
   revoked: boolean;
+  /** Owning service when the grant is a service channel. */
+  service?: ServiceRef | null;
+  channelMode?: ServiceChannelMode | null;
 }) {
   const t = useTranslations("ApiKeys.detail");
   const tToast = useTranslations("ApiKeys.toast");
@@ -71,9 +86,15 @@ export function ApiKeyManageActions({
   async function onRotate() {
     setRotating(true);
     try {
-      const rotated = await rotateApiKeyAction(apiKeyId);
-      stashBearer(apiKeyId, rotated.cleartext);
-      toast.success(tToast("rotated"));
+      if (service) {
+        const result = await rotateServiceChannelAction(service.slug, apiKeyId);
+        if (result.cleartext) stashBearer(apiKeyId, result.cleartext);
+        toast.success(result.cleartext ? tToast("rotated") : tToast("rotatedReprovisioned"));
+      } else {
+        const rotated = await rotateApiKeyAction(apiKeyId);
+        stashBearer(apiKeyId, rotated.cleartext);
+        toast.success(tToast("rotated"));
+      }
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tErr("rotateFailed"));
@@ -110,12 +131,18 @@ export function ApiKeyManageActions({
     }
   }
 
+  // A completion-chat channel's bearer is internal and unusable — nothing to
+  // rotate; the service unpublish deletes endpoint + grant together.
+  const showRotate = !(service && channelMode === "completion_chat");
+
   return (
     <div className="grid gap-4">
       <Card>
         <CardHeader>
           <CardTitle>{t("duplicateSectionTitle")}</CardTitle>
-          <CardDescription>{t("duplicateSubtitle")}</CardDescription>
+          <CardDescription>
+            {service ? t("serviceOwned.duplicateSubtitle") : t("duplicateSubtitle")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Button variant="outline" onClick={openDuplicate} disabled={duplicating}>
@@ -124,49 +151,78 @@ export function ApiKeyManageActions({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("rotateSectionTitle")}</CardTitle>
-          <CardDescription>
-            {revoked ? t("rotateReactivateSubtitle") : t("rotateSubtitle")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* Rotate clears `revokedAt`, so it doubles as "reactivate" for a revoked grant. */}
-          <Button variant="outline" onClick={() => setConfirmRotate(true)} disabled={rotating}>
-            {rotating ? t("rotating") : revoked ? t("reactivateButton") : t("rotateButton")}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <DangerZone title={t("dangerZoneTitle")} description={t("dangerZoneSubtitle")}>
-        <DangerZoneRow
-          title={t("revokeSectionTitle")}
-          description={t("revokeSubtitle")}
-          action={
-            revoked ? (
-              <span className="text-muted-foreground text-[12px]">{t("revokedAlready")}</span>
-            ) : (
-              <Button variant="outline" onClick={() => setConfirmRevoke(true)} disabled={revoking}>
-                {revoking ? t("revoking") : t("revokeButton")}
-              </Button>
-            )
-          }
-        />
-        <DangerZoneRow
-          title={t("deleteSectionTitle")}
-          description={t("deleteSubtitle")}
-          action={
-            <Button
-              variant="destructive"
-              onClick={() => setConfirmDelete(true)}
-              disabled={deleting}
-            >
-              {deleting ? t("deleting") : t("deleteButton")}
+      {showRotate ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("rotateSectionTitle")}</CardTitle>
+            <CardDescription>
+              {service && channelMode === "managed_integration"
+                ? t("serviceOwned.rotateManagedSubtitle")
+                : revoked
+                  ? t("rotateReactivateSubtitle")
+                  : t("rotateSubtitle")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {/* Rotate clears `revokedAt`, so it doubles as "reactivate" for a revoked grant. */}
+            <Button variant="outline" onClick={() => setConfirmRotate(true)} disabled={rotating}>
+              {rotating ? t("rotating") : revoked ? t("reactivateButton") : t("rotateButton")}
             </Button>
-          }
-        />
-      </DangerZone>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {service ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("serviceOwned.lifecycleTitle")}</CardTitle>
+            <CardDescription>
+              {t("serviceOwned.lifecycleBody", { service: service.name })}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href={`/services/${service.slug}#channels`}
+              className="text-foreground hover:text-brand text-[13px] font-medium underline-offset-4 hover:underline"
+            >
+              {t("serviceOwned.openService")}
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <DangerZone title={t("dangerZoneTitle")} description={t("dangerZoneSubtitle")}>
+          <DangerZoneRow
+            title={t("revokeSectionTitle")}
+            description={t("revokeSubtitle")}
+            action={
+              revoked ? (
+                <span className="text-muted-foreground text-[12px]">{t("revokedAlready")}</span>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirmRevoke(true)}
+                  disabled={revoking}
+                >
+                  {revoking ? t("revoking") : t("revokeButton")}
+                </Button>
+              )
+            }
+          />
+          <DangerZoneRow
+            title={t("deleteSectionTitle")}
+            description={t("deleteSubtitle")}
+            action={
+              <Button
+                variant="destructive"
+                onClick={() => setConfirmDelete(true)}
+                disabled={deleting}
+              >
+                {deleting ? t("deleting") : t("deleteButton")}
+              </Button>
+            }
+          />
+        </DangerZone>
+      )}
 
       <FormDialog
         open={duplicateOpen}
@@ -193,7 +249,11 @@ export function ApiKeyManageActions({
         open={confirmRotate}
         onOpenChange={setConfirmRotate}
         title={t("rotateSectionTitle")}
-        description={t("rotateConfirm")}
+        description={
+          service && channelMode === "managed_integration"
+            ? t("serviceOwned.rotateManagedConfirm")
+            : t("rotateConfirm")
+        }
         pending={rotating}
         confirmLabel={rotating ? t("rotating") : t("rotateButton")}
         onConfirm={onRotate}

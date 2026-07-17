@@ -27,6 +27,8 @@ import { listCompletionModelOptions } from "@/lib/providers/completion-models";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { computeProvisionFingerprint } from "@/lib/grants/provision-fingerprint";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
+import { ServiceOwnerNotice } from "../../_components/service-refs";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { listCollectionTabularStates, listCollectionsWithStats } from "@/lib/providers/collections";
@@ -114,6 +116,7 @@ export default async function ApiKeyDetailPage({
     backingOAuthEndpoints,
     relatedGrants,
     completionModelOptions,
+    serviceMap,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -135,8 +138,13 @@ export default async function ApiKeyDetailPage({
     listOAuthServersBackedByGrant(id),
     listRelatedGrants(id),
     listCompletionModelOptions(),
+    mapServicesByGrantIds([id]),
   ]);
   if (!key) notFound();
+
+  // The owning service (with channel label + mode) when this grant is a
+  // service channel — drives the owner-notice treatment across the tabs.
+  const serviceChannel = serviceMap.get(id) ?? null;
 
   // A live chat integration (OpenWebUI or Eneo) earns the provision panel prime
   // placement on the Connect tab; without any, the panel is a feature-promo CTA
@@ -291,6 +299,7 @@ export default async function ApiKeyDetailPage({
         collectionCount={key.collectionIds.length}
         lastUsedAt={key.lastUsedAt}
         revoked={key.revokedAt !== null}
+        service={serviceChannel}
       />
 
       <div className="mt-5">
@@ -304,11 +313,21 @@ export default async function ApiKeyDetailPage({
               // grants too, so the Kunskap card renders above the notice.
               <div className="grid gap-4">
                 {knowledgeCard}
-                <ChatGrantNotice />
+                {serviceChannel ? (
+                  <ServiceOwnerNotice service={serviceChannel} anchor="channels" />
+                ) : (
+                  <ChatGrantNotice />
+                )}
               </div>
             ) : (
               (() => {
-                const provisionPanel = (
+                // A service channel's destination is the service's publication
+                // intent — the provision panel's provision/unprovision/sync
+                // verbs are rejected for it, so the owner notice takes its
+                // slot instead.
+                const provisionPanel = serviceChannel ? (
+                  <ServiceOwnerNotice service={serviceChannel} anchor="channels" />
+                ) : (
                   <ApiKeyProvisionPanel
                     apiKeyId={key.id}
                     revoked={key.revokedAt !== null}
@@ -351,7 +370,11 @@ export default async function ApiKeyDetailPage({
           }
           access={
             isChatGrant ? (
-              <ChatGrantNotice />
+              serviceChannel ? (
+                <ServiceOwnerNotice service={serviceChannel} anchor="knowledge" />
+              ) : (
+                <ChatGrantNotice />
+              )
             ) : (
               <ApiKeyAccessEditor
                 // Re-key on the saved collection set so a funnel attach (which
@@ -372,6 +395,7 @@ export default async function ApiKeyDetailPage({
                 defaultCompletionModelId={completionModelOptions.defaultId}
                 backingOAuthEndpoints={backingOAuthEndpoints}
                 revoked={key.revokedAt !== null}
+                service={serviceChannel}
               />
             )
           }
@@ -426,6 +450,8 @@ export default async function ApiKeyDetailPage({
                 apiKeyId={key.id}
                 name={key.name}
                 revoked={key.revokedAt !== null}
+                service={serviceChannel}
+                channelMode={serviceChannel?.mode ?? null}
               />
               <ApiKeyRelationCard related={relatedGrants} />
               {/* Provenance + serving cost — lived in the old header block; the

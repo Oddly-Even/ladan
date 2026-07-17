@@ -7,6 +7,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { isQueryTrackingEnabled } from "@/lib/analytics/query-tracking";
 import { listQuerySignals, type QuerySignalToolKind } from "@/lib/analytics/query-signal";
+import { mapServicesByGrantIds } from "@/lib/services/relations";
+import { listServices } from "@/lib/services/store";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { QueriesTable, type QuerySignalRowView } from "./queries-table";
@@ -50,10 +52,18 @@ export default async function InsightsQueriesPage({
   const queryFilter = firstParam(params.q).trim();
   const requestedPage = Math.max(Number.parseInt(firstParam(params.page), 10) || 1, 1);
 
+  // `?service=<slug>` — the shared evidence-filter convention.
+  const services = await listServices();
+  const serviceOptions = services.filter((s) => s.channelCount > 0);
+  const serviceParam = firstParam(params.service);
+  const serviceSlug = serviceOptions.some((s) => s.slug === serviceParam) ? serviceParam : "all";
+  const serviceId = serviceOptions.find((s) => s.slug === serviceSlug)?.id;
+
   const [{ items, total }, trackingEnabled, t, tIndex, tCommon, format] = await Promise.all([
     listQuerySignals({
       toolKind,
       q: queryFilter || undefined,
+      serviceId,
       limit: PAGE_SIZE,
       offset: (requestedPage - 1) * PAGE_SIZE,
     }),
@@ -63,6 +73,10 @@ export default async function InsightsQueriesPage({
     getTranslations("Common"),
     getFormatter(),
   ]);
+
+  const serviceByGrant = await mapServicesByGrantIds(
+    items.flatMap((r) => (r.apiKeyId ? [r.apiKeyId] : [])),
+  );
 
   const rows: QuerySignalRowView[] = items.map((r) => ({
     id: r.id,
@@ -84,14 +98,21 @@ export default async function InsightsQueriesPage({
         sourceUrl: s.sourceUrl,
         score: s.score !== null ? s.score.toFixed(2) : null,
       })) ?? null,
+    service: (() => {
+      const owner = r.apiKeyId ? serviceByGrant.get(r.apiKeyId) : undefined;
+      return owner
+        ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
+        : null;
+    })(),
   }));
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const paginationParams = new URLSearchParams();
   if (toolKind) paginationParams.set("tool", toolKind);
   if (queryFilter) paginationParams.set("q", queryFilter);
+  if (serviceId) paginationParams.set("service", serviceSlug);
 
-  const filtered = Boolean(queryFilter || toolKind);
+  const filtered = Boolean(queryFilter || toolKind || serviceId);
 
   return (
     <div>
@@ -118,6 +139,19 @@ export default async function InsightsQueriesPage({
             facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", { count: total })}
             filters={[
+              ...(serviceOptions.length > 0
+                ? [
+                    {
+                      name: "service",
+                      label: t("filters.service"),
+                      value: serviceSlug,
+                      options: [
+                        { value: "all", label: t("filters.serviceAll") },
+                        ...serviceOptions.map((s) => ({ value: s.slug, label: s.name })),
+                      ],
+                    },
+                  ]
+                : []),
               {
                 name: "tool",
                 label: t("filters.tool"),

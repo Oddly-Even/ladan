@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/sheet";
 import { updateGapStatusAction } from "@/app/actions/insights";
 import type { AppliedRemediation, GapStatus } from "@/lib/analytics/gap-clusters";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChips } from "@/app/[locale]/(app)/_components/service-refs";
 
 export type GapClusterRowView = {
   id: string;
@@ -51,6 +53,8 @@ export type GapClusterRowView = {
   exampleQueries: string[];
   appliedRemediations: AppliedRemediation[];
   lastSeen: string;
+  /** Every service consuming the gap's collection (gaps stay collection-owned). */
+  services: ServiceRef[];
 };
 
 type BadgeVariant = React.ComponentProps<typeof Badge>["variant"];
@@ -401,6 +405,7 @@ function GapDetailSheet({
           <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <GapStatusBadge status={row.status} />
             <span className="text-muted-foreground text-[12px]">{row.collectionName ?? "—"}</span>
+            <ServiceChips services={row.services} anchor="quality" max={3} />
             <span aria-hidden className="text-muted-foreground">
               ·
             </span>
@@ -634,8 +639,11 @@ export function GapClustersTable({
       id: "collection",
       header: t("columns.collection"),
       cell: ({ row }) => (
-        <span className="text-muted-foreground text-[12px]">
-          {row.original.collectionName ?? "—"}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="text-muted-foreground truncate text-[12px]">
+            {row.original.collectionName ?? "—"}
+          </span>
+          <ServiceChips services={row.original.services} anchor="quality" compact />
         </span>
       ),
       meta: { width: "w-44", truncate: true },

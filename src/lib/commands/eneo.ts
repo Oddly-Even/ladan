@@ -18,6 +18,7 @@ import {
   listConnections,
   updateConnection,
 } from "@/lib/eneo/connection";
+import { assertConnectionHasNoBindings } from "@/lib/services/ownership";
 import { actorFields } from "./audit";
 
 export function listEneoConnectionsCommand(authz: AuthzContext) {
@@ -81,6 +82,11 @@ export function deleteEneoConnectionCommand(authz: AuthzContext, id: string) {
       targetId: id,
       params: { id },
     },
-    () => deleteConnection(id),
+    async () => {
+      // Deleting the connection would strand every bearer installed through
+      // it — unpublish/unprovision the listed grants first.
+      await assertConnectionHasNoBindings(id);
+      return deleteConnection(id);
+    },
   );
 }

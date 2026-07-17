@@ -6,6 +6,8 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
 
 export type QuerySignalRowView = {
   id: string;
@@ -18,6 +20,8 @@ export type QuerySignalRowView = {
   result: "ok" | "error" | "redirected";
   /** Pre-formatted retrieved sources; null for error/zero-hit/pre-feature rows. */
   retrieved: { title: string | null; sourceUrl: string; score: string | null }[] | null;
+  /** The asking grant's owning service; null for standalone/unattributed rows. */
+  service: ServiceRef | null;
 };
 
 export function QueriesTable({ rows }: { rows: QuerySignalRowView[] }) {
@@ -31,6 +35,7 @@ export function QueriesTable({ rows }: { rows: QuerySignalRowView[] }) {
           <tr className="text-muted-foreground border-border border-b text-left text-[12px]">
             <th className="w-8 py-2" />
             <th className="px-3 py-2 font-medium">{t("colTime")}</th>
+            <th className="px-3 py-2 font-medium">{t("colService")}</th>
             <th className="px-3 py-2 font-medium">{t("colTool")}</th>
             <th className="px-3 py-2 font-medium">{t("colQuery")}</th>
             <th className="px-3 py-2 text-right font-medium">{t("colHits")}</th>
@@ -66,6 +71,13 @@ export function QueriesTable({ rows }: { rows: QuerySignalRowView[] }) {
                   <td className="text-muted-foreground px-3 py-2 font-mono text-[11px] whitespace-nowrap">
                     {row.ts}
                   </td>
+                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                    {row.service ? (
+                      <ServiceChip service={row.service} anchor="quality" />
+                    ) : (
+                      <span className="text-muted-foreground text-[11px]">–</span>
+                    )}
+                  </td>
                   <td className="px-3 py-2">
                     <Badge variant="outline" className="font-mono text-[10px]">
                       {row.toolKind}
@@ -95,7 +107,7 @@ export function QueriesTable({ rows }: { rows: QuerySignalRowView[] }) {
                 {open && row.retrieved ? (
                   <tr className="border-border/60 bg-surface-2/40 border-b">
                     <td />
-                    <td colSpan={7} className="px-3 py-2">
+                    <td colSpan={8} className="px-3 py-2">
                       <p className="text-muted-foreground mb-1.5 text-[11px] font-medium tracking-wide uppercase">
                         {t("retrievedHeading", { count: row.retrieved.length })}
                       </p>

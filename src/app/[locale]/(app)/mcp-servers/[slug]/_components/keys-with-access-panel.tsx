@@ -12,6 +12,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
 type AuthMode = "api_key" | "oauth" | "none";
 
 /**
@@ -26,6 +28,8 @@ export type GrantOnEndpointRow = {
   tokenPreview: string;
   revoked: boolean;
   ceilinged: boolean;
+  /** Owning service when the grant is a service channel. */
+  service: ServiceRef | null;
 };
 
 export async function KeysWithAccessPanel({
@@ -96,9 +100,15 @@ export async function KeysWithAccessPanel({
               {keys.map((k) => (
                 <TableRow key={k.id}>
                   <TableCell truncate className="px-4 font-medium tracking-[-0.005em]">
-                    <Link href={`/api-keys/${k.id}`} className="hover:text-brand transition-colors">
-                      {k.name}
-                    </Link>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Link
+                        href={`/api-keys/${k.id}`}
+                        className="hover:text-brand truncate transition-colors"
+                      >
+                        {k.name}
+                      </Link>
+                      {k.service ? <ServiceChip service={k.service} anchor="channels" /> : null}
+                    </span>
                   </TableCell>
                   <TableCell truncate className="text-muted-foreground font-mono text-[12px]">
                     {tList("preview", { token: k.tokenPreview })}

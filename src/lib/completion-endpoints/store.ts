@@ -154,6 +154,18 @@ export async function resolveCompletionEndpointBySlug(
   return row ? resolveRow(row) : null;
 }
 
+/** The endpoint a grant backs, if any (grant → endpoint is 1:1 by design). */
+export async function findCompletionEndpointByGrantId(
+  grantId: string,
+): Promise<CompletionEndpointRow | null> {
+  const [row] = await db
+    .select()
+    .from(completionEndpoint)
+    .where(eq(completionEndpoint.grantId, grantId))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function resolveCompletionEndpointById(
   id: string,
 ): Promise<ResolvedCompletionEndpoint | null> {

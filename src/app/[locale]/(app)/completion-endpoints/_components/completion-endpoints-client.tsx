@@ -14,6 +14,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { deleteCompletionEndpointAction } from "@/app/actions/completion-endpoints";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { ServiceRef } from "@/lib/services/relations";
+import { ServiceChip } from "../../_components/service-refs";
 import { EndpointWizard } from "./endpoint-wizard";
 
 export type EndpointView = {
@@ -35,6 +37,10 @@ export type EndpointView = {
   rateLimitWindowSeconds: number;
   chatMaxPerSession: number;
   turnstileEnabled: boolean;
+  /** The chat-surface grant the endpoint owns. */
+  grantId: string;
+  /** Owning service when the endpoint is a service channel. */
+  service: ServiceRef | null;
 };
 export type ModelView = { id: string; name: string; modelName: string };
 export type CollectionView = { id: string; slug: string; name: string };
@@ -124,6 +130,7 @@ export function CompletionEndpointsClient({
                     <Badge variant={ep.enabled ? "soft" : "outline"} className="text-[10px]">
                       {ep.enabled ? t("enabled") : t("disabled")}
                     </Badge>
+                    {ep.service ? <ServiceChip service={ep.service} anchor="channels" /> : null}
                   </div>
                   <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
                     <span>
@@ -144,14 +151,18 @@ export function CompletionEndpointsClient({
                   <Button size="sm" variant="outline" onClick={() => openEdit(ep)}>
                     <Pencil className="size-3.5" /> {t("edit")}
                   </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="outline"
-                    aria-label={t("delete")}
-                    onClick={() => setDeleting(ep)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                  {/* A service channel is deleted by unpublishing it from the
+                      service (endpoint + grant go together) — no raw delete. */}
+                  {ep.service ? null : (
+                    <Button
+                      size="icon-sm"
+                      variant="outline"
+                      aria-label={t("delete")}
+                      onClick={() => setDeleting(ep)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
             </Card>

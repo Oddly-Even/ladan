@@ -35,7 +35,65 @@ import { loadConnectionSecret } from "@/lib/openwebui/connection";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { loadConnectionSecret as loadEneoConnectionSecret } from "@/lib/eneo/connection";
 import { createEneoClient } from "@/lib/eneo/client";
+import { assertGrantNotServiceOwned } from "@/lib/services/ownership";
 import { actorFields } from "./audit";
+
+/**
+ * Non-public mutation cores — the provisioner routing WITHOUT authz, audit, or
+ * the service-ownership guard. The generic commands below wrap them with the
+ * guard + `admin.api_key.*` audit; the service commands
+ * (`src/lib/commands/services.ts`) wrap them with their own `admin.service.*`
+ * audit + channel bookkeeping. Never expose a core as a tool or action.
+ */
+export function provisionGrantToTargetCore(input: ProvisionGrantTargetInput) {
+  switch (input.target.type) {
+    case "openwebui":
+      return provisionGrantToModel(input.apiKeyId, input.target);
+    case "eneo":
+      return provisionGrantToSpace(input.apiKeyId, input.target);
+  }
+}
+
+/**
+ * Route on the recorded binding's target type — the input carries only the
+ * grant id, and each provisioner owns its own teardown choreography.
+ */
+export async function unprovisionGrantFromTargetCore(apiKeyId: string) {
+  const binding = await findBindingForGrant(apiKeyId);
+  if (binding?.targetType === "eneo") return unprovisionGrantFromSpace(apiKeyId);
+  return unprovisionGrantFromModel(apiKeyId);
+}
+
+/**
+ * Re-push the grant's CURRENT state to its recorded target. Reconstructs an
+ * `existing`-mode provision target from the binding and re-runs the same
+ * provisioner, which re-installs the bearer, rebinds the tool servers,
+ * refreshes the steering prompt (OpenWebUI), and re-records the fingerprint
+ * so drift clears.
+ */
+export async function syncGrantProvisioningCore(apiKeyId: string) {
+  const binding = await findBindingForGrant(apiKeyId);
+  if (!binding) throw new Error("this grant is not provisioned to any target");
+  if (binding.targetType === "eneo") {
+    return provisionGrantToSpace(apiKeyId, {
+      type: "eneo",
+      connectionId: binding.connectionId,
+      space: { mode: "existing", spaceId: binding.targetRef },
+      // Re-wire the same assistant when one was bound; space-level only otherwise.
+      assistant: binding.targetMeta?.assistantId
+        ? { mode: "existing", assistantId: binding.targetMeta.assistantId }
+        : undefined,
+    });
+  }
+  return provisionGrantToModel(apiKeyId, {
+    type: "openwebui",
+    connectionId: binding.connectionId,
+    model: { mode: "existing", modelId: binding.targetRef },
+    // The file-bridge tool, if present, is preserved by the existing-model
+    // union path — no need to re-request it here.
+    bindBridge: false,
+  });
+}
 
 export function provisionGrantToTargetCommand(
   authz: AuthzContext,
@@ -51,12 +109,10 @@ export function provisionGrantToTargetCommand(
       params: { target: input.target },
     },
     async () => {
-      switch (input.target.type) {
-        case "openwebui":
-          return provisionGrantToModel(input.apiKeyId, input.target);
-        case "eneo":
-          return provisionGrantToSpace(input.apiKeyId, input.target);
-      }
+      // A service channel's destination is the service's publication intent —
+      // publish/retry from the service instead.
+      await assertGrantNotServiceOwned(input.apiKeyId);
+      return provisionGrantToTargetCore(input);
     },
   );
 }
@@ -74,12 +130,11 @@ export function unprovisionGrantFromTargetCommand(
       targetId: input.apiKeyId,
       params: { apiKeyId: input.apiKeyId },
     },
-    // Route on the recorded binding's target type — the input carries only the
-    // grant id, and each provisioner owns its own teardown choreography.
     async () => {
-      const binding = await findBindingForGrant(input.apiKeyId);
-      if (binding?.targetType === "eneo") return unprovisionGrantFromSpace(input.apiKeyId);
-      return unprovisionGrantFromModel(input.apiKeyId);
+      // Tearing down a service channel's destination is the service's
+      // unpublish operation — it also revokes and detaches.
+      await assertGrantNotServiceOwned(input.apiKeyId);
+      return unprovisionGrantFromTargetCore(input.apiKeyId);
     },
   );
 }
@@ -184,27 +239,11 @@ export function syncGrantProvisioningCommand(authz: AuthzContext, apiKeyId: stri
       params: { apiKeyId },
     },
     async () => {
-      const binding = await findBindingForGrant(apiKeyId);
-      if (!binding) throw new Error("this grant is not provisioned to any target");
-      if (binding.targetType === "eneo") {
-        return provisionGrantToSpace(apiKeyId, {
-          type: "eneo",
-          connectionId: binding.connectionId,
-          space: { mode: "existing", spaceId: binding.targetRef },
-          // Re-wire the same assistant when one was bound; space-level only otherwise.
-          assistant: binding.targetMeta?.assistantId
-            ? { mode: "existing", assistantId: binding.targetMeta.assistantId }
-            : undefined,
-        });
-      }
-      return provisionGrantToModel(apiKeyId, {
-        type: "openwebui",
-        connectionId: binding.connectionId,
-        model: { mode: "existing", modelId: binding.targetRef },
-        // The file-bridge tool, if present, is preserved by the existing-model
-        // union path — no need to re-request it here.
-        bindBridge: false,
-      });
+      // A service channel's sync must go through the service
+      // (`sync_service_channel`) so the channel's operation state and
+      // timestamps stay truthful.
+      await assertGrantNotServiceOwned(apiKeyId);
+      return syncGrantProvisioningCore(apiKeyId);
     },
   );
 }

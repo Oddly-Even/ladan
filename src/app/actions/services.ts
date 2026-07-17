@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
 import { z } from "@/lib/openapi/zod";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
@@ -33,6 +32,7 @@ import {
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
+  rotateServiceChannelCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unarchiveServiceCommand,
@@ -40,29 +40,7 @@ import {
   updateServiceCommand,
   uploadServiceDocumentCommand,
 } from "@/lib/commands/services";
-import { ServiceCommandError } from "@/lib/services/errors";
-
-async function translateServiceError<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (!(error instanceof ServiceCommandError)) throw error;
-    const t = await getTranslations("Errors.services");
-    const keys = {
-      NO_KNOWLEDGE: "noKnowledge",
-      NO_DOCUMENTS: "noDocuments",
-      NO_USABLE_DOCUMENTS: "noUsableDocuments",
-      ACCESS_ACK_REQUIRED: "accessAckRequired",
-      ASSISTANT_REQUIRED: "assistantRequired",
-      MIGRATION_PURPOSE_REQUIRED: "migrationPurposeRequired",
-      MIGRATION_AUDIENCE_REQUIRED: "migrationAudienceRequired",
-      MIGRATION_DESTINATION_REQUIRED: "migrationDestinationRequired",
-      MIGRATION_ACCESS_ACK_REQUIRED: "migrationAccessAckRequired",
-      MIGRATION_AMBIGUOUS_DELIVERY: "migrationAmbiguousDelivery",
-    } as const;
-    throw new Error(t(keys[error.code], error.metadata));
-  }
-}
+import { withServiceErrorTranslation as translateServiceError } from "@/lib/services/error-i18n";
 
 function revalidateServices(slug?: string) {
   revalidatePath("/");
@@ -246,6 +224,19 @@ export async function unpublishServiceChannelAction(slug: string, apiKeyId: stri
   );
   revalidateServices(slug);
   return detail;
+}
+
+/**
+ * Rotate a channel's credential from the service. Returns the one-time bearer
+ * cleartext for direct-MCP channels; managed channels re-provision instead
+ * (the destination installs the new bearer) and return null.
+ */
+export async function rotateServiceChannelAction(slug: string, apiKeyId: string) {
+  const result = await translateServiceError(async () =>
+    rotateServiceChannelCommand(await authzFromSession(), slug, z.uuid().parse(apiKeyId)),
+  );
+  revalidateServices(slug);
+  return result;
 }
 
 export async function confirmServiceMigrationAction(slug: string) {

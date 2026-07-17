@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { isQueryTrackingEnabled } from "@/lib/analytics/query-tracking";
 import { listGapClusters, type GapStatus } from "@/lib/analytics/gap-clusters";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -85,6 +86,11 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     getTranslations("Common"),
   ]);
 
+  // Gaps stay collection-owned; every service consuming the collection is an
+  // affected party, never a singular invented owner.
+  const servicesByCollection = await mapServicesByCollectionIds(
+    clusters.flatMap((c) => (c.collectionId ? [c.collectionId] : [])),
+  );
   const allRows: GapClusterRowView[] = clusters.map((c) => ({
     id: c.id,
     status: c.status,
@@ -97,6 +103,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     exampleQueries: c.exampleQueries,
     appliedRemediations: c.appliedRemediations,
     lastSeen: c.lastSeen.toISOString(),
+    services: c.collectionId ? (servicesByCollection.get(c.collectionId) ?? []) : [],
   }));
 
   const query = firstParam(params.q);
