@@ -13,6 +13,7 @@ import {
   ServiceProvisionKnowledgeSchema,
   ServicePublishChannelSchema,
   ServiceSaveSetupStateSchema,
+  ServiceSetContentDefaultSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
 import { AUTHORITY_TIERS, type AuthorityTier } from "@/lib/authority/tiers";
@@ -35,6 +36,7 @@ import {
   rotateServiceChannelCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
+  setServiceContentDefaultCommand,
   unarchiveServiceCommand,
   unpublishServiceChannelCommand,
   updateServiceCommand,
@@ -103,6 +105,18 @@ export async function attachServiceCollectionAction(slug: string, input: unknown
 export async function detachServiceCollectionAction(slug: string, collectionId: string) {
   const detail = await translateServiceError(async () =>
     detachServiceCollectionCommand(await authzFromSession(), slug, z.uuid().parse(collectionId)),
+  );
+  revalidateServices(slug);
+  return detail;
+}
+
+export async function setServiceContentDefaultAction(slug: string, input: unknown) {
+  const detail = await translateServiceError(async () =>
+    setServiceContentDefaultCommand(
+      await authzFromSession(),
+      slug,
+      ServiceSetContentDefaultSchema.parse(input),
+    ),
   );
   revalidateServices(slug);
   return detail;

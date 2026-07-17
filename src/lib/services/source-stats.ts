@@ -1,9 +1,10 @@
 /**
  * Source-mix counts for a service's declared knowledge — how many configured
  * `data_source` rows of each kind the collections carry. `manual_upload`
- * container rows are reported but excluded from `nonFileCount`: surfaces
- * render uploads from per-file counts, and publish gating treats only
- * non-file sources (web/dataset/curated/push) as "content on its way".
+ * container rows are reported but excluded from `nonFileCount`: service
+ * surfaces render uploads from per-file counts and use this value only to
+ * describe the configured source mix. Publication readiness comes from
+ * `source_document`/upload pipeline state, never source-row existence.
  */
 import { and, count, desc, inArray, ne } from "drizzle-orm";
 

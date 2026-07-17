@@ -40,6 +40,7 @@ import { enabledGroups } from "@/lib/services/capability-groups";
 import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CopyRow } from "@/components/ui/copy-row";
 import { PageHeader } from "@/components/ui/page-header";
@@ -164,31 +165,35 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   // rows render from data_source kind counts + the per-file count instead.
   const sourceStats = await loadServiceSourceStats(detail.collections.map((c) => c.collectionId));
 
-  // Day-two uploads land in the service's own space — the first declared
-  // collection (the builder's dedicated space). Multi-space services manage
-  // additional spaces from their collection pages.
-  const primaryCollection = detail.collections[0] ?? null;
-  let knowledgeFiles: ServiceKnowledgeFiles | null = null;
-  if (primaryCollection) {
-    const [files, clearance] = await Promise.all([
-      listUploadedFilesForCollection(primaryCollection.slug, { limit: 200 }),
-      collectionEmbeddingClearance(primaryCollection.collectionId),
-    ]);
-    knowledgeFiles = {
-      collectionId: primaryCollection.collectionId,
-      slug: primaryCollection.slug,
-      name: primaryCollection.name,
-      modelName: clearance?.modelName ?? null,
-      modelClearance: clearance?.clearance ?? null,
-      files: files.map((f) => ({
-        id: f.id,
-        name: f.name,
-        status: f.status,
-        error: f.error,
-        sensitivity: f.sensitivity,
-      })),
-    };
-  }
+  // Day-two source creation and uploads remain service-scoped, while an
+  // explicit selector chooses the destination when several spaces are attached.
+  const knowledgeSpaces: ServiceKnowledgeFiles[] = await Promise.all(
+    detail.collections.map(async (space) => {
+      const [files, clearance] = await Promise.all([
+        listUploadedFilesForCollection(space.slug, { limit: 200 }),
+        collectionEmbeddingClearance(space.collectionId),
+      ]);
+      return {
+        collectionId: space.collectionId,
+        slug: space.slug,
+        name: space.name,
+        contentDefault: space.contentDefault,
+        modelName: clearance?.modelName ?? null,
+        modelClearance: clearance?.clearance ?? null,
+        files: files.map((file) => ({
+          id: file.id,
+          name: file.name,
+          status: file.status,
+          error: file.error,
+          sensitivity: file.sensitivity,
+        })),
+      };
+    }),
+  );
+  const knowledgeFileCount = knowledgeSpaces.reduce(
+    (total, space) => total + space.files.length,
+    0,
+  );
 
   // "Test the service" targets the actual destination: the Eneo space the
   // channel was published to (never the low-level grant tools page).
@@ -461,7 +466,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       />
                     </div>
                     <div className="grid min-w-0 gap-0.5">
-                      <span className="truncate text-[13.5px] font-medium">{c.name}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="truncate text-[13.5px] font-medium">{c.name}</span>
+                        {c.contentDefault ? (
+                          <Badge variant="soft">{t("detail.contentDefaultBadge")}</Badge>
+                        ) : null}
+                      </span>
                       <span className="text-muted-foreground truncate font-mono text-[11.5px]">
                         {subParts.join(" · ")}
                         {attention > 0 ? (
@@ -498,16 +508,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             </div>
           </Card>
         )}
-        {canManage && primaryCollection ? (
-          <ServiceKnowledgeSourceOptions
-            collectionSlug={primaryCollection.slug}
-            modelName={knowledgeFiles?.modelName ?? null}
-          />
+        {canManage && knowledgeSpaces.length > 0 ? (
+          <ServiceKnowledgeSourceOptions service={detail.slug} spaces={knowledgeSpaces} />
         ) : null}
-        {canManage && knowledgeFiles ? (
+        {canManage && knowledgeSpaces.length > 0 ? (
           // Day-two the page stays operator-oriented: the classified uploader
           // collapses once the space holds documents, open while it is empty.
-          <Collapsible defaultOpen={knowledgeFiles.files.length === 0}>
+          <Collapsible defaultOpen={knowledgeFileCount === 0}>
             <Card className="overflow-hidden px-0 py-0">
               <CollapsibleTrigger className="hover:bg-surface-2/60 flex w-full items-center justify-between gap-4 px-5 py-3.5 transition-colors [&[data-panel-open]>span>svg.chevron]:rotate-180">
                 <span className="text-foreground flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
@@ -515,9 +522,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                   {t("detail.uploadCollapsedTitle")}
                 </span>
                 <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10px] tracking-[0.08em] uppercase">
-                  {knowledgeFiles.files.length > 0 ? (
+                  {knowledgeFileCount > 0 ? (
                     <span className="hidden sm:inline">
-                      {t("detail.uploadCollapsedCount", { count: knowledgeFiles.files.length })}
+                      {t("detail.uploadCollapsedCount", { count: knowledgeFileCount })}
                     </span>
                   ) : null}
                   <ChevronDown className="chevron size-4 transition-transform" aria-hidden />
@@ -527,7 +534,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                 <div className="border-border-subtle border-t px-5 py-4">
                   <ServiceUploadPanel
                     service={detail.slug}
-                    knowledge={knowledgeFiles}
+                    knowledge={knowledgeSpaces}
                     variant="bare"
                   />
                 </div>

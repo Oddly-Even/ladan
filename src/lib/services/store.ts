@@ -6,7 +6,7 @@
  * service — deleting a service NEVER deletes grants, collections, or anything
  * downstream.
  */
-import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { apiKey, collection, service, serviceChannel, serviceCollection } from "@/lib/db/schema";
@@ -28,6 +28,8 @@ export type ServiceDetail = ServiceRow & {
     collectionId: string;
     slug: string;
     name: string;
+    /** Authoring default only; all attached spaces contribute equally to retrieval. */
+    contentDefault: boolean;
   }[];
   channels: {
     id: string;
@@ -88,11 +90,18 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
         collectionId: serviceCollection.collectionId,
         slug: collection.slug,
         name: collection.name,
+        isContentDefault: serviceCollection.isContentDefault,
+        attachedAt: serviceCollection.attachedAt,
       })
       .from(serviceCollection)
       .innerJoin(collection, eq(collection.id, serviceCollection.collectionId))
       .where(eq(serviceCollection.serviceId, row.id))
-      .orderBy(asc(collection.name)),
+      .orderBy(
+        desc(serviceCollection.isContentDefault),
+        desc(sql`${collection.name} = ${row.name}`),
+        asc(serviceCollection.attachedAt),
+        asc(collection.name),
+      ),
     db
       .select({
         id: serviceChannel.id,
@@ -115,9 +124,15 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
       .where(eq(serviceChannel.serviceId, row.id))
       .orderBy(asc(serviceChannel.createdAt)),
   ]);
+  const hasContentDefault = collections.some((entry) => entry.isContentDefault);
   return {
     ...row,
-    collections,
+    collections: collections.map(
+      ({ isContentDefault, attachedAt: _attachedAt, ...entry }, index) => ({
+        ...entry,
+        contentDefault: isContentDefault || (!hasContentDefault && index === 0),
+      }),
+    ),
     channels: channels.map(({ revokedAt, ...c }) => ({ ...c, grantRevoked: revokedAt !== null })),
   };
 }
@@ -187,23 +202,139 @@ export async function attachServiceCollection(
   serviceId: string,
   collectionId: string,
 ): Promise<void> {
-  await db.insert(serviceCollection).values({ serviceId, collectionId }).onConflictDoNothing();
+  await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({
+        collectionId: serviceCollection.collectionId,
+        isContentDefault: serviceCollection.isContentDefault,
+      })
+      .from(serviceCollection)
+      .innerJoin(collection, eq(collection.id, serviceCollection.collectionId))
+      .innerJoin(service, eq(service.id, serviceCollection.serviceId))
+      .where(eq(serviceCollection.serviceId, serviceId))
+      .orderBy(
+        desc(sql`${collection.name} = ${service.name}`),
+        asc(serviceCollection.attachedAt),
+        asc(collection.name),
+      );
+
+    // Lazily normalize pre-migration services before adding another space so
+    // the new attachment never unexpectedly steals their visible default.
+    if (existing.length > 0 && !existing.some((entry) => entry.isContentDefault)) {
+      await tx
+        .update(serviceCollection)
+        .set({ isContentDefault: true })
+        .where(
+          and(
+            eq(serviceCollection.serviceId, serviceId),
+            eq(serviceCollection.collectionId, existing[0]!.collectionId),
+          ),
+        );
+    }
+
+    await tx
+      .insert(serviceCollection)
+      .values({
+        serviceId,
+        collectionId,
+        isContentDefault: existing.length === 0,
+      })
+      .onConflictDoNothing();
+  });
 }
 
 export async function detachServiceCollection(
   serviceId: string,
   collectionId: string,
 ): Promise<boolean> {
-  const rows = await db
-    .delete(serviceCollection)
-    .where(
-      and(
-        eq(serviceCollection.serviceId, serviceId),
-        eq(serviceCollection.collectionId, collectionId),
-      ),
-    )
-    .returning({ collectionId: serviceCollection.collectionId });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(serviceCollection)
+      .where(
+        and(
+          eq(serviceCollection.serviceId, serviceId),
+          eq(serviceCollection.collectionId, collectionId),
+        ),
+      )
+      .returning({ collectionId: serviceCollection.collectionId });
+    if (rows.length === 0) return false;
+
+    const [currentDefault] = await tx
+      .select({ collectionId: serviceCollection.collectionId })
+      .from(serviceCollection)
+      .where(
+        and(
+          eq(serviceCollection.serviceId, serviceId),
+          eq(serviceCollection.isContentDefault, true),
+        ),
+      )
+      .limit(1);
+    if (!currentDefault) {
+      const [next] = await tx
+        .select({ collectionId: serviceCollection.collectionId })
+        .from(serviceCollection)
+        .innerJoin(collection, eq(collection.id, serviceCollection.collectionId))
+        .innerJoin(service, eq(service.id, serviceCollection.serviceId))
+        .where(eq(serviceCollection.serviceId, serviceId))
+        .orderBy(
+          desc(sql`${collection.name} = ${service.name}`),
+          asc(serviceCollection.attachedAt),
+          asc(collection.name),
+        )
+        .limit(1);
+      if (next) {
+        await tx
+          .update(serviceCollection)
+          .set({ isContentDefault: true })
+          .where(
+            and(
+              eq(serviceCollection.serviceId, serviceId),
+              eq(serviceCollection.collectionId, next.collectionId),
+            ),
+          );
+      }
+    }
+    return true;
+  });
+}
+
+export async function setServiceContentDefault(
+  serviceId: string,
+  collectionId: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [attached] = await tx
+      .select({ collectionId: serviceCollection.collectionId })
+      .from(serviceCollection)
+      .where(
+        and(
+          eq(serviceCollection.serviceId, serviceId),
+          eq(serviceCollection.collectionId, collectionId),
+        ),
+      )
+      .limit(1);
+    if (!attached) return false;
+
+    await tx
+      .update(serviceCollection)
+      .set({ isContentDefault: false })
+      .where(
+        and(
+          eq(serviceCollection.serviceId, serviceId),
+          eq(serviceCollection.isContentDefault, true),
+        ),
+      );
+    await tx
+      .update(serviceCollection)
+      .set({ isContentDefault: true })
+      .where(
+        and(
+          eq(serviceCollection.serviceId, serviceId),
+          eq(serviceCollection.collectionId, collectionId),
+        ),
+      );
+    return true;
+  });
 }
 
 export async function listServiceCollectionIds(serviceId: string): Promise<string[]> {

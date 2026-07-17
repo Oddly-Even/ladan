@@ -18,7 +18,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, auditLog, dataSource, serviceChannel, uploadedFile } from "@/lib/db/schema";
+import {
+  apiKey,
+  auditLog,
+  dataSource,
+  serviceChannel,
+  sourceDocument,
+  uploadedFile,
+} from "@/lib/db/schema";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
@@ -397,16 +404,16 @@ describe("publishServiceChannelCommand", () => {
     expect(published.channels).toHaveLength(1);
   });
 
-  it("accepts a configured non-file source in place of documents", async () => {
+  it("requires a configured source to produce a usable document before publication", async () => {
     stubEneo();
     const detail = await createServiceDraftCommand(admin(), {
       name: "Källgrind",
-      purpose: "Verifierar att en konfigurerad källa räcker",
+      purpose: "Verifierar att en källa måste ha läst in kunskap",
     });
     await provisionServiceKnowledgeCommand(admin(), detail.slug, { collectionId });
     const input = eneoInput("77777777-7777-7777-7777-777777777777");
 
-    // A bare manual_upload container is not knowledge on its way — still blocked.
+    // A bare manual_upload container has no document pipeline state — still blocked.
     await db.insert(dataSource).values({
       collectionId,
       kind: "manual_upload",
@@ -417,12 +424,36 @@ describe("publishServiceChannelCommand", () => {
       /NO_DOCUMENTS/,
     );
 
-    // A configured web source publishes before its first crawl lands documents.
-    await db.insert(dataSource).values({
+    // Configuration alone is not usable knowledge: the first crawl must land.
+    const [webSource] = await db
+      .insert(dataSource)
+      .values({
+        collectionId,
+        kind: "web",
+        name: "Kommunens webbplats",
+        slug: "kommunens-webbplats",
+      })
+      .returning({ id: dataSource.id });
+    await expect(publishServiceChannelCommand(admin(), detail.slug, input)).rejects.toThrow(
+      /NO_DOCUMENTS/,
+    );
+
+    if (!webSource) throw new Error("expected web source");
+    const now = new Date();
+    await db.insert(sourceDocument).values({
       collectionId,
-      kind: "web",
-      name: "Kommunens webbplats",
-      slug: "kommunens-webbplats",
+      dataSourceId: webSource.id,
+      kind: "web_page",
+      externalId: "https://kommun.example.test/",
+      title: "Kommunens webbplats",
+      uri: "https://kommun.example.test/",
+      mimeType: "text/html",
+      rawText: "Välkommen till kommunen.",
+      contentHash: Buffer.from("kommunens-webbplats"),
+      status: "ready",
+      embeddingModelId,
+      indexedAt: now,
+      effectiveDate: now,
     });
     const published = await publishServiceChannelCommand(admin(), detail.slug, input);
     expect(published.channels).toHaveLength(1);

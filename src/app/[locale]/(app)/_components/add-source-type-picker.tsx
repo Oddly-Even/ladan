@@ -79,10 +79,10 @@ export const AddSourceTypePicker = forwardRef<
     trigger?: "picker" | "file";
     /**
      * "dialog" (default): trigger button + picker dialog. "inline": the type
-     * card grid renders directly in page flow (no trigger, no picker step) —
-     * the service surfaces embed it under their own upload panel.
+     * card grid renders directly in page flow. "preview": the same cards are
+     * shown non-interactively before a service has a target knowledge space.
      */
-    variant?: "dialog" | "inline";
+    variant?: "dialog" | "inline" | "preview";
     /** Cards to omit — e.g. service surfaces exclude "file" because their
      *  uploads must go through the sensitivity-guarded ServiceUploadPanel. */
     excludeTypes?: ReadonlyArray<SourceTypeCardKey>;
@@ -166,7 +166,7 @@ export const AddSourceTypePicker = forwardRef<
 
   return (
     <>
-      {variant === "inline" ? (
+      {variant === "inline" || variant === "preview" ? (
         <TypeCardGrid
           className="sm:grid-cols-2"
           exclude={excludeTypes}
@@ -176,6 +176,7 @@ export const AddSourceTypePicker = forwardRef<
           onPush={() => setPushOpen(true)}
           onCurated={() => setCuratedOpen(true)}
           openDataHref={openDataHref}
+          disabled={variant === "preview"}
         />
       ) : hideTrigger ? null : trigger === "file" ? (
         <Button onClick={() => openFileStep()}>{t("uploadButton")}</Button>
@@ -267,6 +268,7 @@ function TypeCardGrid({
   openDataHref,
   onOpenDataNavigate,
   className,
+  disabled = false,
 }: {
   exclude?: ReadonlyArray<SourceTypeCardKey>;
   onAdvisor: () => void;
@@ -277,6 +279,7 @@ function TypeCardGrid({
   openDataHref: string;
   onOpenDataNavigate?: () => void;
   className?: string;
+  disabled?: boolean;
 }) {
   const t = useTranslations("Sources.create");
   const show = (key: SourceTypeCardKey) => !exclude?.includes(key);
@@ -289,6 +292,7 @@ function TypeCardGrid({
           description={t("advisorButtonDescription")}
           onClick={onAdvisor}
           accent
+          disabled={disabled}
         />
       ) : null}
       {show("web") ? (
@@ -297,6 +301,7 @@ function TypeCardGrid({
           title={t("webTitle")}
           description={t("webDescription")}
           onClick={onWeb}
+          disabled={disabled}
         />
       ) : null}
       {show("file") ? (
@@ -305,6 +310,7 @@ function TypeCardGrid({
           title={t("fileTitle")}
           description={t("fileDescription")}
           onClick={onFile}
+          disabled={disabled}
         />
       ) : null}
       {show("push") ? (
@@ -313,6 +319,7 @@ function TypeCardGrid({
           title={t("pushTitle")}
           description={t("pushDescription")}
           onClick={onPush}
+          disabled={disabled}
         />
       ) : null}
       {show("curated") ? (
@@ -321,6 +328,7 @@ function TypeCardGrid({
           title={t("curatedTitle")}
           description={t("curatedDescription")}
           onClick={onCurated}
+          disabled={disabled}
         />
       ) : null}
       {/* Open-data sources are installed from the dedicated /open-data
@@ -333,6 +341,7 @@ function TypeCardGrid({
           href={openDataHref}
           onNavigate={onOpenDataNavigate}
           dashed
+          disabled={disabled}
         />
       ) : null}
     </div>
@@ -348,6 +357,7 @@ function TypeCard({
   onNavigate,
   dashed,
   accent,
+  disabled,
 }: {
   icon: ReactNode;
   title: string;
@@ -358,6 +368,7 @@ function TypeCard({
   dashed?: boolean;
   /** Brand-tinted treatment for the AI advisor entry, so it reads as the lead. */
   accent?: boolean;
+  disabled?: boolean;
 }) {
   const body = (
     <>
@@ -373,17 +384,28 @@ function TypeCard({
         <span className="text-[15px] font-semibold">{title}</span>
         <span className="text-muted-foreground text-[13px] font-normal">{description}</span>
       </span>
-      <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+      {disabled ? null : (
+        <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+      )}
     </>
   );
   const className = cn(
     "group flex items-center gap-3.5 rounded-xl border px-3.5 py-3 text-left transition-colors",
-    dashed
-      ? "border-border border-dashed hover:border-solid hover:border-brand-ring hover:bg-surface-2"
-      : accent
-        ? "border-brand-ring bg-brand-muted/40 hover:bg-brand-muted/70"
-        : "border-border hover:border-brand-ring hover:bg-brand-muted/40",
+    disabled
+      ? "border-border-subtle bg-surface-2/35 cursor-default"
+      : dashed
+        ? "border-border border-dashed hover:border-solid hover:border-brand-ring hover:bg-surface-2"
+        : accent
+          ? "border-brand-ring bg-brand-muted/40 hover:bg-brand-muted/70"
+          : "border-border hover:border-brand-ring hover:bg-brand-muted/40",
   );
+  if (disabled) {
+    return (
+      <div className={className} aria-disabled="true">
+        {body}
+      </div>
+    );
+  }
   if (href) {
     return (
       <Link href={href} onClick={onNavigate} className={className}>

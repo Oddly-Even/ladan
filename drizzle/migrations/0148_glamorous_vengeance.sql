@@ -1,0 +1,3 @@
+ALTER TABLE "service_collection" ADD COLUMN "is_content_default" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "service_collection" ADD COLUMN "attached_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "service_collection_one_content_default" ON "service_collection" USING btree ("service_id") WHERE "service_collection"."is_content_default" = true;

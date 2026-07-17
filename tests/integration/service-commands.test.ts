@@ -32,6 +32,8 @@ import {
   detachServiceCollectionCommand,
   getServiceCommand,
   listServicesCommand,
+  provisionServiceKnowledgeCommand,
+  setServiceContentDefaultCommand,
   updateServiceCommand,
 } from "@/lib/commands/services";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -152,6 +154,31 @@ describe("service CRUD", () => {
 });
 
 describe("knowledge attachments", () => {
+  it("creates and attaches multiple operator-named knowledge spaces", async () => {
+    await seedCollections();
+    await createServiceCommand(ctx("admin"), CREATE_INPUT);
+
+    const first = await provisionServiceKnowledgeCommand(ctx("admin"), "kolada-assistent", {
+      name: "Policy archive",
+    });
+    const second = await provisionServiceKnowledgeCommand(ctx("admin"), "kolada-assistent", {
+      name: "Policy archive",
+    });
+
+    expect(first.collections).toHaveLength(1);
+    expect(second.collections).toHaveLength(2);
+    expect(second.collections.map((entry) => entry.name)).toEqual([
+      "Policy archive",
+      "Policy archive",
+    ]);
+    expect(second.collections.map((entry) => entry.slug).sort()).toEqual([
+      "policy-archive",
+      "policy-archive-2",
+    ]);
+    expect(await auditRows("admin.collection.create")).toHaveLength(2);
+    expect(await auditRows("admin.service.attach_collection")).toHaveLength(2);
+  });
+
   it("attaches knowledge spaces without artificial primary/supporting roles", async () => {
     const { colA, colB } = await seedCollections();
     await createServiceCommand(ctx("editor"), CREATE_INPUT);
@@ -168,7 +195,42 @@ describe("knowledge attachments", () => {
     expect(detail.collections.map((entry) => entry.collectionId).sort()).toEqual(
       [colA, colB].sort(),
     );
+    expect(detail.collections.find((entry) => entry.collectionId === colA)?.contentDefault).toBe(
+      true,
+    );
+    expect(detail.collections.find((entry) => entry.collectionId === colB)?.contentDefault).toBe(
+      false,
+    );
     expect(await auditRows("admin.service.attach_collection")).toHaveLength(2);
+  });
+
+  it("persists one authoring default and promotes another space when it is detached", async () => {
+    const { colA, colB } = await seedCollections();
+    await createServiceCommand(ctx("editor"), CREATE_INPUT);
+    await attachServiceCollectionCommand(ctx("editor"), "kolada-assistent", {
+      collectionId: colA,
+    });
+    await attachServiceCollectionCommand(ctx("editor"), "kolada-assistent", {
+      collectionId: colB,
+    });
+
+    const changed = await setServiceContentDefaultCommand(ctx("editor"), "kolada-assistent", {
+      collectionId: colB,
+    });
+    expect(changed.collections.find((entry) => entry.collectionId === colB)?.contentDefault).toBe(
+      true,
+    );
+    expect(changed.collections.filter((entry) => entry.contentDefault)).toHaveLength(1);
+    expect(await auditRows("admin.service.set_content_default")).toHaveLength(1);
+
+    const afterDetach = await detachServiceCollectionCommand(
+      ctx("editor"),
+      "kolada-assistent",
+      colB,
+    );
+    expect(afterDetach.collections).toHaveLength(1);
+    expect(afterDetach.collections[0]?.collectionId).toBe(colA);
+    expect(afterDetach.collections[0]?.contentDefault).toBe(true);
   });
 
   it("blocks removing the last knowledge space while a channel is active", async () => {

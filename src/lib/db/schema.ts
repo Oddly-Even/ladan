@@ -3296,8 +3296,20 @@ export const serviceCollection = pgTable(
     collectionId: uuid("collection_id")
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
+    /**
+     * Destination preselected when the operator adds new content. This is an
+     * authoring convenience only — it does not rank retrieval or ownership.
+     * At most one attachment per service may be true.
+     */
+    isContentDefault: boolean("is_content_default").notNull().default(false),
+    attachedAt: timestamp("attached_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.serviceId, t.collectionId] })],
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.collectionId] }),
+    uniqueIndex("service_collection_one_content_default")
+      .on(t.serviceId)
+      .where(sql`${t.isContentDefault} = true`),
+  ],
 );
 
 /**

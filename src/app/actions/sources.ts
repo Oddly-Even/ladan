@@ -106,7 +106,7 @@ import type { ListPushDocumentsOptions } from "@/lib/data-sources/documents";
 
 /**
  * A collection's source set renders on the service surfaces too (the builder's
- * connected-sources list, the detail page's source mix, the publish gate) —
+ * connected-sources list and the detail page's source mix) —
  * purge the whole /services segment so returning there after a source
  * mutation is never stale. Cheap: those pages are force-dynamic anyway.
  */

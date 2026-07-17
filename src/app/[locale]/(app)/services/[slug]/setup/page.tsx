@@ -8,7 +8,9 @@ import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
+import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { loadServiceOverview } from "@/lib/services/overview";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
 import { listServiceSources, loadServiceSourceStats } from "@/lib/services/source-stats";
 import { loadServiceBySlug } from "@/lib/services/store";
 import { SetupBuilder, type SetupKnowledge } from "./setup-builder";
@@ -42,14 +44,23 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
   if (overview.detail.channels.length > 0) redirect(`/services/${slug}`);
 
   const declaredIds = overview.detail.collections.map((c) => c.collectionId);
-  const [defaultModel, eneoConnections, collectionsWithStats, sourceStats, sources] =
-    await Promise.all([
-      loadDefaultEmbeddingModel(),
-      listConnections(),
-      listCollectionsWithStats(),
-      loadServiceSourceStats(declaredIds),
-      listServiceSources(declaredIds),
-    ]);
+  const [
+    defaultModel,
+    eneoConnections,
+    collectionsWithStats,
+    documentStats,
+    sourceStats,
+    sources,
+    servicesByCollection,
+  ] = await Promise.all([
+    loadDefaultEmbeddingModel(),
+    listConnections(),
+    listCollectionsWithStats(),
+    loadServiceDocumentStats(declaredIds),
+    loadServiceSourceStats(declaredIds),
+    listServiceSources(declaredIds),
+    mapServicesByCollectionIds(declaredIds),
+  ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
     overview.detail.collections.map(async (c) => {
@@ -61,8 +72,10 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
         collectionId: c.collectionId,
         slug: c.slug,
         name: c.name,
+        contentDefault: c.contentDefault,
         modelName: clearance?.modelName ?? null,
         modelClearance: clearance?.clearance ?? null,
+        serviceCount: servicesByCollection.get(c.collectionId)?.length ?? 1,
         files: files.map((f) => ({
           id: f.id,
           name: f.name,
@@ -78,6 +91,23 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
   const attachable = collectionsWithStats
     .filter((c) => !attachedIds.has(c.id))
     .map((c) => ({ id: c.id, name: c.name }));
+  const attachedById = new Map(
+    overview.detail.collections.map((collection) => [collection.collectionId, collection]),
+  );
+  const serviceSources = sources.flatMap((source) => {
+    const owner = attachedById.get(source.collectionId);
+    return owner
+      ? [
+          {
+            id: source.id,
+            kind: source.kind,
+            name: source.name,
+            collectionSlug: owner.slug,
+            collectionName: owner.name,
+          },
+        ]
+      : [];
+  });
 
   return (
     <SetupBuilder
@@ -86,8 +116,9 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       purpose={overview.detail.purpose}
       capabilities={overview.detail.capabilityScope}
       knowledge={knowledge}
+      documentStats={documentStats}
       sourceCount={sourceStats.nonFileCount}
-      sources={sources.map((s) => ({ id: s.id, kind: s.kind, name: s.name }))}
+      sources={serviceSources}
       attachable={attachable}
       hasDefaultModel={defaultModel !== null}
       eneoConnections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}

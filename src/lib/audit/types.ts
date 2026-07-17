@@ -46,6 +46,7 @@ export type AuditAction =
   | "admin.service.delete"
   | "admin.service.attach_collection"
   | "admin.service.detach_collection"
+  | "admin.service.set_content_default"
   | "admin.service.attach_channel"
   | "admin.service.detach_channel"
   | "admin.service.publish_channel"

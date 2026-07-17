@@ -1037,6 +1037,13 @@
       "when": 1784232063205,
       "tag": "0147_glossy_prima",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1784279565675,
+      "tag": "0148_glamorous_vengeance",
+      "breakpoints": true
     }
   ]
 }

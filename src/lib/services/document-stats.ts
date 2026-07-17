@@ -2,10 +2,10 @@
  * Document pipeline counts for a service's declared knowledge — the inputs
  * the lifecycle fold needs to distinguish draft/building/updating/ready.
  *
- * "Ready" counts `source_document` rows (a row exists ⇔ ingest succeeded, for
- * every kind: uploads, push, crawls, curated). Pending/failed count
- * `uploaded_file` rows, the only pipeline whose pre-ingest states are visible
- * per document; crawl-side trouble is covered separately by source health.
+ * `source_document` is the normalized state for crawls, push and curated
+ * content; `uploaded_file` exposes the upload pipeline before normalization.
+ * Count both state machines so publication can distinguish actual queued or
+ * indexed knowledge from an empty source configuration.
  */
 import { and, count, eq, inArray } from "drizzle-orm";
 
@@ -18,30 +18,54 @@ export async function loadServiceDocumentStats(
   collectionIds: string[],
 ): Promise<ServiceDocumentStats> {
   if (collectionIds.length === 0) return { ready: 0, pending: 0, failed: 0 };
-  const [[readyRow], [pendingRow], [failedRow]] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(sourceDocument)
-      .where(inArray(sourceDocument.collectionId, collectionIds)),
-    db
-      .select({ total: count() })
-      .from(uploadedFile)
-      .where(
-        and(
-          inArray(uploadedFile.collectionId, collectionIds),
-          inArray(uploadedFile.status, ["queued", "processing"]),
+  const [[readyRow], [pendingFileRow], [pendingSourceRow], [failedFileRow], [failedSourceRow]] =
+    await Promise.all([
+      db
+        .select({ total: count() })
+        .from(sourceDocument)
+        .where(
+          and(
+            inArray(sourceDocument.collectionId, collectionIds),
+            eq(sourceDocument.status, "ready"),
+          ),
         ),
-      ),
-    db
-      .select({ total: count() })
-      .from(uploadedFile)
-      .where(
-        and(inArray(uploadedFile.collectionId, collectionIds), eq(uploadedFile.status, "failed")),
-      ),
-  ]);
+      db
+        .select({ total: count() })
+        .from(uploadedFile)
+        .where(
+          and(
+            inArray(uploadedFile.collectionId, collectionIds),
+            inArray(uploadedFile.status, ["queued", "processing"]),
+          ),
+        ),
+      db
+        .select({ total: count() })
+        .from(sourceDocument)
+        .where(
+          and(
+            inArray(sourceDocument.collectionId, collectionIds),
+            inArray(sourceDocument.status, ["pending", "indexing"]),
+          ),
+        ),
+      db
+        .select({ total: count() })
+        .from(uploadedFile)
+        .where(
+          and(inArray(uploadedFile.collectionId, collectionIds), eq(uploadedFile.status, "failed")),
+        ),
+      db
+        .select({ total: count() })
+        .from(sourceDocument)
+        .where(
+          and(
+            inArray(sourceDocument.collectionId, collectionIds),
+            eq(sourceDocument.status, "failed"),
+          ),
+        ),
+    ]);
   return {
     ready: readyRow?.total ?? 0,
-    pending: pendingRow?.total ?? 0,
-    failed: failedRow?.total ?? 0,
+    pending: (pendingFileRow?.total ?? 0) + (pendingSourceRow?.total ?? 0),
+    failed: (failedFileRow?.total ?? 0) + (failedSourceRow?.total ?? 0),
   };
 }

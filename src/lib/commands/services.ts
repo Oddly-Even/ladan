@@ -54,6 +54,7 @@ import {
   updateService,
   updateServiceChannel,
   saveServiceSetupState,
+  setServiceContentDefault,
   type ServiceDetail,
   type ServiceListEntry,
   type ServiceRow,
@@ -68,6 +69,7 @@ import type {
   ServiceProvisionKnowledge,
   ServicePublishChannel,
   ServiceSaveSetupState,
+  ServiceSetContentDefault,
   ServiceUpdate,
 } from "@/lib/schemas/service";
 import { ProvisionTargetSchema, type ProvisionGrantTarget } from "@/lib/schemas/provisioning";
@@ -86,7 +88,6 @@ import {
 } from "./provisioning";
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
-import { loadServiceSourceStats } from "@/lib/services/source-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
 import { resolveServiceAccessBoundaryGuidance } from "@/lib/integrations/registry";
 
@@ -291,6 +292,39 @@ export async function detachServiceCollectionCommand(
     async () => {
       await detachServiceCollection(existing.id, collectionId);
       await syncServiceChannels(authz, existing.id);
+      return (await loadServiceBySlug(slug))!;
+    },
+  );
+}
+
+/**
+ * Choose where future uploads and sources are preselected. This changes only
+ * authoring convenience — retrieval scope and every channel stay untouched.
+ */
+export async function setServiceContentDefaultCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceSetContentDefault,
+): Promise<ServiceDetail> {
+  authz.require("update", "Service");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.set_content_default",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, ...input },
+    },
+    async () => {
+      const attached = await setServiceContentDefault(existing.id, input.collectionId);
+      if (!attached) {
+        throw new ServiceCommandError(
+          "COLLECTION_NOT_ATTACHED",
+          { collection: input.collectionId, service: existing.name },
+          `collection ${input.collectionId} is not part of service "${slug}"`,
+        );
+      }
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -578,8 +612,9 @@ export async function saveServiceSetupStateCommand(
 /**
  * Give the service its knowledge: create-and-attach a dedicated, isolated
  * space (the default) or attach an existing one (`collectionId`, the Advanced
- * choice). The dedicated space inherits the service's name; its slug is
- * deduped against existing collections.
+ * choice). The first dedicated space inherits the service's name; additional
+ * spaces may be named by the operator. Its slug is deduped against existing
+ * collections.
  */
 export async function provisionServiceKnowledgeCommand(
   authz: AuthzContext,
@@ -592,10 +627,11 @@ export async function provisionServiceKnowledgeCommand(
     return attachServiceCollectionCommand(authz, slug, { collectionId: input.collectionId });
   }
   authz.require("create", "Collection");
-  const collectionSlug = await uniqueCollectionSlug(existing.slug);
+  const collectionName = input.name ?? existing.name;
+  const collectionSlug = await uniqueCollectionSlug(slugify(collectionName, existing.slug));
   const created = await createCollectionCommand(authz, {
     slug: collectionSlug,
-    name: existing.name,
+    name: collectionName,
   });
   return attachServiceCollectionCommand(authz, slug, { collectionId: created.collection.id });
 }
@@ -657,20 +693,12 @@ export async function publishServiceChannelCommand(
   if (declaredIds.length === 0) {
     throw new ServiceCommandError("NO_KNOWLEDGE");
   }
-  const [documents, sources] = await Promise.all([
-    loadServiceDocumentStats(declaredIds),
-    loadServiceSourceStats(declaredIds),
-  ]);
-  // A configured non-file source (web/dataset/curated/push) is knowledge on
-  // its way — a crawl-only service is publishable before ingest has landed
-  // documents. Only a service with neither documents nor sources is blocked.
-  if (sources.nonFileCount === 0) {
-    if (documents.ready + documents.pending + documents.failed === 0) {
-      throw new ServiceCommandError("NO_DOCUMENTS");
-    }
-    if (documents.ready + documents.pending === 0) {
-      throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
-    }
+  const documents = await loadServiceDocumentStats(declaredIds);
+  if (documents.ready + documents.pending + documents.failed === 0) {
+    throw new ServiceCommandError("NO_DOCUMENTS");
+  }
+  if (documents.ready + documents.pending === 0) {
+    throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
   }
   if (input.acknowledgeAccess !== true) {
     throw new ServiceCommandError("ACCESS_ACK_REQUIRED");

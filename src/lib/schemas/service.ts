@@ -82,10 +82,17 @@ export type ServiceCreateDraft = z.infer<typeof ServiceCreateDraftSchema>;
  */
 export const ServiceProvisionKnowledgeSchema = z
   .object({
+    name: z.string().trim().min(1).max(200).optional().openapi({
+      description: "Name for a new knowledge space. Omit to use the service name.",
+    }),
     collectionId: z.uuid().optional().openapi({
       description:
         "Reuse this existing knowledge space instead of creating a dedicated one (Advanced).",
     }),
+  })
+  .refine((input) => !(input.collectionId && input.name), {
+    path: ["name"],
+    message: "name cannot be provided when attaching an existing knowledge space",
   })
   .openapi("ServiceProvisionKnowledge");
 export type ServiceProvisionKnowledge = z.infer<typeof ServiceProvisionKnowledgeSchema>;
@@ -192,6 +199,11 @@ export const ServiceDetachCollectionSchema = z
   .object({ collectionId: z.uuid() })
   .openapi("ServiceDetachCollection");
 export type ServiceDetachCollection = z.infer<typeof ServiceDetachCollectionSchema>;
+
+export const ServiceSetContentDefaultSchema = z
+  .object({ collectionId: z.uuid() })
+  .openapi("ServiceSetContentDefault");
+export type ServiceSetContentDefault = z.infer<typeof ServiceSetContentDefaultSchema>;
 
 export const ServiceAttachChannelSchema = z
   .object({

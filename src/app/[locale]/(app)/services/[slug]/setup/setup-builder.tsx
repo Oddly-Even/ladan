@@ -7,11 +7,21 @@
  * same derived position. Destination selection lives in local state until
  * publish persists it as the channel's publication intent.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
   CircleAlert,
+  ExternalLink,
   Globe,
   Library,
   Loader2,
@@ -39,9 +49,14 @@ import {
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ServiceSetupState, ServiceSetupStep } from "@/lib/schemas/service";
 import { enabledGroups } from "@/lib/services/capability-groups";
+import type { ServiceDocumentStats } from "@/lib/services/document-stats";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -53,13 +68,22 @@ import {
 } from "@/components/ui/select";
 import { WizardRail } from "../../../_components/wizard";
 import { ServiceBehaviorSwitches } from "../_components/service-behavior-switches";
-import { ServiceKnowledgeSourceOptions } from "../_components/service-knowledge-source-options";
+import {
+  ServiceKnowledgeSourceOptions,
+  ServiceKnowledgeSourcePreview,
+} from "../_components/service-knowledge-source-options";
 import {
   ServiceUploadPanel,
+  ServiceUploadedFilesList,
   type ServiceKnowledgeFiles,
 } from "../_components/service-upload-panel";
+import { ServiceContentTargetControl } from "../_components/service-content-target";
+import {
+  AddServiceCollectionDialog,
+  CollectionRowMenu,
+} from "../_components/service-knowledge-actions";
 
-export type SetupKnowledge = ServiceKnowledgeFiles;
+export type SetupKnowledge = ServiceKnowledgeFiles & { serviceCount: number };
 
 type Props = {
   slug: string;
@@ -67,10 +91,17 @@ type Props = {
   purpose: string;
   capabilities: Capability[];
   knowledge: SetupKnowledge[];
+  documentStats: ServiceDocumentStats;
   /** Non-file sources (web/dataset/curated/push) across the declared spaces. */
   sourceCount: number;
   /** The same sources listed — so an attached website/dataset is visible here. */
-  sources: { id: string; kind: "web" | "push" | "dataset" | "curated"; name: string }[];
+  sources: {
+    id: string;
+    kind: "web" | "push" | "dataset" | "curated";
+    name: string;
+    collectionSlug: string;
+    collectionName: string;
+  }[];
   attachable: { id: string; name: string }[];
   hasDefaultModel: boolean;
   eneoConnections: { id: string; label: string }[];
@@ -84,20 +115,6 @@ const STEPS: StepId[] = ["knowledge", "behavior", "destination", "review"];
 export function SetupBuilder(props: Props) {
   const t = useTranslations("Services.builder");
   const router = useRouter();
-  const totalFiles = props.knowledge.reduce((n, k) => n + k.files.length, 0);
-  const readyFiles = props.knowledge.reduce(
-    (n, k) => n + k.files.filter((file) => file.status === "ready").length,
-    0,
-  );
-  const pendingFiles = props.knowledge.reduce(
-    (n, k) =>
-      n + k.files.filter((file) => file.status === "queued" || file.status === "processing").length,
-    0,
-  );
-  const failedFiles = props.knowledge.reduce(
-    (n, k) => n + k.files.filter((file) => file.status === "failed").length,
-    0,
-  );
 
   const persistedDraft = props.setupState?.publicationDraft;
   const persistedTarget = persistedDraft?.target;
@@ -200,15 +217,26 @@ export function SetupBuilder(props: Props) {
     });
   }
 
-  // Poll while any upload is still indexing so per-file states stay live.
+  // Keep the review gate live while uploads or auto-ingesting sources settle.
+  // Empty push sources deliberately do not poll: they wait for an external write.
   const anyPending = props.knowledge.some((k) =>
     k.files.some((f) => f.status === "queued" || f.status === "processing"),
   );
+  const waitingForSourceIngest =
+    props.documentStats.ready + props.documentStats.pending + props.documentStats.failed === 0 &&
+    props.sources.some((source) => source.kind === "web" || source.kind === "dataset");
   useEffect(() => {
-    if (!anyPending) return;
-    const timer = setInterval(() => router.refresh(), 4000);
+    if (!anyPending && !waitingForSourceIngest) return;
+    const stopSourcePollingAt = Date.now() + 2 * 60 * 1000;
+    const timer = setInterval(() => {
+      if (!anyPending && Date.now() >= stopSourcePollingAt) {
+        clearInterval(timer);
+        return;
+      }
+      router.refresh();
+    }, 4000);
     return () => clearInterval(timer);
-  }, [anyPending, router]);
+  }, [anyPending, router, waitingForSourceIngest]);
 
   const tDestination = useTranslations("Services.builder.destination");
   // Async fetches only mutate state in .then — safe from any call site.
@@ -431,10 +459,6 @@ export function SetupBuilder(props: Props) {
           {step === "review" ? (
             <ReviewStep
               {...props}
-              totalFiles={totalFiles}
-              readyFiles={readyFiles}
-              pendingFiles={pendingFiles}
-              failedFiles={failedFiles}
               destination={
                 destinationChosen
                   ? {
@@ -551,27 +575,195 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
             ) : null}
           </div>
         </Card>
+        <ServiceKnowledgeSourcePreview />
       </div>
     );
   }
 
-  const primary = props.knowledge[0]!;
+  const documentCount = props.knowledge.reduce((count, space) => count + space.files.length, 0);
+  const hasConnectedContent = props.sources.length > 0 || documentCount > 0;
+
   return (
     <div className="grid gap-4">
-      <Card className="flex flex-row items-center gap-3 px-5 py-3.5">
-        <Library className="text-muted-foreground size-4 shrink-0" aria-hidden />
-        <div className="grid min-w-0 gap-0.5">
-          <span className="text-[13.5px] font-medium">{primary.name}</span>
-          <span className="text-muted-foreground text-[12px]">
-            {primary.modelName ? t("spaceMeta", { model: primary.modelName }) : t("spaceMetaBare")}
-          </span>
+      <Card className="overflow-hidden px-0 py-0">
+        <div className="grid gap-1 px-5 py-4">
+          <h2 className="text-[15px] font-semibold">{t("workspaceTitle")}</h2>
+          <p className="text-muted-foreground max-w-2xl text-[12.5px] leading-relaxed">
+            {t("workspaceLede")}
+          </p>
         </div>
+
+        <section className="border-border-subtle grid gap-3 border-t px-5 py-4">
+          <div className="grid gap-1">
+            <div className="flex items-center gap-2">
+              <Library className="text-muted-foreground size-4" strokeWidth={1.75} aria-hidden />
+              <h3 className="text-[13.5px] font-semibold">{t("scopeTitle")}</h3>
+            </div>
+            <p className="text-muted-foreground text-[12px] leading-relaxed">
+              {t("scopeLede", { count: props.knowledge.length })}
+            </p>
+          </div>
+          <ServiceContentTargetControl service={props.slug} spaces={props.knowledge} showSingle />
+          <Collapsible>
+            <CollapsibleTrigger className="group text-foreground hover:text-brand inline-flex w-fit items-center gap-2 text-[12.5px] font-medium">
+              <ChevronDown
+                className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
+                aria-hidden
+              />
+              {t("manageSpaces")}
+              <Badge variant="neutral">{t("spacesCount", { count: props.knowledge.length })}</Badge>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-3 overflow-hidden">
+              <div className="border-border-subtle overflow-hidden rounded-lg border">
+                <div className="bg-surface-2/45 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                  <span className="text-muted-foreground text-[11.5px]">
+                    {t("spacesManageLede")}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CreateServiceKnowledgeDialog
+                      slug={props.slug}
+                      disabled={!props.hasDefaultModel}
+                    />
+                    <AddServiceCollectionDialog slug={props.slug} available={props.attachable} />
+                  </div>
+                </div>
+                <div className="divide-border-subtle grid divide-y">
+                  {props.knowledge.map((space) => (
+                    <div
+                      key={space.collectionId}
+                      className="flex items-center justify-between gap-4 px-3.5 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="bg-surface-2 border-border-subtle flex size-8 shrink-0 items-center justify-center rounded-md border">
+                          <Library
+                            className="text-muted-foreground size-3.5"
+                            strokeWidth={1.75}
+                            aria-hidden
+                          />
+                        </div>
+                        <div className="grid min-w-0 gap-0.5">
+                          <span className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="truncate text-[13px] font-medium">{space.name}</span>
+                            {space.contentDefault ? (
+                              <Badge variant="soft">{t("contentDefaultBadge")}</Badge>
+                            ) : null}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-muted-foreground text-[11.5px]">
+                              {space.modelName
+                                ? t("spaceMeta", { model: space.modelName })
+                                : t("spaceMetaBare")}
+                            </span>
+                            <span className="text-border">·</span>
+                            <span className="text-muted-foreground text-[11.5px]">
+                              {space.serviceCount > 1
+                                ? t("spaceShared", { count: space.serviceCount - 1 })
+                                : t("spaceExclusive")}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          nativeButton={false}
+                          render={<Link href={`/collections/${space.slug}`} />}
+                        >
+                          {t("openSpace")}
+                          <ExternalLink className="size-3.5" aria-hidden />
+                        </Button>
+                        <CollectionRowMenu
+                          slug={props.slug}
+                          collectionId={space.collectionId}
+                          collectionName={space.name}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="text-muted-foreground bg-surface-2/45 border-border-subtle flex items-start gap-2 border-t px-3.5 py-2.5 text-[11.5px] leading-relaxed">
+                  <ShieldCheck
+                    className="mt-0.5 size-3.5 shrink-0"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
+                  {t("spacesScopeNote")}
+                </div>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </section>
+
+        <section className="border-border-subtle grid gap-5 border-t px-5 py-5">
+          <div className="grid gap-1">
+            <h3 className="text-[13.5px] font-semibold">{t("addTitle")}</h3>
+            <p className="text-muted-foreground text-[12px] leading-relaxed">{t("addLede")}</p>
+          </div>
+          <ServiceKnowledgeSourceOptions
+            service={props.slug}
+            spaces={props.knowledge}
+            variant="bare"
+            showTarget={false}
+          />
+          <div className="border-border-subtle border-t pt-5">
+            <ServiceUploadPanel
+              service={props.slug}
+              knowledge={props.knowledge}
+              variant="section"
+              showTarget={false}
+              showFiles={false}
+            />
+          </div>
+        </section>
+
+        <section className="border-border-subtle grid gap-4 border-t px-5 py-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="grid gap-1">
+              <h3 className="text-[13.5px] font-semibold">{t("connectedTitle")}</h3>
+              <p className="text-muted-foreground text-[12px] leading-relaxed">
+                {t("connectedLede")}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="neutral">{t("sourceCount", { count: props.sources.length })}</Badge>
+              <Badge variant="neutral">{t("documentCount", { count: documentCount })}</Badge>
+            </div>
+          </div>
+          {hasConnectedContent ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid content-start gap-2">
+                <h4 className="text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase">
+                  {t("sourcesInventory")}
+                </h4>
+                {props.sources.length > 0 ? (
+                  <ConnectedSourcesList sources={props.sources} />
+                ) : (
+                  <p className="text-muted-foreground border-border-subtle rounded-md border border-dashed px-3.5 py-4 text-[12px]">
+                    {t("noConnectedSources")}
+                  </p>
+                )}
+              </div>
+              <div className="grid content-start gap-2">
+                <h4 className="text-muted-foreground font-mono text-[10px] tracking-[0.08em] uppercase">
+                  {t("documentsInventory")}
+                </h4>
+                {documentCount > 0 ? (
+                  <ServiceUploadedFilesList knowledge={props.knowledge} />
+                ) : (
+                  <p className="text-muted-foreground border-border-subtle rounded-md border border-dashed px-3.5 py-4 text-[12px]">
+                    {t("noConnectedDocuments")}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-muted-foreground bg-surface-2/45 border-border-subtle rounded-lg border border-dashed px-4 py-5 text-[12.5px] leading-relaxed">
+              {t("connectedEmpty")}
+            </p>
+          )}
+        </section>
       </Card>
-      <ServiceUploadPanel service={props.slug} knowledge={primary} />
-      {props.sources.length > 0 ? (
-        <ConnectedSourcesCard sources={props.sources} collectionSlug={primary.slug} />
-      ) : null}
-      <ServiceKnowledgeSourceOptions collectionSlug={primary.slug} modelName={primary.modelName} />
       <StepFooter>
         <Button onClick={props.onContinue}>
           {t("continue")}
@@ -579,6 +771,73 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
         </Button>
       </StepFooter>
     </div>
+  );
+}
+
+function CreateServiceKnowledgeDialog({ slug, disabled }: { slug: string; disabled: boolean }) {
+  const t = useTranslations("Services.builder.knowledge");
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setTimeout(() => setName(""), 200);
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    setSubmitting(true);
+    try {
+      await provisionServiceKnowledgeAction(slug, { name: trimmedName });
+      toast.success(t("spaceCreated"));
+      router.refresh();
+      close();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        <Plus className="size-3.5" aria-hidden />
+        {t("createAnotherCta")}
+      </Button>
+      <FormDialog
+        open={open}
+        onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}
+        title={t("createAnotherTitle")}
+        description={t("createAnotherBody")}
+        onSubmit={onSubmit}
+        submitLabel={submitting ? t("creatingSpace") : t("createAndAttach")}
+        submitting={submitting}
+        submitDisabled={name.trim().length === 0}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="new-service-knowledge-name">{t("spaceNameLabel")}</Label>
+          <Input
+            id="new-service-knowledge-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t("spaceNamePlaceholder")}
+            maxLength={200}
+            autoFocus
+          />
+        </div>
+      </FormDialog>
+    </>
   );
 }
 
@@ -591,51 +850,43 @@ const SOURCE_KIND_ICON = {
 
 /**
  * The knowledge step's proof that a non-file source landed: web/dataset/
- * curated/push sources attached to the service's space, with a manage link
- * to the collection page (the builder never edits sources itself).
+ * curated/push sources attached to the service's declared spaces. Each row
+ * links to its owning collection because the builder never edits sources itself.
  */
-function ConnectedSourcesCard({
-  sources,
-  collectionSlug,
-}: {
-  sources: Props["sources"];
-  collectionSlug: string;
-}) {
+function ConnectedSourcesList({ sources }: { sources: Props["sources"] }) {
   const t = useTranslations("Services.builder.knowledge");
   const tKind = useTranslations("Sources.overview.kind");
   return (
-    <Card className="grid gap-3 px-5 py-5">
-      <div className="flex items-end justify-between gap-4">
-        <div className="grid gap-1">
-          <h2 className="text-[15px] font-semibold">{t("sourcesTitle")}</h2>
-          <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("sourcesLede")}</p>
-        </div>
-        <Link
-          href={`/collections/${collectionSlug}`}
-          className="text-brand shrink-0 text-[12.5px] font-medium underline-offset-4 hover:underline"
-        >
-          {t("sourcesManage")}
-        </Link>
-      </div>
-      <ul className="divide-border-subtle border-border-subtle grid divide-y rounded-md border">
-        {sources.map((source) => {
-          const Icon = SOURCE_KIND_ICON[source.kind];
-          return (
-            <li key={source.id} className="flex items-center gap-3 px-3.5 py-2.5">
+    <ul className="divide-border-subtle border-border-subtle grid divide-y rounded-md border">
+      {sources.map((source) => {
+        const Icon = SOURCE_KIND_ICON[source.kind];
+        return (
+          <li key={source.id}>
+            <Link
+              href={`/collections/${source.collectionSlug}`}
+              className="hover:bg-surface-2/60 flex items-center gap-3 px-3.5 py-2.5 transition-colors"
+            >
               <Icon
                 className="text-muted-foreground size-4 shrink-0"
                 strokeWidth={1.75}
                 aria-hidden
               />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{source.name}</span>
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate text-[13px] font-medium">{source.name}</span>
+                <span className="text-muted-foreground truncate text-[11px]">
+                  {source.collectionName}
+                </span>
+              </span>
               <span className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
                 {tKind(source.kind)}
               </span>
-            </li>
-          );
-        })}
-      </ul>
-    </Card>
+              <ArrowRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+              <span className="sr-only">{t("sourcesManage")}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -861,10 +1112,6 @@ function DestinationStep(p: DestinationStepProps) {
 
 function ReviewStep(
   props: Props & {
-    totalFiles: number;
-    readyFiles: number;
-    pendingFiles: number;
-    failedFiles: number;
     destination: {
       connectionId: string;
       spaceId: string;
@@ -883,10 +1130,9 @@ function ReviewStep(
   const router = useRouter();
   const [publishing, setPublishing] = useState(false);
 
-  // Knowledge can arrive as classified uploads OR as configured sources (web,
-  // dataset, curated, push) still ingesting — either one makes the service
-  // publishable. Mirrors the server gate in publishServiceChannelCommand.
-  const hasKnowledgeContent = props.readyFiles + props.pendingFiles > 0 || props.sourceCount > 0;
+  // Mirrors the server gate: indexed source documents and genuinely queued
+  // uploads count as usable knowledge; a configured-but-empty source does not.
+  const hasKnowledgeContent = props.documentStats.ready + props.documentStats.pending > 0;
   const readyToPublish =
     props.destination !== null &&
     props.acknowledged &&
@@ -949,12 +1195,16 @@ function ReviewStep(
               : t("rowEmpty")}
           </ReviewRow>
           <ReviewRow label={t("rowDocuments")}>
-            {props.totalFiles > 0
+            {props.documentStats.ready + props.documentStats.pending + props.documentStats.failed >
+            0
               ? t("rowDocumentStatuses", {
-                  accepted: props.totalFiles,
-                  ready: props.readyFiles,
-                  pending: props.pendingFiles,
-                  failed: props.failedFiles,
+                  accepted:
+                    props.documentStats.ready +
+                    props.documentStats.pending +
+                    props.documentStats.failed,
+                  ready: props.documentStats.ready,
+                  pending: props.documentStats.pending,
+                  failed: props.documentStats.failed,
                 })
               : t("rowEmpty")}
           </ReviewRow>
@@ -977,7 +1227,7 @@ function ReviewStep(
             {props.destination ? t("rowAccessScope") : t("rowEmpty")}
           </ReviewRow>
         </dl>
-        {props.totalFiles === 0 && props.sourceCount === 0 ? (
+        {!hasKnowledgeContent ? (
           <p className="text-warning flex items-start gap-1.5 text-[12.5px] leading-relaxed">
             <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {t("noDocumentsWarning")}
