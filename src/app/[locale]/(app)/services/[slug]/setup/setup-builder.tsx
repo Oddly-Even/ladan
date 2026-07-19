@@ -43,18 +43,32 @@ import {
   saveServiceSetupStateAction,
 } from "@/app/actions/services";
 import {
-  listProvisionableAssistantsAction,
-  listProvisionableSpacesAction,
+  listServiceDestinationsAction,
+  listServiceUserSurfacesAction,
 } from "@/app/actions/provisioning";
+import { listOpenWebUiBaseModelsAction } from "@/app/actions/openwebui";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
-import type { ServiceSetupState, ServiceSetupStep } from "@/lib/schemas/service";
+import type {
+  ServicePublishDestination,
+  ServiceSetupState,
+  ServiceSetupStep,
+} from "@/lib/schemas/service";
 import { enabledGroups } from "@/lib/services/capability-groups";
 import type { ServiceDocumentStats } from "@/lib/services/document-stats";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { CopyRow } from "@/components/ui/copy-row";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -67,7 +81,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { WizardRail } from "../../../_components/wizard";
+import type { SourceTypeCardKey } from "../../../_components/add-source-type-picker";
 import { ServiceBehaviorSwitches } from "../_components/service-behavior-switches";
+import { DatasetCapabilityHint } from "../_components/dataset-capability-hint";
 import {
   ServiceKnowledgeSourceOptions,
   ServiceKnowledgeSourcePreview,
@@ -85,6 +101,106 @@ import {
 
 export type SetupKnowledge = ServiceKnowledgeFiles & { serviceCount: number };
 
+/** Registry-derived integration option for the destination chooser. */
+export type SetupIntegrationOption = {
+  key: "eneo" | "openwebui";
+  vendorLabel: string;
+  hubHref: string;
+  connections: { id: string; label: string }[];
+};
+
+type DestinationKind = "" | "direct_mcp" | "eneo" | "openwebui";
+
+/** Flattened destination-choice state — one bag so handlers can persist next-values. */
+type DestState = {
+  kind: DestinationKind;
+  eneoConnectionId: string;
+  spaceId: string;
+  spaceName: string | null;
+  assistantId: string;
+  assistantName: string | null;
+  allowSpaceOnly: boolean;
+  owuiConnectionId: string;
+  owuiModelMode: "create" | "existing";
+  owuiModelId: string;
+  owuiModelName: string | null;
+  owuiCreateName: string;
+  owuiBaseModelId: string;
+  acknowledged: boolean;
+};
+
+/** Slug-safe OpenWebUI preset id derived from the service slug. */
+function owuiPresetId(serviceSlug: string): string {
+  return `ladan-${serviceSlug}`;
+}
+
+/** Fold the flattened choice state into the publish destination union (null = incomplete). */
+function buildDestination(s: DestState, serviceSlug: string): ServicePublishDestination | null {
+  if (s.kind === "direct_mcp") return { kind: "direct_mcp" };
+  if (s.kind === "eneo" && s.eneoConnectionId && s.spaceId) {
+    return {
+      kind: "integration",
+      target: {
+        type: "eneo",
+        connectionId: s.eneoConnectionId,
+        space: { mode: "existing", spaceId: s.spaceId },
+        ...(s.assistantId
+          ? { assistant: { mode: "existing" as const, assistantId: s.assistantId } }
+          : {}),
+      },
+      presentation: {
+        integrationLabel: "Eneo",
+        destinationLabel: s.spaceName ?? s.spaceId,
+        ...(s.assistantName ? { surfaceLabel: s.assistantName } : {}),
+      },
+      ...(s.allowSpaceOnly ? { allowTargetWithoutUserSurface: true as const } : {}),
+    };
+  }
+  if (s.kind === "openwebui" && s.owuiConnectionId) {
+    if (s.owuiModelMode === "existing" && s.owuiModelId) {
+      return {
+        kind: "integration",
+        target: {
+          type: "openwebui",
+          connectionId: s.owuiConnectionId,
+          model: { mode: "existing", modelId: s.owuiModelId },
+        },
+        presentation: {
+          integrationLabel: "OpenWebUI",
+          destinationLabel: s.owuiModelName ?? s.owuiModelId,
+        },
+      };
+    }
+    if (s.owuiModelMode === "create" && s.owuiCreateName.trim() && s.owuiBaseModelId) {
+      return {
+        kind: "integration",
+        target: {
+          type: "openwebui",
+          connectionId: s.owuiConnectionId,
+          model: {
+            mode: "create",
+            id: owuiPresetId(serviceSlug),
+            name: s.owuiCreateName.trim(),
+            baseModelId: s.owuiBaseModelId,
+          },
+        },
+        presentation: { integrationLabel: "OpenWebUI", destinationLabel: s.owuiCreateName.trim() },
+      };
+    }
+  }
+  return null;
+}
+
+/** The eneo arm still lacks a user surface (assistant) without the explicit override. */
+function destinationNeedsSurface(destination: ServicePublishDestination): boolean {
+  return (
+    destination.kind === "integration" &&
+    destination.target.type === "eneo" &&
+    destination.target.assistant === undefined &&
+    destination.allowTargetWithoutUserSurface !== true
+  );
+}
+
 type Props = {
   slug: string;
   name: string;
@@ -94,6 +210,8 @@ type Props = {
   documentStats: ServiceDocumentStats;
   /** Non-file sources (web/dataset/curated/push) across the declared spaces. */
   sourceCount: number;
+  /** Dataset sources + tabular uploads (CSV/XLSX) — drives the Dataset-capability hint. */
+  tabularSignalCount: number;
   /** The same sources listed — so an attached website/dataset is visible here. */
   sources: {
     id: string;
@@ -103,8 +221,11 @@ type Props = {
     collectionName: string;
   }[];
   attachable: { id: string; name: string }[];
+  /** Instance-wide disabled source types (admin setting) — hidden from the palette. */
+  disabledSourceTypes: SourceTypeCardKey[];
   hasDefaultModel: boolean;
-  eneoConnections: { id: string; label: string }[];
+  /** Registry-driven destination options (one entry per integration with a service adapter). */
+  integrations: SetupIntegrationOption[];
   canPublish: boolean;
   setupState: ServiceSetupState | null;
 };
@@ -117,15 +238,20 @@ export function SetupBuilder(props: Props) {
   const router = useRouter();
 
   const persistedDraft = props.setupState?.publicationDraft;
-  const persistedTarget = persistedDraft?.target;
+  const persistedDestination = persistedDraft?.destination;
+  const persistedTarget =
+    persistedDestination?.kind === "integration" ? persistedDestination.target : null;
   const persistedEneo = persistedTarget?.type === "eneo" ? persistedTarget : null;
+  const persistedOwui = persistedTarget?.type === "openwebui" ? persistedTarget : null;
+  const persistedPresentation =
+    persistedDestination?.kind === "integration" ? persistedDestination.presentation : null;
   const persistedSpaceId =
     persistedEneo?.space.mode === "existing" ? persistedEneo.space.spaceId : "";
+  const persistedAck = persistedDraft?.accessAcknowledgedAt !== undefined;
   const persistedDestinationComplete =
-    persistedSpaceId !== "" &&
-    (persistedEneo?.assistant?.mode === "existing" ||
-      persistedDraft?.allowTargetWithoutUserSurface === true) &&
-    persistedDraft?.accessAcknowledgedAt !== undefined;
+    persistedAck &&
+    persistedDestination !== undefined &&
+    !destinationNeedsSurface(persistedDestination);
   const requestedStep = props.setupState?.step ?? "knowledge";
   const initialStep: StepId =
     props.knowledge.length === 0
@@ -135,86 +261,88 @@ export function SetupBuilder(props: Props) {
         : requestedStep;
   const [step, setStep] = useState<StepId>(initialStep);
 
-  // Destination state — persisted only at publish (as the channel's intent).
-  const [connectionId, setConnectionId] = useState(
-    persistedEneo?.connectionId ??
-      (props.eneoConnections.length === 1 ? (props.eneoConnections[0]?.id ?? "") : ""),
-  );
+  const eneoConnections = props.integrations.find((i) => i.key === "eneo")?.connections ?? [];
+  const owuiConnections = props.integrations.find((i) => i.key === "openwebui")?.connections ?? [];
+
+  // Destination-choice state — persisted as the setup draft, committed at publish.
+  const [dest, setDest] = useState<DestState>({
+    kind:
+      persistedDestination?.kind === "direct_mcp"
+        ? "direct_mcp"
+        : persistedEneo
+          ? "eneo"
+          : persistedOwui
+            ? "openwebui"
+            : "",
+    eneoConnectionId:
+      persistedEneo?.connectionId ??
+      (eneoConnections.length === 1 ? (eneoConnections[0]?.id ?? "") : ""),
+    spaceId: persistedSpaceId,
+    spaceName: persistedEneo ? (persistedPresentation?.destinationLabel ?? null) : null,
+    assistantId:
+      persistedEneo?.assistant?.mode === "existing" ? persistedEneo.assistant.assistantId : "",
+    assistantName: persistedEneo ? (persistedPresentation?.surfaceLabel ?? null) : null,
+    allowSpaceOnly:
+      persistedDestination?.kind === "integration" &&
+      persistedDestination.allowTargetWithoutUserSurface === true,
+    owuiConnectionId:
+      persistedOwui?.connectionId ??
+      (owuiConnections.length === 1 ? (owuiConnections[0]?.id ?? "") : ""),
+    owuiModelMode: persistedOwui?.model.mode ?? "create",
+    owuiModelId: persistedOwui?.model.mode === "existing" ? persistedOwui.model.modelId : "",
+    owuiModelName: persistedOwui ? (persistedPresentation?.destinationLabel ?? null) : null,
+    owuiCreateName: persistedOwui?.model.mode === "create" ? persistedOwui.model.name : props.name,
+    owuiBaseModelId: persistedOwui?.model.mode === "create" ? persistedOwui.model.baseModelId : "",
+    acknowledged: persistedAck,
+  });
+
+  // Picker option lists, fetched lazily per connection.
   const [spaces, setSpaces] = useState<{ id: string; name: string }[] | null>(null);
-  const [spaceId, setSpaceId] = useState(persistedSpaceId);
   const [assistants, setAssistants] = useState<{ id: string; name: string }[] | null>(null);
-  const [assistantId, setAssistantId] = useState(
-    persistedEneo?.assistant?.mode === "existing" ? persistedEneo.assistant.assistantId : "",
-  );
-  const [acknowledged, setAcknowledged] = useState(
-    persistedDraft?.accessAcknowledgedAt !== undefined,
-  );
-  const [allowSpaceOnly, setAllowSpaceOnly] = useState(
-    persistedDraft?.allowTargetWithoutUserSurface === true,
-  );
+  const [owuiModels, setOwuiModels] = useState<{ id: string; name: string }[] | null>(null);
+  const [owuiBaseModels, setOwuiBaseModels] = useState<{ id: string; name: string }[] | null>(null);
 
   const persistSetup = useCallback(
-    async (
-      nextStep: StepId,
-      draft?: {
-        connectionId: string;
-        spaceId: string;
-        spaceName: string | null;
-        assistantId: string;
-        assistantName: string | null;
-        acknowledged: boolean;
-        allowSpaceOnly: boolean;
-      },
-    ) => {
-      const publicationDraft =
-        draft?.connectionId && draft.spaceId
+    async (nextStep: StepId, nextDest: DestState) => {
+      const destination = buildDestination(nextDest, props.slug);
+      await saveServiceSetupStateAction(props.slug, {
+        step: nextStep,
+        ...(destination
           ? {
-              target: {
-                type: "eneo" as const,
-                connectionId: draft.connectionId,
-                space: { mode: "existing" as const, spaceId: draft.spaceId },
-                ...(draft.assistantId
+              publicationDraft: {
+                destination,
+                ...(nextDest.acknowledged
                   ? {
-                      assistant: {
-                        mode: "existing" as const,
-                        assistantId: draft.assistantId,
-                      },
+                      accessAcknowledgedAt: new Date().toISOString(),
+                      accessAcknowledgedBy: "operator",
                     }
                   : {}),
               },
-              presentation: {
-                integrationLabel: "Eneo",
-                destinationLabel: draft.spaceName ?? draft.spaceId,
-                ...(draft.assistantName ? { surfaceLabel: draft.assistantName } : {}),
-              },
-              ...(draft.acknowledged
-                ? {
-                    accessAcknowledgedAt: new Date().toISOString(),
-                    accessAcknowledgedBy: "operator",
-                  }
-                : {}),
-              ...(draft.allowSpaceOnly ? { allowTargetWithoutUserSurface: true as const } : {}),
             }
-          : undefined;
-      await saveServiceSetupStateAction(props.slug, {
-        step: nextStep,
-        ...(publicationDraft ? { publicationDraft } : {}),
+          : {}),
       });
     },
     [props.slug],
   );
 
+  /**
+   * Update the choice + persist in one step. Any change to the destination
+   * invalidates the acknowledgment (`keepAck` is only for the ack toggle
+   * itself), mirroring the "changing the destination re-asks" rule.
+   */
+  function updateDest(patch: Partial<DestState>, opts: { keepAck?: boolean } = {}) {
+    const next: DestState = {
+      ...dest,
+      ...patch,
+      acknowledged: opts.keepAck ? (patch.acknowledged ?? dest.acknowledged) : false,
+    };
+    setDest(next);
+    void persistSetup(step, next);
+  }
+
   function goToStep(next: StepId) {
     setStep(next);
-    void persistSetup(next, {
-      connectionId,
-      spaceId,
-      spaceName,
-      assistantId,
-      assistantName,
-      acknowledged,
-      allowSpaceOnly,
-    });
+    void persistSetup(next, dest);
   }
 
   // Keep the review gate live while uploads or auto-ingesting sources settle.
@@ -240,113 +368,148 @@ export function SetupBuilder(props: Props) {
 
   const tDestination = useTranslations("Services.builder.destination");
   // Async fetches only mutate state in .then — safe from any call site.
-  const fetchSpaces = useCallback(
-    (forConnectionId: string) => {
-      listProvisionableSpacesAction(forConnectionId)
+  const makeListFetcher = useCallback(
+    (
+      setList: (items: { id: string; name: string }[]) => void,
+      load: () => Promise<
+        { ok: true; items: { id: string; name: string }[] } | { ok: false; baseUrl: string }
+      >,
+    ) => {
+      load()
         .then((result) => {
           if (result.ok) {
-            setSpaces(result.items);
+            setList(result.items);
           } else {
-            setSpaces([]);
+            setList([]);
             toast.error(tDestination("unreachable", { baseUrl: result.baseUrl }));
           }
         })
         .catch((error: unknown) => {
-          setSpaces([]);
+          setList([]);
           toast.error(error instanceof Error ? error.message : String(error));
         });
     },
     [tDestination],
+  );
+  const fetchSpaces = useCallback(
+    (forConnectionId: string) =>
+      makeListFetcher(setSpaces, () => listServiceDestinationsAction("eneo", forConnectionId)),
+    [makeListFetcher],
   );
   const fetchAssistants = useCallback(
-    (forConnectionId: string, forSpaceId: string) => {
-      listProvisionableAssistantsAction(forConnectionId, forSpaceId)
-        .then((result) => {
-          if (result.ok) {
-            setAssistants(result.items);
-          } else {
-            setAssistants([]);
-            toast.error(tDestination("unreachable", { baseUrl: result.baseUrl }));
-          }
-        })
-        .catch((error: unknown) => {
-          setAssistants([]);
-          toast.error(error instanceof Error ? error.message : String(error));
-        });
-    },
-    [tDestination],
+    (forConnectionId: string, forSpaceId: string) =>
+      makeListFetcher(setAssistants, () =>
+        listServiceUserSurfacesAction("eneo", forConnectionId, forSpaceId),
+      ),
+    [makeListFetcher],
+  );
+  const fetchOwuiModels = useCallback(
+    (forConnectionId: string) =>
+      makeListFetcher(setOwuiModels, () =>
+        listServiceDestinationsAction("openwebui", forConnectionId),
+      ),
+    [makeListFetcher],
+  );
+  const fetchOwuiBaseModels = useCallback(
+    (forConnectionId: string) =>
+      makeListFetcher(setOwuiBaseModels, () => listOpenWebUiBaseModelsAction(forConnectionId)),
+    [makeListFetcher],
   );
 
-  // Event-driven selection: changing a select resets what depends on it and
+  // Event-driven selection: changing a choice resets what depends on it and
   // fetches the next level. A different destination also invalidates the
-  // acknowledgment.
-  function selectConnection(nextConnectionId: string) {
-    setConnectionId(nextConnectionId);
+  // acknowledgment (inside updateDest).
+  function selectKind(kind: DestinationKind) {
+    updateDest({ kind });
+    if (kind === "eneo" && dest.eneoConnectionId && spaces === null) {
+      fetchSpaces(dest.eneoConnectionId);
+    }
+    if (kind === "openwebui" && dest.owuiConnectionId) {
+      if (owuiModels === null) fetchOwuiModels(dest.owuiConnectionId);
+      if (owuiBaseModels === null) fetchOwuiBaseModels(dest.owuiConnectionId);
+    }
+  }
+  function selectEneoConnection(nextConnectionId: string) {
     setSpaces(null);
-    setSpaceId("");
     setAssistants(null);
-    setAssistantId("");
-    setAcknowledged(false);
-    setAllowSpaceOnly(false);
-    void persistSetup(step);
+    updateDest({
+      eneoConnectionId: nextConnectionId,
+      spaceId: "",
+      spaceName: null,
+      assistantId: "",
+      assistantName: null,
+      allowSpaceOnly: false,
+    });
     if (nextConnectionId) fetchSpaces(nextConnectionId);
   }
   function selectSpace(nextSpaceId: string) {
-    setSpaceId(nextSpaceId);
     setAssistants(null);
-    setAssistantId("");
-    setAcknowledged(false);
-    setAllowSpaceOnly(false);
-    const nextSpaceName = spaces?.find((space) => space.id === nextSpaceId)?.name ?? null;
-    void persistSetup(step, {
-      connectionId,
+    updateDest({
       spaceId: nextSpaceId,
-      spaceName: nextSpaceName,
+      spaceName: spaces?.find((space) => space.id === nextSpaceId)?.name ?? null,
       assistantId: "",
       assistantName: null,
-      acknowledged: false,
       allowSpaceOnly: false,
     });
-    if (connectionId && nextSpaceId) fetchAssistants(connectionId, nextSpaceId);
+    if (dest.eneoConnectionId && nextSpaceId) fetchAssistants(dest.eneoConnectionId, nextSpaceId);
   }
   function selectAssistant(nextAssistantId: string) {
-    setAssistantId(nextAssistantId);
-    setAcknowledged(false);
-    setAllowSpaceOnly(false);
-    void persistSetup(step, {
-      connectionId,
-      spaceId,
-      spaceName,
+    updateDest({
       assistantId: nextAssistantId,
       assistantName:
         assistants?.find((assistant) => assistant.id === nextAssistantId)?.name ?? null,
-      acknowledged: false,
       allowSpaceOnly: false,
     });
   }
   function selectSpaceOnly(nextAllowSpaceOnly: boolean) {
-    setAllowSpaceOnly(nextAllowSpaceOnly);
-    if (nextAllowSpaceOnly) setAssistantId("");
-    setAcknowledged(false);
-    void persistSetup(step, {
-      connectionId,
-      spaceId,
-      spaceName,
-      assistantId: nextAllowSpaceOnly ? "" : assistantId,
-      assistantName: nextAllowSpaceOnly ? null : assistantName,
-      acknowledged: false,
+    updateDest({
       allowSpaceOnly: nextAllowSpaceOnly,
+      ...(nextAllowSpaceOnly ? { assistantId: "", assistantName: null } : {}),
     });
   }
+  function selectOwuiConnection(nextConnectionId: string) {
+    setOwuiModels(null);
+    setOwuiBaseModels(null);
+    updateDest({
+      owuiConnectionId: nextConnectionId,
+      owuiModelId: "",
+      owuiModelName: null,
+      owuiBaseModelId: "",
+    });
+    if (nextConnectionId) {
+      fetchOwuiModels(nextConnectionId);
+      fetchOwuiBaseModels(nextConnectionId);
+    }
+  }
 
-  // The single-connection default needs its spaces fetched once on first render
-  // of the destination step; a ref guards the one-shot kick.
+  // Resume: entering the destination step with a persisted choice needs its
+  // option lists fetched once; a ref guards the one-shot kick.
   const kickedRef = useRef(false);
   useEffect(() => {
-    if (kickedRef.current || step !== "destination" || !connectionId || spaces !== null) return;
+    if (kickedRef.current || step !== "destination") return;
     kickedRef.current = true;
-    fetchSpaces(connectionId);
-  }, [step, connectionId, spaces, fetchSpaces]);
+    if (dest.kind === "eneo" && dest.eneoConnectionId) {
+      if (spaces === null) fetchSpaces(dest.eneoConnectionId);
+      if (dest.spaceId && assistants === null) {
+        fetchAssistants(dest.eneoConnectionId, dest.spaceId);
+      }
+    }
+    if (dest.kind === "openwebui" && dest.owuiConnectionId) {
+      if (owuiModels === null) fetchOwuiModels(dest.owuiConnectionId);
+      if (owuiBaseModels === null) fetchOwuiBaseModels(dest.owuiConnectionId);
+    }
+  }, [
+    step,
+    dest,
+    spaces,
+    assistants,
+    owuiModels,
+    owuiBaseModels,
+    fetchSpaces,
+    fetchAssistants,
+    fetchOwuiModels,
+    fetchOwuiBaseModels,
+  ]);
 
   const stepItems = useMemo(
     () =>
@@ -359,20 +522,9 @@ export function SetupBuilder(props: Props) {
   );
   const currentIndex = STEPS.indexOf(step);
 
-  const connectionLabel = props.eneoConnections.find((c) => c.id === connectionId)?.label ?? null;
-  const spaceName =
-    spaces?.find((s) => s.id === spaceId)?.name ??
-    (spaceId === persistedSpaceId ? (persistedDraft?.presentation.destinationLabel ?? null) : null);
-  const assistantName =
-    assistants?.find((a) => a.id === assistantId)?.name ??
-    (assistantId !== "" &&
-    persistedEneo?.assistant?.mode === "existing" &&
-    assistantId === persistedEneo.assistant.assistantId
-      ? (persistedDraft?.presentation.surfaceLabel ?? null)
-      : null);
-  const destinationChosen = connectionId !== "" && spaceId !== "";
+  const destinationValue = buildDestination(dest, props.slug);
   const destinationReady =
-    destinationChosen && (assistantId !== "" || allowSpaceOnly) && acknowledged;
+    destinationValue !== null && dest.acknowledged && !destinationNeedsSurface(destinationValue);
   const maxNavigable =
     props.knowledge.length === 0
       ? 1
@@ -416,42 +568,38 @@ export function SetupBuilder(props: Props) {
             <BehaviorStep
               slug={props.slug}
               capabilities={props.capabilities}
+              tabularSignalCount={props.tabularSignalCount}
               onBack={() => goToStep("knowledge")}
               onContinue={() => goToStep("destination")}
             />
           ) : null}
           {step === "destination" ? (
             <DestinationStep
-              t={t}
               slug={props.slug}
               canPublish={props.canPublish}
-              connections={props.eneoConnections}
-              connectionId={connectionId}
-              onConnectionChange={selectConnection}
+              integrations={props.integrations}
+              dest={dest}
               spaces={spaces}
-              spaceId={spaceId}
-              onSpaceChange={selectSpace}
               assistants={assistants}
-              assistantId={assistantId}
-              onAssistantChange={selectAssistant}
-              allowSpaceOnly={allowSpaceOnly}
-              onAllowSpaceOnlyChange={selectSpaceOnly}
-              acknowledged={acknowledged}
-              onAcknowledgedChange={(value) => {
-                setAcknowledged(value);
-                void persistSetup("destination", {
-                  connectionId,
-                  spaceId,
-                  spaceName,
-                  assistantId,
-                  assistantName,
-                  acknowledged: value,
-                  allowSpaceOnly,
-                });
-              }}
-              connectionLabel={connectionLabel}
-              spaceName={spaceName}
-              assistantName={assistantName}
+              owuiModels={owuiModels}
+              owuiBaseModels={owuiBaseModels}
+              onSelectKind={selectKind}
+              onEneoConnection={selectEneoConnection}
+              onSpace={selectSpace}
+              onAssistant={selectAssistant}
+              onSpaceOnly={selectSpaceOnly}
+              onOwuiConnection={selectOwuiConnection}
+              onOwuiModelMode={(mode) => updateDest({ owuiModelMode: mode })}
+              onOwuiModel={(id) =>
+                updateDest({
+                  owuiModelId: id,
+                  owuiModelName: owuiModels?.find((m) => m.id === id)?.name ?? null,
+                })
+              }
+              onOwuiBaseModel={(id) => updateDest({ owuiBaseModelId: id })}
+              onOwuiCreateName={(name) => updateDest({ owuiCreateName: name })}
+              onAcknowledge={(value) => updateDest({ acknowledged: value }, { keepAck: true })}
+              destinationValue={destinationValue}
               onBack={() => goToStep("behavior")}
               onContinue={() => goToStep("review")}
             />
@@ -459,20 +607,8 @@ export function SetupBuilder(props: Props) {
           {step === "review" ? (
             <ReviewStep
               {...props}
-              destination={
-                destinationChosen
-                  ? {
-                      connectionId,
-                      spaceId,
-                      spaceName,
-                      assistantId: assistantId || null,
-                      assistantName,
-                      connectionLabel,
-                    }
-                  : null
-              }
-              acknowledged={acknowledged}
-              allowSpaceOnly={allowSpaceOnly}
+              destination={destinationValue}
+              acknowledged={dest.acknowledged}
               onBack={() => goToStep("destination")}
             />
           ) : null}
@@ -575,7 +711,7 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
             ) : null}
           </div>
         </Card>
-        <ServiceKnowledgeSourcePreview />
+        <ServiceKnowledgeSourcePreview disabledSourceTypes={props.disabledSourceTypes} />
       </div>
     );
   }
@@ -705,6 +841,7 @@ function KnowledgeStep(props: Props & { onContinue: () => void }) {
             spaces={props.knowledge}
             variant="bare"
             showTarget={false}
+            disabledSourceTypes={props.disabledSourceTypes}
           />
           <div className="border-border-subtle border-t pt-5">
             <ServiceUploadPanel
@@ -897,11 +1034,13 @@ function ConnectedSourcesList({ sources }: { sources: Props["sources"] }) {
 function BehaviorStep({
   slug,
   capabilities,
+  tabularSignalCount,
   onBack,
   onContinue,
 }: {
   slug: string;
   capabilities: Capability[];
+  tabularSignalCount: number;
   onBack: () => void;
   onContinue: () => void;
 }) {
@@ -912,6 +1051,7 @@ function BehaviorStep({
         <h2 className="text-[15px] font-semibold">{t("title")}</h2>
         <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
       </Card>
+      <DatasetCapabilityHint slug={slug} capabilities={capabilities} count={tabularSignalCount} />
       <ServiceBehaviorSwitches slug={slug} capabilities={capabilities} />
       <p className="text-muted-foreground text-[12px] leading-relaxed">{t("attachmentsNote")}</p>
       <StepFooter onBack={onBack}>
@@ -925,29 +1065,30 @@ function BehaviorStep({
 }
 
 // ---------------------------------------------------------------------------
-// Destination — existing Eneo connection/space/assistant + acknowledgment
+// Destination — chooser: direct MCP (always available) + registry integrations
 // ---------------------------------------------------------------------------
 
 type DestinationStepProps = {
-  t: ReturnType<typeof useTranslations<"Services.builder">>;
   slug: string;
   canPublish: boolean;
-  connections: { id: string; label: string }[];
-  connectionId: string;
-  onConnectionChange: (id: string) => void;
+  integrations: SetupIntegrationOption[];
+  dest: DestState;
   spaces: { id: string; name: string }[] | null;
-  spaceId: string;
-  onSpaceChange: (id: string) => void;
   assistants: { id: string; name: string }[] | null;
-  assistantId: string;
-  onAssistantChange: (id: string) => void;
-  allowSpaceOnly: boolean;
-  onAllowSpaceOnlyChange: (value: boolean) => void;
-  acknowledged: boolean;
-  onAcknowledgedChange: (v: boolean) => void;
-  connectionLabel: string | null;
-  spaceName: string | null;
-  assistantName: string | null;
+  owuiModels: { id: string; name: string }[] | null;
+  owuiBaseModels: { id: string; name: string }[] | null;
+  onSelectKind: (kind: DestinationKind) => void;
+  onEneoConnection: (id: string) => void;
+  onSpace: (id: string) => void;
+  onAssistant: (id: string) => void;
+  onSpaceOnly: (value: boolean) => void;
+  onOwuiConnection: (id: string) => void;
+  onOwuiModelMode: (mode: "create" | "existing") => void;
+  onOwuiModel: (id: string) => void;
+  onOwuiBaseModel: (id: string) => void;
+  onOwuiCreateName: (name: string) => void;
+  onAcknowledge: (value: boolean) => void;
+  destinationValue: ServicePublishDestination | null;
   onBack: () => void;
   onContinue: () => void;
 };
@@ -955,19 +1096,6 @@ type DestinationStepProps = {
 function DestinationStep(p: DestinationStepProps) {
   const t = useTranslations("Services.builder.destination");
 
-  if (p.connections.length === 0) {
-    return (
-      <div className="grid gap-4">
-        <PrereqCard
-          text={t("noConnection")}
-          href={`/integrations?next=${encodeURIComponent(`/services/${p.slug}/setup`)}`}
-          linkLabel={t("noConnectionCta")}
-          note={t("draftSurvives")}
-        />
-        <StepFooter onBack={p.onBack} />
-      </div>
-    );
-  }
   if (!p.canPublish) {
     return (
       <div className="grid gap-4">
@@ -977,8 +1105,13 @@ function DestinationStep(p: DestinationStepProps) {
     );
   }
 
-  const destinationChosen = p.connectionId !== "" && p.spaceId !== "";
-  const userSurfaceChosen = p.assistantId !== "" || p.allowSpaceOnly;
+  const ready =
+    p.destinationValue !== null &&
+    !destinationNeedsSurface(p.destinationValue) &&
+    p.dest.acknowledged;
+  const vendorKey =
+    p.dest.kind === "direct_mcp" ? "directMcp" : p.dest.kind === "" ? null : p.dest.kind;
+
   return (
     <div className="grid gap-4">
       <Card className="grid gap-4 px-5 py-5">
@@ -987,122 +1120,350 @@ function DestinationStep(p: DestinationStepProps) {
           <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
         </div>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="dest-connection">{t("connectionLabel")}</Label>
-          <Select value={p.connectionId} onValueChange={(v) => p.onConnectionChange(v ?? "")}>
-            <SelectTrigger id="dest-connection" className="w-full max-w-96">
-              <SelectValue placeholder={t("connectionPlaceholder")}>
-                {(v) => p.connections.find((c) => c.id === v)?.label ?? String(v)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {p.connections.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div role="radiogroup" aria-label={t("title")} className="grid gap-2">
+          <DestinationChoiceCard
+            selected={p.dest.kind === "direct_mcp"}
+            title={t("directMcp.title")}
+            body={t("directMcp.body")}
+            onSelect={() => p.onSelectKind("direct_mcp")}
+          />
+          {p.integrations.map((integration) => {
+            const kind = integration.key;
+            const selected = p.dest.kind === kind;
+            const hasConnections = integration.connections.length > 0;
+            return (
+              <DestinationChoiceCard
+                key={kind}
+                selected={selected}
+                disabled={!hasConnections}
+                title={integration.vendorLabel}
+                body={hasConnections ? t(`${kind}.body`) : t("notConfigured")}
+                footer={
+                  !hasConnections ? (
+                    <Link
+                      href={`${integration.hubHref}?next=${encodeURIComponent(`/services/${p.slug}/setup`)}`}
+                      className="text-brand inline-flex items-center gap-1 text-[12.5px] font-semibold underline-offset-4 hover:underline"
+                    >
+                      {t("configureCta", { vendor: integration.vendorLabel })}
+                      <ArrowRight className="size-3.5" aria-hidden />
+                    </Link>
+                  ) : null
+                }
+                onSelect={() => {
+                  if (hasConnections) p.onSelectKind(kind);
+                }}
+              >
+                {selected && hasConnections ? (
+                  kind === "eneo" ? (
+                    <EneoDestinationFields p={p} connections={integration.connections} />
+                  ) : (
+                    <OwuiDestinationFields p={p} connections={integration.connections} />
+                  )
+                ) : null}
+              </DestinationChoiceCard>
+            );
+          })}
         </div>
-
-        {p.connectionId ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="dest-space">{t("spaceLabel")}</Label>
-            {p.spaces === null ? (
-              <LoadingLine label={t("loadingSpaces")} />
-            ) : (
-              <Select value={p.spaceId} onValueChange={(v) => p.onSpaceChange(v ?? "")}>
-                <SelectTrigger id="dest-space" className="w-full max-w-96">
-                  <SelectValue placeholder={t("spacePlaceholder")}>
-                    {(v) => p.spaces?.find((s) => s.id === v)?.name ?? String(v)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {p.spaces.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        ) : null}
-
-        {p.spaceId ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="dest-assistant">{t("assistantLabel")}</Label>
-            {p.assistants === null ? (
-              <LoadingLine label={t("loadingAssistants")} />
-            ) : (
-              <Select value={p.assistantId} onValueChange={(v) => p.onAssistantChange(v ?? "")}>
-                <SelectTrigger id="dest-assistant" className="w-full max-w-96">
-                  <SelectValue placeholder={t("assistantPlaceholder")}>
-                    {(v) => p.assistants?.find((a) => a.id === v)?.name ?? String(v)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {p.assistants.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <p className="text-muted-foreground text-[11.5px]">{t("assistantHint")}</p>
-            <button
-              type="button"
-              className="text-muted-foreground hover:text-foreground w-fit text-[12px] underline underline-offset-4"
-              onClick={() => p.onAllowSpaceOnlyChange(!p.allowSpaceOnly)}
-            >
-              {p.allowSpaceOnly ? t("spaceOnlyDisable") : t("spaceOnlyEnable")}
-            </button>
-            {p.allowSpaceOnly ? (
-              <p className="text-warning text-[12px] leading-relaxed">{t("spaceOnlyWarning")}</p>
-            ) : null}
-          </div>
-        ) : null}
       </Card>
 
-      {destinationChosen ? (
+      {p.destinationValue !== null && vendorKey !== null ? (
         <Card className="grid gap-3 px-5 py-4">
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-            <div className="grid gap-1">
-              <span className="text-[13.5px] font-medium">
-                {t("exactDestination", {
-                  connection: p.connectionLabel ?? "",
-                  space: p.spaceName ?? p.spaceId,
-                })}
-                {p.assistantName ? ` · ${p.assistantName}` : ""}
-              </span>
-              <p className="text-muted-foreground text-[12.5px] leading-relaxed">
-                {t("membershipNote")}
-              </p>
-            </div>
+            <p className="text-muted-foreground text-[12.5px] leading-relaxed">
+              {t(`${vendorKey}.membershipNote`)}
+            </p>
           </div>
           <label className="flex items-start gap-2.5 text-[12.5px] leading-relaxed">
             <Checkbox
-              checked={p.acknowledged}
-              onCheckedChange={(v) => p.onAcknowledgedChange(v === true)}
+              checked={p.dest.acknowledged}
+              onCheckedChange={(v) => p.onAcknowledge(v === true)}
               className="mt-0.5"
             />
-            {t("acknowledgeLabel")}
+            {t(`${vendorKey}.acknowledgeLabel`)}
           </label>
         </Card>
       ) : null}
 
       <StepFooter onBack={p.onBack}>
-        <Button
-          onClick={p.onContinue}
-          disabled={!destinationChosen || !userSurfaceChosen || !p.acknowledged}
-        >
+        <Button onClick={p.onContinue} disabled={!ready}>
           {t("continue")}
           <ArrowRight className="size-3.5" aria-hidden />
         </Button>
       </StepFooter>
     </div>
+  );
+}
+
+/** Radio card for the destination chooser; selected cards expand vendor fields. */
+function DestinationChoiceCard({
+  selected,
+  disabled,
+  title,
+  body,
+  footer,
+  onSelect,
+  children,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  title: string;
+  body: string;
+  footer?: React.ReactNode;
+  onSelect: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-xl border transition-colors",
+        selected
+          ? "border-brand-ring bg-brand-muted/20"
+          : disabled
+            ? "border-border-subtle bg-surface-2/35"
+            : "border-border hover:border-brand-ring",
+      )}
+    >
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        disabled={disabled}
+        onClick={onSelect}
+        className="flex w-full items-start gap-3 px-4 py-3 text-left"
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border",
+            selected ? "border-brand" : "border-border-strong",
+          )}
+        >
+          {selected ? <span className="bg-brand size-2 rounded-full" /> : null}
+        </span>
+        <span className="grid min-w-0 gap-0.5">
+          <span className={cn("text-[13.5px] font-semibold", disabled && "text-muted-foreground")}>
+            {title}
+          </span>
+          <span className="text-muted-foreground text-[12.5px] leading-relaxed">{body}</span>
+        </span>
+      </button>
+      {footer ? <div className="px-4 pb-3 pl-11">{footer}</div> : null}
+      {children ? (
+        <div className="border-border-subtle grid gap-4 border-t px-4 py-4">{children}</div>
+      ) : null}
+    </div>
+  );
+}
+
+function EneoDestinationFields({
+  p,
+  connections,
+}: {
+  p: DestinationStepProps;
+  connections: { id: string; label: string }[];
+}) {
+  const t = useTranslations("Services.builder.destination.eneo");
+  return (
+    <>
+      <div className="grid gap-1.5">
+        <Label htmlFor="dest-connection">{t("connectionLabel")}</Label>
+        <Select value={p.dest.eneoConnectionId} onValueChange={(v) => p.onEneoConnection(v ?? "")}>
+          <SelectTrigger id="dest-connection" className="w-full max-w-96">
+            <SelectValue placeholder={t("connectionPlaceholder")}>
+              {(v) => connections.find((c) => c.id === v)?.label ?? String(v)}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {connections.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {p.dest.eneoConnectionId ? (
+        <div className="grid gap-1.5">
+          <Label htmlFor="dest-space">{t("spaceLabel")}</Label>
+          {p.spaces === null ? (
+            <LoadingLine label={t("loadingSpaces")} />
+          ) : (
+            <Select value={p.dest.spaceId} onValueChange={(v) => p.onSpace(v ?? "")}>
+              <SelectTrigger id="dest-space" className="w-full max-w-96">
+                <SelectValue placeholder={t("spacePlaceholder")}>
+                  {(v) => p.spaces?.find((s) => s.id === v)?.name ?? String(v)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {p.spaces.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      ) : null}
+
+      {p.dest.spaceId ? (
+        <div className="grid gap-1.5">
+          <Label htmlFor="dest-assistant">{t("assistantLabel")}</Label>
+          {p.assistants === null ? (
+            <LoadingLine label={t("loadingAssistants")} />
+          ) : (
+            <Select value={p.dest.assistantId} onValueChange={(v) => p.onAssistant(v ?? "")}>
+              <SelectTrigger id="dest-assistant" className="w-full max-w-96">
+                <SelectValue placeholder={t("assistantPlaceholder")}>
+                  {(v) => p.assistants?.find((a) => a.id === v)?.name ?? String(v)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {p.assistants.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-muted-foreground text-[11.5px]">{t("assistantHint")}</p>
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground w-fit text-[12px] underline underline-offset-4"
+            onClick={() => p.onSpaceOnly(!p.dest.allowSpaceOnly)}
+          >
+            {p.dest.allowSpaceOnly ? t("spaceOnlyDisable") : t("spaceOnlyEnable")}
+          </button>
+          {p.dest.allowSpaceOnly ? (
+            <p className="text-warning text-[12px] leading-relaxed">{t("spaceOnlyWarning")}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function OwuiDestinationFields({
+  p,
+  connections,
+}: {
+  p: DestinationStepProps;
+  connections: { id: string; label: string }[];
+}) {
+  const t = useTranslations("Services.builder.destination.openwebui");
+  // Commits on blur so typing doesn't spam persisted setup-state writes.
+  const [nameDraft, setNameDraft] = useState(p.dest.owuiCreateName);
+  return (
+    <>
+      <div className="grid gap-1.5">
+        <Label htmlFor="dest-owui-connection">{t("connectionLabel")}</Label>
+        <Select value={p.dest.owuiConnectionId} onValueChange={(v) => p.onOwuiConnection(v ?? "")}>
+          <SelectTrigger id="dest-owui-connection" className="w-full max-w-96">
+            <SelectValue placeholder={t("connectionPlaceholder")}>
+              {(v) => connections.find((c) => c.id === v)?.label ?? String(v)}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {connections.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {p.dest.owuiConnectionId ? (
+        <>
+          <div className="flex flex-wrap gap-4 text-[12.5px]">
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="owui-model-mode"
+                checked={p.dest.owuiModelMode === "create"}
+                onChange={() => p.onOwuiModelMode("create")}
+              />
+              {t("modelModeCreate")}
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="owui-model-mode"
+                checked={p.dest.owuiModelMode === "existing"}
+                onChange={() => p.onOwuiModelMode("existing")}
+              />
+              {t("modelModeExisting")}
+            </label>
+          </div>
+
+          {p.dest.owuiModelMode === "create" ? (
+            <>
+              <div className="grid gap-1.5">
+                <Label htmlFor="dest-owui-name">{t("modelNameLabel")}</Label>
+                <Input
+                  id="dest-owui-name"
+                  className="w-full max-w-96"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.currentTarget.value)}
+                  onBlur={() => {
+                    if (nameDraft !== p.dest.owuiCreateName) p.onOwuiCreateName(nameDraft);
+                  }}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="dest-owui-base">{t("baseModelLabel")}</Label>
+                {p.owuiBaseModels === null ? (
+                  <LoadingLine label={t("loadingBaseModels")} />
+                ) : (
+                  <Select
+                    value={p.dest.owuiBaseModelId}
+                    onValueChange={(v) => p.onOwuiBaseModel(v ?? "")}
+                  >
+                    <SelectTrigger id="dest-owui-base" className="w-full max-w-96">
+                      <SelectValue placeholder={t("baseModelPlaceholder")}>
+                        {(v) => p.owuiBaseModels?.find((m) => m.id === v)?.name ?? String(v)}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {p.owuiBaseModels.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="grid gap-1.5">
+              <Label htmlFor="dest-owui-model">{t("modelLabel")}</Label>
+              {p.owuiModels === null ? (
+                <LoadingLine label={t("loadingModels")} />
+              ) : (
+                <Select value={p.dest.owuiModelId} onValueChange={(v) => p.onOwuiModel(v ?? "")}>
+                  <SelectTrigger id="dest-owui-model" className="w-full max-w-96">
+                    <SelectValue placeholder={t("modelPlaceholder")}>
+                      {(v) => p.owuiModels?.find((m) => m.id === v)?.name ?? String(v)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {p.owuiModels.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -1112,16 +1473,8 @@ function DestinationStep(p: DestinationStepProps) {
 
 function ReviewStep(
   props: Props & {
-    destination: {
-      connectionId: string;
-      spaceId: string;
-      spaceName: string | null;
-      assistantId: string | null;
-      assistantName: string | null;
-      connectionLabel: string | null;
-    } | null;
+    destination: ServicePublishDestination | null;
     acknowledged: boolean;
-    allowSpaceOnly: boolean;
     onBack: () => void;
   },
 ) {
@@ -1129,6 +1482,10 @@ function ReviewStep(
   const tGroups = useTranslations("Services.detail.behavior.group");
   const router = useRouter();
   const [publishing, setPublishing] = useState(false);
+  const [credential, setCredential] = useState<{
+    cleartext: string;
+    endpoints: { slug: string; name: string; mcpUrl: string }[];
+  } | null>(null);
 
   // Mirrors the server gate: indexed source documents and genuinely queued
   // uploads count as usable knowledge; a configured-but-empty source does not.
@@ -1137,7 +1494,14 @@ function ReviewStep(
     props.destination !== null &&
     props.acknowledged &&
     hasKnowledgeContent &&
-    (props.destination.assistantId !== null || props.allowSpaceOnly);
+    !destinationNeedsSurface(props.destination);
+
+  const destinationLabel =
+    props.destination === null
+      ? null
+      : props.destination.kind === "direct_mcp"
+        ? t("rowDestinationDirectMcp")
+        : `${props.destination.presentation.integrationLabel} · ${props.destination.presentation.destinationLabel}${props.destination.presentation.surfaceLabel ? ` · ${props.destination.presentation.surfaceLabel}` : ""}`;
 
   function publish() {
     const destination = props.destination;
@@ -1145,29 +1509,20 @@ function ReviewStep(
     setPublishing(true);
     void (async () => {
       try {
-        const detail = await publishServiceChannelAction(props.slug, {
-          target: {
-            type: "eneo",
-            connectionId: destination.connectionId,
-            space: { mode: "existing", spaceId: destination.spaceId },
-            ...(destination.assistantId
-              ? {
-                  assistant: {
-                    mode: "existing",
-                    assistantId: destination.assistantId,
-                  },
-                }
-              : {}),
-          },
-          presentation: {
-            integrationLabel: "Eneo",
-            destinationLabel: destination.spaceName ?? destination.spaceId,
-            ...(destination.assistantName ? { surfaceLabel: destination.assistantName } : {}),
-          },
+        const result = await publishServiceChannelAction(props.slug, {
+          destination,
           acknowledgeAccess: true,
-          ...(props.allowSpaceOnly ? { allowTargetWithoutUserSurface: true } : {}),
         });
-        const channel = detail.channels.find((c) => c.mode === "managed_integration");
+        if (result.credential) {
+          // Show-once reveal — navigation happens when the operator closes it.
+          setCredential({
+            cleartext: result.credential.cleartext,
+            endpoints: result.credential.endpoints,
+          });
+          setPublishing(false);
+          return;
+        }
+        const channel = result.detail.channels.find((c) => c.mode === "managed_integration");
         if (channel?.lastOperationError) {
           toast.error(t("publishFailed"), { description: channel.lastOperationError });
         } else {
@@ -1179,6 +1534,12 @@ function ReviewStep(
         setPublishing(false);
       }
     })();
+  }
+
+  function closeCredential() {
+    setCredential(null);
+    toast.success(t("published"));
+    router.push(`/services/${props.slug}`);
   }
 
   return (
@@ -1218,11 +1579,7 @@ function ReviewStep(
               .map((group) => tGroups(group))
               .join(", ")}
           </ReviewRow>
-          <ReviewRow label={t("rowDestination")}>
-            {props.destination
-              ? `${props.destination.connectionLabel ?? "Eneo"} · ${props.destination.spaceName ?? props.destination.spaceId}${props.destination.assistantName ? ` · ${props.destination.assistantName}` : ""}`
-              : t("rowEmpty")}
-          </ReviewRow>
+          <ReviewRow label={t("rowDestination")}>{destinationLabel ?? t("rowEmpty")}</ReviewRow>
           <ReviewRow label={t("rowAccess")}>
             {props.destination ? t("rowAccessScope") : t("rowEmpty")}
           </ReviewRow>
@@ -1233,6 +1590,12 @@ function ReviewStep(
             {t("noDocumentsWarning")}
           </p>
         ) : null}
+        <DatasetCapabilityHint
+          slug={props.slug}
+          capabilities={props.capabilities}
+          count={props.tabularSignalCount}
+          variant="warning"
+        />
         <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("publishNote")}</p>
       </Card>
 
@@ -1246,6 +1609,39 @@ function ReviewStep(
           {publishing ? t("publishing") : t("publishCta")}
         </Button>
       </StepFooter>
+
+      <Dialog
+        open={credential !== null}
+        onOpenChange={(open) => {
+          if (!open) closeCredential();
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("credentialTitle")}</DialogTitle>
+            <DialogDescription>{t("credentialLede")}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
+            {credential?.endpoints.map((endpoint) => (
+              <CopyRow
+                key={endpoint.slug}
+                label={t("credentialEndpoint", { name: endpoint.name })}
+                value={endpoint.mcpUrl}
+                copyAria={t("credentialCopy")}
+              />
+            ))}
+            <CopyRow
+              label={t("credentialKey")}
+              value={credential?.cleartext ?? null}
+              copyAria={t("credentialCopy")}
+            />
+            <p className="text-warning text-[12px] leading-relaxed">{t("credentialShownOnce")}</p>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={closeCredential}>{t("credentialDone")}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

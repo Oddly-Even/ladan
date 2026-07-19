@@ -3136,7 +3136,33 @@
     "subtitle": "Instansomfattande inställningar för den här Ladan-instansen.",
     "nav": {
       "allmant": "Allmänt",
-      "marke": "Märke"
+      "marke": "Märke",
+      "kallor": "Källor"
+    },
+    "sources": {
+      "title": "Källtyper",
+      "lede": "Styr vilka källtyper som kan skapas på den här instansen. Avstängda typer döljs i källväljarna och nya källor av typen kan inte skapas — befintliga källor fortsätter att fungera.",
+      "types": {
+        "web": {
+          "label": "Webbkälla",
+          "description": "Crawlar publika webbplatser och sitemaps."
+        },
+        "push": {
+          "label": "Push-API",
+          "description": "Externa system matar in dokument via REST-API:t. Avancerad funktion — avstängd som standard."
+        },
+        "curated": {
+          "label": "Kurerad",
+          "description": "Innehåll som din personal skriver i markdown."
+        },
+        "openData": {
+          "label": "Öppna data",
+          "description": "Dataset, flöden och e-tjänster från sidan Öppna data."
+        }
+      },
+      "toastEnabled": "Källtypen är nu tillgänglig.",
+      "toastDisabled": "Källtypen är nu avstängd.",
+      "errorFallback": "Inställningen kunde inte sparas."
     },
     "footer": {
       "dirty": "Osparade ändringar",
@@ -3620,7 +3646,11 @@
         },
         "lastGroupLocked": "Minst ett beteende måste vara aktivt.",
         "toastUpdated": "Beteendet uppdaterades.",
-        "toastErrorFallback": "Beteendet kunde inte uppdateras."
+        "toastErrorFallback": "Beteendet kunde inte uppdateras.",
+        "datasetHint": {
+          "text": "{count, plural, one {# dataset eller tabellfil är kopplad} other {# dataset eller tabellfiler är kopplade}} till tjänstens kunskap, men Dataset är avstängt. Utan förmågan kan tjänsten inte ställa direktfrågor mot strukturerad data.",
+          "cta": "Slå på Dataset"
+        }
       },
       "behaviorSyncNote": "Policyändringar uppdaterar kanalernas åtkomster automatiskt.",
       "channelsTitle": "Kanaler",
@@ -3717,9 +3747,9 @@
         "retryCta": "Synkronisera",
         "retryFailed": "Synkroniseringen misslyckades",
         "retrySucceeded": "Kanalen är synkroniserad",
-        "publishCta": "Publicera till Eneo",
-        "publishTitle": "Publicera till Eneo",
-        "publishLede": "Tjänsten publiceras till en befintlig Eneo-yta med en ny dedikerad åtkomst, låst till exakt tjänstens kunskap och förmågor.",
+        "publishCta": "Publicera tjänsten",
+        "publishTitle": "Publicera tjänsten",
+        "publishLede": "Välj destination — direkt MCP-åtkomst eller en ansluten integration. En ny dedikerad åtkomst myntas, låst till exakt tjänstens kunskap och förmågor.",
         "publishConfirm": "Publicera",
         "publishing": "Publicerar …",
         "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen",
@@ -3787,7 +3817,7 @@
         "noModelCta": "Konfigurera modeller",
         "draftSurvives": "Utkastet sparas — du kan återvända hit när det är klart.",
         "createTitle": "Skapa tjänstens kunskapsyta",
-        "createBody": "Tjänsten får en egen, isolerad kunskapsyta. Dokument du laddar upp här når bara den här tjänsten.",
+        "createBody": "Tjänsten fick ingen kunskapsyta när den skapades. Skapa en egen, isolerad yta — dokument du laddar upp här når bara den här tjänsten.",
         "createCta": "Skapa kunskapsyta",
         "advancedToggle": "Avancerat: återanvänd en befintlig kunskapsyta",
         "reusePlaceholder": "Välj kunskapsyta",
@@ -3856,28 +3886,53 @@
       },
       "destination": {
         "title": "Destination",
-        "lede": "Välj var användarna möter tjänsten: en befintlig Eneo-anslutning, en yta och en assistent.",
-        "noConnection": "Ingen Eneo-anslutning är konfigurerad än. Anslut Eneo så kan tjänsten publiceras dit.",
-        "noConnectionCta": "Öppna integrationer",
+        "lede": "Välj var användarna möter tjänsten. Direkt MCP-åtkomst fungerar alltid; anslutna integrationer är valfria destinationer.",
+        "notConfigured": "Ingen anslutning är konfigurerad än — en valfri destination.",
+        "configureCta": "Anslut {vendor}",
+        "kindLabel": "Destination",
         "noPermission": "Publicering kräver administratörsbehörighet. Be en administratör publicera tjänsten, eller spara utkastet så länge.",
         "draftSurvives": "Utkastet sparas — du kan återvända hit när anslutningen finns.",
-        "connectionLabel": "Eneo-anslutning",
-        "connectionPlaceholder": "Välj anslutning",
-        "spaceLabel": "Yta",
-        "spacePlaceholder": "Välj yta",
-        "loadingSpaces": "Hämtar ytor …",
-        "assistantLabel": "Assistent",
-        "assistantPlaceholder": "Välj assistent",
-        "assistantHint": "Välj assistenten där användarna ska testa och använda tjänsten.",
-        "spaceOnlyEnable": "Avancerat: publicera endast till ytan",
-        "spaceOnlyDisable": "Kräv en assistent",
-        "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
-        "loadingAssistants": "Hämtar assistenter …",
-        "exactDestination": "{connection} · {space}",
-        "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det.",
-        "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av ytans medlemskap i Eneo.",
         "continue": "Fortsätt till granskning",
-        "unreachable": "Eneo på {baseUrl} kan inte nås just nu. Kontrollera anslutningen och försök igen."
+        "unreachable": "Integrationen på {baseUrl} kan inte nås just nu. Kontrollera anslutningen och försök igen.",
+        "directMcp": {
+          "title": "Direkt MCP-åtkomst",
+          "body": "Publicerar tjänsten som en MCP-kanal: en dedikerad nyckel och en endpoint-URL som valfri AI-klient kan anslutas till. Inget provisioneras nedströms.",
+          "membershipNote": "Alla som har nyckeln når tjänstens kunskap. Nyckeln visas en gång vid publicering och kan roteras från tjänstesidan.",
+          "acknowledgeLabel": "Jag förstår att alla som har nyckeln når tjänsten."
+        },
+        "eneo": {
+          "body": "Publicera till en Eneo-yta och assistent.",
+          "connectionLabel": "Eneo-anslutning",
+          "connectionPlaceholder": "Välj anslutning",
+          "spaceLabel": "Yta",
+          "spacePlaceholder": "Välj yta",
+          "loadingSpaces": "Hämtar ytor …",
+          "assistantLabel": "Assistent",
+          "assistantPlaceholder": "Välj assistent",
+          "assistantHint": "Välj assistenten där användarna ska testa och använda tjänsten.",
+          "spaceOnlyEnable": "Avancerat: publicera endast till ytan",
+          "spaceOnlyDisable": "Kräv en assistent",
+          "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
+          "loadingAssistants": "Hämtar assistenter …",
+          "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det.",
+          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av ytans medlemskap i Eneo."
+        },
+        "openwebui": {
+          "body": "Publicera som en modell i OpenWebUI — modellen blir tjänstens chattyta.",
+          "connectionLabel": "OpenWebUI-anslutning",
+          "connectionPlaceholder": "Välj anslutning",
+          "modelModeCreate": "Skapa ny modell",
+          "modelModeExisting": "Använd befintlig modell",
+          "modelLabel": "Modell",
+          "modelPlaceholder": "Välj modell",
+          "loadingModels": "Hämtar modeller …",
+          "modelNameLabel": "Modellnamn",
+          "baseModelLabel": "Basmodell",
+          "baseModelPlaceholder": "Välj basmodell",
+          "loadingBaseModels": "Hämtar basmodeller …",
+          "membershipNote": "Vilka användare som når tjänsten styrs av modellens åtkomst i OpenWebUI — Ladan kan inte se eller styra det.",
+          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av modellens åtkomst i OpenWebUI."
+        }
       },
       "review": {
         "title": "Granska & publicera",
@@ -3895,10 +3950,18 @@
         "rowEmpty": "Inte valt än",
         "noDocumentsWarning": "Lägg till användbar kunskap innan tjänsten publiceras — ladda upp ett dokument eller låt en ansluten källa slutföra sin första inläsning.",
         "publishNote": "Publiceringen startar direkt; indexering av dokument fortsätter i bakgrunden och syns på tjänstesidan.",
+        "rowDestinationDirectMcp": "Direkt MCP-åtkomst",
         "publishCta": "Publicera tjänsten",
         "publishing": "Publicerar …",
         "published": "Tjänsten är publicerad",
-        "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen från tjänstesidan"
+        "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen från tjänstesidan",
+        "credentialTitle": "Tjänsten är publicerad",
+        "credentialLede": "Anslut valfri AI-klient med endpoint-URL:en och nyckeln nedan.",
+        "credentialEndpoint": "Endpoint · {name}",
+        "credentialKey": "API-nyckel",
+        "credentialCopy": "Kopiera",
+        "credentialShownOnce": "Nyckeln visas bara den här gången. Behöver du den igen kan den roteras från tjänstesidan.",
+        "credentialDone": "Klar"
       }
     },
     "knowledgeSources": {
@@ -3907,7 +3970,7 @@
       "previewHint": "Skapa eller koppla först en kunskapsyta. Därefter blir de här källalternativen tillgängliga här."
     },
     "contentTarget": {
-      "summary": "Nytt innehåll läggs till i {name}",
+      "summary": "Nytt innehåll läggs till i kunskapsytan {name}",
       "change": "Ändra",
       "selectLabel": "Välj standardyta för nytt innehåll",
       "updated": "Standardytan för nytt innehåll har uppdaterats.",

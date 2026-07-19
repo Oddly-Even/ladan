@@ -17,6 +17,7 @@ import { loadCreators } from "@/lib/audit/creators";
 import { getSession } from "@/lib/auth/session";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
+import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -86,6 +87,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     tCommon,
     tTags,
     format,
+    disabledSourceTypes,
   ] = await Promise.all([
     listAllDataSources(),
     listCollectionsWithStats(),
@@ -97,6 +99,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     getTranslations("Common"),
     getTranslations("ResourceTags"),
     getFormatter(),
+    listDisabledSourceTypes(),
   ]);
 
   // Källhälsa folded in: web/push/curated/dataset overview entries are keyed by
@@ -304,6 +307,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
             embeddingModels={modelOptions.models}
             defaultEmbeddingModelId={modelOptions.defaultId}
             trigger={uploadView ? "file" : "picker"}
+            excludeTypes={disabledSourceTypes}
           />
         }
       />

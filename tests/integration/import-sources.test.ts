@@ -147,9 +147,9 @@ describe("importCrawlSourcesCommand", () => {
   it("denies a viewer before any work or audit row", async () => {
     const slug = await makeCollection("import-rbac");
 
-    expect(() =>
+    await expect(
       importCrawlSourcesCommand(ctx("viewer"), slug, input([{ url: "https://example.com/z" }])),
-    ).toThrow(AuthzError);
+    ).rejects.toThrow(AuthzError);
 
     const sources = await db.select().from(crawlSource);
     expect(sources).toHaveLength(0);

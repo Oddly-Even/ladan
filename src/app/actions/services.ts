@@ -216,7 +216,7 @@ export async function uploadServiceDocumentAction(slug: string, formData: FormDa
 }
 
 export async function publishServiceChannelAction(slug: string, input: unknown) {
-  const detail = await translateServiceError(async () =>
+  const result = await translateServiceError(async () =>
     publishServiceChannelCommand(
       await authzFromSession(),
       slug,
@@ -224,7 +224,7 @@ export async function publishServiceChannelAction(slug: string, input: unknown) 
     ),
   );
   revalidateServices(slug);
-  return detail;
+  return result;
 }
 
 export async function retryServiceChannelAction(slug: string, apiKeyId: string) {

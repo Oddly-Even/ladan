@@ -6,6 +6,7 @@
  */
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { withAudit } from "@/lib/audit/audited";
+import { assertSourceTypeEnabled } from "@/lib/instance-settings/source-types";
 import type {
   CuratedDocDelete,
   CuratedDocRename,
@@ -52,6 +53,7 @@ export async function createCuratedSourceCommand(
   input: CuratedSourceCreate,
 ) {
   await requireWritableCollectionSlug(authz, collectionSlug);
+  await assertSourceTypeEnabled("curated");
   return withAudit(
     {
       action: "admin.data_source.create",

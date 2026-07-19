@@ -9,6 +9,7 @@ import { SettingsTabs } from "./_components/settings-tabs";
 import { asSettingsSection } from "./_components/sections";
 import { GeneralSection } from "./_components/sections/general-section";
 import { BrandingSection } from "./_components/sections/branding-section";
+import { SourcesSection } from "./_components/sections/sources-section";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export default async function SettingsPage({
         initialSection={active}
         general={<GeneralSection settings={settings} address={instanceHost()} />}
         branding={<BrandingSection settings={settings} />}
+        sources={<SourcesSection settings={settings.sourceTypeSettings} />}
       />
     </div>
   );

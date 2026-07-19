@@ -4,11 +4,16 @@ import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 import { authzFromSession } from "@/lib/auth/authz";
 import type { AppLocale } from "@/i18n/routing";
-import { InstanceSettingsSchema, QueryTrackingUpdateSchema } from "@/lib/schemas/instance-settings";
+import {
+  InstanceSettingsSchema,
+  QueryTrackingUpdateSchema,
+  SourceTypeSettingSchema,
+} from "@/lib/schemas/instance-settings";
 import {
   loadInstanceSettingsCommand,
   removeInstanceLogoCommand,
   setQueryTrackingCommand,
+  setSourceTypeEnabledCommand,
   updateInstanceLogoCommand,
   updateInstanceSettingsCommand,
 } from "@/lib/commands/instance-settings";
@@ -37,6 +42,14 @@ export async function setQueryTrackingAction(input: unknown) {
   revalidatePath("/settings");
   revalidatePath("/insights");
   revalidatePath("/");
+}
+
+export async function setSourceTypeEnabledAction(input: unknown) {
+  const parsed = SourceTypeSettingSchema.parse(input);
+  await setSourceTypeEnabledCommand(await authzFromSession(), parsed);
+  revalidatePath("/settings");
+  revalidatePath("/sources");
+  revalidatePath("/services");
 }
 
 export async function uploadInstanceLogoAction(formData: FormData) {

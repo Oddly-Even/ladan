@@ -248,6 +248,10 @@ export const AddSourceTypePicker = forwardRef<
           open={advisorOpen}
           onOpenChange={setAdvisorOpen}
           onPick={routeFromAdvisor}
+          excludeTypes={excludeTypes?.filter(
+            (key): key is SourceType =>
+              key === "web" || key === "push" || key === "curated" || key === "open-data",
+          )}
         />
       ) : null}
     </>

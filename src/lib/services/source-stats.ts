@@ -9,7 +9,8 @@
 import { and, count, desc, inArray, ne } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { dataSource } from "@/lib/db/schema";
+import { dataSource, uploadedFile } from "@/lib/db/schema";
+import { TABULAR_MIME_TYPES } from "@/lib/files/tabular";
 
 export type DataSourceKind = (typeof dataSource.$inferSelect)["kind"];
 
@@ -40,6 +41,27 @@ export async function loadServiceSourceStats(collectionIds: string[]): Promise<S
     if (row.kind !== "manual_upload") nonFileCount += row.total;
   }
   return { byKind, byCollection, nonFileCount };
+}
+
+/**
+ * Uploaded tabular files (CSV/XLSX) across the declared collections. Keyed on
+ * MIME rather than `tabular_metadata` so still-queued uploads count too — the
+ * Dataset-capability hint should fire while the 10 CSVs are ingesting, not
+ * after. Failed uploads never become queryable tables and are excluded.
+ */
+export async function countTabularFiles(collectionIds: string[]): Promise<number> {
+  if (collectionIds.length === 0) return 0;
+  const [row] = await db
+    .select({ total: count() })
+    .from(uploadedFile)
+    .where(
+      and(
+        inArray(uploadedFile.collectionId, collectionIds),
+        inArray(uploadedFile.mimeType, TABULAR_MIME_TYPES),
+        ne(uploadedFile.status, "failed"),
+      ),
+    );
+  return row?.total ?? 0;
 }
 
 export type ServiceSourceRow = {

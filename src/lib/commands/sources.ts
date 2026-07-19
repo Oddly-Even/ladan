@@ -11,6 +11,7 @@ import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { assertSourceTypeEnabled } from "@/lib/instance-settings/source-types";
 import { addResourceTags, replaceResourceTags } from "@/lib/resource-tags";
 import { listDocumentsWithPii } from "@/lib/pii/list";
 import { PII_KINDS } from "@/lib/pii/kinds";
@@ -128,6 +129,7 @@ export async function createSourceCommand(
   input: CrawlSourceCreate,
 ) {
   await requireWritableCollectionSlug(authz, collectionSlug);
+  await assertSourceTypeEnabled("web");
   return withAudit(
     {
       action: "admin.crawl_source.create",
@@ -214,6 +216,7 @@ export async function createPushSourceCommand(
   input: PushSourceCreate,
 ) {
   await requireWritableCollectionSlug(authz, collectionSlug);
+  await assertSourceTypeEnabled("push");
   return withAudit(
     {
       action: "admin.data_source.create",
@@ -232,6 +235,7 @@ export async function createDatasetSourceCommand(
   input: DatasetSourceCreate,
 ) {
   await requireWritableCollectionSlug(authz, collectionSlug);
+  await assertSourceTypeEnabled("open-data");
   // The flat create shape carries every provider's fields; pick exactly the
   // configured provider's and re-validate, so stray cross-provider fields
   // never reach the stored config blob.
@@ -510,8 +514,9 @@ export async function captureDocumentCommand(
   );
 }
 
-export function createOrphanSourceCommand(authz: AuthzContext, input: CrawlSourceCreate) {
+export async function createOrphanSourceCommand(authz: AuthzContext, input: CrawlSourceCreate) {
   authz.require("update", "Source");
+  await assertSourceTypeEnabled("web");
   return withAudit(
     {
       action: "admin.crawl_source.create",

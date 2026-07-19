@@ -44,11 +44,14 @@ export function SourceTypeAdvisor({
   open,
   onOpenChange,
   onPick,
+  excludeTypes,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Route into the chosen source type's existing create flow. */
   onPick: (sourceType: SourceType) => void;
+  /** Types unavailable on this instance — never recommended. */
+  excludeTypes?: ReadonlyArray<SourceType>;
 }) {
   const t = useTranslations("Sources.advisor");
   const [description, setDescription] = useState("");
@@ -103,7 +106,9 @@ export function SourceTypeAdvisor({
     [handleOpenChange, onPick],
   );
 
-  const recommendations = result?.ok ? result.recommendations : [];
+  const recommendations = (result?.ok ? result.recommendations : []).filter(
+    (r) => !excludeTypes?.includes(r.sourceType),
+  );
   const [recommended, ...alternatives] = recommendations;
 
   return (

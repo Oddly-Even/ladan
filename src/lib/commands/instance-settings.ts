@@ -23,11 +23,13 @@ import {
 } from "@/lib/instance-settings/store";
 import { resolveInstanceSettingsFromRow } from "@/lib/instance-settings/resolve";
 import type { InstanceSettingsEditor } from "@/lib/instance-settings/types";
+import { resolveSourceTypeSettings } from "@/lib/instance-settings/source-types";
 import {
   LOGO_MAX_BYTES,
   LOGO_MIME_TYPES,
   type InstanceSettingsInput,
   type QueryTrackingUpdateInput,
+  type SourceTypeSettingInput,
 } from "@/lib/schemas/instance-settings";
 import { invalidateQueryTrackingCache } from "@/lib/analytics/query-tracking";
 import { actorFields } from "./audit";
@@ -60,6 +62,7 @@ export async function loadInstanceSettingsCommand(
     welcomePlaceholder: resolved.welcomeMessage,
     logoUrl: resolved.logoUrl,
     queryTrackingEnabled: row.queryTrackingEnabled === true,
+    sourceTypeSettings: resolveSourceTypeSettings(row.sourceTypeSettings),
   };
 }
 
@@ -105,6 +108,33 @@ export function setQueryTrackingCommand(authz: AuthzContext, input: QueryTrackin
     async () => {
       await upsertInstanceSettings({ queryTrackingEnabled: input.enabled });
       invalidateQueryTrackingCache();
+    },
+  );
+}
+
+/**
+ * Flip one source type on/off (the Källor section). Per-type command like the
+ * query-tracking toggle — the audit trail shows the single flip. The map is
+ * merged partially so untouched types keep tracking their coded defaults.
+ */
+export function setSourceTypeEnabledCommand(authz: AuthzContext, input: SourceTypeSettingInput) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.instance_settings.source_type.set",
+      ...actorFields(authz),
+      targetType: "instance_settings",
+      targetId: "singleton",
+      params: input,
+    },
+    async () => {
+      const row = await loadInstanceSettingsRow();
+      await upsertInstanceSettings({
+        sourceTypeSettings: {
+          ...(row.sourceTypeSettings ?? {}),
+          [input.sourceType]: input.enabled,
+        },
+      });
     },
   );
 }

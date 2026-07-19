@@ -77,6 +77,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   get_instance_settings: "Hämta instansinställningar",
   update_instance_settings: "Uppdatera instansinställningar",
   set_query_tracking: "Slå på/av frågespårning",
+  set_source_type_enabled: "Slå på/av källtyp",
   unpair_openwebui_connection: "Riv ned OpenWebUI-konfiguration",
   // eneo
   list_eneo_connections: "Lista Eneo-anslutningar",

@@ -13,6 +13,7 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { assertSourceTypeEnabled } from "@/lib/instance-settings/source-types";
 import { ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
 import { updateMcpServerParameters } from "@/lib/mcp/mcp-servers";
 import { createCollectionWithPairedMcp, loadCollectionBySlug } from "@/lib/providers/collections";
@@ -158,6 +159,8 @@ export async function installCatalogSourceCommand(
   input: InstallCatalogSource,
 ): Promise<InstallCatalogSourceResult> {
   authz.require("update", "Source");
+  // Every catalog install originates on the Öppna data surface — one gate.
+  await assertSourceTypeEnabled("open-data");
 
   if (input.kind === "entry") {
     const entry = entryById(input.entryId!);

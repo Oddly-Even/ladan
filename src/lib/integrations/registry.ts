@@ -12,6 +12,7 @@
 import { listConnections as listEneoConnections } from "@/lib/eneo/connection";
 import { eneoServiceAdapter } from "@/lib/eneo/service-adapter";
 import { listConnections as listOpenWebUiConnections } from "@/lib/openwebui/connection";
+import { openwebuiServiceAdapter } from "@/lib/openwebui/service-adapter";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import type {
@@ -51,6 +52,7 @@ export const INTEGRATIONS: IntegrationDescriptor[] = [
     vendorLabel: "OpenWebUI",
     hubHref: "/integrations/openwebui",
     descriptionKey: "openwebuiDescription",
+    serviceAdapter: openwebuiServiceAdapter,
     listConnections: async () =>
       (await listOpenWebUiConnections()).map((c) => ({ id: c.id, label: c.label })),
   },
@@ -95,6 +97,16 @@ export async function discoverServiceUserSurfaces(
   )?.serviceAdapter;
   if (!adapter) return [];
   return adapter.discoverUserSurfaces(authz, connectionId, destinationId);
+}
+
+/**
+ * Whether a target's vendor needs a separately picked end-user surface — the
+ * command's assistant gate reads this instead of hardcoding vendor checks.
+ */
+export function serviceUserSurfaceRequirement(
+  target: ProvisionGrantTarget,
+): "required-unless-overridden" | "implicit" {
+  return integrationForTarget(target)?.serviceAdapter?.userSurface ?? "implicit";
 }
 
 export function resolveServiceAccessBoundaryGuidance(

@@ -16,10 +16,12 @@ export function SettingsTabs({
   initialSection,
   general,
   branding,
+  sources,
 }: {
   initialSection: SettingsSection;
   general: ReactNode;
   branding: ReactNode;
+  sources: ReactNode;
 }) {
   const t = useTranslations("Settings");
   return (
@@ -29,6 +31,7 @@ export function SettingsTabs({
       tabs={[
         { value: "allmant", label: t("nav.allmant"), panel: general },
         { value: "marke", label: t("nav.marke"), panel: branding },
+        { value: "kallor", label: t("nav.kallor"), panel: sources },
       ]}
     />
   );

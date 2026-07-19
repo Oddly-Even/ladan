@@ -22,6 +22,8 @@ async function clientFor(authz: AuthzContext, connectionId: string) {
 }
 
 export const eneoServiceAdapter: ServiceIntegrationAdapter = {
+  userSurface: "required-unless-overridden",
+
   async discoverDestinations(authz, connectionId) {
     const spaces = await (await clientFor(authz, connectionId)).listSpaces();
     return spaces.map((space) => ({

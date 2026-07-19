@@ -156,6 +156,7 @@ export type AuditAction =
   | "admin.instance_settings.logo.update"
   | "admin.instance_settings.logo.delete"
   | "admin.instance_settings.query_tracking.set"
+  | "admin.instance_settings.source_type.set"
   | "admin.eneo_connection.create"
   | "admin.eneo_connection.update"
   | "admin.eneo_connection.delete"

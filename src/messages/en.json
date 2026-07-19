@@ -3161,7 +3161,33 @@
     "subtitle": "Instance-wide settings for this Ladan deployment.",
     "nav": {
       "allmant": "General",
-      "marke": "Branding"
+      "marke": "Branding",
+      "kallor": "Sources"
+    },
+    "sources": {
+      "title": "Source types",
+      "lede": "Control which source types can be created on this instance. Disabled types are hidden from the source pickers and new sources of the type cannot be created — existing sources keep working.",
+      "types": {
+        "web": {
+          "label": "Web source",
+          "description": "Crawls public websites and sitemaps."
+        },
+        "push": {
+          "label": "Push API",
+          "description": "External systems feed documents through the REST API. Advanced feature — disabled by default."
+        },
+        "curated": {
+          "label": "Curated",
+          "description": "Content your staff writes in markdown."
+        },
+        "openData": {
+          "label": "Open data",
+          "description": "Datasets, feeds, and e-services from the Open data page."
+        }
+      },
+      "toastEnabled": "The source type is now available.",
+      "toastDisabled": "The source type is now disabled.",
+      "errorFallback": "The setting could not be saved."
     },
     "footer": {
       "dirty": "Unsaved changes",
@@ -3645,7 +3671,11 @@
         },
         "lastGroupLocked": "At least one behavior must stay enabled.",
         "toastUpdated": "Behavior updated.",
-        "toastErrorFallback": "Behavior could not be updated."
+        "toastErrorFallback": "Behavior could not be updated.",
+        "datasetHint": {
+          "text": "{count, plural, one {# dataset or tabular file is connected} other {# datasets or tabular files are connected}} to the service's knowledge, but Datasets is off. Without the capability the service cannot query structured data directly.",
+          "cta": "Turn on Datasets"
+        }
       },
       "behaviorSyncNote": "Policy changes update the channels' grants automatically.",
       "channelsTitle": "Channels",
@@ -3742,9 +3772,9 @@
         "retryCta": "Synchronize",
         "retryFailed": "Synchronization failed",
         "retrySucceeded": "The channel is synchronized",
-        "publishCta": "Publish to Eneo",
-        "publishTitle": "Publish to Eneo",
-        "publishLede": "The service is published to an existing Eneo space with a new dedicated grant, locked to exactly the service's knowledge and capabilities.",
+        "publishCta": "Publish the service",
+        "publishTitle": "Publish the service",
+        "publishLede": "Choose a destination — direct MCP access or a connected integration. A new dedicated grant is minted, locked to exactly the service's knowledge and capabilities.",
         "publishConfirm": "Publish",
         "publishing": "Publishing …",
         "publishFailed": "Publishing failed — the channel remains and can be retried",
@@ -3812,7 +3842,7 @@
         "noModelCta": "Configure models",
         "draftSurvives": "The draft is saved — you can return here once it's ready.",
         "createTitle": "Create the service's knowledge space",
-        "createBody": "The service gets its own isolated knowledge space. Documents you upload here reach only this service.",
+        "createBody": "The service did not get a knowledge space when it was created. Create its own isolated space — documents you upload here reach only this service.",
         "createCta": "Create knowledge space",
         "advancedToggle": "Advanced: reuse an existing knowledge space",
         "reusePlaceholder": "Choose a knowledge space",
@@ -3881,28 +3911,53 @@
       },
       "destination": {
         "title": "Destination",
-        "lede": "Choose where users meet the service: an existing Eneo connection, a space, and an assistant.",
-        "noConnection": "No Eneo connection is configured yet. Connect Eneo to publish the service there.",
-        "noConnectionCta": "Open integrations",
+        "lede": "Choose where users meet the service. Direct MCP access always works; connected integrations are optional destinations.",
+        "notConfigured": "No connection is configured yet — an optional destination.",
+        "configureCta": "Connect {vendor}",
+        "kindLabel": "Destination",
         "noPermission": "Publishing requires administrator rights. Ask an administrator to publish the service, or keep the draft for now.",
         "draftSurvives": "The draft is saved — you can return here once the connection exists.",
-        "connectionLabel": "Eneo connection",
-        "connectionPlaceholder": "Choose a connection",
-        "spaceLabel": "Space",
-        "spacePlaceholder": "Choose a space",
-        "loadingSpaces": "Fetching spaces …",
-        "assistantLabel": "Assistant",
-        "assistantPlaceholder": "Choose an assistant",
-        "assistantHint": "Choose the assistant where users will test and use the service.",
-        "spaceOnlyEnable": "Advanced: publish to the space only",
-        "spaceOnlyDisable": "Require an assistant",
-        "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
-        "loadingAssistants": "Fetching assistants …",
-        "exactDestination": "{connection} · {space}",
-        "membershipNote": "Which users reach the service is controlled by the Eneo space's membership — Ladan cannot see or control it.",
-        "acknowledgeLabel": "I understand that user access is controlled by the space's membership in Eneo.",
         "continue": "Continue to review",
-        "unreachable": "Eneo at {baseUrl} cannot be reached right now. Check the connection and try again."
+        "unreachable": "The integration at {baseUrl} cannot be reached right now. Check the connection and try again.",
+        "directMcp": {
+          "title": "Direct MCP access",
+          "body": "Publishes the service as an MCP channel: a dedicated key and an endpoint URL any AI client can connect to. Nothing is provisioned downstream.",
+          "membershipNote": "Anyone holding the key reaches the service's knowledge. The key is shown once at publish and can be rotated from the service page.",
+          "acknowledgeLabel": "I understand that anyone holding the key reaches the service."
+        },
+        "eneo": {
+          "body": "Publish to an Eneo space and assistant.",
+          "connectionLabel": "Eneo connection",
+          "connectionPlaceholder": "Choose a connection",
+          "spaceLabel": "Space",
+          "spacePlaceholder": "Choose a space",
+          "loadingSpaces": "Fetching spaces …",
+          "assistantLabel": "Assistant",
+          "assistantPlaceholder": "Choose an assistant",
+          "assistantHint": "Choose the assistant where users will test and use the service.",
+          "spaceOnlyEnable": "Advanced: publish to the space only",
+          "spaceOnlyDisable": "Require an assistant",
+          "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
+          "loadingAssistants": "Fetching assistants …",
+          "membershipNote": "Which users reach the service is controlled by the Eneo space's membership — Ladan cannot see or control it.",
+          "acknowledgeLabel": "I understand that user access is controlled by the space's membership in Eneo."
+        },
+        "openwebui": {
+          "body": "Publish as a model in OpenWebUI — the model becomes the service's chat surface.",
+          "connectionLabel": "OpenWebUI connection",
+          "connectionPlaceholder": "Choose a connection",
+          "modelModeCreate": "Create a new model",
+          "modelModeExisting": "Use an existing model",
+          "modelLabel": "Model",
+          "modelPlaceholder": "Choose a model",
+          "loadingModels": "Fetching models …",
+          "modelNameLabel": "Model name",
+          "baseModelLabel": "Base model",
+          "baseModelPlaceholder": "Choose a base model",
+          "loadingBaseModels": "Fetching base models …",
+          "membershipNote": "Which users reach the service is controlled by the model's access in OpenWebUI — Ladan cannot see or control it.",
+          "acknowledgeLabel": "I understand that user access is controlled by the model's access in OpenWebUI."
+        }
       },
       "review": {
         "title": "Review & publish",
@@ -3915,6 +3970,7 @@
         "rowSourcesValue": "{count, plural, =1 {1 source} other {# sources}}",
         "rowBehavior": "Behaviour",
         "rowDestination": "Destination",
+        "rowDestinationDirectMcp": "Direct MCP access",
         "rowAccess": "Access",
         "rowAccessScope": "Dedicated grant with exactly the service's knowledge and capabilities",
         "rowEmpty": "Not chosen yet",
@@ -3923,7 +3979,14 @@
         "publishCta": "Publish the service",
         "publishing": "Publishing …",
         "published": "The service is published",
-        "publishFailed": "Publishing failed — the channel remains and can be retried from the service page"
+        "publishFailed": "Publishing failed — the channel remains and can be retried from the service page",
+        "credentialTitle": "The service is published",
+        "credentialLede": "Connect any AI client with the endpoint URL and the key below.",
+        "credentialEndpoint": "Endpoint · {name}",
+        "credentialKey": "API key",
+        "credentialCopy": "Copy",
+        "credentialShownOnce": "The key is shown only this once. If you need it again it can be rotated from the service page.",
+        "credentialDone": "Done"
       }
     },
     "knowledgeSources": {
@@ -3932,7 +3995,7 @@
       "previewHint": "Create or attach a knowledge space first. These source options then become available here."
     },
     "contentTarget": {
-      "summary": "New content is added to {name}",
+      "summary": "New content is added to the knowledge space {name}",
       "change": "Change",
       "selectLabel": "Choose the default space for new content",
       "updated": "The default space for new content was updated.",

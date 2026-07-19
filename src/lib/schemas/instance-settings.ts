@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACCENT_COLORS } from "@/lib/instance-settings/types";
+import { ACCENT_COLORS, TOGGLEABLE_SOURCE_TYPES } from "@/lib/instance-settings/types";
 
 /**
  * Operator-editable shape for the instance-wide settings (the `/settings` hub:
@@ -34,6 +34,19 @@ export const QueryTrackingShape = {
 
 export const QueryTrackingUpdateSchema = z.object(QueryTrackingShape);
 export type QueryTrackingUpdateInput = z.infer<typeof QueryTrackingUpdateSchema>;
+
+/**
+ * One source-type switch flip (Källor section). A dedicated per-type command
+ * like the query-tracking toggle: the audit trail shows the single flip, not a
+ * whole-form save.
+ */
+export const SourceTypeSettingShape = {
+  sourceType: z.enum(TOGGLEABLE_SOURCE_TYPES),
+  enabled: z.boolean(),
+};
+
+export const SourceTypeSettingSchema = z.object(SourceTypeSettingShape);
+export type SourceTypeSettingInput = z.infer<typeof SourceTypeSettingSchema>;
 
 /** Accepted logo image MIME types (kept small — these render in a header). */
 export const LOGO_MIME_TYPES = ["image/png", "image/svg+xml", "image/webp"] as const;

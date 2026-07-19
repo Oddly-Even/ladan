@@ -42,6 +42,7 @@ import { pageItems } from "@/app/[locale]/(app)/_components/page-items";
 import {
   AddSourceTypePicker,
   type AddSourceHandle,
+  type SourceTypeCardKey,
 } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 import type { EmbeddingModelOption } from "@/components/inline-collection-create";
 import type { AvailableCollection } from "./new-source-dialog";
@@ -84,6 +85,7 @@ export function SourceCatalogPanel({
   availableCollections,
   embeddingModels,
   defaultEmbeddingModelId,
+  disabledSourceTypes,
 }: {
   collectionSlug: string;
   catalog: SourceCatalog;
@@ -92,6 +94,8 @@ export function SourceCatalogPanel({
   availableCollections?: AvailableCollection[];
   embeddingModels?: EmbeddingModelOption[];
   defaultEmbeddingModelId?: string;
+  /** Instance-wide disabled types (admin setting) — hidden from the picker. */
+  disabledSourceTypes?: ReadonlyArray<SourceTypeCardKey>;
 }) {
   const t = useTranslations("Collections.sourceCatalog");
   const router = useRouter();
@@ -299,6 +303,7 @@ export function SourceCatalogPanel({
             embeddingModels={embeddingModels}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
             maxUploadMb={maxUploadMb}
+            excludeTypes={disabledSourceTypes}
           />
         </div>
       </div>

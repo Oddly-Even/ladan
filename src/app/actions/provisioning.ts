@@ -116,14 +116,23 @@ export async function listProvisionableGroupsAction(connectionId: string) {
   return loadIntegrationList(() => listProvisionableGroupsCommand(authz, connectionId));
 }
 
-export async function listProvisionableSpacesAction(connectionId: string) {
-  const authz = await authzFromSession();
-  return loadIntegrationList(() => discoverServiceDestinations(authz, "eneo", connectionId));
-}
-
-export async function listProvisionableAssistantsAction(connectionId: string, spaceId: string) {
+export async function listServiceDestinationsAction(
+  integrationKey: "eneo" | "openwebui",
+  connectionId: string,
+) {
   const authz = await authzFromSession();
   return loadIntegrationList(() =>
-    discoverServiceUserSurfaces(authz, "eneo", connectionId, spaceId),
+    discoverServiceDestinations(authz, integrationKey, connectionId),
+  );
+}
+
+export async function listServiceUserSurfacesAction(
+  integrationKey: "eneo" | "openwebui",
+  connectionId: string,
+  destinationId: string,
+) {
+  const authz = await authzFromSession();
+  return loadIntegrationList(() =>
+    discoverServiceUserSurfaces(authz, integrationKey, connectionId, destinationId),
   );
 }

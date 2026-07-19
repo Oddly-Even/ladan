@@ -13,10 +13,16 @@ grant's endpoint URL and key are enough. `Source:`
 
 The set of available integrations lives in one registry
 (`src/lib/integrations/registry.ts`): a descriptor per vendor (key, display
-name, hub page, connection lister). The hub cards, Översikt's chain state, the
-morning brief's tool label, and Flöde's tools lane all derive from it, so
-adding integration #3 means one new descriptor plus its own vendor module —
-not a sweep across the chain surfaces.
+name, hub page, connection lister, and a `serviceAdapter`). The hub cards,
+Översikt's chain state, the morning brief's tool label, Flöde's tools lane,
+and the service builder's Destination step all derive from it, so adding
+integration #3 means one new descriptor plus its own vendor module — not a
+sweep across the chain surfaces. The service adapter
+(`src/lib/integrations/service-adapter.ts`) is the vendor contract for the
+service journey: destination discovery, optional user-surface discovery, a
+`userSurface` requirement declaration, launch-target resolution, and
+access-boundary guidance. Both Eneo (`src/lib/eneo/service-adapter.ts`) and
+OpenWebUI (`src/lib/openwebui/service-adapter.ts`) implement it.
 
 For OpenWebUI this splits into a one-time connection setup and the actual exposure:
 

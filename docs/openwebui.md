@@ -256,8 +256,9 @@ Source: [`src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts), [`src
 
 Provisioning is the only way Ladan tools reach an OpenWebUI model. It binds **one grant to one model**: you pick a grant (Access key), pick or create an OpenWebUI model, and Ladan installs that grant as the model's tool-server bearer and binds only the endpoints the grant reaches. Use it to scope a model to exactly one knowledge space, or to attach a freshly created grant to a model in one step.
 
-Two entry points, both backed by the same `provision_grant_to_target` command:
+Three entry points, all backed by the same provisioning core:
 
+- **Service publication.** The service builder's Destination step (and the day-two publish dialog on the service page) offers OpenWebUI as a first-class destination: pick a connection and an existing model, or create a dedicated preset named after the service. The service mints its own least-privilege grant and provisions it through the `openwebui` service adapter (`src/lib/openwebui/service-adapter.ts`). See [services](./services.md).
 - **Grant creation.** The last step of the `/api-keys` create wizard ("Provision to integration", optional) attaches the new grant as you create it. (The goal funnel's "Ready in your team's chat" step provisions through the same path.)
 - **Grant page.** The Connect tab of an existing grant has a Provision panel to attach, view, or tear down a binding.
 

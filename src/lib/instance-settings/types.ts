@@ -9,6 +9,16 @@ import type { AppLocale } from "@/i18n/routing";
 export const ACCENT_COLORS = ["falu", "green", "blue", "purple", "ochre"] as const;
 export type AccentColor = (typeof ACCENT_COLORS)[number];
 
+/**
+ * The source types an admin can switch on/off on the Källor section. The
+ * literals double as `SourceTypeCardKey`s so the pickers can hide disabled
+ * cards without a mapping. `advisor` (RBAC-gated) and `file` (plain upload)
+ * are deliberately not toggleable.
+ */
+export const TOGGLEABLE_SOURCE_TYPES = ["web", "push", "curated", "open-data"] as const;
+export type ToggleableSourceType = (typeof TOGGLEABLE_SOURCE_TYPES)[number];
+export type SourceTypeSettings = Record<ToggleableSourceType, boolean>;
+
 /** The raw stored row, every field nullable (null ⇒ use the coded default). */
 export type InstanceSettingsRow = {
   instanceName: string | null;
@@ -21,6 +31,8 @@ export type InstanceSettingsRow = {
   logoMime: string | null;
   /** Opt-in `query_signal` logging (null = off) — see `src/lib/analytics/query-tracking.ts`. */
   queryTrackingEnabled: boolean | null;
+  /** Per-source-type enable map; missing key ⇒ coded default (push OFF). */
+  sourceTypeSettings: Partial<SourceTypeSettings> | null;
 };
 
 /**
@@ -40,6 +52,8 @@ export type InstanceSettingsEditor = {
   logoUrl: string | null;
   /** Query-tracking opt-in — toggled via its own command, shown as a switch. */
   queryTrackingEnabled: boolean;
+  /** Resolved per-source-type enable map — one switch each on the Källor section. */
+  sourceTypeSettings: SourceTypeSettings;
 };
 
 /** The effective settings after merging the row over the coded defaults. */

@@ -120,6 +120,8 @@ import {
   InstanceSettingsShape,
   QueryTrackingShape,
   QueryTrackingUpdateSchema,
+  SourceTypeSettingSchema,
+  SourceTypeSettingShape,
 } from "@/lib/schemas/instance-settings";
 import { loadConfig } from "@/lib/config";
 
@@ -380,6 +382,7 @@ import { loadGoalExamplesCommand, updateGoalExamplesCommand } from "@/lib/comman
 import {
   loadInstanceSettingsCommand,
   setQueryTrackingCommand,
+  setSourceTypeEnabledCommand,
   updateInstanceSettingsCommand,
 } from "@/lib/commands/instance-settings";
 import {
@@ -997,7 +1000,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Create service draft",
       description:
-        "Persist a service draft from name + purpose (slug derived and deduped server-side). The builder's first step: knowledge, documents, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
+        "Persist a service draft from name + purpose (slug derived and deduped server-side). A dedicated knowledge space named after the service is auto-created and set as content default when a default embedding model exists. The builder's first step: documents, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
     },
     ServiceCreateDraftSchema,
     ServiceCreateDraftSchema.shape,
@@ -1025,7 +1028,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Publish service channel",
       description:
-        "Publish the service to a generic integration target: mints a dedicated exact-scope grant, persists the target and access acknowledgment before the external call, then provisions. A failed call remains visible on lastOperationError. Destinations without a direct user surface require an explicit advanced override.",
+        "Publish the service to its destination: mints a dedicated exact-scope grant, persists the intent and access acknowledgment before any external call. destination.kind 'integration' provisions a registry target (a failed call remains visible on lastOperationError; destinations without a direct user surface require an explicit advanced override). destination.kind 'direct_mcp' publishes an inbound-only MCP channel and returns the one-time credential (cleartext + endpoints).",
     },
     "slug",
     slug(SERVICE_SLUG),
@@ -1034,7 +1037,9 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     {
       destructive: true,
       confirmSummary: (s, i) =>
-        `Publish "${s}" to ${i.presentation.integrationLabel} · ${i.presentation.destinationLabel} with a new dedicated grant.`,
+        i.destination.kind === "integration"
+          ? `Publish "${s}" to ${i.destination.presentation.integrationLabel} · ${i.destination.presentation.destinationLabel} with a new dedicated grant.`
+          : `Publish "${s}" as a direct MCP channel with a new dedicated grant (one-time key returned).`,
     },
     (authz, s, body) => publishServiceChannelCommand(authz, s, body),
   ),
@@ -1446,7 +1451,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Get instance settings",
       description:
-        "Read the deployment-wide instance settings edited on the /settings hub: the instance name, timezone, and default interface language (Allmänt), plus the resident-facing branding — accent color, chat display name, welcome greeting, and whether a logo is set (Märke). Returns the effective values (coded defaults applied where unset).",
+        "Read the deployment-wide instance settings edited on the /settings hub: the instance name, timezone, and default interface language (Allmänt), the resident-facing branding — accent color, chat display name, welcome greeting, and whether a logo is set (Märke) — and the per-source-type availability map (Källor). Returns the effective values (coded defaults applied where unset).",
     },
     (authz) => loadInstanceSettingsCommand(authz, loadConfig().MCP_DEFAULT_LOCALE),
   ),
@@ -1475,6 +1480,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     QueryTrackingShape,
     {},
     (authz, input) => setQueryTrackingCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "set_source_type_enabled",
+      resource: "mcp_servers",
+      title: "Set source type enabled",
+      description:
+        "Enable or disable a source type instance-wide (web, push, curated, open-data). Disabled types are hidden from the source pickers and their create commands are rejected; existing sources keep running. Push is disabled by default (poweruser feature).",
+    },
+    SourceTypeSettingSchema,
+    SourceTypeSettingShape,
+    {},
+    (authz, input) => setSourceTypeEnabledCommand(authz, input),
   ),
   argOp(
     {

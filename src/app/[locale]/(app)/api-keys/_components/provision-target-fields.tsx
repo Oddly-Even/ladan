@@ -26,10 +26,10 @@ import {
 } from "@/app/actions/openwebui";
 import { listEneoConnectionsAction } from "@/app/actions/eneo";
 import {
-  listProvisionableAssistantsAction,
   listProvisionableGroupsAction,
   listProvisionableModelsAction,
-  listProvisionableSpacesAction,
+  listServiceDestinationsAction,
+  listServiceUserSurfacesAction,
 } from "@/app/actions/provisioning";
 import { SelectableList } from "@/components/ui/selectable-list";
 import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
@@ -685,7 +685,7 @@ function EneoProvisionFields({
   function loadSpaces(id: string) {
     setLoadingSpaces(true);
     setLoadError(null);
-    listProvisionableSpacesAction(id)
+    listServiceDestinationsAction("eneo", id)
       .then((res) => {
         if (res.ok) setSpaces(res.items);
         else setLoadError({ failure: res, retry: () => loadSpaces(id) });
@@ -707,7 +707,7 @@ function EneoProvisionFields({
     setLoadingAssistants(true);
     setLoadError(null);
     try {
-      const res = await listProvisionableAssistantsAction(connectionId, sid);
+      const res = await listServiceUserSurfacesAction("eneo", connectionId, sid);
       if (res.ok) setAssistants(res.items);
       else setLoadError({ failure: res, retry: () => void loadAssistants(sid) });
     } catch (err) {

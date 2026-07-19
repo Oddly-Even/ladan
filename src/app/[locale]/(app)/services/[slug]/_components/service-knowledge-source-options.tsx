@@ -11,7 +11,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Card } from "@/components/ui/card";
-import { AddSourceTypePicker } from "../../../_components/add-source-type-picker";
+import {
+  AddSourceTypePicker,
+  type SourceTypeCardKey,
+} from "../../../_components/add-source-type-picker";
 import { ServiceContentTargetControl } from "./service-content-target";
 
 export type ServiceKnowledgeTarget = {
@@ -27,11 +30,14 @@ export function ServiceKnowledgeSourceOptions({
   spaces,
   variant = "card",
   showTarget = true,
+  disabledSourceTypes,
 }: {
   service: string;
   spaces: ServiceKnowledgeTarget[];
   variant?: "card" | "bare";
   showTarget?: boolean;
+  /** Instance-wide disabled types (admin setting) — hidden from the palette. */
+  disabledSourceTypes?: ReadonlyArray<SourceTypeCardKey>;
 }) {
   const t = useTranslations("Services.knowledgeSources");
   const defaultId =
@@ -64,14 +70,18 @@ export function ServiceKnowledgeSourceOptions({
         variant="inline"
         collectionSlug={target.slug}
         embeddingModelName={target.modelName ?? undefined}
-        excludeTypes={["file"]}
+        excludeTypes={["file", ...(disabledSourceTypes ?? [])]}
       />
     </Wrapper>
   );
 }
 
 /** Capability preview shown while the service still has no target space. */
-export function ServiceKnowledgeSourcePreview() {
+export function ServiceKnowledgeSourcePreview({
+  disabledSourceTypes,
+}: {
+  disabledSourceTypes?: ReadonlyArray<SourceTypeCardKey>;
+}) {
   const t = useTranslations("Services.knowledgeSources");
   return (
     <Card className="grid gap-4 px-5 py-5">
@@ -79,7 +89,7 @@ export function ServiceKnowledgeSourcePreview() {
         <h2 className="text-[15px] font-semibold">{t("title")}</h2>
         <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
       </div>
-      <AddSourceTypePicker variant="preview" />
+      <AddSourceTypePicker variant="preview" excludeTypes={disabledSourceTypes} />
       <p className="text-muted-foreground border-border-subtle border-t pt-3 text-[11.5px] leading-relaxed">
         {t("previewHint")}
       </p>

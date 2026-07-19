@@ -19,6 +19,13 @@ export type ServiceAccessBoundaryGuidance = {
  * domain persists only generic targets and presentation metadata.
  */
 export type ServiceIntegrationAdapter = {
+  /**
+   * Whether the vendor needs a separate end-user surface picked on top of the
+   * destination: `required-unless-overridden` (Eneo — a space alone has no
+   * chat surface, so an assistant is required unless the operator explicitly
+   * opts into space-only) or `implicit` (OpenWebUI — the model IS the surface).
+   */
+  userSurface: "required-unless-overridden" | "implicit";
   discoverDestinations(
     authz: AuthzContext,
     connectionId: string,

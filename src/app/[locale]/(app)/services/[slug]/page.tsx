@@ -23,7 +23,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { authorize } from "@/lib/auth/authz";
 import { loadUserById } from "@/lib/auth/users";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
-import { listConnections } from "@/lib/eneo/connection";
+import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import {
   resolveServiceAccessBoundaryGuidance,
   resolveServiceLaunchTarget,
@@ -32,7 +32,12 @@ import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
 import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
-import { loadServiceSourceStats, type SourceKindCounts } from "@/lib/services/source-stats";
+import {
+  countTabularFiles,
+  loadServiceSourceStats,
+  type SourceKindCounts,
+} from "@/lib/services/source-stats";
+import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { grantCostMap } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import { loadServiceBySlug } from "@/lib/services/store";
@@ -52,10 +57,11 @@ import { issueContent, topIssue } from "../_components/issue-content";
 import { EditServiceDialog } from "./_components/edit-service-dialog";
 import { MigrationReviewCard } from "./_components/migration-review-card";
 import { ServiceBehaviorSwitches } from "./_components/service-behavior-switches";
+import { DatasetCapabilityHint } from "./_components/dataset-capability-hint";
 import { ServiceManageActions } from "./_components/service-manage-actions";
 import { ServiceSectionNav } from "./_components/service-section-nav";
 import { ChannelRowMenu } from "./_components/service-channel-actions";
-import { PublishEneoDialog, RetryPublicationButton } from "./_components/service-publication";
+import { PublishChannelDialog, RetryPublicationButton } from "./_components/service-publication";
 import { ServiceKnowledgeSourceOptions } from "./_components/service-knowledge-source-options";
 import { ServiceUploadPanel, type ServiceKnowledgeFiles } from "./_components/service-upload-panel";
 import {
@@ -147,23 +153,35 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const canManage = ability.can("update", "Service");
   const canManageChannels = canManage && ability.can("manage", "ApiKey");
 
-  const [t, tDelivery, format, overview, collectionsWithStats, eneoConnections] = await Promise.all(
-    [
+  const [t, tDelivery, format, overview, collectionsWithStats, integrationConnections] =
+    await Promise.all([
       getTranslations("Services"),
       getTranslations("DeliveryState"),
       getFormatter(),
       loadServiceOverview(slug),
       listCollectionsWithStats(),
-      listConnections(),
-    ],
-  );
+      listAllIntegrationConnections(),
+    ]);
   if (!overview) notFound();
   const { detail, channels, sourceAttention, lifecycle, endpoints } = overview;
+  const publishIntegrations = integrationConnections
+    .filter((entry) => entry.integration.serviceAdapter !== undefined)
+    .map((entry) => ({
+      key: entry.integration.key,
+      vendorLabel: entry.integration.vendorLabel,
+      hubHref: entry.integration.hubHref,
+      connections: entry.connections,
+    }));
 
   // Source-mix per space (webbplatser/dataset/kurerat/push) — the crawl-only
   // sourceCount from listCollectionsWithStats undercounts, so the knowledge
   // rows render from data_source kind counts + the per-file count instead.
-  const sourceStats = await loadServiceSourceStats(detail.collections.map((c) => c.collectionId));
+  const declaredIds = detail.collections.map((c) => c.collectionId);
+  const [sourceStats, tabularFileCount, disabledSourceTypes] = await Promise.all([
+    loadServiceSourceStats(declaredIds),
+    countTabularFiles(declaredIds),
+    listDisabledSourceTypes(),
+  ]);
 
   // Day-two source creation and uploads remain service-scoped, while an
   // explicit selector chooses the destination when several spaces are attached.
@@ -509,7 +527,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </Card>
         )}
         {canManage && knowledgeSpaces.length > 0 ? (
-          <ServiceKnowledgeSourceOptions service={detail.slug} spaces={knowledgeSpaces} />
+          <ServiceKnowledgeSourceOptions
+            service={detail.slug}
+            spaces={knowledgeSpaces}
+            disabledSourceTypes={disabledSourceTypes}
+          />
         ) : null}
         {canManage && knowledgeSpaces.length > 0 ? (
           // Day-two the page stays operator-oriented: the classified uploader
@@ -556,6 +578,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </h2>
           <p className="text-muted-foreground text-[12.5px]">{t("detail.behaviorLede")}</p>
         </div>
+        <DatasetCapabilityHint
+          slug={detail.slug}
+          capabilities={detail.capabilityScope}
+          count={(sourceStats.byKind.dataset ?? 0) + tabularFileCount}
+          disabled={!canManage}
+        />
         <Card className="grid px-0 py-0">
           <ServiceBehaviorSwitches
             slug={detail.slug}
@@ -584,12 +612,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </div>
           {canManageChannels ? (
             <div className="flex items-center gap-2">
-              {eneoConnections.length > 0 ? (
-                <PublishEneoDialog
-                  slug={detail.slug}
-                  connections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
-                />
-              ) : null}
+              <PublishChannelDialog
+                slug={detail.slug}
+                serviceName={detail.name}
+                integrations={publishIntegrations}
+              />
             </div>
           ) : null}
         </div>
@@ -601,10 +628,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               title={t("detail.noChannelsTitle")}
               description={t("detail.noChannelsBody")}
               primaryAction={
-                canManageChannels && eneoConnections.length > 0 ? (
-                  <PublishEneoDialog
+                canManageChannels ? (
+                  <PublishChannelDialog
                     slug={detail.slug}
-                    connections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
+                    serviceName={detail.name}
+                    integrations={publishIntegrations}
                   />
                 ) : undefined
               }

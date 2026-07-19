@@ -18,6 +18,7 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { assertSourceTypeEnabled } from "@/lib/instance-settings/source-types";
 import type { ImportCrawlSourcesInput } from "@/lib/schemas/import-source";
 import {
   createCrawlSourceForCollection,
@@ -43,13 +44,14 @@ export type ImportCrawlSourcesResult = {
   results: ImportRowOutcome[];
 };
 
-export function importCrawlSourcesCommand(
+export async function importCrawlSourcesCommand(
   authz: AuthzContext,
   /** Target collection slug, or null to stage the sources unlinked. */
   collectionSlug: string | null,
   input: ImportCrawlSourcesInput,
 ): Promise<ImportCrawlSourcesResult> {
   authz.require("update", "Source");
+  await assertSourceTypeEnabled("web");
   // A first crawl is only meaningful for a collection import — an orphan source
   // has no embedding model to embed against.
   const startCrawlNow = input.startCrawlNow && collectionSlug !== null;

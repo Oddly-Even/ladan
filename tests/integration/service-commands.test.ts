@@ -23,6 +23,7 @@ import { createCollection } from "@/lib/providers/collections";
 import {
   adoptServiceCandidateCommand,
   archiveServiceCommand,
+  createServiceDraftCommand,
   createServiceFromSetupCommand,
   attachServiceChannelCommand,
   attachServiceCollectionCommand,
@@ -150,6 +151,32 @@ describe("service CRUD", () => {
     expect(await db.select().from(collection).where(eq(collection.id, colA))).toHaveLength(1);
     // Exactly one delete audit row (the idempotent no-op writes none).
     expect(await auditRows("admin.service.delete")).toHaveLength(1);
+  });
+});
+
+describe("service draft auto-provision", () => {
+  it("auto-creates a dedicated content-default space named after the service", async () => {
+    await seedCollections(); // first model becomes the deployment default
+    const detail = await createServiceDraftCommand(ctx("admin"), {
+      name: "Kolada-assistenten",
+      purpose: "Svarar på analytikers frågor om Kolada-nyckeltal.",
+    });
+    expect(detail.collections).toHaveLength(1);
+    expect(detail.collections[0]?.name).toBe("Kolada-assistenten");
+    expect(detail.collections[0]?.contentDefault).toBe(true);
+    expect(await auditRows("admin.service.create")).toHaveLength(1);
+    expect(await auditRows("admin.collection.create")).toHaveLength(1);
+  });
+
+  it("still lands the draft when no default embedding model exists", async () => {
+    const detail = await createServiceDraftCommand(ctx("admin"), {
+      name: "Modellös tjänst",
+      purpose: "Skapad innan någon modell konfigurerats.",
+    });
+    expect(detail.collections).toHaveLength(0);
+    expect(await auditRows("admin.service.create")).toHaveLength(1);
+    // withAudit records the failed collection attempt, but no collection lands.
+    expect(await db.select().from(collection)).toHaveLength(0);
   });
 });
 

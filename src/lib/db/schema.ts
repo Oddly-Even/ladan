@@ -249,6 +249,17 @@ export const instanceSettings = pgTable(
      * read fail-closed via `src/lib/analytics/query-tracking.ts`.
      */
     queryTrackingEnabled: boolean("query_tracking_enabled"),
+    /**
+     * Per-source-type enable map (`web`/`push`/`curated`/`open-data`); a
+     * missing key falls back to the coded default in
+     * `src/lib/instance-settings/defaults.ts` — push defaults OFF (poweruser
+     * feature). Gates source CREATION only: existing sources keep running when
+     * a type is later disabled.
+     */
+    sourceTypeSettings:
+      jsonb("source_type_settings").$type<
+        Partial<Record<"web" | "push" | "curated" | "open-data", boolean>>
+      >(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("instance_settings_singleton", sql`${t.id} = 'singleton'`)],

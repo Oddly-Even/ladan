@@ -14,6 +14,7 @@ import { CreatedByMeta } from "@/components/ui/created-by";
 import { listSourceCatalog } from "@/lib/sources/source-catalog";
 import { hasBrowsableContent } from "@/lib/sources/page-browse";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
+import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { collectionDerivedClassification } from "@/lib/sources/classification-rollup";
 import { ClearanceWarning } from "@/components/confidentiality/clearance-warning";
 import { DerivedClassificationSummary } from "@/components/sources/derived-classification-summary";
@@ -89,6 +90,7 @@ export default async function CollectionPage({
     openGaps,
     evalSets,
     topicTree,
+    disabledSourceTypes,
   ] = await Promise.all([
     listSourceCatalog(c.slug, model.id),
     listMcpServersForCollection(c.slug),
@@ -102,6 +104,7 @@ export default async function CollectionPage({
     listGapClusters({ status: "open", collectionId: c.id }),
     listEvalSetsForCollection(c.id),
     loadTopicTree(c.id),
+    listDisabledSourceTypes(),
   ]);
 
   // Destination per delivery reaching this space: the integration binding
@@ -394,6 +397,7 @@ export default async function CollectionPage({
             catalog={catalog}
             maxUploadMb={maxUploadMb}
             embeddingModelName={model.name}
+            disabledSourceTypes={disabledSourceTypes}
           />
         </TabsContent>
 

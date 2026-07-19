@@ -98,9 +98,11 @@ export const ServiceProvisionKnowledgeSchema = z
 export type ServiceProvisionKnowledge = z.infer<typeof ServiceProvisionKnowledgeSchema>;
 
 /**
- * Publish the service to a generic integration target: mint a dedicated
- * least-privilege grant, persist intent before the external call, then let the
- * target's adapter provision it.
+ * Publish the service: mint a dedicated least-privilege grant, persist intent
+ * before any external call, then let the destination decide what happens
+ * downstream. `direct_mcp` publishes the grant as a plain MCP channel (key +
+ * endpoint, nothing provisioned); `integration` provisions a registry target
+ * through its vendor adapter.
  */
 export const ServicePublicationPresentationSchema = z.object({
   integrationLabel: z.string().min(1).max(200),
@@ -109,31 +111,47 @@ export const ServicePublicationPresentationSchema = z.object({
 });
 export type ServicePublicationPresentation = z.infer<typeof ServicePublicationPresentationSchema>;
 
-export const ServicePublishChannelSchema = z
-  .object({
+export const ServicePublishDestinationSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("direct_mcp").openapi({
+      description:
+        "Publish as a direct MCP channel: dedicated key + endpoint, nothing provisioned.",
+    }),
+  }),
+  z.object({
+    kind: z.literal("integration"),
     target: ProvisionTargetSchema,
     presentation: ServicePublicationPresentationSchema,
+    allowTargetWithoutUserSurface: z.literal(true).optional().openapi({
+      description:
+        "Explicit advanced override for a destination without a direct end-user surface.",
+    }),
+  }),
+]);
+export type ServicePublishDestination = z.infer<typeof ServicePublishDestinationSchema>;
+
+export const ServicePublishChannelSchema = z
+  .object({
+    destination: ServicePublishDestinationSchema,
     label: z.string().min(1).max(200).optional().openapi({
       description: "Operator-facing channel label. Omit to derive from the destination.",
     }),
     acknowledgeAccess: z.literal(true).openapi({
       description:
-        "Confirmation that user membership at the destination is controlled in Eneo, not by Ladan.",
-    }),
-    allowTargetWithoutUserSurface: z.literal(true).optional().openapi({
-      description:
-        "Explicit advanced override for a destination without a direct end-user surface.",
+        "Confirmation of who reaches the service: for an integration target, user membership is controlled there, not by Ladan; for direct MCP, anyone holding the key.",
     }),
   })
   .superRefine((input, ctx) => {
+    const destination = input.destination;
     if (
-      input.target.type === "eneo" &&
-      input.target.assistant === undefined &&
-      input.allowTargetWithoutUserSurface !== true
+      destination.kind === "integration" &&
+      destination.target.type === "eneo" &&
+      destination.target.assistant === undefined &&
+      destination.allowTargetWithoutUserSurface !== true
     ) {
       ctx.addIssue({
         code: "custom",
-        path: ["target", "assistant"],
+        path: ["destination", "target", "assistant"],
         message:
           "an Eneo assistant is required unless allowTargetWithoutUserSurface is explicitly true",
       });
@@ -149,11 +167,9 @@ export const ServiceSetupStateSchema = z.object({
   step: ServiceSetupStepSchema,
   publicationDraft: z
     .object({
-      target: ProvisionTargetSchema,
-      presentation: ServicePublicationPresentationSchema,
+      destination: ServicePublishDestinationSchema,
       accessAcknowledgedAt: z.string().datetime().optional(),
       accessAcknowledgedBy: z.string().min(1).optional(),
-      allowTargetWithoutUserSurface: z.literal(true).optional(),
     })
     .optional(),
 });

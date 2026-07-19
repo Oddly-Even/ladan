@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { authorize } from "@/lib/auth/authz";
-import { listConnections } from "@/lib/eneo/connection";
+import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
@@ -11,7 +11,12 @@ import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { loadServiceOverview } from "@/lib/services/overview";
 import { mapServicesByCollectionIds } from "@/lib/services/relations";
-import { listServiceSources, loadServiceSourceStats } from "@/lib/services/source-stats";
+import {
+  countTabularFiles,
+  listServiceSources,
+  loadServiceSourceStats,
+} from "@/lib/services/source-stats";
+import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { loadServiceBySlug } from "@/lib/services/store";
 import { SetupBuilder, type SetupKnowledge } from "./setup-builder";
 
@@ -46,20 +51,24 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
   const declaredIds = overview.detail.collections.map((c) => c.collectionId);
   const [
     defaultModel,
-    eneoConnections,
+    integrationConnections,
     collectionsWithStats,
     documentStats,
     sourceStats,
     sources,
     servicesByCollection,
+    tabularFileCount,
+    disabledSourceTypes,
   ] = await Promise.all([
     loadDefaultEmbeddingModel(),
-    listConnections(),
+    listAllIntegrationConnections(),
     listCollectionsWithStats(),
     loadServiceDocumentStats(declaredIds),
     loadServiceSourceStats(declaredIds),
     listServiceSources(declaredIds),
     mapServicesByCollectionIds(declaredIds),
+    countTabularFiles(declaredIds),
+    listDisabledSourceTypes(),
   ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
@@ -118,10 +127,19 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       knowledge={knowledge}
       documentStats={documentStats}
       sourceCount={sourceStats.nonFileCount}
+      tabularSignalCount={(sourceStats.byKind.dataset ?? 0) + tabularFileCount}
       sources={serviceSources}
       attachable={attachable}
+      disabledSourceTypes={disabledSourceTypes}
       hasDefaultModel={defaultModel !== null}
-      eneoConnections={eneoConnections.map((c) => ({ id: c.id, label: c.label }))}
+      integrations={integrationConnections
+        .filter((entry) => entry.integration.serviceAdapter !== undefined)
+        .map((entry) => ({
+          key: entry.integration.key,
+          vendorLabel: entry.integration.vendorLabel,
+          hubHref: entry.integration.hubHref,
+          connections: entry.connections,
+        }))}
       canPublish={ability.can("manage", "ApiKey") && ability.can("manage", "McpServer")}
       setupState={overview.detail.setupState}
     />

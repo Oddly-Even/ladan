@@ -89,7 +89,10 @@ import {
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
-import { resolveServiceAccessBoundaryGuidance } from "@/lib/integrations/registry";
+import {
+  resolveServiceAccessBoundaryGuidance,
+  serviceUserSurfaceRequirement,
+} from "@/lib/integrations/registry";
 
 /**
  * The service candidates derivable from the current control plane (grants +
@@ -564,6 +567,12 @@ export async function createServiceFromSetupCommand(
  * The builder's first step: persist the declaration as a draft the moment
  * Purpose is valid. Slug derived + deduped server-side; the builder resumes
  * from the persisted service afterwards (no separate setup-session state).
+ *
+ * A dedicated kunskapsyta named after the service is provisioned in the same
+ * step (first attach becomes the content default) so the Kunskap step never
+ * starts empty. Best-effort: when no default embedding model is configured
+ * the collection cannot be created — the draft still lands and the builder's
+ * empty state remains the recovery path.
  */
 export async function createServiceDraftCommand(
   authz: AuthzContext,
@@ -573,6 +582,11 @@ export async function createServiceDraftCommand(
   const slug = await uniqueServiceSlug(slugify(input.name, "tjanst"));
   await createServiceCommand(authz, { slug, ...input });
   await saveServiceSetupStateCommand(authz, slug, { step: "knowledge" });
+  try {
+    await provisionServiceKnowledgeCommand(authz, slug, {});
+  } catch (error) {
+    console.warn(`service draft "${slug}": knowledge space not auto-provisioned —`, error);
+  }
   return requireService(slug);
 }
 
@@ -667,16 +681,32 @@ export async function uploadServiceDocumentCommand(
   );
 }
 
+/** One-time credential returned by a direct-MCP publish (cleartext shown once). */
+export type ServicePublishCredential = {
+  apiKeyId: string;
+  cleartext: string;
+  endpoints: { slug: string; name: string; mcpUrl: string }[];
+};
+
+export type ServicePublishResult = {
+  detail: ServiceDetail;
+  /** Set only for `direct_mcp` publishes. */
+  credential: ServicePublishCredential | null;
+};
+
 /**
- * Publish the service to an integration destination. Order matters:
+ * Publish the service to its chosen destination. Order matters:
  *
  *  1. Mint a DEDICATED grant scoped to exactly the service's collections and
  *     capabilities (least privilege; never widens or reuses an existing grant).
  *  2. Attach the channel with the publication intent + the operator's access
  *     acknowledgment persisted — BEFORE any external call, so a crash or
  *     failure leaves a visible, retryable channel instead of nothing.
- *  3. Provision the destination. Failure is recorded on the channel
- *     (`lastOperationError`) and audited — never swallowed, never a lost row.
+ *  3. `integration` destinations then provision downstream — failure is
+ *     recorded on the channel (`lastOperationError`) and audited, never
+ *     swallowed. `direct_mcp` destinations are inbound-only: no external call,
+ *     and the grant's one-time cleartext + MCP endpoints come back as
+ *     `credential` for the show-once reveal.
  *
  * Returns the refreshed detail either way; the caller reads the channel's
  * publish state rather than catching exceptions.
@@ -685,7 +715,7 @@ export async function publishServiceChannelCommand(
   authz: AuthzContext,
   slug: string,
   input: ServicePublishChannel,
-): Promise<ServiceDetail> {
+): Promise<ServicePublishResult> {
   authz.require("update", "Service");
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
@@ -703,28 +733,35 @@ export async function publishServiceChannelCommand(
   if (input.acknowledgeAccess !== true) {
     throw new ServiceCommandError("ACCESS_ACK_REQUIRED");
   }
-  if (
-    input.target.type === "eneo" &&
-    input.target.assistant === undefined &&
-    input.allowTargetWithoutUserSurface !== true
-  ) {
-    throw new ServiceCommandError("ASSISTANT_REQUIRED");
-  }
+  const destination = input.destination;
+  if (destination.kind === "integration") {
+    // The vendor adapter declares whether a separate end-user surface must be
+    // picked on top of the destination (Eneo assistant); the arm's shape says
+    // whether one was.
+    const requirement = serviceUserSurfaceRequirement(destination.target);
+    const hasUserSurface =
+      destination.target.type === "eneo" && destination.target.assistant !== undefined;
+    if (
+      requirement === "required-unless-overridden" &&
+      !hasUserSurface &&
+      destination.allowTargetWithoutUserSurface !== true
+    ) {
+      throw new ServiceCommandError("ASSISTANT_REQUIRED");
+    }
 
-  // Pre-flight the endpoint collision the Eneo provisioner would reject: an
-  // Eneo MCP server is keyed by URL, so a collection already exposed on this
-  // connection by ANOTHER grant cannot be published again. Failing here — a
-  // deterministic local check, before anything is minted — beats leaving an
-  // orphaned grant plus a channel whose retry can never succeed. Typical
-  // cause: the service reuses a knowledge space that an older delivery
-  // already exposes; adopt that delivery via the migration inbox instead.
-  if (input.target.type === "eneo") {
+    // Pre-flight the endpoint collision the provisioner would reject: a
+    // downstream tool server is keyed by URL, so a collection already exposed
+    // on this connection by ANOTHER grant cannot be published again. Failing
+    // here — a deterministic local check, before anything is minted — beats
+    // leaving an orphaned grant plus a channel whose retry can never succeed.
+    // Typical cause: the service reuses a knowledge space that an older
+    // delivery already exposes; adopt that delivery via the migration inbox.
     const servers = await listMcpServers();
     const { endpoints } = await resolveGrantConnections(
       { collectionIds: declaredIds, capabilities: existing.capabilityScope },
       servers,
     );
-    const occupied = await sharedToolServerUrls(input.target.connectionId, "");
+    const occupied = await sharedToolServerUrls(destination.target.connectionId, "");
     const conflicts = endpoints.filter((e) => occupied.has(e.mcpUrl));
     if (conflicts.length > 0) {
       throw new ServiceCommandError(
@@ -741,7 +778,9 @@ export async function publishServiceChannelCommand(
 
   const label =
     input.label ??
-    `${input.presentation.integrationLabel} · ${input.presentation.destinationLabel}`;
+    (destination.kind === "integration"
+      ? `${destination.presentation.integrationLabel} · ${destination.presentation.destinationLabel}`
+      : "MCP");
   const grant = await createApiKeyCommand(authz, {
     name: `${existing.name} · ${label}`,
     collections: declaredIds,
@@ -756,24 +795,58 @@ export async function publishServiceChannelCommand(
       ...actorFields(authz),
       targetType: "service",
       targetId: existing.id,
-      params: { slug, apiKeyId: grant.id, label, target: input.target },
+      params: {
+        slug,
+        apiKeyId: grant.id,
+        label,
+        destination:
+          destination.kind === "integration"
+            ? { kind: destination.kind, target: destination.target }
+            : { kind: destination.kind },
+      },
     },
     async () => {
-      await attachServiceChannel(existing.id, grant.id, label, "managed_integration", {
-        publicationTarget: input.target,
-        publicationPresentation: input.presentation,
-        accessAcknowledgedAt: new Date(),
-        accessAcknowledgedBy: authz.actorRef,
-      });
+      await attachServiceChannel(
+        existing.id,
+        grant.id,
+        label,
+        destination.kind === "integration" ? "managed_integration" : "direct_mcp",
+        {
+          ...(destination.kind === "integration"
+            ? {
+                publicationTarget: destination.target,
+                publicationPresentation: destination.presentation,
+              }
+            : {}),
+          accessAcknowledgedAt: new Date(),
+          accessAcknowledgedBy: authz.actorRef,
+        },
+      );
       return { channelGrantId: grant.id };
     },
   );
 
-  await attemptChannelOperation(existing.id, grant.id, "publish", async () =>
-    provisionGrantToTargetCore({ apiKeyId: grant.id, target: input.target }),
-  );
+  let credential: ServicePublishCredential | null = null;
+  if (destination.kind === "integration") {
+    await attemptChannelOperation(existing.id, grant.id, "publish", async () =>
+      provisionGrantToTargetCore({ apiKeyId: grant.id, target: destination.target }),
+    );
+  } else {
+    // Inbound-only: nothing to provision. Resolve the grant's MCP endpoints so
+    // the reveal can show a copyable URL + bearer once.
+    const servers = await listMcpServers();
+    const { endpoints } = await resolveGrantConnections(
+      { collectionIds: declaredIds, capabilities: existing.capabilityScope },
+      servers,
+    );
+    credential = {
+      apiKeyId: grant.id,
+      cleartext: grant.cleartext,
+      endpoints: endpoints.map((e) => ({ slug: e.slug, name: e.name, mcpUrl: e.mcpUrl })),
+    };
+  }
   await saveServiceSetupState(existing.id, null);
-  return requireService(slug);
+  return { detail: await requireService(slug), credential };
 }
 
 /**

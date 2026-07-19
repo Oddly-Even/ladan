@@ -33,9 +33,11 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
+import { createConnection as createOpenWebUiConnection } from "@/lib/openwebui/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import {
   confirmServiceMigrationCommand,
+  createServiceCommand,
   createServiceDraftCommand,
   listServiceMigrationInboxCommand,
   migrateEligibleServicesCommand,
@@ -66,7 +68,7 @@ let embeddingModelId: string;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, grant_target_binding, mcp_server, collection, embedding_model, provider_credential, eneo_connection, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, grant_target_binding, mcp_server, collection, embedding_model, provider_credential, eneo_connection, openwebui_connection, audit_log RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
@@ -199,9 +201,11 @@ async function draftWithKnowledge(): Promise<string> {
     name: "Kolada-assistenten",
     purpose: "Svarar på frågor om Kolada",
   });
-  await provisionServiceKnowledgeCommand(admin(), detail.slug, { collectionId });
+  // The draft auto-provisions its dedicated space (the seeded model is the
+  // deployment default) — the gate-passing document lands there.
+  const autoCollectionId = detail.collections[0]!.collectionId;
   await db.insert(uploadedFile).values({
-    collectionId,
+    collectionId: autoCollectionId,
     name: "test.pdf",
     mimeType: "application/pdf",
     sizeBytes: 100,
@@ -217,25 +221,28 @@ function eneoInput(
   opts: { spaceName?: string; label?: string; assistantId?: string } = {},
 ) {
   return {
-    target: {
-      type: "eneo" as const,
-      connectionId,
-      space: { mode: "existing" as const, spaceId },
-      ...(opts.assistantId
-        ? {
-            assistant: {
-              mode: "existing" as const,
-              assistantId: opts.assistantId,
-            },
-          }
-        : {}),
-    },
-    presentation: {
-      integrationLabel: "Eneo",
-      destinationLabel: opts.spaceName ?? spaceId,
+    destination: {
+      kind: "integration" as const,
+      target: {
+        type: "eneo" as const,
+        connectionId,
+        space: { mode: "existing" as const, spaceId },
+        ...(opts.assistantId
+          ? {
+              assistant: {
+                mode: "existing" as const,
+                assistantId: opts.assistantId,
+              },
+            }
+          : {}),
+      },
+      presentation: {
+        integrationLabel: "Eneo",
+        destinationLabel: opts.spaceName ?? spaceId,
+      },
+      ...(opts.assistantId ? {} : { allowTargetWithoutUserSurface: true as const }),
     },
     acknowledgeAccess: true as const,
-    ...(opts.assistantId ? {} : { allowTargetWithoutUserSurface: true as const }),
     ...(opts.label ? { label: opts.label } : {}),
   };
 }
@@ -248,7 +255,7 @@ describe("publishServiceChannelCommand", () => {
     const bystander = await createApiKey({ name: "Bystander", collectionIds: [collectionId] });
     const slug = await draftWithKnowledge();
 
-    const detail = await publishServiceChannelCommand(
+    const { detail } = await publishServiceChannelCommand(
       admin(),
       slug,
       eneoInput(spaceUuid, {
@@ -272,7 +279,9 @@ describe("publishServiceChannelCommand", () => {
 
     // Dedicated grant: exactly the service's knowledge + behaviour, never a reuse.
     const grant = await loadApiKeyWithScope(channel.apiKeyId);
-    expect(grant?.collectionIds).toEqual([collectionId]);
+    const serviceCollections = detail.collections.map((c) => c.collectionId);
+    expect(serviceCollections).toHaveLength(1);
+    expect(grant?.collectionIds).toEqual(serviceCollections);
     expect(grant?.capabilities).toEqual(["knowledge"]);
     expect(channel.apiKeyId).not.toBe(bystander.id);
 
@@ -287,7 +296,7 @@ describe("publishServiceChannelCommand", () => {
     const slug = await draftWithKnowledge();
     const spaceUuid = "22222222-2222-2222-2222-222222222222";
 
-    const detail = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
+    const { detail } = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
 
     const channel = detail.channels[0]!;
     expect(channel.lastOperationError).toBeTruthy();
@@ -307,7 +316,11 @@ describe("publishServiceChannelCommand", () => {
     const spaceUuid = "77777777-7777-7777-7777-777777777777";
     stubEneoWithSpace(spaceUuid);
     const slug = await draftWithKnowledge();
-    const published = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
+    const { detail: published } = await publishServiceChannelCommand(
+      admin(),
+      slug,
+      eneoInput(spaceUuid),
+    );
     const channel = published.channels[0]!;
 
     await updateServiceCommand(admin(), slug, {
@@ -338,7 +351,7 @@ describe("publishServiceChannelCommand", () => {
     const spaceUuid = "33333333-3333-3333-3333-333333333333";
     stubEneoWithSpace(spaceUuid);
     const slug = await draftWithKnowledge();
-    const detail = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
+    const { detail } = await publishServiceChannelCommand(admin(), slug, eneoInput(spaceUuid));
     const channel = detail.channels[0]!;
     expect(channel.lastOperationError).toBeNull();
     expect(await findBindingForGrant(channel.apiKeyId)).not.toBeNull();
@@ -352,7 +365,10 @@ describe("publishServiceChannelCommand", () => {
 
   it("refuses to publish a service without knowledge", async () => {
     stubEneo();
-    const detail = await createServiceDraftCommand(admin(), {
+    // Bypass the draft path — a draft auto-provisions its space, so the bare
+    // create is the only way to reach the NO_KNOWLEDGE gate.
+    const detail = await createServiceCommand(admin(), {
+      slug: "tom-tjanst",
       name: "Tom tjänst",
       purpose: "Saknar kunskap",
     });
@@ -401,7 +417,7 @@ describe("publishServiceChannelCommand", () => {
       storageKey: `tests/${detail.slug}/queued.pdf`,
     });
     const published = await publishServiceChannelCommand(admin(), detail.slug, input);
-    expect(published.channels).toHaveLength(1);
+    expect(published.detail.channels).toHaveLength(1);
   });
 
   it("requires a configured source to produce a usable document before publication", async () => {
@@ -456,13 +472,14 @@ describe("publishServiceChannelCommand", () => {
       effectiveDate: now,
     });
     const published = await publishServiceChannelCommand(admin(), detail.slug, input);
-    expect(published.channels).toHaveLength(1);
+    expect(published.detail.channels).toHaveLength(1);
   });
 
   it("requires an assistant unless the operator explicitly chooses advanced space-only", async () => {
     const slug = await draftWithKnowledge();
     const input = eneoInput("66666666-6666-6666-6666-666666666666");
-    const { allowTargetWithoutUserSurface: _advanced, ...standardInput } = input;
+    const { allowTargetWithoutUserSurface: _advanced, ...standardDestination } = input.destination;
+    const standardInput = { ...input, destination: standardDestination };
 
     await expect(publishServiceChannelCommand(admin(), slug, standardInput)).rejects.toThrow(
       /ASSISTANT_REQUIRED/,
@@ -477,16 +494,19 @@ describe("publishServiceChannelCommand", () => {
     const acknowledged = await saveServiceSetupStateCommand(admin(), detail.slug, {
       step: "review",
       publicationDraft: {
-        target: {
-          type: "eneo",
-          connectionId,
-          space: { mode: "existing", spaceId: "space-a" },
-          assistant: { mode: "existing", assistantId: "assistant-a" },
-        },
-        presentation: {
-          integrationLabel: "Eneo",
-          destinationLabel: "Space A",
-          surfaceLabel: "Assistant A",
+        destination: {
+          kind: "integration",
+          target: {
+            type: "eneo",
+            connectionId,
+            space: { mode: "existing", spaceId: "space-a" },
+            assistant: { mode: "existing", assistantId: "assistant-a" },
+          },
+          presentation: {
+            integrationLabel: "Eneo",
+            destinationLabel: "Space A",
+            surfaceLabel: "Assistant A",
+          },
         },
         accessAcknowledgedAt: new Date().toISOString(),
         accessAcknowledgedBy: "ignored-client-value",
@@ -498,16 +518,19 @@ describe("publishServiceChannelCommand", () => {
     const changed = await saveServiceSetupStateCommand(admin(), detail.slug, {
       step: "destination",
       publicationDraft: {
-        target: {
-          type: "eneo",
-          connectionId,
-          space: { mode: "existing", spaceId: "space-b" },
-          assistant: { mode: "existing", assistantId: "assistant-b" },
-        },
-        presentation: {
-          integrationLabel: "Eneo",
-          destinationLabel: "Space B",
-          surfaceLabel: "Assistant B",
+        destination: {
+          kind: "integration",
+          target: {
+            type: "eneo",
+            connectionId,
+            space: { mode: "existing", spaceId: "space-b" },
+            assistant: { mode: "existing", assistantId: "assistant-b" },
+          },
+          presentation: {
+            integrationLabel: "Eneo",
+            destinationLabel: "Space B",
+            surfaceLabel: "Assistant B",
+          },
         },
       },
     });
@@ -673,6 +696,141 @@ describe("legacy adoption", () => {
     await expect(confirmServiceMigrationCommand(admin(), detail.slug)).rejects.toThrow(
       /not migrated/,
     );
+  });
+});
+
+describe("direct MCP publication", () => {
+  it("publishes an inbound-only channel with a one-time credential and no external call", async () => {
+    const fetchSpy = vi.fn(async () => {
+      throw new Error("direct MCP publish must not call any integration");
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const slug = await draftWithKnowledge();
+
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+
+    const channel = detail.channels[0]!;
+    expect(channel.mode).toBe("direct_mcp");
+    expect(channel.publicationTarget).toBeNull();
+    expect(channel.accessAcknowledgedAt).not.toBeNull();
+    expect(channel.lastOperationError).toBeNull();
+    expect(await findBindingForGrant(channel.apiKeyId)).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // The show-once credential: the grant's cleartext + resolvable endpoints.
+    expect(credential).not.toBeNull();
+    expect(credential!.apiKeyId).toBe(channel.apiKeyId);
+    expect(credential!.cleartext.length).toBeGreaterThan(20);
+    expect(credential!.endpoints.length).toBeGreaterThan(0);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/");
+
+    // Dedicated exact-scope grant, like every publish.
+    const grant = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(grant?.collectionIds).toEqual(detail.collections.map((c) => c.collectionId));
+
+    // Unpublish revokes the dedicated grant and removes the channel.
+    const after = await unpublishServiceChannelCommand(admin(), slug, channel.apiKeyId);
+    expect(after.channels).toHaveLength(0);
+    const [grantRow] = await db.select().from(apiKey).where(eq(apiKey.id, channel.apiKeyId));
+    expect(grantRow?.revokedAt).not.toBeNull();
+  });
+});
+
+describe("OpenWebUI publication", () => {
+  /** Minimal stateful OpenWebUI stub for the model + tool-server flows. */
+  function stubOpenWebUi() {
+    const models = new Map<string, Record<string, unknown>>();
+    let toolServers: Record<string, unknown>[] = [];
+    const fn = vi.fn(async (rawUrl: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(init.body as string) : undefined;
+      const u = new URL(rawUrl);
+      const json = (b: unknown, status = 200) =>
+        ({ ok: status < 300, status, text: async () => JSON.stringify(b ?? null) }) as Response;
+      if (u.pathname === "/api/v1/models/export") return json([...models.values()]);
+      if (u.pathname === "/api/v1/models/base") {
+        return json([{ id: "gpt-4o", name: "GPT-4o" }]);
+      }
+      if (u.pathname === "/api/v1/models/create" && method === "POST") {
+        models.set((body as { id: string }).id, body as Record<string, unknown>);
+        return json(body);
+      }
+      if (u.pathname === "/api/v1/models/model" && method === "GET") {
+        const model = models.get(u.searchParams.get("id") ?? "");
+        return model ? json(model) : json({ detail: "not found" }, 404);
+      }
+      if (u.pathname === "/api/v1/models/model/update" && method === "POST") {
+        const id = u.searchParams.get("id") ?? (body as { id?: string })?.id ?? "";
+        const merged = { ...models.get(id), ...(body as Record<string, unknown>), id };
+        models.set(id, merged);
+        return json(merged);
+      }
+      if (u.pathname === "/api/v1/configs/tool_servers" && method === "GET") {
+        return json({ TOOL_SERVER_CONNECTIONS: toolServers });
+      }
+      if (u.pathname === "/api/v1/configs/tool_servers" && method === "POST") {
+        toolServers =
+          (body as { TOOL_SERVER_CONNECTIONS?: Record<string, unknown>[] })
+            .TOOL_SERVER_CONNECTIONS ?? [];
+        return json({ TOOL_SERVER_CONNECTIONS: toolServers });
+      }
+      if (u.pathname === "/api/v1/configs/tool_servers/verify" && method === "POST") {
+        return json({ ok: true });
+      }
+      return json({ detail: "not stubbed" }, 404);
+    });
+    vi.stubGlobal("fetch", fn);
+    return { models, getToolServers: () => toolServers };
+  }
+
+  it("publishes to a created model preset and tears it back down", async () => {
+    const owui = stubOpenWebUi();
+    const conn = await createOpenWebUiConnection({
+      label: "OWUI",
+      baseUrl: "https://owui.example.org",
+      adminToken: "owui-admin-token",
+    });
+    const slug = await draftWithKnowledge();
+
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
+      destination: {
+        kind: "integration",
+        target: {
+          type: "openwebui",
+          connectionId: conn.id,
+          model: {
+            mode: "create",
+            id: `ladan-${slug}`,
+            name: "Kolada-assistenten",
+            baseModelId: "gpt-4o",
+          },
+        },
+        presentation: { integrationLabel: "OpenWebUI", destinationLabel: "Kolada-assistenten" },
+      },
+      acknowledgeAccess: true,
+    });
+
+    expect(credential).toBeNull();
+    const channel = detail.channels[0]!;
+    expect(channel.mode).toBe("managed_integration");
+    expect(channel.lastOperationError).toBeNull();
+    expect(channel.publicationTarget).toMatchObject({ type: "openwebui", connectionId: conn.id });
+
+    // The binding points at the created model, and the model + tool servers landed.
+    const binding = await findBindingForGrant(channel.apiKeyId);
+    expect(binding?.targetType).toBe("openwebui");
+    expect(binding?.targetRef).toBe(`ladan-${slug}`);
+    expect(owui.models.has(`ladan-${slug}`)).toBe(true);
+    expect(owui.getToolServers().length).toBeGreaterThan(0);
+
+    // Unpublish tears down: channel gone, grant revoked, tool servers removed.
+    const after = await unpublishServiceChannelCommand(admin(), slug, channel.apiKeyId);
+    expect(after.channels).toHaveLength(0);
+    expect(await findBindingForGrant(channel.apiKeyId)).toBeNull();
+    expect(owui.getToolServers()).toHaveLength(0);
   });
 });
 

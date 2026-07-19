@@ -7,12 +7,24 @@
 import type { AppLocale } from "@/i18n/routing";
 import { routing } from "@/i18n/routing";
 import { REPORTING_TIME_ZONE } from "@/lib/usage/period";
-import type { AccentColor } from "./types";
+import type { AccentColor, SourceTypeSettings } from "./types";
 
 /** Product fallback for the instance name (used in the browser tab title). */
 export const DEFAULT_INSTANCE_NAME = "Ladan";
 
 export const DEFAULT_ACCENT_COLOR: AccentColor = "falu";
+
+/**
+ * Source-type availability out of the box: everything an operator reaches from
+ * the UI is on, while the push API — fed by external systems over REST — is a
+ * poweruser feature an admin enables deliberately on the Källor section.
+ */
+export const DEFAULT_SOURCE_TYPE_SETTINGS: SourceTypeSettings = {
+  web: true,
+  push: false,
+  curated: true,
+  "open-data": true,
+};
 
 /** Per-locale default welcome greeting shown in resident-facing chat. */
 const DEFAULT_WELCOME: Record<AppLocale, string> = {
