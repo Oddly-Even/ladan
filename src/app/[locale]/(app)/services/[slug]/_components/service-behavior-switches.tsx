@@ -63,13 +63,13 @@ export function ServiceBehaviorSwitches({
             <div className="grid gap-0.5">
               <label
                 htmlFor={`service-behavior-${group}`}
-                className="text-[13.5px] font-semibold tracking-[-0.005em]"
+                className="text-[14px] font-semibold tracking-[-0.005em]"
               >
                 {t(`group.${group}`)}
               </label>
               <p
                 id={`service-behavior-${group}-description`}
-                className="text-muted-foreground text-[12.5px] leading-relaxed"
+                className="text-muted-foreground text-[12px] leading-relaxed"
               >
                 {t(`groupDescription.${group}`)}
                 {lastOn && !disabled ? (

@@ -101,7 +101,7 @@ export function PurposeForm({
         <span className="text-muted-foreground font-mono text-[10.5px] tracking-[0.08em] uppercase">
           {t("explainerEyebrow")}
         </span>
-        <ul className="grid gap-2 text-[12.5px] leading-relaxed">
+        <ul className="grid gap-2 text-[12px] leading-relaxed">
           <li className="flex items-start gap-2">
             <Library className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
             {t("explainerKnowledge")}

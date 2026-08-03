@@ -74,12 +74,21 @@ export function ServiceSectionNav({
     }, 800);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    // Move focus with the viewport, or keyboard and screen-reader users scroll
+    // the page while their cursor stays in the nav and the next Tab walks the
+    // remaining nav items instead of the section they just asked for. The
+    // sections carry tabIndex={-1} so they can receive focus without entering
+    // the tab order. preventScroll keeps the smooth scroll above from jumping.
+    el.focus({ preventScroll: true });
     history.replaceState(null, "", `#${id}`);
   }
 
   return (
     <nav
       aria-label={ariaLabel}
+      // z-[9] is deliberate, not arbitrary: this docks directly beneath the
+      // app topbar, which is z-10, and must stay under it while floating over
+      // page content.
       className="bg-background/95 border-border-subtle sticky top-12 z-[9] -mx-1 flex flex-wrap gap-1 border-b px-1 py-2 backdrop-blur"
     >
       {sections.map(({ id, label }) => {

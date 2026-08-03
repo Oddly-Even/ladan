@@ -3564,7 +3564,9 @@
         "channelsTitle": "{count, plural, =0 {Inte publicerad i någon kanal} =1 {Publicerad i 1 kanal} other {Publicerad i # kanaler}}",
         "audienceTitle": "Målgrupp saknas",
         "audienceSub": "Rekommenderas — styr insikter och utvärderingar mot rätt användare.",
-        "audienceAction": "Ange"
+        "audienceAction": "Ange",
+        "stateMet": "uppfyllt",
+        "stateUnmet": "behöver åtgärd"
       },
       "nextStep": {
         "eyebrow": "Rekommenderat nästa steg",
@@ -3716,7 +3718,6 @@
       "editName": "Namn",
       "editPurpose": "Syfte",
       "editAudience": "Målgrupp (valfritt)",
-      "editCapabilities": "Beteendefunktioner",
       "save": "Spara ändringar",
       "saving": "Sparar …",
       "manageMenuAria": "Fler åtgärder",
@@ -3774,7 +3775,8 @@
           "destination": "Destinationen är identifierad",
           "access": "Åtkomstgränsen är bekräftad"
         }
-      }
+      },
+      "editBehaviorNote": "Beteende — vad tjänsten får göra — ändras med reglagen under Beteende på tjänstesidan."
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",
@@ -3864,7 +3866,9 @@
         "noConnectedDocuments": "Inga dokument är uppladdade än.",
         "connectedEmpty": "Inget innehåll är anslutet än. Välj en källa eller ladda upp dokument ovanför.",
         "sourcesManage": "Hantera i kunskapsytan",
-        "continue": "Fortsätt till beteende"
+        "continue": "Fortsätt till beteende",
+        "continueBlocked": "Lägg till minst ett dokument eller en källa innan du går vidare.",
+        "continueIngesting": "Källan läses in — du kan fortsätta medan det pågår."
       },
       "upload": {
         "title": "Ladda upp dokument",
@@ -3922,7 +3926,8 @@
           "spaceOnlyWarning": "Publicering på ytnivå saknar ett direkt testgränssnitt för användaren. Tjänsten kan bara öppna destinationen, inte starta ett test.",
           "loadingAssistants": "Hämtar assistenter …",
           "membershipNote": "Vilka användare som når tjänsten styrs av medlemskapet i Eneo-ytan — Ladan kan inte se eller styra det.",
-          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av ytans medlemskap i Eneo."
+          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av ytans medlemskap i Eneo.",
+          "spaceOnlyHint": "Utan assistent når ingen människa tjänsten via Eneo — bara systemet som frågar ytan."
         },
         "openwebui": {
           "body": "Publicera som en modell i OpenWebUI — modellen blir tjänstens chattyta.",
@@ -3938,7 +3943,8 @@
           "baseModelPlaceholder": "Välj basmodell",
           "loadingBaseModels": "Hämtar basmodeller …",
           "membershipNote": "Vilka användare som når tjänsten styrs av modellens åtkomst i OpenWebUI — Ladan kan inte se eller styra det.",
-          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av modellens åtkomst i OpenWebUI."
+          "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av modellens åtkomst i OpenWebUI.",
+          "modelModeLabel": "Modellval"
         }
       },
       "review": {
@@ -3968,7 +3974,9 @@
         "credentialKey": "API-nyckel",
         "credentialCopy": "Kopiera",
         "credentialShownOnce": "Nyckeln visas bara den här gången. Behöver du den igen kan den roteras från tjänstesidan.",
-        "credentialDone": "Klar"
+        "credentialDone": "Klar",
+        "credentialAcknowledge": "Jag har sparat nyckeln på ett säkert ställe.",
+        "noDocumentsFix": "Gå till kunskapssteget"
       }
     },
     "knowledgeSources": {

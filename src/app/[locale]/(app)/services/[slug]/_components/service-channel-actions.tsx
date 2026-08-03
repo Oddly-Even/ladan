@@ -90,9 +90,7 @@ export function ChannelRowMenu({
           >
             <CloudOff aria-hidden className="mt-0.5 size-4" />
             <span className="grid gap-0.5">
-              <span className="text-[13.5px] leading-tight font-medium">
-                {t("unpublishChannel")}
-              </span>
+              <span className="text-[14px] leading-tight font-medium">{t("unpublishChannel")}</span>
               <span className="text-muted-foreground text-[12px] leading-snug">
                 {active ? t("unpublishChannelHint") : t("unpublishChannelBlocked")}
               </span>
@@ -106,7 +104,7 @@ export function ChannelRowMenu({
           >
             <Unlink aria-hidden className="mt-0.5 size-4" />
             <span className="grid gap-0.5">
-              <span className="text-[13.5px] leading-tight font-medium">{t("detachChannel")}</span>
+              <span className="text-[14px] leading-tight font-medium">{t("detachChannel")}</span>
               <span className="text-muted-foreground text-[12px] leading-snug">
                 {active ? t("detachChannelBlocked") : t("detachChannelHint")}
               </span>

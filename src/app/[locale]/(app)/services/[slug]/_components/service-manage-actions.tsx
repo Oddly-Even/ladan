@@ -153,7 +153,7 @@ function ManageItem({
         {icon}
       </span>
       <span className="grid gap-0.5">
-        <span className="text-[13.5px] leading-tight font-medium">{title}</span>
+        <span className="text-[14px] leading-tight font-medium">{title}</span>
         <span className="text-muted-foreground text-[12px] leading-snug">{description}</span>
       </span>
     </DropdownMenuItem>

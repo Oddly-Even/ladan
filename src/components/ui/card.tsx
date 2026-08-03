@@ -43,15 +43,26 @@ function Card({
   className,
   size = "default",
   interactive = false,
+  padding = "default",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm"; interactive?: boolean }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm";
+  interactive?: boolean;
+  /**
+   * `none` drops the card's own vertical rhythm so the content can own its
+   * edges — divided row lists, section-header bars, tables that bleed to the
+   * card border. Use it instead of re-zeroing padding at the call site.
+   */
+  padding?: "default" | "none";
+}) {
   return (
     <div
       data-slot="card"
       data-size={size}
       data-interactive={interactive || undefined}
+      data-padding={padding}
       className={cn(
-        "group/card bg-card text-card-foreground shadow-card ring-foreground/10 data-[interactive=true]:hover:bg-surface-2 data-[interactive=true]:hover:ring-foreground/20 flex flex-col gap-4 overflow-hidden rounded-xl py-4 text-sm ring-1 has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[interactive=true]:cursor-pointer data-[interactive=true]:transition-[background-color,box-shadow] data-[interactive=true]:duration-150 data-[interactive=true]:ease-[var(--ease-out-quart)] data-[size=sm]:gap-3 data-[size=sm]:py-3 data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "group/card bg-card text-card-foreground shadow-card ring-foreground/10 data-[interactive=true]:hover:bg-surface-2 data-[interactive=true]:hover:ring-foreground/20 flex flex-col gap-4 overflow-hidden rounded-xl py-4 text-sm ring-1 has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[interactive=true]:cursor-pointer data-[interactive=true]:transition-[background-color,box-shadow] data-[interactive=true]:duration-150 data-[interactive=true]:ease-[var(--ease-out-quart)] data-[padding=none]:py-0 data-[size=sm]:gap-3 data-[size=sm]:py-3 data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
         className,
       )}
       {...props}

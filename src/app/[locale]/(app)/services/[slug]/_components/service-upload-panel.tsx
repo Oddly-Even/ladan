@@ -137,11 +137,11 @@ export function ServiceUploadPanel({
   return (
     <Wrapper className={variant === "card" ? "grid gap-4 px-5 py-5" : "grid gap-4"}>
       {variant === "bare" ? (
-        <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
+        <p className="text-muted-foreground text-[12px] leading-relaxed">{t("lede")}</p>
       ) : (
         <div className="grid gap-1">
           <h2 className="text-[15px] font-semibold">{t("title")}</h2>
-          <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
+          <p className="text-muted-foreground text-[12px] leading-relaxed">{t("lede")}</p>
         </div>
       )}
 
@@ -174,13 +174,13 @@ export function ServiceUploadPanel({
             </SelectContent>
           </Select>
         </div>
-        <p className="text-muted-foreground max-w-72 text-[11.5px] leading-relaxed">
+        <p className="text-muted-foreground max-w-72 text-[11px] leading-relaxed">
           {t("sensitivityHint")}
         </p>
       </div>
 
       {blocked ? (
-        <div className="border-destructive/30 bg-destructive/5 text-destructive flex items-start gap-2 rounded-md border px-3 py-2.5 text-[12.5px] leading-relaxed">
+        <div className="border-destructive/30 bg-destructive/5 text-destructive flex items-start gap-2 rounded-md border px-3 py-2.5 text-[12px] leading-relaxed">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t("clearanceBlocked", {
             model: selectedKnowledge.modelName ?? "?",
@@ -283,7 +283,7 @@ function UploadedFileRows({
           <div className="grid min-w-0 flex-1 gap-0.5">
             <span className="truncate text-[13px] font-medium">{file.name}</span>
             {file.status === "failed" && file.error ? (
-              <span className="text-destructive truncate text-[11.5px]">{file.error}</span>
+              <span className="text-destructive truncate text-[11px]">{file.error}</span>
             ) : showCollection ? (
               <span className="text-muted-foreground truncate text-[11px]">{collectionName}</span>
             ) : null}

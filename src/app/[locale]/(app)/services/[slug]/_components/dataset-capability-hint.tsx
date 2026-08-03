@@ -60,15 +60,20 @@ export function DatasetCapabilityHint({
 
   return (
     <div
-      role="status"
       className={cn(
-        "flex flex-wrap items-start gap-x-3 gap-y-2 text-[12.5px] leading-relaxed",
+        "flex flex-wrap items-start gap-x-3 gap-y-2 text-[12px] leading-relaxed",
         variant === "callout"
           ? "border-warning/40 bg-warning/5 rounded-lg border px-4 py-3"
           : "text-warning",
       )}
     >
-      <p className={cn("flex min-w-0 flex-1 items-start gap-1.5", variant === "callout" && "m-0")}>
+      {/* The live region wraps only the message. A `role="status"` container
+          holding the button would announce an interactive control on every
+          re-announce, which assistive tech is not meant to navigate into. */}
+      <p
+        role="status"
+        className={cn("flex min-w-0 flex-1 items-start gap-1.5", variant === "callout" && "m-0")}
+      >
         <CircleAlert
           className={cn("mt-0.5 size-3.5 shrink-0", variant === "callout" && "text-warning")}
           aria-hidden

@@ -67,7 +67,7 @@ export function BlockedGrantRow({
     <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
       <div className="grid min-w-0 gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-[13.5px] font-medium">{name}</span>
+          <span className="text-[14px] font-medium">{name}</span>
           {reasons.map((reason) => (
             <StatusBadge key={reason} tone="warning" indicator="none">
               {t(`reason.${reason}`)}
@@ -92,7 +92,7 @@ export function BlockedGrantRow({
       </div>
       <Link
         href={`/api-keys/${apiKeyId}?tab=access`}
-        className="text-brand inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+        className="text-brand inline-flex shrink-0 items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
       >
         {t("narrowGrant")}
         <ArrowRight className="size-3.5" aria-hidden />

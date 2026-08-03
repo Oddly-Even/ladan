@@ -83,7 +83,7 @@ export function AddServiceCollectionDialog({
           type="button"
           disabled={available.length === 0}
           onClick={() => setOpen(true)}
-          className="text-foreground/80 hover:text-foreground text-[12.5px] underline underline-offset-4 disabled:opacity-50"
+          className="text-foreground/80 hover:text-foreground text-[12px] underline underline-offset-4 disabled:opacity-50"
         >
           {t("addCollection")}
         </button>
@@ -175,7 +175,7 @@ export function CollectionRowMenu({
         >
           <Unlink aria-hidden className="mt-0.5 size-4" />
           <span className="grid gap-0.5">
-            <span className="text-[13.5px] leading-tight font-medium">{t("detachCollection")}</span>
+            <span className="text-[14px] leading-tight font-medium">{t("detachCollection")}</span>
             <span className="text-muted-foreground text-[12px] leading-snug">
               {t("detachCollectionHint")}
             </span>

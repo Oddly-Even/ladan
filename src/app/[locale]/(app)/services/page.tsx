@@ -95,14 +95,14 @@ export default async function ServicesPage() {
               <h2 id="migration-inbox-title" className="text-[16px] font-semibold">
                 {t("migrationInbox.title")}
               </h2>
-              <p className="text-muted-foreground text-[12.5px]">{t("migrationInbox.lede")}</p>
+              <p className="text-muted-foreground text-[12px]">{t("migrationInbox.lede")}</p>
             </div>
             {inbox.eligible.length > 0 ? (
               <MigrateEligibleButton count={inbox.eligible.length} />
             ) : null}
           </div>
           {inbox.blocked.length > 0 ? (
-            <Card className="px-0 py-0">
+            <Card padding="none">
               <ul className="divide-border-subtle grid divide-y">
                 {inbox.blocked.map((entry) => (
                   <BlockedGrantRow
@@ -120,7 +120,7 @@ export default async function ServicesPage() {
       ) : null}
 
       {view.archivedCount > 0 ? (
-        <p className="text-muted-foreground text-[12.5px]">
+        <p className="text-muted-foreground text-[12px]">
           {t("archivedNote", { count: view.archivedCount })}
         </p>
       ) : null}
@@ -143,7 +143,10 @@ function ServiceCard({
 }) {
   const { detail, channels, lifecycle } = overview;
   return (
-    <Card className="group grid h-full grid-rows-[auto_1fr_auto] gap-4 px-5 pt-5 pb-0 transition-colors hover:border-[color:var(--brand)]/35">
+    // `interactive` is the Card primitive's own hover treatment (surface lift +
+    // ring). A `hover:border-*` utility renders nothing here: the card draws
+    // its edge with `ring-1`, and Tailwind's preflight sets `border: 0`.
+    <Card interactive className="group grid h-full grid-rows-[auto_1fr_auto] gap-4 px-5 pt-5 pb-0">
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{detail.name}</h2>
@@ -156,7 +159,10 @@ function ServiceCard({
         </p>
       </div>
 
-      <div className="border-border-subtle grid content-start gap-2.5 border-t pt-4">
+      {/* A real dl: the fact label has to be programmatically tied to its
+          values, or a screen reader reads "Kunskap" and then three link names
+          with nothing joining them. */}
+      <dl className="border-border-subtle grid content-start gap-2.5 border-t pt-4">
         <FactRow label={t("card.factKnowledge")}>
           {detail.collections.length > 0 ? (
             detail.collections.map((collection) => (
@@ -170,7 +176,7 @@ function ServiceCard({
               </Link>
             ))
           ) : (
-            <span className="text-muted-foreground text-[12.5px]">{t("card.noKnowledgeYet")}</span>
+            <span className="text-muted-foreground text-[12px]">{t("card.noKnowledgeYet")}</span>
           )}
         </FactRow>
         <FactRow label={t("card.factChannels")}>
@@ -182,13 +188,13 @@ function ServiceCard({
               >
                 <ChannelIcon channel={channel.channel} mode={channel.mode} />
                 <span className="truncate">{channel.label}</span>
-                <span className="text-muted-foreground border-border-subtle shrink-0 border-l pl-1.5 font-mono text-[9.5px] tracking-[0.06em] whitespace-nowrap uppercase">
+                <span className="text-muted-foreground border-border-subtle shrink-0 border-l pl-1.5 font-mono text-[10.5px] tracking-[0.08em] whitespace-nowrap uppercase">
                   {t(`mode.short.${channel.mode}`)}
                 </span>
               </span>
             ))
           ) : (
-            <span className="text-muted-foreground text-[12.5px]">{t("card.noChannelsYet")}</span>
+            <span className="text-muted-foreground text-[12px]">{t("card.noChannelsYet")}</span>
           )}
         </FactRow>
         <FactRow label={t("card.factAudience")}>
@@ -198,7 +204,7 @@ function ServiceCard({
               <span className="truncate">{detail.audience}</span>
             </span>
           ) : (
-            <span className="text-muted-foreground text-[12.5px]">
+            <span className="text-muted-foreground text-[12px]">
               {t("card.audienceMissing")}
               {" · "}
               <Link
@@ -210,7 +216,7 @@ function ServiceCard({
             </span>
           )}
         </FactRow>
-      </div>
+      </dl>
 
       <CardFooter overview={overview} stats={stats} trackingEnabled={trackingEnabled} t={t} />
     </Card>
@@ -220,10 +226,10 @@ function ServiceCard({
 function FactRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[76px_1fr] items-start gap-3">
-      <span className="text-muted-foreground pt-1.5 font-mono text-[10px] tracking-[0.08em] uppercase">
+      <dt className="text-muted-foreground pt-1.5 font-mono text-[10.5px] tracking-[0.08em] uppercase">
         {label}
-      </span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
+      </dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</dd>
     </div>
   );
 }
@@ -306,7 +312,7 @@ function FooterLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className="text-brand inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold underline-offset-4 hover:underline"
+      className="text-brand inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold underline-offset-4 hover:underline"
     >
       {label}
       <ArrowRight className="size-3.5" aria-hidden />

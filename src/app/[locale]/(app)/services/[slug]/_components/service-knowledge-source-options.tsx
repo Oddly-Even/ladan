@@ -55,7 +55,7 @@ export function ServiceKnowledgeSourceOptions({
     <Wrapper className={variant === "card" ? "grid gap-4 px-5 py-5" : "grid gap-4"}>
       <div className="grid gap-1">
         <h2 className="text-[15px] font-semibold">{t("title")}</h2>
-        <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
+        <p className="text-muted-foreground text-[12px] leading-relaxed">{t("lede")}</p>
       </div>
       {showTarget ? (
         <ServiceContentTargetControl
@@ -87,10 +87,10 @@ export function ServiceKnowledgeSourcePreview({
     <Card className="grid gap-4 px-5 py-5">
       <div className="grid gap-1">
         <h2 className="text-[15px] font-semibold">{t("title")}</h2>
-        <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("lede")}</p>
+        <p className="text-muted-foreground text-[12px] leading-relaxed">{t("lede")}</p>
       </div>
       <AddSourceTypePicker variant="preview" excludeTypes={disabledSourceTypes} />
-      <p className="text-muted-foreground border-border-subtle border-t pt-3 text-[11.5px] leading-relaxed">
+      <p className="text-muted-foreground border-border-subtle border-t pt-3 text-[11px] leading-relaxed">
         {t("previewHint")}
       </p>
     </Card>

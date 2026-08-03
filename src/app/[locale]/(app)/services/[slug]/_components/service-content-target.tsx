@@ -85,8 +85,9 @@ export function ServiceContentTargetControl({
           disabled={saving}
         >
           <SelectTrigger
+            size="sm"
             aria-label={t("selectLabel")}
-            className="h-7 w-full min-w-48 text-[12.5px] sm:w-64"
+            className="w-full min-w-48 sm:w-64"
           >
             <SelectValue>
               {(value) => spaces.find((space) => space.collectionId === value)?.name}

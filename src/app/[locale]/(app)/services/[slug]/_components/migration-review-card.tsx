@@ -55,13 +55,13 @@ export function MigrationReviewCard({
       <div className="flex min-w-0 items-start gap-3">
         <Import className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="grid gap-0.5">
-          <span className="text-[13.5px] font-medium">{t("title")}</span>
-          <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("body")}</p>
+          <span className="text-[14px] font-medium">{t("title")}</span>
+          <p className="text-muted-foreground text-[12px] leading-relaxed">{t("body")}</p>
         </div>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2">
         {Object.entries(checks).map(([key, complete]) => (
-          <li key={key} className="flex items-center gap-2 text-[12.5px]">
+          <li key={key} className="flex items-center gap-2 text-[12px]">
             {complete ? (
               <Check className="text-success size-3.5" aria-hidden />
             ) : (

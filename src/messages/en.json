@@ -3589,7 +3589,9 @@
         "channelsTitle": "{count, plural, =0 {Not published in any channel} =1 {Published in 1 channel} other {Published in # channels}}",
         "audienceTitle": "Audience missing",
         "audienceSub": "Recommended — steers insights and evaluations toward the right users.",
-        "audienceAction": "Set"
+        "audienceAction": "Set",
+        "stateMet": "met",
+        "stateUnmet": "needs attention"
       },
       "nextStep": {
         "eyebrow": "Recommended next step",
@@ -3741,7 +3743,6 @@
       "editName": "Name",
       "editPurpose": "Purpose",
       "editAudience": "Audience (optional)",
-      "editCapabilities": "Behavior capabilities",
       "save": "Save changes",
       "saving": "Saving…",
       "manageMenuAria": "More actions",
@@ -3799,7 +3800,8 @@
           "destination": "Destination is identified",
           "access": "Access boundary is acknowledged"
         }
-      }
+      },
+      "editBehaviorNote": "Behaviour — what the service may do — is changed with the switches under Behaviour on the service page."
     },
     "builder": {
       "eyebrow": "Service builder",
@@ -3889,7 +3891,9 @@
         "noConnectedDocuments": "No documents have been uploaded yet.",
         "connectedEmpty": "No content is connected yet. Choose a source or upload documents above.",
         "sourcesManage": "Manage in the knowledge space",
-        "continue": "Continue to behaviour"
+        "continue": "Continue to behaviour",
+        "continueBlocked": "Add at least one document or source before continuing.",
+        "continueIngesting": "The source is being ingested — you can continue while it runs."
       },
       "upload": {
         "title": "Upload documents",
@@ -3947,7 +3951,8 @@
           "spaceOnlyWarning": "A space-level target has no direct user test surface. Ladan can only open the destination, not start a test.",
           "loadingAssistants": "Fetching assistants …",
           "membershipNote": "Which users reach the service is controlled by the Eneo space's membership — Ladan cannot see or control it.",
-          "acknowledgeLabel": "I understand that user access is controlled by the space's membership in Eneo."
+          "acknowledgeLabel": "I understand that user access is controlled by the space's membership in Eneo.",
+          "spaceOnlyHint": "Without an assistant no person reaches the service through Eneo — only the system querying the space."
         },
         "openwebui": {
           "body": "Publish as a model in OpenWebUI — the model becomes the service's chat surface.",
@@ -3963,7 +3968,8 @@
           "baseModelPlaceholder": "Choose a base model",
           "loadingBaseModels": "Fetching base models …",
           "membershipNote": "Which users reach the service is controlled by the model's access in OpenWebUI — Ladan cannot see or control it.",
-          "acknowledgeLabel": "I understand that user access is controlled by the model's access in OpenWebUI."
+          "acknowledgeLabel": "I understand that user access is controlled by the model's access in OpenWebUI.",
+          "modelModeLabel": "Model choice"
         }
       },
       "review": {
@@ -3993,7 +3999,9 @@
         "credentialKey": "API key",
         "credentialCopy": "Copy",
         "credentialShownOnce": "The key is shown only this once. If you need it again it can be rotated from the service page.",
-        "credentialDone": "Done"
+        "credentialDone": "Done",
+        "credentialAcknowledge": "I have saved the key somewhere safe.",
+        "noDocumentsFix": "Go to the knowledge step"
       }
     },
     "knowledgeSources": {

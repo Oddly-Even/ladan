@@ -51,7 +51,7 @@ export function ServiceModelExplainer() {
             {t("channels")}
           </span>
         </div>
-        <p className="text-muted-foreground text-[12.5px] leading-relaxed">{t("footer")}</p>
+        <p className="text-muted-foreground text-[12px] leading-relaxed">{t("footer")}</p>
       </DialogContent>
     </Dialog>
   );

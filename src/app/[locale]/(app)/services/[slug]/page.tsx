@@ -44,16 +44,17 @@ import { loadServiceBySlug } from "@/lib/services/store";
 import { enabledGroups } from "@/lib/services/capability-groups";
 import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
 import { Link } from "@/i18n/navigation";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CopyRow } from "@/components/ui/copy-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatStrip, StatTile } from "@/components/ui/stat-strip";
-import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ChannelIcon, channelLine } from "../_components/channel-meta";
-import { issueContent, topIssue } from "../_components/issue-content";
+import { issueContent, LIFECYCLE_TONE, topIssue } from "../_components/issue-content";
 import { EditServiceDialog } from "./_components/edit-service-dialog";
 import { MigrationReviewCard } from "./_components/migration-review-card";
 import { ServiceBehaviorSwitches } from "./_components/service-behavior-switches";
@@ -80,14 +81,6 @@ export async function generateMetadata({
   const [t, service] = await Promise.all([getTranslations("Services"), loadServiceBySlug(slug)]);
   return { title: `${service?.name ?? slug} – ${t("metaTitle")}` };
 }
-
-const LIFECYCLE_TONE: Record<ServiceOverview["lifecycle"]["state"], StatusTone> = {
-  ready: "positive",
-  attention: "warning",
-  draft: "neutral",
-  building: "neutral",
-  updating: "positive",
-};
 
 type ServicesT = Awaited<ReturnType<typeof getTranslations<"Services">>>;
 type Formatter = Awaited<ReturnType<typeof getFormatter>>;
@@ -276,7 +269,6 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     initialName: detail.name,
     initialPurpose: detail.purpose,
     initialAudience: detail.audience,
-    initialCapabilities: detail.capabilityScope,
   } as const;
 
   const sections = [
@@ -319,7 +311,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         subtitle={
           <span className="grid gap-1.5">
             <span>{detail.purpose}</span>
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
               <span className="inline-flex items-center gap-1.5">
                 <Users className="size-3.5" strokeWidth={1.75} aria-hidden />
                 {detail.audience ?? t("detail.meta.noAudience")}
@@ -342,15 +334,15 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         action={
           <div className="flex items-center gap-2">
             {launchTarget ? (
-              <a
-                href={launchTarget.href}
-                target="_blank"
-                rel="noreferrer"
-                className="border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors"
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={<a href={launchTarget.href} target="_blank" rel="noreferrer" />}
               >
                 <Play className="size-3.5" aria-hidden />
                 {t(launchTarget.kind === "test" ? "detail.testService" : "detail.openDestination")}
-              </a>
+              </Button>
             ) : null}
             {canManage ? <EditServiceDialog {...editDialogProps} /> : null}
             {canManage ? (
@@ -393,13 +385,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <section
         id="overview"
         aria-labelledby="service-overview-title"
-        className="grid scroll-mt-28 gap-3"
+        tabIndex={-1}
+        className="grid scroll-mt-28 gap-3 outline-none"
       >
         <div className="grid gap-0.5">
           <h2 id="service-overview-title" className="text-[16px] font-semibold">
             {t("detail.overviewTitle")}
           </h2>
-          <p className="text-muted-foreground text-[12.5px]">{t("detail.overviewLede")}</p>
+          <p className="text-muted-foreground text-[12px]">{t("detail.overviewLede")}</p>
         </div>
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
           <ChecklistCard
@@ -429,14 +422,15 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <section
         id="knowledge"
         aria-labelledby="service-knowledge-title"
-        className="grid scroll-mt-28 gap-3"
+        tabIndex={-1}
+        className="grid scroll-mt-28 gap-3 outline-none"
       >
         <div className="flex items-end justify-between gap-4">
           <div className="grid gap-0.5">
             <h2 id="service-knowledge-title" className="text-[16px] font-semibold">
               {t("detail.knowledgeTitle")}
             </h2>
-            <p className="text-muted-foreground text-[12.5px]">{t("detail.knowledgeLede")}</p>
+            <p className="text-muted-foreground text-[12px]">{t("detail.knowledgeLede")}</p>
           </div>
           {canManage ? (
             <AddServiceCollectionDialog slug={detail.slug} available={attachable} />
@@ -452,7 +446,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             />
           </Card>
         ) : (
-          <Card className="divide-border-subtle grid divide-y px-0 py-0">
+          <Card padding="none" className="divide-border-subtle grid divide-y">
             {detail.collections.map((c) => {
               const attention = attentionByCollection.get(c.collectionId) ?? 0;
               const stats = statsByCollection.get(c.collectionId);
@@ -485,12 +479,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     </div>
                     <div className="grid min-w-0 gap-0.5">
                       <span className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="truncate text-[13.5px] font-medium">{c.name}</span>
+                        <span className="truncate text-[14px] font-medium">{c.name}</span>
                         {c.contentDefault ? (
                           <Badge variant="soft">{t("detail.contentDefaultBadge")}</Badge>
                         ) : null}
                       </span>
-                      <span className="text-muted-foreground truncate font-mono text-[11.5px]">
+                      <span className="text-muted-foreground truncate font-mono text-[11px]">
                         {subParts.join(" · ")}
                         {attention > 0 ? (
                           <span className="text-warning">
@@ -504,7 +498,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                   <div className="flex shrink-0 items-center gap-2">
                     <Link
                       href={`/collections/${c.slug}`}
-                      className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+                      className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
                     >
                       {t("detail.openCollection")}
                       <ArrowRight className="size-3.5" aria-hidden />
@@ -537,13 +531,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           // Day-two the page stays operator-oriented: the classified uploader
           // collapses once the space holds documents, open while it is empty.
           <Collapsible defaultOpen={knowledgeFileCount === 0}>
-            <Card className="overflow-hidden px-0 py-0">
+            <Card padding="none" className="overflow-hidden">
               <CollapsibleTrigger className="hover:bg-surface-2/60 flex w-full items-center justify-between gap-4 px-5 py-3.5 transition-colors [&[data-panel-open]>span>svg.chevron]:rotate-180">
-                <span className="text-foreground flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+                <span className="text-foreground flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase">
                   <FileText className="size-4" strokeWidth={1.75} aria-hidden />
                   {t("detail.uploadCollapsedTitle")}
                 </span>
-                <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10px] tracking-[0.08em] uppercase">
+                <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase">
                   {knowledgeFileCount > 0 ? (
                     <span className="hidden sm:inline">
                       {t("detail.uploadCollapsedCount", { count: knowledgeFileCount })}
@@ -570,13 +564,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <section
         id="behavior"
         aria-labelledby="service-behavior-title"
-        className="grid scroll-mt-28 gap-3"
+        tabIndex={-1}
+        className="grid scroll-mt-28 gap-3 outline-none"
       >
         <div className="grid gap-0.5">
           <h2 id="service-behavior-title" className="text-[16px] font-semibold">
             {t("detail.behaviorTitle")}
           </h2>
-          <p className="text-muted-foreground text-[12.5px]">{t("detail.behaviorLede")}</p>
+          <p className="text-muted-foreground text-[12px]">{t("detail.behaviorLede")}</p>
         </div>
         <DatasetCapabilityHint
           slug={detail.slug}
@@ -584,7 +579,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           count={(sourceStats.byKind.dataset ?? 0) + tabularFileCount}
           disabled={!canManage}
         />
-        <Card className="grid px-0 py-0">
+        <Card padding="none" className="grid">
           <ServiceBehaviorSwitches
             slug={detail.slug}
             capabilities={detail.capabilityScope}
@@ -601,14 +596,15 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <section
         id="channels"
         aria-labelledby="service-channels-title"
-        className="grid scroll-mt-28 gap-3"
+        tabIndex={-1}
+        className="grid scroll-mt-28 gap-3 outline-none"
       >
         <div className="flex items-end justify-between gap-4">
           <div className="grid gap-0.5">
             <h2 id="service-channels-title" className="text-[16px] font-semibold">
               {t("detail.channelsTitle")}
             </h2>
-            <p className="text-muted-foreground text-[12.5px]">{t("detail.channelsLede")}</p>
+            <p className="text-muted-foreground text-[12px]">{t("detail.channelsLede")}</p>
           </div>
           {canManageChannels ? (
             <div className="flex items-center gap-2">
@@ -650,7 +646,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             />
           </Card>
         ) : (
-          <Card className="divide-border-subtle grid divide-y px-0 py-0">
+          <Card padding="none" className="divide-border-subtle grid divide-y">
             {channels.map((channel) => {
               const groups = enabledGroups(channel.capabilities ?? detail.capabilityScope);
               const functionsLabel = format.list(
@@ -686,40 +682,62 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                               {tDelivery(channel.deliveryState)}
                             </StatusBadge>
                           ) : null}
-                          <span className="border-border-subtle bg-surface-2 text-muted-foreground inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[9.5px] tracking-[0.07em] uppercase">
+                          <span className="border-border-subtle bg-surface-2 text-muted-foreground inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] tracking-[0.08em] uppercase">
                             {t(`mode.${channel.mode}`)}
                           </span>
                           {channel.unrestricted && !channel.grantRevoked ? (
                             <StatusBadge tone="warning">{t("unrestricted")}</StatusBadge>
                           ) : null}
                         </div>
-                        <p className="text-muted-foreground truncate text-[12.5px]">
-                          {channelLine(channel.channel, t, channel.mode)}
-                          {" · "}
-                          {t("detail.channelFunctions", { functions: functionsLabel })}
-                          {" · "}
-                          {t("detail.followsPolicy")}
-                        </p>
-                        {channel.publicationTarget ? (
-                          <p className="text-muted-foreground truncate text-[12px]">
-                            {t("detail.channelDestination", {
-                              space:
-                                channel.publicationPresentation?.destinationLabel ?? channel.label,
-                            })}
-                            {channel.publicationPresentation?.surfaceLabel
-                              ? ` · ${channel.publicationPresentation.surfaceLabel}`
-                              : ""}
-                            {channel.accessAcknowledgedAt
-                              ? ` · ${t("detail.accessAcknowledged", {
-                                  time: format.relativeTime(channel.accessAcknowledgedAt),
-                                  actor: channel.accessAcknowledgedBy
-                                    ? (ackNameByRef.get(channel.accessAcknowledgedBy) ??
-                                      channel.accessAcknowledgedBy)
-                                    : "?",
-                                })}`
-                              : ""}
-                          </p>
-                        ) : null}
+                        {/* Composed once so `title` carries the full text when
+                            the line truncates — otherwise the tail is simply
+                            gone at narrow widths, with no way to recover it. */}
+                        {(() => {
+                          const summary = [
+                            channelLine(channel.channel, t, channel.mode),
+                            t("detail.channelFunctions", { functions: functionsLabel }),
+                            t("detail.followsPolicy"),
+                          ].join(" · ");
+                          return (
+                            <p
+                              className="text-muted-foreground truncate text-[12px]"
+                              title={summary}
+                            >
+                              {summary}
+                            </p>
+                          );
+                        })()}
+                        {channel.publicationTarget
+                          ? (() => {
+                              const destination = [
+                                t("detail.channelDestination", {
+                                  space:
+                                    channel.publicationPresentation?.destinationLabel ??
+                                    channel.label,
+                                }),
+                                channel.publicationPresentation?.surfaceLabel,
+                                channel.accessAcknowledgedAt
+                                  ? t("detail.accessAcknowledged", {
+                                      time: format.relativeTime(channel.accessAcknowledgedAt),
+                                      actor: channel.accessAcknowledgedBy
+                                        ? (ackNameByRef.get(channel.accessAcknowledgedBy) ??
+                                          channel.accessAcknowledgedBy)
+                                        : "?",
+                                    })
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ");
+                              return (
+                                <p
+                                  className="text-muted-foreground truncate text-[12px]"
+                                  title={destination}
+                                >
+                                  {destination}
+                                </p>
+                              );
+                            })()
+                          : null}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -737,7 +755,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     </div>
                   </div>
                   {channel.lastOperationError ? (
-                    <div className="border-warning/30 bg-warning-muted/50 mt-1 flex items-start gap-2 rounded-md border px-3 py-2 text-[12.5px] leading-relaxed">
+                    <div className="border-warning/30 bg-warning-muted/50 mt-1 flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed">
                       <CircleAlert className="text-warning mt-0.5 size-3.5 shrink-0" aria-hidden />
                       <span className="min-w-0">
                         {t("detail.publishErrorLine", { error: channel.lastOperationError })}
@@ -755,13 +773,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <section
         id="quality"
         aria-labelledby="service-quality-title"
-        className="grid scroll-mt-28 gap-3"
+        tabIndex={-1}
+        className="grid scroll-mt-28 gap-3 outline-none"
       >
         <div className="grid gap-0.5">
           <h2 id="service-quality-title" className="text-[16px] font-semibold">
             {t("detail.qualityTitle")}
           </h2>
-          <p className="text-muted-foreground text-[12.5px]">{t("detail.qualityLede")}</p>
+          <p className="text-muted-foreground text-[12px]">{t("detail.qualityLede")}</p>
         </div>
         <QualityStrip
           overview={overview}
@@ -772,7 +791,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           format={format}
         />
         {channelCost.length > 0 ? (
-          <p className="text-muted-foreground text-[12.5px]">
+          <p className="text-muted-foreground text-[12px]">
             {t("detail.economySummary")}{" "}
             <span className="text-foreground font-mono tabular-nums">
               <CostAmounts amounts={channelCost} formatter={format} inline />
@@ -782,21 +801,21 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         <div className="flex flex-wrap gap-x-5 gap-y-1.5">
           <Link
             href={`/insights/queries?service=${detail.slug}`}
-            className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
           >
             {t("detail.technicalInsights")}
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
           <Link
             href="/evaluations"
-            className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
           >
             {t("detail.technicalEvaluations")}
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
           <Link
             href={`/costs?service=${detail.slug}`}
-            className="text-brand inline-flex items-center gap-1 text-[12.5px] font-medium underline-offset-4 hover:underline"
+            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
           >
             {t("detail.economyLink")}
             <ArrowRight className="size-3.5" aria-hidden />
@@ -805,15 +824,20 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       </section>
 
       {/* Tekniskt — the control-plane escape hatch, collapsed by default. */}
-      <section id="technical" aria-label={t("detail.technicalTab")} className="scroll-mt-28">
+      <section
+        id="technical"
+        aria-label={t("detail.technicalTab")}
+        tabIndex={-1}
+        className="scroll-mt-28 outline-none"
+      >
         <Collapsible>
-          <Card className="overflow-hidden px-0 py-0">
+          <Card padding="none" className="overflow-hidden">
             <CollapsibleTrigger className="hover:bg-surface-2/60 flex w-full items-center justify-between gap-4 px-5 py-3.5 transition-colors [&[data-panel-open]>span>svg.chevron]:rotate-180">
-              <span className="text-foreground flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+              <span className="text-foreground flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase">
                 <CodeXml className="size-4" strokeWidth={1.75} aria-hidden />
                 {t("detail.technicalTitle")}
               </span>
-              <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10px] tracking-[0.08em] uppercase">
+              <span className="text-muted-foreground flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase">
                 <span className="hidden sm:inline">{t("detail.technicalHint")}</span>
                 <ChevronDown className="chevron size-4 transition-transform" aria-hidden />
               </span>
@@ -825,10 +849,10 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     key={channel.id}
                     className="flex items-center justify-between gap-4 px-5 py-3"
                   >
-                    <span className="text-muted-foreground font-mono text-[11.5px]">
+                    <span className="text-muted-foreground font-mono text-[11px]">
                       {t("detail.technicalAccessLabel")}
                     </span>
-                    <span className="flex min-w-0 items-center gap-2 font-mono text-[11.5px]">
+                    <span className="flex min-w-0 items-center gap-2 font-mono text-[11px]">
                       <Link
                         href={`/api-keys/${channel.apiKeyId}`}
                         className="truncate underline-offset-4 hover:underline"
@@ -857,12 +881,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                           key={`chat-${channel.id}`}
                           className="flex items-center justify-between gap-4 px-5 py-3"
                         >
-                          <span className="text-muted-foreground font-mono text-[11.5px]">
+                          <span className="text-muted-foreground font-mono text-[11px]">
                             {t("detail.technicalChatEndpointLabel")}
                           </span>
                           <Link
                             href={`/completion-endpoints`}
-                            className="truncate font-mono text-[11.5px] underline-offset-4 hover:underline"
+                            className="truncate font-mono text-[11px] underline-offset-4 hover:underline"
                           >
                             {channel.channel.name}
                           </Link>
@@ -882,7 +906,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     <Link
                       key={href}
                       href={href}
-                      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12.5px] underline-offset-4 hover:underline"
+                      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px] underline-offset-4 hover:underline"
                     >
                       {t(`detail.${key}`)}
                       <ArrowRight className="size-3" aria-hidden />
@@ -929,7 +953,11 @@ function ChecklistCard({
   const channelIssues = lifecycle.issues.filter((i) => rowForIssue(i.kind) === "channels");
   const knowledgeOk = knowledgeIssues.length === 0;
   const channelsOk = channelIssues.length === 0;
-  const met = [knowledgeOk, true, channelsOk].filter(Boolean).length;
+  // Behaviour is met when the service may actually do something. Previously
+  // hardcoded `true`, which made "2 av 3 krav" unable to drop below 1 and left
+  // a checklist row that could never fail — padding, not a check.
+  const behaviorOk = enabledGroups(detail.capabilityScope).length > 0;
+  const met = [knowledgeOk, behaviorOk, channelsOk].filter(Boolean).length;
 
   const lastSync = detail.collections.reduce<Date | null>((latest, c) => {
     const at = statsByCollection.get(c.collectionId)?.lastCrawlStartedAt ?? null;
@@ -951,9 +979,9 @@ function ChecklistCard({
   const liveChannels = channels.filter((c) => !c.grantRevoked);
 
   return (
-    <Card className="grid px-0 py-0">
+    <Card padding="none" className="grid">
       <div className="border-border-subtle flex items-center justify-between gap-4 border-b px-5 py-3">
-        <span className="flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+        <span className="flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase">
           <ShieldCheck
             className={
               lifecycle.state === "ready" ? "text-success size-4" : "text-muted-foreground size-4"
@@ -963,7 +991,7 @@ function ChecklistCard({
           />
           {t(`detail.checklist.header.${lifecycle.state}`)}
         </span>
-        <span className="text-muted-foreground font-mono text-[11px] tracking-[0.08em] uppercase">
+        <span className="text-muted-foreground font-mono text-[10.5px] tracking-[0.08em] uppercase">
           {t("detail.checklist.metCount", { met, total: 3 })}
         </span>
       </div>
@@ -977,7 +1005,7 @@ function ChecklistCard({
           t={t}
         />
         <ChecklistRow
-          ok
+          ok={behaviorOk}
           title={t("detail.checklist.behaviorTitle")}
           sub={t("detail.checklist.behaviorSub", { groups: behaviorGroups })}
           issues={[]}
@@ -1008,16 +1036,16 @@ function ChecklistCard({
                 <ArrowRight className="size-3" />
               </span>
               <div className="grid gap-0.5">
-                <span className="text-[13.5px] font-medium">
+                <span className="text-[14px] font-medium">
                   {t("detail.checklist.audienceTitle")}
                 </span>
-                <span className="text-muted-foreground text-[12.5px] leading-relaxed">
+                <span className="text-muted-foreground text-[12px] leading-relaxed">
                   {t("detail.checklist.audienceSub")}
                 </span>
               </div>
             </div>
             {canManage ? (
-              <span className="text-brand shrink-0 text-[12.5px] font-medium">
+              <span className="text-brand shrink-0 text-[12px] font-medium">
                 <EditServiceDialog
                   {...editDialogProps}
                   triggerVariant="link"
@@ -1062,9 +1090,17 @@ function ChecklistRow({
           {ok ? <Check className="size-3" strokeWidth={3} /> : <CircleAlert className="size-3.5" />}
         </span>
         <div className="grid min-w-0 gap-0.5">
-          <span className="text-[13.5px] font-medium">{title}</span>
+          <span className="text-[14px] font-medium">
+            {title}
+            {/* The tick vs. alert glyph is the only visual carrier of met/unmet;
+                without this a screen reader hears both rows identically. */}
+            <span className="sr-only">
+              {" — "}
+              {ok ? t("detail.checklist.stateMet") : t("detail.checklist.stateUnmet")}
+            </span>
+          </span>
           {ok && sub ? (
-            <span className="text-muted-foreground text-[12.5px] leading-relaxed whitespace-pre-line">
+            <span className="text-muted-foreground text-[12px] leading-relaxed whitespace-pre-line">
               {sub}
             </span>
           ) : null}
@@ -1076,7 +1112,7 @@ function ChecklistRow({
             return (
               <div
                 key={i}
-                className="flex items-center justify-between gap-4 pl-8 text-[12.5px] leading-relaxed"
+                className="flex items-center justify-between gap-4 pl-8 text-[12px] leading-relaxed"
               >
                 <span className="text-muted-foreground min-w-0">{content.text}</span>
                 {content.href ? (
@@ -1171,7 +1207,7 @@ function NextStepCard({
         href={launchTarget.href}
         target="_blank"
         rel="noreferrer"
-        className="text-brand-strong hover:text-brand inline-flex items-center gap-1.5 text-[12.5px] font-medium"
+        className="text-brand-strong hover:text-brand inline-flex items-center gap-1.5 text-[12px] font-medium"
       >
         {isTest
           ? t("detail.testService")
@@ -1190,7 +1226,7 @@ function NextStepCard({
       </span>
       <div className="grid gap-1">
         <h3 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h3>
-        <p className="text-muted-foreground text-[12.5px] leading-relaxed">{body}</p>
+        <p className="text-muted-foreground text-[12px] leading-relaxed">{body}</p>
       </div>
       {cta ? <div className="mt-1">{cta}</div> : null}
     </Card>
@@ -1198,20 +1234,18 @@ function NextStepCard({
 }
 
 function NextStepLink({ href, label }: { href: string; label: string }) {
-  const external = href.startsWith("#");
-  const className =
-    "border-border bg-background hover:bg-surface-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors";
-  if (external) {
-    return (
-      <a href={href} className={className}>
-        {label}
-      </a>
-    );
-  }
+  // Same-page hashes must stay bare anchors — the locale-aware Link would
+  // prefix them into a route.
+  const samePage = href.startsWith("#");
   return (
-    <Link href={href} className={className}>
+    <Button
+      variant="outline"
+      size="sm"
+      nativeButton={false}
+      render={samePage ? <a href={href} /> : <Link href={href} />}
+    >
       {label}
-    </Link>
+    </Button>
   );
 }
 
