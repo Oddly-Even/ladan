@@ -84,7 +84,7 @@ export function BriefRetryDialog({
   }
 
   const queueTag = (queue: string) => (
-    <span className="text-muted-foreground/80 border-border shrink-0 rounded border px-1.5 py-px text-[9.5px] font-medium tracking-wide uppercase">
+    <span className="text-muted-foreground border-border shrink-0 rounded border px-1.5 py-px text-[10.5px] font-medium tracking-wide uppercase">
       {tQueue.has(queue) ? tQueue(queue) : queue}
     </span>
   );

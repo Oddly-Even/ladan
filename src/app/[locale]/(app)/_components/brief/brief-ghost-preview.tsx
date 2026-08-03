@@ -13,7 +13,10 @@ export async function BriefGhostPreview() {
   return (
     <SectionShell heading={t("heading")}>
       <div className="border-border-strong relative rounded-[13px] border border-dashed px-5 py-2">
-        <span className="text-faint bg-background absolute -top-2 right-4 px-1.5 font-mono text-[9.5px] font-medium tracking-[0.08em] uppercase">
+        {/* `text-muted-foreground`, not `text-faint`: this tag is exposed to
+         * assistive tech (it is what tells you the rows below are fake), so
+         * it has to clear AA — `--faint` is for decorative glyphs. */}
+        <span className="text-muted-foreground bg-background absolute -top-2 right-4 px-1.5 font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
           {t("label")}
         </span>
         <div

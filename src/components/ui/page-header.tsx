@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +10,7 @@ import { cn } from "@/lib/utils";
  *  │ ← Back (optional)                                      │
  *  │                                                        │
  *  │ [media]  Title (h1, -0.015em tracking)   [Action slot] │
- *  │          Subtitle (text-[13px], muted, max-w-2xl)      │
+ *  │          Subtitle (text-[14px], muted, max-w-[62ch])   │
  *  │ ──────────────────────────────────────────────────────  │  border-b-subtle
  *  └────────────────────────────────────────────────────────┘
  *
@@ -22,7 +23,7 @@ export function PageHeader({
   eyebrow,
   media,
   backHref,
-  backLabel = "Back",
+  backLabel,
   action,
   className,
 }: {
@@ -36,6 +37,10 @@ export function PageHeader({
   action?: React.ReactNode;
   className?: string;
 }) {
+  // `useTranslations` (not `getTranslations`) because this primitive is
+  // rendered from both Server and Client Components — next-intl supports the
+  // hook in both. The default used to be a hardcoded English "Back".
+  const t = useTranslations("Common");
   return (
     <header className={cn("mb-[26px]", className)}>
       {backHref ? (
@@ -44,7 +49,7 @@ export function PageHeader({
           className="text-muted-foreground hover:text-foreground mb-3 inline-flex items-center gap-1 text-xs transition-colors"
         >
           <span aria-hidden>←</span>
-          {backLabel}
+          {backLabel ?? t("back")}
         </Link>
       ) : null}
       <div className="flex items-start justify-between gap-6">
@@ -60,7 +65,7 @@ export function PageHeader({
               {title}
             </h1>
             {subtitle ? (
-              <p className="text-muted-foreground mt-[9px] max-w-2xl text-[14px] leading-[1.55]">
+              <p className="text-muted-foreground mt-[9px] max-w-[62ch] text-[14px] leading-[1.55]">
                 {subtitle}
               </p>
             ) : null}

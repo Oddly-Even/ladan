@@ -25,7 +25,7 @@
   /* ---- text ---- */
   --fg: oklch(0.235 0.012 60); /* primary text */
   --fg-2: oklch(0.38 0.012 60); /* secondary text / labels */
-  --muted: oklch(0.55 0.012 65); /* muted text */
+  --muted: oklch(0.52 0.012 65); /* muted text — 4.9:1 on the page plane */
   --faint: oklch(0.68 0.01 70); /* faint / placeholder / empty em-dash */
 
   /* ---- borders (layered) ---- */
@@ -49,6 +49,7 @@
   --success: oklch(0.55 0.12 150);
   --success-soft: color-mix(in srgb, oklch(0.55 0.12 150) 16%, transparent);
   --warning: oklch(0.62 0.13 70);
+  --warning-strong: oklch(0.45 0.115 65); /* amber text ON its own tint */
   --warning-soft: color-mix(in srgb, oklch(0.72 0.14 70) 22%, transparent);
   --danger: #c23b34; /* destructive / error — kept brighter than the oxide brand */
   --danger-soft: color-mix(in srgb, #c23b34 12%, transparent);
@@ -155,6 +156,7 @@
   --success: oklch(0.74 0.13 150);
   --success-soft: color-mix(in srgb, oklch(0.74 0.13 150) 20%, transparent);
   --warning: oklch(0.8 0.13 75);
+  --warning-strong: oklch(0.8 0.13 75); /* dark's tint is dark enough already */
   --warning-soft: color-mix(in srgb, oklch(0.8 0.13 75) 22%, transparent);
   --danger: #f0837b;
   --danger-soft: color-mix(in srgb, #f0837b 16%, transparent);

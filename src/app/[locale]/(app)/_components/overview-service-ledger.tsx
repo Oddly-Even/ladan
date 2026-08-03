@@ -2,6 +2,7 @@ import { ArrowRight, Sparkles, TrendingUp, TriangleAlert } from "lucide-react";
 import type { getTranslations } from "next-intl/server";
 
 import { Link } from "@/i18n/navigation";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { serviceRowHref } from "@/lib/services/command-view";
@@ -66,7 +67,7 @@ export function ServiceLedgerSection({
       {overflowCount > 0 ? (
         <Link
           href="/services"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 justify-self-start text-[12.5px] transition-colors"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-1 justify-self-start rounded-sm text-[13px] transition-colors outline-none focus-visible:ring-2"
         >
           {t("viewAll", { count: overflowCount })}
           <ArrowRight className="size-3.5" strokeWidth={1.75} aria-hidden />
@@ -130,9 +131,9 @@ function ServiceLedgerRow({
             {tServices(`detail.readiness.${state}`)}
           </StatusBadge>
         </div>
-        <p className="text-muted-foreground line-clamp-1 text-[12.5px]">{detail.purpose}</p>
+        <p className="text-muted-foreground line-clamp-1 text-[13px]">{detail.purpose}</p>
         {issueText ? (
-          <p className="flex items-start gap-1.5 text-[12.5px] leading-snug">
+          <p className="flex items-start gap-1.5 text-[13px] leading-snug">
             {state === "attention" ? (
               <TriangleAlert className="text-warning mt-0.5 size-3.5 shrink-0" aria-hidden />
             ) : (
@@ -141,7 +142,7 @@ function ServiceLedgerRow({
             <span className="min-w-0">{issueText.text}</span>
           </p>
         ) : progressText ? (
-          <p className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]">
+          <p className="text-muted-foreground flex items-center gap-1.5 text-[13px]">
             <Sparkles className="size-3.5 shrink-0" aria-hidden />
             {progressText}
           </p>
@@ -149,7 +150,10 @@ function ServiceLedgerRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-5">
-        {trackingEnabled ? (
+        {/* A service that has never had a channel cannot have been asked
+         * anything, so "0 frågor senaste 7 d" would be a structurally
+         * guaranteed zero — noise, not a measurement. */}
+        {trackingEnabled && detail.channels.length > 0 ? (
           <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[12px]">
             <TrendingUp className="size-3.5" aria-hidden />
             {t("row.queries7d", { count: stats?.total7d ?? 0 })}
@@ -158,9 +162,15 @@ function ServiceLedgerRow({
               : ""}
           </span>
         ) : null}
+        {/* A draft's next step is the page's real primary action, so it gets
+         * a button rather than the text link the settled states use. */}
         <Link
           href={href}
-          className="text-brand inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold underline-offset-4 hover:underline"
+          className={
+            state === "draft"
+              ? buttonVariants({ size: "sm" })
+              : "text-brand hover:text-brand-strong focus-visible:ring-brand-ring inline-flex shrink-0 items-center gap-1 rounded-sm text-[13px] font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-2"
+          }
         >
           {actionLabel}
           <ArrowRight className="size-3.5" aria-hidden />

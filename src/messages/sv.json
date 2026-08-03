@@ -234,7 +234,8 @@
     "you": "Du",
     "createdBy": "Skapad av",
     "created": "Skapad",
-    "by": "av"
+    "by": "av",
+    "back": "Tillbaka"
   },
   "DocumentPreview": {
     "empty": "Inget innehåll extraherat.",
@@ -1103,7 +1104,6 @@
       "firstVisit": "första gången här",
       "yesterday": "sedan i går",
       "date": "sedan du var här {date}",
-      "spaceCreated": "din yta skapades {ago}",
       "weekday": {
         "0": "sedan du var här i söndags",
         "1": "sedan du var här i måndags",
@@ -1149,10 +1149,16 @@
         "tools": "Verktyg",
         "accessDetail": "Publicerar ytan på en endpoint så att verktyg kan söka i den.",
         "toolsDetail": "Eneo, OpenWebUI eller MCP-klient."
+      },
+      "state": {
+        "done": "Klart",
+        "active": "Pågår",
+        "missing": "Saknas",
+        "todo": "Återstår"
       }
     },
     "building": {
-      "headline": "[space]{space}[/space] byggs just nu — men ingen kan söka i den än.",
+      "headline": "[space]{space}[/space] byggs — ett steg kvar i kedjan.",
       "headlineReceipt": "Klart — ställ en testfråga i {tool}.",
       "headlineReceiptNoTool": "Klart — ytan är sökbar för dina verktyg.",
       "progressPages": "{done} av ~{total} sidor",
@@ -1160,7 +1166,7 @@
       "sourceFallback": "källan",
       "p1": "Källan [source]{source}[/source] hämtas och indexeras [progress][/progress] — du behöver inte vänta här; indexeringen fortsätter i bakgrunden.",
       "p1Ready": "Innehållet är på plats — [space]{space}[/space] är indexerad och redo att användas.",
-      "p2": "Det som återstår är kedjans sista länk: en [access]åtkomst[/access], som gör ytan sökbar i ett verktyg. Utan den är ytan bara ett index som ingen når.",
+      "p2": "Sista länken är en [access]åtkomst[/access] — den publicerar kunskapsytan så att ett verktyg kan söka i den.",
       "p2Tools": "Åtkomsten finns men inget [tools]verktyg[/tools] är kopplat än — koppla en chatt så att frågorna kan börja ställas.",
       "p2Receipt": "[access]Åtkomsten[/access] är på plats. Så fort indexeringen är klar kan frågor ställas via {tool}.",
       "p2ReceiptNoTool": "[access]Åtkomsten[/access] är på plats. Så fort indexeringen är klar kan frågor ställas.",
@@ -1174,7 +1180,8 @@
       "stepMissing": "saknas",
       "stepNotConnected": "inget anslutet",
       "stepCreateAccess": "Skapa åtkomst",
-      "stepConnect": "Koppla"
+      "stepConnect": "Koppla",
+      "headlineService": "[service]{service}[/service] byggs — ett steg kvar i kedjan."
     },
     "untracked": {
       "headline": "Ytan är sökbar i {tool} — men jag kan inte se vad folk frågar.",
@@ -5100,13 +5107,10 @@
         "deleteTitle": "Ta bort källan?",
         "deleteBody": "Detta tar bort ”{name}” och alla dess dokument. Detta kan inte ångras.",
         "deleteAffectsServices": "De listade tjänsterna svarar utifrån källans kunskapsyta — deras svar förlorar det här innehållet.",
-        "pauseTitle": "Pausa källan?",
-        "pauseBody": "När ”{name}” pausas slutar kunskapen att uppdateras tills källan återupptas.",
-        "pauseConfirm": "Pausa",
-        "deleteConfirm": "Ta bort",
         "pauseTitle": "Pausa datasetkällan?",
         "pauseBody": "När ”{name}” pausas hämtas inga uppdateringar förrän källan återupptas.",
         "pauseConfirm": "Pausa",
+        "deleteConfirm": "Ta bort",
         "deleting": "Tar bort…",
         "toastRunQueued": "Körning köad",
         "toastPullQueued": "Hämtning köad",

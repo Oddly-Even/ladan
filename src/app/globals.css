@@ -68,6 +68,7 @@
   --color-success-muted: var(--success-muted);
   --color-warning: var(--warning);
   --color-warning-muted: var(--warning-muted);
+  --color-warning-strong: var(--warning-strong);
   --color-kind-web: var(--kind-web);
   --color-kind-web-muted: var(--kind-web-muted);
   --color-kind-sitemap: var(--kind-sitemap);
@@ -151,7 +152,11 @@
   --secondary: oklch(0.972 0.01 78);
   --secondary-foreground: oklch(0.235 0.012 60);
   --muted: oklch(0.972 0.01 78);
-  --muted-foreground: oklch(0.55 0.012 65);
+  /* 0.52, not 0.55: at 0.55 this token lands at 4.35:1 on `--background` —
+   * it only cleared AA on the brighter `--card`. Every muted string rendered
+   * directly on the page plane (briefs, page subtitles, empty states) failed
+   * WCAG 1.4.3 in light mode. 0.52 gives 4.9:1 on background, 5.2:1 on card. */
+  --muted-foreground: oklch(0.52 0.012 65);
   --accent: oklch(0.972 0.01 78);
   --accent-foreground: oklch(0.235 0.012 60);
   /* Falu oxide red (#7B2D26) — identity accent only, never a button fill.
@@ -169,6 +174,11 @@
   --success-muted: oklch(0.55 0.12 150 / 0.16);
   --warning: oklch(0.62 0.13 70);
   --warning-muted: oklch(0.72 0.14 70 / 0.22);
+  /* The text tone ON `--warning-muted` — `--warning` itself only reaches
+   * 2.8:1 against its own tint, so amber-on-amber labels (chain step markers,
+   * warning chips) need this darker step to clear AA. Dark mode's tint is
+   * dark enough that `--warning` already passes, so the two match there. */
+  --warning-strong: oklch(0.45 0.115 65);
   /* Categorical crawl-kind tints (web/sitemap/feed/Open ePlatform). Deliberately
    * outside the status palette above — blue/teal/violet/slate never collide with
    * the green/amber/red status pill that sits beside the kind badge. */
@@ -264,6 +274,9 @@
   --success-muted: oklch(0.74 0.13 150 / 0.2);
   --warning: oklch(0.8 0.13 75);
   --warning-muted: oklch(0.8 0.13 75 / 0.22);
+  /* Dark's amber tint composites dark, so `--warning` already clears AA on it
+   * (6.2:1) — the strong step is the same value, not a darker one. */
+  --warning-strong: oklch(0.8 0.13 75);
   /* Categorical crawl-kind tints — lifted for contrast on warm near-black. */
   --kind-web: oklch(0.72 0.12 255);
   --kind-web-muted: oklch(0.72 0.12 255 / 0.18);

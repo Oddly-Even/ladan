@@ -44,11 +44,13 @@ export function facts(over: Partial<BriefFacts> = {}): BriefFacts {
 /** Aggregate service lifecycle facts — total derived from the counts. */
 export function services(
   over: Partial<NonNullable<BriefFacts["services"]>["counts"]> = {},
+  soleOngoing: NonNullable<BriefFacts["services"]>["soleOngoing"] = null,
 ): NonNullable<BriefFacts["services"]> {
   const counts = { draft: 0, building: 0, updating: 0, ready: 0, attention: 0, ...over };
   return {
     total: counts.draft + counts.building + counts.updating + counts.ready + counts.attention,
     counts,
+    soleOngoing,
   };
 }
 
@@ -73,6 +75,7 @@ const TAGGED_TEMPLATES: Record<string, string> = {
   "empty.p1": "intro [strong]kunskapsytor[/strong] rest",
   "empty.p2": "det tar [strong]under tio minuter[/strong] normalt",
   "building.headline": "[space]{space}[/space] byggs just nu",
+  "building.headlineService": "[service]{service}[/service] byggs just nu",
   "building.p1": "källan [source]{source}[/source] indexeras [progress][/progress] nu",
   "building.p1Ready": "ytan [space]{space}[/space] är redo",
   "building.p2": "sista länken: en [access]åtkomst[/access] saknas",

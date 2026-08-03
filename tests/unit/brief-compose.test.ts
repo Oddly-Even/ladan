@@ -259,6 +259,54 @@ describe("composeBrief — mode sections", () => {
     expect(access.action).toMatchObject({ href: "/api-keys?new=1" });
   });
 
+  it("a single ongoing service collapses mode 02's prose and owns its links", () => {
+    const f = facts({
+      chain: chain({
+        sources: { count: 1, attention: 0, running: 0 },
+        spaces: { count: 1, indexing: 0 },
+        firstBroken: "deliveries",
+      }),
+      space: { slug: "sundsvall", name: "Information om Sundsvall", createdAt: new Date() },
+      services: services(
+        { draft: 1 },
+        { name: "Kolada assistent", href: "/services/kolada-assistent/setup" },
+      ),
+    });
+    const model = compose(f, { kind: "building", receipt: false });
+
+    // The ledger row above already states the fact — the brief keeps one
+    // headline and drops the paragraphs and the competing CTAs.
+    expect(model.paragraphs).toEqual([]);
+    expect(model.actions).toEqual([]);
+    // …and it names the SERVICE, linked to the service, not the kunskapsyta.
+    expect(links(model)).toEqual(["/services/kolada-assistent/setup"]);
+
+    // The chain's åtkomst step routes into the service that owns the channel
+    // rather than minting a grant outside the aggregate.
+    expect(model.section.kind).toBe("chainSteps");
+    if (model.section.kind !== "chainSteps") return;
+    expect(model.section.steps.find((s) => s.key === "access")!.action).toMatchObject({
+      href: "/services/kolada-assistent/setup",
+    });
+  });
+
+  it("mode 02's dateline reports the visit gap, never the space's age", () => {
+    const f = facts({
+      chain: chain({
+        sources: { count: 1, attention: 0, running: 0 },
+        spaces: { count: 1, indexing: 0 },
+        firstBroken: "deliveries",
+      }),
+      space: {
+        slug: "sundsvall",
+        name: "Information om Sundsvall",
+        createdAt: new Date("2026-06-01"),
+      },
+    });
+    const model = compose(f, { kind: "building", receipt: false });
+    expect(model.dateline.gap).not.toContain("spaceCreated");
+  });
+
   it("receipt flips the building headline to the test-question receipt", () => {
     const f = facts({
       chain: completeChain(),

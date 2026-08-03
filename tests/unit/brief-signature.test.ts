@@ -71,6 +71,7 @@ describe("briefFactsSignature", () => {
     svc.services = {
       total: 3,
       counts: { draft: 0, building: 0, updating: 0, ready: 2, attention: 1 },
+      soleOngoing: null,
     };
     expect(briefFactsSignature(svc)).not.toBe(a);
   });

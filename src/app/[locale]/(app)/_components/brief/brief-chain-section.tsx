@@ -33,12 +33,14 @@ export async function BriefChainSection({
                   className={cn(
                     "mt-px grid size-6 shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold",
                     isNext
-                      ? "bg-warning-muted text-warning"
+                      ? "bg-warning-muted text-warning-strong"
                       : "bg-surface-2 text-muted-foreground border-border-soft border",
                   )}
-                  aria-label={isNext ? t("next") : undefined}
                 >
-                  {idx + 1}
+                  <span aria-hidden>{idx + 1}</span>
+                  {/* Visually hidden text, not `aria-label` on a role-less
+                   * span — most assistive tech ignores the latter. */}
+                  {isNext ? <span className="sr-only">{t("next")}</span> : null}
                 </span>
                 <div className="grid gap-0.5">
                   <span className="text-foreground text-[14px] font-semibold">{tChain(key)}</span>
@@ -59,7 +61,7 @@ export async function BriefChainSection({
       <ol className="grid gap-[18px]">
         {section.steps.map((step, idx) => (
           <li key={step.key} className="flex items-start gap-3.5">
-            <StepMarker state={step.state} index={idx} />
+            <StepMarker state={step.state} index={idx} stateLabel={t(`state.${step.state}`)} />
             <div className="grid min-w-0 flex-1 gap-0.5">
               <div className="flex items-baseline justify-between gap-3">
                 <span
@@ -93,22 +95,41 @@ export async function BriefChainSection({
   );
 }
 
-function StepMarker({ state, index }: { state: ChainStepState; index: number }) {
+/**
+ * The per-step state marker. Every variant carries a visually-hidden state
+ * word: the visual difference is colour plus an `aria-hidden` glyph, so
+ * without it a screen reader hears "Källa · Kolada assistent" with no way to
+ * know the step is done (WCAG 1.4.1).
+ */
+function StepMarker({
+  state,
+  index,
+  stateLabel,
+}: {
+  state: ChainStepState;
+  index: number;
+  stateLabel: string;
+}) {
+  const label = <span className="sr-only">{stateLabel}</span>;
   if (state === "done") {
     return (
       <span className="bg-primary text-primary-foreground mt-px grid size-6 shrink-0 place-items-center rounded-full">
         <Check className="size-3.5" strokeWidth={2.5} aria-hidden />
+        {label}
       </span>
     );
   }
   if (state === "active") {
+    // Neutral, not brand-muted: oxide-muted is the scope-chip surface, so
+    // using it here made "in scope" and "in progress" look identical.
     return (
-      <span className="bg-brand-muted text-brand mt-px grid size-6 shrink-0 place-items-center rounded-full">
+      <span className="bg-surface-2 text-fg-2 border-border-soft mt-px grid size-6 shrink-0 place-items-center rounded-full border">
         <RefreshCw
           className="size-3.5 motion-safe:animate-[spin_2.4s_linear_infinite]"
           strokeWidth={2}
           aria-hidden
         />
+        {label}
       </span>
     );
   }
@@ -117,15 +138,23 @@ function StepMarker({ state, index }: { state: ChainStepState; index: number }) 
       className={cn(
         "mt-px grid size-6 shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold",
         state === "missing"
-          ? "bg-warning-muted text-warning"
-          : "bg-surface-2 text-faint border-border-soft border",
+          ? "bg-warning-muted text-warning-strong"
+          : "bg-surface-2 text-muted-foreground border-border-soft border",
       )}
     >
-      {index + 1}
+      <span aria-hidden>{index + 1}</span>
+      {label}
     </span>
   );
 }
 
+/**
+ * The brief's own sub-sections. `h3`, not `h2`: these live INSIDE the page's
+ * "Sedan sist" section, and marking them as its peer made screen readers
+ * announce the chain as a new top-level page section. One step down the ramp
+ * from the section head above them, so subordination is visible as well as
+ * semantic.
+ */
 export function SectionShell({
   heading,
   children,
@@ -133,12 +162,23 @@ export function SectionShell({
   heading: string;
   children: React.ReactNode;
 }) {
+  const headingId = `brief-section-${slugify(heading)}`;
   return (
-    <section className="border-border-subtle grid gap-[18px] border-t pt-6">
-      <h2 className="text-muted-foreground font-mono text-[10.5px] font-medium tracking-[0.08em] uppercase">
+    <section
+      aria-labelledby={headingId}
+      className="border-border-subtle grid gap-[18px] border-t pt-6"
+    >
+      <h3 id={headingId} className="text-fg-2 text-[14px] font-semibold">
         {heading}
-      </h2>
+      </h3>
       {children}
     </section>
   );
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 }

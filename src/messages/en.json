@@ -234,7 +234,8 @@
     "you": "You",
     "createdBy": "Created by",
     "created": "Created",
-    "by": "by"
+    "by": "by",
+    "back": "Back"
   },
   "DocumentPreview": {
     "empty": "No content extracted.",
@@ -1103,7 +1104,6 @@
       "firstVisit": "first time here",
       "yesterday": "since yesterday",
       "date": "since you were here {date}",
-      "spaceCreated": "your space was created {ago}",
       "weekday": {
         "0": "since you were here on Sunday",
         "1": "since you were here on Monday",
@@ -1149,10 +1149,16 @@
         "tools": "Tools",
         "accessDetail": "Publishes the space on an endpoint so tools can search it.",
         "toolsDetail": "Eneo, OpenWebUI, or an MCP client."
+      },
+      "state": {
+        "done": "Done",
+        "active": "In progress",
+        "missing": "Missing",
+        "todo": "Remaining"
       }
     },
     "building": {
-      "headline": "[space]{space}[/space] is being built right now — but no one can search it yet.",
+      "headline": "[space]{space}[/space] is being built — one step left in the chain.",
       "headlineReceipt": "Done — ask a test question in {tool}.",
       "headlineReceiptNoTool": "Done — the space is searchable for your tools.",
       "progressPages": "{done} of ~{total} pages",
@@ -1160,7 +1166,7 @@
       "sourceFallback": "the source",
       "p1": "The source [source]{source}[/source] is being fetched and indexed [progress][/progress] — you don't need to wait here; indexing continues in the background.",
       "p1Ready": "The content is in place — [space]{space}[/space] is indexed and ready to use.",
-      "p2": "What remains is the chain's last link: an [access]access[/access], which makes the space searchable in a tool. Without it the space is just an index no one reaches.",
+      "p2": "The last link is an [access]access grant[/access] — it publishes the knowledge space so a tool can search it.",
       "p2Tools": "The access exists but no [tools]tool[/tools] is connected yet — connect a chat so questions can start flowing.",
       "p2Receipt": "The [access]access[/access] is in place. As soon as indexing finishes, questions can be asked via {tool}.",
       "p2ReceiptNoTool": "The [access]access[/access] is in place. As soon as indexing finishes, questions can be asked.",
@@ -1174,7 +1180,8 @@
       "stepMissing": "missing",
       "stepNotConnected": "nothing connected",
       "stepCreateAccess": "Create access",
-      "stepConnect": "Connect"
+      "stepConnect": "Connect",
+      "headlineService": "[service]{service}[/service] is being built — one step left in the chain."
     },
     "untracked": {
       "headline": "The space is searchable in {tool} — but I can't see what people ask.",
@@ -5125,13 +5132,10 @@
         "deleteTitle": "Delete this source?",
         "deleteBody": "This removes “{name}” and all its documents. This cannot be undone.",
         "deleteAffectsServices": "The listed services answer from this source's knowledge space — their answers lose this content.",
-        "pauseTitle": "Pause the source?",
-        "pauseBody": "While “{name}” is paused, its knowledge will stop updating until the source is resumed.",
-        "pauseConfirm": "Pause",
-        "deleteConfirm": "Delete",
         "pauseTitle": "Pause the dataset source?",
         "pauseBody": "While “{name}” is paused, no updates will be fetched until the source is resumed.",
         "pauseConfirm": "Pause",
+        "deleteConfirm": "Delete",
         "deleting": "Deleting…",
         "toastRunQueued": "Run queued",
         "toastPullQueued": "Pull queued",

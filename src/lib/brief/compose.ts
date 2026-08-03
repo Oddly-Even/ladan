@@ -89,6 +89,25 @@ function composeBuilding(
   const { t } = i18n;
   const spaceName = facts.space?.name ?? t("chain.step.space");
   const spaceHref = facts.space ? `/collections/${facts.space.slug}` : null;
+  const sole = facts.services?.soleOngoing ?? null;
+
+  // The ledger one block up already names this service, states that it is a
+  // draft, and offers its next step. Repeating all three here — in the
+  // kunskapsyta vocabulary, with the same name linked to a DIFFERENT object —
+  // is what made Översikt read as nagging. So the brief narrates the service
+  // in one line and lets the chain below carry the detail.
+  if (sole && !receipt) {
+    return {
+      dateline: dateline(facts, i18n, gapPhrase(facts, i18n), { withTime: true }),
+      headline: segments(t("building.headlineService", { service: sole.name }), {
+        service: (label) => link(label, sole.href),
+      }),
+      paragraphs: [],
+      actions: [],
+      section: buildingSection(facts, i18n),
+      footer: footer(facts, i18n, { statusLink: false }),
+    };
+  }
 
   const headline = receipt
     ? [
@@ -142,18 +161,16 @@ function composeBuilding(
       segments(t("building.p2Tools"), { tools: (label) => link(label, "/integrations") }),
     );
   } else {
-    paragraphs.push(segments(t("building.p2"), { access: (label) => link(label, "/api-keys") }));
+    paragraphs.push(
+      segments(t("building.p2"), { access: (label) => link(label, accessHref(facts)) }),
+    );
   }
 
   return {
-    dateline: dateline(
-      facts,
-      i18n,
-      facts.space?.createdAt
-        ? t("dateline.spaceCreated", { ago: i18n.formatRelative(facts.space.createdAt) })
-        : gapPhrase(facts, i18n),
-      { withTime: true },
-    ),
+    // Always the visit gap, never the space's age: a section headed "Sedan
+    // sist" that opens with "din yta skapades för två veckor sedan" promises
+    // news and delivers a reproach.
+    dateline: dateline(facts, i18n, gapPhrase(facts, i18n), { withTime: true }),
     headline,
     paragraphs,
     actions: [
@@ -173,6 +190,15 @@ function composeBuilding(
     section: buildingSection(facts, i18n),
     footer: footer(facts, i18n, { statusLink: false }),
   };
+}
+
+/**
+ * Where "skapa åtkomst" sends the operator. When one service owns the journey
+ * it is that service's own page — the service aggregate owns its channel, and
+ * minting a grant at /api-keys instead produces an åtkomst outside it.
+ */
+function accessHref(facts: BriefFacts): string {
+  return facts.services?.soleOngoing?.href ?? "/api-keys?new=1";
 }
 
 function buildingSection(facts: BriefFacts, i18n: BriefI18n): BriefSection {
@@ -222,7 +248,7 @@ function buildingSection(facts: BriefFacts, i18n: BriefI18n): BriefSection {
         action:
           accessDone || !facts.can.manageApiKey
             ? null
-            : { label: t("building.stepCreateAccess"), href: "/api-keys?new=1" },
+            : { label: t("building.stepCreateAccess"), href: accessHref(facts) },
       },
       {
         key: "tools",
@@ -513,17 +539,20 @@ function questionsSection(facts: BriefFacts, i18n: BriefI18n): BriefSection {
 // Shared pieces
 // ---------------------------------------------------------------------------
 
-/** "MÅNDAG 13 JULI · 14:32 · SEDAN DU VAR HÄR I FREDAGS" (casing is CSS). */
+/**
+ * "måndag 13 juli · 14:32" + "sedan du var här i fredags". The two are kept
+ * apart so the view can uppercase the machine stamp (a label) without
+ * uppercasing the gap clause (a sentence).
+ */
 function dateline(
   facts: BriefFacts,
   i18n: BriefI18n,
   gap: string,
   opts: { withTime?: boolean } = {},
-): string {
+): BriefModel["dateline"] {
   const parts = [i18n.formatDate(facts.now)];
   if (opts.withTime) parts.push(i18n.formatTime(facts.now));
-  parts.push(gap);
-  return parts.join(" · ");
+  return { stamp: parts.join(" · "), gap };
 }
 
 function gapPhrase(facts: BriefFacts, i18n: BriefI18n): string {

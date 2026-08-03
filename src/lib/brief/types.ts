@@ -50,7 +50,20 @@ export type BriefFacts = {
    * service status dot and the calm gate read THESE, never queue health. Null
    * when the caller can't read services.
    */
-  services: { total: number; counts: ServiceLifecycleCounts } | null;
+  services: {
+    total: number;
+    counts: ServiceLifecycleCounts;
+    /**
+     * Set only when exactly one service is in flight and nothing else needs
+     * the operator — i.e. when the Översikt ledger is already showing that
+     * service's name, lifecycle, and next action one block up. The composer
+     * reads it as "this fact is already on screen": mode 02 drops its own
+     * prose instead of restating it in the kunskapsyta vocabulary, and the
+     * chain's åtkomst step points into the service that owns the channel
+     * rather than at a bare grant outside the aggregate.
+     */
+    soleOngoing: { name: string; href: string } | null;
+  } | null;
   queues: {
     failed: number;
     delayed: number;
@@ -157,8 +170,13 @@ export type BriefFooterDot = {
 
 export type BriefModel = {
   mode: BriefMode;
-  /** Mono uppercase dateline, already assembled ("MÅNDAG 13 JULI · SEDAN DU VAR HÄR I FREDAGS"). */
-  dateline: string;
+  /**
+   * The dateline in two parts. `stamp` is the machine stamp ("måndag 13 juli
+   * · 14:32") and renders as the mono uppercase eyebrow; `gap` is a sentence
+   * ("sedan du var här i fredags") and renders sentence-case beside it —
+   * uppercase is reserved for labels, and a clause in caps reads slower.
+   */
+  dateline: { stamp: string; gap: string };
   headline: BriefSegment[];
   /** Hard cap 2 — enforced by `clampModel`. */
   paragraphs: BriefSegment[][];

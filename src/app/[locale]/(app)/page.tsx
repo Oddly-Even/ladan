@@ -17,6 +17,7 @@ import { logger } from "@/lib/logger";
 import {
   loadServiceCommandView,
   OVERVIEW_PREVIEW_CAP,
+  serviceRowHref,
   type ServiceCommandView,
 } from "@/lib/services/command-view";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -59,10 +60,39 @@ export default async function OverviewPage() {
       : Promise.resolve<ServiceCommandView | null>(null),
   ]);
 
+  // When exactly one service is in flight and nothing else needs the operator,
+  // the ledger row above already states its name, lifecycle, and next action —
+  // so the brief is told who that service is and drops its own prose rather
+  // than restating the same fact in the kunskapsyta vocabulary. It also gives
+  // the chain's "skapa åtkomst" step a service-owned destination instead of a
+  // bare /api-keys grant outside the aggregate.
+  const soleOngoing =
+    services !== null &&
+    services.ongoing.length === 1 &&
+    services.ready.length === 0 &&
+    services.attention.length === 0
+      ? services.ongoing[0]!
+      : null;
+
   const facts = await loadBriefFacts(ability, {
     prevVisitAt,
     now,
-    services: services ? { total: services.total, counts: services.counts } : null,
+    services: services
+      ? {
+          total: services.total,
+          counts: services.counts,
+          soleOngoing: soleOngoing
+            ? {
+                name: soleOngoing.detail.name,
+                // Same resolver the ledger row uses, so the brief and the row
+                // can never point the operator at two different places.
+                href: serviceRowHref(soleOngoing, {
+                  canEdit: ability.can("update", "Service"),
+                }),
+              }
+            : null,
+        }
+      : null,
   });
   const mode = resolveBriefMode(facts);
 
@@ -124,9 +154,25 @@ export default async function OverviewPage() {
   return (
     <div className="grid gap-7">
       <PageHeader
+        // The parent grid's gap owns the header→content rhythm here; the
+        // primitive's own bottom margin would stack on top of it.
+        className="mb-0"
         title={t("title")}
         subtitle={t("subtitle")}
-        action={canCreate ? <ServiceCreateActions /> : undefined}
+        action={
+          canCreate ? (
+            // Building a SECOND service is never the primary act while the
+            // first one is unfinished — the page's filled button would
+            // otherwise outrank the ledger row's "fortsätt bygget".
+            <ServiceCreateActions
+              variant={
+                services !== null && services.total > 0 && services.counts.ready === 0
+                  ? "outline"
+                  : "default"
+              }
+            />
+          ) : undefined
+        }
       />
 
       {services !== null && services.total === 0 ? (
@@ -138,7 +184,7 @@ export default async function OverviewPage() {
         />
       ) : services !== null ? (
         <>
-          <p className="text-fg-2 -mt-2 max-w-[62ch] text-[14px] leading-relaxed">
+          <p className="text-fg-2 max-w-[62ch] text-[14px] leading-relaxed">
             {serviceSummary(services, t)}
           </p>
 
@@ -183,10 +229,10 @@ export default async function OverviewPage() {
           aria-labelledby="since-last-title"
           className="border-border-subtle grid gap-5 border-t pt-6"
         >
-          <h2
-            id="since-last-title"
-            className="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.08em] uppercase"
-          >
+          {/* Same tier as the ledger's section heads: one heading system per
+           * page. The mono uppercase eyebrow is a LABEL treatment and is
+           * reserved for the dateline stamp inside the brief. */}
+          <h2 id="since-last-title" className="text-[16px] font-semibold">
             {t("sections.sinceLast")}
           </h2>
           <BriefView model={model} />

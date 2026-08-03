@@ -36,7 +36,7 @@ export function BriefTrackingDialog({
           </DialogTitle>
           <DialogDescription>{t("intro")}</DialogDescription>
         </DialogHeader>
-        <ul className="text-fg-2 grid list-disc gap-2 pl-5 text-[13.5px] leading-[1.55]">
+        <ul className="text-fg-2 grid list-disc gap-2 pl-5 text-[13px] leading-[1.55]">
           <li>{t("point1")}</li>
           <li>{t("point2")}</li>
           <li>{t("point3")}</li>

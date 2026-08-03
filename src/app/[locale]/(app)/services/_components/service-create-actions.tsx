@@ -11,10 +11,18 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { buttonVariants } from "@/components/ui/button";
 
-export function ServiceCreateActions() {
+export function ServiceCreateActions({
+  /**
+   * Surfaces where an unfinished service is already on screen pass `outline`
+   * so the page's filled button never outranks that service's own next step.
+   */
+  variant = "default",
+}: {
+  variant?: "default" | "outline";
+} = {}) {
   const t = useTranslations("Services");
   return (
-    <Link href="/services/new" className={buttonVariants()}>
+    <Link href="/services/new" className={buttonVariants({ variant })}>
       <Plus className="size-4" aria-hidden />
       {t("buildService")}
     </Link>
