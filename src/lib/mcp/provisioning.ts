@@ -111,15 +111,18 @@ export type ProvisionTemplateArgs = {
 };
 
 function buildAuthColumns(auth: McpServerAuthInput | undefined): {
-  authMode: "api_key" | "oauth" | "none";
+  authMode: "api_key" | "oauth" | "enterprise_oauth" | "none";
   requiredScopes: string[] | null;
 } {
   const mode = auth?.mode ?? "api_key";
   if (mode === "api_key") return { authMode: "api_key", requiredScopes: null };
   if (mode === "none") return { authMode: "none", requiredScopes: null };
   return {
-    authMode: "oauth",
-    requiredScopes: auth && auth.mode === "oauth" ? (auth.requiredScopes ?? null) : null,
+    authMode: mode,
+    requiredScopes:
+      auth && (auth.mode === "oauth" || auth.mode === "enterprise_oauth")
+        ? (auth.requiredScopes ?? null)
+        : null,
   };
 }
 

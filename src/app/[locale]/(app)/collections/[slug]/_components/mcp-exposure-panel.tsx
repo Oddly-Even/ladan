@@ -173,7 +173,11 @@ function ServerCard({ server }: { server: McpServerExposingCollection }) {
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
           <code className="truncate font-mono">{server.slug}</code>
           <Badge variant="outline" className="font-mono">
-            {server.authMode === "oauth" ? "oauth" : "api-key"}
+            {server.authMode === "oauth"
+              ? "oauth"
+              : server.authMode === "enterprise_oauth"
+                ? "enterprise"
+                : "api-key"}
           </Badge>
         </div>
       </div>

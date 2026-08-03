@@ -68,9 +68,10 @@ export async function resolveRestProjection(
   request: Request,
 ): Promise<RestProjectionResolution> {
   const server = await loadMcpServerBySlug(slug);
-  // Unknown slug or oauth-mode server: not part of the REST surface. 404 (no
-  // auth attempt) so oauth servers can't be probed with a bearer.
-  if (!server || server.authMode === "oauth") {
+  // Unknown slug or oauth-mode server (external or enterprise): not part of
+  // the REST surface. 404 (no auth attempt) so oauth servers can't be probed
+  // with a bearer.
+  if (!server || server.authMode === "oauth" || server.authMode === "enterprise_oauth") {
     return { ok: false, response: mcpJsonError(404, { error: "not_found" }) };
   }
 

@@ -1183,7 +1183,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update MCP server",
       description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To change which collections a template server reaches, use update_server_parameters; to swap its template, use update_server_template.",
+        "Edit an MCP server's name, description, auth mode (api_key | oauth | enterprise_oauth | none), or OAuth required scopes. To change which collections a template server reaches, use update_server_parameters; to swap its template, use update_server_template.",
     },
     "slug",
     slug("MCP server slug."),

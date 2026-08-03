@@ -9,7 +9,7 @@
  * `src/lib/auth/api-keys.ts`. oauth-mode servers are authorized by JWTs
  * validated against `OAUTH_ISSUER` — see `src/lib/auth/oauth/`.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import {
@@ -34,6 +34,7 @@ import {
 } from "@/lib/mcp/tool-overrides";
 import { addResourceTags } from "@/lib/resource-tags";
 import { logger } from "@/lib/logger";
+import { asIssuer } from "@/lib/auth/as/issuer";
 import { verifyJwt } from "@/lib/auth/oauth/verify";
 import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
 import {
@@ -81,6 +82,7 @@ export function grantReachesSystemEndpoint(
 export type McpServerAuthInput =
   | { mode: "api_key" }
   | { mode: "oauth"; requiredScopes?: string[] | null; grantId?: string | null }
+  | { mode: "enterprise_oauth"; requiredScopes?: string[] | null; grantId?: string | null }
   | { mode: "none" };
 
 export function mcpEndpointFor(slug: string): string {
@@ -98,9 +100,9 @@ function publicShape(row: McpServerRow): McpServerPublic {
  * by separate `api_key` rows, oauth-mode by external JWTs.
  */
 type AuthColumns = {
-  authMode: "api_key" | "oauth" | "none";
+  authMode: "api_key" | "oauth" | "enterprise_oauth" | "none";
   requiredScopes: string[] | null;
-  // Backing grant only applies in oauth mode; cleared otherwise.
+  // Backing grant only applies in the oauth modes; cleared otherwise.
   grantId: string | null;
 };
 
@@ -112,10 +114,18 @@ function buildAuthColumns(auth: McpServerAuthInput | undefined): AuthColumns {
   if (mode === "none") {
     return { authMode: "none", requiredScopes: null, grantId: null };
   }
+  // oauth | enterprise_oauth share the scope + backing-grant columns; only
+  // the accepted issuer differs (external IdP vs Ladan's embedded AS).
   return {
-    authMode: "oauth",
-    requiredScopes: auth && auth.mode === "oauth" ? (auth.requiredScopes ?? null) : null,
-    grantId: auth && auth.mode === "oauth" ? (auth.grantId ?? null) : null,
+    authMode: mode,
+    requiredScopes:
+      auth && (auth.mode === "oauth" || auth.mode === "enterprise_oauth")
+        ? (auth.requiredScopes ?? null)
+        : null,
+    grantId:
+      auth && (auth.mode === "oauth" || auth.mode === "enterprise_oauth")
+        ? (auth.grantId ?? null)
+        : null,
   };
 }
 
@@ -338,7 +348,7 @@ export async function updateMcpServer(
       .from(mcpServer)
       .where(eq(mcpServer.slug, slug))
       .limit(1);
-    if (existing[0]?.authMode === "oauth") {
+    if (existing[0]?.authMode === "oauth" || existing[0]?.authMode === "enterprise_oauth") {
       patch.requiredScopes = input.requiredScopes;
     }
   }
@@ -384,7 +394,7 @@ export type ResolveMcpServerSuccess = {
   ok: true;
   id: string;
   slug: string;
-  authMode: "api_key" | "oauth" | "none";
+  authMode: "api_key" | "oauth" | "enterprise_oauth" | "none";
   identity: CallerIdentity | null;
   /** Resolved `api_key.id` (api_key mode only). Null in oauth mode. */
   apiKeyId: string | null;
@@ -465,7 +475,10 @@ export async function resolveMcpServerForRequest(
       ok: false,
       code: "missing_bearer",
       message: "missing Authorization: Bearer header",
-      audience: row.authMode === "oauth" ? audienceFor(row.slug) : null,
+      audience:
+        row.authMode === "oauth" || row.authMode === "enterprise_oauth"
+          ? audienceFor(row.slug)
+          : null,
       slug: row.slug,
     };
   }
@@ -527,9 +540,13 @@ export async function resolveMcpServerForRequest(
     };
   }
 
-  // oauth mode
+  // oauth / enterprise_oauth mode. Enterprise servers accept tokens minted by
+  // Ladan's embedded AS: same verifier, but the trusted issuer is the local
+  // AS and key resolution goes through the local-JWKS short-circuit in
+  // discovery.ts (jwksUri stays null — no HTTP self-call).
   const config = loadConfig();
-  if (!config.OAUTH_ISSUER) {
+  const isEnterprise = row.authMode === "enterprise_oauth";
+  if (!isEnterprise && !config.OAUTH_ISSUER) {
     logger.warn(
       { slug: row.slug },
       "oauth: server is auth_mode='oauth' but OAUTH_ISSUER is unset — refusing call",
@@ -543,8 +560,8 @@ export async function resolveMcpServerForRequest(
     };
   }
   const deploymentOauth: DeploymentOAuthConfig = {
-    issuer: config.OAUTH_ISSUER,
-    jwksUri: config.OAUTH_JWKS_URI ?? null,
+    issuer: isEnterprise ? asIssuer() : config.OAUTH_ISSUER!,
+    jwksUri: isEnterprise ? null : (config.OAUTH_JWKS_URI ?? null),
     audienceOverride: config.OAUTH_AUDIENCE ?? null,
     defaultScopes: config.OAUTH_DEFAULT_SCOPES,
     clockToleranceSeconds: config.OAUTH_CLOCK_TOLERANCE_SECONDS,
@@ -599,7 +616,7 @@ export async function resolveMcpServerForRequest(
       ok: true,
       id: row.id,
       slug: row.slug,
-      authMode: "oauth",
+      authMode: isEnterprise ? "enterprise_oauth" : "oauth",
       identity,
       apiKeyId: null,
       keyCeiling,
@@ -656,7 +673,12 @@ export type McpCallerAccess = {
  * endpoints; isolated here so the resolution rule stays in one place.
  */
 export async function listOAuthMcpServers(): Promise<
-  Array<{ slug: string; effectiveScopes: string[]; audience: string }>
+  Array<{
+    slug: string;
+    effectiveScopes: string[];
+    audience: string;
+    authMode: "oauth" | "enterprise_oauth";
+  }>
 > {
   const config = loadConfig();
   const defaultScopes = config.OAUTH_DEFAULT_SCOPES;
@@ -665,13 +687,15 @@ export async function listOAuthMcpServers(): Promise<
     .select({
       slug: mcpServer.slug,
       requiredScopes: mcpServer.requiredScopes,
+      authMode: mcpServer.authMode,
     })
     .from(mcpServer)
-    .where(eq(mcpServer.authMode, "oauth"));
+    .where(inArray(mcpServer.authMode, ["oauth", "enterprise_oauth"]));
   return rows.map((r) => ({
     slug: r.slug,
     effectiveScopes: resolveEffectiveScopes(r.requiredScopes, defaultScopes),
     audience: audienceOverride ?? audienceFor(r.slug),
+    authMode: r.authMode as "oauth" | "enterprise_oauth",
   }));
 }
 
@@ -687,7 +711,12 @@ export async function listOAuthServersBackedByGrant(
   return db
     .select({ slug: mcpServer.slug, name: mcpServer.name })
     .from(mcpServer)
-    .where(and(eq(mcpServer.authMode, "oauth"), eq(mcpServer.grantId, grantId)))
+    .where(
+      and(
+        inArray(mcpServer.authMode, ["oauth", "enterprise_oauth"]),
+        eq(mcpServer.grantId, grantId),
+      ),
+    )
     .orderBy(mcpServer.name);
 }
 

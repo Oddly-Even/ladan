@@ -5,7 +5,7 @@
  */
 import type { JWTPayload } from "jose";
 
-export type AuthMode = "api_key" | "oauth";
+export type AuthMode = "api_key" | "oauth" | "enterprise_oauth" | "none";
 
 /**
  * How strongly the end-user identity behind a call is established:

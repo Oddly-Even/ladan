@@ -122,6 +122,48 @@ const ConfigSchema = z
     // `groups`). Empty (default) disables group extraction.
     OAUTH_GROUPS_CLAIM: z.string().default(""),
 
+    // ---- Embedded authorization server (MCP enterprise-managed auth) ----
+    // Ladan runs a minimal OAuth AS for the ID-JAG profile (SEP-990 /
+    // draft-ietf-oauth-identity-assertion-authz-grant): the enterprise IdP
+    // issues an Identity Assertion JWT Authorization Grant, and Ladan's token
+    // endpoint (/api/oauth/token) exchanges it for a Ladan-signed access token
+    // audience-restricted to one `enterprise_oauth`-mode MCP server. See
+    // docs/oauth.md and src/lib/auth/as/.
+    //
+    // Issuer identifier of the embedded AS. Must be the canonical public
+    // origin — the enterprise IdP addresses ID-JAGs to it (`aud`) and fetches
+    // `${AS_ISSUER}/.well-known/oauth-authorization-server` at registration.
+    // Default: PUBLIC_BASE_URL (trailing slash trimmed).
+    AS_ISSUER: z.url().optional(),
+    // Lifetime of access tokens minted by the token endpoint. Short by design:
+    // there are no refresh tokens — the requesting app exchanges a fresh
+    // ID-JAG instead — and the stateless MCP request path re-verifies every
+    // call, so nothing depends on long-lived tokens.
+    AS_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
+    // Issuer of the ID-JAG assertions Ladan accepts (the enterprise IdP, e.g.
+    // `https://<org>.okta.com`). Defaults to OAUTH_ISSUER, so a single-IdP
+    // deployment configures one issuer once. The boot validator refuses
+    // startup when enterprise_oauth-mode servers exist but neither is set.
+    IDJAG_TRUSTED_ISSUER: z.url().optional(),
+    // Backchannel JWKS override for the ID-JAG issuer — same escape hatch as
+    // OAUTH_JWKS_URI (canonical `iss` hostname unreachable from the server's
+    // network, air-gapped deployments, non-OIDC issuers).
+    IDJAG_JWKS_URI: z.url().optional(),
+    // Space-delimited allowlist of requesting-app client ids accepted at the
+    // token endpoint. Empty (default) = any: the IdP is the policy point (it
+    // decides which apps get ID-JAGs); this is defense in depth. The POSTed
+    // `client_id` must always byte-match the assertion's `client_id` claim
+    // regardless of this setting.
+    IDJAG_ALLOWED_CLIENT_IDS: z
+      .string()
+      .default("")
+      .transform((s) =>
+        s
+          .split(/\s+/)
+          .map((t) => t.trim())
+          .filter((t) => t.length > 0),
+      ),
+
     // ---- Operator-login OIDC client (optional) ----
     // When set, the /login page shows a "Sign in with IdP" button alongside
     // the local username/password form. The callback at

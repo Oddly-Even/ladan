@@ -24,6 +24,7 @@ export type ActorKind = "operator" | "api-key" | "mcp-user" | "worker" | "system
 export type AuditAction =
   | "mcp.tool.call"
   | "mcp.session.reconstitute"
+  | "oauth.token.issue"
   | "file.upload.accept"
   | "file.workbench.authorize"
   | "file.workbench.delete"

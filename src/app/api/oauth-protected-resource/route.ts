@@ -13,6 +13,7 @@
  * Returns 404 if OAuth is not configured (OAUTH_ISSUER unset) — no point
  * publishing a PRM doc that points at no IdP.
  */
+import { asIssuer } from "@/lib/auth/as/issuer";
 import { loadConfig } from "@/lib/config";
 import { listOAuthMcpServers } from "@/lib/mcp/mcp-servers";
 
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
   const config = loadConfig();
-  if (!config.OAUTH_ISSUER) {
+  if (!config.OAUTH_ISSUER && !config.IDJAG_TRUSTED_ISSUER) {
     return new Response("OAuth not configured on this deployment", { status: 404 });
   }
 
@@ -28,9 +29,18 @@ export async function GET(): Promise<Response> {
   const allScopes = new Set<string>();
   for (const s of servers) for (const scope of s.effectiveScopes) allScopes.add(scope);
 
+  // Union of issuers actually in use: the external IdP for `oauth` rows, the
+  // embedded AS for `enterprise_oauth` rows.
+  const issuers = new Set<string>();
+  for (const s of servers) {
+    if (s.authMode === "oauth" && config.OAUTH_ISSUER) issuers.add(config.OAUTH_ISSUER);
+    if (s.authMode === "enterprise_oauth") issuers.add(asIssuer());
+  }
+  if (issuers.size === 0 && config.OAUTH_ISSUER) issuers.add(config.OAUTH_ISSUER);
+
   const body = {
     resource: config.PUBLIC_BASE_URL.replace(/\/+$/, ""),
-    authorization_servers: [config.OAUTH_ISSUER],
+    authorization_servers: [...issuers],
     bearer_methods_supported: ["header"],
     scopes_supported: [...allScopes].sort(),
     // Per-resource discovery — clients walk these for the precise scope

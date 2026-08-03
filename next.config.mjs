@@ -142,6 +142,10 @@ const nextConfig = {
         source: "/.well-known/oauth-protected-resource/mcp/:slug",
         destination: "/api/oauth-protected-resource/mcp/:slug",
       },
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: "/api/oauth-authorization-server",
+      },
     ];
   },
 };

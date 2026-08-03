@@ -10,6 +10,10 @@ import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
  *     `requiredScopes` array gates access — `null` inherits the
  *     deployment-wide `OAUTH_DEFAULT_SCOPES`, `[]` is an explicit "no scope
  *     check" override, and a non-empty array fully replaces the default.
+ *   - `enterprise_oauth`: enterprise-managed authorization (MCP SEP-990 /
+ *     ID-JAG). Tokens are minted by Ladan's embedded AS in exchange for an
+ *     IdP-issued ID-JAG assertion and verified against the local AS issuer.
+ *     Same `requiredScopes` / `grantId` semantics as `oauth`.
  *   - `none`: no authentication. The endpoint is publicly callable; intended
  *     for local development and intentionally-open tool surfaces. Caller
  *     identity is null on every request.
@@ -23,8 +27,13 @@ export const McpServerAuthSchema = z
       /**
        * Backing grant whose collection ceiling + ABAC bindings narrow what a
        * verified JWT identity reaches. `null` ⇒ unscoped (the whole corpus).
-       * Only meaningful in oauth mode; the grant's bearer is never presented.
+       * Only meaningful in the oauth modes; the grant's bearer is never presented.
        */
+      grantId: z.uuid().nullable().optional(),
+    }),
+    z.object({
+      mode: z.literal("enterprise_oauth"),
+      requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
       grantId: z.uuid().nullable().optional(),
     }),
     z.object({ mode: z.literal("none") }),
@@ -86,9 +95,9 @@ export const McpServerPublicSchema = z
       description:
         "Operator-facing free-text summary, shown in the admin UI listing/detail and used for filtering. Never sent over the MCP wire. Empty string when unset.",
     }),
-    authMode: z.enum(["api_key", "oauth", "none"]).openapi({
+    authMode: z.enum(["api_key", "oauth", "enterprise_oauth", "none"]).openapi({
       description:
-        "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs and honours `requiredScopes` (null = inherit deployment defaults); `none` is publicly callable with no auth.",
+        "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs against the deployment IdP; `enterprise_oauth` validates tokens minted by Ladan's embedded AS (ID-JAG exchange); both honour `requiredScopes` (null = inherit deployment defaults); `none` is publicly callable with no auth.",
     }),
     requiredScopes: z.array(z.string()).nullable().openapi({
       description:

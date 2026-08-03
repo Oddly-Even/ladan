@@ -831,12 +831,17 @@ export const mcpServer = pgTable("mcp_server", {
    *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
    *     token and flows into ToolContext.caller. `requiredScopes` gates
    *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
+   *   - `enterprise_oauth` — enterprise-managed authorization (MCP SEP-990 /
+   *     ID-JAG): tokens are minted by Ladan's own embedded AS
+   *     (`/api/oauth/token`) in exchange for an IdP-issued ID-JAG assertion,
+   *     and verified against the local AS issuer. Same identity/scope/ABAC
+   *     semantics as `oauth`; only the issuer differs.
    *   - `none` — no authentication. Every inbound request is accepted; the
    *     endpoint is publicly callable. Intended for local development and
    *     for servers that intentionally expose a fully-open tool surface.
    *     Caller identity is null; `requiredScopes` is ignored.
    */
-  authMode: text("auth_mode", { enum: ["api_key", "oauth", "none"] })
+  authMode: text("auth_mode", { enum: ["api_key", "oauth", "enterprise_oauth", "none"] })
     .notNull()
     .default("api_key"),
   /**
@@ -888,6 +893,41 @@ export const mcpServer = pgTable("mcp_server", {
   dcat: jsonb("dcat").$type<DcatEndpointConfig | null>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Signing keys for Ladan's embedded OAuth authorization server (the ID-JAG
+ * token endpoint, `src/lib/auth/as/`). One row per key; exactly one `active`
+ * row signs new access tokens. Retired keys stay published in the local JWKS
+ * (`/api/oauth/jwks`) until every token they signed has expired, then get
+ * pruned by the rotation script (`scripts/rotate-as-key.ts`).
+ *
+ * The private key is a PKCS8 PEM wrapped with `encryptString` (AES-256-GCM
+ * under APP_ENCRYPTION_KEY) — same at-rest posture as provider credentials.
+ * The public half is stored as a plain JWK so the JWKS route never touches
+ * the private material.
+ */
+export const asSigningKey = pgTable(
+  "as_signing_key",
+  {
+    /** JWK `kid`, also the JWS header value on minted tokens (e.g. `es256-<random>`). */
+    kid: text("kid").primaryKey(),
+    alg: text("alg", { enum: ["ES256"] })
+      .notNull()
+      .default("ES256"),
+    privateKeyEnc: bytea("private_key_enc").notNull(),
+    publicJwk: jsonb("public_jwk").$type<Record<string, unknown>>().notNull(),
+    status: text("status", { enum: ["active", "retired"] })
+      .notNull()
+      .default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("as_signing_key_one_active")
+      .on(t.status)
+      .where(sql`${t.status} = 'active'`),
+  ],
+);
 
 /**
  * API key (the **Access grant**): a first-class bearer credential operators

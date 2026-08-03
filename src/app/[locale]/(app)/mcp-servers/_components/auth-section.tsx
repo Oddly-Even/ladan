@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export type AuthMode = "api_key" | "oauth" | "none";
+export type AuthMode = "api_key" | "oauth" | "enterprise_oauth" | "none";
 
 /**
  * Per-server auth picker: `auth_mode` dropdown + tri-state oauth scope
@@ -55,22 +55,35 @@ export function AuthSection({
           <SelectTrigger id="t-auth-mode" className="w-full min-w-0">
             <SelectValue>
               {(v: unknown) =>
-                v === "oauth" ? t("oauth") : v === "none" ? t("none") : t("apiKey")
+                v === "oauth"
+                  ? t("oauth")
+                  : v === "enterprise_oauth"
+                    ? t("enterpriseOauth")
+                    : v === "none"
+                      ? t("none")
+                      : t("apiKey")
               }
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="api_key">{t("apiKey")}</SelectItem>
             <SelectItem value="oauth">{t("oauth")}</SelectItem>
+            <SelectItem value="enterprise_oauth">{t("enterpriseOauth")}</SelectItem>
             <SelectItem value="none">{t("none")}</SelectItem>
           </SelectContent>
         </Select>
         <p className="text-muted-foreground text-[11px] leading-relaxed">
-          {mode === "api_key" ? t("apiKeyHelp") : mode === "oauth" ? t("oauthHelp") : t("noneHelp")}
+          {mode === "api_key"
+            ? t("apiKeyHelp")
+            : mode === "oauth"
+              ? t("oauthHelp")
+              : mode === "enterprise_oauth"
+                ? t("enterpriseOauthHelp")
+                : t("noneHelp")}
         </p>
       </div>
 
-      {mode === "oauth" ? (
+      {mode === "oauth" || mode === "enterprise_oauth" ? (
         <div className="border-border bg-surface-2/40 mt-1 grid gap-3 rounded-md border p-3">
           <label className="flex items-start gap-2 text-sm">
             <input

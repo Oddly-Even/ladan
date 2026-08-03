@@ -45,7 +45,7 @@ export function DcatPanel({
   initialConfig,
 }: {
   serverSlug: string;
-  authMode: "api_key" | "oauth" | "none";
+  authMode: "api_key" | "oauth" | "enterprise_oauth" | "none";
   publicBaseUrl: string;
   initialConfig: DcatEndpointConfig | null;
 }) {

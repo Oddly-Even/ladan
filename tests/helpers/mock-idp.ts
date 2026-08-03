@@ -29,14 +29,36 @@ export type MockIdpClaims = {
   kidOverride?: string | null;
   /** Override the `alg` header (e.g. to test rejected algorithms). */
   algOverride?: string;
+  /**
+   * JWS `typ` header. Omitted by default (plain JWT); `signIdJag` sets
+   * `oauth-id-jag+jwt` unless this overrides it (`null` = force-omit, a
+   * string = that value — e.g. `"JWT"` for the ID-token-confusion test).
+   */
+  typOverride?: string | null;
   /** Arbitrary extra claims (e.g. `roles`, `groups`, `realm_access`) for claim-path tests. */
   extraClaims?: Record<string, unknown>;
+};
+
+/** Claims for an ID-JAG assertion (draft-ietf-oauth-identity-assertion-authz-grant). */
+export type MockIdJagClaims = MockIdpClaims & {
+  /** Requesting app's client id at the IdP (`client_id` claim). */
+  clientId: string;
+  /** Target MCP resource identifier (`resource` claim). */
+  resource: string;
+  /** Assertion id; defaults to a random UUID. `null` = omit (negative tests). */
+  jti?: string | null;
 };
 
 export type MockIdp = {
   issuer: string;
   jwksUrl: string;
   signToken: (claims: MockIdpClaims) => Promise<string>;
+  /**
+   * Mint an ID-JAG assertion: `typ: "oauth-id-jag+jwt"` header (unless
+   * `typOverride`) + `client_id` / `jti` / `resource` claims. `audience`
+   * should be the resource app's AS issuer, NOT the MCP resource.
+   */
+  signIdJag: (claims: MockIdJagClaims) => Promise<string>;
   /** Sign a token with a fresh keypair NOT served by /jwks — for bad-sig tests. */
   signWithForeignKey: (claims: MockIdpClaims) => Promise<string>;
   close: () => Promise<void>;
@@ -95,8 +117,11 @@ export async function startMockIdp(): Promise<MockIdp> {
         : {}),
       ...(claims.scope !== undefined ? { scope: claims.scope } : {}),
     });
-    const header: { alg: string; kid?: string } = { alg: claims.algOverride ?? "RS256" };
+    const header: { alg: string; kid?: string; typ?: string } = {
+      alg: claims.algOverride ?? "RS256",
+    };
     if (kid !== null) header.kid = kid;
+    if (claims.typOverride != null) header.typ = claims.typOverride;
     builder.setProtectedHeader(header);
     builder.setIssuer(claims.issuerOverride ?? issuer);
     builder.setAudience(claims.audience);
@@ -107,11 +132,30 @@ export async function startMockIdp(): Promise<MockIdp> {
     return builder.sign(key);
   }
 
+  function idJagAsPlainClaims(claims: MockIdJagClaims): MockIdpClaims {
+    return {
+      ...claims,
+      // Default the typ header to the ID-JAG media type; `typOverride` (incl.
+      // explicit null) still wins for negative tests.
+      typOverride: "typOverride" in claims ? claims.typOverride : "oauth-id-jag+jwt",
+      extraClaims: {
+        ...(claims.extraClaims ?? {}),
+        client_id: claims.clientId,
+        resource: claims.resource,
+        ...(claims.jti === null ? {} : { jti: claims.jti ?? crypto.randomUUID() }),
+      },
+    };
+  }
+
   return {
     issuer,
     jwksUrl,
     signToken: (claims) =>
       signWith(privateKey as KeyObject, claims.kidOverride ?? DEFAULT_KID, claims),
+    signIdJag: (claims) => {
+      const plain = idJagAsPlainClaims(claims);
+      return signWith(privateKey as KeyObject, plain.kidOverride ?? DEFAULT_KID, plain);
+    },
     signWithForeignKey: async (claims) => {
       const foreign = await generateKeyPair("RS256", { extractable: true });
       return signWith(foreign.privateKey as KeyObject, claims.kidOverride ?? DEFAULT_KID, claims);

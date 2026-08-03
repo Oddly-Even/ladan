@@ -1,12 +1,15 @@
 # OAuth resource-server setup
 
-Ladan runs each MCP server in one of three auth modes. **`api_key`**
+Ladan runs each MCP server in one of four auth modes. **`api_key`**
 (the default) accepts any Access grant whose surfaces include `mcp`
 (see [Access model](access-model.md)), fine for machine-to-machine
 clients with no end-user identity. **`none`** is open. **OAuth** validates
 inbound JWTs against the deployment's configured IdP, surfaces the caller's
-identity to tools, and gates per-server access by scope. This doc walks
-through the OAuth side end-to-end.
+identity to tools, and gates per-server access by scope.
+**`enterprise_oauth`** is the OAuth pipeline with Ladan's embedded
+authorization server as the issuer: the enterprise IdP grants an ID-JAG
+assertion and Ladan's token endpoint exchanges it for the access token
+(section 9). This doc walks through the OAuth side end-to-end.
 
 Implementation is generic per the MCP authorization spec (RFC 9728
 Protected Resource Metadata + standard OAuth 2.1 JWT verification). Any
@@ -227,7 +230,129 @@ If the broker logs "MCP server PRM lists authorization_servers=(X) but
 server is configured for issuer Y", that's the canonical issuer
 mismatch described in step 2.
 
-## 9. Appendix: Keycloak walkthrough
+## 9. Enterprise-managed authorization (ID-JAG)
+
+The broker pattern in section 8 assumes the upstream host exchanges tokens
+at the same IdP that Ladan trusts. Enterprise-managed authorization (the MCP
+SEP-990 extension, shipped by Okta as Cross App Access) inverts the last hop:
+the enterprise IdP issues an Identity Assertion JWT Authorization Grant
+(ID-JAG), and **Ladan's own embedded authorization server** exchanges it for
+a Ladan-signed access token. The IdP stays the policy point for which apps
+and users reach Ladan. Ladan stays the policy point for scopes and
+collection reach.
+
+Use `auth_mode='oauth'` when the calling host presents IdP-issued JWTs
+directly. Use `auth_mode='enterprise_oauth'` when the calling host speaks
+the ID-JAG profile (RFC 7523 jwt-bearer exchange against the resource app's
+AS). Both modes share the scope model (section 5), the audience strategy
+(section 6), the backing grant, and end-user access narrowing.
+
+### 9a. How the exchange works
+
+1. The requesting app (the MCP host) walks Ladan's PRM doc, finds
+   `authorization_servers` pointing at Ladan itself, fetches
+   `/.well-known/oauth-authorization-server`, and detects
+   `authorization_grant_profiles_supported: ["urn:ietf:params:oauth:grant-profile:id-jag"]`.
+2. The app performs RFC 8693 token exchange at the enterprise IdP with
+   `requested_token_type=urn:ietf:params:oauth:token-type:id-jag`,
+   `audience=<Ladan's AS issuer>`, and `resource=<the /mcp/{slug} URL>`.
+3. The app POSTs the returned assertion to Ladan's token endpoint
+   (`/api/oauth/token`) with
+   `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`, `assertion`,
+   and `client_id`.
+4. Ladan validates the assertion against the IdP's JWKS: the
+   `typ: "oauth-id-jag+jwt"` header (an ordinary ID token is rejected),
+   issuer, audience (Ladan's AS issuer, not the resource), expiry,
+   single-use `jti` (replay protection backed by Redis), and the
+   `client_id` binding between the POST parameter and the assertion claim.
+5. Ladan mints an ES256 access token: `iss` = the AS issuer, `aud` = the
+   `resource` claim, `sub`/`email`/`name` carried through from the
+   assertion, `scope` = the assertion's scope intersected with the slug's
+   effective scopes. TTL is `AS_ACCESS_TOKEN_TTL_SECONDS` (default 300).
+   There are no refresh tokens. The app exchanges a fresh ID-JAG instead.
+6. The app calls `/mcp/{slug}` with the minted token. The resource-server
+   verifier accepts it through a local-JWKS short circuit (no HTTP
+   self-call), and identity, scope gating, audit actor, and access
+   narrowing behave exactly as in `oauth` mode.
+
+Every successful mint writes an `oauth.token.issue` audit row with the
+end-user as actor.
+
+### 9b. Setup
+
+```sh
+# Issuer of the ID-JAG assertions (the enterprise IdP). Falls back to
+# OAUTH_ISSUER, so a single-IdP deployment sets nothing extra.
+IDJAG_TRUSTED_ISSUER=https://acme.okta.com
+
+# Optional, mirrors OAUTH_JWKS_URI: backchannel JWKS URL for the ID-JAG
+# issuer when its canonical hostname isn't reachable from the server.
+# IDJAG_JWKS_URI=
+
+# Optional allowlist of requesting-app client ids. Empty accepts any app
+# the IdP granted an ID-JAG to (the IdP is the policy point).
+# IDJAG_ALLOWED_CLIENT_IDS=
+
+# Optional issuer identifier override for the embedded AS. Defaults to
+# PUBLIC_BASE_URL, which is right for almost every deployment.
+# AS_ISSUER=
+
+# Optional minted-token TTL in seconds (60..3600, default 300).
+# AS_ACCESS_TOKEN_TTL_SECONDS=300
+```
+
+Then create or switch an MCP server to `auth_mode='enterprise_oauth'` (UI:
+the Authentication picker, API: `auth: { mode: "enterprise_oauth" }`). The
+boot validator refuses startup when enterprise rows exist but neither
+`IDJAG_TRUSTED_ISSUER` nor `OAUTH_ISSUER` is set.
+
+Verify discovery:
+
+```sh
+curl -s $BASE/.well-known/oauth-authorization-server | jq
+curl -s $BASE/api/oauth/jwks | jq
+curl -s $BASE/.well-known/oauth-protected-resource/mcp/<slug> | jq .authorization_servers
+```
+
+### 9c. Signing keys and rotation
+
+The embedded AS signs with an ES256 key stored in the `as_signing_key`
+table, private half encrypted under `APP_ENCRYPTION_KEY`. The first key
+generates itself at boot (or on the first JWKS fetch). To rotate:
+
+```sh
+docker exec ladan-dev bash -lc "cd /workspace && bun run as:rotate-key"
+```
+
+The old key retires but stays published in the JWKS until every token it
+signed has expired, then the next rotation run prunes it. Running replicas
+pick up the new key within about a minute.
+
+### 9d. Okta (Cross App Access) registration
+
+1. Enable the Cross App Access feature in the Okta admin console
+   (Settings → Features, Early Access on some org types).
+2. Expose Ladan publicly and set `PUBLIC_BASE_URL` to that origin. Okta
+   fetches `/.well-known/oauth-authorization-server` during registration,
+   and the AS issuer, PRM audiences, and metadata must all agree on the
+   same canonical origin (the byte-for-byte issuer discipline from
+   section 8 applies here too).
+3. Set `IDJAG_TRUSTED_ISSUER=https://<org>.okta.com` (the org authorization
+   server issues ID-JAGs, not a custom AS).
+4. In Okta admin, register Ladan as a Cross App Access resource
+   application using the AS issuer URL, then register the requesting app
+   and enable the connection requester → Ladan for the assigned users.
+5. Negative checks worth running: an unassigned user gets no ID-JAG from
+   Okta, a replayed assertion returns `invalid_grant`, and an ID-JAG minted
+   for a different resource is rejected at the token endpoint.
+
+Source: `src/lib/auth/as/`, `src/app/api/oauth/token/route.ts`,
+`src/app/api/oauth-authorization-server/route.ts`,
+`src/app/api/oauth/jwks/route.ts`, `scripts/rotate-as-key.ts`,
+`tests/integration/as-token-endpoint.test.ts`,
+`tests/integration/enterprise-oauth-e2e.test.ts`.
+
+## 10. Appendix: Keycloak walkthrough
 
 Recipe that's been verified end-to-end in this repo's dev environment.
 
@@ -296,7 +421,7 @@ Never use the password grant for real users. It bypasses MFA and
 exposes credentials to the relying party. This is for round-tripping
 the verifier locally.
 
-## 10. Common failures and what to look for
+## 11. Common failures and what to look for
 
 The `WWW-Authenticate` header on 401/403 responses carries everything
 you need to diagnose. Three patterns cover almost all setup issues:

@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import type { ServiceRef } from "@/lib/services/relations";
 import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
-type AuthMode = "api_key" | "oauth" | "none";
+type AuthMode = "api_key" | "oauth" | "enterprise_oauth" | "none";
 
 /**
  * A grant row for the endpoint panel. With no server axis, every active grant
@@ -53,7 +53,9 @@ export async function KeysWithAccessPanel({
             <ShieldOff className="text-muted-foreground size-4" strokeWidth={1.5} />
             <span className="text-foreground text-sm font-medium">{t("notGovernedTitle")}</span>
             <span className="text-muted-foreground text-[12px]">
-              {authMode === "oauth" ? t("notGovernedOauth") : t("notGovernedPublic")}
+              {authMode === "oauth" || authMode === "enterprise_oauth"
+                ? t("notGovernedOauth")
+                : t("notGovernedPublic")}
             </span>
           </div>
         </Card>

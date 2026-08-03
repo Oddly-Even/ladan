@@ -26,4 +26,10 @@ export async function register(): Promise<void> {
   await ensureSystemTemplateServers().catch((err: unknown) => {
     logger.warn({ err }, "ensureSystemTemplateServers failed at boot");
   });
+  // Embedded-AS signing key (ID-JAG token endpoint). Same best-effort posture;
+  // no-ops unless the deployment has an ID-JAG issuer configured.
+  const { ensureSigningKeyIfConfigured } = await import("./lib/auth/as/keys");
+  await ensureSigningKeyIfConfigured().catch((err: unknown) => {
+    logger.warn({ err }, "ensureSigningKeyIfConfigured failed at boot");
+  });
 }

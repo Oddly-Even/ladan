@@ -305,6 +305,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                   { value: "all", label: t("filters.allAuth") },
                   { value: "api_key", label: t("filters.apiKey") },
                   { value: "oauth", label: t("filters.oauth") },
+                  { value: "enterprise_oauth", label: t("filters.enterpriseOauth") },
                   { value: "none", label: t("filters.none") },
                 ],
               },

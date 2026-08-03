@@ -17,8 +17,11 @@ export async function assertOAuthBootConfig(): Promise<void> {
   if (!databaseUrl) return; // db not configured here — leave the DB-level error to surface elsewhere
 
   const issuerSet = (process.env.OAUTH_ISSUER ?? "").length > 0;
-  // No oauth rows means no constraint — skip the lookup entirely if the
-  // env is set OR the table is empty.
+  // Enterprise-managed auth (ID-JAG) accepts either its own issuer var or
+  // the shared OAUTH_ISSUER fallback.
+  const idJagIssuerSet = issuerSet || (process.env.IDJAG_TRUSTED_ISSUER ?? "").length > 0;
+  // No oauth/enterprise rows means no constraint — skip the lookup entirely
+  // when both issuer requirements are already satisfiable.
   if (issuerSet) {
     logger.info(
       {
@@ -33,19 +36,28 @@ export async function assertOAuthBootConfig(): Promise<void> {
   // Cheap one-off query; we don't need to keep the pool open.
   const client = postgres(databaseUrl, { max: 1, idle_timeout: 1 });
   try {
-    const rows = await client<{ count: string }[]>`
-      SELECT COUNT(*)::text AS count
+    const rows = await client<{ mode: string; count: string }[]>`
+      SELECT auth_mode AS mode, COUNT(*)::text AS count
       FROM mcp_server
-      WHERE auth_mode = 'oauth'
+      WHERE auth_mode IN ('oauth', 'enterprise_oauth')
+      GROUP BY auth_mode
     `;
-    const count = Number(rows[0]?.count ?? "0");
-    if (count > 0) {
+    const oauthCount = Number(rows.find((r) => r.mode === "oauth")?.count ?? "0");
+    const enterpriseCount = Number(rows.find((r) => r.mode === "enterprise_oauth")?.count ?? "0");
+    if (oauthCount > 0) {
       logger.fatal(
-        { oauthServerCount: count },
+        { oauthServerCount: oauthCount },
         "OAUTH_ISSUER is unset but oauth-mode MCP servers exist — refusing to start",
       );
       // Explicit non-zero exit so process orchestrators (docker, k8s)
       // restart-loop until the operator fixes the config.
+      process.exit(78); // EX_CONFIG
+    }
+    if (enterpriseCount > 0 && !idJagIssuerSet) {
+      logger.fatal(
+        { enterpriseOauthServerCount: enterpriseCount },
+        "Neither IDJAG_TRUSTED_ISSUER nor OAUTH_ISSUER is set but enterprise_oauth-mode MCP servers exist — refusing to start",
+      );
       process.exit(78); // EX_CONFIG
     }
   } catch (err) {

@@ -146,8 +146,8 @@ export function NewEndpointDialog({
     setSubmitting(true);
     try {
       const auth =
-        authMode === "oauth"
-          ? { mode: "oauth" as const, ...(inherit ? {} : { requiredScopes: scopes }), grantId }
+        authMode === "oauth" || authMode === "enterprise_oauth"
+          ? { mode: authMode, ...(inherit ? {} : { requiredScopes: scopes }), grantId }
           : { mode: authMode };
       const created = await createServerFromTemplateAction({
         slug,

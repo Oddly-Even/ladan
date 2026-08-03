@@ -18,7 +18,7 @@ export type McpServerTableRow = {
   slug: string;
   name: string;
   templateId: string | null;
-  authMode: "api_key" | "oauth" | "none";
+  authMode: "api_key" | "oauth" | "enterprise_oauth" | "none";
   requiredScopes: string[] | null;
   tags: ResourceTagRow[];
   collectionCount: number;

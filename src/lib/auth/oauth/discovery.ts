@@ -16,7 +16,9 @@
  * air-gapped deployments and non-OIDC OAuth servers that don't expose
  * `/.well-known/openid-configuration` at all. See docs/oauth.md.
  */
-import { createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
+import { createLocalJWKSet, createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
+import { asIssuer } from "@/lib/auth/as/issuer";
+import { localJwksDocument } from "@/lib/auth/as/keys";
 import { logger } from "@/lib/logger";
 import { OAuthVerificationError } from "./types";
 
@@ -46,6 +48,19 @@ export async function getJwks(
       "oauth: jwks cache hit",
     );
     return cached.jwks;
+  }
+
+  // Local-issuer short-circuit: tokens minted by Ladan's own embedded AS
+  // (enterprise_oauth mode) verify against the `as_signing_key` table
+  // directly — no HTTP self-call, which would deadlock a single-worker dev
+  // server. Same cache + TTL as remote issuers, so key rotation propagates
+  // within DISCOVERY_TTL_MS (and `_resetDiscoveryCache` covers tests).
+  if (issuer === asIssuer()) {
+    const jwks = createLocalJWKSet(
+      (await localJwksDocument()) as Parameters<typeof createLocalJWKSet>[0],
+    );
+    cache.set(issuer, { jwksUri: "local:as_signing_key", jwks, expiresAt: now + DISCOVERY_TTL_MS });
+    return jwks;
   }
 
   const jwksUri = jwksUriOverride ?? (await discoverJwksUri(issuer));

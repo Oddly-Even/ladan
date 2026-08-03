@@ -217,7 +217,11 @@ export default async function McpServerDetailPage({
           <div className="grid gap-4">
             <ConnectPanel
               mcpEndpoint={endpoint}
-              openApiUrl={server.authMode === "oauth" ? null : `${endpoint}/openapi.json`}
+              openApiUrl={
+                server.authMode === "oauth" || server.authMode === "enterprise_oauth"
+                  ? null
+                  : `${endpoint}/openapi.json`
+              }
               authMode={server.authMode}
               defaultExposure={template?.discoveryConfig?.enabled ? "discovery" : "flat"}
               docsUrl={DOCS_OPENWEBUI_URL}

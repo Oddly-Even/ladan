@@ -17,7 +17,7 @@ import { McpIcon } from "@/components/mcp-icon";
 // Structural icon type satisfied by both lucide icons and our brand McpIcon.
 type IconComponent = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
-type AuthMode = "api_key" | "oauth" | "none";
+type AuthMode = "api_key" | "oauth" | "enterprise_oauth" | "none";
 
 type ExposureLabelKey =
   | "exposureCode"
@@ -54,7 +54,7 @@ export function ConnectPanel({
   needsBridge: boolean;
 }) {
   const t = useTranslations("McpServers.protocols.connect");
-  const projectable = authMode !== "oauth";
+  const projectable = authMode !== "oauth" && authMode !== "enterprise_oauth";
 
   // The non-default `?tools=` variants, copyable below the MCP URL. The bare
   // URL already serves the default, so it is not repeated here.

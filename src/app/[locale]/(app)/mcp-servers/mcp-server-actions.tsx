@@ -22,7 +22,7 @@ type Props = {
   slug: string;
   toolCount: number;
   /** Read-only — gates the (oauth-only) scopes editor; the name is edited inline in the header. */
-  authMode: "api_key" | "oauth" | "none";
+  authMode: "api_key" | "oauth" | "enterprise_oauth" | "none";
   /**
    * Current per-server scopes. `null` means "inherits OAUTH_DEFAULT_SCOPES"; `[]` means
    * "no scope check" override; non-empty array is the explicit replacement list.
@@ -109,7 +109,7 @@ export function McpServerActions({ slug, toolCount, authMode, requiredScopes }: 
           }
         />
         <DropdownMenuContent align="end">
-          {authMode === "oauth" ? (
+          {authMode === "oauth" || authMode === "enterprise_oauth" ? (
             <>
               <DropdownMenuItem onClick={() => setEditing(true)}>
                 <Pencil />

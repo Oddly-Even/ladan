@@ -47,7 +47,8 @@
     "db:reset-content": "bun scripts/reset-content.ts",
     "owui:clean": "bun scripts/clean-owui.ts",
     "gaps:mine": "bun scripts/gaps-mine.ts",
-    "pii:backfill": "bun scripts/pii-backfill.ts"
+    "pii:backfill": "bun scripts/pii-backfill.ts",
+    "as:rotate-key": "bun scripts/rotate-as-key.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.77",
