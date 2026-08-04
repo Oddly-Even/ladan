@@ -262,6 +262,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const attentionByCollection = new Map(sourceAttention.map((s) => [s.collectionId, s.count]));
 
   const liveChannels = channels.filter((c) => !c.grantRevoked);
+  const purposeMissing = lifecycle.recommendations.some((r) => r.kind === "purposeMissing");
   const audienceMissing = lifecycle.recommendations.some((r) => r.kind === "audienceMissing");
 
   const editDialogProps = {
@@ -310,18 +311,34 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         }
         subtitle={
           <span className="grid gap-1.5">
-            <span>{detail.purpose}</span>
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {detail.purpose ?? t("detail.meta.noPurpose")}
+              {!detail.purpose && canManage ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <EditServiceDialog
+                    {...editDialogProps}
+                    triggerVariant="link"
+                    triggerLabel={t("detail.meta.setPurpose")}
+                    focusPurpose
+                  />
+                </>
+              ) : null}
+            </span>
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
               <span className="inline-flex items-center gap-1.5">
                 <Users className="size-3.5" strokeWidth={1.75} aria-hidden />
                 {detail.audience ?? t("detail.meta.noAudience")}
                 {!detail.audience && canManage ? (
-                  <EditServiceDialog
-                    {...editDialogProps}
-                    triggerVariant="link"
-                    triggerLabel={t("detail.meta.setAudience")}
-                    focusAudience
-                  />
+                  <>
+                    <span aria-hidden>·</span>
+                    <EditServiceDialog
+                      {...editDialogProps}
+                      triggerVariant="link"
+                      triggerLabel={t("detail.meta.setAudience")}
+                      focusAudience
+                    />
+                  </>
                 ) : null}
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -363,7 +380,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         <MigrationReviewCard
           slug={detail.slug}
           checks={{
-            purpose: !detail.purpose.startsWith("Importerad från åtkomsten"),
+            purpose: Boolean(
+              detail.purpose && !detail.purpose.startsWith("Importerad från åtkomsten"),
+            ),
             audience: Boolean(detail.audience?.trim()),
             unambiguous: detail.channels.length === 1,
             destination:
@@ -400,12 +419,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             statsByCollection={statsByCollection}
             canManage={canManage}
             editDialogProps={editDialogProps}
+            purposeMissing={purposeMissing}
             audienceMissing={audienceMissing}
             t={t}
             format={format}
           />
           <NextStepCard
             overview={overview}
+            purposeMissing={purposeMissing}
             audienceMissing={audienceMissing}
             canManage={canManage}
             editDialogProps={editDialogProps}
@@ -749,7 +770,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                           slug={detail.slug}
                           apiKeyId={channel.apiKeyId}
                           channelLabel={channel.label}
+                          mode={channel.mode}
                           active={!channel.grantRevoked}
+                          endpoints={endpoints}
                         />
                       ) : null}
                     </div>
@@ -927,15 +950,17 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
 }
 
 /**
- * The readiness checklist: three requirements + the non-blocking audience
- * recommendation. Every `ServiceReadinessIssue` surfaces under exactly one row
- * (see `rowForIssue`), so nothing the old issue list showed can get lost.
+ * The readiness checklist: three requirements + the non-blocking purpose and
+ * audience recommendations. Every `ServiceReadinessIssue` surfaces under
+ * exactly one row (see `rowForIssue`), so nothing the old issue list showed
+ * can get lost.
  */
 function ChecklistCard({
   overview,
   statsByCollection,
   canManage,
   editDialogProps,
+  purposeMissing,
   audienceMissing,
   t,
   format,
@@ -944,6 +969,7 @@ function ChecklistCard({
   statsByCollection: Map<string, { sourceCount: number; lastCrawlStartedAt: Date | null }>;
   canManage: boolean;
   editDialogProps: React.ComponentProps<typeof EditServiceDialog>;
+  purposeMissing: boolean;
   audienceMissing: boolean;
   t: ServicesT;
   format: Formatter;
@@ -1026,38 +1052,71 @@ function ChecklistCard({
           detail={detail}
           t={t}
         />
+        {purposeMissing ? (
+          <RecommendationRow
+            title={t("detail.checklist.purposeTitle")}
+            sub={t("detail.checklist.purposeSub")}
+            action={
+              canManage ? (
+                <EditServiceDialog
+                  {...editDialogProps}
+                  triggerVariant="link"
+                  triggerLabel={t("detail.checklist.purposeAction")}
+                  focusPurpose
+                />
+              ) : null
+            }
+          />
+        ) : null}
         {audienceMissing ? (
-          <div className="flex items-start justify-between gap-4 px-5 py-3.5">
-            <div className="flex min-w-0 items-start gap-3">
-              <span
-                aria-hidden
-                className="bg-brand-muted text-brand mt-0.5 grid size-5 shrink-0 place-items-center rounded-full"
-              >
-                <ArrowRight className="size-3" />
-              </span>
-              <div className="grid gap-0.5">
-                <span className="text-[14px] font-medium">
-                  {t("detail.checklist.audienceTitle")}
-                </span>
-                <span className="text-muted-foreground text-[12px] leading-relaxed">
-                  {t("detail.checklist.audienceSub")}
-                </span>
-              </div>
-            </div>
-            {canManage ? (
-              <span className="text-brand shrink-0 text-[12px] font-medium">
+          <RecommendationRow
+            title={t("detail.checklist.audienceTitle")}
+            sub={t("detail.checklist.audienceSub")}
+            action={
+              canManage ? (
                 <EditServiceDialog
                   {...editDialogProps}
                   triggerVariant="link"
                   triggerLabel={t("detail.checklist.audienceAction")}
                   focusAudience
                 />
-              </span>
-            ) : null}
-          </div>
+              ) : null
+            }
+          />
         ) : null}
       </div>
     </Card>
+  );
+}
+
+/** A non-blocking recommendation row under the requirements — nudge, not gate. */
+function RecommendationRow({
+  title,
+  sub,
+  action,
+}: {
+  title: string;
+  sub: string;
+  action: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 px-5 py-3.5">
+      <div className="flex min-w-0 items-start gap-3">
+        <span
+          aria-hidden
+          className="bg-brand-muted text-brand mt-0.5 grid size-5 shrink-0 place-items-center rounded-full"
+        >
+          <ArrowRight className="size-3" />
+        </span>
+        <div className="grid gap-0.5">
+          <span className="text-[14px] font-medium">{title}</span>
+          <span className="text-muted-foreground text-[12px] leading-relaxed">{sub}</span>
+        </div>
+      </div>
+      {action ? (
+        <span className="text-brand shrink-0 text-[12px] font-medium">{action}</span>
+      ) : null}
+    </div>
   );
 }
 
@@ -1134,11 +1193,13 @@ function ChecklistRow({
 
 /**
  * One recommended action, by priority: a blocking hole > the worst drift >
- * the audience recommendation > (all good) try the service in the playground.
- * Always rendered so the overview always answers "what should I do next?".
+ * the purpose recommendation > the audience recommendation > (all good) try
+ * the service in the playground. Always rendered so the overview always
+ * answers "what should I do next?".
  */
 function NextStepCard({
   overview,
+  purposeMissing,
   audienceMissing,
   canManage,
   editDialogProps,
@@ -1147,6 +1208,7 @@ function NextStepCard({
   t,
 }: {
   overview: ServiceOverview;
+  purposeMissing: boolean;
   audienceMissing: boolean;
   canManage: boolean;
   editDialogProps: React.ComponentProps<typeof EditServiceDialog>;
@@ -1178,6 +1240,17 @@ function NextStepCard({
     title = t("detail.nextStep.fixIssueTitle");
     body = content.text;
     cta = content.href ? <NextStepLink href={content.href} label={content.linkLabel} /> : null;
+  } else if (purposeMissing) {
+    title = t("detail.nextStep.purposeTitle");
+    body = t("detail.nextStep.purposeBody");
+    cta = canManage ? (
+      <EditServiceDialog
+        {...editDialogProps}
+        triggerVariant="outline"
+        triggerLabel={t("detail.nextStep.purposeCta")}
+        focusPurpose
+      />
+    ) : null;
   } else if (audienceMissing) {
     title = t("detail.nextStep.audienceTitle");
     body = t("detail.nextStep.audienceBody");

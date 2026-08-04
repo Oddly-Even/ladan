@@ -155,7 +155,10 @@ describe("applyGapRemediationCommand", () => {
     expect(tuned?.depth).toBe(3);
 
     // tune_retrieval: the paired knowledge endpoint now carries the reranker.
-    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-bygglov"));
+    const [paired] = await db
+      .select()
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, "knowledge-bygglov"));
     expect((paired?.parameterValues as Record<string, unknown>).rerank_model_id).toBe(rerankId);
 
     // create_space: the new space exists.

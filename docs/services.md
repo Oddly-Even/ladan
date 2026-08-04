@@ -18,7 +18,7 @@ Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `docume
 
 Three tables define the aggregate:
 
-- `service` — slug, name, purpose, optional audience/owner, lifecycle archive marker, the authoritative capability policy, persisted setup state, plus `origin` (`created` or `migrated`) and the migration review stamp (`migration_reviewed_at`/`_by`).
+- `service` — slug, name, optional purpose/audience/owner, lifecycle archive marker, the authoritative capability policy, persisted setup state, plus `origin` (`created` or `migrated`) and the migration review stamp (`migration_reviewed_at`/`_by`).
 - `service_collection` — the authoritative knowledge policy.
 - `service_channel` — one dedicated grant per channel, globally unique per grant, with an explicit mode:
   - `direct_mcp`
@@ -108,7 +108,7 @@ The service page leads with state, not building blocks:
 
 - A readiness checklist replaces a raw issue list. Every readiness issue surfaces under exactly one checklist row (knowledge or channels), and a tinted card recommends the single next step: fix a blocking hole, fix the worst drift, set an audience, or test the service.
 - **Behavior** is edited as three capability groups (Knowledge, Datasets, Tools) mapped over `capabilityScope`. Toggling a group writes the whole group through the update command, which re-syncs every live channel grant. Fine-grained capability selection stays in the edit dialog.
-- **Channels** show their stored mode as a badge (Direct MCP, managed integration, completion chat) plus an explicit note that the channel follows the service policy. Destructive actions live in per-row menus with visible guard reasons.
+- **Channels** show their stored mode as a badge (Direct MCP, managed integration, completion chat) plus an explicit note that the channel follows the service policy. Per-row menus carry the channel verbs with visible guard reasons: direct MCP channels offer key rotation (the new key is revealed once, in the same show-once dialog as publish), and the destructive unpublish/detach actions sit below it.
 - **Quality** shows three tiles: questions in the trailing 7 days, the grounded-answer share (queries with at least one source hit), and source health. The first two come from `query_signal` scoped to the service's channel grants and are empty when the query-tracking opt-in is off (fail-closed, same gate as the recorder).
 - **Technical details** is a collapsed panel that consolidates the generated grants, MCP endpoint URLs, and any chat endpoint, with links to the underlying registries for troubleshooting.
 
@@ -120,7 +120,7 @@ The start page (`/`) and `/services` read the same read model, `src/lib/services
 
 ## The builder
 
-The creation path is a full-page, resumable journey. `/services/new` collects name, purpose, audience, and owner; the moment that step is valid the service persists as a draft and the journey continues under `/services/[slug]/setup`. Draft creation also provisions a dedicated knowledge space named after the service and marks it as the content default, so the Knowledge step never starts empty. This is best effort: when no default embedding model is configured the draft still lands without a space and the Knowledge step's create card is the recovery path. `service.setup_state` persists the exact step, generic publication target, presentation labels, access acknowledgment, and explicit advanced space-only choice. Reloading therefore restores the operator's exact place instead of deriving a later step merely because documents already exist.
+The creation path is a full-page, resumable journey. `/services/new` collects a name plus optional purpose and audience (only the name gates the draft — a missing purpose surfaces later as a non-blocking checklist recommendation, like the audience); the moment the name is set the service persists as a draft and the journey continues under `/services/[slug]/setup`. Draft creation also provisions a dedicated knowledge space named after the service and marks it as the content default, so the Knowledge step never starts empty. This is best effort: when no default embedding model is configured the draft still lands without a space and the Knowledge step's create card is the recovery path. `service.setup_state` persists the exact step, generic publication target, presentation labels, access acknowledgment, and explicit advanced space-only choice. Reloading therefore restores the operator's exact place instead of deriving a later step merely because documents already exist.
 
 The setup steps:
 
@@ -135,9 +135,10 @@ Missing prerequisites (no default embedding model, an unconfigured integration) 
 
 `publish_service_channel` takes a destination union (`direct_mcp` or `integration` + target) and runs the orchestration in a fixed order:
 
-1. Mint a dedicated grant with exactly the service's collections and capabilities. Normal service workflows never widen or reuse an existing grant.
-2. Attach the channel with the publication intent and the access acknowledgment persisted, BEFORE any external call. A direct MCP destination attaches a `direct_mcp` channel with no target.
-3. An integration destination provisions through the integration adapter. Success clears the operation error; failure records `last_operation_error` on the channel (audited, never swallowed) and leaves the channel retryable. A direct MCP destination makes no external call and instead returns the one-time credential (the grant's cleartext plus the MCP endpoint URLs) for the show-once reveal.
+1. Pre-flight the endpoint reach. Each vendor adapter declares which endpoint auth modes it authenticates against (`endpointAuthModes`: static bearer everywhere, Eneo also per-user SSO for `enterprise_oauth` endpoints, direct MCP is bearer-only). A service whose endpoints all fall outside that set is rejected with `ENDPOINT_AUTH_UNSUPPORTED`, and knowledge wired into no endpoint at all with `NO_REACHABLE_ENDPOINT`, before anything is minted.
+2. Mint a dedicated grant with exactly the service's collections and capabilities. Normal service workflows never widen or reuse an existing grant.
+3. Attach the channel with the publication intent and the access acknowledgment persisted, BEFORE any external call. A direct MCP destination attaches a `direct_mcp` channel with no target.
+4. An integration destination provisions through the integration adapter. Success clears the operation error; failure records `last_operation_error` on the channel (audited, never swallowed) and leaves the channel retryable. A direct MCP destination makes no external call and instead returns the one-time credential (the grant's cleartext plus the MCP endpoint URLs) for the show-once reveal.
 
 After publication, edits to service knowledge or capabilities update each owned grant locally and automatically synchronize every managed integration. A downstream synchronization failure never rolls back the valid least-privilege local change: the affected channel records a failed `sync` operation and the service enters Attention. `sync_service_channel` retries from the recorded intent. `unpublish_service_channel` tears down downstream provisioning, revokes the dedicated grant, and removes the channel; a teardown failure keeps the channel with the error recorded.
 

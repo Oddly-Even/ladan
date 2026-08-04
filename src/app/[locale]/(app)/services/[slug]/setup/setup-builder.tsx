@@ -97,7 +97,7 @@ export type SetupIntegrationOption = DestinationIntegrationOption;
 type Props = {
   slug: string;
   name: string;
-  purpose: string;
+  purpose: string | null;
   capabilities: Capability[];
   knowledge: SetupKnowledge[];
   documentStats: ServiceDocumentStats;
@@ -255,7 +255,7 @@ export function SetupBuilder(props: Props) {
         backLabel={t("backToServices")}
         eyebrow={t("eyebrow")}
         title={props.name}
-        subtitle={props.purpose}
+        subtitle={props.purpose ?? undefined}
       />
 
       <div className="grid items-start gap-8 lg:grid-cols-[250px_minmax(0,1fr)]">

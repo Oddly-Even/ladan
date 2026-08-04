@@ -5,9 +5,10 @@
  * response shapes loose (Eneo's are versioned and carry many fields we don't
  * touch), name only what pairing uses, and round-trip the rest.
  *
- * Two surfaces are implemented: (1) pairing — registering a remote MCP server,
- * enabling it for the tenant with a bearer credential, syncing + approving its
- * tools, listing, and deleting; (2) outward grant→space provisioning — reading /
+ * Two surfaces are implemented: (1) registration — creating a remote MCP server
+ * (with its declared tool catalog), enabling it for the tenant with a bearer
+ * credential, syncing + approving its tools on bearer re-provision, listing,
+ * and deleting; (2) outward grant→space provisioning — reading /
  * creating spaces + assistants and enabling MCP servers/tools on them. Eneo
  * speaks native MCP over Streamable HTTP, so (unlike OpenWebUI) there is no
  * OpenAPI tool-server, bridge tool, or valve surface to drive.
@@ -30,11 +31,37 @@ export type EneoMcpServer = {
   [key: string]: unknown;
 };
 
+/**
+ * Eneo's credential model for a registered MCP server, rolled up from its
+ * two axes (`http_auth_type` × `auth_scope`): `static_bearer` is the classic
+ * stored service credential; `per_user` / `per_tenant` are Eneo's "SSO via
+ * the organisation's IdP" — its token broker mints an audience-bound token
+ * per caller via ID-JAG / RFC 8693 exchange, so no credential is stored.
+ */
+export type EneoAuthScope = "static_bearer" | "per_user" | "per_tenant";
+
+/** Eneo's `ExchangeProtocol` — how the broker exchanges tokens for SSO servers. */
+export type EneoExchangeProtocol = "auto" | "id_jag" | "rfc8693";
+
+/**
+ * One declared tool in the create-time catalog. Eneo persists these at
+ * registration instead of probing the remote's `tools/list` (which cannot work
+ * headlessly for SSO servers — the broker needs a signed-in user). At runtime
+ * Eneo exposes the intersection of the declared names and the endpoint's live
+ * authenticated `tools/list`, so names must match the wire exactly.
+ */
+export type EneoToolDeclaration = {
+  name: string;
+  title?: string;
+  description?: string;
+  input_schema?: Record<string, unknown>;
+};
+
 /** Body for `createMcpServer` — Eneo's `MCPServerCreate`. */
 export type EneoMcpServerCreate = {
   name: string;
   http_url: string;
-  /** "none" | "bearer". Pairing always uses "bearer" (the Ladan callback key). */
+  /** "none" | "bearer". Registration always uses "bearer" (static key or brokered SSO token). */
   http_auth_type: "none" | "bearer";
   description?: string;
   /**
@@ -42,8 +69,24 @@ export type EneoMcpServerCreate = {
    * (despite the "schema" name, the service reads it as credentials —
    * `auth_credentials.get("token")`). Pass `{ token }` so the probe authenticates;
    * the persisted tenant credential is set separately via `setMcpServerSettings`.
+   * Omit for SSO scopes — the broker mints tokens at call time instead.
    */
   http_auth_config_schema?: Record<string, unknown> | null;
+  /** Defaults to `static_bearer` when omitted. */
+  auth_scope?: EneoAuthScope;
+  /** SSO only: the enterprise IdP issuer the caller's session must come from. */
+  expected_idp_issuer?: string | null;
+  /** SSO only: the resource identifier the exchanged token is bound to. */
+  target_resource_or_scope?: string | null;
+  /** SSO only: pin the exchange flow (`auto` lets Eneo pick from discovery). */
+  exchange_protocol?: EneoExchangeProtocol;
+  /**
+   * Declared tool catalog, persisted at create in place of the old post-create
+   * sync + approve round-trip. Bounded server-side (max count, per-definition
+   * byte ceiling, unique names) — a violating catalog 400s and nothing is
+   * persisted. The UPDATE endpoint does not accept it.
+   */
+  tools?: EneoToolDeclaration[];
 };
 
 /** Eneo's `MCPServerCreateResponse` — `{ server, connection }`. */
@@ -66,6 +109,11 @@ export type EneoMcpServerUpdate = {
   http_auth_type?: "none" | "bearer";
   description?: string;
   http_auth_config_schema?: Record<string, unknown> | null;
+  auth_scope?: EneoAuthScope;
+  /** Explicit `null` clears the field (Eneo's switched-away-from-SSO semantics). */
+  expected_idp_issuer?: string | null;
+  target_resource_or_scope?: string | null;
+  exchange_protocol?: EneoExchangeProtocol;
 };
 
 /** Eneo's `MCPServerToolSyncResponse` — the pending changeset after a sync. */

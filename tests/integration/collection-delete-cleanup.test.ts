@@ -146,7 +146,10 @@ describe("deleteCollectionBySlug cleanup", () => {
     expect(colTags.length).toBe(0);
     const cols = await db.select().from(collection).where(eq(collection.id, colA.id));
     expect(cols.length).toBe(0);
-    const endpoints = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-del-a"));
+    const endpoints = await db
+      .select()
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, "knowledge-del-a"));
     expect(endpoints.length).toBe(0);
   });
 });

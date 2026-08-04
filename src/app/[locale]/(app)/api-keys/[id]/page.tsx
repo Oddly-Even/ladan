@@ -219,7 +219,12 @@ export default async function ApiKeyDetailPage({
   // set.
   const connections = await resolveGrantConnections(key, servers);
   const effectiveSlugs = new Set(effectiveEndpoints.map((e) => e.slug));
-  const connectEndpoints = connections.endpoints.filter((e) => effectiveSlugs.has(e.slug));
+  // The Connect panel's instructions are bearer-based, so oauth-mode endpoints
+  // (per-user JWTs — the grant is their backing scope, not their credential)
+  // stay out of it.
+  const connectEndpoints = connections.endpoints.filter(
+    (e) => effectiveSlugs.has(e.slug) && e.authMode === "api_key",
+  );
   const playgroundEndpoints = connectEndpoints.map((s) => ({ slug: s.slug, name: s.name }));
 
   // Which capabilities a reachable endpoint actually materializes a tool for —

@@ -46,6 +46,8 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   ROTATION_UNAVAILABLE: "rotationUnavailable",
   CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",
   CHANNEL_OPERATION_FAILED: "channelOperationFailed",
+  NO_REACHABLE_ENDPOINT: "noReachableEndpoint",
+  ENDPOINT_AUTH_UNSUPPORTED: "endpointAuthUnsupported",
 };
 
 export async function withServiceErrorTranslation<T>(run: () => Promise<T>): Promise<T> {

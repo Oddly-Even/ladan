@@ -41,6 +41,7 @@ import {
   apiKeyUserBinding,
   collection,
   grantTargetBinding,
+  mcpServer,
   resourceTag,
   serviceChannel,
 } from "@/lib/db/schema";
@@ -954,7 +955,15 @@ export async function revokeApiKey(id: string): Promise<ApiKeyPublic | null> {
     .set({ revokedAt: new Date() })
     .where(and(eq(apiKey.id, id), isNull(apiKey.revokedAt)))
     .returning();
-  if (row) invalidateApiKey(id);
+  if (row) {
+    // A revoked grant can no longer scope anything: detach it as the backing
+    // grant of any oauth-mode endpoint (`mcp_server.grant_id`). Leaving it
+    // would keep the endpoint's seat occupied against re-provisioning, and on
+    // the wire an unresolvable backing grant falls back to unscoped access —
+    // strictly wider than the revoked grant's ceiling.
+    await db.update(mcpServer).set({ grantId: null }).where(eq(mcpServer.grantId, id));
+    invalidateApiKey(id);
+  }
   return row ? publicShape(row) : null;
 }
 

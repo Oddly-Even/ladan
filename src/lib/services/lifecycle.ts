@@ -72,11 +72,13 @@ export type ServiceLifecycleIssue =
 
 /**
  * Non-blocking guidance — surfaced in the checklist and next-step card but
- * NEVER part of the state fold. A service is Redo without a målgrupp.
+ * NEVER part of the state fold. A service is Redo without a syfte or målgrupp.
  */
 export type ServiceRecommendation =
+  /** No purpose declared — co-managers can't see what the service is for. */
+  | { kind: "purposeMissing" }
   /** No audience declared — insights/evaluations can't be steered per group. */
-  { kind: "audienceMissing" };
+  | { kind: "audienceMissing" };
 
 /** Pipeline progress for the header ("Publicerad · indexerar 3/10"). */
 export type ServiceProgress = {
@@ -127,6 +129,8 @@ export type ServiceLifecycleInputs = {
   channels: ChannelLifecycleInput[];
   /** Sources needing attention per declared collection id. */
   sourceAttention: { collectionId: string; count: number }[];
+  /** Declared purpose; empty/null yields the purposeMissing recommendation. */
+  purpose: string | null;
   /** Declared audience; empty/null yields the audienceMissing recommendation. */
   audience: string | null;
   /** Document pipeline counts across the declared knowledge. */
@@ -291,6 +295,7 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
   if (ready + pending + failed === 0) issues.push({ kind: "noDocuments" });
 
   const recommendations: ServiceRecommendation[] = [];
+  if (!inputs.purpose?.trim()) recommendations.push({ kind: "purposeMissing" });
   if (!inputs.audience?.trim()) recommendations.push({ kind: "audienceMissing" });
 
   const progress: ServiceProgress = {

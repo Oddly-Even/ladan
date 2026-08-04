@@ -140,7 +140,7 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
 export async function createService(input: {
   slug: string;
   name: string;
-  purpose: string;
+  purpose?: string;
   audience?: string;
   capabilities?: ServiceRow["capabilityScope"];
   ownerUserId?: string | null;
@@ -151,7 +151,7 @@ export async function createService(input: {
     .values({
       slug: input.slug,
       name: input.name,
-      purpose: input.purpose,
+      purpose: input.purpose ?? null,
       audience: input.audience ?? null,
       capabilityScope: input.capabilities,
       ownerUserId: input.ownerUserId ?? null,

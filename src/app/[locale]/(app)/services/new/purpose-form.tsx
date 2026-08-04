@@ -32,7 +32,7 @@ export function PurposeForm({
   const [purpose, setPurpose] = useState("");
   const [audience, setAudience] = useState("");
 
-  const valid = name.trim().length > 0 && purpose.trim().length > 0;
+  const valid = name.trim().length > 0;
 
   function submit() {
     if (!valid || pending) return;
@@ -40,7 +40,7 @@ export function PurposeForm({
       try {
         const detail = await createServiceDraftAction({
           name: name.trim(),
-          purpose: purpose.trim(),
+          ...(purpose.trim() ? { purpose: purpose.trim() } : {}),
           ...(audience.trim() ? { audience: audience.trim() } : {}),
           ownerUserId,
         });
@@ -68,7 +68,7 @@ export function PurposeForm({
             onChange={(e) => setName(e.target.value)}
             placeholder={t("namePlaceholder")}
             maxLength={200}
-            autoFocus
+            aria-required
           />
         </div>
         <div className="grid gap-1.5">
@@ -121,6 +121,11 @@ export function PurposeForm({
       </Card>
 
       <div className="flex items-center justify-end gap-3">
+        {/* The blocking reason lives beside the button — same pattern as the
+            builder's knowledge step, so a disabled CTA is never unexplained. */}
+        {!valid ? (
+          <p className="text-muted-foreground text-[12px]">{t("nameRequiredHint")}</p>
+        ) : null}
         <Button type="submit" disabled={!valid || pending}>
           <Send className="size-3.5" aria-hidden />
           {pending ? t("creating") : t("createCta")}

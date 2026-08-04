@@ -101,7 +101,7 @@ Ladan is single-tenant per deployment. A multi-tenant upstream host still shares
 
 **Endpoints an upstream host typically calls:**
 
-- `POST /api/collections`: creates a Collection AND its **paired knowledge MCP endpoint** (slug `kb-<collection-slug>`, scoped to exactly that collection) in one transaction. With an operator session, the response is `{ collection, mcpServer: { id, slug, name, templateId, parameterValues, mcpEndpoint, createdAt } }`; grant access by minting an api_key with that collection in its ceiling (the management `create_api_key`, or the `/api-keys` UI).
+- `POST /api/collections`: creates a Collection AND its **paired knowledge MCP endpoint** (slug `knowledge-<collection-slug>`, scoped to exactly that collection) in one transaction. With an operator session, the response is `{ collection, mcpServer: { id, slug, name, templateId, parameterValues, mcpEndpoint, createdAt } }`; grant access by minting an api_key with that collection in its ceiling (the management `create_api_key`, or the `/api-keys` UI).
 - `DELETE /api/collections/{slug}`: deletes the Collection and its paired knowledge endpoint in one transaction. Endpoints the operator wired the collection into by hand persist (their materialization drops the now-unresolvable slug per request).
 - `GET /api/mcp-servers`: list every server in the deployment (metadata only). Used for diagnostics + reconnect.
 - `POST /api/mcp-servers`: generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.

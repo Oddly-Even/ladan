@@ -100,7 +100,7 @@ describe("applySpaceSetupCommand", () => {
     const [paired] = await db
       .select()
       .from(mcpServer)
-      .where(eq(mcpServer.slug, "kb-sundsvall-bygglov"));
+      .where(eq(mcpServer.slug, "knowledge-sundsvall-bygglov"));
     expect(paired).toBeTruthy();
 
     // Two crawl sources (Boverket crawl + Sundsvall e-service) + one dataset.
@@ -162,7 +162,7 @@ describe("applySpaceSetupCommand", () => {
     expect(result.slug).toBe("existing-space");
     // The result carries the existing space's paired endpoint, so the Reach/Test
     // phase retrieves from exactly this collection.
-    expect(result.mcpServerSlug).toBe("kb-existing-space");
+    expect(result.mcpServerSlug).toBe("knowledge-existing-space");
     expect(result.installed).toHaveLength(1);
     expect(result.installed[0]!.collectionSlug).toBe("existing-space");
 

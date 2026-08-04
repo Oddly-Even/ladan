@@ -146,7 +146,13 @@ function ServiceCard({
     // `interactive` is the Card primitive's own hover treatment (surface lift +
     // ring). A `hover:border-*` utility renders nothing here: the card draws
     // its edge with `ring-1`, and Tailwind's preflight sets `border: 0`.
-    <Card interactive className="group grid h-full grid-rows-[auto_1fr_auto] gap-4 px-5 pt-5 pb-0">
+    // `relative` anchors the footer link's stretched overlay: the pointer the
+    // hover treatment promises is honoured by the whole card navigating to the
+    // footer's state-specific action; inner links sit above it with z-10.
+    <Card
+      interactive
+      className="group relative grid h-full grid-rows-[auto_1fr_auto] gap-4 px-5 pt-5 pb-0"
+    >
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{detail.name}</h2>
@@ -155,7 +161,7 @@ function ServiceCard({
           </StatusBadge>
         </div>
         <p className="text-muted-foreground line-clamp-2 text-[13px] leading-relaxed">
-          {detail.purpose}
+          {detail.purpose ?? t("detail.meta.noPurpose")}
         </p>
       </div>
 
@@ -169,7 +175,7 @@ function ServiceCard({
               <Link
                 key={collection.collectionId}
                 href={`/collections/${collection.slug}`}
-                className="border-border-subtle bg-background hover:border-border inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px]"
+                className="border-border-subtle bg-background hover:border-border relative z-10 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px]"
               >
                 <Library className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
                 <span className="truncate">{collection.name}</span>
@@ -209,7 +215,7 @@ function ServiceCard({
               {" · "}
               <Link
                 href={`/services/${detail.slug}`}
-                className="text-foreground/80 hover:text-foreground underline underline-offset-4"
+                className="text-foreground/80 hover:text-foreground relative z-10 underline underline-offset-4"
               >
                 {t("card.audienceAdd")}
               </Link>
@@ -310,9 +316,12 @@ function CardFooter({
 
 function FooterLink({ href, label }: { href: string; label: string }) {
   return (
+    // Stretched link: the after-overlay fills the (relative) card, so a click
+    // anywhere follows the footer action. Hover anywhere underlines the label
+    // (`group-hover`), keeping the affordance and the feedback in one place.
     <Link
       href={href}
-      className="text-brand inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold underline-offset-4 hover:underline"
+      className="text-brand inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold underline-offset-4 group-hover:underline after:absolute after:inset-0 after:content-[''] hover:underline"
     >
       {label}
       <ArrowRight className="size-3.5" aria-hidden />

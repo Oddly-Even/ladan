@@ -131,7 +131,9 @@ function ServiceLedgerRow({
             {tServices(`detail.readiness.${state}`)}
           </StatusBadge>
         </div>
-        <p className="text-muted-foreground line-clamp-1 text-[13px]">{detail.purpose}</p>
+        <p className="text-muted-foreground line-clamp-1 text-[13px]">
+          {detail.purpose ?? tServices("detail.meta.noPurpose")}
+        </p>
         {issueText ? (
           <p className="flex items-start gap-1.5 text-[13px] leading-snug">
             {state === "attention" ? (

@@ -1,11 +1,12 @@
 /**
  * `resolveGrantConnections` — the collection → endpoint resolution that tells
- * an operator which URL(s) a grant actually connects to: every api_key-mode
+ * an operator which URL(s) a grant actually connects to: every authenticated
  * data endpoint whose template parameters reference a ceiling collection (the
- * paired knowledge endpoint at minimum). A grant with no collection ceiling
- * resolves to every api_key-mode data endpoint. System endpoints stay out of
- * the lists, except the management control plane for a grant that explicitly
- * carries the `management` capability.
+ * paired knowledge endpoint at minimum), tagged with its auth mode so
+ * consumers can filter to what their credential model supports. A grant with
+ * no collection ceiling resolves to every authenticated data endpoint.
+ * System endpoints stay out of the lists, except the management control plane
+ * for a grant that explicitly carries the `management` capability.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -15,7 +16,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers, updateMcpServer } from "@/lib/mcp/mcp-servers";
 import { ensureSystemTemplateServers } from "@/lib/mcp/provisioning";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -149,5 +150,28 @@ describe("resolveGrantConnections", () => {
     });
     const scopedConn = await connectionsFor(scoped.id);
     expect(scopedConn.endpoints.map((e) => e.slug).sort()).toEqual(["management", ep.slug].sort());
+  });
+
+  it("keeps oauth-mode endpoints in the resolution, tagged with their auth mode", async () => {
+    const model = await makeEmbeddingModel("Model T", "text-embedding-3-small", 1536);
+    const { collection: c, mcpServer: ep } = await createCollectionWithPairedMcp({
+      slug: "tagged",
+      name: "Tagged",
+      embeddingModelId: model.id,
+    });
+    // Flip the paired endpoint to enterprise mode — it still exposes the same
+    // collection, so the grant still resolves there; the tag tells consumers
+    // that a static bearer won't open it (per-user JWTs + backing grant do).
+    await updateMcpServer(ep.slug, { auth: { mode: "enterprise_oauth" } });
+
+    const grant = await createApiKey({ name: "tagged grant", collectionIds: [c.id] });
+    const { endpoints } = await connectionsFor(grant.id);
+    expect(endpoints).toHaveLength(1);
+    expect(endpoints[0]).toMatchObject({ slug: ep.slug, authMode: "enterprise_oauth" });
+
+    // An api_key endpoint carries its tag too.
+    await updateMcpServer(ep.slug, { auth: { mode: "api_key" } });
+    const back = await connectionsFor(grant.id);
+    expect(back.endpoints[0]).toMatchObject({ slug: ep.slug, authMode: "api_key" });
   });
 });

@@ -43,9 +43,9 @@ export const ServiceCreateSchema = z
   .object({
     slug: ServiceSlugSchema,
     name: z.string().min(1).max(200),
-    purpose: z.string().min(1).max(2000).openapi({
+    purpose: z.string().min(1).max(2000).optional().openapi({
       description:
-        "What this service does for its users, in the operator's words ('answers analysts' questions about Kolada KPIs').",
+        "What this service does for its users, in the operator's words ('answers employees' questions about the staff handbook'). Optional — surfaced as a recommendation, never a gate.",
     }),
     audience: z.string().min(1).max(500).optional().openapi({
       description: "Who the service serves ('analysts', 'residents'). Optional free text.",
@@ -67,7 +67,7 @@ export type ServiceCreate = z.infer<typeof ServiceCreateSchema>;
 export const ServiceCreateDraftSchema = z
   .object({
     name: z.string().min(1).max(200),
-    purpose: z.string().min(1).max(2000),
+    purpose: z.string().min(1).max(2000).optional(),
     audience: z.string().min(1).max(500).optional(),
     ownerUserId: z.uuid().optional(),
     capabilities: ServiceCapabilitiesSchema.optional(),
@@ -196,7 +196,8 @@ export type ServiceRotateChannel = z.infer<typeof ServiceRotateChannelSchema>;
 export const ServiceUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
-    purpose: z.string().min(1).max(2000).optional(),
+    /** Null clears the purpose. */
+    purpose: z.string().min(1).max(2000).nullable().optional(),
     /** Null clears the audience. */
     audience: z.string().min(1).max(500).nullable().optional(),
     /** Null clears the owner. */

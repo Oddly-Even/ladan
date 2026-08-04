@@ -23,6 +23,9 @@ async function clientFor(authz: AuthzContext, connectionId: string) {
 
 export const eneoServiceAdapter: ServiceIntegrationAdapter = {
   userSurface: "required-unless-overridden",
+  // Static bearer for api_key endpoints; per-user SSO (ID-JAG broker) for
+  // enterprise_oauth endpoints.
+  endpointAuthModes: ["api_key", "enterprise_oauth"],
 
   async discoverDestinations(authz, connectionId) {
     const spaces = await (await clientFor(authz, connectionId)).listSpaces();

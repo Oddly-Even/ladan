@@ -33,10 +33,13 @@ export type RevealedCredential = {
 export function CredentialRevealDialog({
   credential,
   onDone,
+  variant = "published",
 }: {
   credential: RevealedCredential | null;
   /** Runs only on an explicit, acknowledged dismissal. */
   onDone: () => void;
+  /** "published" after a publish; "rotated" after a key rotation. */
+  variant?: "published" | "rotated";
 }) {
   const t = useTranslations("Services.builder.review");
   const [saved, setSaved] = useState(false);
@@ -53,8 +56,12 @@ export function CredentialRevealDialog({
     <Dialog open={credential !== null} disablePointerDismissal>
       <DialogContent className="sm:max-w-lg" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{t("credentialTitle")}</DialogTitle>
-          <DialogDescription>{t("credentialLede")}</DialogDescription>
+          <DialogTitle>
+            {variant === "rotated" ? t("credentialRotatedTitle") : t("credentialTitle")}
+          </DialogTitle>
+          <DialogDescription>
+            {variant === "rotated" ? t("credentialRotatedLede") : t("credentialLede")}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
           {credential?.endpoints.map((endpoint) => (

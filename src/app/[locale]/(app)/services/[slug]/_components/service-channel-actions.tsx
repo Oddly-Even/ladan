@@ -1,17 +1,19 @@
 "use client";
 
 /**
- * Per-channel ⋯ menu on the service page. Unpublish and detach live here —
- * never as top-level buttons — with their guards visible inline. Unpublish is
- * the active-channel verb (tear down downstream provisioning, revoke the
- * dedicated grant, remove the channel); detach only cleans up an already
- * revoked channel link and never touches the grant.
+ * Per-channel ⋯ menu on the service page. Rotate, unpublish, and detach live
+ * here — never as top-level buttons — with their guards visible inline. Rotate
+ * is direct-MCP only (the reveal hands the operator the new key one time, the
+ * promise the destination step makes); unpublish is the active-channel verb
+ * (tear down downstream provisioning, revoke the dedicated grant, remove the
+ * channel); detach only cleans up an already revoked channel link and never
+ * touches the grant.
  */
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { CloudOff, MoreHorizontal, Unlink } from "lucide-react";
+import { CloudOff, MoreHorizontal, RefreshCw, Unlink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -21,24 +23,52 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { detachServiceChannelAction, unpublishServiceChannelAction } from "@/app/actions/services";
+import {
+  detachServiceChannelAction,
+  rotateServiceChannelAction,
+  unpublishServiceChannelAction,
+} from "@/app/actions/services";
+import type { ServiceChannelMode } from "@/lib/schemas/service";
+import { CredentialRevealDialog, type RevealedCredential } from "./credential-reveal-dialog";
 
 export function ChannelRowMenu({
   slug,
   apiKeyId,
   channelLabel,
+  mode,
   active,
+  endpoints,
 }: {
   slug: string;
   apiKeyId: string;
   channelLabel: string;
+  mode: ServiceChannelMode;
   active: boolean;
+  /** The service's api_key MCP endpoints — shown again in the rotate reveal. */
+  endpoints: { slug: string; name: string; mcpUrl: string }[];
 }) {
   const t = useTranslations("Services.detail");
   const router = useRouter();
   const [confirmDetach, setConfirmDetach] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+  const [credential, setCredential] = useState<RevealedCredential | null>(null);
   const [busy, setBusy] = useState(false);
+
+  async function onRotate() {
+    setBusy(true);
+    try {
+      const result = await rotateServiceChannelAction(slug, apiKeyId);
+      if (result.cleartext) {
+        setCredential({ cleartext: result.cleartext, endpoints });
+      }
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function onDetach() {
     setBusy(true);
@@ -82,6 +112,21 @@ export function ChannelRowMenu({
           }
         />
         <DropdownMenuContent align="end" className="w-72">
+          {mode === "direct_mcp" ? (
+            <DropdownMenuItem
+              disabled={busy || !active}
+              onClick={() => setConfirmRotate(true)}
+              className="items-start gap-2.5 px-2.5 py-2 whitespace-normal"
+            >
+              <RefreshCw aria-hidden className="mt-0.5 size-4" />
+              <span className="grid gap-0.5">
+                <span className="text-[14px] leading-tight font-medium">{t("rotateChannel")}</span>
+                <span className="text-muted-foreground text-[12px] leading-snug">
+                  {t("rotateChannelHint")}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             disabled={busy || !active}
             variant="destructive"
@@ -129,6 +174,20 @@ export function ChannelRowMenu({
         confirmLabel={t("detachChannelConfirm")}
         cancelLabel={t("cancel")}
         onConfirm={onDetach}
+      />
+      <ConfirmDialog
+        open={confirmRotate}
+        onOpenChange={setConfirmRotate}
+        title={t("rotateChannelConfirmTitle", { label: channelLabel })}
+        description={t("rotateChannelConfirmBody")}
+        confirmLabel={t("rotateChannelConfirm")}
+        cancelLabel={t("cancel")}
+        onConfirm={onRotate}
+      />
+      <CredentialRevealDialog
+        credential={credential}
+        variant="rotated"
+        onDone={() => setCredential(null)}
       />
     </>
   );

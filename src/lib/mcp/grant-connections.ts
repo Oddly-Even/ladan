@@ -8,11 +8,16 @@
  *
  * Resolution:
  *  - **Collection-scoped grant** (has `api_key_collection` rows): every
- *    `api_key`-mode data endpoint whose template parameters reference at least
+ *    authenticated data endpoint whose template parameters reference at least
  *    one of the ceiling's collections (the paired knowledge endpoint at
  *    minimum, plus any endpoint the operator wired those collections into).
- *  - **Unrestricted grant** (no collection rows): every `api_key`-mode data
+ *  - **Unrestricted grant** (no collection rows): every authenticated data
  *    endpoint (any mcp-surface grant authorizes on all of them).
+ *
+ * Endpoints carry their `authMode`: on `api_key` endpoints the grant's bearer
+ * is the credential; on `oauth`/`enterprise_oauth` endpoints callers present
+ * per-user JWTs and the grant only supplies the ceiling + ABAC bindings
+ * (`mcp_server.grant_id`). Consumers filter by what they can authenticate.
  *
  * System endpoints (management, grounding) are deployment infrastructure, not
  * data endpoints, so they're filtered out — except the management control
@@ -33,12 +38,24 @@ import {
 } from "@/lib/mcp/mcp-servers";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 
+/** Auth modes a resolved endpoint can carry (never `none` — an open endpoint needs no grant). */
+export type GrantEndpointAuthMode = "api_key" | "oauth" | "enterprise_oauth";
+
 /** One connectable endpoint, shaped for the Connect panel (`ConnectEndpoint`). */
 export type GrantEndpoint = {
   slug: string;
   name: string;
   mcpUrl: string;
   openApiUrl: string;
+  /**
+   * How the endpoint authenticates callers. `api_key` endpoints take the
+   * grant's bearer directly; the oauth modes take per-user JWTs, with the
+   * grant supplying the ceiling + ABAC bindings via `mcp_server.grant_id`
+   * instead of a wire credential. Consumers that install a static bearer
+   * (OpenWebUI, the Connect reveal) must filter to `api_key`; consumers
+   * that can broker per-user tokens (Eneo SSO) also take `enterprise_oauth`.
+   */
+  authMode: GrantEndpointAuthMode;
 };
 
 export type GrantConnections = {
@@ -55,16 +72,27 @@ export type GrantConnectionInput = {
 
 function toEndpoint(s: McpServerPublic): GrantEndpoint {
   const mcpUrl = mcpEndpointFor(s.slug);
-  return { slug: s.slug, name: s.name, mcpUrl, openApiUrl: `${mcpUrl}/openapi.json` };
+  return {
+    slug: s.slug,
+    name: s.name,
+    mcpUrl,
+    openApiUrl: `${mcpUrl}/openapi.json`,
+    authMode: s.authMode as GrantEndpointAuthMode,
+  };
 }
 
 export async function resolveGrantConnections(
   grant: GrantConnectionInput,
   servers: McpServerPublic[],
 ): Promise<GrantConnections> {
-  // Every api_key-mode data endpoint (system endpoints excluded) accepts any
-  // mcp-surface grant; what the grant SEES there is its own ceiling.
-  const keyedServers = servers.filter((s) => s.authMode === "api_key");
+  // Every authenticated data endpoint (system endpoints excluded) is in play:
+  // api_key endpoints accept any mcp-surface grant's bearer, and oauth-mode
+  // endpoints expose the same collections to verified per-user callers (the
+  // grant supplies their ceiling via `mcp_server.grant_id`, not a bearer).
+  // Each endpoint is tagged with its authMode so consumers filter to what
+  // their credential model supports. `none`-mode endpoints stay out — they
+  // need no grant at all.
+  const keyedServers = servers.filter((s) => s.authMode !== "none");
   const dataServers = keyedServers.filter((s) => !isSystemEndpoint(s));
   // The management control plane, for grants that explicitly carry it —
   // reachable on the capability axis, independent of the collection ceiling.

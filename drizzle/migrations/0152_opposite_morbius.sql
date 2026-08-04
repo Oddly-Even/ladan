@@ -1,0 +1,1 @@
+ALTER TABLE "service" ALTER COLUMN "purpose" DROP NOT NULL;

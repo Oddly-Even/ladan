@@ -89,7 +89,7 @@ A separately-addressable MCP endpoint at `/mcp/{slug}`. Every endpoint is
 template-backed:
 
 - **Paired knowledge endpoints** auto-provision with their collection
-  (`ensurePairedKnowledgeEndpoint`, slug `kb-<collection-slug>`), scoped to
+  (`ensurePairedKnowledgeEndpoint`, slug `knowledge-<collection-slug>`), scoped to
   exactly that collection. This is what most grants reach.
 - **`template`** is driven by `templateId` + `parameterValues` (the
   `management` control plane, `file-workbench`, `feeds`, …).

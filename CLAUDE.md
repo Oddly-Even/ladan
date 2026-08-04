@@ -133,7 +133,13 @@ Operator operations live in a transport-agnostic **command layer** — `src/lib/
 
 ## Design system
 
-For any operator-console UI work, use the `ladan-design` skill in `.claude/skills/ladan-design/` (warm-neutral tokens, Falu-oxide is wayfinding-only/never a button fill, tokens-only no raw hex, copy via `next-intl`, light + dark). Build per its `IMPLEMENTATION.md`.
+Design context lives in three layers — they complement, not compete:
+
+- **`PRODUCT.md`** (repo root) — strategic context: register, users, positioning, brand personality, anti-references, design principles. Read it before any UI/UX decision.
+- **`DESIGN.md`** (repo root) — the visual spec: palette, type roles, elevation, component doctrine, do's/don'ts. Generated from the real tokens; refresh with `/impeccable document` when the system drifts.
+- **`ladan-design` skill** (`.claude/skills/ladan-design/`) — the canonical token source and operator UI kit (tokens/tokens.css mirrors `src/app/globals.css`), plus `IMPLEMENTATION.md` for building screens.
+
+Core invariants (all three agree): warm-neutral tokens, Falu-oxide is wayfinding-only/never a button fill, tokens-only no raw hex, copy via `next-intl`, light + dark from the token swap. For design workflows (critique, polish, audit, live iteration), use the `impeccable` skill — it reads PRODUCT.md and DESIGN.md automatically.
 
 The canonical token block lives in `src/app/globals.css` (`:root` + `.dark`) — it is the long-term source of truth and stays in lock-step with the skill's `tokens/tokens.css`. Do not fork a second `:root` color block, reintroduce `Inter` or marketing-site palettes, or add `dark:` variants in app code (both themes come entirely from the token swap; shadcn primitives' own opacity-tuning `dark:` utilities are the only exception).
 

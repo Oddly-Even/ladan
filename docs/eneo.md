@@ -34,11 +34,11 @@ Per Eneo call Ladan makes:
 
 | Eneo call (method + path)                                          | Used by                    | Permission | User-owned?      |
 | ------------------------------------------------------------------ | -------------------------- | ---------- | ---------------- |
-| `POST /mcp-servers/` — register a server                           | provisioning               | `admin`    | **Yes** (create) |
-| `POST /mcp-servers/{id}/` — update a server                        | provisioning               | `admin`    | No               |
+| `POST /mcp-servers/` — register a server (declared tool catalog)   | provisioning               | `admin`    | **Yes** (create) |
+| `POST /mcp-servers/{id}/` — update a server                        | re-provision               | `admin`    | No               |
 | `POST /mcp-servers/settings/{id}/` — push tenant credential        | provisioning               | `admin`    | No               |
-| `POST /mcp-servers/{id}/tools/sync/` — sync tools                  | provisioning               | `admin`    | No               |
-| `POST /mcp-servers/{id}/tools/review/approve-all/` — approve tools | provisioning               | `admin`    | No               |
+| `POST /mcp-servers/{id}/tools/sync/` — sync tools                  | bearer re-provision        | `admin`    | No               |
+| `POST /mcp-servers/{id}/tools/review/approve-all/` — approve tools | bearer re-provision        | `admin`    | No               |
 | `GET /mcp-servers/`, `GET /mcp-servers/{id}/tools/`                | provisioning               | `admin`    | No               |
 | `DELETE /mcp-servers/{id}/` — remove a server                      | unprovision                | `admin`    | No               |
 | `GET /spaces/`, `GET /spaces/{id}/`                                | provisioning               | `read`+    | No               |
@@ -57,7 +57,7 @@ The `read`/`write`/`admin` levels are the per-space role the tenant-scoped key r
 
    > Eneo blocks API-key creation over its API (`POST /api/v1/api-keys` requires an interactive session), so Ladan cannot self-provision this key. You create it in Eneo's UI and paste it into Ladan. See [Eneo-side limitations](#eneo-side-limitations).
 
-3. **Reachability.** Eneo's backend must be able to reach Ladan's `PUBLIC_BASE_URL` to sync tools.
+3. **Reachability.** Eneo's backend must be able to reach Ladan's `PUBLIC_BASE_URL` to call the exposed tools.
 
 ## Setup
 
@@ -76,7 +76,7 @@ Do it from a grant's detail page (Ladan ▸ Access ▸ the grant ▸ **Provision
 
 What Ladan does, per MCP endpoint the grant reaches:
 
-1. **Register at Eneo's root** (`POST /api/v1/mcp-servers/` + settings + tools sync + approve-all) carrying the grant's own rotated bearer (`src/lib/eneo/server-registration.ts`).
+1. **Register at Eneo's root** with a single `POST /api/v1/mcp-servers/` that carries the endpoint's **declared tool catalog**, plus a settings push installing the grant's own rotated bearer (`src/lib/eneo/server-registration.ts`). Ladan computes the catalog from the endpoint's real authenticated `tools/list` for that grant (`src/lib/mcp/wire-tool-catalog.ts`), so the declared names match the wire exactly; Eneo's runtime exposes the intersection of the declared catalog and the live list. Re-provisioning a bearer endpoint reuses the Eneo row and converges its tools with `tools/sync` + approve-all instead (that works headlessly because Eneo authenticates the sync with the stored bearer).
 2. **Enable on the space** (`PATCH /api/v1/spaces/{id}/`, `mcp_servers` unioned with whatever the space already has).
 3. **Enable on the assistant** (`POST /api/v1/assistants/{id}/`, `mcp_servers` + `mcp_tools` unioned), when an assistant is targeted. The same call also **pushes the per-grant steering prompt** into the assistant's system prompt, inside a Ladan-fenced section (`===== LADAN KNOWLEDGE TOOLS … =====`) so any operator-authored prompt around it is preserved. This is the same shared marker-upsert flow OpenWebUI provisioning uses — re-provisioning refreshes only that section. So with an assistant targeted, [steering](#steering-the-assistant) is automatic; the copy-paste is the fallback for the space-only case.
 
@@ -89,6 +89,22 @@ A grant's MCP endpoints are keyed by URL on the Eneo side, so a grant cannot be 
 > **Today's flow is admin-rooted.** Every MCP server must be registered at the tenant root before it can be enabled on a space. Eneo's roadmap is to let MCP servers be added directly to a space; when that lands, only `server-registration.ts` changes — the rest of the choreography is unaffected.
 
 This is also available as management MCP ops (`provision_grant_to_target` with `type: "eneo"`, `unprovision_grant_from_target`, `list_provisionable_spaces`, `list_provisionable_assistants`, `list_eneo_connections`, `create_eneo_connection`, …), so an agent — including the in-app assistant chat — can drive the whole setup. See [Management MCP server](management-mcp.md). `Source:` [`src/lib/eneo/provision-grant.ts`](../src/lib/eneo/provision-grant.ts), [`src/lib/commands/provisioning.ts`](../src/lib/commands/provisioning.ts), [`src/lib/commands/eneo.ts`](../src/lib/commands/eneo.ts).
+
+### Per-user SSO provisioning (enterprise endpoints)
+
+An endpoint in `enterprise_oauth` mode rejects static bearers. Callers present per-user JWTs minted by Ladan's [embedded authorization server](oauth.md#9-enterprise-managed-authorization-id-jag). Eneo consumes such an endpoint through its **SSO (via organisationens IdP)** auth type. Its token broker runs the two-leg ID-JAG exchange per signed-in user (IdP session → signed assertion → Ladan-minted access token), so each Eneo user reaches Ladan as their verified self instead of through one shared key.
+
+Provisioning handles this per endpoint automatically. When a grant reaches an enterprise endpoint, Ladan registers the Eneo server with `auth_scope: per_user`, `exchange_protocol: id_jag`, `expected_idp_issuer` (from `IDJAG_TRUSTED_ISSUER`, falling back to `OAUTH_ISSUER`), and the endpoint's resource identifier. It stores **no credential**. The grant is not rotated for these endpoints. It instead becomes the endpoint's **backing grant** (`mcp_server.grant_id`), supplying the collection ceiling and ABAC bindings each verified user is narrowed against. Unprovision detaches it. A grant spanning both endpoint modes gets both registrations: bearer for `api_key` endpoints, SSO for `enterprise_oauth` ones. An endpoint already backed by a different grant is rejected rather than re-scoped.
+
+Prerequisites, all on the identity side:
+
+- The shared IdP must mint ID-JAG assertions for Eneo (an Okta Cross App Access-style federation client), and Ladan must trust that issuer (`IDJAG_TRUSTED_ISSUER`, optionally `IDJAG_ALLOWED_CLIENT_IDS`).
+- Eneo users must sign in through that IdP. The broker exchanges their session's ID token.
+- The Eneo deployment must run with `MCP_OAUTH_ENABLED=true`, or the SSO create call returns 501.
+
+Registration is a single `POST /mcp-servers/` carrying the declared tool catalog, so no admin-time probe or tool sync ever runs against the SSO endpoint (those authenticate with stored credentials, which SSO servers do not have). At runtime Eneo exposes the intersection of the declared catalog and each signed-in user's live authenticated `tools/list`, so per-user ABAC narrowing still applies. One limitation remains: Eneo's update endpoint accepts no catalog, so a changed tool surface on an already-registered SSO server does not propagate on re-provision. Unprovision and provision again to re-declare it.
+
+`Source:` [`src/lib/eneo/provision-grant.ts`](../src/lib/eneo/provision-grant.ts), [`src/lib/eneo/server-registration.ts`](../src/lib/eneo/server-registration.ts), [`src/lib/mcp/grant-connections.ts`](../src/lib/mcp/grant-connections.ts).
 
 ## Steering the assistant
 

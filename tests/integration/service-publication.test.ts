@@ -15,17 +15,21 @@
  *      land in the inbox with named reasons.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import {
   apiKey,
   auditLog,
+  collection,
   dataSource,
+  mcpServer,
   serviceChannel,
   sourceDocument,
   uploadedFile,
 } from "@/lib/db/schema";
+import { _resetConfigCache } from "@/lib/config";
+import { deleteMcpServerBySlug, updateMcpServer } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
@@ -831,6 +835,112 @@ describe("OpenWebUI publication", () => {
     expect(after.channels).toHaveLength(0);
     expect(await findBindingForGrant(channel.apiKeyId)).toBeNull();
     expect(owui.getToolServers()).toHaveLength(0);
+  });
+});
+
+describe("endpoint auth pre-flight", () => {
+  afterEach(() => {
+    delete process.env.IDJAG_TRUSTED_ISSUER;
+    _resetConfigCache();
+  });
+
+  /** The paired endpoint slugs of a service's knowledge spaces. */
+  async function serviceEndpointSlugs(slug: string): Promise<string[]> {
+    const detail = await loadServiceBySlug(slug);
+    const ids = detail!.collections.map((c) => c.collectionId);
+    const rows = await db
+      .select({ epSlug: mcpServer.slug })
+      .from(collection)
+      .innerJoin(mcpServer, eq(mcpServer.id, collection.pairedMcpServerId))
+      .where(inArray(collection.id, ids));
+    return rows.map((r) => r.epSlug);
+  }
+
+  async function flipServiceEndpointsToEnterprise(slug: string): Promise<string[]> {
+    const slugs = await serviceEndpointSlugs(slug);
+    for (const epSlug of slugs) {
+      await updateMcpServer(epSlug, { auth: { mode: "enterprise_oauth" } });
+    }
+    return slugs;
+  }
+
+  it("rejects a bearer-only destination when all endpoints are enterprise — before minting", async () => {
+    const trap = vi.fn(async () => {
+      throw new Error("pre-flight must reject before any external call");
+    });
+    vi.stubGlobal("fetch", trap);
+    const conn = await createOpenWebUiConnection({
+      label: "OWUI",
+      baseUrl: "https://owui.example.org",
+      adminToken: "owui-admin-token",
+    });
+    const slug = await draftWithKnowledge();
+    await flipServiceEndpointsToEnterprise(slug);
+
+    const grantsBefore = (await db.select().from(apiKey)).length;
+    await expect(
+      publishServiceChannelCommand(admin(), slug, {
+        destination: {
+          kind: "integration",
+          target: {
+            type: "openwebui",
+            connectionId: conn.id,
+            model: { mode: "create", id: `ladan-${slug}`, name: "M", baseModelId: "gpt-4o" },
+          },
+          presentation: { integrationLabel: "OpenWebUI", destinationLabel: "M" },
+        },
+        acknowledgeAccess: true,
+      }),
+    ).rejects.toMatchObject({ code: "ENDPOINT_AUTH_UNSUPPORTED" });
+
+    // Deterministic local rejection: no orphaned grant, no channel, no external call.
+    expect((await db.select().from(apiKey)).length).toBe(grantsBefore);
+    expect((await loadServiceBySlug(slug))!.channels).toHaveLength(0);
+    expect(trap).not.toHaveBeenCalled();
+  });
+
+  it("rejects a direct MCP channel when no endpoint takes the bearer", async () => {
+    const slug = await draftWithKnowledge();
+    await flipServiceEndpointsToEnterprise(slug);
+    await expect(
+      publishServiceChannelCommand(admin(), slug, {
+        destination: { kind: "direct_mcp" },
+        acknowledgeAccess: true,
+      }),
+    ).rejects.toMatchObject({ code: "ENDPOINT_AUTH_UNSUPPORTED" });
+  });
+
+  it("rejects publication when the knowledge reaches no endpoint at all", async () => {
+    const slug = await draftWithKnowledge();
+    for (const epSlug of await serviceEndpointSlugs(slug)) {
+      await deleteMcpServerBySlug(epSlug);
+    }
+    await expect(
+      publishServiceChannelCommand(admin(), slug, {
+        destination: { kind: "direct_mcp" },
+        acknowledgeAccess: true,
+      }),
+    ).rejects.toMatchObject({ code: "NO_REACHABLE_ENDPOINT" });
+  });
+
+  it("publishes to Eneo over SSO when the endpoints are enterprise", async () => {
+    process.env.IDJAG_TRUSTED_ISSUER = "https://idp.example.test";
+    _resetConfigCache();
+    stubEneo();
+    const slug = await draftWithKnowledge();
+    const [epSlug] = await flipServiceEndpointsToEnterprise(slug);
+
+    const { detail } = await publishServiceChannelCommand(
+      admin(),
+      slug,
+      eneoInput("sp1", { assistantId: "as1" }),
+    );
+    const channel = detail.channels[0]!;
+    expect(channel.lastOperationError).toBeNull();
+
+    // The channel grant became the enterprise endpoint's backing scope.
+    const [ep] = await db.select().from(mcpServer).where(eq(mcpServer.slug, epSlug!));
+    expect(ep?.grantId).toBe(channel.apiKeyId);
   });
 });
 

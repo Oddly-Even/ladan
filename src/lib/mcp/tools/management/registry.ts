@@ -1000,7 +1000,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Create service draft",
       description:
-        "Persist a service draft from name + purpose (slug derived and deduped server-side). A dedicated knowledge space named after the service is auto-created and set as content default when a default embedding model exists. The builder's first step: documents, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
+        "Persist a service draft from a name (purpose and audience optional — recommended, never gates; slug derived and deduped server-side). A dedicated knowledge space named after the service is auto-created and set as content default when a default embedding model exists. The builder's first step: documents, behavior, and destination are attached afterwards and the draft resumes from whatever is already persisted.",
     },
     ServiceCreateDraftSchema,
     ServiceCreateDraftSchema.shape,

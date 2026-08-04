@@ -1727,7 +1727,13 @@ export const grantTargetBinding = pgTable(
 export type GrantProvisionSnapshot = {
   v: number;
   type: "openwebui" | "eneo";
-  endpoints: Array<{ slug: string; url: string; name: string }>;
+  endpoints: Array<{
+    slug: string;
+    url: string;
+    name: string;
+    /** How the endpoint authenticates — decides bearer vs SSO registration. */
+    authMode: "api_key" | "oauth" | "enterprise_oauth";
+  }>;
   toolKinds: string[];
   steering?: string;
   chips?: string[];
@@ -3302,8 +3308,8 @@ export const service = pgTable("service", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
-  /** What the service does, in the operator's words — required on purpose. */
-  purpose: text("purpose").notNull(),
+  /** What the service does, in the operator's words. Optional — nudged, never gated. */
+  purpose: text("purpose"),
   /** Who it serves ("handläggare på bygglov"). Optional free text. */
   audience: text("audience"),
   /** The behavior/tool bundles every generated channel must expose. */

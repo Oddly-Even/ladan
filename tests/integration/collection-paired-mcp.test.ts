@@ -4,7 +4,7 @@
  * collection, recorded on `collection.paired_mcp_server_id`. Verifies:
  *
  *   1. `createCollectionWithPairedMcp` returns the paired endpoint
- *      (`templateId='knowledge'`, api_key mode, `kb-<slug>` slug, the
+ *      (`templateId='knowledge'`, api_key mode, `knowledge-<slug>` slug, the
  *      collection's slug in `parameterValues.collections`), with
  *      `externallyManaged` inherited from the collection.
  *   2. The endpoint's `/mcp` surface exposes `search_knowledge` over the
@@ -96,7 +96,7 @@ describe("collection create → paired knowledge MCP endpoint", () => {
     expect(result.mcpServer.authMode).toBe("api_key");
     // The 1:1 pairing inherits the collection's lifecycle hint.
     expect(result.mcpServer.externallyManaged).toBe(true);
-    expect(result.mcpServer.slug).toBe("kb-handbook");
+    expect(result.mcpServer.slug).toBe("knowledge-handbook");
     expect(result.mcpServer.mcpEndpoint).toContain(`/mcp/${result.mcpServer.slug}`);
   });
 
@@ -135,15 +135,15 @@ describe("collection create → paired knowledge MCP endpoint", () => {
       embeddingModelId: model.id,
     });
     expect(b.mcpServer.id).not.toBe(a.mcpServer.id);
-    expect(a.mcpServer.slug).toBe("kb-a");
-    expect(b.mcpServer.slug).toBe("kb-b");
+    expect(a.mcpServer.slug).toBe("knowledge-a");
+    expect(b.mcpServer.slug).toBe("knowledge-b");
     const rows = await db.select().from(mcpServer).where(eq(mcpServer.templateId, "knowledge"));
     expect(rows.length).toBe(2);
   });
 
   it("a slug collision gets a numeric suffix", async () => {
     const model = await makeEmbeddingModel();
-    // Occupy the kb-clash slug with an unrelated collection's endpoint name.
+    // Occupy the knowledge-clash slug with an unrelated collection's endpoint name.
     await createCollectionWithPairedMcp({
       slug: "clash",
       name: "First",
@@ -151,7 +151,7 @@ describe("collection create → paired knowledge MCP endpoint", () => {
     });
     // Free the collection but keep its endpoint by re-pointing: simplest
     // collision source is another collection whose paired slug derives the same.
-    const [taken] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-clash"));
+    const [taken] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "knowledge-clash"));
     expect(taken).toBeDefined();
     // A second collection can't reuse the slug "clash" (collection.slug is
     // unique), so simulate the collision directly: rename the row's slug owner
@@ -166,7 +166,7 @@ describe("collection create → paired knowledge MCP endpoint", () => {
       name: "Second",
       embeddingModelId: model.id,
     });
-    expect(second.mcpServer.slug).toBe("kb-clash-2");
+    expect(second.mcpServer.slug).toBe("knowledge-clash-2");
   });
 
   it("deleting a collection deletes its paired endpoint; others survive", async () => {

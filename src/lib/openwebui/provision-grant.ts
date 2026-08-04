@@ -133,14 +133,19 @@ export async function provisionGrantToModel(
   }
 
   // Which MCP endpoints does this grant reach? Those become the tool servers.
+  // OpenWebUI authenticates tool servers with a stored static key only, so
+  // oauth-mode endpoints (per-user JWTs) cannot be provisioned here.
   const servers = await listMcpServers();
-  const { endpoints } = await resolveGrantConnections(
+  const { endpoints: reachable } = await resolveGrantConnections(
     { collectionIds: grant.collectionIds, capabilities: grant.capabilities },
     servers,
   );
+  const endpoints = reachable.filter((e) => e.authMode === "api_key");
   if (endpoints.length === 0) {
     throw new Error(
-      "this grant reaches no MCP endpoint; wire its collections into an endpoint first",
+      reachable.length > 0
+        ? `this grant's endpoint(s) (${reachable.map((e) => e.slug).join(", ")}) use OAuth auth, which OpenWebUI cannot present; switch them to api_key mode or publish to a destination that supports per-user SSO`
+        : "this grant reaches no MCP endpoint; wire its collections into an endpoint first",
     );
   }
   const byslug = new Map(servers.map((s) => [s.slug, s]));

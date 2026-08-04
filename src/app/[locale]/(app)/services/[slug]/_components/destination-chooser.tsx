@@ -493,6 +493,45 @@ export function DestinationChooser({
   );
 }
 
+/**
+ * One vendor-field dropdown. Base UI's Select treats only `null` — never `""` —
+ * as "no selection": that's what turns on the trigger's placeholder state
+ * (muted `data-placeholder` styling), and a children render function bypasses
+ * the `placeholder` prop entirely, so it must render the placeholder itself.
+ * Modeling the empty choice as `""` rendered a blank trigger instead.
+ */
+function OptionSelect({
+  id,
+  value,
+  options,
+  placeholder,
+  onValueChange,
+}: {
+  id: string;
+  /** `""` = nothing chosen (the chooser state's empty representation). */
+  value: string;
+  options: Option[];
+  placeholder: string;
+  onValueChange: (id: string) => void;
+}) {
+  return (
+    <Select value={value || null} onValueChange={(v) => onValueChange(v ?? "")}>
+      <SelectTrigger id={id} className="w-full max-w-96">
+        <SelectValue>
+          {(v) => (v == null ? placeholder : (options.find((o) => o.id === v)?.name ?? String(v)))}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.id} value={o.id}>
+            {o.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function EneoFields({
   connections,
   value,
@@ -517,20 +556,13 @@ function EneoFields({
     <>
       <div className="grid gap-1.5">
         <Label htmlFor="dest-connection">{t("connectionLabel")}</Label>
-        <Select value={value.eneoConnectionId} onValueChange={(v) => onConnection(v ?? "")}>
-          <SelectTrigger id="dest-connection" className="w-full max-w-96">
-            <SelectValue placeholder={t("connectionPlaceholder")}>
-              {(v) => connections.find((c) => c.id === v)?.label ?? String(v)}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {connections.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect
+          id="dest-connection"
+          value={value.eneoConnectionId}
+          options={connections.map((c) => ({ id: c.id, name: c.label }))}
+          placeholder={t("connectionPlaceholder")}
+          onValueChange={onConnection}
+        />
       </div>
 
       {value.eneoConnectionId ? (
@@ -539,20 +571,13 @@ function EneoFields({
           {spaces === null ? (
             <LoadingLine label={t("loadingSpaces")} />
           ) : (
-            <Select value={value.spaceId} onValueChange={(v) => onSpace(v ?? "")}>
-              <SelectTrigger id="dest-space" className="w-full max-w-96">
-                <SelectValue placeholder={t("spacePlaceholder")}>
-                  {(v) => spaces.find((s) => s.id === v)?.name ?? String(v)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {spaces.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <OptionSelect
+              id="dest-space"
+              value={value.spaceId}
+              options={spaces}
+              placeholder={t("spacePlaceholder")}
+              onValueChange={onSpace}
+            />
           )}
         </div>
       ) : null}
@@ -563,20 +588,13 @@ function EneoFields({
           {assistants === null ? (
             <LoadingLine label={t("loadingAssistants")} />
           ) : (
-            <Select value={value.assistantId} onValueChange={(v) => onAssistant(v ?? "")}>
-              <SelectTrigger id="dest-assistant" className="w-full max-w-96">
-                <SelectValue placeholder={t("assistantPlaceholder")}>
-                  {(v) => assistants.find((a) => a.id === v)?.name ?? String(v)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {assistants.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <OptionSelect
+              id="dest-assistant"
+              value={value.assistantId}
+              options={assistants}
+              placeholder={t("assistantPlaceholder")}
+              onValueChange={onAssistant}
+            />
           )}
           <p className="text-muted-foreground text-[11px]">{t("assistantHint")}</p>
           <button
@@ -624,20 +642,13 @@ function OwuiFields({
     <>
       <div className="grid gap-1.5">
         <Label htmlFor="dest-owui-connection">{t("connectionLabel")}</Label>
-        <Select value={value.owuiConnectionId} onValueChange={(v) => onConnection(v ?? "")}>
-          <SelectTrigger id="dest-owui-connection" className="w-full max-w-96">
-            <SelectValue placeholder={t("connectionPlaceholder")}>
-              {(v) => connections.find((c) => c.id === v)?.label ?? String(v)}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {connections.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect
+          id="dest-owui-connection"
+          value={value.owuiConnectionId}
+          options={connections.map((c) => ({ id: c.id, name: c.label }))}
+          placeholder={t("connectionPlaceholder")}
+          onValueChange={onConnection}
+        />
       </div>
 
       {value.owuiConnectionId ? (
@@ -679,20 +690,13 @@ function OwuiFields({
                 {baseModels === null ? (
                   <LoadingLine label={t("loadingBaseModels")} />
                 ) : (
-                  <Select value={value.owuiBaseModelId} onValueChange={(v) => onBaseModel(v ?? "")}>
-                    <SelectTrigger id="dest-owui-base" className="w-full max-w-96">
-                      <SelectValue placeholder={t("baseModelPlaceholder")}>
-                        {(v) => baseModels.find((m) => m.id === v)?.name ?? String(v)}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {baseModels.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <OptionSelect
+                    id="dest-owui-base"
+                    value={value.owuiBaseModelId}
+                    options={baseModels}
+                    placeholder={t("baseModelPlaceholder")}
+                    onValueChange={onBaseModel}
+                  />
                 )}
               </div>
             </>
@@ -702,20 +706,13 @@ function OwuiFields({
               {models === null ? (
                 <LoadingLine label={t("loadingModels")} />
               ) : (
-                <Select value={value.owuiModelId} onValueChange={(v) => onModel(v ?? "")}>
-                  <SelectTrigger id="dest-owui-model" className="w-full max-w-96">
-                    <SelectValue placeholder={t("modelPlaceholder")}>
-                      {(v) => models.find((m) => m.id === v)?.name ?? String(v)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {models.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <OptionSelect
+                  id="dest-owui-model"
+                  value={value.owuiModelId}
+                  options={models}
+                  placeholder={t("modelPlaceholder")}
+                  onValueChange={onModel}
+                />
               )}
             </div>
           )}

@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { loadApiKeyWithScope, type ApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { integrationEndpointAuthModes } from "@/lib/integrations/registry";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
@@ -69,8 +70,14 @@ async function buildCanonicalWithContext(
     { collectionIds: grant.collectionIds, capabilities: grant.capabilities },
     ctx.servers,
   );
+  // Only the endpoints the target's provisioner actually registers fingerprint
+  // (the vendor adapter declares which auth modes it can consume). The auth
+  // mode is part of the pushed shape (bearer vs SSO registration), so it
+  // canonicalizes too.
+  const supportedModes = integrationEndpointAuthModes(targetType);
   const endpointCanon = endpoints
-    .map((e) => ({ slug: e.slug, url: e.mcpUrl, name: e.name }))
+    .filter((e) => supportedModes.includes(e.authMode))
+    .map((e) => ({ slug: e.slug, url: e.mcpUrl, name: e.name, authMode: e.authMode }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
   const toolKinds = [...(await effectiveToolKindsForApiKey(grant.id))].sort();
 

@@ -38,6 +38,7 @@ function inputs(overrides: Partial<ServiceLifecycleInputs> = {}): ServiceLifecyc
     capabilityScope: ["knowledge"],
     channels: [channel()],
     sourceAttention: [],
+    purpose: "Svarar på analytikers frågor",
     audience: "Analytiker",
     documents: { ready: 10, pending: 0, failed: 0 },
     origin: "created",
@@ -369,7 +370,16 @@ describe("resolveServiceLifecycle", () => {
     expect(attention.recommendations).toEqual([{ kind: "audienceMissing" }]);
   });
 
-  it("has no recommendations when the audience is set", () => {
+  it("recommends setting a purpose without ever blocking the state", () => {
+    for (const purpose of [null, "", "   "]) {
+      const r = resolveServiceLifecycle(inputs({ purpose }));
+      expect(r.state).toBe("ready");
+      expect(r.issues).toEqual([]);
+      expect(r.recommendations).toEqual([{ kind: "purposeMissing" }]);
+    }
+  });
+
+  it("has no recommendations when purpose and audience are set", () => {
     const r = resolveServiceLifecycle(inputs({ audience: "Handläggare på bygglov" }));
     expect(r.recommendations).toEqual([]);
   });

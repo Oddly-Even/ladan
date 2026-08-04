@@ -14,10 +14,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
+import { mcpServer } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { _resetConfigCache } from "@/lib/config";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
-import { createApiKey, loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
+import {
+  createApiKey,
+  loadApiKeyWithScope,
+  revokeApiKey,
+  setApiKeyScope,
+} from "@/lib/auth/api-keys";
+import { updateMcpServer } from "@/lib/mcp/mcp-servers";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import {
@@ -31,9 +40,11 @@ import "@/mcp-templates";
 
 /**
  * Stateful in-memory Eneo covering the surface the per-grant provisioner drives:
- * MCP-server registration (create/list/settings/sync/approve/tools/delete) plus
- * spaces + assistants (get/patch/create). Records the ordered path log so the
- * register→space→assistant sequence is assertable.
+ * MCP-server registration (create-with-declared-catalog/list/settings/sync/
+ * approve/tools/delete) plus spaces + assistants (get/patch/create). The tools
+ * listing echoes the catalog declared at create, so assistant tool wiring
+ * reflects what the provisioner actually declared. Records the ordered path log
+ * so the register→space→assistant sequence is assertable.
  */
 function stubEneo() {
   const servers = new Map<string, Record<string, unknown>>();
@@ -89,7 +100,11 @@ function stubEneo() {
     const toolsList = rel.match(/^\/mcp-servers\/([^/]+)\/tools\/$/);
     if (toolsList && method === "GET") {
       const sid = decodeURIComponent(toolsList[1]!);
-      return json({ items: [{ id: `tool-${sid}`, name: "search_knowledge" }], count: 1 });
+      const declared = (servers.get(sid)?.tools ?? []) as { name: string }[];
+      return json({
+        items: declared.map((t, i) => ({ id: `tool-${sid}-${i}`, name: t.name })),
+        count: declared.length,
+      });
     }
     const serverIdOp = rel.match(/^\/mcp-servers\/([^/]+)\/$/);
     if (serverIdOp) {
@@ -219,9 +234,18 @@ describe("provisionGrantToSpace", () => {
     const serverId = result.eneoServerIds[0]!;
     expect(stub.space("sp1")!.mcp_servers).toEqual([{ id: serverId }]);
     expect(stub.assistant("as1")!.mcp_servers).toEqual([{ id: serverId }]);
-    expect(stub.assistant("as1")!.mcp_tools).toEqual([
-      { tool_id: `tool-${serverId}`, is_enabled: true },
-    ]);
+
+    // The create call declared the endpoint's real wire catalog (single-call
+    // registration) — no post-create sync/approve round-trip.
+    const declared = (stub.servers()[0]!.tools ?? []) as { name: string }[];
+    expect(declared.length).toBeGreaterThan(0);
+    expect(declared.map((t) => t.name)).toContain("search_knowledge");
+    expect(stub.log.some((l) => l.includes("/tools/sync/"))).toBe(false);
+    expect(stub.log.some((l) => l.includes("/tools/review/approve-all/"))).toBe(false);
+
+    // Every declared tool was enabled on the assistant.
+    expect(stub.assistant("as1")!.mcp_tools).toHaveLength(declared.length);
+    expect(stub.assistant("as1")!.mcp_tools.every((t) => t.is_enabled)).toBe(true);
 
     // The steering prompt was spliced into a fenced section without clobbering the
     // operator's base prompt (the shared OWUI/Eneo marker-upsert flow).
@@ -247,8 +271,8 @@ describe("provisionGrantToSpace", () => {
       spaceId: "sp1",
       assistantId: "as1",
       eneoServerIds: [serverId],
-      toolIds: [`tool-${serverId}`],
     });
+    expect(binding?.targetMeta?.toolIds).toHaveLength(declared.length);
 
     // The grant was rotated (the original cleartext is no longer valid).
     const reloaded = await loadApiKeyWithScope(grant.id);
@@ -256,7 +280,7 @@ describe("provisionGrantToSpace", () => {
   });
 
   it("records a fingerprint, detects drift after a scope change, and clears it on re-sync", async () => {
-    stubEneo();
+    const stub = stubEneo();
     const grant = await mintGrant();
     await provisionGrantToSpace(grant.id, {
       type: "eneo",
@@ -302,6 +326,12 @@ describe("provisionGrantToSpace", () => {
     const resynced = await findBindingForGrant(grant.id);
     expect(resynced?.targetRef).toBe("sp1");
     expect(resynced?.provisionedFingerprint).toBe(drifted);
+
+    // The re-provision reused the Eneo row (update path). Bearer servers
+    // converge their tool list headlessly via sync + approve — the create-time
+    // declared catalog covers only the first registration.
+    expect(stub.log.filter((l) => l.includes("/tools/sync/"))).toHaveLength(1);
+    expect(stub.log.filter((l) => l.includes("/tools/review/approve-all/"))).toHaveLength(1);
   });
 
   it("rejects a second grant that would collide on the same endpoint URL", async () => {
@@ -353,5 +383,202 @@ describe("provisionGrantToSpace", () => {
     expect(await findBindingForGrant(grant.id)).toBeNull();
     const reloaded = await loadApiKeyWithScope(grant.id);
     expect(reloaded?.revokedAt).toBeNull();
+  });
+});
+
+describe("SSO provisioning (enterprise_oauth endpoints)", () => {
+  const IDP_ISSUER = "https://idp.example.test";
+  const PAIRED_SLUG = "knowledge-handbook";
+
+  beforeEach(async () => {
+    process.env.IDJAG_TRUSTED_ISSUER = IDP_ISSUER;
+    _resetConfigCache();
+    await updateMcpServer(PAIRED_SLUG, { auth: { mode: "enterprise_oauth" } });
+  });
+
+  afterEach(() => {
+    delete process.env.IDJAG_TRUSTED_ISSUER;
+    _resetConfigCache();
+  });
+
+  async function pairedRow() {
+    const [row] = await db.select().from(mcpServer).where(eq(mcpServer.slug, PAIRED_SLUG));
+    return row;
+  }
+
+  it("registers an SSO server without a credential and wires the backing grant", async () => {
+    const stub = stubEneo();
+    const grant = await mintGrant();
+
+    const result = await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+      assistant: { mode: "existing", assistantId: "as1" },
+    });
+
+    // The Eneo registration is per-user SSO via ID-JAG — no stored credential.
+    const registered = stub.servers()[0]!;
+    expect(registered).toMatchObject({
+      http_auth_type: "bearer",
+      auth_scope: "per_user",
+      exchange_protocol: "id_jag",
+      expected_idp_issuer: IDP_ISSUER,
+    });
+    expect(String(registered.target_resource_or_scope)).toContain(`/mcp/${PAIRED_SLUG}`);
+    expect(registered.http_auth_config_schema).toBeUndefined();
+    expect(stub.log.some((l) => l.startsWith("POST /mcp-servers/settings/"))).toBe(false);
+
+    // The create call carried the declared catalog — the whole registration is
+    // one call; Eneo never probes or syncs the SSO server.
+    const declared = (registered.tools ?? []) as { name: string }[];
+    expect(declared.length).toBeGreaterThan(0);
+    expect(declared.map((t) => t.name)).toContain("search_knowledge");
+    expect(stub.log.some((l) => l.includes("/tools/sync/"))).toBe(false);
+    expect(stub.log.some((l) => l.includes("/tools/review/approve-all/"))).toBe(false);
+
+    // The grant became the endpoint's backing scope instead of a wire credential.
+    expect((await pairedRow())?.grantId).toBe(grant.id);
+
+    // Space + assistant wiring is unchanged from the bearer path.
+    const serverId = result.eneoServerIds[0]!;
+    expect(stub.space("sp1")!.mcp_servers).toEqual([{ id: serverId }]);
+    expect(stub.assistant("as1")!.mcp_servers).toEqual([{ id: serverId }]);
+
+    // Re-provision reuses the row (update path). SSO servers have no headless
+    // sync — the create-time catalog stays in force, still without sync/approve.
+    await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+      assistant: { mode: "existing", assistantId: "as1" },
+    });
+    expect(stub.log.some((l) => l.includes("/tools/sync/"))).toBe(false);
+    expect(stub.log.some((l) => l.includes("/tools/review/approve-all/"))).toBe(false);
+  });
+
+  it("refuses an endpoint backed by an active grant, but overwrites a revoked backer's seat", async () => {
+    stubEneo();
+    const other = await mintGrant("other backer");
+    await updateMcpServer(PAIRED_SLUG, {
+      auth: { mode: "enterprise_oauth", grantId: other.id },
+    });
+
+    const grant = await mintGrant();
+    await expect(
+      provisionGrantToSpace(grant.id, {
+        type: "eneo",
+        connectionId,
+        space: { mode: "existing", spaceId: "sp1" },
+      }),
+    ).rejects.toThrow(/already scoped by another grant/i);
+
+    // A revoked backer no longer occupies the endpoint (the leaked-seat case:
+    // a failed publish left its since-revoked channel grant on the endpoint).
+    // Note revocation itself detaches, so re-pin the stale id to simulate the
+    // pre-fix leak before retrying.
+    await revokeApiKey(other.id);
+    await updateMcpServer(PAIRED_SLUG, {
+      auth: { mode: "enterprise_oauth", grantId: other.id },
+    });
+    await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+    });
+    expect((await pairedRow())?.grantId).toBe(grant.id);
+  });
+
+  it("revoking a grant detaches it as any endpoint's backing grant", async () => {
+    const backer = await mintGrant("backer");
+    await updateMcpServer(PAIRED_SLUG, {
+      auth: { mode: "enterprise_oauth", grantId: backer.id },
+    });
+    expect((await pairedRow())?.grantId).toBe(backer.id);
+
+    await revokeApiKey(backer.id);
+    expect((await pairedRow())?.grantId).toBeNull();
+  });
+
+  it("teardown detaches the backing grant and drops the binding", async () => {
+    stubEneo();
+    const grant = await mintGrant();
+    await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+      assistant: { mode: "existing", assistantId: "as1" },
+    });
+    expect((await pairedRow())?.grantId).toBe(grant.id);
+
+    const teardown = await unprovisionGrantFromSpace(grant.id);
+    expect(teardown.found).toBe(true);
+    expect((await pairedRow())?.grantId).toBeNull();
+    expect(await findBindingForGrant(grant.id)).toBeNull();
+  });
+
+  it("mixes bearer and SSO registrations for a grant spanning both endpoint modes", async () => {
+    const stub = stubEneo();
+    // Second collection whose paired endpoint stays api_key-mode.
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "eneo-sso-mixed-cred",
+      apiKey: "sk-test-eneo-mixed-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "eneo-sso-mixed-model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: 3,
+    });
+    const wiki = await createCollectionWithPairedMcp({
+      slug: "wiki",
+      name: "Wiki",
+      embeddingModelId: model.id,
+    });
+    const grant = await createApiKey({
+      name: "mixed grant",
+      surfaces: ["mcp"],
+      collectionIds: [collectionId, wiki.collection.id],
+    });
+
+    const result = await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+    });
+    expect(result.eneoServerIds).toHaveLength(2);
+
+    const registered = stub.servers();
+    const sso = registered.find((s) => s.auth_scope === "per_user");
+    const bearer = registered.find((s) => s.auth_scope === "static_bearer");
+    expect(String(sso?.target_resource_or_scope)).toContain(`/mcp/${PAIRED_SLUG}`);
+    expect(sso?.http_auth_config_schema).toBeUndefined();
+    // The bearer endpoint got the rotated cleartext installed as usual.
+    expect(bearer?.http_auth_config_schema).toMatchObject({ token: expect.any(String) });
+    expect(stub.log.filter((l) => l.startsWith("POST /mcp-servers/settings/"))).toHaveLength(1);
+    // Both creates declared their catalogs.
+    expect(((sso?.tools ?? []) as unknown[]).length).toBeGreaterThan(0);
+    expect(((bearer?.tools ?? []) as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("fails clearly when no trusted issuer is configured", async () => {
+    stubEneo();
+    const prevOauthIssuer = process.env.OAUTH_ISSUER;
+    delete process.env.IDJAG_TRUSTED_ISSUER;
+    delete process.env.OAUTH_ISSUER;
+    _resetConfigCache();
+    try {
+      const grant = await mintGrant();
+      await expect(
+        provisionGrantToSpace(grant.id, {
+          type: "eneo",
+          connectionId,
+          space: { mode: "existing", spaceId: "sp1" },
+        }),
+      ).rejects.toThrow(/IDJAG_TRUSTED_ISSUER/);
+    } finally {
+      if (prevOauthIssuer !== undefined) process.env.OAUTH_ISSUER = prevOauthIssuer;
+    }
   });
 });

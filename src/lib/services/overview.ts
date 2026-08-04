@@ -126,6 +126,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
       lastOperationError: c.lastOperationError,
     })),
     sourceAttention,
+    purpose: detail.purpose,
     audience: detail.audience,
     documents,
     origin: detail.origin,
@@ -141,9 +142,10 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
   let endpoints: GrantEndpoint[] = [];
   if (directChannels.length > 0 && (declaredIds.length > 0 || anyUnrestricted)) {
     const servers = await listMcpServers();
+    // Direct channels hand out URL + bearer, so only api_key endpoints apply.
     endpoints = (
       await resolveGrantConnections({ collectionIds: declaredIds, capabilities: [] }, servers)
-    ).endpoints;
+    ).endpoints.filter((e) => e.authMode === "api_key");
   }
 
   return { detail, channels, sourceAttention, lifecycle, endpoints };

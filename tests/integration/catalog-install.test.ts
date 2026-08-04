@@ -166,7 +166,10 @@ describe("installCatalogSourceCommand", () => {
 
     // The installed data is tabular only — the paired knowledge endpoint must
     // expose the dataset tools or the space would be unreachable over MCP.
-    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-kolada-rka"));
+    const [paired] = await db
+      .select()
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, "knowledge-kolada-rka"));
     expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
     const audits = await db.select({ action: auditLog.action }).from(auditLog);
     expect(audits.map((a) => a.action)).toContain("admin.mcp_server.update");
@@ -199,7 +202,7 @@ describe("installCatalogSourceCommand", () => {
     const [paired] = await db
       .select()
       .from(mcpServer)
-      .where(eq(mcpServer.slug, "kb-my-data-space"));
+      .where(eq(mcpServer.slug, "knowledge-my-data-space"));
     expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
 
     await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();
@@ -228,7 +231,7 @@ describe("installCatalogSourceCommand", () => {
       refreshIntervalMinutes: 7 * 24 * 60,
     });
 
-    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "kb-scb"));
+    const [paired] = await db.select().from(mcpServer).where(eq(mcpServer.slug, "knowledge-scb"));
     expect(paired?.parameterValues).toMatchObject({ enable_tabular: true });
 
     await (await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`))?.remove();

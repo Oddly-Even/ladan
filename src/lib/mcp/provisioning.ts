@@ -282,9 +282,11 @@ export async function ensurePairedKnowledgeEndpoint(
     if (row) return { ...row, mcpEndpoint: mcpEndpointFor(row.slug) };
   }
 
-  // `kb-` prefix keeps the namespace clear of operator-picked and system slugs
-  // (`management`, `grounding`); suffix loop resolves the rare collision.
-  const base = `kb-${col.slug}`;
+  // `knowledge-` prefix (matching the template id) keeps the namespace clear
+  // of operator-picked and system slugs (`management`, `grounding`); suffix
+  // loop resolves the rare collision. Capped at the 80-char slug rule so a
+  // maximum-length collection slug can't overflow it.
+  const base = `knowledge-${col.slug}`.slice(0, 80);
   let slug = base;
   for (let i = 2; ; i++) {
     const [existing] = await executor

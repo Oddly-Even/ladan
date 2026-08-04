@@ -55,6 +55,12 @@ const PUBLIC_API_PREFIXES = [
   // Instance branding logo — resident-facing chat surfaces render it without an
   // operator cookie, so the GET is public (no secrets, a single shared image).
   "/api/branding",
+  // Embedded authorization server (ID-JAG, docs/oauth.md §9): external
+  // requesting apps POST the jwt-bearer exchange with neither cookie nor
+  // bearer header, and the JWKS is public by definition. The token route
+  // does its own validation + rate limiting.
+  "/api/oauth/token",
+  "/api/oauth/jwks",
 ];
 const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
 

@@ -32,16 +32,19 @@ export function EditServiceDialog({
   initialAudience,
   triggerVariant = "primary",
   triggerLabel,
+  focusPurpose = false,
   focusAudience = false,
 }: {
   slug: string;
   initialName: string;
-  initialPurpose: string;
+  initialPurpose: string | null;
   initialAudience: string | null;
   /** How the opener renders; defaults to the primary "Redigera tjänst" button. */
   triggerVariant?: "primary" | "outline" | "link";
   /** Opener text; defaults to the shared "Redigera tjänst" label. */
   triggerLabel?: string;
+  /** Land focus on the purpose field (the "ange syfte" affordances). */
+  focusPurpose?: boolean;
   /** Land focus on the audience field (the "ange målgrupp" affordances). */
   focusAudience?: boolean;
 }) {
@@ -49,7 +52,7 @@ export function EditServiceDialog({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(initialName);
-  const [purpose, setPurpose] = useState(initialPurpose);
+  const [purpose, setPurpose] = useState(initialPurpose ?? "");
   const [audience, setAudience] = useState(initialAudience ?? "");
   const [submitting, setSubmitting] = useState(false);
 
@@ -59,7 +62,7 @@ export function EditServiceDialog({
     try {
       await updateServiceAction(slug, {
         name,
-        purpose,
+        purpose: purpose.trim() || null,
         audience: audience.trim() || null,
       });
       toast.success(t("toastUpdated"));
@@ -101,7 +104,7 @@ export function EditServiceDialog({
         onSubmit={onSubmit}
         submitLabel={submitting ? t("saving") : t("save")}
         submitting={submitting}
-        submitDisabled={!name.trim() || !purpose.trim()}
+        submitDisabled={!name.trim()}
       >
         <div className="grid gap-2">
           <Label htmlFor="service-edit-name">{t("editName")}</Label>
@@ -116,6 +119,7 @@ export function EditServiceDialog({
           <Textarea
             id="service-edit-purpose"
             rows={3}
+            autoFocus={focusPurpose}
             value={purpose}
             onChange={(event) => setPurpose(event.target.value)}
           />

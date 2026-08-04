@@ -109,6 +109,27 @@ export function serviceUserSurfaceRequirement(
   return integrationForTarget(target)?.serviceAdapter?.userSurface ?? "implicit";
 }
 
+/**
+ * The Ladan endpoint auth modes an integration's vendor can authenticate
+ * against, by registry key. Defaults to static-bearer-only when the
+ * integration has no adapter.
+ */
+export function integrationEndpointAuthModes(
+  key: IntegrationDescriptor["key"],
+): ReadonlyArray<"api_key" | "oauth" | "enterprise_oauth"> {
+  return (
+    INTEGRATIONS.find((integration) => integration.key === key)?.serviceAdapter
+      ?.endpointAuthModes ?? ["api_key"]
+  );
+}
+
+/** As `integrationEndpointAuthModes`, resolved from a persisted target. */
+export function serviceEndpointAuthModes(
+  target: ProvisionGrantTarget,
+): ReadonlyArray<"api_key" | "oauth" | "enterprise_oauth"> {
+  return integrationEndpointAuthModes(target.type);
+}
+
 export function resolveServiceAccessBoundaryGuidance(
   target: ProvisionGrantTarget,
 ): ServiceAccessBoundaryGuidance | null {

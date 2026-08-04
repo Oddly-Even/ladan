@@ -91,6 +91,7 @@ import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
 import {
   resolveServiceAccessBoundaryGuidance,
+  serviceEndpointAuthModes,
   serviceUserSurfaceRequirement,
 } from "@/lib/integrations/registry";
 
@@ -734,6 +735,42 @@ export async function publishServiceChannelCommand(
     throw new ServiceCommandError("ACCESS_ACK_REQUIRED");
   }
   const destination = input.destination;
+
+  // Pre-flight the endpoint reach BEFORE anything is minted: which of the
+  // service's endpoints can this destination actually authenticate against?
+  // Integrations declare their supported auth modes in the vendor adapter
+  // (static bearer everywhere; Eneo also brokers per-user SSO tokens against
+  // enterprise_oauth endpoints); the direct-MCP reveal hands out a bearer, so
+  // it is api_key-only. Failing here — a deterministic local check — beats
+  // leaving an orphaned grant plus a channel whose retry can never succeed.
+  const servers = await listMcpServers();
+  const { endpoints: reachableEndpoints } = await resolveGrantConnections(
+    { collectionIds: declaredIds, capabilities: existing.capabilityScope },
+    servers,
+  );
+  const supportedModes =
+    destination.kind === "integration"
+      ? serviceEndpointAuthModes(destination.target)
+      : (["api_key"] as const);
+  const publishableEndpoints = reachableEndpoints.filter((e) =>
+    supportedModes.includes(e.authMode),
+  );
+  if (publishableEndpoints.length === 0) {
+    if (reachableEndpoints.length > 0) {
+      const slugs = reachableEndpoints.map((e) => e.slug).join(", ");
+      throw new ServiceCommandError(
+        "ENDPOINT_AUTH_UNSUPPORTED",
+        { endpoints: slugs },
+        `this destination cannot authenticate against the service's endpoint(s) (${slugs}) — their OAuth auth mode needs a destination with per-user SSO support, or switch the endpoints to api_key mode`,
+      );
+    }
+    throw new ServiceCommandError(
+      "NO_REACHABLE_ENDPOINT",
+      {},
+      "the service's knowledge is not wired into any MCP endpoint; check the knowledge spaces' paired endpoints",
+    );
+  }
+
   if (destination.kind === "integration") {
     // The vendor adapter declares whether a separate end-user surface must be
     // picked on top of the destination (Eneo assistant); the arm's shape says
@@ -751,18 +788,11 @@ export async function publishServiceChannelCommand(
 
     // Pre-flight the endpoint collision the provisioner would reject: a
     // downstream tool server is keyed by URL, so a collection already exposed
-    // on this connection by ANOTHER grant cannot be published again. Failing
-    // here — a deterministic local check, before anything is minted — beats
-    // leaving an orphaned grant plus a channel whose retry can never succeed.
-    // Typical cause: the service reuses a knowledge space that an older
-    // delivery already exposes; adopt that delivery via the migration inbox.
-    const servers = await listMcpServers();
-    const { endpoints } = await resolveGrantConnections(
-      { collectionIds: declaredIds, capabilities: existing.capabilityScope },
-      servers,
-    );
+    // on this connection by ANOTHER grant cannot be published again. Typical
+    // cause: the service reuses a knowledge space that an older delivery
+    // already exposes; adopt that delivery via the migration inbox.
     const occupied = await sharedToolServerUrls(destination.target.connectionId, "");
-    const conflicts = endpoints.filter((e) => occupied.has(e.mcpUrl));
+    const conflicts = publishableEndpoints.filter((e) => occupied.has(e.mcpUrl));
     if (conflicts.length > 0) {
       throw new ServiceCommandError(
         "INTEGRATION_KNOWLEDGE_CONFLICT",
@@ -832,17 +862,16 @@ export async function publishServiceChannelCommand(
       provisionGrantToTargetCore({ apiKeyId: grant.id, target: destination.target }),
     );
   } else {
-    // Inbound-only: nothing to provision. Resolve the grant's MCP endpoints so
-    // the reveal can show a copyable URL + bearer once.
-    const servers = await listMcpServers();
-    const { endpoints } = await resolveGrantConnections(
-      { collectionIds: declaredIds, capabilities: existing.capabilityScope },
-      servers,
-    );
+    // Inbound-only: nothing to provision. The pre-flighted api_key endpoints
+    // are what the reveal shows as copyable URL + bearer pairs.
     credential = {
       apiKeyId: grant.id,
       cleartext: grant.cleartext,
-      endpoints: endpoints.map((e) => ({ slug: e.slug, name: e.name, mcpUrl: e.mcpUrl })),
+      endpoints: publishableEndpoints.map((e) => ({
+        slug: e.slug,
+        name: e.name,
+        mcpUrl: e.mcpUrl,
+      })),
     };
   }
   await saveServiceSetupState(existing.id, null);
@@ -1055,7 +1084,7 @@ export async function confirmServiceMigrationCommand(
       `service "${slug}" was not migrated — nothing to review`,
     );
   }
-  if (existing.purpose.startsWith("Importerad från åtkomsten")) {
+  if (!existing.purpose?.trim() || existing.purpose.startsWith("Importerad från åtkomsten")) {
     throw new ServiceCommandError("MIGRATION_PURPOSE_REQUIRED");
   }
   if (!existing.audience?.trim()) {

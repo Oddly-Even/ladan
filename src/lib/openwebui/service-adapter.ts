@@ -24,6 +24,8 @@ async function clientFor(authz: AuthzContext, connectionId: string) {
 export const openwebuiServiceAdapter: ServiceIntegrationAdapter = {
   // The model preset IS the end-user surface — nothing extra to pick.
   userSurface: "implicit",
+  // OpenWebUI stores one static key per tool server — no per-user brokering.
+  endpointAuthModes: ["api_key"],
 
   async discoverDestinations(authz, connectionId) {
     const models = await (await clientFor(authz, connectionId)).listModels();

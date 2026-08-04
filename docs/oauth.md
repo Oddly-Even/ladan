@@ -306,6 +306,17 @@ the Authentication picker, API: `auth: { mode: "enterprise_oauth" }`). The
 boot validator refuses startup when enterprise rows exist but neither
 `IDJAG_TRUSTED_ISSUER` nor `OAUTH_ISSUER` is set.
 
+Note on `client_id` values. The `client_id` claim the IdP embeds in the
+assertion is often not the requesting app's own client id. Cross-app access
+implementations mint a resource-scoped identity of the form
+`<requesting-client>-at-<resource-app>` instead. Ladan byte-matches the
+POSTed `client_id` against the embedded claim, so the requesting app must
+send the IdP-embedded value, and an `IDJAG_ALLOWED_CLIENT_IDS` allowlist
+must list that same value. Inspect one minted assertion to learn the exact
+string. On mismatch, Ladan logs the asserted and posted values
+(`as: client_id mismatch between assertion and token request`) to make
+misconfiguration diagnosable.
+
 Verify discovery:
 
 ```sh
@@ -345,6 +356,18 @@ pick up the new key within about a minute.
 5. Negative checks worth running: an unassigned user gets no ID-JAG from
    Okta, a replayed assertion returns `invalid_grant`, and an ID-JAG minted
    for a different resource is rejected at the token endpoint.
+
+### 9e. Known consumer: Eneo SSO servers
+
+Eneo's MCP token broker implements this exact profile. An Eneo MCP server
+registered with the "SSO (via organisationens IdP)" auth type
+(`auth_scope: per_user`, `exchange_protocol: id_jag`) walks Ladan's PRM doc,
+runs the two legs of section 9a per signed-in user, and calls the endpoint
+with the Ladan-minted token. Ladan's Eneo provisioning registers enterprise
+endpoints this way automatically and wires the channel grant as the
+endpoint's backing grant. See
+[Per-user SSO provisioning](eneo.md#per-user-sso-provisioning-enterprise-endpoints)
+for the flow and its current Eneo-side prerequisite.
 
 Source: `src/lib/auth/as/`, `src/app/api/oauth/token/route.ts`,
 `src/app/api/oauth-authorization-server/route.ts`,

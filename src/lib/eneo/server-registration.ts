@@ -1,12 +1,16 @@
 /**
- * Shared "register a Ladan MCP server inside Eneo" choreography, used by BOTH
- * connection-wide pairing (`pairing.ts`) and per-grant space provisioning
- * (`provision-grant.ts`). Eneo requires an MCP server to be registered at the
- * tenant **root** by an admin before it can be enabled on a space/assistant, so
- * this is the one root-level step every Eneo wiring path goes through:
+ * Shared "register a Ladan MCP server inside Eneo" choreography, used by
+ * per-grant space provisioning (`provision-grant.ts`). Eneo requires an MCP
+ * server to be registered at the tenant **root** by an admin before it can be
+ * enabled on a space/assistant, so this is the one root-level step every Eneo
+ * wiring path goes through:
  *
- *   reconcile (create/update by id-or-URL) → push bearer credential →
- *   sync tools → fail if zero → approve all.
+ *   reconcile (create/update by id-or-URL, CREATE carries the declared tool
+ *   catalog) → push bearer credential (static-bearer registrations only; SSO
+ *   registrations store none) → converge tools (bearer reuse re-syncs +
+ *   approves against the live remote; SSO servers keep their create-time
+ *   catalog — Eneo's update endpoint takes no catalog and its broker-backed
+ *   sync needs a signed-in user).
  *
  * SEAM: this is the root-admin registration. Eneo's roadmap is to let MCP
  * servers be added directly to a space (no tenant-root step). When that lands,
@@ -19,7 +23,12 @@
  * A failed probe surfaces (4xx throws in the client; create may instead 200 with
  * `connection.success === false`, handled here).
  */
-import { type EneoClient, type EneoMcpServer, type EneoMcpServerCreate } from "./client";
+import {
+  type EneoClient,
+  type EneoMcpServer,
+  type EneoMcpServerCreate,
+  type EneoToolDeclaration,
+} from "./client";
 import { LADAN_BRAND } from "./naming";
 
 /** Compare URLs ignoring a trailing slash (Eneo may normalize differently). */
@@ -46,37 +55,67 @@ export async function loadEneoServerIndex(client: EneoClient): Promise<EneoServe
   };
 }
 
+/**
+ * How Eneo authenticates back to this Ladan endpoint:
+ *  - `bearer` — the grant's rotated cleartext, stored as Eneo's tenant
+ *    credential (api_key-mode endpoints).
+ *  - `sso` — no stored credential; Eneo's token broker runs the two-leg
+ *    ID-JAG exchange per signed-in user (enterprise_oauth-mode endpoints),
+ *    minting tokens audience-bound to `targetResource` from sessions issued
+ *    by `expectedIdpIssuer`.
+ */
+export type RegisterLadanServerAuth =
+  | { kind: "bearer"; token: string }
+  | { kind: "sso"; expectedIdpIssuer: string; targetResource: string };
+
 export type RegisterLadanServerArgs = {
   httpUrl: string;
   name: string;
   description: string;
-  /** Bearer Eneo presents back to Ladan (and authenticates the create/update probe with). */
-  token: string;
+  auth: RegisterLadanServerAuth;
   /**
    * The recorded Eneo server id from a prior run, if any — preferred over a
    * URL match so a renamed/moved server is still reused in place.
    */
   priorEneoServerId?: string;
   index: EneoServerIndex;
+  /**
+   * The endpoint's declared tool catalog, sent with the CREATE call so Eneo
+   * persists it without probing the remote (the step that could never work
+   * headlessly for SSO servers). Eneo's runtime exposes the intersection of
+   * this catalog and the endpoint's live authenticated `tools/list`, so the
+   * names must match the wire exactly — compute with `listWireToolCatalog`.
+   */
+  tools: EneoToolDeclaration[];
 };
 
 export type RegisterLadanServerResult = {
   eneoMcpServerId: string;
   /** True when this server was CREATED this call (vs an in-place update of a reused row). */
   created: boolean;
-  toolsSynced: number;
+  /** Declared catalog size (create / SSO reuse) or live synced count (bearer reuse). */
+  toolCount: number;
 };
 
 /**
- * Converge one Ladan server's registration in Eneo to the desired state, push the
- * bearer, sync + approve its tools. Throws if the registration discovers no tools
- * (a reachable, authed-but-empty server is inert — surface it, don't report a
- * hollow success). Returns the Eneo server id + whether it was created this call.
+ * Converge one Ladan server's registration in Eneo to the desired state, push
+ * the bearer, and converge its tools (declared catalog at create; live re-sync
+ * + approve on bearer reuse). Throws when the tool surface is empty — an
+ * authed-but-toolless server is inert, so surface it instead of reporting a
+ * hollow success. Returns the Eneo server id + whether it was created this call.
  */
 export async function registerLadanServer(
   client: EneoClient,
   args: RegisterLadanServerArgs,
 ): Promise<RegisterLadanServerResult> {
+  if (args.tools.length === 0) {
+    throw new Error(
+      `refusing to register "${args.name}" in Eneo: ${args.httpUrl} exposes no tools for this grant — widen the grant's collections/capabilities or check the endpoint's template`,
+    );
+  }
+
+  // Full desired state every run so a reused row converges — including a
+  // scope flip (bearer↔sso), where the losing mode's fields are cleared.
   const desired: EneoMcpServerCreate = {
     name: args.name,
     http_url: args.httpUrl,
@@ -84,7 +123,19 @@ export async function registerLadanServer(
     description: args.description
       ? `${args.description} (registered by ${LADAN_BRAND})`
       : `Registered by ${LADAN_BRAND}.`,
-    http_auth_config_schema: { token: args.token },
+    ...(args.auth.kind === "bearer"
+      ? {
+          http_auth_config_schema: { token: args.auth.token },
+          auth_scope: "static_bearer" as const,
+          expected_idp_issuer: null,
+          target_resource_or_scope: null,
+        }
+      : {
+          auth_scope: "per_user" as const,
+          exchange_protocol: "id_jag" as const,
+          expected_idp_issuer: args.auth.expectedIdpIssuer,
+          target_resource_or_scope: args.auth.targetResource,
+        }),
   };
 
   const existingId =
@@ -94,14 +145,41 @@ export async function registerLadanServer(
 
   let eneoMcpServerId: string;
   let created: boolean;
+  let toolCount: number;
   if (existingId) {
     // Update converges the reused server (rename, refreshed token, …). A failed
     // re-probe 4xxs and throws — surfaced to the caller, server left in place.
+    // The update endpoint takes no `tools` catalog, so tool convergence differs
+    // per credential model below.
     await client.updateMcpServer(existingId, desired);
     eneoMcpServerId = existingId;
     created = false;
+
+    if (args.auth.kind === "bearer") {
+      // Refresh the stored tenant credential, then converge the persisted tool
+      // list against the live remote — sync works headlessly here because Eneo
+      // authenticates it with the stored bearer.
+      await client.setMcpServerSettings(eneoMcpServerId, { token: args.auth.token });
+      const sync = await client.syncTools(eneoMcpServerId);
+      toolCount = (sync.new_tools?.length ?? 0) + (sync.unchanged_count ?? 0);
+      if (toolCount === 0) {
+        throw new Error(
+          `Eneo registered "${args.name}" but discovered no tools — check that ${args.httpUrl} is reachable from Eneo and the bearer is in scope.`,
+        );
+      }
+      await client.approveAllTools(eneoMcpServerId);
+    } else {
+      // SSO reuse: no headless sync exists (Eneo's broker-backed sync needs a
+      // signed-in user), so the create-time declared catalog stays in force.
+      // Pushing a CHANGED catalog to a reused SSO server needs Eneo-side
+      // tools-on-update support (upstream follow-up); until then a scope
+      // change only lands via delete + re-provision.
+      toolCount = args.tools.length;
+    }
   } else {
-    const result = await client.createMcpServer(desired);
+    // Single-call create: the declared catalog is persisted (and active) with
+    // the row — no post-create sync or approval round-trip.
+    const result = await client.createMcpServer({ ...desired, tools: args.tools });
     if (!result.server?.id) {
       throw new Error(`Eneo create returned no server id for ${args.httpUrl}`);
     }
@@ -121,23 +199,18 @@ export async function registerLadanServer(
     }
     eneoMcpServerId = result.server.id;
     created = true;
+    // Persist the bearer as the stored tenant credential (SSO servers have
+    // none — the broker mints per user at call time).
+    if (args.auth.kind === "bearer") {
+      await client.setMcpServerSettings(eneoMcpServerId, { token: args.auth.token });
+    }
+    toolCount = args.tools.length;
   }
 
-  // Push the (fresh) bearer as the stored tenant credential, then sync + approve.
-  await client.setMcpServerSettings(eneoMcpServerId, { token: args.token });
-  const sync = await client.syncTools(eneoMcpServerId);
-  const toolsSynced = (sync.new_tools?.length ?? 0) + (sync.unchanged_count ?? 0);
-  if (toolsSynced === 0) {
-    throw new Error(
-      `Eneo registered "${args.name}" but discovered no tools — check that ${args.httpUrl} is reachable from Eneo and the bearer is in scope.`,
-    );
-  }
-  await client.approveAllTools(eneoMcpServerId);
-
-  return { eneoMcpServerId, created, toolsSynced };
+  return { eneoMcpServerId, created, toolCount };
 }
 
-/** The Eneo tool ids of a registered server (after sync + approve) — for space/assistant enablement. */
+/** The Eneo tool ids of a registered server (declared or synced) — for space/assistant enablement. */
 export async function getApprovedToolIds(
   client: EneoClient,
   eneoMcpServerId: string,
