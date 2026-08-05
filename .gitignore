@@ -61,8 +61,14 @@ src/mcp-apps/*/generated/
 .claude/*
 !.claude/skills/
 
+# Impeccable — commit design.json + live config, ignore per-dev state and session artifacts
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/critique/
+
 # Codex / agents
 .agents/
+.codex/
 AGENTS.md
 .mcp.json
 .playwright-mcp/

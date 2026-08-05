@@ -1,0 +1,278 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-20T00:00:00Z",
+  "title": "Design System: Ladan Operator Console",
+  "extensions": {
+    "colorMeta": {
+      "falu-oxide": {
+        "role": "primary",
+        "displayName": "Falu Oxide",
+        "canonical": "oklch(0.404 0.108 31)",
+        "tonalRamp": [
+          "oklch(0.15 0.06 31)",
+          "oklch(0.22 0.08 31)",
+          "oklch(0.33 0.087 31)",
+          "oklch(0.404 0.108 31)",
+          "oklch(0.52 0.1 32)",
+          "oklch(0.685 0.072 34)",
+          "oklch(0.82 0.05 33)",
+          "oklch(0.93 0.025 33)"
+        ]
+      },
+      "alert-red": {
+        "role": "secondary",
+        "displayName": "Alert Red",
+        "canonical": "oklch(0.565 0.176 26)",
+        "tonalRamp": [
+          "oklch(0.2 0.09 26)",
+          "oklch(0.32 0.13 26)",
+          "oklch(0.44 0.16 26)",
+          "oklch(0.565 0.176 26)",
+          "oklch(0.65 0.15 26)",
+          "oklch(0.715 0.13 26)",
+          "oklch(0.84 0.08 26)",
+          "oklch(0.94 0.03 26)"
+        ]
+      },
+      "tag-teal": {
+        "role": "secondary",
+        "displayName": "Tag Teal",
+        "canonical": "oklch(0.47 0.13 195)",
+        "tonalRamp": [
+          "oklch(0.18 0.06 195)",
+          "oklch(0.28 0.09 195)",
+          "oklch(0.38 0.11 195)",
+          "oklch(0.47 0.13 195)",
+          "oklch(0.58 0.12 195)",
+          "oklch(0.7 0.11 195)",
+          "oklch(0.83 0.07 195)",
+          "oklch(0.93 0.03 195)"
+        ]
+      },
+      "warm-paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "oklch(0.962 0.008 78)",
+        "tonalRamp": [
+          "oklch(0.155 0.006 65)",
+          "oklch(0.185 0.006 65)",
+          "oklch(0.222 0.006 65)",
+          "oklch(0.55 0.012 70)",
+          "oklch(0.83 0.012 70)",
+          "oklch(0.935 0.01 78)",
+          "oklch(0.962 0.008 78)",
+          "oklch(0.985 0.009 78)"
+        ]
+      },
+      "warm-ink": {
+        "role": "neutral",
+        "displayName": "Warm Ink",
+        "canonical": "oklch(0.235 0.012 60)",
+        "tonalRamp": [
+          "oklch(0.15 0.01 60)",
+          "oklch(0.235 0.012 60)",
+          "oklch(0.38 0.012 60)",
+          "oklch(0.55 0.012 65)",
+          "oklch(0.68 0.01 70)",
+          "oklch(0.82 0.006 78)",
+          "oklch(0.9 0.005 78)",
+          "oklch(0.95 0.004 78)"
+        ]
+      },
+      "success-green": {
+        "role": "secondary",
+        "displayName": "Success Green",
+        "canonical": "oklch(0.55 0.12 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.06 150)",
+          "oklch(0.3 0.08 150)",
+          "oklch(0.42 0.1 150)",
+          "oklch(0.55 0.12 150)",
+          "oklch(0.65 0.13 150)",
+          "oklch(0.74 0.13 150)",
+          "oklch(0.85 0.09 150)",
+          "oklch(0.94 0.04 150)"
+        ]
+      },
+      "warning-amber": {
+        "role": "secondary",
+        "displayName": "Warning Amber",
+        "canonical": "oklch(0.62 0.13 70)",
+        "tonalRamp": [
+          "oklch(0.22 0.05 70)",
+          "oklch(0.34 0.08 70)",
+          "oklch(0.48 0.11 70)",
+          "oklch(0.62 0.13 70)",
+          "oklch(0.72 0.14 70)",
+          "oklch(0.8 0.13 75)",
+          "oklch(0.88 0.09 75)",
+          "oklch(0.95 0.04 75)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Page title",
+        "purpose": "One 30px/800 Schibsted Grotesk title per page, -0.02em."
+      },
+      "headline": {
+        "displayName": "Entity / section",
+        "purpose": "26px entity names (800) and section heads (700)."
+      },
+      "title": { "displayName": "Card title", "purpose": "16px/600 card and panel titles." },
+      "body": {
+        "displayName": "Body",
+        "purpose": "15px/1.55 IBM Plex Sans base; ledes 14px muted."
+      },
+      "label": {
+        "displayName": "Mono eyebrow",
+        "purpose": "10.5px/500 IBM Plex Mono, UPPERCASE, 0.08em — the only uppercase in the console."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px oklch(0.2 0.02 60 / 0.04), 0 4px 16px oklch(0.2 0.02 60 / 0.05)",
+        "purpose": "Resting cards and tables — a settling, not a lift."
+      },
+      {
+        "name": "pop",
+        "value": "0 12px 40px oklch(0.2 0.02 60 / 0.14), 0 2px 8px oklch(0.2 0.02 60 / 0.08)",
+        "purpose": "Popovers, dialogs, drawers, floating bulk bar."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-quart",
+        "value": "cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "The single motion curve for every transition."
+      },
+      { "name": "dur-instant", "value": "75ms", "purpose": "Press feedback." },
+      { "name": "dur-fast", "value": "150ms", "purpose": "Hover and state changes." },
+      {
+        "name": "dur-medium",
+        "value": "300ms",
+        "purpose": "Entrances, drawers; transform-only, reduced-motion respected."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The operator CTA — warm near-black ink, never oxide red.",
+      "html": "<button class=\"ds-btn-primary\">Lägg till källa</button>",
+      "css": ".ds-btn-primary { background: var(--primary, oklch(0.255 0.012 60)); color: var(--primary-foreground, oklch(0.98 0.004 78)); font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 600; height: 36px; padding: 0 16px; border: none; border-radius: 9px; transition: background 150ms cubic-bezier(0.32,0.72,0,1), transform 75ms cubic-bezier(0.32,0.72,0,1); } .ds-btn-primary:hover { background: var(--primary-hover, oklch(0.32 0.012 60)); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring, oklch(0.404 0.108 31 / 0.34)); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Hairline-outlined secondary action.",
+      "html": "<button class=\"ds-btn-ghost\">Avbryt</button>",
+      "css": ".ds-btn-ghost { background: transparent; color: var(--foreground, oklch(0.235 0.012 60)); font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 600; height: 36px; padding: 0 16px; border: 1px solid var(--border, oklch(0.885 0.01 78)); border-radius: 9px; transition: background 150ms cubic-bezier(0.32,0.72,0,1); } .ds-btn-ghost:hover { background: var(--muted, oklch(0.972 0.01 78)); } .ds-btn-ghost:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring, oklch(0.404 0.108 31 / 0.34)); }"
+    },
+    {
+      "name": "Form Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "The 44px form-field tier (WCAG 2.5.8 target size).",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"https://kommun.se\" />",
+      "css": ".ds-input { background: var(--card, oklch(0.985 0.009 78)); color: var(--foreground, oklch(0.235 0.012 60)); font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 15px; height: 44px; padding: 0 16px; border: 1px solid var(--input, oklch(0.885 0.01 78)); border-radius: 9px; transition: box-shadow 150ms cubic-bezier(0.32,0.72,0,1); } .ds-input::placeholder { color: var(--muted-foreground, oklch(0.55 0.012 65)); } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring, oklch(0.404 0.108 31 / 0.34)); }"
+    },
+    {
+      "name": "Active Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "The strongest wayfinding moment: oxide-muted surface, oxide indicator.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" href=\"#\">Källor</a><a class=\"ds-nav-item ds-nav-item--active\" href=\"#\">Kunskapsytor</a><a class=\"ds-nav-item\" href=\"#\">Åtkomst</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 200px; font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-nav-item { position: relative; display: block; padding: 7px 12px; font-size: 14px; color: var(--muted-foreground, oklch(0.55 0.012 65)); text-decoration: none; border-radius: 6px; transition: color 150ms cubic-bezier(0.32,0.72,0,1), background 150ms cubic-bezier(0.32,0.72,0,1); } .ds-nav-item:hover { color: var(--foreground, oklch(0.235 0.012 60)); } .ds-nav-item--active { background: var(--brand-muted, oklch(0.404 0.108 31 / 0.11)); color: var(--brand-strong, oklch(0.33 0.087 31)); font-weight: 600; } .ds-nav-item--active::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--brand, oklch(0.404 0.108 31)); }"
+    },
+    {
+      "name": "Scope Chip",
+      "kind": "chip",
+      "refersTo": "scope-chip",
+      "description": "Pill-shaped oxide wayfinding chip marking scope.",
+      "html": "<span class=\"ds-chip-scope\">kunskapsyta: bygglov</span>",
+      "css": ".ds-chip-scope { display: inline-flex; align-items: center; background: var(--brand-muted, oklch(0.404 0.108 31 / 0.11)); color: var(--brand-strong, oklch(0.33 0.087 31)); font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12.5px; padding: 3px 12px; border-radius: 999px; }"
+    },
+    {
+      "name": "KPI Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Resting card with mono eyebrow and tabular Schibsted numeral.",
+      "html": "<div class=\"ds-kpi\"><span class=\"ds-kpi-eyebrow\">INDEXERADE SIDOR</span><span class=\"ds-kpi-value\">1 248</span><span class=\"ds-kpi-note\">+34 senaste veckan</span></div>",
+      "css": ".ds-kpi { display: flex; flex-direction: column; gap: 6px; background: var(--card, oklch(0.985 0.009 78)); border: 1px solid var(--border, oklch(0.885 0.01 78)); border-radius: 13px; padding: 18px 20px; box-shadow: var(--shadow-card, 0 1px 2px oklch(0.2 0.02 60 / 0.04), 0 4px 16px oklch(0.2 0.02 60 / 0.05)); min-width: 200px; } .ds-kpi-eyebrow { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground, oklch(0.55 0.012 65)); } .ds-kpi-value { font-family: 'Schibsted Grotesk', system-ui, sans-serif; font-size: 38px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--foreground, oklch(0.235 0.012 60)); line-height: 1.1; } .ds-kpi-note { font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px; color: var(--muted-foreground, oklch(0.55 0.012 65)); }"
+    },
+    {
+      "name": "Status Tag",
+      "kind": "chip",
+      "refersTo": "scope-chip",
+      "description": "The one status scale — tinted pill, never solid saturated fill.",
+      "html": "<span class=\"ds-status ds-status--ok\">Frisk</span> <span class=\"ds-status ds-status--warn\">Försenad</span> <span class=\"ds-status ds-status--err\">Fel</span>",
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 6px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 12.5px; font-weight: 500; padding: 3px 10px; border-radius: 999px; } .ds-status--ok { background: var(--success-muted, oklch(0.55 0.12 150 / 0.16)); color: var(--success, oklch(0.55 0.12 150)); } .ds-status--warn { background: var(--warning-muted, oklch(0.72 0.14 70 / 0.22)); color: var(--warning, oklch(0.62 0.13 70)); } .ds-status--err { background: var(--destructive-muted, oklch(0.565 0.176 26 / 0.12)); color: var(--destructive, oklch(0.565 0.176 26)); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Falu Barn",
+    "overview": "\"Ladan\" is the barn — Falu-red Swedish farm architecture as quiet civic infrastructure. Knowledge stored safely, painted once, built to last. The console renders that idea as a Linear-grade operator UI on warm paper: every surface and text token carries a low warm hue (~60–78 in OKLCH), so the greys read like paper and ink, never cold. The one brand color, Falu oxide red, is the barn paint — a wayfinding thread (active nav, scope chips, eyebrow labels, focus rings, links), never decoration and never a call-to-action fill. The system explicitly rejects the generic SaaS dashboard, the cold enterprise admin, and AI-vendor chrome. Design serves repeated operator sessions: information-dense but breathable, with state always visible. Light and dark are first-class via the token swap.",
+    "keyCharacteristics": [
+      "Warm-neutral paper/ink surfaces, four-step text hierarchy (ink → ink-2 → muted → faint)",
+      "Falu oxide red as wayfinding only; primary actions are warm near-black",
+      "Hairline borders in three weights do the separation; exactly two shadow levels",
+      "Schibsted Grotesk display, IBM Plex Sans body, IBM Plex Mono eyebrows",
+      "Swedish-first sentence-case copy via next-intl; no emoji; intentional empty states",
+      "One motion curve, transform-only entrances, reduced-motion respected"
+    ],
+    "rules": [
+      {
+        "name": "The Barn-Paint Rule",
+        "body": "Falu oxide is wayfinding, not decoration: it marks where you are and what's in scope. It is prohibited as a button fill, a card outline at rest, or body text. If red is filling a rectangle you can click, it's wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two-Reds Rule",
+        "body": "Oxide (dark, desaturated) is identity; alert (bright, saturated) is error. They share a family and must never trade jobs.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm-Family Rule",
+        "body": "Every neutral — surface, text, border — carries hue 60–78. A chroma-0 grey anywhere in the console is a bug: the eye reads two temperatures.",
+        "section": "colors"
+      },
+      {
+        "name": "The Eyebrow Rule",
+        "body": "UPPERCASE exists only in mono eyebrow labels with wide tracking. Everything human-facing is sentence case.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Numbers in tables and KPIs use tabular figures and locale-aware formatting via next-intl's useFormatter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two-Shadow Rule",
+        "body": "There is no mid-tier elevation. If a surface needs more than shadow-card, it is floating and takes shadow-pop; nothing in between exists.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use tokens only — every color in app code is a var(--…) token from src/app/globals.css; both themes come entirely from the token swap.",
+      "Do keep Falu oxide to wayfinding: active nav, scope chips, eyebrows, focus rings, links.",
+      "Do route every user-facing string through next-intl (sv + en catalogs), sentence case, using the domain vocabulary verbatim (kunskapsyta, åtkomst, källkatalog, insikt).",
+      "Do use the one motion curve cubic-bezier(0.32, 0.72, 0, 1) with the 75/150/300ms durations; transform-only entrances; prefers-reduced-motion alternatives always.",
+      "Do use ConfirmDialog for page-level confirmations and InlineConfirm inside open dialogs.",
+      "Do keep tables dense but breathable: min-width: 0 on cells, wrapped chips, tabular figures."
+    ],
+    "donts": [
+      "Don't build the generic SaaS dashboard — no cream/gradient hero-metric templates, identical card grids, or marketing chrome inside the app.",
+      "Don't let it go cold enterprise admin — no chroma-0 greys, no careless Bootstrap-grade density.",
+      "Don't add AI-vendor chrome — no sparkle-gradient AI styling, no vendor look-alike surfaces; downstream tools appear only when configured.",
+      "Don't fill a button with Falu oxide, put raw hex in app code, or add dark: variants outside shadcn's own opacity tweaks.",
+      "Don't use emoji or unicode-as-icon in the console; Lucide only.",
+      "Don't ship a bare \"—\"/\"0\" empty state, browser-native alert()/confirm()/prompt(), or a SelectValue without a label renderer when values are ids.",
+      "Don't invent a third shadow, a fourth border weight, or a second motion curve. If it needs more depth than the two-plane world provides, the layout is wrong."
+    ]
+  }
+}
