@@ -1,13 +1,13 @@
 /**
- * Virtual, grant-scoped tool surface for the public completion-endpoint chat.
+ * The shared runtime tool surface — one resolver that materializes tools from a
+ * grant's collection ceiling, with no `mcp_server` row behind it.
  *
- * The chat surface has no `mcp_server` row behind it: the grant IS the scope.
- * `grantChatToolResolver` plugs into `createMcpServerInstance` via
- * `resolveTools` and builds the full retrieval tool surface over the grant's
- * explicit collection set (the collection ceiling, or every collection when
- * the ceiling is unrestricted) — so one connection serves the whole grant,
- * regardless of how many endpoints or embedding models its collections span
- * (search groups collections by model at query time).
+ * Two consumers, one build:
+ *   - `/mcp/runtime/{channelRef}` — a published service channel's derived MCP
+ *     endpoint. The channel's grant IS the ceiling.
+ *   - the public completion-endpoint chat + the eval assistant arm, which had
+ *     this surface first (as `grant-tool-surface.ts`) and kept the constants
+ *     below for their virtual, row-less identity.
  *
  * Tools are built from the same `TemplateToolDef` shapes templates emit, then
  * run through the shared `buildToolDefinitions` pipeline, so this surface
@@ -15,12 +15,16 @@
  * downstream of `resolveTools` (capability filter, read-only filter,
  * instrumentation, steering prompt) applies unchanged.
  *
- * The models the gated tools run on are ENDPOINT configuration (the
- * `completion_endpoint` row's model columns) — the grant only scopes access.
- * The tool synthesis model is the endpoint's tool model, falling back to its
- * chat model; the transcription model is the endpoint's, falling back to the
- * deployment default. Pinning a transcription model on the endpoint also
- * surfaces the audio tools on a deployment with NO default registered.
+ * Access vs configuration: the collection ceiling arrives on
+ * `opts.collectionCeiling` (threaded from `access.keyCeiling` by
+ * `createMcpServerInstance`), so the defs are built directly from the grant's
+ * scope with no post-hoc clamp. The MODELS are configuration and never come
+ * from the grant — a runtime channel takes the deployment defaults
+ * (`resolveDeploymentRuntimeModels`), a chat endpoint takes its own row's
+ * columns. Either model may be null; the tools that need it are simply not
+ * emitted.
+ *
+ * Source: docs/runtime-endpoint.md.
  */
 import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -34,51 +38,45 @@ import {
   type CollectionScopeInfo,
 } from "@/lib/mcp/templates/materialize";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
+import type { RuntimeToolModels } from "./policy";
 
 /** System resource-tag keys carving the feed / e-service corpora out of the grant's collections. */
 const FEEDS_TAG_KEY = "feeds";
 const ESERVICES_TAG_KEY = "open_eplatform";
 
 /**
- * Stable slug for the virtual surface (`ToolContext.mcpServerSlug`). Shows up
- * in tool scope copy and telemetry.
+ * Stable slug for the completion-chat surface (`ToolContext.mcpServerSlug`).
+ * Shows up in tool scope copy and telemetry. Runtime channels use their own
+ * service slug instead.
  */
 export const GRANT_CHAT_SLUG = "grant-chat";
 
 /**
- * Sentinel `ToolContext.mcpServerId` for the virtual surface. A valid UUID so
- * usage-event attribution (`usage_event.mcp_server_id`, a soft FK-less ref)
- * inserts cleanly, but matching no `mcp_server` row — file lookups keyed on it
- * find nothing, which is correct: nothing can be ingested onto a surface that
- * exposes only read-only tools.
+ * Sentinel `ToolContext.mcpServerId` for the completion-chat surface. A valid
+ * UUID so usage-event attribution (`usage_event.mcp_server_id`, a soft FK-less
+ * ref) inserts cleanly, but matching no `mcp_server` row — file lookups keyed
+ * on it find nothing, which is correct: nothing can be ingested onto a surface
+ * that exposes only read-only tools.
+ *
+ * A runtime channel does NOT use this: it passes its own `service_channel.id`,
+ * which makes file-storage keys and `uploaded_file.mcp_server_id` real, so the
+ * file workbench works on that surface.
  */
 export const GRANT_CHAT_SERVER_ID = "00000000-0000-0000-0000-000000000000";
 
 /**
- * The endpoint's model configuration, as the tool surface consumes it. The
- * tool-model fallback to the endpoint's chat model has already been applied
- * by the caller (see `buildEndpointChatToolSurface`), so `completionModelId`
- * is always set; `transcriptionModelId` falls back to the deployment default
- * here (null ⇒ default, and no audio tools when no default exists either).
- */
-export type EndpointToolModels = {
-  completionModelId: string;
-  transcriptionModelId: string | null;
-};
-
-/**
- * Build the `TemplateToolDef[]` for a grant's chat surface over an explicit
+ * Build the `TemplateToolDef[]` for a runtime surface over an explicit
  * collection set. Collection-bearing tools are emitted only when their corpus
- * is non-empty. The synthesis tools (deep_retrieve / overview / qa /
- * summarize) run on the endpoint's tool model; audio intake + its read tools
- * are emitted only when a transcription model resolves (endpoint pin, else
- * the deployment default). Uploaded files are embedded with the
+ * is non-empty. Synthesis tools (deep_retrieve / overview / deep_research /
+ * file qa + summarize) are emitted only when a completion model resolves; audio
+ * intake + its read tools only when a transcription model does (surface pin,
+ * else the deployment default). Uploaded files are embedded with the
  * deployment-default embedding model (the file workbench is skipped when none
  * is registered).
  */
-async function grantToolDefs(
+async function runtimeToolDefs(
   collectionIds: string[] | null,
-  models: EndpointToolModels,
+  models: RuntimeToolModels,
 ): Promise<{ defs: TemplateToolDef[]; collectionScope: CollectionScopeInfo[] }> {
   const allCollections =
     collectionIds === null ? await listCollections() : await listCollectionsByIds(collectionIds);
@@ -115,33 +113,32 @@ async function grantToolDefs(
     defs.push({ kind: "inspect_dataset", collections: allIds });
     defs.push({ kind: "query_dataset", collections: allIds });
     defs.push({ kind: "assert_dataset", collections: allIds });
-    defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
-    defs.push({ kind: "overview", collections: allIds, completionModelId });
-    defs.push({ kind: "deep_research", collections: allIds, completionModelId });
+    // The synthesis ladder needs a completion model. With none registered the
+    // surface stays retrieval-only rather than advertising tools that would
+    // fail at call time.
+    if (completionModelId) {
+      defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
+      defs.push({ kind: "overview", collections: allIds, completionModelId });
+      defs.push({ kind: "deep_research", collections: allIds, completionModelId });
+    }
     // The ladder spans four price points — give the model the price tag.
     defs.push({ kind: "estimate_cost" });
   }
 
-  // File workbench: intake + list + delete + qa/summarize + tabular; the
-  // audio tools need a transcription model. Uploaded files are embedded with
-  // the deployment default model and qa blends them with the grant's
-  // collection set.
+  // File workbench: intake + list + delete + tabular always; qa/summarize need
+  // a completion model, the audio tools a transcription model. Uploaded files
+  // are embedded with the deployment default model and qa blends them with the
+  // grant's collection set.
   if (fileEmbedding) {
-    const consumers: FileToolConsumer[] = [
-      "ingest",
-      "list",
-      "delete",
-      "qa",
-      "summarize",
-      "tabular",
-    ];
+    const consumers: FileToolConsumer[] = ["ingest", "list", "delete", "tabular"];
+    if (completionModelId) consumers.push("qa", "summarize");
     if (transcriptionModelId)
       consumers.push("transcribe", "getTranscript", "transcriptionStatus", "audioMetadata");
     defs.push(
       ...fileToolDefs({
         consumers,
         embeddingModelId: fileEmbedding.id,
-        completionModelId,
+        ...(completionModelId ? { completionModelId } : {}),
         ...(transcriptionModelId ? { transcriptionModelId } : {}),
         pinnedCollectionIds: allIds,
       }),
@@ -161,17 +158,15 @@ async function grantToolDefs(
 }
 
 /**
- * The `resolveTools` implementation for the grant chat surface. The grant's
- * collection ceiling arrives as `opts.collectionCeiling` (threaded from
- * `access.keyCeiling` by `createMcpServerInstance`), so the defs are built
- * directly from the ceiling — no post-hoc clamp needed. The models come from
- * the endpoint row (configuration), never from the grant (access).
+ * The `resolveTools` implementation for a runtime surface. Pass the models the
+ * gated tools should run on; the collection ceiling arrives per-request from
+ * the authenticated grant.
  */
-export function grantChatToolResolver(
-  models: EndpointToolModels,
+export function runtimeToolResolver(
+  models: RuntimeToolModels,
 ): NonNullable<CreateMcpServerOptions["resolveTools"]> {
   return async (ctx, toolDeps, opts) => {
-    const { defs, collectionScope } = await grantToolDefs(opts.collectionCeiling ?? null, models);
+    const { defs, collectionScope } = await runtimeToolDefs(opts.collectionCeiling ?? null, models);
     return buildToolDefinitions(defs, ctx, toolDeps, {
       scopeSuffix: buildServerScopeSuffix(
         ctx.mcpServerSlug,

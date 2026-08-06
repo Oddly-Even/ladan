@@ -4,7 +4,7 @@
  *
  * The tool surface is built from the endpoint's **grant**: one grant-scoped,
  * read-only in-process MCP connection over the virtual grant surface
- * (`grantChatToolResolver` — no `mcp_server` row; the grant's collection +
+ * (`runtimeToolResolver` — no `mcp_server` row; the grant's collection +
  * capability ceiling is threaded through `createMcpServerInstance`,
  * identically to the wire). One `search_knowledge` spans the grant's whole
  * collection set regardless of how many embedding models it crosses; the
@@ -23,7 +23,7 @@ import { recordLlmUsage } from "@/lib/usage/recorder";
 import type { ResolvedCompletionModel } from "@/lib/llm/chat-model";
 import type { AppLocale } from "@/i18n/routing";
 import { logger } from "@/lib/logger";
-import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, grantChatToolResolver } from "./grant-tool-surface";
+import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } from "@/lib/runtime/surface";
 
 const log = logger.child({ component: "endpoint-chat" });
 
@@ -99,7 +99,7 @@ export type EndpointChatToolSurface = {
 /**
  * Open ONE grant-scoped, read-only in-process MCP connection over the virtual
  * grant surface — `apiKeyId` threads the grant's collection + capability
- * ceiling, `grantChatToolResolver` builds the tools from that ceiling, and
+ * ceiling, `runtimeToolResolver` builds the tools from that ceiling, and
  * the endpoint's model columns pick the completion/transcription models the
  * gated tools run on (configuration lives on the endpoint, access on the
  * grant). Exported for the integration tests, which assert the surface
@@ -137,7 +137,7 @@ export async function buildEndpointChatToolSurface(input: {
     // tool to the grant's ceiling, read-only.
     exposure: ["flat"],
     readOnlyToolsOnly: true,
-    resolveTools: grantChatToolResolver(toolModels),
+    resolveTools: runtimeToolResolver(toolModels),
   });
 
   const defs = await listToolsSafe(conn.client);

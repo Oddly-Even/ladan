@@ -172,6 +172,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 **MCP & integrations**
 
+- [Runtime endpoints (derived per service channel)](docs/runtime-endpoint.md)
 - [MCP servers (templates, gateways, ask_user)](docs/mcp-servers.md)
 - [Management MCP server](docs/management-mcp.md) · [Prompt recipes](docs/mcp-prompts.md)
 - [Code mode (gateway tool orchestration)](docs/codemode.md) · [Sandboxing code & SQL](docs/sandboxing.md)

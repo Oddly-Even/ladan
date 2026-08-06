@@ -125,7 +125,7 @@ export async function resolveArm(arm: EvalArm): Promise<AnyResolvedArm> {
  * Resolve an `assistant_chat` arm: the simulated host's system prompt (the
  * grant's real steering prompt, or the arm's override) + the wire-name→kind
  * map for the grant's WHOLE virtual tool surface — everything its collection
- * ceiling reaches, the same `grantChatToolResolver` surface the public chat
+ * ceiling reaches, the same `runtimeToolResolver` surface the public chat
  * endpoints run on. No endpoint: a provisioned integration holds the grant,
  * not one endpoint, so the simulation must see the grant's max access.
  */
@@ -180,7 +180,7 @@ async function resolveAssistantArm(arm: EvalArm): Promise<ResolvedAssistantArm> 
 
 /**
  * The grant's virtual tool surface under its ceilings, as wire name → kind —
- * the same `grantChatToolResolver` build the runner connects to, so routing
+ * the same `runtimeToolResolver` build the runner connects to, so routing
  * metrics and the steering prompt describe exactly the tools the simulated
  * host will see. Synthesis tools run on the arm's host completion model.
  */
@@ -188,8 +188,8 @@ async function grantSurfaceToolKinds(
   ceiling: ApiKeyCeiling,
   hostCompletionModelId: string,
 ): Promise<Record<string, string>> {
-  const { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, grantChatToolResolver } =
-    await import("@/lib/completion-endpoints/grant-tool-surface");
+  const { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } =
+    await import("@/lib/runtime/surface");
   const ctx: ToolContext = {
     mcpServerId: GRANT_CHAT_SERVER_ID,
     mcpServerSlug: GRANT_CHAT_SLUG,
@@ -198,7 +198,7 @@ async function grantSurfaceToolKinds(
     actor: null,
     supportsElicitation: false,
   };
-  const resolver = grantChatToolResolver({
+  const resolver = runtimeToolResolver({
     completionModelId: hostCompletionModelId,
     transcriptionModelId: null,
   });
