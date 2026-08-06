@@ -16,7 +16,7 @@ import {
   resolveRestProjection,
 } from "@/lib/mcp/rest-projection";
 import { buildMcpToolServerSpec, type ListedMcpTool } from "@/lib/openapi/mcp-tool-spec";
-import { loadConfig } from "@/lib/config";
+import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 
 export const dynamic = "force-dynamic";
 
@@ -36,10 +36,9 @@ export async function GET(
   try {
     const tools = await listProjectedTools(conn.client);
     const spec = buildMcpToolServerSpec({
-      slug,
-      name: resolution.ctx.server.name,
+      name: resolution.ctx.server.name || slug,
       description: resolution.ctx.server.description,
-      publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+      basePath: mcpEndpointFor(slug),
       authMode: resolution.ctx.server.authMode === "none" ? "none" : "api_key",
       tools: tools as ListedMcpTool[],
     });

@@ -32,13 +32,18 @@ export type ListedMcpTool = {
 };
 
 export type McpToolServerSpecInput = {
-  slug: string;
   /** Operator-facing server name → OpenAPI `info.title`. */
   name: string;
   /** Operator-facing server description → OpenAPI `info.description`. */
   description: string;
-  /** Deployment public base URL (no trailing slash needed — normalized here). */
-  publicBaseUrl: string;
+  /**
+   * Absolute base URL the operations hang off (`servers[0].url`), e.g.
+   * `https://ladan.example/mcp/kunskap` or
+   * `https://ladan.example/mcp/runtime/{channelRef}`. Passed explicitly rather
+   * than derived from a slug — the projection now serves two URL shapes.
+   * Trailing slashes are normalized away.
+   */
+  basePath: string;
   /** Only `api_key` and `none` reach this surface; `oauth` servers 404 upstream. */
   authMode: "api_key" | "none";
   tools: ListedMcpTool[];
@@ -61,7 +66,7 @@ function sanitizeInputSchema(schema: unknown): Record<string, unknown> {
 
 /** Build the OpenAPI 3.1 document for one MCP server's REST projection. */
 export function buildMcpToolServerSpec(input: McpToolServerSpecInput): Record<string, unknown> {
-  const base = `${input.publicBaseUrl.replace(/\/+$/, "")}/mcp/${input.slug}`;
+  const base = input.basePath.replace(/\/+$/, "");
   const useBearer = input.authMode === "api_key";
 
   const paths: Record<string, unknown> = {};
@@ -94,7 +99,7 @@ export function buildMcpToolServerSpec(input: McpToolServerSpecInput): Record<st
   return {
     openapi: "3.1.0",
     info: {
-      title: input.name || input.slug,
+      title: input.name,
       version: "1.0.0",
       ...(input.description ? { description: input.description } : {}),
     },

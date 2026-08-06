@@ -33,7 +33,12 @@ import {
   codeModeLimitsFromConfig,
   registerCodeModeMetaTools,
 } from "./code-mode";
-import { captureMemberTools, resolveExposureSettings, type ExposureMode } from "./exposure";
+import {
+  captureMemberTools,
+  resolveExposureSettings,
+  type ExposureMode,
+  type ExposureSettings,
+} from "./exposure";
 import { withPlanStub } from "./plan-stub";
 
 /**
@@ -84,6 +89,14 @@ export type CreateMcpServerOptions = {
    * `["flat"]` so every tool is directly testable.
    */
   exposure?: ExposureMode[] | null;
+  /**
+   * Pre-resolved exposure, short-circuiting the `mcp_server` template lookup
+   * that `resolveExposureSettings` would otherwise do. Supplied by derived
+   * surfaces (runtime channels), which have no `mcp_server` row to read a
+   * `discoveryConfig` from — so `exposure` alone can't be turned into
+   * modes + pins. Ignored under `restProjectionOnly`, which always flattens.
+   */
+  exposureSettings?: ExposureSettings;
   /**
    * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
    * Used by the public completion-endpoint chat, which must not even advertise
@@ -195,10 +208,10 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // code mode's `run_code` and discovery's `load_tools` are stateful, MCP-only
   // affordances (and run_code could reach non-rest-safe members), so they are
   // suppressed when projecting over REST.
-  const settings = await resolveExposureSettings(
-    opts.mcpServerId,
-    opts.restProjectionOnly ? ["flat"] : (opts.exposure ?? null),
-  );
+  const settings = opts.restProjectionOnly
+    ? { modes: ["flat" as const], pinned: [] }
+    : (opts.exposureSettings ??
+      (await resolveExposureSettings(opts.mcpServerId, opts.exposure ?? null)));
   const modes = new Set<ExposureMode>(settings.modes);
   // Code-mode servers advertise a names-only index of the whole `codemode.*`
   // surface in `instructions`, so the model sees what exists at `initialize`.
