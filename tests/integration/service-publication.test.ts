@@ -388,6 +388,58 @@ describe("publishServiceChannelCommand", () => {
     ).rejects.toThrow(/NO_INPUT_PATH/);
   });
 
+  it("a preset draft opens on Destination with Inputs and Behavior already answered", async () => {
+    // The point of a preset: the two steps that hold no decision are answered
+    // up front, so the operator lands on the one choice that remains.
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Filanalys bygglov",
+      preset: "fileAnalysis",
+    });
+
+    expect(detail.capabilityScope).toEqual(["file_workbench"]);
+    expect(detail.setupState?.step).toBe("destination");
+    expect(detail.setupState?.inputChoices).toEqual(["ephemeralFiles"]);
+    // Still no knowledge space — a preset is collection-less by construction.
+    expect(detail.collections).toEqual([]);
+  });
+
+  it("an explicit capability set wins over the preset's", async () => {
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Egen blandning",
+      preset: "fileAnalysis",
+      capabilities: ["knowledge", "tabular"],
+    });
+    expect(detail.capabilityScope).toEqual(["knowledge", "tabular"]);
+  });
+
+  it("a preset service publishes through the same gates, ending on a runtime URL", async () => {
+    stubEneo();
+    const detail = await createServiceDraftCommand(admin(), {
+      name: "Filanalys bygglov",
+      preset: "fileAnalysis",
+    });
+
+    // No shortcut past consent. The typed schema pins `acknowledgeAccess` to
+    // literal `true`, so this cast exercises the command's own runtime gate —
+    // the backstop that catches an untyped MCP/REST caller.
+    await expect(
+      publishServiceChannelCommand(admin(), detail.slug, {
+        destination: { kind: "direct_mcp" },
+        acknowledgeAccess: false,
+      } as unknown as Parameters<typeof publishServiceChannelCommand>[2]),
+    ).rejects.toThrow(/ACCESS_ACK_REQUIRED/);
+
+    const { credential } = await publishServiceChannelCommand(admin(), detail.slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+
+    // And the grant keeps the explicit EMPTY ceiling, never widening to "all".
+    const grant = await loadApiKeyWithScope(credential!.apiKeyId);
+    expect(grant?.collectionIds).toEqual([]);
+  });
+
   it("publishes a workbench-only service with ZERO knowledge spaces", async () => {
     stubEneo();
     // The exit criterion: an operator publishes a spreadsheet-analysis service

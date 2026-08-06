@@ -1,6 +1,7 @@
 import { z } from "@/lib/openapi/zod";
 import { unsatisfiedCapabilityDependencies, type Capability } from "@/lib/mcp/tools/capabilities";
 import { ProvisionTargetSchema } from "@/lib/schemas/provisioning";
+import { SERVICE_PRESET_IDS } from "@/lib/services/preset-ids";
 
 export const SERVICE_CAPABILITIES = [
   "knowledge",
@@ -74,6 +75,10 @@ export const ServiceCreateDraftSchema = z
     audience: z.string().min(1).max(500).optional(),
     ownerUserId: z.uuid().optional(),
     capabilities: ServiceCapabilitiesSchema.optional(),
+    preset: z.enum(SERVICE_PRESET_IDS).optional().openapi({
+      description:
+        "Start from a preset for a service that has nothing to configure (file analysis, audio transcription, open data). Sets the capabilities and the Inputs answer, and opens the builder on Destination. Ignored when `capabilities` is given explicitly.",
+    }),
   })
   .openapi("ServiceCreateDraft");
 export type ServiceCreateDraft = z.infer<typeof ServiceCreateDraftSchema>;

@@ -4060,6 +4060,39 @@
             "body": "Open data portals and monitored sources outside Ladan."
           }
         }
+      },
+      "presets": {
+        "title": "Quick start",
+        "lede": "Some services have nothing to configure — they work on what the caller sends in. Pick a preset, name the service, and go straight to the destination.",
+        "orBuildFromScratch": "or build from scratch",
+        "nameLabel": "Service name",
+        "nameHint": "The name follows into the audit log, the cost rollup, and the destination. Give each consumer its own service so access can be revoked separately.",
+        "createCta": "Create and pick destination",
+        "creating": "Creating…",
+        "missingModels": "Needs a default model that is not registered: {models}.",
+        "missingModelsCta": "Register under Models",
+        "model": {
+          "completion": "completion model",
+          "transcription": "transcription model",
+          "embedding": "embedding model"
+        },
+        "card": {
+          "fileAnalysis": {
+            "title": "File analysis",
+            "body": "The caller attaches spreadsheets or documents in the conversation, the service reads them and retains nothing.",
+            "namePlaceholder": "Building permit file analysis"
+          },
+          "audioTranscription": {
+            "title": "Audio transcription",
+            "body": "Turns speech into text in attached audio files and answers on the content. Nothing is retained.",
+            "namePlaceholder": "Meeting notes"
+          },
+          "openData": {
+            "title": "Open data",
+            "body": "Searches open data portals outside Ladan. No knowledge space needed.",
+            "namePlaceholder": "Municipal open data"
+          }
+        }
       }
     },
     "knowledgeSources": {

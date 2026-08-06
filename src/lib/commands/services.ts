@@ -87,10 +87,10 @@ import {
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
-import { requiresCollections, resolveRuntimePrerequisites } from "@/lib/services/input-paths";
+import { requiresCollections } from "@/lib/services/input-paths";
+import { resolveServicePreset } from "@/lib/services/presets";
+import { missingRuntimePrerequisites } from "@/lib/services/runtime-prereqs";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
-import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
-import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
   resolveServiceAccessBoundaryGuidance,
@@ -582,15 +582,32 @@ export async function createServiceFromSetupCommand(
  * exists to ask — leaving an empty, unused space behind on every service that
  * turned out to analyse attached files instead. The Inputs step creates one
  * when, and only when, the operator picks durable knowledge.
+ *
+ * A `preset` answers Inputs and Behavior up front, for services that have
+ * nothing to configure (see `@/lib/services/presets`). The draft then opens on
+ * Destination, the one genuine choice left. An explicit `capabilities` wins over
+ * the preset's — a caller that spells them out has already decided.
  */
 export async function createServiceDraftCommand(
   authz: AuthzContext,
   input: ServiceCreateDraft,
 ): Promise<ServiceDetail> {
   authz.require("create", "Service");
+  const preset = input.preset ? resolveServicePreset(input.preset) : null;
+  const { preset: _preset, ...declaration } = input;
   const slug = await uniqueServiceSlug(slugify(input.name, "tjanst"));
-  await createServiceCommand(authz, { slug, ...input });
-  await saveServiceSetupStateCommand(authz, slug, { step: "inputs" });
+  await createServiceCommand(authz, {
+    slug,
+    ...declaration,
+    ...(preset && !input.capabilities
+      ? { capabilities: preset.capabilities as NonNullable<ServiceCreate["capabilities"]> }
+      : {}),
+  });
+  await saveServiceSetupStateCommand(
+    authz,
+    slug,
+    preset ? { step: "destination", inputChoices: preset.inputChoices } : { step: "inputs" },
+  );
   return requireService(slug);
 }
 
@@ -715,25 +732,6 @@ export type ServicePublishResult = {
  * Returns the refreshed detail either way; the caller reads the channel's
  * publish state rather than catching exceptions.
  */
-/**
- * The runtime prerequisites this capability set declares that the deployment
- * does NOT satisfy. Empty when everything the behavior needs is registered.
- */
-async function missingRuntimePrerequisites(capabilities: readonly string[]): Promise<string[]> {
-  const needed = resolveRuntimePrerequisites(capabilities);
-  if (needed.length === 0) return [];
-  const [models, embedding] = await Promise.all([
-    resolveDeploymentRuntimeModels(),
-    loadDefaultEmbeddingModel(),
-  ]);
-  const present: Record<string, boolean> = {
-    completion: models.completionModelId !== null,
-    transcription: models.transcriptionModelId !== null,
-    embedding: embedding !== null,
-  };
-  return [...new Set(needed)].filter((prereq) => !present[prereq]);
-}
-
 export async function publishServiceChannelCommand(
   authz: AuthzContext,
   slug: string,

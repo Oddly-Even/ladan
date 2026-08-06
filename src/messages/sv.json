@@ -4035,6 +4035,39 @@
             "body": "Öppna dataportaler och bevakade källor utanför Ladan."
           }
         }
+      },
+      "presets": {
+        "title": "Snabbstart",
+        "lede": "Vissa tjänster har inget att konfigurera — de arbetar på det anroparen skickar in. Välj en förlaga, ge tjänsten ett namn och gå direkt till destinationen.",
+        "orBuildFromScratch": "eller bygg från grunden",
+        "nameLabel": "Namn på tjänsten",
+        "nameHint": "Namnet följer med i revisionsloggen, kostnadsuppföljningen och hos destinationen. Ge varje mottagare en egen tjänst — då kan åtkomsten återkallas var för sig.",
+        "createCta": "Skapa och välj destination",
+        "creating": "Skapar…",
+        "missingModels": "Kräver en standardmodell som inte är registrerad: {models}.",
+        "missingModelsCta": "Registrera under Modeller",
+        "model": {
+          "completion": "svarsmodell",
+          "transcription": "transkriberingsmodell",
+          "embedding": "inbäddningsmodell"
+        },
+        "card": {
+          "fileAnalysis": {
+            "title": "Filanalys",
+            "body": "Anroparen bifogar kalkylblad eller dokument i samtalet, tjänsten läser dem och behåller ingenting.",
+            "namePlaceholder": "Filanalys bygglov"
+          },
+          "audioTranscription": {
+            "title": "Ljudtranskribering",
+            "body": "Gör tal till text i bifogade ljudfiler och svarar på innehållet. Inget sparas.",
+            "namePlaceholder": "Mötesanteckningar"
+          },
+          "openData": {
+            "title": "Öppna data",
+            "body": "Söker i öppna dataportaler utanför Ladan. Ingen egen kunskapsyta behövs.",
+            "namePlaceholder": "Öppna data kommun"
+          }
+        }
       }
     },
     "knowledgeSources": {

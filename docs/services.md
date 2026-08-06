@@ -18,6 +18,22 @@ Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `docume
 
 Four steps: **Inputs**, **Behavior**, **Destination**, **Review**.
 
+### Presets skip the steps that hold no decision
+
+A service whose capabilities all work on what the caller sends in (`file_workbench`, `audio`, `dataportal`) has a fully determined tool surface: deployment-default models, no corpus, no per-endpoint knobs. For those, `/services/new` offers a preset. Picking one creates the draft with its capabilities and its Inputs answer already set, and opens the builder on **Destination**, the one genuine choice left.
+
+| Preset              | Capabilities              | Needs registered                            |
+| ------------------- | ------------------------- | ------------------------------------------- |
+| File analysis       | `file_workbench`          | a default embedding model                   |
+| Audio transcription | `file_workbench`, `audio` | a default embedding and transcription model |
+| Open data           | `dataportal`              | nothing                                     |
+
+A preset whose deployment models are missing is disabled on the card with the reason inline, so an operator learns it before building rather than at the publish gate.
+
+Nothing is skipped that matters. The publish gates still run, the operator still acknowledges who reaches the service, and the earlier steps stay navigable, so a preset can be edited rather than only accepted. A preset also does not merge several services into one: each still buys its own accountable credential (own bearer, audit trail, cost attribution, caps, independently revocable), its own destination, and its own purpose and audience feeding the generated steering prompt.
+
+Presets are collection-less by construction, enforced by `assertPresetsAreConfigurationFree` and pinned in `tests/unit/service-presets.test.ts`. A preset over a corpus-reading capability would land the operator on Destination with no knowledge attached and no remaining step that asks for it.
+
 The first step asks how content reaches the service and offers four choices: attached files, durable knowledge, datasets, external sources. Several may be on at once. Each choice toggles the capability group that opens that path, so the answer is durable in `capabilityScope`, not just in the draft. A knowledge space is created only when the operator picks durable knowledge or datasets. Creating one up front pre-decided the question this step exists to ask and left an empty, unused space behind on every service that turned out to analyse attached files instead.
 
 There is no policy step. Runtime configuration (models, limits) is a deployment default, shown as a read-only row on Review. See `docs/runtime-endpoint.md`.
@@ -46,7 +62,7 @@ A second gate covers deployment models. A capability whose model is not register
 
 A completion model is not required for `file_workbench`. Without one the workbench still ingests, lists, deletes, and queries tables. It only loses `qa` and `summarize`.
 
-Source: src/lib/services/input-paths.ts, src/lib/commands/services.ts, src/lib/services/lifecycle.ts
+Source: src/lib/services/input-paths.ts, src/lib/services/presets.ts, src/lib/commands/services.ts, src/lib/services/lifecycle.ts
 
 ## Domain model
 
