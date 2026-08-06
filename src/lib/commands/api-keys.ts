@@ -75,7 +75,7 @@ const CollectionsField = z
   .array(z.string().uuid())
   .optional()
   .describe(
-    "Collection-id ceiling. Omit for all collections; otherwise the key's retrieval is clamped to exactly these.",
+    "Collection-id ceiling. Omit for all collections; otherwise the key's retrieval is clamped to exactly these. An EMPTY array is an explicit empty ceiling (reaches no collection at all), not 'all'.",
   );
 const CapabilitiesField = z
   .array(z.enum(CAPABILITIES))
@@ -239,7 +239,11 @@ export type AddApiKeyCollectionsInput = z.infer<typeof AddApiKeyCollectionsSchem
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
-  child: { collections?: string[]; capabilities?: Capability[]; surfaces?: ApiKeySurface[] },
+  child: {
+    collections?: string[] | null;
+    capabilities?: Capability[];
+    surfaces?: ApiKeySurface[];
+  },
 ): Promise<void> {
   if (authz.actorKind !== "api-key" || !authz.actorRef) return;
   const parent = await loadApiKeyWithScope(authz.actorRef);
@@ -252,9 +256,11 @@ async function assertWithinCallerCeiling(
   if (outsideSurfaces.length > 0) {
     throw new Error(`surface(s) outside the minting key's grant: ${outsideSurfaces.join(", ")}`);
   }
-  if (parent.collectionIds.length > 0) {
-    const childCols = child.collections ?? [];
-    if (childCols.length === 0) {
+  if (parent.collectionIds !== null) {
+    // The parent has an explicit ceiling (possibly empty). A child that asks
+    // for unrestricted collections always exceeds it.
+    const childCols = child.collections;
+    if (childCols === null || childCols === undefined) {
       throw new Error(
         "a collection-scoped api key cannot mint a key with unrestricted collections",
       );
@@ -457,9 +463,12 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       const updated = await setApiKeyScope(id, {
         surfaces: input.surfaces,
         // Both axes are a full replace from the UI/MCP caller — pass through
-        // even when empty/absent so clearing a scope works (empty array ⇒
-        // unrestricted collections; `null` capabilities ⇒ all capabilities).
-        collectionIds: input.collections ?? [],
+        // even when absent so clearing a scope works (omitted collections ⇒
+        // unrestricted; `null` capabilities ⇒ all capabilities). An operator
+        // clearing the picker means "every collection", so absent maps to
+        // `null`, never to the explicit empty ceiling: that shape belongs to
+        // the service publish path, which passes `[]` deliberately.
+        collectionIds: input.collections ?? null,
         capabilities: input.capabilities ?? null,
         // End-user plane: full replace when present. Editor always sends bindings
         // so clearing them works; omit leaves them untouched.
@@ -500,7 +509,7 @@ export function addApiKeyCollectionsCommand(
       const existing = await loadApiKeyWithScope(id);
       if (!existing) throw new Error(`api_key ${id} not found`);
       // Unrestricted ⇒ already reaches every collection; widening is a no-op.
-      if (existing.collectionIds.length === 0) return existing;
+      if (existing.collectionIds === null) return existing;
       const merged = Array.from(new Set([...existing.collectionIds, ...input.collections]));
       await assertCollectionsExist(input.collections);
       // Only the collection axis changes; pass the unchanged surfaces/capabilities

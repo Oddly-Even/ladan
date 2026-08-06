@@ -172,9 +172,10 @@ export default async function ApiKeyDetailPage({
 
   // Trailing-30-day serving cost attributed to this grant (per currency), plus
   // the quality/economy tab data: open gaps inside the grant's collection
-  // ceiling (undefined ceiling ⇒ unrestricted ⇒ all clusters are in reach),
-  // eval runs whose arms exercised this grant, and the per-phase spend rollup.
-  const ceilingIds = key.collectionIds.length > 0 ? key.collectionIds : undefined;
+  // ceiling (undefined ceiling ⇒ unrestricted ⇒ all clusters are in reach; an
+  // explicit empty ceiling matches nothing), eval runs whose arms exercised
+  // this grant, and the per-phase spend rollup.
+  const ceilingIds = key.collectionIds ?? undefined;
   const [grantCost, qualityGaps, grantRuns, grantSummary] = await Promise.all([
     grantCostFor(id),
     listGapClusters({ status: "open", collectionIds: ceilingIds }),
@@ -246,12 +247,12 @@ export default async function ApiKeyDetailPage({
   const createdBy = (await loadCreators("api_key", [key.id])).get(key.id) ?? null;
 
   // The knowledge the grant serves: its ceiling resolved against the loaded
-  // collection stats (empty ceiling ⇒ unrestricted ⇒ every yta). Feeds both the
-  // reach strip's linked chips and the Kunskap card on the Översikt tab.
+  // collection stats (a null ceiling ⇒ unrestricted ⇒ every yta; an explicit
+  // empty ceiling ⇒ none). Feeds both the reach strip's linked chips and the
+  // Kunskap card on the Översikt tab.
+  const ceiling = key.collectionIds;
   const coveredCollections =
-    key.collectionIds.length > 0
-      ? collections.filter((c) => key.collectionIds.includes(c.id))
-      : collections;
+    ceiling === null ? collections : collections.filter((c) => ceiling.includes(c.id));
   const knowledgeCard = (
     <ApiKeyKnowledgeCard
       collections={coveredCollections.map((c) => ({
@@ -262,7 +263,7 @@ export default async function ApiKeyDetailPage({
         fileCount: c.fileCount,
         lastCrawlStartedAt: c.lastCrawlStartedAt,
       }))}
-      unrestricted={key.collectionIds.length === 0}
+      unrestricted={ceiling === null}
       totalCount={collections.length}
     />
   );
@@ -275,9 +276,7 @@ export default async function ApiKeyDetailPage({
     <ApiKeyReachStrip
       spaces={{
         items:
-          key.collectionIds.length > 0
-            ? coveredCollections.map((c) => ({ name: c.name, slug: c.slug }))
-            : [],
+          ceiling === null ? [] : coveredCollections.map((c) => ({ name: c.name, slug: c.slug })),
         total: collections.length,
       }}
       capabilities={key.capabilities}
@@ -301,7 +300,7 @@ export default async function ApiKeyDetailPage({
         tokenPreview={key.tokenPreview}
         surfaces={key.surfaces}
         capabilityCount={key.capabilities === null ? null : key.capabilities.length}
-        collectionCount={key.collectionIds.length}
+        collectionCount={ceiling?.length ?? 0}
         lastUsedAt={key.lastUsedAt}
         revoked={key.revokedAt !== null}
         service={serviceChannel}
@@ -362,7 +361,7 @@ export default async function ApiKeyDetailPage({
                     <ApiKeyConnectPanel
                       apiKeyId={key.id}
                       name={key.name}
-                      ceilinged={key.collectionIds.length > 0}
+                      ceilinged={ceiling !== null}
                       endpoints={connectEndpoints}
                     />
                     <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
@@ -385,10 +384,10 @@ export default async function ApiKeyDetailPage({
                 // Re-key on the saved collection set so a funnel attach (which
                 // revalidates this page) remounts the editor with fresh scope
                 // rather than keeping its initial-state snapshot.
-                key={key.collectionIds.join(",")}
+                key={ceiling === null ? "unrestricted" : ceiling.join(",")}
                 apiKeyId={key.id}
                 surfaces={key.surfaces}
-                collectionIds={key.collectionIds}
+                collectionIds={ceiling ?? []}
                 capabilities={key.capabilities}
                 unmappedUserAccess={key.unmappedUserAccess}
                 bindings={key.bindings}

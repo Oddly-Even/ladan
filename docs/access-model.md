@@ -50,7 +50,7 @@ The fan-out from `api_key`:
 ```
 api_key (a grant)
   ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / chat
-  ├─ api_key_collection ─────▶ collection              the collection ceiling (absent ⇒ all)
+  ├─ collectionsUnrestricted (bool) + api_key_collection ─▶ collection   the collection ceiling
   ├─ capabilityScope (jsonb)                           tool bundles, inline
   ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: verified role/group claim → tagKey
   ├─ unmappedUserAccess                                what an unmapped verified user gets (none/ceiling)
@@ -121,12 +121,33 @@ atomically.
 A grant narrows access on **independent** axes, all intersected at
 request-build time:
 
-| Axis           | Columns / tables                              | Meaning                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Surfaces**   | `surfaces` (jsonb)                            | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                               |
-| **Collection** | `api_key_collection`                          | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                                                                                                                                                                           |
-| **Capability** | `capabilityScope` (jsonb)                     | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop. |
-| **End-user**   | `api_key_user_binding` + `unmappedUserAccess` | Which collections the verified human behind the integration sees, via ABAC bindings on an `oauth`-mode endpoint's backing grant. See below.                                                                                                                                                                                                                                                            |
+| Axis           | Columns / tables                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Surfaces**   | `surfaces` (jsonb)                                | Where the bearer is valid (table above).                                                                                                                                                                                                                                                                                                                                                               |
+| **Collection** | `collections_unrestricted` + `api_key_collection` | Tri-state. `collections_unrestricted = true` ⇒ every collection, now and future. Otherwise the ceiling IS the `api_key_collection` rows, **including zero rows**, which clamps retrieval to nothing. See below.                                                                                                                                                                                        |
+| **Capability** | `capabilityScope` (jsonb)                         | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles. Some bundles depend on others (ANY-OF, declared in `CAPABILITY_REQUIRES`): `introspection` needs at least one retrieval bundle on the same grant. Enforced at write time (validation), in the wizard (dependents disabled until a prerequisite is checked), and at request time as a backstop. |
+| **End-user**   | `api_key_user_binding` + `unmappedUserAccess`     | Which collections the verified human behind the integration sees, via ABAC bindings on an `oauth`-mode endpoint's backing grant. See below.                                                                                                                                                                                                                                                            |
+
+### The collection ceiling is tri-state
+
+Zero `api_key_collection` rows is ambiguous on its own: it is both how an
+unrestricted grant looks and how a grant that reaches nothing looks. The boolean
+`api_key.collections_unrestricted` settles it.
+
+| Flag    | Rows | Ceiling                                              | Who mints it                                                                       |
+| ------- | ---- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `true`  | none | Every collection, now and future                     | An operator who leaves the collection picker empty                                 |
+| `false` | none | **Nothing.** No collection-bearing tool materializes | A service published with no durable knowledge (an ephemeral file-analysis service) |
+| `false` | some | Exactly those collections                            | Every scoped grant                                                                 |
+
+The distinction is load-bearing. A collection-less service must not mint a grant
+that silently reaches the whole deployment, so its publish path passes an empty
+array deliberately. The operator UI's scope editor has no way to express the
+empty ceiling: clearing the picker means "every collection", and maps to `true`.
+
+`resolveGrantConnections` reads the same tri-state. Unrestricted resolves to
+every authenticated data endpoint, an empty ceiling to none of them (only the
+capability-axis system endpoints remain).
 
 A grant carries **no configuration** — every axis only narrows access. Model
 selection is a property of the surface that runs the tools: MCP servers pin

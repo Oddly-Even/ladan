@@ -65,7 +65,7 @@ describe("addApiKeyCollectionsCommand", () => {
     await addApiKeyCollectionsCommand(operator, grant.id, { collections: [b.id] });
 
     const after = await loadApiKeyWithScope(grant.id);
-    expect(after?.collectionIds.sort()).toEqual([a.id, b.id].sort());
+    expect(after?.collectionIds?.sort()).toEqual([a.id, b.id].sort());
   });
 
   it("does not duplicate a collection the grant already reaches", async () => {
@@ -75,17 +75,30 @@ describe("addApiKeyCollectionsCommand", () => {
     await addApiKeyCollectionsCommand(operator, grant.id, { collections: [b.id] });
 
     const after = await loadApiKeyWithScope(grant.id);
-    expect(after?.collectionIds.sort()).toEqual([a.id, b.id].sort());
+    expect(after?.collectionIds?.sort()).toEqual([a.id, b.id].sort());
   });
 
   it("is a no-op on an unrestricted grant (stays unrestricted)", async () => {
     const { a } = await collections();
-    const grant = await createApiKey({ name: "unrestricted" }); // no ceiling rows
+    const grant = await createApiKey({ name: "unrestricted" }); // omitted ceiling
 
     await addApiKeyCollectionsCommand(operator, grant.id, { collections: [a.id] });
 
     const after = await loadApiKeyWithScope(grant.id);
-    expect(after?.collectionIds).toEqual([]);
+    expect(after?.collectionIds).toBeNull();
+  });
+
+  it("widens an explicitly EMPTY ceiling instead of treating it as unrestricted", async () => {
+    const { a } = await collections();
+    // `[]` is the shape a collection-less service mints: a real ceiling that
+    // reaches nothing. Adding to it must produce exactly [a], never "all".
+    const grant = await createApiKey({ name: "empty ceiling", collectionIds: [] });
+    expect((await loadApiKeyWithScope(grant.id))?.collectionIds).toEqual([]);
+
+    await addApiKeyCollectionsCommand(operator, grant.id, { collections: [a.id] });
+
+    const after = await loadApiKeyWithScope(grant.id);
+    expect(after?.collectionIds).toEqual([a.id]);
   });
 
   it("writes an admin.api_key.add_collections audit row", async () => {

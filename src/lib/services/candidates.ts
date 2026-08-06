@@ -82,7 +82,8 @@ export type CandidateGrantInput = {
   name: string;
   groupLabel: string | null;
   lastUsedAt: Date | null;
-  collectionIds: string[];
+  /** Collection ceiling. `null` ⇒ unrestricted; `[]` ⇒ reaches nothing. */
+  collectionIds: string[] | null;
 };
 
 export type CandidateProjectionInputs = {
@@ -153,7 +154,7 @@ export function projectServiceCandidates(
           ? status.deliveries.map((delivery) => candidateChannel(delivery))
           : [{ type: "mcp" }],
       state: status.state,
-      collections: grant.collectionIds.flatMap((id) => {
+      collections: (grant.collectionIds ?? []).flatMap((id) => {
         const c = collectionById.get(id);
         return c ? [{ id: c.id, slug: c.slug, name: c.name }] : [];
       }),

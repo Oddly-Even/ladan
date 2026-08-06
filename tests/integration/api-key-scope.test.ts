@@ -24,7 +24,13 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
-import { createApiKey, type ApiKeyCeiling } from "@/lib/auth/api-keys";
+import {
+  createApiKey,
+  loadApiKeyWithScope,
+  resolveApiKeyCeiling,
+  setApiKeyScope,
+  type ApiKeyCeiling,
+} from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import { ApiKeyCreateSchema, createApiKeyCommand } from "@/lib/commands/api-keys";
@@ -173,6 +179,53 @@ describe("api_key caller-scope enforcement at the per-request build", () => {
     expect(names).not.toContain("get_document");
     expect(names).not.toContain("search_feeds");
     expect(names).toContain("ask_user"); // always-on survives the clamp
+  });
+});
+
+describe("the collection ceiling is tri-state at mint time", () => {
+  it("an omitted ceiling mints unrestricted; an EMPTY array mints an explicit empty ceiling", async () => {
+    const model = await makeEmbeddingModel();
+    const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
+
+    const omitted = await createApiKey({ name: "omitted" });
+    const empty = await createApiKey({ name: "empty", collectionIds: [] });
+    const scoped = await createApiKey({ name: "scoped", collectionIds: [a.id] });
+
+    // Both mint zero `api_key_collection` rows — only the flag tells them apart.
+    expect((await loadApiKeyWithScope(omitted.id))?.collectionIds).toBeNull();
+    expect((await loadApiKeyWithScope(empty.id))?.collectionIds).toEqual([]);
+    expect((await loadApiKeyWithScope(scoped.id))?.collectionIds).toEqual([a.id]);
+
+    // …and the request-time ceiling carries the same distinction, which is what
+    // the tool build clamps on.
+    expect((await resolveApiKeyCeiling(omitted.id)).collectionIds).toBeNull();
+    expect((await resolveApiKeyCeiling(empty.id)).collectionIds).toEqual([]);
+  });
+
+  it("setApiKeyScope round-trips the tri-state, flag and rows together", async () => {
+    const model = await makeEmbeddingModel();
+    const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
+    const grant = await createApiKey({ name: "grant", collectionIds: [a.id] });
+
+    expect((await setApiKeyScope(grant.id, { collectionIds: [] }))?.collectionIds).toEqual([]);
+    expect((await resolveApiKeyCeiling(grant.id)).collectionIds).toEqual([]);
+
+    expect((await setApiKeyScope(grant.id, { collectionIds: null }))?.collectionIds).toBeNull();
+    expect((await resolveApiKeyCeiling(grant.id)).collectionIds).toBeNull();
+
+    expect((await setApiKeyScope(grant.id, { collectionIds: [a.id] }))?.collectionIds).toEqual([
+      a.id,
+    ]);
+  });
+
+  it("an explicit empty ceiling clamps every collection-bearing tool away", async () => {
+    const model = await makeEmbeddingModel();
+    await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
+    const server = await knowledgeServerOver(["a"]);
+
+    const names = await toolNamesFor(server, { collectionIds: [], capabilities: null });
+    expect(names).not.toContain("search_knowledge");
+    expect(names).toContain("ask_user");
   });
 });
 

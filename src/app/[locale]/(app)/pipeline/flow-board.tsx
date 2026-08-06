@@ -39,7 +39,7 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
     const toolKeys = new Set<string>();
 
     const reaches = (d: FlowData["deliveries"][number], spaceId: string) =>
-      d.spaceIds.length === 0 || d.spaceIds.includes(spaceId);
+      d.spaceIds === null || d.spaceIds.includes(spaceId);
 
     // Resolve the selection to a seed set of spaces (the pipeline's hub lane),
     // then expand outward in both directions.
@@ -71,7 +71,7 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
         deliveryIds.add(delivery.id);
         if (delivery.toolKey) toolKeys.add(delivery.toolKey);
         const inCeiling =
-          delivery.spaceIds.length === 0 ? data.spaces.map((s) => s.id) : delivery.spaceIds;
+          delivery.spaceIds === null ? data.spaces.map((s) => s.id) : delivery.spaceIds;
         for (const id of inCeiling) spaceIds.add(id);
       }
     } else {
@@ -79,7 +79,7 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
       for (const d of data.deliveries) {
         if (d.toolKey !== selection.id) continue;
         deliveryIds.add(d.id);
-        const inCeiling = d.spaceIds.length === 0 ? data.spaces.map((s) => s.id) : d.spaceIds;
+        const inCeiling = d.spaceIds === null ? data.spaces.map((s) => s.id) : d.spaceIds;
         for (const id of inCeiling) spaceIds.add(id);
       }
     }
@@ -281,7 +281,7 @@ export function FlowBoard({ data, showCtas = false }: { data: FlowData; showCtas
               key={delivery.id}
               title={delivery.name}
               sub={
-                delivery.spaceIds.length === 0
+                delivery.spaceIds === null
                   ? t("allSpaces")
                   : t("spaceCount", { count: delivery.spaceIds.length })
               }

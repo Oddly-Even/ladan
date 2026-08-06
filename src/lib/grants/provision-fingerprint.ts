@@ -98,7 +98,7 @@ async function buildCanonicalWithContext(
       toolKinds,
       orgName: ctx.owuiOrgName,
     });
-    const spaces = await describeScope(grant.collectionIds);
+    const spaces = await describeScope(grant.collectionIds ?? []);
     canonical.chips = [...new Set(spaces.flatMap((s) => s.example_questions))].sort();
   } else if (targetType === "eneo") {
     canonical.steering = buildAssistantSteeringPrompt({

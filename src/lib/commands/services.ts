@@ -377,16 +377,17 @@ export async function attachServiceChannelCommand(
       "attach knowledge to the service before adding a channel",
     );
   }
-  if (grant.collectionIds.length === 0) {
+  if (grant.collectionIds === null) {
     throw new ServiceCommandError(
       "GRANT_UNRESTRICTED",
       { grant: grant.name },
       `grant "${grant.name}" is unrestricted — service channels must be locked to exactly the service's knowledge`,
     );
   }
+  const grantCollectionIds = grant.collectionIds;
   const declared = new Set(declaredIds);
-  const reached = new Set(grant.collectionIds);
-  const outside = grant.collectionIds.filter((id) => !declared.has(id));
+  const reached = new Set(grantCollectionIds);
+  const outside = grantCollectionIds.filter((id) => !declared.has(id));
   const missing = declaredIds.filter((id) => !reached.has(id));
   if (outside.length > 0 || missing.length > 0) {
     throw new ServiceCommandError(
@@ -481,13 +482,14 @@ export async function adoptServiceCandidateCommand(
   const grant = await loadApiKeyWithScope(input.apiKeyId);
   if (!grant) throw grantNotFound(input.apiKeyId);
   if (grant.revokedAt !== null) throw grantRevoked(grant.name);
-  if (grant.collectionIds.length === 0) {
+  if (grant.collectionIds === null) {
     throw new ServiceCommandError(
       "GRANT_UNRESTRICTED",
       { grant: grant.name },
       `grant "${grant.name}" is unrestricted — restrict it before reconciling it as a service`,
     );
   }
+  const grantCollectionIds = grant.collectionIds;
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
     throw new ServiceCommandError(
@@ -513,7 +515,7 @@ export async function adoptServiceCandidateCommand(
       (capability) => !isExplicitOnlyCapability(capability),
     ) as NonNullable<ServiceCreate["capabilities"]>,
   });
-  for (const collectionId of grant.collectionIds) {
+  for (const collectionId of grantCollectionIds) {
     await attachServiceCollectionCommand(authz, input.slug, { collectionId });
   }
   const candidate = (await loadServiceCandidates()).candidates.find(
@@ -1212,7 +1214,7 @@ export async function migrateEligibleServicesCommand(
         groupLabel: null,
         state: "active",
         collections: entry.collections.map((c) => ({ ...c, slug: "" })),
-        unrestricted: grant.collectionIds.length === 0,
+        unrestricted: grant.collectionIds === null,
         needsReview: [],
       },
       grant.capabilities,
@@ -1234,7 +1236,7 @@ export async function migrateEligibleServicesCommand(
           apiKeyId: entry.apiKeyId,
           slug,
           mode: verdict.mode,
-          collections: grant.collectionIds,
+          collections: grant.collectionIds ?? [],
         },
       },
       async () => {
@@ -1247,7 +1249,7 @@ export async function migrateEligibleServicesCommand(
           capabilities: verdict.capabilities,
           origin: "migrated",
         });
-        for (const collectionId of grant.collectionIds) {
+        for (const collectionId of grant.collectionIds ?? []) {
           await attachServiceCollection(row.id, collectionId);
         }
         await attachServiceChannel(row.id, entry.apiKeyId, grant.name, verdict.mode, {

@@ -80,7 +80,8 @@ async function seedCollections(): Promise<{ colA: string; colB: string }> {
   return { colA: a.id, colB: b.id };
 }
 
-async function seedGrant(name: string, collectionIds: string[]): Promise<string> {
+/** `collectionIds: null` mints an UNRESTRICTED grant; an array is the exact ceiling. */
+async function seedGrant(name: string, collectionIds: string[] | null): Promise<string> {
   const created = await createApiKey({ name, collectionIds, capabilities: ["knowledge"] });
   return created.id;
 }
@@ -315,7 +316,7 @@ describe("channel attachments", () => {
 
   it("always rejects unrestricted grants", async () => {
     const { colA } = await seedCollections();
-    const grantId = await seedGrant("Obegränsad", []);
+    const grantId = await seedGrant("Obegränsad", null);
     await createServiceCommand(ctx("admin"), CREATE_INPUT);
     await attachServiceCollectionCommand(ctx("admin"), "kolada-assistent", { collectionId: colA });
 
@@ -435,7 +436,7 @@ describe("adopt candidate", () => {
   });
 
   it("refuses an unrestricted candidate and creates nothing", async () => {
-    const grantId = await seedGrant("Obegränsad", []);
+    const grantId = await seedGrant("Obegränsad", null);
 
     await expect(
       adoptServiceCandidateCommand(ctx("admin"), {

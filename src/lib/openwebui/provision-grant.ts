@@ -213,7 +213,7 @@ export async function provisionGrantToModel(
     // authored example questions (same source as `what_i_can_help_with`) — so the
     // suggestions match what the model can actually answer. Keep the generic opener
     // as the first chip; fall back to the curated chips when a space has no examples.
-    const spaces = await describeScope(grant.collectionIds);
+    const spaces = await describeScope(grant.collectionIds ?? []);
     const grounded = spaces.flatMap((s) => s.example_questions);
     const chips =
       grounded.length > 0

@@ -37,8 +37,8 @@ export type EvalEndpointOption = {
 export type EvalGrantOption = {
   id: string;
   name: string;
-  /** The grant's collection ceiling (empty ⇒ unrestricted/all). */
-  collectionIds: string[];
+  /** The grant's collection ceiling. `null` ⇒ unrestricted; `[]` ⇒ nothing. */
+  collectionIds: string[] | null;
   /** Endpoints this grant can reach, each with the tools it's allowed to drive. */
   endpoints: EvalEndpointOption[];
 };
@@ -47,7 +47,8 @@ export type EvalGrantOption = {
 export type EvalSetGrantOption = {
   id: string;
   name: string;
-  collectionIds: string[];
+  /** The grant's collection ceiling. `null` ⇒ unrestricted; `[]` ⇒ nothing. */
+  collectionIds: string[] | null;
   /** Owning service when the grant is a service channel — the default choice. */
   service: { id: string; slug: string; name: string } | null;
 };
@@ -121,14 +122,15 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
     .map((g) => {
       const gated = endpoints
         // Only endpoints whose collections overlap the grant's ceiling — a run
-        // elsewhere would only fail at resolve ("no collections in scope").
-        // Empty ceiling = unrestricted; an endpoint with no collection-carrying
+        // elsewhere would only fail at resolve ("no collections in scope"). A
+        // null ceiling is unrestricted; an endpoint with no collection-carrying
         // configs can't be judged, so it stays.
         .filter((e) => {
-          if (g.collectionIds.length === 0) return true;
+          const ceiling = g.collectionIds;
+          if (ceiling === null) return true;
           const endpointCollections = surfaceByServer.get(e.id)?.collectionIds ?? [];
           if (endpointCollections.length === 0) return true;
-          return endpointCollections.some((id) => g.collectionIds.includes(id));
+          return endpointCollections.some((id) => ceiling.includes(id));
         })
         .map((e) => {
           const tools: EvalToolKind[] = e.tools.filter((t) =>

@@ -24,7 +24,8 @@ export type ServiceOverviewChannel = ServiceDetail["channels"][number] & {
   channel: CandidateChannel | null;
   deliveryState: GrantDeliveryStatus["state"] | null;
   /** `[]` ⇒ unrestricted (explicitly approved at attach time). */
-  grantCollectionIds: string[];
+  /** The channel grant's ceiling. `null` ⇒ unrestricted; `[]` ⇒ reaches nothing. */
+  grantCollectionIds: string[] | null;
   unrestricted: boolean;
   /** The grant's capability ceiling. `null` ⇒ every implicit tool bundle. */
   capabilities: Capability[] | null;
@@ -82,7 +83,9 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
   const channels: ServiceOverviewChannel[] = detail.channels.map((c) => {
     const grant = grantById.get(c.apiKeyId);
     const status = statusByGrant.get(c.apiKeyId) ?? null;
-    const grantCollectionIds = grant?.collectionIds ?? [];
+    // `null` ⇒ unrestricted; `[]` ⇒ an explicit ceiling reaching nothing. A
+    // missing grant (revoked/deleted) reads as an empty ceiling, not as "all".
+    const grantCollectionIds = grant ? grant.collectionIds : [];
     return {
       ...c,
       channel:
@@ -93,7 +96,7 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
             : null,
       deliveryState: status?.state ?? null,
       grantCollectionIds,
-      unrestricted: grant !== undefined && grantCollectionIds.length === 0,
+      unrestricted: grantCollectionIds === null,
       capabilities: grant?.capabilities ?? null,
       grantSurfaces: grant?.surfaces ?? [],
     };

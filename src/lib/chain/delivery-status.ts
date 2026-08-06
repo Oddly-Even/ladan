@@ -113,7 +113,7 @@ export async function resolveDeliveryStatuses(
             ? "active"
             : "waiting",
       deliveries,
-      unrestricted: grant.collectionIds.length === 0,
+      unrestricted: grant.collectionIds === null,
     };
   });
   return { statuses, driftChecked: checkDrift };

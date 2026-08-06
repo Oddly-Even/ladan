@@ -136,7 +136,7 @@ export default async function McpServerDetailPage({
       name: k.name,
       tokenPreview: k.tokenPreview,
       revoked: k.revokedAt !== null,
-      ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
+      ceilinged: k.collectionIds !== null || k.capabilities !== null,
       service: owner
         ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
         : null,

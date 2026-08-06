@@ -85,6 +85,23 @@ describe("resolveGrantConnections", () => {
     expect(conn.endpoints.map((e) => e.slug)).toContain(ep.slug);
   });
 
+  it("resolves an EXPLICITLY EMPTY ceiling to no data endpoint at all", async () => {
+    const model = await makeEmbeddingModel("Default", "text-embedding-3-small", 1536);
+    await createCollectionWithPairedMcp({
+      slug: "docs",
+      name: "Docs",
+      embeddingModelId: model.id,
+    });
+
+    // `[]` is not "unrestricted" — it is a real ceiling reaching no corpus, the
+    // shape a service published without durable knowledge mints. Widening it to
+    // every endpoint would hand that service the whole deployment.
+    const grant = await createApiKey({ name: "empty ceiling", collectionIds: [] });
+    const conn = await connectionsFor(grant.id);
+
+    expect(conn.endpoints).toEqual([]);
+  });
+
   it("clamps a collection-ceilinged grant to its collections' endpoints", async () => {
     const modelA = await makeEmbeddingModel("A", "text-embedding-3-small", 1536);
     const modelB = await makeEmbeddingModel("B", "text-embedding-3-large", 3072);

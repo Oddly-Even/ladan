@@ -7,12 +7,15 @@
  * do I point the client at?*
  *
  * Resolution:
- *  - **Collection-scoped grant** (has `api_key_collection` rows): every
- *    authenticated data endpoint whose template parameters reference at least
- *    one of the ceiling's collections (the paired knowledge endpoint at
- *    minimum, plus any endpoint the operator wired those collections into).
- *  - **Unrestricted grant** (no collection rows): every authenticated data
+ *  - **Collection-scoped grant** (a non-empty ceiling): every authenticated
+ *    data endpoint whose template parameters reference at least one of the
+ *    ceiling's collections (the paired knowledge endpoint at minimum, plus any
+ *    endpoint the operator wired those collections into).
+ *  - **Unrestricted grant** (`collectionIds: null`): every authenticated data
  *    endpoint (any mcp-surface grant authorizes on all of them).
+ *  - **Empty ceiling** (`collectionIds: []`): no data endpoint. The grant
+ *    reaches no corpus, so no corpus endpoint can serve it. This is the shape a
+ *    collection-less service mints, and it must never widen to "everything".
  *
  * Endpoints carry their `authMode`: on `api_key` endpoints the grant's bearer
  * is the credential; on `oauth`/`enterprise_oauth` endpoints callers present
@@ -64,8 +67,8 @@ export type GrantConnections = {
 
 /** The grant axes this resolver reads (a subset of `ApiKeyWithScope`). */
 export type GrantConnectionInput = {
-  /** Collection ceiling. `[]` ⇒ unrestricted on the collection axis. */
-  collectionIds: string[];
+  /** Collection ceiling. `null` ⇒ unrestricted; `[]` ⇒ reaches nothing. */
+  collectionIds: string[] | null;
   /** Capability ceiling. `null` ⇒ every implicit bundle, no explicit-only one. */
   capabilities: Capability[] | null;
 };
@@ -100,12 +103,17 @@ export async function resolveGrantConnections(
     (s) => isSystemEndpoint(s) && grantReachesSystemEndpoint(s, grant.capabilities),
   );
 
-  // No collection ceiling ⇒ the grant isn't anchored to knowledge bases; the
-  // best we can say is "every data endpoint".
-  if (grant.collectionIds.length === 0) {
+  // Unrestricted ⇒ the grant isn't anchored to knowledge bases; the best we
+  // can say is "every data endpoint".
+  if (grant.collectionIds === null) {
     return {
       endpoints: [...dataServers, ...systemEndpoints].map(toEndpoint),
     };
+  }
+  // An explicit EMPTY ceiling reaches no corpus, so no data endpoint can serve
+  // it. Only the capability-axis system endpoints remain.
+  if (grant.collectionIds.length === 0) {
+    return { endpoints: systemEndpoints.map(toEndpoint) };
   }
 
   // Endpoints whose template parameters reference any ceiling collection.

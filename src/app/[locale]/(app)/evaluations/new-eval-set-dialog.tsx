@@ -71,8 +71,9 @@ export function NewEvalSetDialog({
    * first collection's), so the snapshot never violates the same-model rule.
    */
   function collectionsForGrant(grant: EvalSetGrantOption): string[] {
-    const ids = new Set(grant.collectionIds);
-    const cols = collections.filter((c) => ids.has(c.id));
+    // A null ceiling is unrestricted, so every collection is a candidate.
+    const ids = grant.collectionIds === null ? null : new Set(grant.collectionIds);
+    const cols = ids === null ? collections : collections.filter((c) => ids.has(c.id));
     if (cols.length === 0) return [];
     const model = cols[0]!.embeddingModelId;
     return cols.filter((c) => c.embeddingModelId === model).map((c) => c.id);

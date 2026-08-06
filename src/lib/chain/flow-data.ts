@@ -25,8 +25,8 @@ export type FlowData = {
   deliveries: {
     id: string;
     name: string;
-    /** Collection ceiling; empty ⇒ unrestricted (reaches every space). */
-    spaceIds: string[];
+    /** Collection ceiling. `null` ⇒ unrestricted (every space); `[]` ⇒ none. */
+    spaceIds: string[] | null;
     toolKey: string | null;
   }[];
   tools: { key: string; vendor: string; label: string; href: string }[];
@@ -110,7 +110,7 @@ export async function loadFlowData(opts: {
       return {
         id: g.id,
         name: g.name,
-        // [] ⇒ unrestricted ceiling (reaches every space).
+        // null ⇒ unrestricted ceiling (reaches every space); [] ⇒ reaches none.
         spaceIds: g.collectionIds,
         toolKey: binding ? `conn:${binding.connectionId}` : chat ? `chat:${chat.id}` : null,
       };

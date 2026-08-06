@@ -106,7 +106,7 @@ export default async function AccessMatrixPage() {
           </thead>
           <tbody>
             {deliveries.map((delivery) => {
-              const unrestricted = delivery.collectionIds.length === 0;
+              const unrestricted = delivery.collectionIds === null;
               const hasAbac = delivery.bindings.length > 0;
               const owner = serviceByGrant.get(delivery.id);
               return (
@@ -136,7 +136,7 @@ export default async function AccessMatrixPage() {
                     </span>
                   </th>
                   {spaces.map((space) => {
-                    const inCeiling = unrestricted || delivery.collectionIds.includes(space.id);
+                    const inCeiling = unrestricted || delivery.collectionIds!.includes(space.id);
                     return (
                       <td
                         key={space.id}

@@ -87,10 +87,12 @@ export type ApiKeyTag = { key: string; label: string; kind: "system" | "user" };
 
 export type ApiKeyWithScope = ApiKeyPublic & {
   /**
-   * Collection ceiling. `[]` ⇒ unrestricted (no `api_key_collection` rows);
-   * a non-empty array ⇒ the key's retrieval is clamped to exactly these ids.
+   * Collection ceiling, tri-state. `null` ⇒ unrestricted (every collection,
+   * now and future). An array ⇒ the key's retrieval is clamped to exactly
+   * these ids, **including the empty array**, which is a real ceiling reaching
+   * no corpus at all. See `api_key.collections_unrestricted`.
    */
-  collectionIds: string[];
+  collectionIds: string[] | null;
   /** Capability ceiling. `null` ⇒ all capabilities; otherwise the granted bundles. */
   capabilities: Capability[] | null;
   /** Freeform tags from `resource_tag` (`resourceType='api_key'`). */
@@ -162,10 +164,11 @@ export type CreateApiKeyInput = {
    */
   surfaces?: ApiKeySurface[];
   /**
-   * Collection ceiling. Omit / empty ⇒ unrestricted. When non-empty, the key's
-   * retrieval tools are clamped to exactly these collection ids at request time.
+   * Collection ceiling. Omit or `null` ⇒ unrestricted. An array (including the
+   * EMPTY array) is an explicit ceiling: the key's retrieval tools are clamped
+   * to exactly these collection ids at request time, and `[]` clamps to nothing.
    */
-  collectionIds?: string[];
+  collectionIds?: string[] | null;
   /** Capability ceiling. Omit ⇒ all capabilities; otherwise the granted bundles. */
   capabilities?: Capability[];
   /** Who minted this grant (the navigation origin). Defaults to `"manual"`. */
@@ -190,7 +193,7 @@ export type CreateApiKeyInput = {
 export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWithCleartext> {
   const surfaces = input.surfaces ?? ["mcp", "rest"];
   assertValidSurfaces(surfaces);
-  const collectionIds = input.collectionIds ?? [];
+  const collectionIds = input.collectionIds ?? null;
   const capabilities = input.capabilities ?? null;
 
   const bearer = await mintBearer();
@@ -205,6 +208,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         surfaces,
         capabilityScope: capabilities,
+        collectionsUnrestricted: collectionIds === null,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
         derivedFromApiKeyId: input.derivedFromApiKeyId ?? null,
@@ -212,7 +216,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
-    if (collectionIds.length > 0) {
+    if (collectionIds !== null && collectionIds.length > 0) {
       await tx.insert(apiKeyCollection).values(
         collectionIds.map((collectionId) => ({
           apiKeyId: inserted.id,
@@ -273,7 +277,7 @@ async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
   const tagByKey = groupTagsByResourceId(tagRows);
   return rows.map((r) => ({
     ...publicShape(r),
-    collectionIds: collByKey.get(r.id) ?? [],
+    collectionIds: r.collectionsUnrestricted ? null : (collByKey.get(r.id) ?? []),
     capabilities: r.capabilityScope ?? null,
     tags: (tagByKey.get(r.id) ?? []).map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
     bindings: bindingByKey.get(r.id) ?? [],
@@ -579,7 +583,7 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
   const bindings = await loadApiKeyBindings(id);
   return {
     ...publicShape(row),
-    collectionIds: collJoins.map((j) => j.collectionId),
+    collectionIds: row.collectionsUnrestricted ? null : collJoins.map((j) => j.collectionId),
     capabilities: row.capabilityScope ?? null,
     tags: tagRows.map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
     bindings,
@@ -671,7 +675,10 @@ export async function assertCollectionsExist(ids: string[]): Promise<void> {
 
 export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
   const [row] = await db
-    .select({ capabilityScope: apiKey.capabilityScope })
+    .select({
+      capabilityScope: apiKey.capabilityScope,
+      collectionsUnrestricted: apiKey.collectionsUnrestricted,
+    })
     .from(apiKey)
     .where(eq(apiKey.id, apiKeyId))
     .limit(1);
@@ -680,7 +687,7 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
     .from(apiKeyCollection)
     .where(eq(apiKeyCollection.apiKeyId, apiKeyId));
   return {
-    collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
+    collectionIds: row?.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
     capabilities: row?.capabilityScope ?? null,
   };
 }
@@ -721,6 +728,7 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
   const [row] = await db
     .select({
       capabilityScope: apiKey.capabilityScope,
+      collectionsUnrestricted: apiKey.collectionsUnrestricted,
       unmappedUserAccess: apiKey.unmappedUserAccess,
     })
     .from(apiKey)
@@ -738,7 +746,7 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
 
   const grant: ApiKeyGrant = {
     ceiling: {
-      collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
+      collectionIds: row.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
       capabilities: row.capabilityScope ?? null,
     },
     bindings: bindingRows,
@@ -828,10 +836,12 @@ export async function setApiKeyScope(
     /** Surfaces — full replace when provided. **Omit** to leave untouched. */
     surfaces?: ApiKeySurface[];
     /**
-     * Collection ceiling — full replace when provided (empty ⇒ unrestricted,
-     * rows cleared). **Omit** to leave the existing collection rows untouched.
+     * Collection ceiling — full replace when provided. `null` ⇒ unrestricted
+     * (rows cleared, flag set); an array ⇒ exactly those ids, and `[]` is an
+     * explicit empty ceiling, NOT "everything". **Omit** (`undefined`) to leave
+     * the existing collection axis untouched.
      */
-    collectionIds?: string[];
+    collectionIds?: string[] | null;
     /**
      * Capability ceiling — full replace when provided (`null` ⇒ all
      * capabilities). **Omit** (`undefined`) to leave the column untouched.
@@ -852,10 +862,15 @@ export async function setApiKeyScope(
       ...(scope.surfaces !== undefined ? { surfaces: scope.surfaces } : {}),
       // Only rewrite the capability column when the caller passed it.
       ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
+      // The collection axis is a child table, but its tri-state flag is a
+      // scalar — rewrite both together or `[]` would read as unrestricted.
+      ...(scope.collectionIds !== undefined
+        ? { collectionsUnrestricted: scope.collectionIds === null }
+        : {}),
       // Only rewrite the unmapped-user fallback when the caller passed it.
       ...unmappedUserAccessPatch(scope.unmappedUserAccess),
     };
-    // A collections-only change (e.g. add_collections) touches no scalar column —
+    // Nothing to rewrite (e.g. a bindings-only change) touches no scalar column —
     // skip the UPDATE entirely (an empty `.set({})` throws) and just load the row.
     const [updated] =
       Object.keys(scalarPatch).length > 0
@@ -865,7 +880,7 @@ export async function setApiKeyScope(
     // Only touch the collection axis when the caller passed it (full replace).
     if (scope.collectionIds !== undefined) {
       await tx.delete(apiKeyCollection).where(eq(apiKeyCollection.apiKeyId, id));
-      if (scope.collectionIds.length > 0) {
+      if (scope.collectionIds !== null && scope.collectionIds.length > 0) {
         await tx.insert(apiKeyCollection).values(
           scope.collectionIds.map((collectionId) => ({
             apiKeyId: id,
@@ -898,7 +913,7 @@ export async function setApiKeyScope(
       .where(eq(apiKeyUserBinding.apiKeyId, id));
     return {
       ...publicShape(updated),
-      collectionIds: collRows.map((r) => r.collectionId),
+      collectionIds: updated.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
       capabilities: updated.capabilityScope ?? null,
       tags: tagRows,
       bindings: bindingRows,

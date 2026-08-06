@@ -192,12 +192,25 @@ describe("resolveServiceLifecycle", () => {
 
   it("flags unrestricted channels", () => {
     const r = resolveServiceLifecycle(
-      inputs({ channels: [channel({ unrestricted: true, grantCollectionIds: [] })] }),
+      inputs({ channels: [channel({ unrestricted: true, grantCollectionIds: null })] }),
     );
     expect(r.state).toBe("attention");
     expect(r.issues).toEqual([
       { kind: "channelUnrestricted", channelLabel: "Eneo-kanalen", apiKeyId: "g1" },
     ]);
+  });
+
+  it("does NOT flag a channel whose ceiling is explicitly empty", () => {
+    // `[]` is a real ceiling reaching nothing, not "everything". A service with
+    // no declared knowledge (an ephemeral file-analysis service) is exactly
+    // scoped, so there is no scope issue to raise.
+    const r = resolveServiceLifecycle(
+      inputs({
+        declaredCollectionIds: [],
+        channels: [channel({ unrestricted: false, grantCollectionIds: [] })],
+      }),
+    );
+    expect(r.issues.filter((i) => i.kind.startsWith("channel"))).toEqual([]);
   });
 
   it("flags channels missing declared knowledge", () => {

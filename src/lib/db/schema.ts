@@ -972,6 +972,18 @@ export const apiKey = pgTable(
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
     /**
+     * Collection-axis tri-state. `api_key_collection` alone cannot tell "this
+     * grant reaches everything" from "this grant reaches nothing" — both are
+     * zero rows. This flag disambiguates:
+     *   - `true`  ⇒ unrestricted: every collection, now and future.
+     *   - `false` ⇒ the ceiling IS the `api_key_collection` rows, including
+     *     the empty set (a collection-less service reaches no corpus at all).
+     * A service published without durable knowledge (an ephemeral file-analysis
+     * service) mints `false` with zero rows, which must never widen to "all".
+     * See `src/lib/auth/api-keys.ts` and docs/access-model.md.
+     */
+    collectionsUnrestricted: boolean("collections_unrestricted").notNull().default(false),
+    /**
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,

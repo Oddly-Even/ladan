@@ -106,8 +106,8 @@ export type ChannelLifecycleInput = {
   grantRevoked: boolean;
   /** Delivery state for the grant; null when unresolvable (e.g. revoked). */
   deliveryState: GrantDeliveryState | null;
-  /** The grant's ceiling; `[]` ⇒ unrestricted. */
-  grantCollectionIds: string[];
+  /** The grant's ceiling. `null` ⇒ unrestricted; `[]` ⇒ reaches nothing. */
+  grantCollectionIds: string[] | null;
   /** True when unrestricted reach was explicitly approved at attach time. */
   unrestricted: boolean;
   /** The grant's EFFECTIVE capability ceiling (implicit bundle already expanded). */
@@ -223,7 +223,8 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
         apiKeyId: channel.apiKeyId,
       });
     } else {
-      const outside = channel.grantCollectionIds.filter((id) => !declared.has(id)).length;
+      const grantIds = channel.grantCollectionIds ?? [];
+      const outside = grantIds.filter((id) => !declared.has(id)).length;
       if (outside > 0) {
         issues.push({
           kind: "channelScopeExceeded",
@@ -232,7 +233,7 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
           outside,
         });
       }
-      const reached = new Set(channel.grantCollectionIds);
+      const reached = new Set(grantIds);
       const missing = [...declared].filter((id) => !reached.has(id)).length;
       if (missing > 0) {
         issues.push({

@@ -51,7 +51,7 @@ export function toApiKeyPanelRow(
     id: k.id,
     name: k.name,
     tokenPreview: k.tokenPreview,
-    collectionCount: k.collectionIds.length,
+    collectionCount: k.collectionIds?.length ?? 0,
     capabilityCount: k.capabilities === null ? null : k.capabilities.length,
     lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
     revoked: k.revokedAt !== null,
