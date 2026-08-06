@@ -3822,7 +3822,7 @@
         "audiencePlaceholder": "Medarbetare i kommunen",
         "owner": "Ansvarig: {name}",
         "explainerEyebrow": "Så hänger tjänsten ihop",
-        "explainerKnowledge": "Kunskap — dokumenten och källorna tjänsten svarar utifrån.",
+        "explainerKnowledge": "Innehåll — hur innehållet når tjänsten: bifogade filer, en kunskapsyta, datamängder eller externa källor.",
         "explainerBehavior": "Beteende — vilka förmågor tjänsten har, minsta möjliga som standard.",
         "explainerPublication": "Publicering — var användarna möter tjänsten, t.ex. en Eneo-assistent.",
         "createCta": "Skapa utkast och fortsätt",
@@ -3916,8 +3916,8 @@
       },
       "behavior": {
         "title": "Beteende",
-        "lede": "Tjänsten börjar med minsta möjliga förmågor: att söka och svara utifrån sin kunskap. Slå på mer bara när tjänsten behöver det.",
-        "attachmentsNote": "Tillfälliga bilagor i chatten är en separat förmåga (Verktyg) och är avstängd som standard.",
+        "lede": "Förmågorna följer det du valde i steget Innehåll. Slå på mer bara när tjänsten behöver det — varje förmåga gäller alla kanaler.",
+        "attachmentsNote": "Tillfälliga bilagor i chatten är förmågan \"Analysera bifogade filer\" och kräver ingen kunskapsyta.",
         "continue": "Fortsätt till destination"
       },
       "destination": {
@@ -4010,7 +4010,8 @@
         "rowInputsDurable": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
         "rowInputsCallerSupplied": "Det anroparen skickar in",
         "rowPolicy": "Körtidspolicy",
-        "rowPolicyDeploymentDefaults": "Driftsättningens standardmodeller och gränser"
+        "rowPolicyDeploymentDefaults": "Driftsättningens standardmodeller och gränser",
+        "publishNoteNoCorpus": "Publiceringen startar direkt. Tjänsten är användbar så snart kanalen är uppe."
       },
       "inputs": {
         "title": "Hur når innehållet tjänsten?",

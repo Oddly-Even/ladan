@@ -390,17 +390,24 @@ function InputsStep(
    * Picking an input path is picking a behavior: each card toggles the
    * capability group that actually opens that path, so the choice is durable in
    * `capabilityScope` rather than living only in the builder's draft state.
+   *
+   * The FIRST pick replaces the draft's default instead of unioning onto it. A
+   * new service is born `["knowledge"]` — an assumption, not a decision — and
+   * unioning would leave a file-analysis service still demanding a corpus, so
+   * it could never publish. An empty `inputChoices` is exactly "the operator
+   * has not answered this yet"; from the second pick on we union normally.
    */
   function toggleChoice(choice: ServiceInputChoice, group: ServiceCapabilityGroup) {
     const on = !chosen.has(choice);
     const next = on
       ? [...props.inputChoices, choice]
       : props.inputChoices.filter((c) => c !== choice);
+    const base = props.inputChoices.length === 0 ? [] : props.capabilities;
     props.onChoicesChange(next);
     startTransition(async () => {
       try {
         await updateServiceAction(props.slug, {
-          capabilities: toggleGroup(props.capabilities, group, on),
+          capabilities: toggleGroup(base, group, on),
         });
         router.refresh();
       } catch (error) {
@@ -1112,7 +1119,10 @@ function ReviewStep(
           count={props.tabularSignalCount}
           variant="warning"
         />
-        <p className="text-muted-foreground text-[12px] leading-relaxed">{t("publishNote")}</p>
+        {/* Indexing only happens when there is a corpus to index. */}
+        <p className="text-muted-foreground text-[12px] leading-relaxed">
+          {needsCorpus ? t("publishNote") : t("publishNoteNoCorpus")}
+        </p>
       </Card>
 
       <StepFooter onBack={props.onBack}>

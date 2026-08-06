@@ -3847,7 +3847,7 @@
         "audiencePlaceholder": "Employees across the municipality",
         "owner": "Owner: {name}",
         "explainerEyebrow": "How a service fits together",
-        "explainerKnowledge": "Knowledge — the documents and sources the service answers from.",
+        "explainerKnowledge": "Inputs — how content reaches the service: attached files, a knowledge space, datasets, or external sources.",
         "explainerBehavior": "Behaviour — the service's capabilities, the minimum by default.",
         "explainerPublication": "Publication — where users meet the service, e.g. an Eneo assistant.",
         "createCta": "Create draft and continue",
@@ -3941,8 +3941,8 @@
       },
       "behavior": {
         "title": "Behaviour",
-        "lede": "The service starts with the minimum capabilities: searching and answering from its knowledge. Enable more only when the service needs it.",
-        "attachmentsNote": "Temporary chat attachments are a separate capability (Tools) and are off by default.",
+        "lede": "Capabilities follow what you picked under Inputs. Turn on more only when the service needs it — every capability applies to all channels.",
+        "attachmentsNote": "Ephemeral attachments in the chat are the \"Analyze attached files\" capability and need no knowledge space.",
         "continue": "Continue to destination"
       },
       "destination": {
@@ -4035,7 +4035,8 @@
         "rowInputsDurable": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
         "rowInputsCallerSupplied": "What the caller sends in",
         "rowPolicy": "Runtime policy",
-        "rowPolicyDeploymentDefaults": "The deployment's default models and limits"
+        "rowPolicyDeploymentDefaults": "The deployment's default models and limits",
+        "publishNoteNoCorpus": "Publication starts immediately. The service is usable as soon as its channel is up."
       },
       "inputs": {
         "title": "How does content reach this service?",
