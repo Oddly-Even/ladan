@@ -651,7 +651,7 @@ export const transcriptionModel = pgTable(
  * with a pinned embedding model. MCP endpoints reference collections
  * explicitly through their template `parameterValues`; creating a collection
  * also mints a paired knowledge endpoint scoped to exactly that collection
- * (`pairedMcpServerId`), and operators can wire any collection into further
+ * and operators wire any collection into an endpoint by hand,
  * endpoints from the MCP servers page.
  */
 export const collection = pgTable("collection", {
@@ -685,16 +685,6 @@ export const collection = pgTable("collection", {
    * servers inherit this flag from their collection.
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
-  /**
-   * The knowledge MCP endpoint auto-paired at collection creation
-   * (`ensurePairedKnowledgeEndpoint`): a plain template-backed `mcp_server`
-   * scoped to exactly this collection. Deleting the collection deletes the
-   * paired server in the same transaction; deleting the server manually just
-   * nulls this pointer (the collection survives and can be re-paired).
-   */
-  pairedMcpServerId: uuid("paired_mcp_server_id").references((): AnyPgColumn => mcpServer.id, {
-    onDelete: "set null",
-  }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -2651,7 +2641,7 @@ export const querySignal = pgTable(
 
 /** One applied fix recorded on a gap cluster (display-only resolution trail). */
 export type AppliedRemediation = {
-  kind: "install_catalog_source" | "tune_crawl" | "tune_retrieval" | "create_space";
+  kind: "install_catalog_source" | "tune_crawl" | "create_space";
   /** Proper-noun label of what was applied (source/space/model name). */
   label: string;
   /** The knowledge space the fix targeted. */

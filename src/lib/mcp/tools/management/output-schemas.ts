@@ -34,7 +34,7 @@ import {
 // Pin composite + `.extend()` schemas to the actual command return types so a
 // shape change there fails `typecheck` (the row-derived parts are already tied
 // to the tables via `createSelectSchema`).
-import type { CollectionWithPairedMcp, CollectionPublic } from "@/lib/providers/collections";
+import type { CollectionPublic } from "@/lib/providers/collections";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { ApiKeyPublic, ApiKeyWithScope, ApiKeyWithCleartext } from "@/lib/auth/api-keys";
 import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
@@ -89,10 +89,6 @@ const McpServer = createSelectSchema(mcpServer, {
   toolOverrides: jsonRecord,
   dcat: DcatEndpointConfigSchema.nullable(),
 }).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
-const CollectionWithMcp = z.object({
-  collection: Collection,
-  mcpServer: McpServer,
-}) satisfies z.ZodType<CollectionWithPairedMcp>;
 
 // ---- api keys -------------------------------------------------------------
 const ApiKeyPublicSchema = createSelectSchema(apiKey, {
@@ -334,7 +330,7 @@ const EvalRunProgress = z.object({
 export const MANAGEMENT_OUTPUT_SCHEMAS = {
   // collections
   list_collections: z.array(Collection),
-  create_collection: CollectionWithMcp,
+  create_collection: Collection,
   update_collection: Collection,
   delete_collection: foundWithId,
   // mcp servers

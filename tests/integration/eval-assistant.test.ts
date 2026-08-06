@@ -18,7 +18,7 @@ import { evalResult, evalRun, sourceDocument, usageEvent } from "@/lib/db/schema
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";

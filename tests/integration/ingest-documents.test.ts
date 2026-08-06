@@ -19,7 +19,7 @@ import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { createMcpServerInstance, type ToolDeps } from "@/lib/mcp/server";
 import type { ApiKeyCeiling } from "@/lib/auth/api-keys";

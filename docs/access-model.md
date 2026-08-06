@@ -35,15 +35,14 @@ overview strip, so there is one grant-creation flow in the system.
 One sentence each:
 
 - An **Endpoint** is pure transport: a mount point with an auth mode. It
-  carries **no per-grant access decisions**. Paired knowledge endpoints appear
+  carries **no per-grant access decisions**. Configured endpoints appear
   by themselves at collection creation. You create one by hand only for a new
   collection grouping, auth mode, or template surface.
 - A **grant** is THE access object and the day-to-day per-integration row. One
   grant maps 1:1 to one AI client (an assistant, an OpenWebUI connection, an
   agent, a quickstart chat). Everything about "who reaches what" lives here.
 - A **Collection** is referenced by endpoints explicitly: its slug sits in
-  their template `parameterValues`. Its paired endpoint is recorded on
-  `collection.paired_mcp_server_id`.
+  their template `parameterValues`.
 
 The fan-out from `api_key`:
 
@@ -59,7 +58,6 @@ api_key (a grant)
 mcp_server (Endpoint)
   ├─ parameterValues.collections ─▶ collection slugs (explicit, per template)
   └─ grantId ─▶ api_key                                oauth mode: backing grant whose ceiling + bindings narrow per verified JWT
-collection ─ pairedMcpServerId ─▶ mcp_server            the knowledge endpoint minted with the collection
 
 completion_endpoint ─ grantId ─▶ api_key               a quickstart chat consumes the same scope object
 ```
@@ -88,11 +86,12 @@ scope.
 A separately-addressable MCP endpoint at `/mcp/{slug}`. Every endpoint is
 template-backed:
 
-- **Paired knowledge endpoints** auto-provision with their collection
-  (`ensurePairedKnowledgeEndpoint`, slug `knowledge-<collection-slug>`), scoped to
-  exactly that collection. This is what most grants reach.
 - **`template`** is driven by `templateId` + `parameterValues` (the
   `management` control plane, `file-workbench`, `feeds`, …).
+
+Configured endpoints are hand-made and are no longer what a grant normally
+reaches: a published service channel serves its own derived endpoint at
+`/mcp/runtime/{channelRef}`. See [Runtime endpoints](runtime-endpoint.md).
 
 Freeform endpoints (per-row tool tables) no longer exist. A check constraint
 (`mcp_server_template_requires_template_id`) enforces the shape.
@@ -104,7 +103,7 @@ Key columns:
 | `authMode`          | `api_key` (bearer), `oauth` (JWT against `OAUTH_ISSUER`), or `none` (open).                                                    |
 | `requiredScopes`    | OAuth scope gate. `NULL` inherits `OAUTH_DEFAULT_SCOPES`, `[]` means any authenticated caller.                                 |
 | `grantId`           | `oauth` mode only: backing grant whose collection ceiling + ABAC bindings narrow per verified JWT identity. `NULL` ⇒ unscoped. |
-| `externallyManaged` | Lifecycle hint (a paired/provisioned row). Not an authz gate.                                                                  |
+| `externallyManaged` | Lifecycle hint (an integration-provisioned row). Not an authz gate.                                                            |
 
 Only `api_key`-mode endpoints are governed by grants. `oauth` and `none`
 endpoints carry their own caller identity (or none) and ignore the `api_key`
@@ -258,9 +257,8 @@ single-tenant posture treats the operator as the org admin. Source:
 The knowledge universe. Bound to exactly one active `embedding_model_id` (the
 model its vectors live in). Notable columns:
 
-- `pairedMcpServerId`: the knowledge endpoint minted with the collection.
-  Deleting the collection deletes the endpoint, deleting the endpoint nulls
-  the pointer.
+Deleting the collection deletes the endpoint, deleting the endpoint nulls
+the pointer.
 
 - `externallyManaged`: provisioned by an upstream integration. The operator
   still edits/deletes, but the UI collapses these rows into an accordion.

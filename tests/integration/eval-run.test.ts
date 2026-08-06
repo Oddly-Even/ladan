@@ -17,7 +17,7 @@ import { evalResult, evalRun, sourceDocument, usageEvent } from "@/lib/db/schema
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createCollection, createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { createCollection } from "@/lib/providers/collections";
 import { updateMcpServerParameters } from "@/lib/mcp/mcp-servers";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
@@ -39,6 +39,7 @@ import type { AnswerRollup, ArmRollup, EvalArm, RetrievalRollup } from "@/lib/ev
 import { isEvalCancelRequested, requestEvalCancel } from "@/lib/queue/cancel";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { closeEvalQueueConnections } from "@/lib/queue/eval-queue";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";

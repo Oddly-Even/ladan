@@ -651,7 +651,7 @@ export async function provisionServiceKnowledgeCommand(
     slug: collectionSlug,
     name: collectionName,
   });
-  return attachServiceCollectionCommand(authz, slug, { collectionId: created.collection.id });
+  return attachServiceCollectionCommand(authz, slug, { collectionId: created.id });
 }
 
 /**

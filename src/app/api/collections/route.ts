@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireCanApi } from "@/lib/auth/authz";
 import { CollectionCreateSchema } from "@/lib/schemas/collection";
-import { createCollectionWithPairedMcp, listCollections } from "@/lib/providers/collections";
+import { createCollection, listCollections } from "@/lib/providers/collections";
 
 export const dynamic = "force-dynamic";
 
 /**
  * `POST /api/collections` (operator REST, session cookie) — creates a
- * fully-specified `{ slug, name }` collection together with its paired knowledge
- * MCP endpoint, returning `{ collection, mcpServer }`.
+ * fully-specified `{ slug, name }` collection, returning `{ collection }`. No
+ * MCP endpoint is minted: a service channel's endpoint is derived from the
+ * channel, and configured endpoints are a hand-made specialist surface.
  */
 export async function POST(request: Request) {
   const { denied } = await requireCanApi("update", "Collection");
@@ -20,11 +21,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const created = await createCollectionWithPairedMcp({
-      ...parsed.data,
-      externallyManaged: true,
-    });
-    return NextResponse.json(created, { status: 201 });
+    const collection = await createCollection({ ...parsed.data, externallyManaged: true });
+    return NextResponse.json({ collection }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Postgres unique violation surfaces as code 23505 in postgres.js.

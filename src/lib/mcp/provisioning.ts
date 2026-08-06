@@ -1,9 +1,11 @@
 /**
- * Shared provisioning for template-backed MCP servers. The collections POST
- * route uses this to mint a paired `knowledge` server in the same
- * transaction as the collection insert; the generic
- * `POST /api/mcp-servers` route uses the same code path for any template
- * (notably `file-workbench` for per-tenant file servers).
+ * Shared provisioning for template-backed MCP servers, used by
+ * `POST /api/mcp-servers` for any template (notably `file-workbench` for
+ * per-tenant file servers) and by the system-endpoint seeder.
+ *
+ * Configured endpoints are a hand-made specialist surface now: collections no
+ * longer mint one, and a published service channel serves its own derived
+ * endpoint instead (see docs/runtime-endpoint.md).
  *
  * Why a helper instead of inline: the template lookup + parameter Zod
  * validation + bearer mint + insert sequence is identical for every
@@ -13,7 +15,7 @@
 import { eq } from "drizzle-orm";
 import { type DB, db } from "@/lib/db/client";
 import { RUNTIME_SLUG } from "@/lib/runtime/urls";
-import { collection, mcpServer } from "@/lib/db/schema";
+import { mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import {
   assertUniqueTemplateToolNames,
@@ -257,81 +259,4 @@ export async function ensureSystemTemplateServers(executor: Executor = db): Prom
       executor,
     );
   }
-}
-
-/**
- * The collection fields the paired-endpoint ensure needs. Matches both the
- * full `collection` row and the slim shapes service callers carry.
- */
-export type PairedEndpointCollection = {
-  id: string;
-  slug: string;
-  name: string;
-  externallyManaged: boolean;
-};
-
-/**
- * Ensure the **paired knowledge endpoint** for a collection: a plain
- * template-backed `mcp_server` (template `knowledge`, search-only defaults)
- * scoped to exactly this collection, recorded on
- * `collection.paired_mcp_server_id`. Called in the same transaction as the
- * collection insert so a fresh collection is reachable the instant the create
- * returns; also safe to call later (returns the existing endpoint when the
- * pointer is set, e.g. to re-pair after an operator deleted the endpoint).
- * `externallyManaged` is inherited from the collection so an
- * integration-provisioned collection's endpoint collapses in the UI too.
- */
-export async function ensurePairedKnowledgeEndpoint(
-  col: PairedEndpointCollection,
-  executor: Executor = db,
-): Promise<McpServerPublic> {
-  const [current] = await executor
-    .select({ pairedMcpServerId: collection.pairedMcpServerId })
-    .from(collection)
-    .where(eq(collection.id, col.id))
-    .limit(1);
-  if (!current) throw new Error(`collection ${col.id} not found`);
-  if (current.pairedMcpServerId) {
-    const [row] = await executor
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.id, current.pairedMcpServerId))
-      .limit(1);
-    if (row) return { ...row, mcpEndpoint: mcpEndpointFor(row.slug) };
-  }
-
-  // `knowledge-` prefix (matching the template id) keeps the namespace clear
-  // of operator-picked and system slugs (`management`, `grounding`); suffix
-  // loop resolves the rare collision. Capped at the 80-char slug rule so a
-  // maximum-length collection slug can't overflow it.
-  const base = `knowledge-${col.slug}`.slice(0, 80);
-  let slug = base;
-  for (let i = 2; ; i++) {
-    const [existing] = await executor
-      .select({ id: mcpServer.id })
-      .from(mcpServer)
-      .where(eq(mcpServer.slug, slug))
-      .limit(1);
-    if (!existing) break;
-    slug = `${base.slice(0, 76)}-${i}`;
-  }
-
-  const server = await provisionMcpFromTemplate(
-    {
-      slug,
-      name: col.name,
-      templateId: "knowledge",
-      // Search + durable URL ingest — the external-provider handshake surface
-      // (the minted token's `knowledge` + `ingest` capabilities gate the
-      // tools per grant). Operators opt into more from the endpoint page.
-      parameterValues: { collections: [col.slug], enable_file_ingest: true },
-      externallyManaged: col.externallyManaged,
-    },
-    executor,
-  );
-  await executor
-    .update(collection)
-    .set({ pairedMcpServerId: server.id })
-    .where(eq(collection.id, col.id));
-  return server;
 }

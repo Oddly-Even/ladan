@@ -6449,7 +6449,6 @@
         "actionLabel": {
           "install_catalog_source": "Lägg till källa i {target}",
           "tune_crawl": "Justera crawl",
-          "tune_retrieval": "Aktivera rerank",
           "create_space": "Ny kunskapsyta"
         },
         "suggest": "Föreslå åtgärd",
@@ -6463,7 +6462,6 @@
         "kind": {
           "install_catalog_source": "Installera källa",
           "tune_crawl": "Justera crawl",
-          "tune_retrieval": "Aktivera rerank",
           "create_space": "Skapa kunskapsyta"
         },
         "reason": {

@@ -14,7 +14,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers, updateMcpServer } from "@/lib/mcp/mcp-servers";
 import { ensureSystemTemplateServers } from "@/lib/mcp/provisioning";

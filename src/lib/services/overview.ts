@@ -10,10 +10,10 @@ import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { resolveDeliveryStatuses, type GrantDeliveryStatus } from "@/lib/chain/delivery-status";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadSourceHealthOverview } from "@/lib/health/source-overview";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-connections";
 import { IMPLICIT_CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
+import { runtimeEndpointFor, runtimeOpenApiUrlFor } from "@/lib/runtime/urls";
+import type { GrantEndpoint } from "@/lib/mcp/grant-connections";
 import { loadServiceBySlug, type ServiceDetail } from "./store";
 import { resolveServiceLifecycle, type ServiceLifecycle } from "./lifecycle";
 import { loadServiceDocumentStats } from "./document-stats";
@@ -40,10 +40,10 @@ export type ServiceOverview = {
   sourceAttention: { collectionId: string; count: number }[];
   lifecycle: ServiceLifecycle;
   /**
-   * The MCP endpoint URL(s) an external client points at to reach the
-   * service's knowledge — the "use it manually" answer when no chat
-   * integration is configured. Resolved from the declared collections (or all
-   * data endpoints when an approved unrestricted channel exists).
+   * The MCP endpoint URL(s) an external client points at to reach the service —
+   * the "use it manually" answer when no chat integration is configured. One
+   * entry per direct-MCP channel: its own derived runtime endpoint, whose tool
+   * surface comes from that channel's grant. See docs/runtime-endpoint.md.
    */
   endpoints: GrantEndpoint[];
 };
@@ -136,20 +136,20 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
     migrationReviewed: detail.migrationReviewedAt !== null,
   });
 
-  // Endpoint URLs for the declared knowledge. A service with no knowledge but
-  // an approved unrestricted channel reaches every data endpoint; a service
-  // with neither has nothing to point a client at yet.
-  const declaredIds = detail.collections.map((c) => c.collectionId);
-  const directChannels = channels.filter((c) => c.mode === "direct_mcp" && !c.grantRevoked);
-  const anyUnrestricted = directChannels.some((c) => c.unrestricted);
-  let endpoints: GrantEndpoint[] = [];
-  if (directChannels.length > 0 && (declaredIds.length > 0 || anyUnrestricted)) {
-    const servers = await listMcpServers();
-    // Direct channels hand out URL + bearer, so only api_key endpoints apply.
-    endpoints = (
-      await resolveGrantConnections({ collectionIds: declaredIds, capabilities: [] }, servers)
-    ).endpoints.filter((e) => e.authMode === "api_key");
-  }
+  // One URL per direct-MCP channel: the channel's own runtime endpoint. It
+  // exists as soon as the channel row does, so there is nothing to resolve and
+  // nothing to be unreachable — and no dependence on the service having a
+  // corpus, which a file-analysis service never will. SSO channels are excluded:
+  // they hand out no bearer, so there is no copyable URL + credential pair.
+  const endpoints: GrantEndpoint[] = detail.channels
+    .filter((c) => c.mode === "direct_mcp" && c.credentialMode === "api_key" && !c.grantRevoked)
+    .map((c) => ({
+      slug: detail.slug,
+      name: c.label,
+      mcpUrl: runtimeEndpointFor(c.channelRef),
+      openApiUrl: runtimeOpenApiUrlFor(c.channelRef),
+      authMode: "api_key" as const,
+    }));
 
   return { detail, channels, sourceAttention, lifecycle, endpoints };
 }

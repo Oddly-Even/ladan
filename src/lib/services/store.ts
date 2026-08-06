@@ -38,6 +38,9 @@ export type ServiceDetail = ServiceRow & {
     apiKeyId: string;
     label: string;
     mode: ServiceChannelMode;
+    /** Public token in this channel's runtime endpoint URL. */
+    channelRef: string;
+    credentialMode: ServiceChannelCredentialMode;
     grantName: string;
     grantRevoked: boolean;
     publicationTarget: ProvisionGrantTarget | null;
@@ -110,6 +113,8 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
         apiKeyId: serviceChannel.apiKeyId,
         label: serviceChannel.label,
         mode: serviceChannel.mode,
+        channelRef: serviceChannel.channelRef,
+        credentialMode: serviceChannel.credentialMode,
         grantName: apiKey.name,
         revokedAt: apiKey.revokedAt,
         publicationTarget: serviceChannel.publicationTarget,

@@ -118,7 +118,7 @@ function ManualCollectionDialog({
         embeddingModelId: modelId,
       });
       toast.success(t("toastSuccess"));
-      router.push(`/collections/${result.collection.slug}`);
+      router.push(`/collections/${result.slug}`);
       router.refresh();
       close();
     } catch (err) {

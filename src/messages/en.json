@@ -6449,7 +6449,6 @@
         "actionLabel": {
           "install_catalog_source": "Add source to {target}",
           "tune_crawl": "Tune crawl",
-          "tune_retrieval": "Enable rerank",
           "create_space": "New knowledge space"
         },
         "suggest": "Suggest a fix",
@@ -6463,7 +6462,6 @@
         "kind": {
           "install_catalog_source": "Install source",
           "tune_crawl": "Tune crawl",
-          "tune_retrieval": "Enable rerank",
           "create_space": "Create space"
         },
         "reason": {

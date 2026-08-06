@@ -38,11 +38,12 @@ import {
   createTranscriptionModel,
   loadDefaultTranscriptionModel,
 } from "@/lib/providers/transcription-models";
-import { createCollection, createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { createCollection } from "@/lib/providers/collections";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled templates.
 import "@/mcp-templates";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 
 const DIM = 1536;
 

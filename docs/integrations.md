@@ -57,9 +57,9 @@ The minting path sets origin (and group where a parent exists); operators edit g
 
 ### One grant, many knowledge bases, any plane
 
-A grant is the whole "share a knowledge MCP" object. It already spans multiple collections (the collection ceiling is a set), and the transport it points at is the endpoints wired to those collections (each collection's paired knowledge endpoint at minimum), so the same grant is consumed by many planes at once: Claude Code, opencode, a custom agent, or a paired chat platform. There is no separate "MCP" entity to create. Pick the knowledge bases in the grant wizard, choose what the client can do, and hand out the result.
+A grant is the whole "share a knowledge MCP" object. It spans multiple collections (the collection ceiling is a set), and when it is a published service channel the transport it points at is that channel's own derived endpoint at `/mcp/runtime/{channelRef}`: one URL, one tool surface, however many spaces the ceiling reaches. The same grant is consumed by many planes at once: Claude Code, opencode, a custom agent, or a paired chat platform. There is no separate "MCP" entity to create. Pick the knowledge bases in the service builder, choose what the service does, and hand out the result. See [Runtime endpoints](runtime-endpoint.md).
 
-The grant detail page resolves this for the operator. Given the grant's collections, it shows every endpoint whose template parameters reference one of them (the paired endpoint per collection, plus any operator-built endpoint that groups several). The Connect panel surfaces:
+The service page shows the channel's runtime URL directly. The grant detail page additionally lists any hand-made configured endpoint the grant's bearer happens to authenticate on. The Connect panel surfaces:
 
 - the one-time bearer (shown once after create or rotate),
 - the MCP endpoint URL(s) and OpenAPI tool-server URL(s),
@@ -101,8 +101,8 @@ Ladan is single-tenant per deployment. A multi-tenant upstream host still shares
 
 **Endpoints an upstream host typically calls:**
 
-- `POST /api/collections`: creates a Collection AND its **paired knowledge MCP endpoint** (slug `knowledge-<collection-slug>`, scoped to exactly that collection) in one transaction. With an operator session, the response is `{ collection, mcpServer: { id, slug, name, templateId, parameterValues, mcpEndpoint, createdAt } }`; grant access by minting an api_key with that collection in its ceiling (the management `create_api_key`, or the `/api-keys` UI).
-- `DELETE /api/collections/{slug}`: deletes the Collection and its paired knowledge endpoint in one transaction. Endpoints the operator wired the collection into by hand persist (their materialization drops the now-unresolvable slug per request).
+- `POST /api/collections`: creates a Collection. No MCP endpoint is minted. With an operator session the response is `{ collection }`; grant access by minting an api_key with that collection in its ceiling (the management `create_api_key`, or the `/api-keys` UI), or by publishing a service over it.
+- `DELETE /api/collections/{slug}`: deletes the Collection. Configured endpoints that name it persist (their materialization drops the now-unresolvable slug per request).
 - `GET /api/mcp-servers`: list every server in the deployment (metadata only). Used for diagnostics + reconnect.
 - `POST /api/mcp-servers`: generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
 - `POST /api/api-keys/{id}/rotate` (admin REST): recovery path when the host loses a stored grant bearer. Returns a fresh plaintext. The old bearer is rejected on the next call.

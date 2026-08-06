@@ -8,7 +8,7 @@ import { withAudit } from "@/lib/audit/audited";
 import { type AuthzContext } from "@/lib/auth/authz-context";
 import type { CollectionCreate, CollectionUpdate } from "@/lib/schemas/collection";
 import {
-  createCollectionWithPairedMcp,
+  createCollection,
   deleteCollectionBySlug,
   listCollections,
   loadCollectionBySlug,
@@ -54,10 +54,10 @@ export async function createCollectionCommand(authz: AuthzContext, input: Collec
       action: "admin.collection.create",
       ...actorFields(authz),
       targetType: "collection",
-      resolveTargetId: (c) => c.collection.id,
+      resolveTargetId: (c) => c.id,
       params: input,
     },
-    async () => createCollectionWithPairedMcp(input),
+    async () => createCollection(input),
   );
 }
 

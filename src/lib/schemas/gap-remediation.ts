@@ -72,14 +72,6 @@ export const TuneCrawlActionSchema = z.object({
   confidence: RemediationConfidenceSchema,
 });
 
-/** Enable a reranker on the gap collection's paired knowledge endpoint. */
-export const TuneRetrievalActionSchema = z.object({
-  kind: z.literal("tune_retrieval"),
-  rerankModelId: z.uuid().describe("Registered rerank model to enable for search_knowledge."),
-  reason: ReasonField,
-  confidence: RemediationConfidenceSchema,
-});
-
 /** Create a new knowledge space when the theme is a domain no space serves. */
 export const CreateSpaceActionSchema = z.object({
   kind: z.literal("create_space"),
@@ -94,7 +86,6 @@ export const CreateSpaceActionSchema = z.object({
 export const RemediationActionSchema = z.discriminatedUnion("kind", [
   InstallCatalogActionSchema,
   TuneCrawlActionSchema,
-  TuneRetrievalActionSchema,
   CreateSpaceActionSchema,
 ]);
 export type RemediationAction = z.infer<typeof RemediationActionSchema>;
@@ -121,7 +112,7 @@ export const GapRemediationProposalSchema = z.object({
   actions: z
     .array(
       z.object({
-        kind: z.enum(["install_catalog_source", "tune_crawl", "tune_retrieval", "create_space"]),
+        kind: z.enum(["install_catalog_source", "tune_crawl", "create_space"]),
         // install_catalog_source
         entryId: z.string().optional(),
         targetSlug: z.string().nullable().optional(),
@@ -135,8 +126,6 @@ export const GapRemediationProposalSchema = z.object({
             autoRefresh: z.boolean().nullable().optional(),
           })
           .optional(),
-        // tune_retrieval
-        rerankModelId: z.string().nullable().optional(),
         // create_space
         name: z.string().optional(),
         slug: z.string().optional(),

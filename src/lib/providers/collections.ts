@@ -1,10 +1,11 @@
 /**
  * Service layer for `collection` rows. A Collection is a logical grouping of
- * CrawlSources with a pinned embedding model. Creating a Collection mints its
- * **paired knowledge MCP endpoint** in the same transaction as the collection
- * insert — a plain template-backed server scoped to exactly this collection,
- * recorded on `collection.paired_mcp_server_id`. See
- * `src/lib/mcp/provisioning.ts`.
+ * CrawlSources with a pinned embedding model.
+ *
+ * Creating one mints NO MCP endpoint. A published service channel serves its
+ * own derived endpoint over whatever spaces its grant reaches
+ * (docs/runtime-endpoint.md); a configured `/mcp/{slug}` endpoint is a
+ * hand-made specialist surface an operator builds deliberately.
  */
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -16,16 +17,14 @@ import {
   crawlSource,
   dataSource,
   embeddingModel,
-  mcpServer,
   resourceTag,
   uploadedFile,
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { deleteUploadedFilesForCollection } from "@/lib/files/uploaded-files";
-import { type Executor, ensurePairedKnowledgeEndpoint } from "@/lib/mcp/provisioning";
+import type { Executor } from "@/lib/mcp/provisioning";
 import { clearResolutionCache } from "@/lib/mcp/templates/materialize";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
-import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
@@ -111,40 +110,6 @@ export async function createCollection(input: CreateCollectionInput): Promise<Co
     if (!row) throw new Error("insert returned no row");
     await insertActiveMembership(tx, row.id, embeddingModelId);
     return row;
-  });
-}
-
-export type CollectionWithPairedMcp = {
-  collection: CollectionPublic;
-  mcpServer: McpServerPublic;
-};
-
-/**
- * Atomic create: collection row + its **paired knowledge MCP endpoint**. Used
- * by `POST /api/collections` and the operator create flow (every collection
- * gets its own endpoint — there is no opt-out). The endpoint is a plain
- * template-backed server (`knowledge`, search-only defaults) scoped to exactly
- * this collection, `api_key`-mode with no inline secret; operators grant access
- * from `/api-keys` and can expose the collection through further endpoints from
- * the MCP servers page. `embeddingModelId` is optional — defaults to the row
- * flagged `is_default = true` when absent.
- */
-export async function createCollectionWithPairedMcp(
-  input: CreateCollectionInput,
-): Promise<CollectionWithPairedMcp> {
-  return db.transaction(async (tx) => {
-    const embeddingModelId = await resolveEmbeddingModelId(tx, input.embeddingModelId);
-
-    const [row] = await tx
-      .insert(collection)
-      .values({ ...input, embeddingModelId })
-      .returning();
-    if (!row) throw new Error("insert returned no row");
-    await insertActiveMembership(tx, row.id, embeddingModelId);
-
-    const mcp = await ensurePairedKnowledgeEndpoint(row, tx);
-
-    return { collection: { ...row, pairedMcpServerId: mcp.id }, mcpServer: mcp };
   });
 }
 
@@ -386,12 +351,9 @@ export async function deleteCollectionBySlug(slug: string): Promise<string | nul
     const deleted = await tx
       .delete(collection)
       .where(eq(collection.id, existing.id))
-      .returning({ id: collection.id, pairedMcpServerId: collection.pairedMcpServerId });
+      .returning({ id: collection.id });
     const row = deleted[0];
     if (!row) return null;
-    if (row.pairedMcpServerId) {
-      await tx.delete(mcpServer).where(eq(mcpServer.id, row.pairedMcpServerId));
-    }
     if (orphanSourceIds.length > 0) {
       await tx.delete(crawlSource).where(inArray(crawlSource.id, orphanSourceIds));
       await tx

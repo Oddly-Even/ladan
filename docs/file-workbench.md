@@ -29,7 +29,7 @@ Every Collection accepts file uploads alongside crawled pages. The two content s
 
 The `POST /api/collections/{slug}/files` multipart route above is the operator/REST path. The **MCP** equivalent is the `ingest_documents` tool (`src/lib/mcp/tools/ingest-documents.ts`): a client passes one or more (signed) HTTPS URLs, Ladan fetches the bytes server-side (SSRF-guarded via `fetchFileFromUrl`), and runs the **same** `performUpload` file-ingest pipeline, so the file becomes a durable, searchable collection document. This is the tool a connected host (e.g. [Eneo](./eneo.md)) calls to add a chat-attached file to a collection from its signed download URL. Bytes never travel over MCP, only URLs.
 
-It is gated by the **`ingest`** capability bundle (distinct from `file_workbench`), and exposed on every paired knowledge endpoint and via the `knowledge` template's **Expose ingest_documents** toggle. Do not confuse it with the file-workbench's `ingest_urls` below: that lands files in an **ephemeral, session-scoped** workbench for in-chat `qa`/`summarize`. `ingest_documents` adds them to the knowledge base **permanently**.
+It is gated by the **`ingest`** capability bundle (distinct from `file_workbench`), and exposed on a service channel's runtime endpoint plus, on configured endpoints, via the `knowledge` template's **Expose ingest_documents** toggle. Do not confuse it with the file-workbench's `ingest_urls` below: that lands files in an **ephemeral, session-scoped** workbench for in-chat `qa`/`summarize`. `ingest_documents` adds them to the knowledge base **permanently**.
 
 ### Tabular collection files: the dataset tools
 

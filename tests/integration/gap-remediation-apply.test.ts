@@ -1,10 +1,10 @@
 /**
  * `applyGapRemediationCommand` — the apply half of the gap-remediation
- * assistant. It composes the existing install / source-update / endpoint-rerank
+ * assistant. It composes the existing install / source-update
  * / collection-create commands, so:
  *
  *   1. Each chosen action lands its real change (source installed into the gap's
- *      space, crawl retuned, reranker enabled on the paired endpoint, new space
+ *      space, crawl retuned, new space
  *      created).
  *   2. Each composed mutation produces its own audit row, under one
  *      `admin.gap_cluster.remediate` orchestration row.
@@ -15,7 +15,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog, collection, crawlSource, gapCluster, mcpServer } from "@/lib/db/schema";
+import { auditLog, collection, crawlSource, gapCluster } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createRerankModel } from "@/lib/providers/rerank-models";
@@ -80,7 +80,7 @@ async function seed() {
   const [gap] = await db
     .insert(gapCluster)
     .values({
-      collectionId: created.collection.id,
+      collectionId: created.id,
       embeddingModelKey: model.seq,
       themeLabel: "Bygglov för altan",
       suggestedAction: "Lägg till innehåll om altanbygglov.",
@@ -92,7 +92,7 @@ async function seed() {
     .returning({ id: gapCluster.id });
 
   return {
-    collectionId: created.collection.id,
+    collectionId: created.id,
     rerankId: rerank.id,
     sourceId: source.id,
     gapId: gap!.id,
@@ -101,7 +101,7 @@ async function seed() {
 
 describe("applyGapRemediationCommand", () => {
   it("applies a mixed action set and marks the gap addressed", async () => {
-    const { rerankId, sourceId, gapId } = await seed();
+    const { sourceId, gapId } = await seed();
 
     const result = await applyGapRemediationCommand(operator(), {
       clusterId: gapId,
@@ -121,12 +121,6 @@ describe("applyGapRemediationCommand", () => {
           confidence: "medium",
         },
         {
-          kind: "tune_retrieval",
-          rerankModelId: rerankId,
-          reason: "rank better",
-          confidence: "medium",
-        },
-        {
           kind: "create_space",
           name: "Avfall",
           slug: "avfall",
@@ -141,7 +135,6 @@ describe("applyGapRemediationCommand", () => {
     expect(result.applied.map((a) => a.kind)).toEqual([
       "install_catalog_source",
       "tune_crawl",
-      "tune_retrieval",
       "create_space",
     ]);
     expect(result.status).toBe("addressed");
@@ -154,13 +147,6 @@ describe("applyGapRemediationCommand", () => {
     const [tuned] = await db.select().from(crawlSource).where(eq(crawlSource.id, sourceId));
     expect(tuned?.depth).toBe(3);
 
-    // tune_retrieval: the paired knowledge endpoint now carries the reranker.
-    const [paired] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.slug, "knowledge-bygglov"));
-    expect((paired?.parameterValues as Record<string, unknown>).rerank_model_id).toBe(rerankId);
-
     // create_space: the new space exists.
     const newSpace = await db.select().from(collection).where(eq(collection.slug, "avfall"));
     expect(newSpace).toHaveLength(1);
@@ -168,11 +154,10 @@ describe("applyGapRemediationCommand", () => {
     // The gap cluster is addressed and carries the resolution trail.
     const [gap] = await db.select().from(gapCluster).where(eq(gapCluster.id, gapId));
     expect(gap?.status).toBe("addressed");
-    expect(gap?.appliedRemediations).toHaveLength(4);
+    expect(gap?.appliedRemediations).toHaveLength(3);
     expect(gap?.appliedRemediations.map((r) => r.kind)).toEqual([
       "install_catalog_source",
       "tune_crawl",
-      "tune_retrieval",
       "create_space",
     ]);
     expect(gap?.appliedRemediations.every((r) => typeof r.appliedAt === "string")).toBe(true);
@@ -184,7 +169,6 @@ describe("applyGapRemediationCommand", () => {
     expect(actions).toContain("admin.gap_cluster.remediate");
     expect(actions).toContain("admin.crawl_source.create");
     expect(actions).toContain("admin.crawl_source.update");
-    expect(actions).toContain("admin.mcp_server.update");
     expect(actions).toContain("admin.collection.create");
   });
 

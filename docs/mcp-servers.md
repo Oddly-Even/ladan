@@ -39,13 +39,23 @@ Source: `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling`), `src/lib/mcp/server
 
 Every endpoint is **template-backed**: a template (knowledge, file-workbench, …) plus the operator's `parameterValues` fully determine the tool surface. Collections are explicit parameters. There is no implicit membership and no per-model endpoint. Freeform servers (per-row tool tables) no longer exist.
 
-### Paired knowledge endpoints
+### Configured endpoints are hand-made
 
-Creating a Collection mints its **paired knowledge endpoint** in the same transaction (`ensurePairedKnowledgeEndpoint`): a plain `knowledge` server with slug `knowledge-<collection-slug>`, named after the collection, scoped to exactly that collection, exposing `search_knowledge` plus durable URL ingest (`ingest_documents`, gated per grant by the `ingest` capability). The pairing is recorded on `collection.paired_mcp_server_id`. A freshly-created collection is reachable the instant the create returns, and deleting the collection deletes its paired endpoint with it. Deleting the endpoint by hand leaves the collection intact (the pointer nulls, and integration paths re-pair on demand).
+Creating a Collection mints **no** MCP endpoint. Endpoints are a specialist surface an operator builds deliberately.
 
-A paired endpoint is an ordinary knowledge server. Configure it like any other (enable more tools, add collections) from its detail page. The endpoint exposes exactly the collections its parameters name, so per-collection privacy is a property of the endpoint itself, and the api_key's [collection + capability ceiling](#caller-scoped-api-keys-collections--capabilities) narrows further per consumer.
+The endpoint an integration installs is derived instead: a published service channel serves `/mcp/runtime/{channelRef}`, whose tool surface comes from the channel's grant. One service, one URL, however many knowledge spaces it spans. See [Runtime endpoints](runtime-endpoint.md).
 
-Source: `src/lib/mcp/provisioning.ts` (`ensurePairedKnowledgeEndpoint`), `src/lib/providers/collections.ts` (`createCollectionWithPairedMcp`, `deleteCollectionBySlug`).
+What still lives at `/mcp/{slug}`:
+
+- **`/mcp/management`**, the privileged control plane. Deployment infrastructure, reached on the capability axis rather than a collection ceiling.
+- **`none`-auth endpoints**, fully open anonymous surfaces that need no grant at all.
+- Any **hand-made `api_key` endpoint** you build for a case the service model does not cover. It exposes exactly the collections its parameters name, and a grant's [collection + capability ceiling](#caller-scoped-api-keys-collections--capabilities) narrows further per consumer.
+
+Deleting a Collection no longer deletes any endpoint. A configured endpoint whose collection is gone simply materializes no collection-bearing tools.
+
+`runtime` is a reserved slug: the mint path refuses it so a configured endpoint can never shadow the runtime route.
+
+Source: `src/lib/mcp/provisioning.ts`, `src/lib/providers/collections.ts`, `src/lib/runtime/`.
 
 ### Operator-built endpoints
 
@@ -103,7 +113,7 @@ Whether a server **accepts file uploads** is derived from its tools, not from a 
 
 **The embedding model follows the collections.** The uploaded-file embedding model is **derived from the server's collections whenever it has any**, so a file lands in the same vector space as the corpus it blends with. `knowledge` (always has collections) never asks for it. `file-workbench`/`audio` derive it from pinned collections and only ask when there are none. When the pinned collections span embedding models (legal: search groups them by model at query time), there is no single model to inherit, so uploads fall back to the deployment-default embedding model (`deriveFromCollections` flag + `deriveCollectionBoundModels`). Audio acceptance is likewise derived: a server accepts audio only when its intake tool carries a transcription model. Template-materialized tool names are checked for uniqueness at save time, so two file-capable features in one server can't collide.
 
-**Omitted models fall back to the deployment default.** Each model kind has a deployment-wide **default** set under Providers (the first model registered of a kind auto-becomes its default, and an operator moves the default with the star toggle). When a template's `embedding`, `completion`, or `transcription` model parameter is left blank at provision/edit, it is back-filled from that default, so an operator (or an upstream integration provisioning over the REST/MCP API) need not repeat the model id on every server. This resolution runs server-side on **every** entry path (operator UI create/edit, REST `POST /api/mcp-servers`, paired-collection setup), so the surfaces never drift. A parameter hidden behind an off toggle is not filled, and an explicit pick always wins. **Rerank is deliberately excluded**. A blank reranker means "plain dense ranking", so it is never auto-enabled. The operator must pick a rerank model explicitly. If a required model is blank _and_ no default of that kind is configured, save fails with the exact missing-field path.
+**Omitted models fall back to the deployment default.** Each model kind has a deployment-wide **default** set under Providers (the first model registered of a kind auto-becomes its default, and an operator moves the default with the star toggle). When a template's `embedding`, `completion`, or `transcription` model parameter is left blank at provision/edit, it is back-filled from that default, so an operator (or an upstream integration provisioning over the REST/MCP API) need not repeat the model id on every server. This resolution runs server-side on **every** entry path (operator UI create/edit, REST `POST /api/mcp-servers`), so the surfaces never drift. A parameter hidden behind an off toggle is not filled, and an explicit pick always wins. **Rerank is deliberately excluded**. A blank reranker means "plain dense ranking", so it is never auto-enabled. The operator must pick a rerank model explicitly. If a required model is blank _and_ no default of that kind is configured, save fails with the exact missing-field path.
 
 Source: `src/lib/mcp/tools/capabilities.ts`, `src/mcp-templates/shared/file-tools.ts`, `src/lib/mcp/templates/collection-derived-models.ts`, `src/lib/mcp/provisioning.ts` (`resolveTemplateParameterValues`, `fillModelDefaults`), `src/lib/files/mcp-upload.ts`.
 

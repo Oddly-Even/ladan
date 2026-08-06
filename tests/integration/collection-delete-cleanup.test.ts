@@ -26,12 +26,13 @@ import {
 } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp, deleteCollectionBySlug } from "@/lib/providers/collections";
+import { deleteCollectionBySlug } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { addResourceTags } from "@/lib/resource-tags";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register templates (collection create pairs a knowledge endpoint).
 import "@/mcp-templates";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 
 const DIM = 1536;
 
@@ -146,10 +147,13 @@ describe("deleteCollectionBySlug cleanup", () => {
     expect(colTags.length).toBe(0);
     const cols = await db.select().from(collection).where(eq(collection.id, colA.id));
     expect(cols.length).toBe(0);
+    // A configured endpoint over the space SURVIVES. It is hand-made now, not
+    // paired: deleting a collection must not silently delete an operator's
+    // endpoint. It simply materializes no collection-bearing tools any more.
     const endpoints = await db
       .select()
       .from(mcpServer)
       .where(eq(mcpServer.slug, "knowledge-del-a"));
-    expect(endpoints.length).toBe(0);
+    expect(endpoints.length).toBe(1);
   });
 });

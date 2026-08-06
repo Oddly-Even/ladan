@@ -15,13 +15,12 @@
  *      land in the inbox with named reasons.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import {
   apiKey,
   auditLog,
-  collection,
   dataSource,
   mcpServer,
   serviceChannel,
@@ -29,14 +28,14 @@ import {
   uploadedFile,
 } from "@/lib/db/schema";
 import { _resetConfigCache } from "@/lib/config";
-import { deleteMcpServerBySlug, updateMcpServer } from "@/lib/mcp/mcp-servers";
+import { deleteMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { loadServiceOverview } from "@/lib/services/overview";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { createConnection as createOpenWebUiConnection } from "@/lib/openwebui/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";

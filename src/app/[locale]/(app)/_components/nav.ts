@@ -91,7 +91,6 @@ export const ADVANCED: NavEntry[] = [
   { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   {
     href: "/completion-endpoints",
     labelKey: "nav.completionEndpoints",
@@ -103,6 +102,11 @@ export const ADVANCED: NavEntry[] = [
 
 /** Deployment, governance, runtime, and integration settings. */
 export const SYSTEM: NavEntry[] = [
+  // Configured MCP endpoints are deployment infrastructure now, not a product
+  // object: a published service channel serves its own derived endpoint, and
+  // what remains here is the management control plane plus any hand-made
+  // anonymous surface. See docs/runtime-endpoint.md.
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
