@@ -27,9 +27,7 @@ import {
   deleteCompletionEndpointBySlug,
   findCompletionEndpointByGrantId,
 } from "@/lib/completion-endpoints/store";
-import { findBindingForGrant, sharedToolServerUrls } from "@/lib/grants/target-bindings";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
+import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
@@ -89,6 +87,8 @@ import {
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
   resolveServiceAccessBoundaryGuidance,
   serviceEndpointAuthModes,
@@ -738,40 +738,17 @@ export async function publishServiceChannelCommand(
   }
   const destination = input.destination;
 
-  // Pre-flight the endpoint reach BEFORE anything is minted: which of the
-  // service's endpoints can this destination actually authenticate against?
-  // Integrations declare their supported auth modes in the vendor adapter
-  // (static bearer everywhere; Eneo also brokers per-user SSO tokens against
-  // enterprise_oauth endpoints); the direct-MCP reveal hands out a bearer, so
-  // it is api_key-only. Failing here — a deterministic local check — beats
-  // leaving an orphaned grant plus a channel whose retry can never succeed.
-  const servers = await listMcpServers();
-  const { endpoints: reachableEndpoints } = await resolveGrantConnections(
-    { collectionIds: declaredIds, capabilities: existing.capabilityScope },
-    servers,
-  );
-  const supportedModes =
-    destination.kind === "integration"
-      ? serviceEndpointAuthModes(destination.target)
-      : (["api_key"] as const);
-  const publishableEndpoints = reachableEndpoints.filter((e) =>
-    supportedModes.includes(e.authMode),
-  );
-  if (publishableEndpoints.length === 0) {
-    if (reachableEndpoints.length > 0) {
-      const slugs = reachableEndpoints.map((e) => e.slug).join(", ");
-      throw new ServiceCommandError(
-        "ENDPOINT_AUTH_UNSUPPORTED",
-        { endpoints: slugs },
-        `this destination cannot authenticate against the service's endpoint(s) (${slugs}) — their OAuth auth mode needs a destination with per-user SSO support, or switch the endpoints to api_key mode`,
-      );
-    }
-    throw new ServiceCommandError(
-      "NO_REACHABLE_ENDPOINT",
-      {},
-      "the service's knowledge is not wired into any MCP endpoint; check the knowledge spaces' paired endpoints",
-    );
-  }
+  // No endpoint-reachability pre-flight any more: the channel's runtime URL
+  // exists the moment its row does, so there is nothing to be unreachable. What
+  // the destination DOES decide is how callers authenticate there. Only a
+  // destination whose adapter brokers per-user tokens can take an SSO channel.
+  const credentialMode: ServiceChannelCredentialMode =
+    destination.kind === "integration" &&
+    destination.target.type === "eneo" &&
+    destination.target.perUserSso === true &&
+    serviceEndpointAuthModes(destination.target).includes("enterprise_oauth")
+      ? "enterprise_oauth"
+      : "api_key";
 
   if (destination.kind === "integration") {
     // The vendor adapter declares whether a separate end-user surface must be
@@ -788,24 +765,11 @@ export async function publishServiceChannelCommand(
       throw new ServiceCommandError("ASSISTANT_REQUIRED");
     }
 
-    // Pre-flight the endpoint collision the provisioner would reject: a
-    // downstream tool server is keyed by URL, so a collection already exposed
-    // on this connection by ANOTHER grant cannot be published again. Typical
-    // cause: the service reuses a knowledge space that an older delivery
-    // already exposes; adopt that delivery via the migration inbox.
-    const occupied = await sharedToolServerUrls(destination.target.connectionId, "");
-    const conflicts = publishableEndpoints.filter((e) => occupied.has(e.mcpUrl));
-    if (conflicts.length > 0) {
-      throw new ServiceCommandError(
-        "INTEGRATION_KNOWLEDGE_CONFLICT",
-        { collections: conflicts.map((endpoint) => endpoint.slug).join(", ") },
-        `knowledge already published to this integration by another grant (${conflicts
-          .map((e) => e.slug)
-          .join(
-            ", ",
-          )}) — unpublish or adopt that delivery first, or use a dedicated knowledge space`,
-      );
-    }
+    // The endpoint-collision pre-flight is gone with paired endpoints. A
+    // downstream tool server is keyed by URL, and a channel's runtime URL is
+    // minted per channel, so two services can no longer collide on a shared
+    // knowledge space's endpoint. The provisioner keeps a same-URL guard as a
+    // double-publish race check.
   }
 
   const label =
@@ -821,7 +785,7 @@ export async function publishServiceChannelCommand(
     groupLabel: existing.name,
   });
 
-  await withAudit(
+  const { channelRef } = await withAudit(
     {
       action: "admin.service.publish_channel",
       ...actorFields(authz),
@@ -838,12 +802,13 @@ export async function publishServiceChannelCommand(
       },
     },
     async () => {
-      await attachServiceChannel(
+      const attached = await attachServiceChannel(
         existing.id,
         grant.id,
         label,
         destination.kind === "integration" ? "managed_integration" : "direct_mcp",
         {
+          credentialMode,
           ...(destination.kind === "integration"
             ? {
                 publicationTarget: destination.target,
@@ -854,7 +819,7 @@ export async function publishServiceChannelCommand(
           accessAcknowledgedBy: authz.actorRef,
         },
       );
-      return { channelGrantId: grant.id };
+      return { channelGrantId: grant.id, channelRef: attached.channelRef };
     },
   );
 
@@ -864,16 +829,14 @@ export async function publishServiceChannelCommand(
       provisionGrantToTargetCore({ apiKeyId: grant.id, target: destination.target }),
     );
   } else {
-    // Inbound-only: nothing to provision. The pre-flighted api_key endpoints
-    // are what the reveal shows as copyable URL + bearer pairs.
+    // Inbound-only: nothing to provision. The reveal hands out ONE URL — the
+    // channel's runtime endpoint — plus the bearer that opens it.
     credential = {
       apiKeyId: grant.id,
       cleartext: grant.cleartext,
-      endpoints: publishableEndpoints.map((e) => ({
-        slug: e.slug,
-        name: e.name,
-        mcpUrl: e.mcpUrl,
-      })),
+      endpoints: [
+        { slug: existing.slug, name: existing.name, mcpUrl: runtimeEndpointFor(channelRef) },
+      ],
     };
   }
   await saveServiceSetupState(existing.id, null);

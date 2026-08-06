@@ -197,6 +197,16 @@ export async function listCollectionTabularStates(): Promise<Map<string, Collect
  * the grant chat surface, which builds its tool scope from the grant's
  * explicit collection set.
  */
+/** The slugs of the given collection ids (unknown ids are skipped). */
+export async function collectionSlugsByIds(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ slug: collection.slug })
+    .from(collection)
+    .where(inArray(collection.id, ids));
+  return rows.map((r) => r.slug);
+}
+
 export async function listCollectionsByIds(
   ids: string[],
   opts: { tagKey?: string } = {},

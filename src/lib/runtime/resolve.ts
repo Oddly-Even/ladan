@@ -255,6 +255,37 @@ export function audienceForChannel(channelRef: string): string {
   return loadConfig().OAUTH_AUDIENCE ?? runtimeEndpointFor(channelRef);
 }
 
+/**
+ * The channel a grant belongs to. Total for every service channel:
+ * `service_channel.api_key_id` carries a global unique index, so a grant is a
+ * channel of at most one service. Returns null for a standalone grant (one that
+ * is not a service channel at all), which has no runtime URL.
+ *
+ * This is what lets the provisioners keep their `apiKeyId` signatures while
+ * installing runtime URLs downstream.
+ */
+export async function findChannelForGrant(apiKeyId: string): Promise<{
+  channelId: string;
+  channelRef: string;
+  credentialMode: "api_key" | "enterprise_oauth";
+  serviceSlug: string;
+  serviceName: string;
+} | null> {
+  const [row] = await db
+    .select({
+      channelId: serviceChannel.id,
+      channelRef: serviceChannel.channelRef,
+      credentialMode: serviceChannel.credentialMode,
+      serviceSlug: service.slug,
+      serviceName: service.name,
+    })
+    .from(serviceChannel)
+    .innerJoin(service, eq(service.id, serviceChannel.serviceId))
+    .where(eq(serviceChannel.apiKeyId, apiKeyId))
+    .limit(1);
+  return row ?? null;
+}
+
 /** Look up a channel's grant + credential mode by ref, for non-request callers. */
 export async function loadRuntimeChannelByRef(channelRef: string): Promise<ChannelRow | null> {
   return loadChannel(channelRef);

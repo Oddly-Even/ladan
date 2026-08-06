@@ -1,32 +1,25 @@
 /**
  * Per-grant Eneo provisioning: bind one grant to one Eneo space (+ assistant).
  *
- * `provisionGrantToSpace` registers the grant's reachable endpoints at Eneo's
- * tenant root carrying the grant's own (rotated) bearer, enables those servers on
- * the chosen space, enables their tools on the chosen assistant, and records the
+ * `provisionGrantToSpace` registers ONE Eneo server per channel — the channel's
+ * runtime endpoint — carrying the grant's own (rotated) bearer, enables it on
+ * the chosen space, enables its tools on the chosen assistant, and records the
  * binding with the Eneo-specific teardown state. Eneo is stubbed with a stateful
  * fetch mock so the wiring (space.mcp_servers, assistant.mcp_tools) and the
- * idempotent teardown are observable. Covers: the happy path + recorded meta, the
- * URL collision guard against an already-provisioned grant, and unprovision
- * (detach + delete + rotate-not-revoke).
+ * idempotent teardown are observable. Covers: the happy path + recorded meta,
+ * two services coexisting over the same knowledge, the SSO channel arm, and
+ * unprovision (detach + delete + rotate-not-revoke).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
 import { _resetConfigCache } from "@/lib/config";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
-import {
-  createApiKey,
-  loadApiKeyWithScope,
-  revokeApiKey,
-  setApiKeyScope,
-} from "@/lib/auth/api-keys";
-import { updateMcpServer } from "@/lib/mcp/mcp-servers";
+import { createApiKey, loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
+import { attachServiceChannel, createService } from "@/lib/services/store";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import {
@@ -177,7 +170,7 @@ let endpointUrlCount: number;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, eneo_connection RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, mcp_server, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, eneo_connection RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
@@ -210,8 +203,25 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function mintGrant(name = "Handbook grant") {
-  return createApiKey({ name, surfaces: ["mcp"], collectionIds: [collectionId] });
+/**
+ * A grant that is a published service channel. Only a channel is provisionable:
+ * the Eneo server registered is the channel's runtime endpoint, so a standalone
+ * grant has no URL to expose.
+ */
+async function mintGrant(
+  name = "Handbook grant",
+  opts: { credentialMode?: "api_key" | "enterprise_oauth"; collectionIds?: string[] } = {},
+) {
+  const grant = await createApiKey({
+    name,
+    surfaces: ["mcp"],
+    collectionIds: opts.collectionIds ?? [collectionId],
+  });
+  const svc = await createService({ slug: `svc-${grant.id.slice(0, 8)}`, name });
+  const channel = await attachServiceChannel(svc.id, grant.id, name, "managed_integration", {
+    ...(opts.credentialMode ? { credentialMode: opts.credentialMode } : {}),
+  });
+  return { ...grant, channelRef: channel.channelRef };
 }
 
 describe("provisionGrantToSpace", () => {
@@ -334,23 +344,29 @@ describe("provisionGrantToSpace", () => {
     expect(stub.log.filter((l) => l.includes("/tools/review/approve-all/"))).toHaveLength(1);
   });
 
-  it("rejects a second grant that would collide on the same endpoint URL", async () => {
-    stubEneo();
+  it("lets two services over the SAME knowledge coexist on one Eneo instance", async () => {
+    // The pre-pivot blocker: both services resolved to the collection's shared
+    // paired endpoint, so the second publish collided on that URL. Each channel
+    // now owns its own runtime URL, so they simply coexist.
+    const stub = stubEneo();
     const first = await mintGrant("first");
+    const second = await mintGrant("second");
+
     await provisionGrantToSpace(first.id, {
       type: "eneo",
       connectionId,
       space: { mode: "existing", spaceId: "sp1" },
     });
+    await provisionGrantToSpace(second.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+    });
 
-    const second = await mintGrant("second");
-    await expect(
-      provisionGrantToSpace(second.id, {
-        type: "eneo",
-        connectionId,
-        space: { mode: "existing", spaceId: "sp1" },
-      }),
-    ).rejects.toThrow(/already exposed/i);
+    const urls = stub.servers().map((srv) => String(srv.http_url ?? srv.url ?? ""));
+    expect(urls).toHaveLength(2);
+    expect(urls.some((u) => u.includes(first.channelRef))).toBe(true);
+    expect(urls.some((u) => u.includes(second.channelRef))).toBe(true);
   });
 
   it("tears down: detaches from assistant + space, deletes servers, rotates, drops binding", async () => {
@@ -386,14 +402,12 @@ describe("provisionGrantToSpace", () => {
   });
 });
 
-describe("SSO provisioning (enterprise_oauth endpoints)", () => {
+describe("SSO provisioning (enterprise_oauth channels)", () => {
   const IDP_ISSUER = "https://idp.example.test";
-  const PAIRED_SLUG = "knowledge-handbook";
 
-  beforeEach(async () => {
+  beforeEach(() => {
     process.env.IDJAG_TRUSTED_ISSUER = IDP_ISSUER;
     _resetConfigCache();
-    await updateMcpServer(PAIRED_SLUG, { auth: { mode: "enterprise_oauth" } });
   });
 
   afterEach(() => {
@@ -401,14 +415,9 @@ describe("SSO provisioning (enterprise_oauth endpoints)", () => {
     _resetConfigCache();
   });
 
-  async function pairedRow() {
-    const [row] = await db.select().from(mcpServer).where(eq(mcpServer.slug, PAIRED_SLUG));
-    return row;
-  }
-
-  it("registers an SSO server without a credential and wires the backing grant", async () => {
+  it("registers an SSO server without a credential, scoped to the channel URL", async () => {
     const stub = stubEneo();
-    const grant = await mintGrant();
+    const grant = await mintGrant("sso grant", { credentialMode: "enterprise_oauth" });
 
     const result = await provisionGrantToSpace(grant.id, {
       type: "eneo",
@@ -425,28 +434,28 @@ describe("SSO provisioning (enterprise_oauth endpoints)", () => {
       exchange_protocol: "id_jag",
       expected_idp_issuer: IDP_ISSUER,
     });
-    expect(String(registered.target_resource_or_scope)).toContain(`/mcp/${PAIRED_SLUG}`);
+    // The resource is the CHANNEL's runtime URL, which is exactly the audience
+    // `resolveRuntimeChannelForRequest` verifies inbound tokens against.
+    expect(String(registered.target_resource_or_scope)).toContain(
+      `/mcp/runtime/${grant.channelRef}`,
+    );
     expect(registered.http_auth_config_schema).toBeUndefined();
     expect(stub.log.some((l) => l.startsWith("POST /mcp-servers/settings/"))).toBe(false);
 
-    // The create call carried the declared catalog — the whole registration is
-    // one call; Eneo never probes or syncs the SSO server.
+    // The create call carried the declared catalog, computed through the same
+    // derived build the wire serves — one call, no probe or sync.
     const declared = (registered.tools ?? []) as { name: string }[];
     expect(declared.length).toBeGreaterThan(0);
     expect(declared.map((t) => t.name)).toContain("search_knowledge");
     expect(stub.log.some((l) => l.includes("/tools/sync/"))).toBe(false);
     expect(stub.log.some((l) => l.includes("/tools/review/approve-all/"))).toBe(false);
 
-    // The grant became the endpoint's backing scope instead of a wire credential.
-    expect((await pairedRow())?.grantId).toBe(grant.id);
-
     // Space + assistant wiring is unchanged from the bearer path.
     const serverId = result.eneoServerIds[0]!;
     expect(stub.space("sp1")!.mcp_servers).toEqual([{ id: serverId }]);
     expect(stub.assistant("as1")!.mcp_servers).toEqual([{ id: serverId }]);
 
-    // Re-provision reuses the row (update path). SSO servers have no headless
-    // sync — the create-time catalog stays in force, still without sync/approve.
+    // Re-provision reuses the row (update path), still without sync/approve.
     await provisionGrantToSpace(grant.id, {
       type: "eneo",
       connectionId,
@@ -457,109 +466,37 @@ describe("SSO provisioning (enterprise_oauth endpoints)", () => {
     expect(stub.log.some((l) => l.includes("/tools/review/approve-all/"))).toBe(false);
   });
 
-  it("refuses an endpoint backed by an active grant, but overwrites a revoked backer's seat", async () => {
+  it("leaves the grant's bearer alone — an SSO channel installs no credential", async () => {
     stubEneo();
-    const other = await mintGrant("other backer");
-    await updateMcpServer(PAIRED_SLUG, {
-      auth: { mode: "enterprise_oauth", grantId: other.id },
-    });
+    const grant = await mintGrant("sso grant", { credentialMode: "enterprise_oauth" });
+    const before = (await loadApiKeyWithScope(grant.id))!.tokenPreview;
 
-    const grant = await mintGrant();
-    await expect(
-      provisionGrantToSpace(grant.id, {
-        type: "eneo",
-        connectionId,
-        space: { mode: "existing", spaceId: "sp1" },
-      }),
-    ).rejects.toThrow(/already scoped by another grant/i);
-
-    // A revoked backer no longer occupies the endpoint (the leaked-seat case:
-    // a failed publish left its since-revoked channel grant on the endpoint).
-    // Note revocation itself detaches, so re-pin the stale id to simulate the
-    // pre-fix leak before retrying.
-    await revokeApiKey(other.id);
-    await updateMcpServer(PAIRED_SLUG, {
-      auth: { mode: "enterprise_oauth", grantId: other.id },
-    });
     await provisionGrantToSpace(grant.id, {
       type: "eneo",
       connectionId,
       space: { mode: "existing", spaceId: "sp1" },
     });
-    expect((await pairedRow())?.grantId).toBe(grant.id);
+
+    expect((await loadApiKeyWithScope(grant.id))!.tokenPreview).toBe(before);
   });
 
-  it("revoking a grant detaches it as any endpoint's backing grant", async () => {
-    const backer = await mintGrant("backer");
-    await updateMcpServer(PAIRED_SLUG, {
-      auth: { mode: "enterprise_oauth", grantId: backer.id },
-    });
-    expect((await pairedRow())?.grantId).toBe(backer.id);
-
-    await revokeApiKey(backer.id);
-    expect((await pairedRow())?.grantId).toBeNull();
-  });
-
-  it("teardown detaches the backing grant and drops the binding", async () => {
-    stubEneo();
-    const grant = await mintGrant();
+  it("teardown deletes the registered server and drops the binding", async () => {
+    const stub = stubEneo();
+    const grant = await mintGrant("sso grant", { credentialMode: "enterprise_oauth" });
     await provisionGrantToSpace(grant.id, {
       type: "eneo",
       connectionId,
       space: { mode: "existing", spaceId: "sp1" },
       assistant: { mode: "existing", assistantId: "as1" },
     });
-    expect((await pairedRow())?.grantId).toBe(grant.id);
+    expect(stub.servers()).toHaveLength(1);
 
     const teardown = await unprovisionGrantFromSpace(grant.id);
     expect(teardown.found).toBe(true);
-    expect((await pairedRow())?.grantId).toBeNull();
+    // No URL reverse-parsing, no `mcp_server.grant_id` seat to release: deleting
+    // the registered Eneo server IS the whole teardown.
+    expect(stub.servers()).toHaveLength(0);
     expect(await findBindingForGrant(grant.id)).toBeNull();
-  });
-
-  it("mixes bearer and SSO registrations for a grant spanning both endpoint modes", async () => {
-    const stub = stubEneo();
-    // Second collection whose paired endpoint stays api_key-mode.
-    const cred = await createProviderCredential({
-      kind: "openai",
-      label: "eneo-sso-mixed-cred",
-      apiKey: "sk-test-eneo-mixed-XXXX",
-    });
-    const model = await createEmbeddingModel({
-      name: "eneo-sso-mixed-model",
-      providerCredentialId: cred.id,
-      modelName: "text-embedding-3-small",
-      dim: 3,
-    });
-    const wiki = await createCollectionWithPairedMcp({
-      slug: "wiki",
-      name: "Wiki",
-      embeddingModelId: model.id,
-    });
-    const grant = await createApiKey({
-      name: "mixed grant",
-      surfaces: ["mcp"],
-      collectionIds: [collectionId, wiki.collection.id],
-    });
-
-    const result = await provisionGrantToSpace(grant.id, {
-      type: "eneo",
-      connectionId,
-      space: { mode: "existing", spaceId: "sp1" },
-    });
-    expect(result.eneoServerIds).toHaveLength(2);
-
-    const registered = stub.servers();
-    const sso = registered.find((s) => s.auth_scope === "per_user");
-    const bearer = registered.find((s) => s.auth_scope === "static_bearer");
-    expect(String(sso?.target_resource_or_scope)).toContain(`/mcp/${PAIRED_SLUG}`);
-    expect(sso?.http_auth_config_schema).toBeUndefined();
-    // The bearer endpoint got the rotated cleartext installed as usual.
-    expect(bearer?.http_auth_config_schema).toMatchObject({ token: expect.any(String) });
-    expect(stub.log.filter((l) => l.startsWith("POST /mcp-servers/settings/"))).toHaveLength(1);
-    // Both creates declared their catalogs.
-    expect(((sso?.tools ?? []) as unknown[]).length).toBeGreaterThan(0);
-    expect(((bearer?.tools ?? []) as unknown[]).length).toBeGreaterThan(0);
   });
 
   it("fails clearly when no trusted issuer is configured", async () => {
@@ -569,7 +506,7 @@ describe("SSO provisioning (enterprise_oauth endpoints)", () => {
     delete process.env.OAUTH_ISSUER;
     _resetConfigCache();
     try {
-      const grant = await mintGrant();
+      const grant = await mintGrant("sso grant", { credentialMode: "enterprise_oauth" });
       await expect(
         provisionGrantToSpace(grant.id, {
           type: "eneo",
@@ -580,5 +517,21 @@ describe("SSO provisioning (enterprise_oauth endpoints)", () => {
     } finally {
       if (prevOauthIssuer !== undefined) process.env.OAUTH_ISSUER = prevOauthIssuer;
     }
+  });
+
+  it("refuses a grant that is not a service channel", async () => {
+    stubEneo();
+    const orphan = await createApiKey({
+      name: "standalone",
+      surfaces: ["mcp"],
+      collectionIds: [collectionId],
+    });
+    await expect(
+      provisionGrantToSpace(orphan.id, {
+        type: "eneo",
+        connectionId,
+        space: { mode: "existing", spaceId: "sp1" },
+      }),
+    ).rejects.toThrow(/not a service channel/);
   });
 });

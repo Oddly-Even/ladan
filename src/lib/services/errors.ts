@@ -16,7 +16,6 @@ export type ServiceCommandErrorCode =
   | "CHANNEL_ACTIVE"
   | "CHANNEL_REVOKED"
   | "CHANNEL_TARGET_MISSING"
-  | "INTEGRATION_KNOWLEDGE_CONFLICT"
   | "MIGRATION_NOT_APPLICABLE"
   | "NO_KNOWLEDGE"
   | "NO_DOCUMENTS"
@@ -41,11 +40,9 @@ export type ServiceCommandErrorCode =
   /** A channel mode does not match the grant surface or existing delivery. */
   | "CHANNEL_MODE_INCOMPATIBLE"
   /** A managed channel operation failed after its retry state was persisted. */
-  | "CHANNEL_OPERATION_FAILED"
-  /** The service's knowledge is not wired into any MCP endpoint. */
-  | "NO_REACHABLE_ENDPOINT"
-  /** The destination cannot authenticate against any of the service's endpoints. */
-  | "ENDPOINT_AUTH_UNSUPPORTED";
+  | "CHANNEL_OPERATION_FAILED";
+/** The service's knowledge is not wired into any MCP endpoint. */
+/** The destination cannot authenticate against any of the service's endpoints. */
 
 /**
  * Command-layer error with a stable code. The `message` is a clear, stable

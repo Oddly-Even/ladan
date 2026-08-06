@@ -35,20 +35,17 @@
  * Keeps the command (`src/lib/commands/provisioning.ts`) thin — it owns authz +
  * audit; this module owns the Eneo-side choreography, mirroring `pairing.ts`.
  */
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import {
-  apiKey as apiKeyTable,
-  completionEndpoint,
-  mcpServer,
-  type GrantTargetMeta,
-} from "@/lib/db/schema";
+import { completionEndpoint, type GrantTargetMeta } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
 import { idJagTrustedIssuer } from "@/lib/auth/as/idjag";
 import { loadConfig } from "@/lib/config";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listWireToolCatalog } from "@/lib/mcp/wire-tool-catalog";
-import { resolveGrantConnections, type GrantEndpoint } from "@/lib/mcp/grant-connections";
+import { findChannelForGrant } from "@/lib/runtime/resolve";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { runtimeToolResolver } from "@/lib/runtime/surface";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import {
   buildAssistantSteeringPrompt,
@@ -163,82 +160,42 @@ export async function provisionGrantToSpace(
     );
   }
 
-  // Which MCP endpoints does this grant reach? Those become the Eneo servers.
-  // api_key endpoints get the grant's bearer; enterprise_oauth endpoints are
-  // registered as Eneo SSO servers (per-user ID-JAG against Ladan's embedded
-  // AS) with the grant as their backing scope. Plain oauth-mode endpoints
-  // (external-IdP JWTs) are not provisionable — Eneo's broker targets the
-  // resource's AS, which for those endpoints Ladan does not operate.
-  const servers = await listMcpServers();
-  const { endpoints } = await resolveGrantConnections(
-    { collectionIds: grant.collectionIds, capabilities: grant.capabilities },
-    servers,
-  );
-  const bearerEndpoints = endpoints.filter((e) => e.authMode === "api_key");
-  const ssoEndpoints = endpoints.filter((e) => e.authMode === "enterprise_oauth");
-  const provisionable: GrantEndpoint[] = [...bearerEndpoints, ...ssoEndpoints];
-  if (provisionable.length === 0) {
+  // ONE Eneo server per channel: the channel's runtime endpoint. Its surface is
+  // derived from this grant's own ceiling, so however many knowledge spaces the
+  // service spans, Eneo registers a single URL. A bearer channel installs the
+  // grant's token; an SSO channel is registered as an Eneo SSO server (per-user
+  // ID-JAG against Ladan's embedded AS) with the channel URL as the resource.
+  const channel = await findChannelForGrant(apiKeyId);
+  if (!channel) {
     throw new Error(
-      endpoints.length > 0
-        ? `this grant's endpoint(s) (${endpoints.map((e) => e.slug).join(", ")}) use external-IdP OAuth, which Eneo cannot broker tokens for; switch them to api_key or enterprise_oauth mode`
-        : "this grant reaches no MCP endpoint; wire its collections into an endpoint first",
+      "this grant is not a service channel, so it has no runtime endpoint to expose; publish it from its service",
     );
   }
+  const runtimeUrl = runtimeEndpointFor(channel.channelRef);
+  const isSso = channel.credentialMode === "enterprise_oauth";
 
   const trustedIssuer = idJagTrustedIssuer();
-  if (ssoEndpoints.length > 0 && !trustedIssuer) {
+  if (isSso && !trustedIssuer) {
     throw new Error(
-      "enterprise_oauth endpoint(s) need IDJAG_TRUSTED_ISSUER (or OAUTH_ISSUER) configured so Eneo knows which IdP sessions to exchange",
+      "an SSO channel needs IDJAG_TRUSTED_ISSUER (or OAUTH_ISSUER) configured so Eneo knows which IdP sessions to exchange",
     );
   }
 
-  // SSO endpoints carry no bearer, so the grant scopes them as the endpoint's
-  // backing grant (`mcp_server.grant_id`). Refuse to steal an endpoint another
-  // ACTIVE grant backs — the mirror of the URL-collision guard below. A
-  // revoked backer is dead weight (revocation detaches it, but a leaked seat
-  // from an older failure must not block forever), so it's overwritten.
-  const ssoSlugs = ssoEndpoints.map((e) => e.slug);
-  const backedByOther = servers.filter(
-    (s) => ssoSlugs.includes(s.slug) && s.grantId !== null && s.grantId !== apiKeyId,
-  );
-  if (backedByOther.length > 0) {
-    const backerIds = [...new Set(backedByOther.map((s) => s.grantId as string))];
-    const activeBackers = new Set(
-      (
-        await db
-          .select({ id: apiKeyTable.id })
-          .from(apiKeyTable)
-          .where(and(inArray(apiKeyTable.id, backerIds), isNull(apiKeyTable.revokedAt)))
-      ).map((r) => r.id),
-    );
-    const blocked = backedByOther.filter((s) => activeBackers.has(s.grantId as string));
-    if (blocked.length > 0) {
-      throw new Error(
-        `endpoint(s) already scoped by another grant (${blocked.map((s) => s.slug).join(", ")}); detach that grant first or use a dedicated knowledge space`,
-      );
-    }
-  }
-
-  const byslug = new Map(servers.map((s) => [s.slug, s]));
-  const targetUrls = provisionable.map((e) => e.mcpUrl);
-
-  // Collision guard: an Eneo MCP server is keyed by URL, so the grant's bearer
-  // would clobber whatever key already sits at that URL — another provisioned
-  // grant's. Reject rather than hijack.
+  // Collision guard: an Eneo MCP server is keyed by URL, so this grant's bearer
+  // would clobber whatever key already sits at that URL. A runtime URL belongs
+  // to exactly one grant, so this can only fire on a double-publish race.
   const occupied = await sharedToolServerUrls(target.connectionId, apiKeyId);
-  const conflicts = targetUrls.filter((u) => occupied.has(u));
-  if (conflicts.length > 0) {
-    const slugs = provisionable.filter((e) => conflicts.includes(e.mcpUrl)).map((e) => e.slug);
+  if (occupied.has(runtimeUrl)) {
     throw new Error(
-      `endpoint(s) already exposed on this Eneo (${slugs.join(", ")}); reuse the existing exposure or scope this grant to other collections`,
+      `this channel's endpoint is already exposed on this Eneo (${runtimeUrl}); the other publication holds the installed key`,
     );
   }
 
   // Rotate to obtain the bearer (the grant IS the credential) — only needed
-  // when a bearer will actually be installed; an SSO-only provision leaves the
-  // grant's cleartext alone. Stamp grouping either way.
+  // when a bearer will actually be installed; an SSO channel leaves the grant's
+  // cleartext alone. Stamp grouping either way.
   let rotatedCleartext: string | null = null;
-  if (bearerEndpoints.length > 0) {
+  if (!isSso) {
     const rotated = await rotateApiKey(apiKeyId);
     if (!rotated) throw new Error(`api_key ${apiKeyId} not found`);
     rotatedCleartext = rotated.cleartext;
@@ -259,57 +216,44 @@ export async function provisionGrantToSpace(
     spaceCreated = true;
   }
 
-  // Wire the backing grant onto the SSO endpoints BEFORE Eneo touches them, so
-  // the first brokered per-user call already sees the grant's ceiling + ABAC
-  // bindings. Idempotent (guarded above against foreign grant_ids); teardown
-  // clears it again.
-  if (ssoSlugs.length > 0) {
-    await db.update(mcpServer).set({ grantId: apiKeyId }).where(inArray(mcpServer.slug, ssoSlugs));
-  }
-
-  // Register each reachable endpoint at Eneo's root — bearer-carrying for
-  // api_key endpoints, per-user SSO for enterprise_oauth ones (shared helper;
-  // re-provision reuses the existing row by URL via the index). The create
-  // call declares the endpoint's tool catalog, computed through the same
-  // in-process build the wire uses so the names match the endpoint's
-  // authenticated tools/list exactly (Eneo exposes the intersection).
+  // Register the channel's runtime endpoint at Eneo's root (re-provision reuses
+  // the existing row by URL via the index). The create call declares the tool
+  // catalog, computed through the same derived build the wire uses, so the
+  // names match the endpoint's authenticated tools/list exactly (Eneo exposes
+  // the intersection).
   const config = loadConfig();
   const index = await loadEneoServerIndex(client);
-  const eneoServerIds: string[] = [];
-  const toolIds: string[] = [];
-  for (const e of provisionable) {
-    const row = byslug.get(e.slug);
-    if (!row) throw new Error(`mcp_server ${e.slug} disappeared during provisioning`);
-    const catalog = await listWireToolCatalog({
-      server: { id: row.id, slug: e.slug },
-      authMode: e.authMode === "enterprise_oauth" ? "enterprise_oauth" : "api_key",
-      apiKeyId,
-    });
-    const { eneoMcpServerId } = await registerLadanServer(client, {
-      httpUrl: e.mcpUrl,
-      name: defaultEneoServerName(e.name),
-      description: row.description ?? e.name,
-      auth:
-        e.authMode === "enterprise_oauth"
-          ? {
-              kind: "sso",
-              expectedIdpIssuer: trustedIssuer!,
-              // Mirror the wire verifier's audience rule (OAUTH_AUDIENCE
-              // override, else the per-slug resource identifier).
-              targetResource: config.OAUTH_AUDIENCE ?? e.mcpUrl,
-            }
-          : { kind: "bearer", token: rotatedCleartext! },
-      index,
-      tools: catalog.map((t) => ({
-        name: t.name,
-        ...(t.title !== undefined ? { title: t.title } : {}),
-        ...(t.description !== undefined ? { description: t.description } : {}),
-        ...(t.inputSchema !== undefined ? { input_schema: t.inputSchema } : {}),
-      })),
-    });
-    eneoServerIds.push(eneoMcpServerId);
-    toolIds.push(...(await getApprovedToolIds(client, eneoMcpServerId)));
-  }
+  const models = await resolveDeploymentRuntimeModels();
+  const catalog = await listWireToolCatalog({
+    server: { id: channel.channelId, slug: channel.serviceSlug },
+    authMode: isSso ? "enterprise_oauth" : "api_key",
+    apiKeyId,
+    resolveTools: runtimeToolResolver(models),
+  });
+  const { eneoMcpServerId } = await registerLadanServer(client, {
+    httpUrl: runtimeUrl,
+    name: defaultEneoServerName(channel.serviceName),
+    description: grant.name,
+    auth: isSso
+      ? {
+          kind: "sso",
+          expectedIdpIssuer: trustedIssuer!,
+          // Mirror the wire verifier's audience rule (OAUTH_AUDIENCE override,
+          // else the channel URL as the resource identifier).
+          targetResource: config.OAUTH_AUDIENCE ?? runtimeUrl,
+        }
+      : { kind: "bearer", token: rotatedCleartext! },
+    index,
+    tools: catalog.map((t) => ({
+      name: t.name,
+      ...(t.title !== undefined ? { title: t.title } : {}),
+      ...(t.description !== undefined ? { description: t.description } : {}),
+      ...(t.inputSchema !== undefined ? { input_schema: t.inputSchema } : {}),
+    })),
+  });
+  const eneoServerIds = [eneoMcpServerId];
+  const targetUrls = [runtimeUrl];
+  const toolIds = await getApprovedToolIds(client, eneoMcpServerId);
 
   // Enable our servers on the space (union with whatever it already has).
   const space = await client.getSpace(spaceId);
@@ -455,18 +399,11 @@ export async function unprovisionGrantFromSpace(
     }
   }
 
-  // Detach the backing grant from any enterprise endpoint this provisioning
-  // scoped (the SSO mirror of invalidating the installed bearer). Scoped to the
-  // binding's URLs so a grant an operator wired elsewhere by hand is untouched.
-  const boundSlugs = binding.toolServerUrls
-    .map((u) => u.split("/mcp/")[1])
-    .filter((s): s is string => Boolean(s));
-  if (boundSlugs.length > 0) {
-    await db
-      .update(mcpServer)
-      .set({ grantId: null })
-      .where(and(eq(mcpServer.grantId, apiKeyId), inArray(mcpServer.slug, boundSlugs)));
-  }
+  // Nothing else to detach. A channel's SSO scope IS its own grant, so there is
+  // no `mcp_server.grant_id` seat to release — and no reverse-parsing of URLs
+  // back into slugs, which silently no-oped (fail-open) the moment a URL stopped
+  // being `/mcp/{slug}`. Deleting the registered Eneo servers above is the whole
+  // teardown.
 
   // Rotate (not revoke): invalidate the bearer we installed in Eneo while keeping
   // the grant active + scoped, so it can be re-provisioned as-is.

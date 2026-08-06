@@ -12,16 +12,21 @@
  * state — so the same helper produces the value to STORE at provision time and
  * the value to COMPARE at view time, and the two can never drift apart by
  * construction. The inputs are exactly what the provisioners push:
- *   - the resolved tool-server endpoints (slug + url + name), and
+ *   - the channel's runtime endpoint (ref + url + name + credential mode),
+ *   - the collection slugs its ceiling reaches, and
  *   - the grant's effective tool kinds,
  * plus the steering system-prompt section (both integrations push it into the
  * model / assistant), and — for OpenWebUI only — the grounded starter chips.
+ *
+ * Snapshot v2 replaced v1's endpoint LIST with the single channel. Every stored
+ * v1 fingerprint therefore reads stale, which is correct: the installed URL
+ * really did change, and a re-sync is what repoints the integration.
  */
 import { createHash } from "node:crypto";
 import { loadApiKeyWithScope, type ApiKeyWithScope } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
-import { integrationEndpointAuthModes } from "@/lib/integrations/registry";
+import { findChannelForGrant } from "@/lib/runtime/resolve";
+import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { collectionSlugsByIds } from "@/lib/providers/collections";
 import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
@@ -38,24 +43,20 @@ import type { GrantTargetBinding, GrantTargetType } from "./target-bindings";
 export type ProvisionCanonical = GrantProvisionSnapshot;
 
 /**
- * The grant-independent reads a canonical needs (the endpoint registry + each
- * vendor's org name). Hoisted so a batch drift check loads them once instead of
- * per grant.
+ * The grant-independent reads a canonical needs (each vendor's org name).
+ * Hoisted so a batch drift check loads them once instead of per grant.
  */
 type ProvisionContext = {
-  servers: Awaited<ReturnType<typeof listMcpServers>>;
   owuiOrgName: string | undefined;
   eneoOrgName: string | undefined;
 };
 
 async function loadProvisionContext(targetTypes: Set<GrantTargetType>): Promise<ProvisionContext> {
-  const [servers, owui, eneo] = await Promise.all([
-    listMcpServers(),
+  const [owui, eneo] = await Promise.all([
     targetTypes.has("openwebui") ? resolveOpenWebUiContent() : null,
     targetTypes.has("eneo") ? resolveOrgContext() : null,
   ]);
   return {
-    servers,
     owuiOrgName: owui?.organizationName,
     eneoOrgName: eneo ? eneo.organizationName || undefined : undefined,
   };
@@ -66,25 +67,31 @@ async function buildCanonicalWithContext(
   targetType: GrantTargetType,
   ctx: ProvisionContext,
 ): Promise<ProvisionCanonical> {
-  const { endpoints } = await resolveGrantConnections(
-    { collectionIds: grant.collectionIds, capabilities: grant.capabilities },
-    ctx.servers,
-  );
-  // Only the endpoints the target's provisioner actually registers fingerprint
-  // (the vendor adapter declares which auth modes it can consume). The auth
-  // mode is part of the pushed shape (bearer vs SSO registration), so it
-  // canonicalizes too.
-  const supportedModes = integrationEndpointAuthModes(targetType);
-  const endpointCanon = endpoints
-    .filter((e) => supportedModes.includes(e.authMode))
-    .map((e) => ({ slug: e.slug, url: e.mcpUrl, name: e.name, authMode: e.authMode }))
-    .sort((a, b) => a.slug.localeCompare(b.slug));
+  // ONE endpoint per grant now: its channel's runtime URL. The credential mode
+  // is part of the pushed shape (bearer vs SSO registration), so it
+  // canonicalizes too. A grant that is not a service channel has no runtime URL
+  // — it can't be provisioned, and its canonical records that plainly.
+  const channel = await findChannelForGrant(grant.id);
+  const channelCanon = channel
+    ? {
+        ref: channel.channelRef,
+        url: runtimeEndpointFor(channel.channelRef),
+        name: channel.serviceName,
+        credentialMode: channel.credentialMode,
+      }
+    : { ref: "", url: "", name: "", credentialMode: "api_key" as const };
+  // The ceiling itself, by slug — what used to be implied by which endpoints
+  // resolved. Slugs (not ids) so a rebuilt collection with the same slug reads
+  // as the same knowledge.
+  const collections =
+    grant.collectionIds === null ? null : (await collectionSlugsByIds(grant.collectionIds)).sort();
   const toolKinds = [...(await effectiveToolKindsForApiKey(grant.id))].sort();
 
   const canonical: ProvisionCanonical = {
-    v: 1,
+    v: 2,
     type: targetType,
-    endpoints: endpointCanon,
+    channel: channelCanon,
+    collections,
     toolKinds,
   };
 
@@ -167,9 +174,9 @@ export async function computeProvisionFingerprint(
 
 /** A field-level diff of two canonicals — what a re-sync would change downstream. */
 export type ProvisionChanges = {
-  /** Tool-server endpoints by display name. */
-  endpointsAdded: string[];
-  endpointsRemoved: string[];
+  /** Knowledge spaces in the channel grant's ceiling, by slug. */
+  collectionsAdded: string[];
+  collectionsRemoved: string[];
   /** Effective tool kinds (raw kind ids). */
   toolsAdded: string[];
   toolsRemoved: string[];
@@ -193,24 +200,21 @@ function listDiff(before: string[], after: string[]): { added: string[]; removed
 
 /**
  * Diff the provisioned snapshot against the grant's current canonical — the
- * "what changed" the grant page shows next to the sync nudge. Endpoints are keyed
- * by name (what the operator recognizes); tool kinds and chips by value.
+ * "what changed" the grant page shows next to the sync nudge. Knowledge spaces
+ * are keyed by slug, tool kinds and chips by value.
  */
 export function diffProvisionCanonical(
   before: ProvisionCanonical,
   after: ProvisionCanonical,
 ): ProvisionChanges {
-  const endpoints = listDiff(
-    before.endpoints.map((e) => e.name),
-    after.endpoints.map((e) => e.name),
-  );
+  const collections = listDiff(before.collections ?? [], after.collections ?? []);
   const tools = listDiff(before.toolKinds, after.toolKinds);
   const chips = listDiff(before.chips ?? [], after.chips ?? []);
   const steeringBefore = before.steering ?? "";
   const steeringAfter = after.steering ?? "";
   return {
-    endpointsAdded: endpoints.added,
-    endpointsRemoved: endpoints.removed,
+    collectionsAdded: collections.added,
+    collectionsRemoved: collections.removed,
     toolsAdded: tools.added,
     toolsRemoved: tools.removed,
     chipsAdded: chips.added,

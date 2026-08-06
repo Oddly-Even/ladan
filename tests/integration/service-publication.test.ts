@@ -838,109 +838,67 @@ describe("OpenWebUI publication", () => {
   });
 });
 
-describe("endpoint auth pre-flight", () => {
+describe("the channel's credential mode", () => {
   afterEach(() => {
     delete process.env.IDJAG_TRUSTED_ISSUER;
     _resetConfigCache();
   });
 
-  /** The paired endpoint slugs of a service's knowledge spaces. */
-  async function serviceEndpointSlugs(slug: string): Promise<string[]> {
-    const detail = await loadServiceBySlug(slug);
-    const ids = detail!.collections.map((c) => c.collectionId);
-    const rows = await db
-      .select({ epSlug: mcpServer.slug })
-      .from(collection)
-      .innerJoin(mcpServer, eq(mcpServer.id, collection.pairedMcpServerId))
-      .where(inArray(collection.id, ids));
-    return rows.map((r) => r.epSlug);
-  }
-
-  async function flipServiceEndpointsToEnterprise(slug: string): Promise<string[]> {
-    const slugs = await serviceEndpointSlugs(slug);
-    for (const epSlug of slugs) {
-      await updateMcpServer(epSlug, { auth: { mode: "enterprise_oauth" } });
+  it("publishes without any configured endpoint — the runtime URL exists once the row does", async () => {
+    // There is nothing to be "unreachable" any more: a channel's endpoint is
+    // derived from the channel itself, so deleting every mcp_server changes
+    // nothing about whether a service can publish.
+    const slug = await draftWithKnowledge();
+    for (const [, row] of await db
+      .select()
+      .from(mcpServer)
+      .then((r) => r.entries())) {
+      await deleteMcpServerBySlug(row.slug);
     }
-    return slugs;
-  }
 
-  it("rejects a bearer-only destination when all endpoints are enterprise — before minting", async () => {
-    const trap = vi.fn(async () => {
-      throw new Error("pre-flight must reject before any external call");
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
     });
-    vi.stubGlobal("fetch", trap);
-    const conn = await createOpenWebUiConnection({
-      label: "OWUI",
-      baseUrl: "https://owui.example.org",
-      adminToken: "owui-admin-token",
-    });
-    const slug = await draftWithKnowledge();
-    await flipServiceEndpointsToEnterprise(slug);
-
-    const grantsBefore = (await db.select().from(apiKey)).length;
-    await expect(
-      publishServiceChannelCommand(admin(), slug, {
-        destination: {
-          kind: "integration",
-          target: {
-            type: "openwebui",
-            connectionId: conn.id,
-            model: { mode: "create", id: `ladan-${slug}`, name: "M", baseModelId: "gpt-4o" },
-          },
-          presentation: { integrationLabel: "OpenWebUI", destinationLabel: "M" },
-        },
-        acknowledgeAccess: true,
-      }),
-    ).rejects.toMatchObject({ code: "ENDPOINT_AUTH_UNSUPPORTED" });
-
-    // Deterministic local rejection: no orphaned grant, no channel, no external call.
-    expect((await db.select().from(apiKey)).length).toBe(grantsBefore);
-    expect((await loadServiceBySlug(slug))!.channels).toHaveLength(0);
-    expect(trap).not.toHaveBeenCalled();
+    expect(detail.channels).toHaveLength(1);
+    const [row] = await db.select().from(serviceChannel);
+    expect(row!.credentialMode).toBe("api_key");
+    // The reveal hands out exactly ONE URL: this channel's runtime endpoint.
+    expect(credential!.endpoints).toHaveLength(1);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
   });
 
-  it("rejects a direct MCP channel when no endpoint takes the bearer", async () => {
-    const slug = await draftWithKnowledge();
-    await flipServiceEndpointsToEnterprise(slug);
-    await expect(
-      publishServiceChannelCommand(admin(), slug, {
-        destination: { kind: "direct_mcp" },
-        acknowledgeAccess: true,
-      }),
-    ).rejects.toMatchObject({ code: "ENDPOINT_AUTH_UNSUPPORTED" });
-  });
-
-  it("rejects publication when the knowledge reaches no endpoint at all", async () => {
-    const slug = await draftWithKnowledge();
-    for (const epSlug of await serviceEndpointSlugs(slug)) {
-      await deleteMcpServerBySlug(epSlug);
-    }
-    await expect(
-      publishServiceChannelCommand(admin(), slug, {
-        destination: { kind: "direct_mcp" },
-        acknowledgeAccess: true,
-      }),
-    ).rejects.toMatchObject({ code: "NO_REACHABLE_ENDPOINT" });
-  });
-
-  it("publishes to Eneo over SSO when the endpoints are enterprise", async () => {
-    process.env.IDJAG_TRUSTED_ISSUER = "https://idp.example.test";
-    _resetConfigCache();
+  it("a bearer destination yields an api_key channel", async () => {
     stubEneo();
     const slug = await draftWithKnowledge();
-    const [epSlug] = await flipServiceEndpointsToEnterprise(slug);
-
     const { detail } = await publishServiceChannelCommand(
       admin(),
       slug,
       eneoInput("sp1", { assistantId: "as1" }),
     );
-    const channel = detail.channels[0]!;
-    expect(channel.lastOperationError).toBeNull();
+    const [channel] = await db.select().from(serviceChannel);
+    expect(channel!.credentialMode).toBe("api_key");
+    expect(detail.channels[0]!.lastOperationError).toBeNull();
+  });
 
-    // The channel grant became the enterprise endpoint's backing scope.
-    const [ep] = await db.select().from(mcpServer).where(eq(mcpServer.slug, epSlug!));
-    expect(ep?.grantId).toBe(channel.apiKeyId);
+  it("perUserSso on an Eneo destination yields an enterprise_oauth channel", async () => {
+    process.env.IDJAG_TRUSTED_ISSUER = "https://idp.example.test";
+    _resetConfigCache();
+    stubEneo();
+    const slug = await draftWithKnowledge();
+    const input = eneoInput("sp1", { assistantId: "as1" });
+
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      ...input,
+      destination: {
+        ...input.destination,
+        target: { ...(input.destination as { target: object }).target, perUserSso: true },
+      },
+    } as Parameters<typeof publishServiceChannelCommand>[2]);
+
+    const [channel] = await db.select().from(serviceChannel);
+    expect(channel!.credentialMode).toBe("enterprise_oauth");
+    expect(detail.channels[0]!.lastOperationError).toBeNull();
   });
 });
 

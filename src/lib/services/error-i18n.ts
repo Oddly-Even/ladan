@@ -27,7 +27,6 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   CHANNEL_ACTIVE: "channelActive",
   CHANNEL_REVOKED: "channelRevoked",
   CHANNEL_TARGET_MISSING: "channelTargetMissing",
-  INTEGRATION_KNOWLEDGE_CONFLICT: "integrationKnowledgeConflict",
   MIGRATION_NOT_APPLICABLE: "migrationNotApplicable",
   NO_KNOWLEDGE: "noKnowledge",
   NO_DOCUMENTS: "noDocuments",
@@ -46,8 +45,6 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   ROTATION_UNAVAILABLE: "rotationUnavailable",
   CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",
   CHANNEL_OPERATION_FAILED: "channelOperationFailed",
-  NO_REACHABLE_ENDPOINT: "noReachableEndpoint",
-  ENDPOINT_AUTH_UNSUPPORTED: "endpointAuthUnsupported",
 };
 
 export async function withServiceErrorTranslation<T>(run: () => Promise<T>): Promise<T> {

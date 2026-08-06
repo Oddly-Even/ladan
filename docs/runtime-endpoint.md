@@ -75,4 +75,14 @@ Sessions are keyed by `apiKeyId + exposure + sessionId` across both families. A 
 
 Audit rows from a runtime channel carry `target_type = "service_channel"` and `target_id = service_channel.id`. `audit_log.target_type` is a free string, so this needs no schema change.
 
+## Moving an existing deployment
+
+Ladan is pre-production, so there is no data migration for provisioning bindings. What an existing deployment has to do once:
+
+1. **Managed channels** (published to OpenWebUI or Eneo): re-run the channel's sync from its service page. The provisioner registers the new runtime URL and removes nothing else. Until you do, the integration keeps calling the old configured endpoint, which still answers.
+2. **Direct-MCP channels**: the credential reveal now shows the runtime URL. Re-point the client at it. The bearer is unchanged, so nothing has to be rotated.
+3. **Stored provisioning fingerprints** all read stale after the upgrade. That is the correct signal: the installed URL really did change. A sync clears it.
+
+Configured endpoints keep working throughout. Nothing is deleted by upgrading.
+
 Source: src/lib/runtime/, src/lib/mcp/streamable-http-handler.ts, src/app/mcp/runtime/, docs/services.md, docs/access-model.md

@@ -1,5 +1,15 @@
 /**
- * Resolve a grant to the MCP endpoint URL(s) you actually connect to.
+ * Resolve a grant to the CONFIGURED MCP endpoint URL(s) it can reach.
+ *
+ * **Post-pivot role: legacy and operator-UI only.** A published service channel
+ * serves its own derived endpoint at `/mcp/runtime/{channelRef}`
+ * (docs/runtime-endpoint.md), and that URL is what provisioning installs and
+ * what the credential reveal hands out. Nothing in the publish path consults
+ * this resolver any more. What remains is the `/mcp-servers` surface: showing an
+ * operator which hand-made endpoints a grant's bearer happens to authenticate
+ * on. `src/app/actions/api-key-playground.ts` answers the same question for the
+ * per-endpoint tool preview and keeps its own narrower filter.
+ *
  *
  * A grant (`api_key`) is the access object an operator hands to a plane — Claude
  * Code, opencode, a custom agent, a paired chat platform. What it never spelled

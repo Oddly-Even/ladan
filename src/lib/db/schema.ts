@@ -1737,15 +1737,24 @@ export const grantTargetBinding = pgTable(
  * both integrations; `chips` only for OpenWebUI.
  */
 export type GrantProvisionSnapshot = {
+  /** Snapshot format. v2 replaced the endpoint list with the single channel. */
   v: number;
   type: "openwebui" | "eneo";
-  endpoints: Array<{
-    slug: string;
+  /**
+   * The one runtime endpoint the push installs — a service channel's derived
+   * surface. v1 stored a LIST of configured endpoints resolved from the grant's
+   * collections; every v1 fingerprint therefore reads stale after the pivot,
+   * which is the correct signal (the installed URL really did change).
+   */
+  channel: {
+    ref: string;
     url: string;
     name: string;
-    /** How the endpoint authenticates — decides bearer vs SSO registration. */
-    authMode: "api_key" | "oauth" | "enterprise_oauth";
-  }>;
+    /** How callers authenticate there — decides bearer vs SSO registration. */
+    credentialMode: "api_key" | "enterprise_oauth";
+  };
+  /** Collection slugs the channel's grant reaches. `null` ⇒ unrestricted. */
+  collections: string[] | null;
   toolKinds: string[];
   steering?: string;
   chips?: string[];

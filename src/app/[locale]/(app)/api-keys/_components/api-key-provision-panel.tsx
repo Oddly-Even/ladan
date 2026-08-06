@@ -485,9 +485,9 @@ export function ApiKeyProvisionPanel({
           ) : (
             <div className="grid gap-3">
               <ChangeSection
-                title={t("changes.sectionEndpoints")}
-                added={changes.changes.endpointsAdded}
-                removed={changes.changes.endpointsRemoved}
+                title={t("changes.sectionCollections")}
+                added={changes.changes.collectionsAdded}
+                removed={changes.changes.collectionsRemoved}
               />
               <ChangeSection
                 title={t("changes.sectionTools")}
