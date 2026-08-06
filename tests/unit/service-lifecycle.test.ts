@@ -200,6 +200,42 @@ describe("resolveServiceLifecycle", () => {
     ]);
   });
 
+  it("a workbench-only service with a live channel is ready, not an eternal draft", () => {
+    // Nothing to index, nothing to wait for: the service serves the moment its
+    // channel is up. Corpus-shaped issues must not apply to it.
+    const r = resolveServiceLifecycle(
+      inputs({
+        capabilityScope: ["file_workbench"],
+        declaredCollectionIds: [],
+        documents: { ready: 0, pending: 0, failed: 0 },
+        channels: [
+          channel({
+            unrestricted: false,
+            grantCollectionIds: [],
+            grantCapabilities: ["file_workbench"],
+          }),
+        ],
+      }),
+    );
+    expect(r.state).toBe("ready");
+    expect(r.issues.map((i) => i.kind)).not.toContain("noKnowledge");
+    expect(r.issues.map((i) => i.kind)).not.toContain("noDocuments");
+  });
+
+  it("still flags missing knowledge when the behavior READS a corpus", () => {
+    const r = resolveServiceLifecycle(
+      inputs({
+        capabilityScope: ["knowledge"],
+        declaredCollectionIds: [],
+        documents: { ready: 0, pending: 0, failed: 0 },
+        channels: [channel({ grantCollectionIds: [] })],
+      }),
+    );
+    expect(r.state).toBe("draft");
+    expect(r.issues.map((i) => i.kind)).toContain("noKnowledge");
+    expect(r.issues.map((i) => i.kind)).toContain("noDocuments");
+  });
+
   it("does NOT flag a channel whose ceiling is explicitly empty", () => {
     // `[]` is a real ceiling reaching nothing, not "everything". A service with
     // no declared knowledge (an ephemeral file-analysis service) is exactly

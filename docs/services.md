@@ -14,6 +14,30 @@ Collections, sources, grants, endpoints, and integrations remain reusable buildi
 
 Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `document-stats.ts`, `query-stats.ts`, and `capability-groups.ts`), `src/lib/commands/services.ts`, `src/lib/schemas/service.ts`, and `src/app/[locale]/(app)/services/**`.
 
+## Input paths: what a service needs before it publishes
+
+A service does not always need a knowledge space. What it needs depends on how content reaches it.
+
+| Path              | Capabilities                                                                                                          | Needs a kunskapsyta                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Durable knowledge | `knowledge`, `deep_retrieve`, `overview`, `deep_research`, `introspection`, `tabular`, `ingest`, `feeds`, `eservices` | Yes, at least one                       |
+| Ephemeral files   | `file_workbench`, `audio`                                                                                             | No. The caller uploads into the session |
+| External data     | `dataportal`                                                                                                          | No. The corpus lives outside Ladan      |
+
+The publish gate asks one question: does the declared behavior read a durable corpus? If it does and no space is attached, publication fails with `NO_INPUT_PATH`. If it does not, the service publishes with zero spaces and its channel grant gets an **explicit empty ceiling** (see the tri-state in `docs/access-model.md`), which reaches no collection at all. That is what makes a spreadsheet-analysis service possible: upload, analyse, retain nothing.
+
+Document checks (`NO_DOCUMENTS`, `NO_USABLE_DOCUMENTS`) apply only to declared durable knowledge. The lifecycle follows the same rule, so a live workbench-only service reads `ready` rather than sitting in `draft` waiting for documents that will never exist.
+
+A second gate covers deployment models. A capability whose model is not registered would materialize no tools at all, so publication fails with `RUNTIME_PREREQ_MISSING` rather than shipping an empty endpoint:
+
+- the synthesis ladder (`deep_retrieve`, `overview`, `deep_research`) needs a default completion model,
+- `audio` needs a default transcription model,
+- `file_workbench` and `audio` need a default embedding model (uploaded files are chunked and embedded on intake).
+
+A completion model is not required for `file_workbench`. Without one the workbench still ingests, lists, deletes, and queries tables. It only loses `qa` and `summarize`.
+
+Source: src/lib/services/input-paths.ts, src/lib/commands/services.ts, src/lib/services/lifecycle.ts
+
 ## Domain model
 
 Three tables define the aggregate:

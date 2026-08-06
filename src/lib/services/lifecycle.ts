@@ -20,6 +20,7 @@
  *                  documents, scope mismatch, drift, a revoked credential, or
  *                  a migrated service awaiting review.
  */
+import { requiresCollections } from "@/lib/services/input-paths";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { GrantDeliveryState } from "@/lib/chain/delivery-status";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
@@ -159,8 +160,12 @@ const ATTENTION_KINDS: ReadonlySet<ServiceLifecycleIssue["kind"]> = new Set([
 export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): ServiceLifecycle {
   const issues: ServiceLifecycleIssue[] = [];
   const declared = new Set(inputs.declaredCollectionIds);
+  // A service whose behavior works on what the caller brings (an ephemeral file
+  // analysis) has no corpus by design — "no knowledge" is not an issue for it,
+  // and neither is "no documents".
+  const needsCorpus = requiresCollections(inputs.capabilityScope);
 
-  if (declared.size === 0) issues.push({ kind: "noKnowledge" });
+  if (declared.size === 0 && needsCorpus) issues.push({ kind: "noKnowledge" });
   if (inputs.channels.length === 0) issues.push({ kind: "noChannel" });
 
   let publishPending = false;
@@ -293,7 +298,7 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
   }
 
   const { ready, pending, failed } = inputs.documents;
-  if (ready + pending + failed === 0) issues.push({ kind: "noDocuments" });
+  if (ready + pending + failed === 0 && needsCorpus) issues.push({ kind: "noDocuments" });
 
   const recommendations: ServiceRecommendation[] = [];
   if (!inputs.purpose?.trim()) recommendations.push({ kind: "purposeMissing" });
@@ -311,8 +316,14 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
   function foldState(): ServiceLifecycleState {
     // Declaration holes first: a service that isn't assembled yet is a draft,
     // whatever else is going on — the builder is where its problems surface.
-    if (declared.size === 0 || inputs.channels.length === 0) return "draft";
+    // A collection-less service (ephemeral file analysis) is fully assembled
+    // with zero spaces, so only the channel is load-bearing for it.
+    if ((declared.size === 0 && needsCorpus) || inputs.channels.length === 0) return "draft";
     if (issues.some((issue) => ATTENTION_KINDS.has(issue.kind))) return "attention";
+    // Indexed-document progress is a corpus notion. A live workbench-only
+    // service is serving the moment its channel is up — there is nothing to
+    // wait for, so it must not read as an eternally-empty draft.
+    if (!needsCorpus) return publishPending ? "updating" : "ready";
     if (ready === 0) {
       // Not usable yet: building while work is in flight, draft when empty.
       return pending > 0 || publishPending ? "building" : "draft";

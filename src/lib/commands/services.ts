@@ -87,7 +87,10 @@ import {
 import { uploadFileCommand } from "./uploaded-files";
 import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
+import { requiresCollections, resolveRuntimePrerequisites } from "@/lib/services/input-paths";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
   resolveServiceAccessBoundaryGuidance,
@@ -276,8 +279,11 @@ export async function detachServiceCollectionCommand(
   const existing = await requireService(slug);
   if (
     existing.collections.length === 1 &&
+    requiresCollections(existing.capabilityScope) &&
     existing.channels.some((channel) => !channel.grantRevoked)
   ) {
+    // Only a service whose capabilities READ a durable corpus is broken by
+    // losing its last space. A workbench-only service never had one.
     throw new ServiceCommandError(
       "LAST_KNOWLEDGE_ACTIVE_CHANNEL",
       {},
@@ -370,11 +376,11 @@ export async function attachServiceChannelCommand(
   }
 
   const declaredIds = await listServiceCollectionIds(existing.id);
-  if (declaredIds.length === 0) {
+  if (declaredIds.length === 0 && requiresCollections(existing.capabilityScope)) {
     throw new ServiceCommandError(
-      "SERVICE_KNOWLEDGE_REQUIRED",
+      "NO_INPUT_PATH",
       {},
-      "attach knowledge to the service before adding a channel",
+      "this service's behavior reads a knowledge base, so attach one before adding a channel — or switch to a behavior that works on what the caller brings",
     );
   }
   if (grant.collectionIds === null) {
@@ -714,6 +720,25 @@ export type ServicePublishResult = {
  * Returns the refreshed detail either way; the caller reads the channel's
  * publish state rather than catching exceptions.
  */
+/**
+ * The runtime prerequisites this capability set declares that the deployment
+ * does NOT satisfy. Empty when everything the behavior needs is registered.
+ */
+async function missingRuntimePrerequisites(capabilities: readonly string[]): Promise<string[]> {
+  const needed = resolveRuntimePrerequisites(capabilities);
+  if (needed.length === 0) return [];
+  const [models, embedding] = await Promise.all([
+    resolveDeploymentRuntimeModels(),
+    loadDefaultEmbeddingModel(),
+  ]);
+  const present: Record<string, boolean> = {
+    completion: models.completionModelId !== null,
+    transcription: models.transcriptionModelId !== null,
+    embedding: embedding !== null,
+  };
+  return [...new Set(needed)].filter((prereq) => !present[prereq]);
+}
+
 export async function publishServiceChannelCommand(
   authz: AuthzContext,
   slug: string,
@@ -723,15 +748,32 @@ export async function publishServiceChannelCommand(
   authz.require("manage", "ApiKey");
   const existing = await requireService(slug);
   const declaredIds = existing.collections.map((c) => c.collectionId);
-  if (declaredIds.length === 0) {
-    throw new ServiceCommandError("NO_KNOWLEDGE");
+  // Input path: a service whose behavior reads a durable corpus needs one. A
+  // service that works on what the caller brings (an ephemeral file analysis)
+  // publishes with zero knowledge spaces, and its grant gets an explicit EMPTY
+  // ceiling rather than an unrestricted one.
+  if (declaredIds.length === 0 && requiresCollections(existing.capabilityScope)) {
+    throw new ServiceCommandError("NO_INPUT_PATH");
   }
-  const documents = await loadServiceDocumentStats(declaredIds);
-  if (documents.ready + documents.pending + documents.failed === 0) {
-    throw new ServiceCommandError("NO_DOCUMENTS");
+  // Document checks apply only to declared durable knowledge.
+  if (declaredIds.length > 0) {
+    const documents = await loadServiceDocumentStats(declaredIds);
+    if (documents.ready + documents.pending + documents.failed === 0) {
+      throw new ServiceCommandError("NO_DOCUMENTS");
+    }
+    if (documents.ready + documents.pending === 0) {
+      throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+    }
   }
-  if (documents.ready + documents.pending === 0) {
-    throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
+  // Runtime prerequisites: a capability whose model is not registered would
+  // materialize no tools at all, so the endpoint would publish empty.
+  const missingPrereqs = await missingRuntimePrerequisites(existing.capabilityScope);
+  if (missingPrereqs.length > 0) {
+    throw new ServiceCommandError(
+      "RUNTIME_PREREQ_MISSING",
+      { models: missingPrereqs.join(", ") },
+      `this service's behavior needs a default ${missingPrereqs.join(" and ")} model registered on the deployment, otherwise those tools never materialize`,
+    );
   }
   if (input.acknowledgeAccess !== true) {
     throw new ServiceCommandError("ACCESS_ACK_REQUIRED");

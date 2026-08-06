@@ -8,7 +8,6 @@ export type ServiceCommandErrorCode =
   | "GRANT_REVOKED"
   | "GRANT_ALREADY_ATTACHED"
   | "GRANT_ADMIN_CAPABILITIES"
-  | "SERVICE_KNOWLEDGE_REQUIRED"
   | "GRANT_UNRESTRICTED"
   | "CHANNEL_SCOPE_MISMATCH"
   | "CHANNEL_CAPABILITY_MISMATCH"
@@ -17,7 +16,10 @@ export type ServiceCommandErrorCode =
   | "CHANNEL_REVOKED"
   | "CHANNEL_TARGET_MISSING"
   | "MIGRATION_NOT_APPLICABLE"
-  | "NO_KNOWLEDGE"
+  /** The declared behavior reads a durable corpus, but no knowledge space is attached. */
+  | "NO_INPUT_PATH"
+  /** A declared capability needs a deployment-default model that is not registered. */
+  | "RUNTIME_PREREQ_MISSING"
   | "NO_DOCUMENTS"
   | "NO_USABLE_DOCUMENTS"
   | "ACCESS_ACK_REQUIRED"
@@ -41,9 +43,6 @@ export type ServiceCommandErrorCode =
   | "CHANNEL_MODE_INCOMPATIBLE"
   /** A managed channel operation failed after its retry state was persisted. */
   | "CHANNEL_OPERATION_FAILED";
-/** The service's knowledge is not wired into any MCP endpoint. */
-/** The destination cannot authenticate against any of the service's endpoints. */
-
 /**
  * Command-layer error with a stable code. The `message` is a clear, stable
  * ENGLISH sentence — management-MCP callers see it verbatim. Web adapters

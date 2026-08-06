@@ -33,6 +33,7 @@ import { deleteMcpServerBySlug, updateMcpServer } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { loadServiceOverview } from "@/lib/services/overview";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
@@ -367,14 +368,15 @@ describe("publishServiceChannelCommand", () => {
     expect(grantRow?.revokedAt).not.toBeNull();
   });
 
-  it("refuses to publish a service without knowledge", async () => {
+  it("refuses to publish a knowledge-reading service with no knowledge attached", async () => {
     stubEneo();
     // Bypass the draft path — a draft auto-provisions its space, so the bare
-    // create is the only way to reach the NO_KNOWLEDGE gate.
+    // create is the only way to reach the input-path gate.
     const detail = await createServiceCommand(admin(), {
       slug: "tom-tjanst",
       name: "Tom tjänst",
       purpose: "Saknar kunskap",
+      capabilities: ["knowledge"],
     });
     await expect(
       publishServiceChannelCommand(
@@ -382,7 +384,43 @@ describe("publishServiceChannelCommand", () => {
         detail.slug,
         eneoInput("44444444-4444-4444-4444-444444444444"),
       ),
-    ).rejects.toThrow(/NO_KNOWLEDGE/);
+    ).rejects.toThrow(/NO_INPUT_PATH/);
+  });
+
+  it("publishes a workbench-only service with ZERO knowledge spaces", async () => {
+    stubEneo();
+    // The exit criterion: an operator publishes a spreadsheet-analysis service
+    // with no corpus. `file_workbench` works on what the caller uploads, so
+    // there is nothing to attach and nothing to index.
+    const detail = await createServiceCommand(admin(), {
+      slug: "filanalys",
+      name: "Filanalys",
+      purpose: "Analyserar bifogade kalkylblad",
+      capabilities: ["file_workbench"],
+    });
+
+    const { detail: published, credential } = await publishServiceChannelCommand(
+      admin(),
+      detail.slug,
+      { destination: { kind: "direct_mcp" }, acknowledgeAccess: true },
+    );
+
+    expect(published.channels).toHaveLength(1);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+
+    // The channel grant carries an EXPLICIT EMPTY ceiling — reaching nothing,
+    // never "everything". This is the trap the tri-state exists to close.
+    const grant = await loadApiKeyWithScope(published.channels[0]!.apiKeyId);
+    expect(grant?.collectionIds).toEqual([]);
+
+    // …and the lifecycle reads ready: no corpus is expected, so neither the
+    // "no knowledge" nor the "unrestricted channel" issue applies.
+    const overview = await loadServiceOverview(detail.slug);
+    expect(overview!.lifecycle.state).toBe("ready");
+    const kinds = overview!.lifecycle.issues.map((i) => i.kind);
+    expect(kinds).not.toContain("noKnowledge");
+    expect(kinds).not.toContain("noDocuments");
+    expect(kinds).not.toContain("channelUnrestricted");
   });
 
   it("rejects empty and failed-only knowledge, but accepts queued documents", async () => {

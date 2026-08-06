@@ -260,7 +260,9 @@ export const ServiceCreateFromSetupSchema = z
     name: z.string().min(1).max(200),
     purpose: z.string().min(1).max(2000),
     audience: z.string().min(1).max(500).optional(),
-    collectionIds: z.array(z.uuid()).min(1).max(50),
+    // May be EMPTY: a service whose behavior works on what the caller brings
+    // (an ephemeral file analysis) publishes with no knowledge space at all.
+    collectionIds: z.array(z.uuid()).max(50),
     capabilities: ServiceCapabilitiesSchema.optional(),
   })
   .openapi("ServiceCreateFromSetup");
