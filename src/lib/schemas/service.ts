@@ -45,7 +45,7 @@ export const ServiceCreateSchema = z
     name: z.string().min(1).max(200),
     purpose: z.string().min(1).max(2000).optional().openapi({
       description:
-        "What this service does for its users, in the operator's words ('answers employees' questions about the staff handbook'). Optional — surfaced as a recommendation, never a gate.",
+        "What this service does for its users, in the operator's words and the operator's language ('svarar på frågor om personalhandboken'). OMIT this field entirely when the purpose is unknown — never send placeholder text like 'no purpose', 'TBD', or 'unknown'; the UI has a proper localized empty state. Optional — surfaced as a recommendation, never a gate.",
     }),
     audience: z.string().min(1).max(500).optional().openapi({
       description: "Who the service serves ('analysts', 'residents'). Optional free text.",
@@ -67,7 +67,10 @@ export type ServiceCreate = z.infer<typeof ServiceCreateSchema>;
 export const ServiceCreateDraftSchema = z
   .object({
     name: z.string().min(1).max(200),
-    purpose: z.string().min(1).max(2000).optional(),
+    purpose: z.string().min(1).max(2000).optional().openapi({
+      description:
+        "What this service does, in the operator's language. Omit when unknown — never send placeholder text like 'no purpose'; the UI has a localized empty state.",
+    }),
     audience: z.string().min(1).max(500).optional(),
     ownerUserId: z.uuid().optional(),
     capabilities: ServiceCapabilitiesSchema.optional(),
@@ -196,8 +199,10 @@ export type ServiceRotateChannel = z.infer<typeof ServiceRotateChannelSchema>;
 export const ServiceUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
-    /** Null clears the purpose. */
-    purpose: z.string().min(1).max(2000).nullable().optional(),
+    purpose: z.string().min(1).max(2000).nullable().optional().openapi({
+      description:
+        "What this service does, in the operator's language. Pass null to clear; never write placeholder text like 'no purpose' — the UI has a localized empty state.",
+    }),
     /** Null clears the audience. */
     audience: z.string().min(1).max(500).nullable().optional(),
     /** Null clears the owner. */

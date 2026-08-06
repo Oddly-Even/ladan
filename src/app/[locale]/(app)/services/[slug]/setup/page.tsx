@@ -18,6 +18,7 @@ import {
 } from "@/lib/services/source-stats";
 import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { loadServiceBySlug } from "@/lib/services/store";
+import { recordedIndexingCost } from "@/lib/usage/ingest-estimate";
 import { SetupBuilder, type SetupKnowledge } from "./setup-builder";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     servicesByCollection,
     tabularFileCount,
     disabledSourceTypes,
+    indexingCost,
   ] = await Promise.all([
     loadDefaultEmbeddingModel(),
     listAllIntegrationConnections(),
@@ -69,6 +71,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     mapServicesByCollectionIds(declaredIds),
     countTabularFiles(declaredIds),
     listDisabledSourceTypes(),
+    recordedIndexingCost(declaredIds),
   ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
@@ -132,6 +135,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       attachable={attachable}
       disabledSourceTypes={disabledSourceTypes}
       hasDefaultModel={defaultModel !== null}
+      indexingCost={indexingCost}
       integrations={integrationConnections
         .filter((entry) => entry.integration.serviceAdapter !== undefined)
         .map((entry) => ({

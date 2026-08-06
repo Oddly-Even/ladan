@@ -1,6 +1,13 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -45,6 +52,9 @@ import {
   useFileUpload,
 } from "../collections/[slug]/use-file-upload";
 import { fileFormatLabel } from "@/lib/sources/source-catalog-types";
+import { estimateFileIngestAction } from "@/app/actions/ingest-estimate";
+import { FileEstimateSummary, type EstimateState } from "./ingest-estimate";
+import type { FileIngestEstimate } from "@/lib/usage/ingest-estimate";
 
 /**
  * Imperative handle: the source-list drag shortcut jumps straight to the file
@@ -453,6 +463,37 @@ function FileUploadStep({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [estimate, setEstimate] = useState<EstimateState<FileIngestEstimate>>({ kind: "idle" });
+
+  // Pre-ingest cost estimate over the queued batch — recomputed (debounced)
+  // as files are added/removed or the target kunskapsyta changes. The sizes
+  // and mimes are known client-side; the server prices them against the
+  // collection's embedding models and the deployment's ingest history.
+  // All state writes are deferred into the debounce callback so the effect
+  // body stays render-safe; an empty queue needs no reset because the parent
+  // only renders the summary while files are queued.
+  useEffect(() => {
+    if (queued.length === 0) return;
+    let cancelled = false;
+    const handle = setTimeout(() => {
+      if (cancelled) return;
+      setEstimate({ kind: "loading" });
+      estimateFileIngestAction({
+        collectionSlug: targetSlug || null,
+        files: queued.map((f) => ({ mime: effectiveMime(f), sizeBytes: f.size })),
+      })
+        .then((value) => {
+          if (!cancelled) setEstimate({ kind: "ready", value });
+        })
+        .catch(() => {
+          if (!cancelled) setEstimate({ kind: "error" });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [queued, targetSlug]);
 
   function formatBytes(bytes: number): string {
     if (bytes < 1024) return tBytes("b", { n: bytes });
@@ -604,6 +645,8 @@ function FileUploadStep({
           ))}
         </ul>
       ) : null}
+
+      {queued.length > 0 ? <FileEstimateSummary state={estimate} /> : null}
 
       <div className="flex items-center justify-end gap-2 pt-1">
         <Button variant="ghost" onClick={onBack} disabled={busy}>

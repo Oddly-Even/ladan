@@ -3995,7 +3995,9 @@
         "credentialShownOnce": "Nyckeln visas bara den här gången. Behöver du den igen kan den roteras från tjänstesidan.",
         "credentialDone": "Klar",
         "credentialAcknowledge": "Jag har sparat nyckeln på ett säkert ställe.",
-        "noDocumentsFix": "Gå till kunskapssteget"
+        "noDocumentsFix": "Gå till kunskapssteget",
+        "rowIndexingCost": "Indexeringskostnad",
+        "rowIndexingCostNone": "Inget registrerat än"
       }
     },
     "knowledgeSources": {
@@ -5061,6 +5063,27 @@
       "fileFormats": "PDF · DOCX · MD · TXT · CSV · XLSX — upp till {max} MB",
       "fileSubmit": "Ladda upp ({count})",
       "fileSubmitEmpty": "Ladda upp"
+    },
+    "estimate": {
+      "textLabel": "Uppskattad textmängd",
+      "costLabel": "Uppskattad indexeringskostnad",
+      "unpriced": "Modellen saknar angivet pris.",
+      "unpricedLink": "Ange pris",
+      "basisCrawlHistory": "Baserat på {pages, plural, one {# indexerad sida} other {# indexerade sidor}} de senaste {days} dagarna",
+      "basisFileHistory": "Baserat på filer som indexerats de senaste {days} dagarna",
+      "basisHeuristic": "Grov uppskattning — ingen indexeringshistorik än",
+      "weakSignal": "Osäker uppskattning — ingen sitemap hittades",
+      "capWarning": "Uppskattningen når kostnadstaket — {remaining} kvar under taket",
+      "capExceeded": "Kostnadstaket är redan nått — indexeringen kan stoppas av taket",
+      "typeHeader": "Typ",
+      "filesHeader": "Filer",
+      "sizeHeader": "Storlek",
+      "costHeader": "Uppskattad kostnad",
+      "tabularTag": "tabell",
+      "tabularCost": "frågedata",
+      "tabularNote": "Tabellfiler (CSV/XLSX) indexeras som frågebar data, inte som text — ingen embedding-kostnad.",
+      "totalLabel": "Totalt",
+      "noPriceShort": "pris saknas"
     },
     "overview": {
       "pagination": {

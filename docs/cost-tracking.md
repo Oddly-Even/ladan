@@ -44,6 +44,22 @@ Every `usage_event` row carries a `call_phase` (the closed enum in `src/lib/usag
 
 Capex is the one-time `indexing` feature; opex is everything else. Grant attribution (`api_key_id` on `usage_event`) is set on serving paths only (MCP wire + completion-endpoint chat); indexing, insights, eval, helper, and playground rows carry no grant.
 
+## Pre-ingest cost preview
+
+Source: `src/lib/usage/ingest-estimate.ts`, `src/app/actions/ingest-estimate.ts`.
+
+The source-creation surfaces show an estimated indexing cost before the operator commits. The crawl dialog appends estimate rows to the probe result (projected text volume and a cost range). The file-upload step shows a per-type table (count, size, estimated cost) over the queued batch. The service builder's review step shows the recorded indexing spend for the service's knowledge spaces.
+
+Estimates prefer the deployment's own history: cost per crawled page from `crawl-embed`/`crawl-file-embed` events against `crawl_run.pages_count`, and per-mime cost per byte from `file-ingest-embed` events against `uploaded_file.size_bytes`, over a rolling 30 days. With too little history the estimator projects tokens from per-mime text-yield bands and prices them against the target collection's embedding models (or the default model when no collection is decided yet).
+
+Rules the estimator never breaks:
+
+- The answer is always a range, never a point. Content variance is real.
+- No priced path means no number. Unpriced models with no priced history yield a text-volume estimate and a "set a price" hint, never a guess.
+- Costs are never summed across currencies.
+- Tabular files (CSV/XLSX) ingest as queryable datasets, not chunks, and carry no embedding cost in the table.
+- The preview is informational. It warns when the high end reaches remaining `embedding` or `total` cap headroom, but enforcement stays in the pre-flight guard at spend time.
+
 ## Feature toggles
 
 The four optional features can be turned off when their cost is too high, without touching env or config. A toggle lives in the `feature_setting` table (one row per feature; a missing row means on). Disabling a feature stops it from making any LLM call:

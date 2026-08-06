@@ -25,7 +25,8 @@ import {
   Table2,
   Webhook,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
+import { formatCost } from "@/lib/format";
 import { toast } from "sonner";
 
 import { Link, useRouter } from "@/i18n/navigation";
@@ -117,6 +118,12 @@ type Props = {
   /** Instance-wide disabled source types (admin setting) — hidden from the palette. */
   disabledSourceTypes: SourceTypeCardKey[];
   hasDefaultModel: boolean;
+  /**
+   * All-time recorded indexing spend for the declared spaces (one entry per
+   * currency) — climbs live while sources ingest, since the builder refreshes
+   * until ingest settles.
+   */
+  indexingCost: { currency: string; amount: number }[];
   /** Registry-driven destination options (one entry per integration with a service adapter). */
   integrations: SetupIntegrationOption[];
   canPublish: boolean;
@@ -933,6 +940,9 @@ function ReviewStep(
               ? t("rowSourcesValue", { count: props.sourceCount })
               : t("rowEmpty")}
           </ReviewRow>
+          <ReviewRow label={t("rowIndexingCost")}>
+            <IndexingCostValue entries={props.indexingCost} />
+          </ReviewRow>
           <ReviewRow label={t("rowBehavior")}>
             {enabledGroups(props.capabilities)
               .map((group) => tGroups(group))
@@ -986,6 +996,24 @@ function ReviewStep(
 // ---------------------------------------------------------------------------
 // Shared bits
 // ---------------------------------------------------------------------------
+
+/**
+ * Recorded indexing spend for the review card — one figure per currency
+ * (never summed across), written out when nothing priced has run yet so the
+ * row still says something instead of a bare dash.
+ */
+function IndexingCostValue({ entries }: { entries: { currency: string; amount: number }[] }) {
+  const t = useTranslations("Services.builder.review");
+  const format = useFormatter();
+  if (entries.length === 0) {
+    return <span className="text-muted-foreground">{t("rowIndexingCostNone")}</span>;
+  }
+  return (
+    <span className="tabular-nums">
+      {entries.map((entry) => formatCost(entry.amount, entry.currency, format)).join(" · ")}
+    </span>
+  );
+}
 
 function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (

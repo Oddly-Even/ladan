@@ -4020,7 +4020,9 @@
         "credentialShownOnce": "The key is shown only this once. If you need it again it can be rotated from the service page.",
         "credentialDone": "Done",
         "credentialAcknowledge": "I have saved the key somewhere safe.",
-        "noDocumentsFix": "Go to the knowledge step"
+        "noDocumentsFix": "Go to the knowledge step",
+        "rowIndexingCost": "Indexing cost",
+        "rowIndexingCostNone": "Nothing recorded yet"
       }
     },
     "knowledgeSources": {
@@ -5086,6 +5088,27 @@
       "fileFormats": "PDF · DOCX · MD · TXT · CSV · XLSX — up to {max} MB",
       "fileSubmit": "Upload ({count})",
       "fileSubmitEmpty": "Upload"
+    },
+    "estimate": {
+      "textLabel": "Estimated text volume",
+      "costLabel": "Estimated indexing cost",
+      "unpriced": "The model has no price set.",
+      "unpricedLink": "Set a price",
+      "basisCrawlHistory": "Based on {pages, plural, one {# page} other {# pages}} indexed in the last {days} days",
+      "basisFileHistory": "Based on files indexed in the last {days} days",
+      "basisHeuristic": "Rough estimate — no indexing history yet",
+      "weakSignal": "Uncertain estimate — no sitemap found",
+      "capWarning": "The estimate reaches the cost cap — {remaining} left under the cap",
+      "capExceeded": "The cost cap is already reached — indexing may be blocked by the cap",
+      "typeHeader": "Type",
+      "filesHeader": "Files",
+      "sizeHeader": "Size",
+      "costHeader": "Estimated cost",
+      "tabularTag": "table",
+      "tabularCost": "query data",
+      "tabularNote": "Tabular files (CSV/XLSX) are indexed as queryable data, not text — no embedding cost.",
+      "totalLabel": "Total",
+      "noPriceShort": "no price set"
     },
     "overview": {
       "pagination": {

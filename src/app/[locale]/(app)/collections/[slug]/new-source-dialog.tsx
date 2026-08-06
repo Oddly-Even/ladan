@@ -63,6 +63,9 @@ import {
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
 import type { SitemapProbeStatus } from "@oddly-even/kravla";
 import { Link } from "@/i18n/navigation";
+import { estimateCrawlIngestAction } from "@/app/actions/ingest-estimate";
+import { CrawlEstimateRows, type EstimateState } from "../../_components/ingest-estimate";
+import type { IngestEstimate } from "@/lib/usage/ingest-estimate";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
 
@@ -137,6 +140,7 @@ export function NewSourceDialog({
   const collectionOptions = [...createdCollections, ...(availableCollections ?? [])];
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [estimate, setEstimate] = useState<EstimateState<IngestEstimate>>({ kind: "idle" });
   const [submitting, setSubmitting] = useState(false);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
   const [indexLinkedDatasets, setIndexLinkedDatasets] = useState(false);
@@ -249,6 +253,7 @@ export function NewSourceDialog({
       setSeparateCrawl(false);
       manualCrawlTypeEditRef.current = false;
       setPreview(null);
+      setEstimate({ kind: "idle" });
       setScopeState({ kind: "idle" });
       setSitemapDetect({ kind: "idle", status: "path" });
       setFeedDetect({ kind: "idle" });
@@ -257,6 +262,36 @@ export function NewSourceDialog({
 
   // Valid as soon as the domain has at least one dot (e.g. "example.com").
   const urlIsValid = urlInput.includes(".");
+
+  // Pre-ingest cost estimate, computed once the probe lands. Re-runs when the
+  // operator switches target collection (pricing follows its linked models).
+  // Informational only — a failed fetch renders nothing and never blocks.
+  // (Reset-to-idle happens in the onPreview/close handlers; all state writes
+  // here are deferred so the effect body stays render-safe.)
+  useEffect(() => {
+    if (!preview) return;
+    const pages =
+      preview.sitemap.found && preview.sitemap.urlCount > 0
+        ? preview.sitemap.urlCount
+        : Math.max(preview.sampleCrawl.urlsDiscovered, preview.sampleCrawl.pagesFetched);
+    if (pages === 0) return;
+    let cancelled = false;
+    const handle = setTimeout(() => {
+      if (cancelled) return;
+      setEstimate({ kind: "loading" });
+      estimateCrawlIngestAction({ pages, collectionSlug: effectiveSlug })
+        .then((value) => {
+          if (!cancelled) setEstimate({ kind: "ready", value });
+        })
+        .catch(() => {
+          if (!cancelled) setEstimate({ kind: "error" });
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [preview, effectiveSlug]);
 
   // Debounced scope-check. Fires quickly (150ms) for snappy feedback.
   useEffect(() => {
@@ -503,6 +538,7 @@ export function NewSourceDialog({
     // value per tab.
     setUrlInput("");
     setPreview(null);
+    setEstimate({ kind: "idle" });
     setScopeState({ kind: "idle" });
     setSitemapDetect({ kind: "idle", status: "path" });
     setFeedDetect({ kind: "idle" });
@@ -534,6 +570,7 @@ export function NewSourceDialog({
     if (next === "open_eplatform" || next === "feed" || next === "dcat") {
       setDepth(0);
       setPreview(null);
+      setEstimate({ kind: "idle" });
     } else if (next === "crawl") {
       setCrawlScope("path_prefix");
       if (depth === 0) setDepth(1);
@@ -546,6 +583,7 @@ export function NewSourceDialog({
     if (isFeed || isDcat) return;
     setPreviewing(true);
     setPreview(null);
+    setEstimate({ kind: "idle" });
     try {
       const result = await previewSourceAction({
         url: fullUrl,
@@ -815,7 +853,9 @@ export function NewSourceDialog({
                       />
                     ) : null}
 
-                    {preview ? <PreviewAlert preview={preview} tPreview={tPreview} /> : null}
+                    {preview ? (
+                      <PreviewAlert preview={preview} tPreview={tPreview} estimate={estimate} />
+                    ) : null}
                   </FormSection>
 
                   {steerToSubScope && !separateCrawl ? (
@@ -1174,9 +1214,11 @@ function DcatDetectBanner({
 function PreviewAlert({
   preview,
   tPreview,
+  estimate,
 }: {
   preview: PreviewResult;
   tPreview: ReturnType<typeof useTranslations>;
+  estimate: EstimateState<IngestEstimate>;
 }) {
   return (
     <Alert>
@@ -1220,6 +1262,7 @@ function PreviewAlert({
           })}
           {preview.sampleCrawl.hitCap ? tPreview("sampleCapHit") : ""}
         </div>
+        <CrawlEstimateRows state={estimate} weakSignal={!preview.sitemap.found} />
         {preview.warnings.length > 0 ? (
           <div className="mt-2">
             <span className="text-muted-foreground">{tPreview("warningsLabel")}</span>
