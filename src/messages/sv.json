@@ -3829,9 +3829,9 @@
         "creating": "Skapar …"
       },
       "steps": {
-        "knowledge": {
-          "title": "Kunskap",
-          "description": "Kunskapsyta och dokument"
+        "inputs": {
+          "title": "Innehåll",
+          "description": "Hur innehållet når tjänsten"
         },
         "behavior": {
           "title": "Beteende",
@@ -4005,7 +4005,35 @@
         "credentialAcknowledge": "Jag har sparat nyckeln på ett säkert ställe.",
         "noDocumentsFix": "Gå till kunskapssteget",
         "rowIndexingCost": "Indexeringskostnad",
-        "rowIndexingCostNone": "Inget registrerat än"
+        "rowIndexingCostNone": "Inget registrerat än",
+        "rowInputs": "Inmatning",
+        "rowInputsDurable": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
+        "rowInputsCallerSupplied": "Det anroparen skickar in",
+        "rowPolicy": "Körtidspolicy",
+        "rowPolicyDeploymentDefaults": "Driftsättningens standardmodeller och gränser"
+      },
+      "inputs": {
+        "title": "Hur når innehållet tjänsten?",
+        "lede": "Välj en eller flera vägar. Vissa tjänster arbetar bara på det anroparen skickar in och behöver ingen kunskapsyta alls.",
+        "pickOne": "Välj minst en väg för att gå vidare.",
+        "card": {
+          "ephemeralFiles": {
+            "title": "Bifogade filer",
+            "body": "Anroparen laddar upp filer i samtalet. Tjänsten läser dem och behåller ingenting."
+          },
+          "durableKnowledge": {
+            "title": "Varaktig kunskap",
+            "body": "En kunskapsyta som Ladan äger och indexerar. Svar hämtas ur den, med källhänvisning."
+          },
+          "datasets": {
+            "title": "Datamängder",
+            "body": "Dataset och tabellfiler som frågas direkt med SQL, i stället för att sökas som text."
+          },
+          "externalSources": {
+            "title": "Externa källor",
+            "body": "Öppna dataportaler och bevakade källor utanför Ladan."
+          }
+        }
       }
     },
     "knowledgeSources": {

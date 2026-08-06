@@ -144,7 +144,10 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
           hubHref: entry.integration.hubHref,
           connections: entry.connections,
         }))}
-      canPublish={ability.can("manage", "ApiKey") && ability.can("manage", "McpServer")}
+      // Endpoints leave the operator journey: publishing mints a grant and a
+      // channel, and the channel's runtime endpoint is derived — no mcp_server
+      // row is created, so `manage McpServer` is no longer part of the gate.
+      canPublish={ability.can("manage", "ApiKey")}
       setupState={overview.detail.setupState}
     />
   );

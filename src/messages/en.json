@@ -3854,9 +3854,9 @@
         "creating": "Creating …"
       },
       "steps": {
-        "knowledge": {
-          "title": "Knowledge",
-          "description": "Knowledge space and documents"
+        "inputs": {
+          "title": "Inputs",
+          "description": "How content reaches the service"
         },
         "behavior": {
           "title": "Behaviour",
@@ -4030,7 +4030,35 @@
         "credentialAcknowledge": "I have saved the key somewhere safe.",
         "noDocumentsFix": "Go to the knowledge step",
         "rowIndexingCost": "Indexing cost",
-        "rowIndexingCostNone": "Nothing recorded yet"
+        "rowIndexingCostNone": "Nothing recorded yet",
+        "rowInputs": "Inputs",
+        "rowInputsDurable": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
+        "rowInputsCallerSupplied": "What the caller sends in",
+        "rowPolicy": "Runtime policy",
+        "rowPolicyDeploymentDefaults": "The deployment's default models and limits"
+      },
+      "inputs": {
+        "title": "How does content reach this service?",
+        "lede": "Pick one or more paths. Some services work only on what the caller sends in and need no knowledge space at all.",
+        "pickOne": "Pick at least one path to continue.",
+        "card": {
+          "ephemeralFiles": {
+            "title": "Attached files",
+            "body": "The caller uploads files in the conversation. The service reads them and retains nothing."
+          },
+          "durableKnowledge": {
+            "title": "Durable knowledge",
+            "body": "A knowledge space Ladan owns and indexes. Answers are retrieved from it, with citations."
+          },
+          "datasets": {
+            "title": "Datasets",
+            "body": "Datasets and table files queried directly with SQL, rather than searched as text."
+          },
+          "externalSources": {
+            "title": "External sources",
+            "body": "Open data portals and monitored sources outside Ladan."
+          }
+        }
       }
     },
     "knowledgeSources": {

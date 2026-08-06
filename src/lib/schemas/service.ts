@@ -163,11 +163,30 @@ export const ServicePublishChannelSchema = z
   .openapi("ServicePublishChannel");
 export type ServicePublishChannel = z.infer<typeof ServicePublishChannelSchema>;
 
-export const ServiceSetupStepSchema = z.enum(["knowledge", "behavior", "destination", "review"]);
+export const ServiceSetupStepSchema = z.enum(["inputs", "behavior", "destination", "review"]);
 export type ServiceSetupStep = z.infer<typeof ServiceSetupStepSchema>;
+
+/**
+ * How content reaches the service, as the operator chose it in the Inputs step.
+ * Several may be on at once. Persisted so a resumed draft reopens on the same
+ * choices — the capabilities they toggle are the durable record, this is the
+ * builder's memory of WHY they are on.
+ */
+export const ServiceInputChoiceSchema = z.enum([
+  /** Files the caller attaches in the conversation. Nothing is retained. */
+  "ephemeralFiles",
+  /** A kunskapsyta Ladan owns and indexes. */
+  "durableKnowledge",
+  /** Datasets and table files, queried directly. */
+  "datasets",
+  /** Monitored feeds, e-services, and open data portals. */
+  "externalSources",
+]);
+export type ServiceInputChoice = z.infer<typeof ServiceInputChoiceSchema>;
 
 export const ServiceSetupStateSchema = z.object({
   step: ServiceSetupStepSchema,
+  inputChoices: z.array(ServiceInputChoiceSchema).max(4).optional(),
   publicationDraft: z
     .object({
       destination: ServicePublishDestinationSchema,

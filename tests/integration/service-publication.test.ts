@@ -206,9 +206,11 @@ async function draftWithKnowledge(): Promise<string> {
     name: "Kolada-assistenten",
     purpose: "Svarar på frågor om Kolada",
   });
-  // The draft auto-provisions its dedicated space (the seeded model is the
-  // deployment default) — the gate-passing document lands there.
-  const autoCollectionId = detail.collections[0]!.collectionId;
+  // A draft starts with NO knowledge space — the Inputs step provisions one
+  // when the operator picks durable knowledge. Do that here, then land the
+  // gate-passing document in it.
+  const withSpace = await provisionServiceKnowledgeCommand(admin(), detail.slug, {});
+  const autoCollectionId = withSpace.collections[0]!.collectionId;
   await db.insert(uploadedFile).values({
     collectionId: autoCollectionId,
     name: "test.pdf",

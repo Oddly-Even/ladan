@@ -577,11 +577,11 @@ export async function createServiceFromSetupCommand(
  * Purpose is valid. Slug derived + deduped server-side; the builder resumes
  * from the persisted service afterwards (no separate setup-session state).
  *
- * A dedicated kunskapsyta named after the service is provisioned in the same
- * step (first attach becomes the content default) so the Kunskap step never
- * starts empty. Best-effort: when no default embedding model is configured
- * the collection cannot be created — the draft still lands and the builder's
- * empty state remains the recovery path.
+ * NO kunskapsyta is provisioned here. A knowledge space is one input path among
+ * several, and creating one up front pre-decided the question the Inputs step
+ * exists to ask — leaving an empty, unused space behind on every service that
+ * turned out to analyse attached files instead. The Inputs step creates one
+ * when, and only when, the operator picks durable knowledge.
  */
 export async function createServiceDraftCommand(
   authz: AuthzContext,
@@ -590,12 +590,7 @@ export async function createServiceDraftCommand(
   authz.require("create", "Service");
   const slug = await uniqueServiceSlug(slugify(input.name, "tjanst"));
   await createServiceCommand(authz, { slug, ...input });
-  await saveServiceSetupStateCommand(authz, slug, { step: "knowledge" });
-  try {
-    await provisionServiceKnowledgeCommand(authz, slug, {});
-  } catch (error) {
-    console.warn(`service draft "${slug}": knowledge space not auto-provisioned —`, error);
-  }
+  await saveServiceSetupStateCommand(authz, slug, { step: "inputs" });
   return requireService(slug);
 }
 

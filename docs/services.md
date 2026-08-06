@@ -14,6 +14,16 @@ Collections, sources, grants, endpoints, and integrations remain reusable buildi
 
 Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `document-stats.ts`, `query-stats.ts`, and `capability-groups.ts`), `src/lib/commands/services.ts`, `src/lib/schemas/service.ts`, and `src/app/[locale]/(app)/services/**`.
 
+## The builder
+
+Four steps: **Inputs**, **Behavior**, **Destination**, **Review**.
+
+The first step asks how content reaches the service and offers four choices: attached files, durable knowledge, datasets, external sources. Several may be on at once. Each choice toggles the capability group that opens that path, so the answer is durable in `capabilityScope`, not just in the draft. A knowledge space is created only when the operator picks durable knowledge or datasets. Creating one up front pre-decided the question this step exists to ask and left an empty, unused space behind on every service that turned out to analyse attached files instead.
+
+There is no policy step. Runtime configuration (models, limits) is a deployment default, shown as a read-only row on Review. See `docs/runtime-endpoint.md`.
+
+The step gate is `inputReady`: satisfied either by real knowledge content, or by a behavior that needs none.
+
 ## Input paths: what a service needs before it publishes
 
 A service does not always need a knowledge space. What it needs depends on how content reaches it.

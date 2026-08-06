@@ -34,14 +34,21 @@ import {
   provisionServiceKnowledgeAction,
   publishServiceChannelAction,
   saveServiceSetupStateAction,
+  updateServiceAction,
 } from "@/app/actions/services";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type {
+  ServiceInputChoice,
   ServicePublishDestination,
   ServiceSetupState,
   ServiceSetupStep,
 } from "@/lib/schemas/service";
-import { enabledGroups } from "@/lib/services/capability-groups";
+import {
+  enabledGroups,
+  toggleGroup,
+  type ServiceCapabilityGroup,
+} from "@/lib/services/capability-groups";
+import { requiresCollections } from "@/lib/services/input-paths";
 import type { ServiceDocumentStats } from "@/lib/services/document-stats";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -130,8 +137,24 @@ type Props = {
   setupState: ServiceSetupState | null;
 };
 
+/**
+ * The four ways content reaches a service, each bound to the capability group
+ * that opens it. Ephemeral files and open data need no kunskapsyta at all.
+ */
+const INPUT_CHOICE_CARDS: {
+  choice: ServiceInputChoice;
+  group: ServiceCapabilityGroup;
+}[] = [
+  { choice: "ephemeralFiles", group: "analyzeFiles" },
+  { choice: "durableKnowledge", group: "answerFromKnowledge" },
+  { choice: "datasets", group: "queryDatasets" },
+  { choice: "externalSources", group: "searchOpenData" },
+];
+
 type StepId = ServiceSetupStep;
-const STEPS: StepId[] = ["knowledge", "behavior", "destination", "review"];
+// No separate policy step: runtime configuration is a deployment default, and
+// the Review step shows it as a read-only row.
+const STEPS: StepId[] = ["inputs", "behavior", "destination", "review"];
 
 export function SetupBuilder(props: Props) {
   const t = useTranslations("Services.builder");
@@ -144,13 +167,9 @@ export function SetupBuilder(props: Props) {
     persistedAck &&
     persistedDestination !== undefined &&
     !destinationNeedsSurface(persistedDestination);
-  const requestedStep = props.setupState?.step ?? "knowledge";
+  const requestedStep = props.setupState?.step ?? "inputs";
   const initialStep: StepId =
-    props.knowledge.length === 0
-      ? "knowledge"
-      : requestedStep === "review" && !persistedDestinationComplete
-        ? "destination"
-        : requestedStep;
+    requestedStep === "review" && !persistedDestinationComplete ? "destination" : requestedStep;
   const [step, setStep] = useState<StepId>(initialStep);
 
   // Destination-choice state — persisted as the setup draft, committed at publish.
@@ -158,11 +177,16 @@ export function SetupBuilder(props: Props) {
     destinationStateFromDraft(persistedDestination, persistedAck, props.integrations, props.name),
   );
 
+  const [inputChoices, setInputChoices] = useState<ServiceInputChoice[]>(
+    () => props.setupState?.inputChoices ?? [],
+  );
+
   const persistSetup = useCallback(
-    async (nextStep: StepId, nextDest: DestinationState) => {
+    async (nextStep: StepId, nextDest: DestinationState, nextChoices: ServiceInputChoice[]) => {
       const destination = buildDestination(nextDest, props.slug);
       await saveServiceSetupStateAction(props.slug, {
         step: nextStep,
+        ...(nextChoices.length > 0 ? { inputChoices: nextChoices } : {}),
         ...(destination
           ? {
               publicationDraft: {
@@ -193,12 +217,18 @@ export function SetupBuilder(props: Props) {
       acknowledged: opts.keepAck ? (patch.acknowledged ?? dest.acknowledged) : false,
     };
     setDest(next);
-    void persistSetup(step, next);
+    void persistSetup(step, next, inputChoices);
+  }
+
+  /** The Inputs step's choice cards — persisted so a resumed draft reopens on them. */
+  function updateChoices(next: ServiceInputChoice[]) {
+    setInputChoices(next);
+    void persistSetup(step, dest, next);
   }
 
   function goToStep(next: StepId) {
     setStep(next);
-    void persistSetup(next, dest);
+    void persistSetup(next, dest, inputChoices);
   }
 
   // Keep the review gate live while uploads or auto-ingesting sources settle.
@@ -241,18 +271,24 @@ export function SetupBuilder(props: Props) {
   // uploads count as usable knowledge; a configured-but-empty source does not.
   const hasKnowledgeContent = props.documentStats.ready + props.documentStats.pending > 0;
 
+  // The input step is satisfied either by real knowledge content OR by a
+  // behavior that needs none (an ephemeral file analysis). Replaces the old
+  // pin on "at least one kunskapsyta with a document in it".
+  const inputReady =
+    (!requiresCollections(props.capabilities) && props.capabilities.length > 0) ||
+    hasKnowledgeContent ||
+    waitingForSourceIngest;
+
   const maxNavigable =
-    props.knowledge.length === 0
-      ? 1
-      : step === "knowledge"
-        ? hasKnowledgeContent || waitingForSourceIngest
-          ? 2
-          : 1
-        : step === "behavior"
-          ? 3
-          : canLeaveDestination
-            ? 4
-            : 3;
+    step === "inputs"
+      ? inputReady
+        ? 2
+        : 1
+      : step === "behavior"
+        ? 3
+        : canLeaveDestination
+          ? 4
+          : 3;
 
   return (
     <div className="grid gap-7">
@@ -271,17 +307,19 @@ export function SetupBuilder(props: Props) {
             steps={stepItems}
             current={currentIndex + 1}
             maxNavigable={maxNavigable}
-            onStepSelect={(value) => goToStep(STEPS[value - 1] ?? "knowledge")}
+            onStepSelect={(value) => goToStep(STEPS[value - 1] ?? "inputs")}
           />
           <p className="text-muted-foreground text-[11px] leading-relaxed">{t("draftPersists")}</p>
         </div>
 
         <div className="grid min-w-0 gap-4">
-          {step === "knowledge" ? (
-            <KnowledgeStep
+          {step === "inputs" ? (
+            <InputsStep
               {...props}
               hasKnowledgeContent={hasKnowledgeContent}
               ingesting={waitingForSourceIngest}
+              inputChoices={inputChoices}
+              onChoicesChange={updateChoices}
               onContinue={() => goToStep("behavior")}
             />
           ) : null}
@@ -290,7 +328,7 @@ export function SetupBuilder(props: Props) {
               slug={props.slug}
               capabilities={props.capabilities}
               tabularSignalCount={props.tabularSignalCount}
-              onBack={() => goToStep("knowledge")}
+              onBack={() => goToStep("inputs")}
               onContinue={() => goToStep("destination")}
             />
           ) : null}
@@ -313,7 +351,7 @@ export function SetupBuilder(props: Props) {
               acknowledged={dest.acknowledged}
               hasKnowledgeContent={hasKnowledgeContent}
               onBack={() => goToStep("destination")}
-              onFixKnowledge={() => goToStep("knowledge")}
+              onFixKnowledge={() => goToStep("inputs")}
             />
           ) : null}
         </div>
@@ -323,23 +361,106 @@ export function SetupBuilder(props: Props) {
 }
 
 // ---------------------------------------------------------------------------
-// Knowledge — dedicated space by default, uploads with confirmed classification
+// Inputs — how content reaches the service. A kunskapsyta is ONE option.
 // ---------------------------------------------------------------------------
 
-function KnowledgeStep(
+function InputsStep(
   props: Props & {
     /** Indexed or genuinely queued documents exist — the publish precondition. */
     hasKnowledgeContent: boolean;
     /** A source is attached but its first ingest hasn't landed yet. */
     ingesting: boolean;
+    /** The operator's persisted input-path choices. */
+    inputChoices: ServiceInputChoice[];
+    onChoicesChange: (next: ServiceInputChoice[]) => void;
     onContinue: () => void;
   },
 ) {
   const t = useTranslations("Services.builder.knowledge");
+  const tInputs = useTranslations("Services.builder.inputs");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [reuseOpen, setReuseOpen] = useState(false);
   const [reuseId, setReuseId] = useState("");
+
+  const chosen = new Set(props.inputChoices);
+  const wantsDurable = chosen.has("durableKnowledge") || chosen.has("datasets");
+
+  /**
+   * Picking an input path is picking a behavior: each card toggles the
+   * capability group that actually opens that path, so the choice is durable in
+   * `capabilityScope` rather than living only in the builder's draft state.
+   */
+  function toggleChoice(choice: ServiceInputChoice, group: ServiceCapabilityGroup) {
+    const on = !chosen.has(choice);
+    const next = on
+      ? [...props.inputChoices, choice]
+      : props.inputChoices.filter((c) => c !== choice);
+    props.onChoicesChange(next);
+    startTransition(async () => {
+      try {
+        await updateServiceAction(props.slug, {
+          capabilities: toggleGroup(props.capabilities, group, on),
+        });
+        router.refresh();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+      }
+    });
+  }
+
+  const choiceCards = (
+    <Card className="grid gap-3 px-5 py-5">
+      <div className="grid gap-1">
+        <h2 className="text-[15px] font-semibold">{tInputs("title")}</h2>
+        <p className="text-muted-foreground text-[12px] leading-relaxed">{tInputs("lede")}</p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {INPUT_CHOICE_CARDS.map((card) => {
+          const active = chosen.has(card.choice);
+          return (
+            <button
+              key={card.choice}
+              type="button"
+              disabled={pending}
+              onClick={() => toggleChoice(card.choice, card.group)}
+              aria-pressed={active}
+              className={`grid gap-1 rounded-md border px-3.5 py-3 text-left transition-colors ${
+                active
+                  ? "border-brand/50 bg-surface-1"
+                  : "border-border-subtle hover:bg-surface-1/60"
+              }`}
+            >
+              <span className="text-[13px] font-medium">
+                {tInputs(`card.${card.choice}.title`)}
+              </span>
+              <span className="text-muted-foreground text-[11.5px] leading-relaxed">
+                {tInputs(`card.${card.choice}.body`)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {props.inputChoices.length === 0 ? (
+        <p className="text-muted-foreground text-[11.5px]">{tInputs("pickOne")}</p>
+      ) : null}
+    </Card>
+  );
+
+  // A service that reads no durable corpus is complete here: nothing to attach,
+  // nothing to index. Only the durable/dataset choices open the space machinery.
+  if (!wantsDurable && props.knowledge.length === 0) {
+    return (
+      <div className="grid gap-4">
+        {choiceCards}
+        <StepFooter>
+          <Button onClick={props.onContinue} disabled={props.capabilities.length === 0}>
+            {t("continue")}
+          </Button>
+        </StepFooter>
+      </div>
+    );
+  }
 
   function createDedicated() {
     startTransition(async () => {
@@ -369,6 +490,7 @@ function KnowledgeStep(
   if (props.knowledge.length === 0) {
     return (
       <div className="grid gap-4">
+        {choiceCards}
         {!props.hasDefaultModel ? (
           <PrereqCard
             text={t("noModel")}
@@ -433,6 +555,7 @@ function KnowledgeStep(
 
   return (
     <div className="grid gap-4">
+      {choiceCards}
       <Card padding="none" className="overflow-hidden">
         <div className="grid gap-1 px-5 py-4">
           <h2 className="text-[15px] font-semibold">{t("workspaceTitle")}</h2>
@@ -859,8 +982,11 @@ function ReviewStep(
   const [publishing, setPublishing] = useState(false);
   const [credential, setCredential] = useState<RevealedCredential | null>(null);
 
-  const readyToPublish =
-    destinationReady(props.destination, props.acknowledged) && props.hasKnowledgeContent;
+  // Corpus rows and the corpus warning apply only to a service that READS one.
+  // An ephemeral file analysis has nothing to attach and nothing to index.
+  const needsCorpus = requiresCollections(props.capabilities);
+  const inputReady = (!needsCorpus && props.capabilities.length > 0) || props.hasKnowledgeContent;
+  const readyToPublish = destinationReady(props.destination, props.acknowledged) && inputReady;
 
   const destinationLabel =
     props.destination === null
@@ -916,33 +1042,42 @@ function ReviewStep(
           <p className="text-muted-foreground text-[12px] leading-relaxed">{t("lede")}</p>
         </div>
         <dl className="divide-border-subtle grid divide-y text-[13px]">
-          <ReviewRow label={t("rowKnowledge")}>
+          <ReviewRow label={t("rowInputs")}>
             {props.knowledge.length > 0
-              ? props.knowledge.map((k) => k.name).join(", ")
-              : t("rowEmpty")}
+              ? t("rowInputsDurable", { count: props.knowledge.length })
+              : t("rowInputsCallerSupplied")}
           </ReviewRow>
-          <ReviewRow label={t("rowDocuments")}>
-            {props.documentStats.ready + props.documentStats.pending + props.documentStats.failed >
-            0
-              ? t("rowDocumentStatuses", {
-                  accepted:
-                    props.documentStats.ready +
-                    props.documentStats.pending +
-                    props.documentStats.failed,
-                  ready: props.documentStats.ready,
-                  pending: props.documentStats.pending,
-                  failed: props.documentStats.failed,
-                })
-              : t("rowEmpty")}
-          </ReviewRow>
-          <ReviewRow label={t("rowSources")}>
-            {props.sourceCount > 0
-              ? t("rowSourcesValue", { count: props.sourceCount })
-              : t("rowEmpty")}
-          </ReviewRow>
-          <ReviewRow label={t("rowIndexingCost")}>
-            <IndexingCostValue entries={props.indexingCost} />
-          </ReviewRow>
+          {props.knowledge.length > 0 ? (
+            <>
+              <ReviewRow label={t("rowKnowledge")}>
+                {props.knowledge.map((k) => k.name).join(", ")}
+              </ReviewRow>
+              <ReviewRow label={t("rowDocuments")}>
+                {props.documentStats.ready +
+                  props.documentStats.pending +
+                  props.documentStats.failed >
+                0
+                  ? t("rowDocumentStatuses", {
+                      accepted:
+                        props.documentStats.ready +
+                        props.documentStats.pending +
+                        props.documentStats.failed,
+                      ready: props.documentStats.ready,
+                      pending: props.documentStats.pending,
+                      failed: props.documentStats.failed,
+                    })
+                  : t("rowEmpty")}
+              </ReviewRow>
+              <ReviewRow label={t("rowSources")}>
+                {props.sourceCount > 0
+                  ? t("rowSourcesValue", { count: props.sourceCount })
+                  : t("rowEmpty")}
+              </ReviewRow>
+              <ReviewRow label={t("rowIndexingCost")}>
+                <IndexingCostValue entries={props.indexingCost} />
+              </ReviewRow>
+            </>
+          ) : null}
           <ReviewRow label={t("rowBehavior")}>
             {enabledGroups(props.capabilities)
               .map((group) => tGroups(group))
@@ -952,8 +1087,11 @@ function ReviewStep(
           <ReviewRow label={t("rowAccess")}>
             {props.destination ? t("rowAccessScope") : t("rowEmpty")}
           </ReviewRow>
+          {/* Runtime configuration is a deployment default, not a per-service
+              choice — shown read-only rather than as a wizard step. */}
+          <ReviewRow label={t("rowPolicy")}>{t("rowPolicyDeploymentDefaults")}</ReviewRow>
         </dl>
-        {!props.hasKnowledgeContent ? (
+        {needsCorpus && !props.hasKnowledgeContent ? (
           <p className="text-warning flex items-start gap-1.5 text-[12px] leading-relaxed">
             <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
