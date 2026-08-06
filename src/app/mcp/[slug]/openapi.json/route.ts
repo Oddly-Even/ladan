@@ -8,15 +8,11 @@
  * servers require the bearer; `none` servers are open. The tool list is
  * materialized through the same in-process MCP path the wire uses, so the spec
  * can never drift from what the tools actually accept.
+ *
+ * The runtime sibling lives at `/mcp/runtime/{channelRef}/openapi.json`.
  */
-import { mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
-import {
-  connectRestProjectionClient,
-  listProjectedTools,
-  resolveRestProjection,
-} from "@/lib/mcp/rest-projection";
-import { buildMcpToolServerSpec, type ListedMcpTool } from "@/lib/openapi/mcp-tool-spec";
-import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { mcpOptionsResponse } from "@/lib/mcp/cors";
+import { resolveRestProjection, serveToolServerSpec } from "@/lib/mcp/rest-projection";
 
 export const dynamic = "force-dynamic";
 
@@ -31,24 +27,5 @@ export async function GET(
   const { slug } = await params;
   const resolution = await resolveRestProjection(slug, request);
   if (!resolution.ok) return resolution.response;
-
-  const conn = await connectRestProjectionClient(resolution.ctx);
-  try {
-    const tools = await listProjectedTools(conn.client);
-    const spec = buildMcpToolServerSpec({
-      name: resolution.ctx.server.name || slug,
-      description: resolution.ctx.server.description,
-      basePath: mcpEndpointFor(slug),
-      authMode: resolution.ctx.server.authMode === "none" ? "none" : "api_key",
-      tools: tools as ListedMcpTool[],
-    });
-    return withMcpCors(
-      new Response(JSON.stringify(spec), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-  } finally {
-    await conn.close();
-  }
+  return serveToolServerSpec(resolution.ctx);
 }

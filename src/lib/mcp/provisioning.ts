@@ -12,6 +12,7 @@
  */
 import { eq } from "drizzle-orm";
 import { type DB, db } from "@/lib/db/client";
+import { RUNTIME_SLUG } from "@/lib/runtime/urls";
 import { collection, mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import {
@@ -35,6 +36,22 @@ import "@/mcp-templates"; // side-effect: register built-in templates
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 export type Executor = Tx | DB;
+
+/**
+ * Endpoint slugs Ladan owns. `runtime` is the static segment in
+ * `/mcp/runtime/{channelRef}`, the derived surface every published service
+ * channel serves. Next resolves a static segment before `[slug]`, so an
+ * `mcp_server` row called `runtime` would be permanently unreachable — a
+ * confusing dead row rather than a security hole, and cheap to refuse outright.
+ * See docs/runtime-endpoint.md.
+ */
+const RESERVED_ENDPOINT_SLUGS: ReadonlySet<string> = new Set([RUNTIME_SLUG]);
+
+function assertSlugNotReserved(slug: string): void {
+  if (RESERVED_ENDPOINT_SLUGS.has(slug)) {
+    throw new Error(`"${slug}" is a reserved endpoint slug`);
+  }
+}
 
 function mcpEndpointFor(slug: string): string {
   const base = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
@@ -139,6 +156,7 @@ export async function provisionMcpFromTemplate(
   args: ProvisionTemplateArgs,
   executor: Executor = db,
 ): Promise<McpServerPublic> {
+  assertSlugNotReserved(args.slug);
   const template = getMcpTemplate(args.templateId);
   if (!template) {
     throw new Error(`unknown template: ${args.templateId}`);

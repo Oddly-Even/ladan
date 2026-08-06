@@ -9,9 +9,11 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
+import { mintChannelRef } from "@/lib/runtime/channel-ref";
 import { apiKey, collection, service, serviceChannel, serviceCollection } from "@/lib/db/schema";
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import type {
+  ServiceChannelCredentialMode,
   ServiceChannelMode,
   ServicePublicationPresentation,
   ServiceSetupState,
@@ -351,16 +353,21 @@ export async function attachServiceChannel(
   label: string,
   mode: ServiceChannelMode,
   publication?: {
+    /** How callers authenticate at the runtime URL. Defaults to `api_key`. */
+    credentialMode?: ServiceChannelCredentialMode;
     publicationTarget?: ProvisionGrantTarget | null;
     publicationPresentation?: ServicePublicationPresentation | null;
     accessAcknowledgedAt?: Date | null;
     accessAcknowledgedBy?: string | null;
   },
-): Promise<{ id: string }> {
+): Promise<{ id: string; channelRef: string }> {
   const [row] = await db
     .insert(serviceChannel)
-    .values({ serviceId, apiKeyId, label, mode, ...publication })
-    .returning({ id: serviceChannel.id });
+    // Every channel gets its runtime URL token at birth — the derived endpoint
+    // `/mcp/runtime/{channelRef}` exists as soon as the row does, with no
+    // separate provisioning step to fail.
+    .values({ serviceId, apiKeyId, label, mode, channelRef: mintChannelRef(), ...publication })
+    .returning({ id: serviceChannel.id, channelRef: serviceChannel.channelRef });
   return row!;
 }
 
@@ -375,6 +382,7 @@ export async function updateServiceChannel(
     apiKeyId: string;
     label: string;
     mode: ServiceChannelMode;
+    credentialMode: ServiceChannelCredentialMode;
     publicationTarget: ProvisionGrantTarget | null;
     publicationPresentation: ServicePublicationPresentation | null;
     lastOperation: "publish" | "sync" | "unpublish" | null;

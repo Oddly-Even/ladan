@@ -243,6 +243,14 @@ export type ServiceAttachChannel = z.infer<typeof ServiceAttachChannelSchema>;
 export type ServiceChannelMode = ServiceAttachChannel["mode"];
 
 /**
+ * How callers authenticate at a channel's runtime URL
+ * (`/mcp/runtime/{channelRef}`). Set at publish from the destination choice:
+ * a destination that brokers per-user SSO tokens gets `enterprise_oauth`,
+ * everything else installs the channel's static bearer.
+ */
+export type ServiceChannelCredentialMode = "api_key" | "enterprise_oauth";
+
+/**
  * The build wizard's one-shot declaration: name + purpose from the operator's
  * goal, the applied spaces as knowledge. Slug is derived (and deduped)
  * server-side; channels are attached separately by the expose step.

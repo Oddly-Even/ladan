@@ -3401,6 +3401,26 @@ export const serviceChannel = pgTable(
     /** Operator-facing label ("Eneo — analysrummet"), independent of the grant name. */
     label: text("label").notNull(),
     /**
+     * Opaque, URL-safe public token — the `{channelRef}` in
+     * `/mcp/runtime/{channelRef}`, this channel's derived MCP endpoint. NOT the
+     * row's uuid: the URL is handed to an integration, so it must leak no
+     * internal identifier and stay re-pointable. Minted by `mintChannelRef()`
+     * (`src/lib/runtime/channel-ref.ts`). See docs/runtime-endpoint.md.
+     */
+    channelRef: text("channel_ref").notNull(),
+    /**
+     * How callers authenticate at this channel's runtime URL, set at publish
+     * from the destination choice:
+     *   - `api_key`          — the integration installs the channel's own
+     *     bearer. Also serves the REST/OpenAPI projection.
+     *   - `enterprise_oauth` — the destination brokers per-user tokens against
+     *     Ladan's embedded AS, with the channel URL as the OAuth audience. The
+     *     channel's grant supplies the ceiling and the ABAC bindings.
+     */
+    credentialMode: text("credential_mode", { enum: ["api_key", "enterprise_oauth"] })
+      .notNull()
+      .default("api_key"),
+    /**
      * Operator intent. This must not be inferred from whether provisioning has
      * succeeded: a managed channel that is waiting is still a managed channel,
      * not a direct MCP connection.
@@ -3443,6 +3463,7 @@ export const serviceChannel = pgTable(
   },
   (t) => [
     uniqueIndex("service_channel_api_key_uq").on(t.apiKeyId),
+    uniqueIndex("service_channel_ref_uq").on(t.channelRef),
     index("service_channel_service_idx").on(t.serviceId),
   ],
 );
