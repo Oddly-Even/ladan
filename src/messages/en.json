@@ -3680,21 +3680,29 @@
       "behaviorLede": "What the service may do. The policy applies to every channel — you change it in one place.",
       "behavior": {
         "group": {
-          "knowledge": "Knowledge",
-          "dataset": "Datasets",
-          "tools": "Tools"
+          "answerFromKnowledge": "Answer from knowledge",
+          "analyzeFiles": "Analyze attached files",
+          "transcribeAudio": "Transcribe audio",
+          "queryDatasets": "Query datasets",
+          "maintainKnowledge": "Receive and maintain knowledge",
+          "monitoredSources": "Monitored sources and e-services",
+          "searchOpenData": "Search open data"
         },
         "groupDescription": {
-          "knowledge": "Answers with retrieval from attached collections, with source citations.",
-          "dataset": "Direct questions against structured data in attached datasets.",
-          "tools": "Lets the service act through connected tools — file workbench, audio, feeds, and e-services."
+          "answerFromKnowledge": "Answers by retrieving from the attached knowledge spaces, with citations.",
+          "analyzeFiles": "Reads files the caller attaches in the conversation. Nothing is retained.",
+          "transcribeAudio": "Turns speech into text in attached audio files and answers on the content.",
+          "queryDatasets": "Direct queries against structured data in attached datasets.",
+          "maintainKnowledge": "Lets the service accept new documents and add them to its knowledge durably.",
+          "monitoredSources": "Searches monitored feeds and the municipality's e-services.",
+          "searchOpenData": "Searches open data portals outside Ladan."
         },
         "lastGroupLocked": "At least one behavior must stay enabled.",
         "toastUpdated": "Behavior updated.",
         "toastErrorFallback": "Behavior could not be updated.",
         "datasetHint": {
-          "text": "{count, plural, one {# dataset or tabular file is connected} other {# datasets or tabular files are connected}} to the service's knowledge, but Datasets is off. Without the capability the service cannot query structured data directly.",
-          "cta": "Turn on Datasets"
+          "text": "{count, plural, one {# dataset or table file is attached} other {# datasets or table files are attached}} to the service's knowledge, but the \"Query datasets\" behavior is off. Without it the service cannot query structured data directly.",
+          "cta": "Turn on Query datasets"
         }
       },
       "behaviorSyncNote": "Policy changes update the channels' grants automatically.",

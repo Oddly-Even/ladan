@@ -3655,21 +3655,29 @@
       "behaviorLede": "Vad tjänsten får göra. Policyn gäller varje kanal — du ändrar den på ett ställe.",
       "behavior": {
         "group": {
-          "knowledge": "Kunskap",
-          "dataset": "Dataset",
-          "tools": "Verktyg"
+          "answerFromKnowledge": "Svara utifrån kunskap",
+          "analyzeFiles": "Analysera bifogade filer",
+          "transcribeAudio": "Transkribera ljud",
+          "queryDatasets": "Fråga datamängder",
+          "maintainKnowledge": "Ta emot och underhålla kunskap",
+          "monitoredSources": "Bevakade källor och e-tjänster",
+          "searchOpenData": "Söka öppna data"
         },
         "groupDescription": {
-          "knowledge": "Svarar med hämtning ur kopplade kunskapsytor, med källhänvisning.",
-          "dataset": "Direktfrågor mot strukturerad data i kopplade dataset.",
-          "tools": "Låter tjänsten agera via anslutna verktyg — filarbetsyta, ljud, flöden och e-tjänster."
+          "answerFromKnowledge": "Svarar med hämtning ur kopplade kunskapsytor, med källhänvisning.",
+          "analyzeFiles": "Läser filer som anroparen bifogar i samtalet. Inget sparas.",
+          "transcribeAudio": "Gör tal till text i bifogade ljudfiler och svarar på innehållet.",
+          "queryDatasets": "Direktfrågor mot strukturerad data i kopplade dataset.",
+          "maintainKnowledge": "Låter tjänsten ta emot nya dokument och lägga dem i kunskapen varaktigt.",
+          "monitoredSources": "Söker i bevakade flöden och kommunens e-tjänster.",
+          "searchOpenData": "Söker i öppna dataportaler utanför Ladan."
         },
         "lastGroupLocked": "Minst ett beteende måste vara aktivt.",
         "toastUpdated": "Beteendet uppdaterades.",
         "toastErrorFallback": "Beteendet kunde inte uppdateras.",
         "datasetHint": {
-          "text": "{count, plural, one {# dataset eller tabellfil är kopplad} other {# dataset eller tabellfiler är kopplade}} till tjänstens kunskap, men Dataset är avstängt. Utan förmågan kan tjänsten inte ställa direktfrågor mot strukturerad data.",
-          "cta": "Slå på Dataset"
+          "text": "{count, plural, one {# dataset eller tabellfil är kopplad} other {# dataset eller tabellfiler är kopplade}} till tjänstens kunskap, men beteendet \"Fråga datamängder\" är avstängt. Utan det kan tjänsten inte ställa direktfrågor mot strukturerad data.",
+          "cta": "Slå på Fråga datamängder"
         }
       },
       "behaviorSyncNote": "Policyändringar uppdaterar kanalernas åtkomster automatiskt.",
