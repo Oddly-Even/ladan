@@ -796,7 +796,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {channel.lastOperationError && !channel.grantRevoked && canManageChannels ? (
+                      {/* Drift gets the same button as a failed push, because it
+                          is the same fix: re-push the recorded destination. An
+                          "Out of sync" badge with no action next to it leaves
+                          the operator with a problem and no verb. */}
+                      {(channel.lastOperationError || channel.deliveryState === "outOfSync") &&
+                      !channel.grantRevoked &&
+                      canManageChannels ? (
                         <RetryPublicationButton slug={detail.slug} apiKeyId={channel.apiKeyId} />
                       ) : null}
                       {canManageChannels ? (

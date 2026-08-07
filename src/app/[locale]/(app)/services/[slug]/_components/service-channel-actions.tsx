@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * Per-channel ⋯ menu on the service page. Rotate, unpublish, and detach live
- * here — never as top-level buttons — with their guards visible inline. Rotate
- * is direct-MCP only (the reveal hands the operator the new key one time, the
- * promise the destination step makes); unpublish is the active-channel verb
+ * Per-channel ⋯ menu on the service page. Sync, rotate, unpublish, and detach
+ * live here — never as top-level buttons — with their guards visible inline.
+ * Sync is managed-integration only (re-push the recorded destination, the
+ * remedy for a drifted channel; direct MCP is inbound-only and has nothing to
+ * push). Rotate is direct-MCP only (the reveal hands the operator the new key
+ * one time, the promise the destination step makes); unpublish is the active-channel verb
  * (tear down downstream provisioning, revoke the dedicated grant, remove the
  * channel); detach only cleans up an already revoked channel link and never
  * touches the grant.
@@ -25,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   detachServiceChannelAction,
+  retryServiceChannelAction as syncServiceChannel,
   rotateServiceChannelAction,
   unpublishServiceChannelAction,
 } from "@/app/actions/services";
@@ -54,6 +57,27 @@ export function ChannelRowMenu({
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [credential, setCredential] = useState<RevealedCredential | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Re-push the recorded destination. Idempotent and non-destructive, so it
+  // needs no confirmation — it is the remedy for a drifted channel and the
+  // "just make it match" verb when the operator is unsure.
+  async function onSync() {
+    setBusy(true);
+    try {
+      const detail = await syncServiceChannel(slug, apiKeyId);
+      const channel = detail.channels.find((c) => c.apiKeyId === apiKeyId);
+      if (channel?.lastOperationError) {
+        toast.error(t("publication.retryFailed"), { description: channel.lastOperationError });
+      } else {
+        toast.success(t("publication.retrySucceeded"));
+      }
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function onRotate() {
     setBusy(true);
@@ -112,6 +136,21 @@ export function ChannelRowMenu({
           }
         />
         <DropdownMenuContent align="end" className="w-72">
+          {mode === "managed_integration" ? (
+            <DropdownMenuItem
+              disabled={busy || !active}
+              onClick={() => void onSync()}
+              className="items-start gap-2.5 px-2.5 py-2 whitespace-normal"
+            >
+              <RefreshCw aria-hidden className="mt-0.5 size-4" />
+              <span className="grid gap-0.5">
+                <span className="text-[14px] leading-tight font-medium">{t("syncChannel")}</span>
+                <span className="text-muted-foreground text-[12px] leading-snug">
+                  {t("syncChannelHint")}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          ) : null}
           {mode === "direct_mcp" ? (
             <DropdownMenuItem
               disabled={busy || !active}

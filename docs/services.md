@@ -107,6 +107,8 @@ Credential rotation is mode-aware (`rotate_service_channel`): a direct MCP chann
 
 Unpublish is mode-aware too: managed integrations tear down provisioning, revoke, and detach; direct MCP revokes and detaches.
 
+Re-push (`retry_service_channel`) is the remedy for both a failed publication and a drifted channel. It re-provisions when a binding already exists and publishes when one does not, so the operator has one verb for "make the destination match the service". The service page offers it two ways on a managed channel: inline next to the row whenever the channel carries an operation error or reads **Out of sync**, and always from the row's ⋯ menu. It is idempotent, so it asks for no confirmation. A direct MCP channel is inbound-only and has nothing to push, so it gets rotate instead.
+
 Destructive guards on shared infrastructure:
 
 - A collection cannot be deleted while any service declares it as knowledge (`COLLECTION_SERVICE_ATTACHED`).

@@ -3682,7 +3682,9 @@
           "access": "Åtkomstgränsen är bekräftad"
         }
       },
-      "editBehaviorNote": "Beteende — vad tjänsten får göra — ändras med reglagen under Beteende på tjänstesidan."
+      "editBehaviorNote": "Beteende — vad tjänsten får göra — ändras med reglagen under Beteende på tjänstesidan.",
+      "syncChannel": "Synkronisera nu",
+      "syncChannelHint": "Skickar tjänstens kunskap och förmågor till destinationen igen. Använd när kanalen är ur synk."
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",

@@ -3707,7 +3707,9 @@
           "access": "Access boundary is acknowledged"
         }
       },
-      "editBehaviorNote": "Behaviour — what the service may do — is changed with the switches under Behaviour on the service page."
+      "editBehaviorNote": "Behaviour — what the service may do — is changed with the switches under Behaviour on the service page.",
+      "syncChannel": "Sync now",
+      "syncChannelHint": "Pushes the service's knowledge and functions to the destination again. Use when the channel is out of sync."
     },
     "builder": {
       "eyebrow": "Service builder",
