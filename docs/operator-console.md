@@ -16,12 +16,12 @@ the ⌘K palette), `src/app/[locale]/(app)/_components/chain-strip.tsx`,
 
 ## Navigation hierarchy
 
-| Level                  | Pages                                                                                   | Operator meaning                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Level                  | Pages                                                                                   | Operator meaning                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Services               | `/services`                                                                             | Create, publish, test, update, and repair complete knowledge services. This is the default starting point. |
-| Activity and attention | `/`, `/insights`, `/evaluations`, `/observability`                                      | What needs attention and how live services are performing.                                          |
-| Advanced configuration | `/sources`, `/collections`, `/tags`, `/api-keys`, `/prompts`, endpoint registries, flow | Reusable knowledge packages and low-level control-plane troubleshooting.                            |
-| System settings        | integrations, providers, users, status, costs, audit, privacy, settings                 | Deployment-wide configuration and governance.                                                       |
+| Activity and attention | `/`, `/insights`, `/evaluations`, `/observability`                                      | What needs attention and how live services are performing.                                                 |
+| Advanced configuration | `/sources`, `/collections`, `/tags`, `/api-keys`, `/prompts`, endpoint registries, flow | Reusable knowledge packages and low-level control-plane troubleshooting.                                   |
+| System settings        | integrations, providers, users, status, costs, audit, privacy, settings                 | Deployment-wide configuration and governance.                                                              |
 
 The command palette follows the same hierarchy. Its primary creation action is
 **Create knowledge service** and routes to `/services/new`. The former goal funnel and
@@ -106,6 +106,7 @@ Code identifiers keep their historical names (`deliveries` in
   or provider config; the per-channel runtime endpoint URL renders only for
   operators who can manage grants. Operators with grant rights also get a
   "Matrisvy" header action to `/api-keys/matrix` (also reachable via ⌘K).
+
 - **Topic map** (collection page → Ämnen tab) — each space's mined
   `space_topic` aggregate as a drillable tree: topic → sub-topics → most
   central documents, with per-topic document counts and freshness. Built by
