@@ -49,20 +49,33 @@ function stubEneo() {
       mcp_servers: { id: string }[];
       mcp_tools: { tool_id: string; is_enabled: boolean }[];
       prompt: { text: string } | null;
+      // The assistant's OWN knowledge, which the steering prompt must defer to.
+      groups?: { name: string }[];
+      knowledge_mode?: "tool" | "inject";
     }
   >();
   let seq = 0;
   const log: string[] = [];
 
-  // Seed one space with one existing assistant (the attach-to-existing main path).
-  // The assistant carries an operator-authored prompt so we can assert Ladan's
-  // fenced section is spliced in without clobbering it.
+  // Seed one space with two existing assistants (the attach-to-existing main
+  // path). Both carry an operator-authored prompt so we can assert Ladan's fenced
+  // section is spliced in without clobbering it. `as1` holds no knowledge of its
+  // own; `as2` has an Eneo collection in on-demand (tool) mode, so its built-in
+  // knowledge tools must keep precedence over ours.
   spaces.set("sp1", { id: "sp1", mcp_servers: [] });
   assistants.set("as1", {
     id: "as1",
     mcp_servers: [],
     mcp_tools: [],
     prompt: { text: "Operator base prompt." },
+  });
+  assistants.set("as2", {
+    id: "as2",
+    mcp_servers: [],
+    mcp_tools: [],
+    prompt: { text: "Du är HR-assistenten." },
+    groups: [{ name: "HR-handboken" }],
+    knowledge_mode: "tool",
   });
 
   const fn = vi.fn(async (rawUrl: string, init?: RequestInit) => {
@@ -263,6 +276,15 @@ describe("provisionGrantToSpace", () => {
     expect(promptText).toContain("Operator base prompt.");
     expect(promptText).toContain("LADAN KNOWLEDGE TOOLS");
     expect(promptText).toContain("USING THE AVAILABLE TOOLS");
+    // Written INTO an assistant Eneo owns: it never claims the assistant's
+    // identity, it defers to whatever knowledge tools the assistant has of its
+    // own, and it names the prefix Eneo gives our tools.
+    expect(promptText).not.toContain("You are an assistant for");
+    expect(promptText).not.toContain("You are a grounded assistant.");
+    expect(promptText).toContain("Tool precedence:");
+    expect(promptText).toContain("__<name>`");
+    // This assistant holds no knowledge itself, so no concrete deference block.
+    expect(promptText).not.toContain("This assistant already has its own knowledge attached");
 
     // Order: root register → space enable → assistant enable.
     const createIdx = stub.log.indexOf("POST /mcp-servers/");
@@ -287,6 +309,33 @@ describe("provisionGrantToSpace", () => {
     // The grant was rotated (the original cleartext is no longer valid).
     const reloaded = await loadApiKeyWithScope(grant.id);
     expect(reloaded?.revokedAt).toBeNull();
+  });
+
+  it("defers to the assistant's own on-demand knowledge tools when it has them", async () => {
+    // `as2` has an Eneo collection attached in knowledge_mode "tool", so Eneo
+    // gives it a loopback knowledge server whose tools it declares take
+    // precedence over every other server's. Ladan's block must name those and
+    // position itself as the additional layer — not compete for the same
+    // questions with its own same-named search_knowledge.
+    const stub = stubEneo();
+    const grant = await mintGrant();
+
+    await provisionGrantToSpace(grant.id, {
+      type: "eneo",
+      connectionId,
+      space: { mode: "existing", spaceId: "sp1" },
+      assistant: { mode: "existing", assistantId: "as2" },
+    });
+
+    const promptText = stub.assistant("as2")!.prompt!.text;
+    // The operator's persona survives, and ours never overwrites it.
+    expect(promptText).toContain("Du är HR-assistenten.");
+    expect(promptText).not.toContain("You are an assistant for");
+    // Concrete deference: the host's tools and sources are named.
+    expect(promptText).toContain("This assistant already has its own knowledge attached");
+    expect(promptText).toContain("knowledge__search_knowledge");
+    expect(promptText).toContain("Collection 'HR-handboken'");
+    expect(promptText).toContain("Search those first");
   });
 
   it("records a fingerprint, detects drift after a scope change, and clears it on re-sync", async () => {

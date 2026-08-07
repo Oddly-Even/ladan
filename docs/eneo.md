@@ -8,15 +8,16 @@ This integration is a self-contained module (`src/lib/eneo/**`) with its own adm
 
 ## Compatibility with released Eneo
 
-Parts of this integration target Eneo capabilities that exist only on unreleased Eneo branches. The matrix below states what runs against a released Eneo today. The same matrix is shown on Ladan ▸ Integrations ▸ Eneo, and the unreleased-dependent surfaces carry an **Experimental** label in the UI.
+The matrix below states what runs against a released Eneo today. The same matrix is shown on Ladan ▸ Integrations ▸ Eneo, and any surface with an unmet dependency carries an **Experimental** label in the UI.
 
-| Surface                                         | Status       | Needs                                                                                                                      |
-| ----------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Provision a grant to a space                    | Works today  | Eneo's spaces / assistants / mcp-servers APIs (released). Needs a [user-owned admin key](#eneo-api-key-permission-levels). |
-| Knowledge tools over provisioned servers        | Works today  | Plain `tools/call` (released)                                                                                              |
-| Steering prompt                                 | Works today  | Served via the MCP `instructions` field on provisioning; copy-paste from the grant page always works.                      |
-| File workbench from Eneo                        | Experimental | Eneo staging files or handing file URLs to tools, unreleased                                                               |
-| File ingest from Eneo chat (`ingest_documents`) | Experimental | Eneo handing signed file URLs to the model, unreleased                                                                     |
+| Surface                                         | Status        | Needs                                                                                                                                                                                   |
+| ----------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provision a grant to a space                    | Works today   | Eneo's spaces / assistants / mcp-servers APIs (released). Needs a [user-owned admin key](#eneo-api-key-permission-levels).                                                              |
+| Knowledge tools over provisioned servers        | Works today   | Plain `tools/call` (released)                                                                                                                                                           |
+| Steering prompt                                 | Works today   | Written into the assistant on provisioning; copy-paste from the grant page always works.                                                                                                |
+| Deferring to Eneo's own knowledge tools         | Works today   | Eneo [#538](https://github.com/eneo-ai/eneo/pull/538) / [#700](https://github.com/eneo-ai/eneo/pull/700) for the built-in tools. Ladan's prompt defers whether or not they are present. |
+| File workbench from Eneo                        | Needs storage | Eneo [#464](https://github.com/eneo-ai/eneo/pull/464) plus object storage configured, so an attachment gets a download URL                                                              |
+| File ingest from Eneo chat (`ingest_documents`) | Needs storage | Same: no stored original means extracted text only, and no URL to hand over                                                                                                             |
 
 `Source:` [`src/lib/eneo/compatibility.ts`](../src/lib/eneo/compatibility.ts).
 
@@ -116,6 +117,24 @@ A capable model left to itself answers org-specific questions from its training 
 
 The prompt is English (an LLM instruction, like tool descriptions). It tells the model to answer in the user's language, so Swedish end-users still get Swedish answers. `Source:` [`src/lib/mcp/steering-prompt.ts`](../src/lib/mcp/steering-prompt.ts), [`docs/consuming-servers.md`](./consuming-servers.md).
 
+### Coexisting with Eneo's own knowledge
+
+Eneo retrieves from its own attached knowledge. An assistant with collections, websites, or integration knowledge attached in `knowledge_mode: tool` gets a loopback MCP server exposing `search_knowledge`, `describe_source`, `read_source`, and `list_knowledge_sources`, plus a system-prompt block declaring that those built-in tools take precedence over every other server's, including servers whose tools carry similar names. Ladan ships a `search_knowledge` of its own, so a prompt written for a host with no knowledge would compete for the same questions.
+
+The version Ladan **writes into an assistant** is therefore built differently from the copy-paste one. It:
+
+- **never claims the assistant's identity.** No `You are an assistant for …` sentence. Ladan's section is appended after the operator's own prompt, so an identity line there would win on recency and replace the persona the operator wrote.
+- **puts Eneo's retrieval first.** Ladan's tools are declared an additional source: reach for them when the question falls outside the assistant's own sources, when Eneo's search returned nothing or answered only part, or when the task needs something only Ladan has. When the assistant already holds knowledge, the block names Eneo's tools and sources outright.
+- **names the tool prefix.** Eneo proxies a remote server's tools as `{sanitized_server_name}__{tool}`, so the block states the prefix once and tells the model to match on the suffix and never confuse a Ladan tool with a same-named built-in one.
+- **stops claiming every attachment.** Files go through Ladan's ingest tools when the file is tabular, is audio, was too large to be inlined, or when you want Ladan's citations. Otherwise the model answers from the text Eneo already inlined.
+- **does not dead-end.** An empty Ladan result sends the model on to the other tools that could cover the question, matching Eneo's own fallback rule, instead of reporting failure immediately.
+
+The copy-paste prompt and the MCP `instructions` field are unchanged by this — they target hosts Ladan knows nothing about.
+
+**Re-sync after changing the assistant's knowledge.** The block is generated from what the assistant held at provision time and does not refresh itself. The precedence rule ships unconditionally, so attaching an Eneo collection later still leaves the model correctly steered — but the concrete "your own sources are X, searchable with Y" paragraph only appears after a re-sync. Drift detection does not flag this: it compares the grant's own shape, not Eneo's state.
+
+`Source:` [`src/lib/eneo/steering-host.ts`](../src/lib/eneo/steering-host.ts), [`src/lib/mcp/steering-prompt.ts`](../src/lib/mcp/steering-prompt.ts).
+
 ## Managing Ladan data from Eneo
 
 Two paths let an Eneo assistant add and manage knowledge in Ladan. Both are delivered by provisioning a grant that reaches the **Management** (control-plane) endpoint.
@@ -128,17 +147,18 @@ A grant that reaches the Management server gives the Eneo assistant Ladan's oper
 
 `capture_document(collectionSlug, title, text)` saves a document's text into a collection in one call. It ensures a dedicated "Captured documents" push source and upserts the document (content-addressed, so re-capturing identical text is idempotent). It is the realistic file-drop ingest path: when an Eneo user attaches a file and asks to add it to the knowledge base, the assistant passes the text it sees.
 
-**Why text, not the original file:** Eneo inlines a file's _extracted text_ into the model context but never exposes a file id for the model to pass to a tool, and forwards no file reference to the remote MCP server. So a remote tool only receives the text the model relays, not the original bytes. Full-fidelity ingest is an [Eneo-side gap](#eneo-side-limitations). `Source:` [`captureDocumentCommand` in `src/lib/commands/sources.ts`](../src/lib/commands/sources.ts), [`captureDocumentToCollection` in `src/lib/data-sources/documents.ts`](../src/lib/data-sources/documents.ts).
+**Text or original bytes.** `capture_document` takes the text the model sees, which is all a remote tool used to receive. Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) changed that: an attachment whose original is durably stored is also surfaced to the model as a signed download URL, meant to be passed to a URL-accepting MCP tool. Ladan's ingest tools accept exactly that, so on a deployment with object storage configured the assistant can hand over the original file (PDF/DOCX/CSV fidelity) instead of relayed text, and the [steering prompt](#coexisting-with-eneos-own-knowledge) tells it to. `capture_document` remains the path for text the model composed or for a deployment without stored originals. `Source:` [`captureDocumentCommand` in `src/lib/commands/sources.ts`](../src/lib/commands/sources.ts), [`captureDocumentToCollection` in `src/lib/data-sources/documents.ts`](../src/lib/data-sources/documents.ts).
 
 ## Eneo-side limitations
 
 Best-practice integration capabilities Eneo lacks today. Each would let Ladan drop a workaround. Track them upstream in the Eneo repo.
 
-1. **File reference exposed to MCP tools.** Eneo inlines a file's extracted text into the prompt and never surfaces a `file_id` to the model or forwards file context to the remote server. Exposing a file reference (or proxying attached `file_id`s) would unblock **original-byte** ingest into Ladan (PDF/DOCX/CSV fidelity) instead of LLM-relayed text. _Workaround: `capture_document` (text only)._
-2. **First-class file-upload / ingest path.** Eneo leans on Ladan for durable document ingest. A native upload/ingest surface would make the data-management story symmetric.
-3. **Programmatic API-key creation.** `POST /api/v1/api-keys` is session-only, so Ladan can't self-provision the connection credential. _Workaround: operator pastes a user-owned admin key created in Eneo._
-4. **Webhooks / event subscriptions.** No generic event mechanism (only a SharePoint-specific webhook), so Ladan cannot react to "file uploaded" / "message sent". That reaction is required for any future Eneo-to-Ladan knowledge mirroring.
-5. **Forward user/tenant identity headers to remote MCP servers.** Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) would add this: per-server `forward_identity` sending `X-Eneo-User-*`, `X-Eneo-Role`, and `X-Eneo-Tenant-*` to the remote server, which would let one Ladan bearer enforce per-user access. Ladan does not consume these headers today (the end-user-identity path was removed); revisit when the PR lands in a released Eneo.
+1. **First-class file-upload / ingest path.** Eneo leans on Ladan for durable document ingest. A native upload/ingest surface would make the data-management story symmetric.
+2. **Programmatic API-key creation.** `POST /api/v1/api-keys` is session-only, so Ladan can't self-provision the connection credential. _Workaround: operator pastes a user-owned admin key created in Eneo._
+3. **Webhooks / event subscriptions.** No generic event mechanism (only a SharePoint-specific webhook), so Ladan cannot react to "file uploaded" / "message sent". That reaction is required for any future Eneo-to-Ladan knowledge mirroring.
+4. **Consuming forwarded identity headers.** Eneo [PR #542](https://github.com/eneo-ai/eneo/pull/542) added per-server `forward_identity`, sending `X-Eneo-User-*`, `X-Eneo-Role`, and `X-Eneo-Tenant-*` to the remote server. This is an open item on **Ladan's** side, not Eneo's: Ladan does not consume the headers today (the end-user-identity path was removed). Eneo never overwrites `Authorization`, so the identity is asserted rather than verified — an [SSO channel](#per-user-sso-provisioning-enterprise-endpoints) delivers a verified one through ID-JAG and is the better path where a shared IdP exists.
+
+**Closed:** file references to MCP tools. Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) surfaces each attachment's original as a signed download URL the model can hand to a URL-accepting tool, which is what Ladan's ingest tools take. It needs object storage configured on the Eneo side: with no stored original, Eneo passes extracted text only and mints no URL.
 
 ## Pulling knowledge from Eneo (design note)
 

@@ -2993,15 +2993,11 @@
     },
     "compat": {
       "title": "Kända förbehåll",
-      "subtitle": "Delar av integrationen kräver Eneo-stöd som ännu inte släppts. Allt annat fungerar mot ett släppt Eneo.",
+      "subtitle": "Ett förbehåll beror på hur Eneo är driftsatt. Allt annat fungerar mot ett släppt Eneo.",
       "rows": {
-        "fileWorkbench": {
-          "name": "Fråga en bifogad fil (tillfälligt)",
-          "note": "ställ frågor till, sammanfatta eller köra SQL mot en fil som bifogas i chatten, utan att spara den. Kräver att Eneo mellanlagrar bilagor och skickar fil-URL:er till verktygen."
-        },
-        "ingestFromChat": {
-          "name": "Indexera en bifogad fil (varaktigt)",
-          "note": "spara en fil som bifogas i chatten till kunskapsytan. Kräver att Eneo skickar signerade fil-URL:er till modellen."
+        "fileReferenceStorage": {
+          "name": "Bifogade filer i verktygen",
+          "note": "att fråga, sammanfatta eller indexera en fil som bifogas i chatten kräver att Eneo har objektlagring på plats. Utan sparat original skickar Eneo bara den uttolkade texten, ingen nedladdnings-URL att lämna vidare till verktygen."
         }
       }
     }

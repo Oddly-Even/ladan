@@ -50,7 +50,6 @@ import {
   removeLadanSection,
   upsertLadanSection,
 } from "@/lib/mcp/steering-prompt";
-import { resolveOrgContext } from "@/lib/openwebui/defaults";
 import {
   deleteBinding,
   findBindingForGrant,
@@ -62,6 +61,7 @@ import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { getConnectionPublic, loadConnectionSecret } from "./connection";
 import { createEneoClient, type EneoClient, type EneoMcpToolSetting } from "./client";
 import { defaultEneoServerName } from "./naming";
+import { eneoSteeringHost } from "./steering-host";
 import {
   getApprovedToolIds,
   loadEneoServerIndex,
@@ -268,14 +268,19 @@ export async function provisionGrantToSpace(
       assistant.mcp_tools ?? [],
       toolIds.map((tool_id) => ({ tool_id, is_enabled: true })),
     );
-    // Steer the assistant to USE the tools (the same per-grant prompt OWUI gets):
-    // add/refresh ONLY Ladan's fenced section in the assistant's system prompt so
-    // any operator-authored prompt around it is preserved. Eneo's `prompt.text`
-    // replaces the whole prompt, so we splice into the current text.
-    const org = await resolveOrgContext();
+    // Steer the assistant to USE the tools: add/refresh ONLY Ladan's fenced
+    // section in the assistant's system prompt so any operator-authored prompt
+    // around it is preserved. Eneo's `prompt.text` replaces the whole prompt, so
+    // we splice into the current text.
+    //
+    // Unlike the copy-paste prompt, this one is written INTO an assistant Eneo
+    // owns, so it gets the host descriptor built from the assistant we just
+    // fetched: Eneo's own on-demand knowledge tools keep precedence, the tool
+    // prefix is spelled out, and the block stops claiming the assistant's
+    // identity. (`orgName` is deliberately dropped — the host owns the persona.)
     const steeringPrompt = buildAssistantSteeringPrompt({
       toolKinds: [...(await effectiveToolKindsForApiKey(apiKeyId))],
-      orgName: org.organizationName || undefined,
+      host: eneoSteeringHost(assistant, defaultEneoServerName(channel.serviceName)),
     });
     const currentPrompt = typeof assistant.prompt?.text === "string" ? assistant.prompt.text : "";
     await client.updateAssistant(assistantId, {

@@ -4,10 +4,10 @@ import { ENEO_CAVEATS } from "@/lib/eneo/compatibility";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 /**
- * Known caveats of the Eneo integration: the few surfaces that depend on
- * unreleased Eneo support, so an operator sees up front what won't work yet.
- * The everyday paths work against a released Eneo and aren't listed. Data lives
- * in src/lib/eneo/compatibility.ts.
+ * Known caveats of the Eneo integration: the few surfaces whose behaviour
+ * depends on how the Eneo side is deployed, so an operator sees up front what
+ * needs checking. The everyday paths work against a released Eneo and aren't
+ * listed. Data lives in src/lib/eneo/compatibility.ts.
  */
 export async function CompatibilityCard() {
   const t = await getTranslations("Eneo.compat");

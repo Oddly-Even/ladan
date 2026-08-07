@@ -113,6 +113,122 @@ describe("buildAssistantSteeringPrompt", () => {
   });
 });
 
+describe("buildAssistantSteeringPrompt — host-aware output", () => {
+  const HOST_KINDS = ["search_knowledge", "describe_scope", "ingest_url", "file_workbench_qa"];
+
+  it("without a host, the prompt is unchanged — the copy-paste and MCP instructions surfaces", () => {
+    // Regression pin: `host` is the only thing that may shift these outputs, so a
+    // host-less build must keep the exact wording those two surfaces ship today.
+    const out = buildAssistantSteeringPrompt({ toolKinds: HOST_KINDS, orgName: "Kommun X" });
+    expect(out).toContain("You are an assistant for Kommun X.");
+    expect(out).toContain("If the tools return nothing useful, say so plainly");
+    expect(out).toContain('call the "what_i_can_help_with" tool and present the knowledge spaces');
+    expect(out).toContain("ingest each file's URL with the server's ingest tool");
+    expect(out).not.toContain("Tool precedence:");
+    expect(out).not.toContain("Tool names below are written unprefixed.");
+  });
+
+  it("with a host, drops the identity sentence and never carries the org name", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["search_knowledge"],
+      orgName: "Kommun X",
+      host: { serverLabel: "Ladan · Bygglov" },
+    });
+    expect(out).not.toContain("You are an assistant for");
+    expect(out).not.toContain("You are a grounded assistant.");
+    expect(out).not.toContain("Kommun X");
+    expect(out).toContain('These instructions cover the knowledge tools from "Ladan · Bygglov".');
+    expect(out).toContain("they do not describe what the assistant is");
+    // The grounding body itself survives — that is the point of the block.
+    expect(out).toContain("USING THE AVAILABLE TOOLS");
+  });
+
+  it("emits the precedence rule for every host, even one holding no knowledge", () => {
+    // Unconditional on purpose: the operator can attach knowledge after we
+    // provisioned, and this pushed text does not refresh itself.
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["search_knowledge"],
+      host: { ownKnowledge: "none" },
+    });
+    expect(out).toContain("Tool precedence:");
+    expect(out).toContain("ADDITIONAL source, not a replacement");
+    expect(out).toContain("Similar names do not make two tools the same tool");
+    expect(out).not.toContain("This assistant already has its own knowledge attached");
+    expect(out).not.toContain("may already have passages from its own knowledge sources");
+  });
+
+  it("names the host's own knowledge tools and sources in tool mode", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["search_knowledge"],
+      host: {
+        ownKnowledge: "tools",
+        ownKnowledgeToolNames: ["knowledge__search_knowledge", "knowledge__describe_source"],
+        ownKnowledgeLabels: ["Collection 'HR'", "Website 'intranet'"],
+      },
+    });
+    expect(out).toContain("This assistant already has its own knowledge attached");
+    expect(out).toContain("knowledge__search_knowledge, knowledge__describe_source");
+    expect(out).toContain("Collection 'HR'; Website 'intranet'");
+    expect(out).toContain("Search those first");
+  });
+
+  it("notes pre-injected passages in inject mode", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["search_knowledge"],
+      host: { ownKnowledge: "injected", ownKnowledgeLabels: ["Collection 'HR'"] },
+    });
+    expect(out).toContain("may already have passages from its own knowledge sources");
+    expect(out).not.toContain("This assistant already has its own knowledge attached");
+  });
+
+  it("states the tool-name prefix once when the host renames our tools", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["search_knowledge"],
+      host: { toolNamePrefix: "ladan___bygglov" },
+    });
+    expect(out).toContain("`ladan___bygglov__<name>`");
+    expect(out).toContain("match on the suffix");
+  });
+
+  it("stops the dead-end when the host has other tools that could cover the question", () => {
+    const out = buildAssistantSteeringPrompt({ toolKinds: ["search_knowledge"], host: {} });
+    expect(out).toContain(
+      "after you have also tried the other tools that could legitimately cover",
+    );
+  });
+
+  it("scopes the describe_scope add-on to this server under a host", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["search_knowledge", "describe_scope"],
+      host: { ownKnowledge: "tools" },
+    });
+    expect(out).toContain('"what_i_can_help_with" describes only what THIS server reaches');
+    expect(out).toContain("never present this server's answer as the assistant's whole scope");
+    expect(out).not.toContain("If the user asks what you can help with, what you know about, or");
+  });
+
+  it("routes only the files the host cannot handle itself, via its download URL", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["ingest_url", "file_workbench_qa"],
+      host: { fileReferenceUrls: true },
+    });
+    expect(out).toContain("An attachment may come with a download URL");
+    expect(out).toContain("prefer the assistant's own file-reading tool when it has one");
+    expect(out).toContain("when the file is tabular, is audio, was too large to be inlined");
+    // The blanket "ingest every attachment" instruction is gone.
+    expect(out).not.toContain("ingest each file's URL with the server's ingest tool");
+  });
+
+  it("omits the download-URL sentence for a host that cannot hand out file URLs", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["ingest_url", "file_workbench_qa"],
+      host: { fileReferenceUrls: false },
+    });
+    expect(out).not.toContain("An attachment may come with a download URL");
+    expect(out).toContain("The user may attach files.");
+  });
+});
+
 describe("Ladan prompt section markers", () => {
   it("upsert appends a marked section to an empty or operator prompt", () => {
     expect(upsertLadanSection("", "GEN")).toBe(`${LADAN_PROMPT_BEGIN}\nGEN\n${LADAN_PROMPT_END}`);

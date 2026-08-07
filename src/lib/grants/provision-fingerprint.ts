@@ -31,7 +31,8 @@ import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { resolveOpenWebUiContent } from "@/lib/openwebui/content";
-import { resolveOrgContext } from "@/lib/openwebui/defaults";
+import { defaultEneoServerName } from "@/lib/eneo/naming";
+import { eneoSteeringHostBase } from "@/lib/eneo/steering-host";
 import type { GrantProvisionSnapshot } from "@/lib/db/schema";
 import type { GrantTargetBinding, GrantTargetType } from "./target-bindings";
 
@@ -43,23 +44,17 @@ import type { GrantTargetBinding, GrantTargetType } from "./target-bindings";
 export type ProvisionCanonical = GrantProvisionSnapshot;
 
 /**
- * The grant-independent reads a canonical needs (each vendor's org name).
- * Hoisted so a batch drift check loads them once instead of per grant.
+ * The grant-independent reads a canonical needs (OpenWebUI's org name — Eneo's
+ * block no longer carries one, since the host owns its assistant's identity).
+ * Hoisted so a batch drift check loads it once instead of per grant.
  */
 type ProvisionContext = {
   owuiOrgName: string | undefined;
-  eneoOrgName: string | undefined;
 };
 
 async function loadProvisionContext(targetTypes: Set<GrantTargetType>): Promise<ProvisionContext> {
-  const [owui, eneo] = await Promise.all([
-    targetTypes.has("openwebui") ? resolveOpenWebUiContent() : null,
-    targetTypes.has("eneo") ? resolveOrgContext() : null,
-  ]);
-  return {
-    owuiOrgName: owui?.organizationName,
-    eneoOrgName: eneo ? eneo.organizationName || undefined : undefined,
-  };
+  const owui = targetTypes.has("openwebui") ? await resolveOpenWebUiContent() : null;
+  return { owuiOrgName: owui?.organizationName };
 }
 
 async function buildCanonicalWithContext(
@@ -108,9 +103,16 @@ async function buildCanonicalWithContext(
     const spaces = await describeScope(grant.collectionIds ?? []);
     canonical.chips = [...new Set(spaces.flatMap((s) => s.example_questions))].sort();
   } else if (targetType === "eneo") {
+    // Eneo's block is written INTO an assistant Eneo owns, so it is built from a
+    // host descriptor rather than an org name. Only the GRANT-derived half is
+    // canonicalized (`eneoSteeringHostBase`): the rest — whether the assistant
+    // has its own knowledge attached, and in which mode — is the host's state,
+    // not the grant's, and folding it in would both require a network read here
+    // and redefine drift as "the remote changed". A re-sync after changing the
+    // assistant's knowledge is the documented remedy for that half.
     canonical.steering = buildAssistantSteeringPrompt({
       toolKinds,
-      orgName: ctx.eneoOrgName,
+      host: eneoSteeringHostBase(defaultEneoServerName(channelCanon.name)),
     });
   }
 

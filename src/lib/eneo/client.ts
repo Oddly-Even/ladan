@@ -148,8 +148,13 @@ export type EneoSpace = {
 
 /**
  * An Eneo assistant (`AssistantPublic`). Loose — we read id, name, the MCP wiring,
- * and the current system prompt (`prompt.text`) so we can refresh only Ladan's
- * fenced section without clobbering the operator's prompt.
+ * the current system prompt (`prompt.text`) so we can refresh only Ladan's fenced
+ * section without clobbering the operator's prompt, and the assistant's OWN
+ * knowledge (so the steering prompt can defer to it — see `steering-host.ts`).
+ *
+ * The knowledge fields are optional: an Eneo predating on-demand knowledge
+ * retrieval omits `knowledge_mode`, and we degrade to "the host retrieves its own
+ * knowledge by injection" rather than failing.
  */
 export type EneoAssistant = {
   id: string;
@@ -158,6 +163,14 @@ export type EneoAssistant = {
   mcp_tools?: EneoMcpToolSetting[];
   /** The assistant's current system prompt (`PromptPublic`); we read `.text`. */
   prompt?: { text?: string; [key: string]: unknown } | null;
+  /** Eneo collections attached to the assistant (`AssistantPublic.groups`). */
+  groups?: { id?: string; name?: string }[];
+  /** Crawled websites attached to the assistant. */
+  websites?: { id?: string; name?: string | null; url?: string }[];
+  /** Integration-sourced knowledge (SharePoint, Confluence, …) attached to it. */
+  integration_knowledge_list?: { id?: string; name?: string }[];
+  /** `tool` = on-demand knowledge tools; `inject` = passages packed per turn. */
+  knowledge_mode?: "tool" | "inject";
   [key: string]: unknown;
 };
 

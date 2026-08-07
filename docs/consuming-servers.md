@@ -106,6 +106,8 @@ on the SAME server. A file id only works on the server it was ingested on.
 
 Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and hands the resulting temp URL to the model. The model ingests it server-side. The host never ingests. See [File uploads and file-workbench](./file-workbench.md). When you wire **two or more upload-capable servers** into one client, Ladan auto-scopes each server's ingest/qa descriptions so the model tells them apart. See [Multiple upload-capable servers on one client](./mcp-servers.md#multiple-upload-capable-servers-on-one-client).
 
+**If your host handles attachments itself** (it inlines their extracted text, or offers its own file-reading tool), narrow this add-on instead of pasting it as-is: routing every attachment through ingest overrides handling the host already does well. Use the ingest path when the file is tabular, is audio, was too large to be inlined, or when you want the tools' citations — and answer from the inlined text otherwise. When the host also surfaces a **download URL** per attachment, that URL is what you pass to the ingest tool. Ladan emits this narrowed wording automatically when it provisions into such a host.
+
 ### Add-on: audio (`audio-transcription`)
 
 Paste for an `audio-transcription` server.
@@ -131,6 +133,39 @@ tool) instead of asking the user to upload it again.
 ```
 
 The URI is the contract: any host holding the server's bearer routes a `resource_link` to another tool, or even to a different Ladan server. See [Reusing one file across servers](./file-workbench.md#reusing-one-file-across-servers).
+
+### Add-on: coexisting with the host's own knowledge
+
+Paste when the host you are pasting into **retrieves knowledge of its own** alongside the Ladan server: it has its own attached collections, its own search tool, or it packs retrieved passages into the prompt for you. Without this, two retrieval paths compete for the same questions, and the base prompt's "call the most relevant tool" gives the model no way to choose.
+
+```text
+These instructions cover the knowledge tools from "[server label]". They ADD to this
+assistant's own instructions and persona — they do not replace them, and they do not
+describe what the assistant is.
+
+Tool precedence: if this assistant has knowledge tools of its own, those come FIRST for
+anything its own sources could cover, and its own rules for them govern. The tools
+described here are an ADDITIONAL source, not a replacement — reach for them when the
+question falls outside the assistant's own sources, when its own search returned nothing or
+answered only part of the question, or when the task needs a capability only these tools
+have. Similar names do not make two tools the same tool: never substitute one described
+here for the assistant's built-in one.
+```
+
+Two adjustments go with it:
+
+- **Drop the identity sentence** from the [base prompt](#base-prompt-always-paste). `You are an assistant for [organization]` overwrites a persona the host already set, especially when this block lands after the host's own prompt and wins on recency. Keep the rest of the base prompt — the grounding instruction is still the point.
+- **Replace the dead-end clause.** "If the tools return nothing useful, say so plainly instead of inventing facts" becomes "…instead of inventing facts — after you have also tried the other tools that could legitimately cover the question", so an empty result routes the model on rather than ending the answer.
+
+If the host **renames** the server's tools (many proxying hosts prefix them, e.g. `myserver__search_knowledge`), state that once rather than rewriting every add-on:
+
+```text
+Tool names below are written unprefixed. This assistant shows them as
+`[prefix]__<name>` — match on the suffix, and never confuse them with a same-named tool
+from a different server.
+```
+
+Ladan generates all of this for you when it **provisions** into such a host, because it can read what that host holds. Eneo is the worked example: see [Coexisting with Eneo's own knowledge](./eneo.md#coexisting-with-eneos-own-knowledge). `Source:` [`src/lib/mcp/steering-prompt.ts`](../src/lib/mcp/steering-prompt.ts).
 
 ### Add-on: progressive discovery
 

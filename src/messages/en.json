@@ -3018,15 +3018,11 @@
     },
     "compat": {
       "title": "Known caveats",
-      "subtitle": "A few surfaces need unreleased Eneo support. Everything else works against a released Eneo.",
+      "subtitle": "One caveat depends on how Eneo is deployed. Everything else works against a released Eneo.",
       "rows": {
-        "fileWorkbench": {
-          "name": "Ask an attached file (temporary)",
-          "note": "question, summarize, or run SQL against a file attached in chat, without saving it. Needs Eneo to stage attachments and hand file URLs to the tools."
-        },
-        "ingestFromChat": {
-          "name": "Index an attached file (durable)",
-          "note": "save a file attached in chat into the knowledge space. Needs Eneo to hand signed file URLs to the model."
+        "fileReferenceStorage": {
+          "name": "Attached files in the tools",
+          "note": "questioning, summarizing, or indexing a file attached in chat needs Eneo to have object storage configured. With no stored original Eneo passes only the extracted text, so there is no download URL to hand to the tools."
         }
       }
     }
