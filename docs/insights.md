@@ -62,7 +62,7 @@ The `/fix` (`/åtgärda`) prompt recipe drives the flow from chat: list the gaps
 
 ## Space-topic mining
 
-The insights machinery also powers the **space topic map**: a background job that clusters each knowledge space's document vectors (averaged per document from the Tier-2 embedding tables) with spherical k-means, splits oversized clusters one level down, and labels every cluster in Swedish and English with one helper-model call from the most central documents' titles. The result is 5–100 `space_topic` rows per space — the drillable "Ämnen" tab on the collection page and the topic altitude in the Flöde lens. See [Operator console IA](./operator-console.md).
+The insights machinery also powers the **space topic map**: a background job that clusters each knowledge space's document vectors (averaged per document from the Tier-2 embedding tables) with spherical k-means, splits oversized clusters one level down, and labels every cluster in Swedish and English with one helper-model call from the most central documents' titles. The result is 5–100 `space_topic` rows per space — the drillable "Ämnen" tab on the collection page. See [Operator console IA](./operator-console.md).
 
 It runs daily on the `worker-eval` worker plus a debounced per-collection re-mine after content changes, and skips any space whose ready-document set is unchanged. Spaces under 8 documents get no topics. Labeling cost is recorded under the `topic-label` call phase and rolls up into the same `insights` feature bucket, toggle, and cap as gap mining. With no helper model configured, topics still record, labeled by their most central document title.
 

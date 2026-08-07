@@ -81,20 +81,31 @@ Code identifiers keep their historical names (`deliveries` in
   needs attention (same classifier as Källhälsa, behind a short TTL cache —
   `countSourcesNeedingAttention` in `src/lib/health/source-overview.ts`). Each
   dot has its own screen-reader text. See [Morning brief](morning-brief.md).
-- **Flöde** (`/pipeline`) — four fixed lanes (sources, spaces, grants,
-  tools). Selecting a card floats everything transitively connected to the top
-  of each lane and dims the rest, which turns "why does this assistant answer
-  wrong" into a visible path. When the selection is about reach (a space,
-  grant, or tool), the sources lane switches to the **topic altitude**: the
-  connected spaces' mined topics with document counts, so the lane stays
-  bounded no matter the corpus size. Lanes cap at 40 cards and link onward to
-  their plane pages. Flöde doubles as the in-app **system map**: it is open to
-  every role (gate `read Health` — the projection in
-  `src/lib/chain/flow-data.ts` ships names and connectivity, never bearers or
-  config), each lane header carries a one-line hint explaining what belongs
-  there, and empty lanes explain themselves with a create-CTA for roles that
-  can act. Operators with grant rights also get a "Matrisvy" header action to
-  `/api-keys/matrix` (also reachable via ⌘K).
+- **Flöde** (`/pipeline`) — the deployment seen as its knowledge services. One
+  card per service renders that service's own anatomy in the vocabulary its
+  detail page uses: **Inmatning → Beteende → Kanal → Destination**. The
+  lifecycle, behavior-group, and channel-mode labels are read from the
+  `Services` message namespace rather than restated, so the two surfaces share
+  strings instead of merely agreeing.
+
+  This replaced a four-lane board (sources → spaces → grants → tools). That
+  model predated the service aggregate and could not express a collection-less
+  service: a `file_workbench` or `dataportal` service has no source and no
+  space, so the lanes drew a complete, publishable service as a severed chain.
+  Under the service spine those services fill the Inmatning column with their
+  real input path (`resolveInputPaths` in `src/lib/services/input-paths.ts`).
+
+  The second half is the page's unique job: **Utan tjänst** lists what belongs
+  to no service — knowledge spaces no service declares, active grants that are
+  not a channel, and configured integration connections nothing is bound to.
+  Every other surface shows objects that are IN a service; only this one shows
+  the remainder, which is where forgotten configuration accumulates.
+
+  Open to every role (gate `read Health`). The projection in
+  `src/lib/chain/flow-data.ts` ships names and connectivity only, never bearers
+  or provider config; the per-channel runtime endpoint URL renders only for
+  operators who can manage grants. Operators with grant rights also get a
+  "Matrisvy" header action to `/api-keys/matrix` (also reachable via ⌘K).
 - **Topic map** (collection page → Ämnen tab) — each space's mined
   `space_topic` aggregate as a drillable tree: topic → sub-topics → most
   central documents, with per-topic document counts and freshness. Built by

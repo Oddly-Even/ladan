@@ -665,46 +665,50 @@
     }
   },
   "Pipeline": {
-    "serviceLens": {
-      "label": "Tjänstelins"
-    },
     "metaTitle": "Flöde",
     "title": "Flöde",
-    "subtitle": "Hela kedjan i en vy: källor blir kunskapsytor som görs sökbara i dina AI-verktyg. Välj ett kort för att se allt som hänger ihop med det.",
-    "lanes": {
-      "sources": "Källor",
-      "topics": "Ämnen",
-      "spaces": "Kunskapsytor",
-      "deliveries": "Åtkomster",
-      "tools": "Verktyg",
-      "hint": {
-        "sources": "Var innehållet kommer ifrån: webb, filer, push och öppna data.",
-        "spaces": "Var innehållet samlas och indexeras för sitt ändamål.",
-        "deliveries": "Vem som får nå vilka ytor — nyckeln som gör dem sökbara.",
-        "tools": "Var frågorna ställs: chattplattformar och MCP-klienter."
-      }
+    "subtitle": "Varje kunskapstjänst från inmatning till destination — och allt som ännu inte hör till någon tjänst.",
+    "services": {
+      "title": "Tjänsternas kedja",
+      "lede": "Så här går innehållet genom varje tjänst: vad den tar emot, vad den får göra, var den är utgiven och var användarna möter den.",
+      "open": "Öppna tjänsten"
     },
-    "topicDocs": "{count, plural, one {# dokument} other {# dokument}}",
-    "kind": {
-      "web": "Webb",
-      "push": "Push-API",
-      "manual_upload": "Uppladdning",
-      "dataset": "Dataset",
-      "curated": "Kurerad"
+    "step": {
+      "inputs": "Inmatning",
+      "behavior": "Beteende",
+      "channels": "Kanal",
+      "destination": "Destination",
+      "noInputs": "Inget inmatningssätt valt än.",
+      "noBehavior": "Ingen förmåga påslagen än.",
+      "noChannels": "Inte utgiven än.",
+      "noDestination": "Ingen destination än.",
+      "missingKnowledge": "Kräver en kunskapsyta — ingen är kopplad."
     },
-    "allSpaces": "Når alla kunskapsytor",
-    "spaceCount": "{count, plural, one {Når # kunskapsyta} other {Når # kunskapsytor}}",
-    "more": "+{count} till",
-    "open": "Öppna",
+    "inputPath": {
+      "durable": "Varaktig kunskap",
+      "ephemeral": "Bifogade filer",
+      "external": "Externa källor"
+    },
+    "destination": {
+      "runtime": "Tjänstens egen MCP-endpoint",
+      "pending": "Väntar på utgivning",
+      "pendingIn": "Väntar på {integration}"
+    },
+    "sourceCount": "{count, plural, =0 {inga källor} one {# källa} other {# källor}}",
+    "orphans": {
+      "title": "Utan tjänst",
+      "lede": "Objekt som ingen kunskapstjänst äger. Inte fel i sig — men det är här sådant som glömts bort blir synligt.",
+      "none": "Allt hör till en tjänst.",
+      "spaces": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
+      "spacesHint": "Ingen tjänst hämtar sin kunskap härifrån — innehållet indexeras men når ingen.",
+      "grants": "{count, plural, one {# åtkomst} other {# åtkomster}}",
+      "grantsHint": "Fristående nycklar som inte är någon tjänsts kanal.",
+      "connections": "{count, plural, one {# anslutning} other {# anslutningar}}",
+      "connectionsHint": "Konfigurerade integrationer som ingen tjänst är utgiven till."
+    },
     "empty": {
-      "sources": "Inga källor än.",
-      "sourcesCta": "Lägg till en källa",
-      "spaces": "Inga kunskapsytor än.",
-      "spacesCta": "Skapa en kunskapsyta",
-      "deliveries": "Inga åtkomster än.",
-      "deliveriesCta": "Skapa en åtkomst",
-      "tools": "Inga verktyg anslutna än.",
-      "toolsCta": "Koppla ett verktyg"
+      "title": "Inget att visa än",
+      "body": "Bygg din första kunskapstjänst så ritas kedjan upp här."
     },
     "matrixLink": "Matrisvy"
   },

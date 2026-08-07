@@ -665,46 +665,50 @@
     }
   },
   "Pipeline": {
-    "serviceLens": {
-      "label": "Service lens"
-    },
     "metaTitle": "Flow",
     "title": "Flow",
-    "subtitle": "The whole chain in one view: sources become knowledge spaces that are made searchable in your AI tools. Select a card to see everything connected to it.",
-    "lanes": {
-      "sources": "Sources",
-      "topics": "Topics",
-      "spaces": "Knowledge spaces",
-      "deliveries": "Access",
-      "tools": "Tools",
-      "hint": {
-        "sources": "Where the content comes from: web, files, push, and open data.",
-        "spaces": "Where content is gathered and indexed for its purpose.",
-        "deliveries": "Who may reach which spaces — the key that makes them searchable.",
-        "tools": "Where the questions get asked: chat platforms and MCP clients."
-      }
+    "subtitle": "Every knowledge service from input to destination — and everything that does not belong to one yet.",
+    "services": {
+      "title": "The service chain",
+      "lede": "How content moves through each service: what it takes in, what it may do, where it is published, and where users meet it.",
+      "open": "Open service"
     },
-    "topicDocs": "{count, plural, one {# document} other {# documents}}",
-    "kind": {
-      "web": "Web",
-      "push": "Push API",
-      "manual_upload": "Manual upload",
-      "dataset": "Dataset",
-      "curated": "Curated"
+    "step": {
+      "inputs": "Input",
+      "behavior": "Behavior",
+      "channels": "Channel",
+      "destination": "Destination",
+      "noInputs": "No input path chosen yet.",
+      "noBehavior": "No capability enabled yet.",
+      "noChannels": "Not published yet.",
+      "noDestination": "No destination yet.",
+      "missingKnowledge": "Needs a knowledge space — none attached."
     },
-    "allSpaces": "Reaches all knowledge spaces",
-    "spaceCount": "{count, plural, one {Reaches # knowledge space} other {Reaches # knowledge spaces}}",
-    "more": "+{count} more",
-    "open": "Open",
+    "inputPath": {
+      "durable": "Durable knowledge",
+      "ephemeral": "Attached files",
+      "external": "External sources"
+    },
+    "destination": {
+      "runtime": "The service's own MCP endpoint",
+      "pending": "Waiting to publish",
+      "pendingIn": "Waiting for {integration}"
+    },
+    "sourceCount": "{count, plural, =0 {no sources} one {# source} other {# sources}}",
+    "orphans": {
+      "title": "Not in a service",
+      "lede": "Objects no knowledge service owns. Not wrong by itself — but this is where forgotten things become visible.",
+      "none": "Everything belongs to a service.",
+      "spaces": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
+      "spacesHint": "No service draws knowledge from here — the content is indexed but reaches no one.",
+      "grants": "{count, plural, one {# grant} other {# grants}}",
+      "grantsHint": "Standalone keys that are not a channel of any service.",
+      "connections": "{count, plural, one {# connection} other {# connections}}",
+      "connectionsHint": "Configured integrations no service is published to."
+    },
     "empty": {
-      "sources": "No sources yet.",
-      "sourcesCta": "Add a source",
-      "spaces": "No knowledge spaces yet.",
-      "spacesCta": "Create a knowledge space",
-      "deliveries": "No grants yet.",
-      "deliveriesCta": "Create a grant",
-      "tools": "No tools connected yet.",
-      "toolsCta": "Connect a tool"
+      "title": "Nothing to show yet",
+      "body": "Build your first knowledge service and the chain gets drawn here."
     },
     "matrixLink": "Matrix view"
   },

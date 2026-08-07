@@ -14,8 +14,9 @@ grant's endpoint URL and key are enough. `Source:`
 The set of available integrations lives in one registry
 (`src/lib/integrations/registry.ts`): a descriptor per vendor (key, display
 name, hub page, connection lister, and a `serviceAdapter`). The hub cards,
-Översikt's chain state, the morning brief's tool label, Flöde's tools lane,
-and the service builder's Destination step all derive from it, so adding
+Översikt's chain state, the morning brief's tool label, Flöde's unbound-
+connection list, and the service builder's Destination step all derive from it,
+so adding
 integration #3 means one new descriptor plus its own vendor module — not a
 sweep across the chain surfaces. The service adapter
 (`src/lib/integrations/service-adapter.ts`) is the vendor contract for the
@@ -49,8 +50,8 @@ For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md). For t
 
 Integrations mint grants in bulk, so the `/api-keys` list is organized rather than flat:
 
-- **Origin** records who minted a grant: `manual` (operator UI/REST/MCP), `eneo`, `openwebui`, `completion-endpoint` (the grant a quickstart chat owns). Every grant has one. It is a filter facet and a "group by" axis.
-- **Group** is a single bucket a grant belongs to: the parent object, e.g. an Eneo assistant/space, an OpenWebUI/Eneo connection label, or a completion endpoint's name. The list collapses grants under their group by default. `null` ⇒ Ungrouped.
+- **Origin** records who minted a grant: `manual` (operator UI/REST/MCP), `eneo`, `openwebui`, `service` (the grant a service channel owns). Every grant has one. It is a filter facet and a "group by" axis.
+- **Group** is a single bucket a grant belongs to: the parent object, e.g. an Eneo assistant/space or an OpenWebUI/Eneo connection label. The list collapses grants under their group by default. `null` ⇒ Ungrouped.
 - **Tags** are freeform labels (filter facets), stored as `resource_tag` rows (`resourceType='api_key'`).
 
 The minting path sets origin (and group where a parent exists); operators edit group + tags on the grant detail page (`/api-keys/{id}`), and integrations can set them at create time. The list view filters/paginates server-side. `Source:` [`src/lib/auth/api-keys.ts`](../src/lib/auth/api-keys.ts), [`src/app/[locale]/(app)/api-keys/page.tsx`](<../src/app/[locale]/(app)/api-keys/page.tsx>).

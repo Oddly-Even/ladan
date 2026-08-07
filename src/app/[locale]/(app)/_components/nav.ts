@@ -79,6 +79,11 @@ export const ACTIVITY: NavEntry[] = [
     icon: FlaskConical,
     can: ["manage", "Evaluation"],
   },
+  // The service map: every service's chain plus everything that belongs to no
+  // service. The orphan half is what makes it an attention surface rather than
+  // a backstage registry — it is the only page that answers "what did we
+  // forget?". See docs/operator-console.md.
+  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
   {
     href: "/observability",
     labelKey: "nav.observability",
@@ -107,9 +112,6 @@ export const SYSTEM: NavEntry[] = [
   // anonymous surface. See docs/runtime-endpoint.md.
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "Recipe"] },
-  // The technical system map (källa→yta→åtkomst→verktyg) — an optional lens,
-  // not the getting-started model.
-  { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
