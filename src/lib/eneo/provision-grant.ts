@@ -35,9 +35,7 @@
  * Keeps the command (`src/lib/commands/provisioning.ts`) thin — it owns authz +
  * audit; this module owns the Eneo-side choreography, mirroring `pairing.ts`.
  */
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { completionEndpoint, type GrantTargetMeta } from "@/lib/db/schema";
+import { type GrantTargetMeta } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
 import { idJagTrustedIssuer } from "@/lib/auth/as/idjag";
 import { loadConfig } from "@/lib/config";
@@ -124,24 +122,6 @@ export async function provisionGrantToSpace(
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) throw new Error(`api_key ${apiKeyId} not found`);
   if (grant.revokedAt) throw new Error("cannot provision a revoked grant");
-  if (grant.surfaces.includes("chat")) {
-    throw new Error(
-      "this grant's surfaces cannot be provisioned to a space (a chat bearer is not usable on the MCP wire); create an mcp-surface grant",
-    );
-  }
-
-  // Guardrail: rotation would break any other use of the grant's bearer.
-  const [endpointBacked] = await db
-    .select({ id: completionEndpoint.id })
-    .from(completionEndpoint)
-    .where(eq(completionEndpoint.grantId, apiKeyId))
-    .limit(1);
-  if (endpointBacked) {
-    throw new Error(
-      "this grant backs a completion endpoint; provisioning would rotate its token. Create a separate grant for this space",
-    );
-  }
-
   const existingBinding = await findBindingForGrant(apiKeyId);
   const targetSpaceId = target.space.mode === "existing" ? target.space.spaceId : null;
   if (

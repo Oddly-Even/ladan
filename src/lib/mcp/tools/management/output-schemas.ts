@@ -17,7 +17,6 @@ import { createSelectSchema } from "drizzle-zod";
 import {
   apiKey,
   collection,
-  completionEndpoint,
   completionModel,
   crawlRun,
   crawlRunPage,
@@ -123,12 +122,6 @@ const ProviderCredential = createSelectSchema(providerCredential, { apiKeyEncryp
   .extend({ apiKeyPreview: z.string() }) satisfies z.ZodType<ProviderCredentialPublic>;
 const EmbeddingModel = createSelectSchema(embeddingModel);
 const CompletionModel = createSelectSchema(completionModel);
-// Public shape: the row with the owning grant's scope attached (matches
-// CompletionEndpointPublic from src/lib/completion-endpoints/store.ts).
-const CompletionEndpoint = createSelectSchema(completionEndpoint).extend({
-  collectionIds: z.array(z.string()),
-  capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
-});
 const RerankModel = createSelectSchema(rerankModel);
 const TranscriptionModel = createSelectSchema(transcriptionModel);
 
@@ -379,11 +372,6 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   set_default_completion_model: CompletionModel,
   set_helper_default_completion_model: CompletionModel,
   delete_completion_model: DeleteCompletionResult,
-  // completion endpoints
-  list_completion_endpoints: z.array(CompletionEndpoint),
-  create_completion_endpoint: CompletionEndpoint,
-  update_completion_endpoint: CompletionEndpoint,
-  delete_completion_endpoint: foundWithId,
   // rerank models
   list_rerank_models: z.array(RerankModel),
   create_rerank_model: RerankModel,

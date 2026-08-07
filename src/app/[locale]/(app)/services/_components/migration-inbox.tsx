@@ -79,11 +79,7 @@ export function BlockedGrantRow({
             {t("detectedDeliveries", {
               deliveries: channels
                 .map((channel) =>
-                  channel.type === "integration"
-                    ? channel.vendorLabel
-                    : channel.type === "chat"
-                      ? channel.name
-                      : t("directMcp"),
+                  channel.type === "integration" ? channel.vendorLabel : t("directMcp"),
                 )
                 .join(", "),
             })}

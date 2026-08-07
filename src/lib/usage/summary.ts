@@ -310,8 +310,8 @@ export type GrantCostBucket = {
 /**
  * Serving-cost rollup attributed to the grant (`api_key.id`) that incurred it —
  * "who is spending the serving budget". Only rows that carry an `apiKeyId`
- * (MCP wire traffic + completion-endpoint chat); indexing / internal paths are
- * excluded. The page joins `api_key` for human labels.
+ * (MCP wire traffic); indexing / internal paths are excluded. The page joins
+ * `api_key` for human labels.
  */
 export async function grantUsageCostSummary(
   period: CostPeriod = ROLLING_30,

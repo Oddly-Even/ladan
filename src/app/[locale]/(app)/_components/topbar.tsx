@@ -72,7 +72,6 @@ const SECTION_NAV_KEY: Record<string, string> = {
   queries: "queries",
   runs: "runs",
   prompts: "prompts",
-  "completion-endpoints": "completionEndpoints",
   config: "config",
   costs: "costs",
   usage: "usage",

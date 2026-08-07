@@ -260,16 +260,9 @@ export function resolveServiceLifecycle(inputs: ServiceLifecycleInputs): Service
         apiKeyId: channel.apiKeyId,
       });
     }
-    const surfaceCompatible =
-      channel.mode === "completion_chat"
-        ? channel.grantSurfaces.length === 1 && channel.grantSurfaces[0] === "chat"
-        : channel.grantSurfaces.includes("mcp") && !channel.grantSurfaces.includes("chat");
+    const surfaceCompatible = channel.grantSurfaces.includes("mcp");
     const incompatibleDelivery = channel.deliveredKinds.find(
-      (delivered) =>
-        !(
-          (channel.mode === "managed_integration" && delivered === "integration") ||
-          (channel.mode === "completion_chat" && delivered === "chat")
-        ),
+      (delivered) => !(channel.mode === "managed_integration" && delivered === "integration"),
     );
     if (!surfaceCompatible || incompatibleDelivery) {
       issues.push({

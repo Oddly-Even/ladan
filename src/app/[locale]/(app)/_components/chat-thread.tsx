@@ -2,7 +2,7 @@
 
 /**
  * Scrollable chat thread shared by the MCP-server playground and the
- * completion-endpoint preview. Owns the scroll-stick behaviour (follow the
+ * operator assistant. Owns the scroll-stick behaviour (follow the
  * bottom while streaming, but release when the user scrolls up) and the
  * jump-to-bottom pill. Renders messages via the shared `ChatMessage`.
  */

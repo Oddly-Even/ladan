@@ -348,24 +348,6 @@ describe("resolveServiceLifecycle", () => {
       mode: "direct_mcp",
       reason: "surface",
     });
-
-    const chatWithMcp = resolveServiceLifecycle(
-      inputs({
-        channels: [
-          channel({
-            mode: "completion_chat",
-            grantSurfaces: ["mcp"],
-            deliveredKinds: ["chat"],
-          }),
-        ],
-      }),
-    );
-    expect(chatWithMcp.state).toBe("attention");
-    expect(chatWithMcp.issues[0]).toMatchObject({
-      kind: "channelModeMismatch",
-      mode: "completion_chat",
-      reason: "surface",
-    });
   });
 
   it("skips capability and mode checks on revoked channels — revocation already explains them", () => {

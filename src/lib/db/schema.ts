@@ -1783,7 +1783,7 @@ export const resourceTag = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     resourceType: text("resource_type", {
-      enum: ["collection", "crawl_source", "data_source", "mcp_server", "api_key"],
+      enum: ["collection", "crawl_source", "data_source", "mcp_server", "api_key", "service"],
     }).notNull(),
     resourceId: uuid("resource_id").notNull(),
     key: text("key").notNull(),
@@ -2370,7 +2370,6 @@ export const usageEvent = pgTable(
         "eval-assistant-chat",
         "mcp-chat-plan",
         "mcp-chat-synth",
-        "endpoint-chat-synth",
         "rerank",
       ],
     }).notNull(),
@@ -3159,65 +3158,6 @@ export const evalResult = pgTable(
   ],
 );
 
-/**
- * `completion_endpoint` — an operator-published inference surface. Unlike an
- * `mcp_server` (which exposes tools), a completion endpoint runs a completion
- * model over the knowledge its **grant** scopes (read-only) and is what an
- * external site calls for a grounded chat. Access is public-by-slug, gated by
- * per-IP/per-session rate limits + optional Cloudflare Turnstile (keys come
- * from env — TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY — the row only opts in).
- *
- * The endpoint is a CONSUMER of the same access object as everything else: it
- * owns a `chat`-surface grant whose collection + capability ceiling defines
- * the tool surface its model gets. The grant's bearer is minted and discarded
- * — every wire gate rejects the `chat` surface; only this endpoint's runtime
- * consumes the scope.
- *
- * Model selection lives HERE, never on the grant: a grant answers who may
- * reach what (access), an endpoint answers what runs there (configuration).
- * Same split as `mcp_server.parameterValues` pinning models for tool servers.
- */
-export const completionEndpoint = pgTable("completion_endpoint", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  description: text("description").notNull().default(""),
-  completionModelId: uuid("completion_model_id")
-    .references(() => completionModel.id, { onDelete: "restrict" })
-    .notNull(),
-  /**
-   * Synthesis model for the surface's gated tools (qa / summarize /
-   * deep_retrieve / overview / deep_research). Null ⇒ same as
-   * `completionModelId`. `set null` on model delete reverts the tools to the
-   * chat model instead of blocking the delete.
-   */
-  toolCompletionModelId: uuid("tool_completion_model_id").references(() => completionModel.id, {
-    onDelete: "set null",
-  }),
-  /**
-   * Transcription model for the surface's audio tools. Null ⇒ deployment
-   * default (the audio tools disappear when no default is registered either).
-   */
-  transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
-    onDelete: "set null",
-  }),
-  /** The chat-surface grant whose scope the endpoint's chat consumes. */
-  grantId: uuid("grant_id")
-    .references((): AnyPgColumn => apiKey.id, { onDelete: "restrict" })
-    .notNull(),
-  enabled: boolean("enabled").notNull().default(true),
-  // Access policy.
-  sessionTtlSeconds: integer("session_ttl_seconds").notNull().default(900),
-  rateLimitPerIp: integer("rate_limit_per_ip").notNull().default(20),
-  rateLimitWindowSeconds: integer("rate_limit_window_seconds").notNull().default(3600),
-  chatMaxPerSession: integer("chat_max_per_session").notNull().default(30),
-  // Cloudflare Turnstile opt-in. The widget keys are deployment-wide env
-  // (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY); enabling requires them set.
-  turnstileEnabled: boolean("turnstile_enabled").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
 // ---------------------------------------------------------------------------
 // otel_span / otel_log — the built-in telemetry store.
 //
@@ -3384,8 +3324,8 @@ export const serviceCollection = pgTable(
  * A channel connects ONE grant to ONE service (the grant is the credential a
  * tool presents; the channel is the operator-facing "where this service is
  * available" row). Globally unique per grant — a grant serves at most one
- * service. Destination and sync state stay derived from `grant_target_binding`
- * / `completion_endpoint`; deleting the row detaches, never revokes.
+ * service. Destination and sync state stay derived from
+ * `grant_target_binding`; deleting the row detaches, never revokes.
  */
 export const serviceChannel = pgTable(
   "service_channel",
@@ -3425,7 +3365,7 @@ export const serviceChannel = pgTable(
      * not a direct MCP connection.
      */
     mode: text("mode", {
-      enum: ["direct_mcp", "managed_integration", "completion_chat"],
+      enum: ["direct_mcp", "managed_integration"],
     })
       .notNull()
       .default("direct_mcp"),

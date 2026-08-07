@@ -645,7 +645,6 @@
       "observability": "Telemetri",
       "systemStatus": "Systemstatus",
       "mcpServers": "Endpoints",
-      "completionEndpoints": "Chatt-endpoints",
       "audit": "Loggar",
       "sessions": "Sessioner",
       "users": "Användare",
@@ -682,7 +681,7 @@
         "sources": "Var innehållet kommer ifrån: webb, filer, push och öppna data.",
         "spaces": "Var innehållet samlas och indexeras för sitt ändamål.",
         "deliveries": "Vem som får nå vilka ytor — nyckeln som gör dem sökbara.",
-        "tools": "Var frågorna ställs: chattplattformar, MCP-klienter och chatt-endpoints."
+        "tools": "Var frågorna ställs: chattplattformar och MCP-klienter."
       }
     },
     "topicDocs": "{count, plural, one {# dokument} other {# dokument}}",
@@ -693,7 +692,6 @@
       "dataset": "Dataset",
       "curated": "Kurerad"
     },
-    "chatTool": "Quickstart-chatt",
     "allSpaces": "Når alla kunskapsytor",
     "spaceCount": "{count, plural, one {Når # kunskapsyta} other {Når # kunskapsytor}}",
     "more": "+{count} till",
@@ -755,7 +753,6 @@
       "evaluations": "Utvärdering",
       "runs": "Körningar",
       "prompts": "Prompts",
-      "completionEndpoints": "Chatt-endpoints",
       "costs": "Kostnader",
       "usage": "Lagring & drift",
       "observability": "Telemetri",
@@ -835,113 +832,6 @@
       "backLabel": "Sessioner",
       "title": "Session",
       "callCount": "{count, plural, one {# anrop} other {# anrop}}"
-    }
-  },
-  "CompletionEndpoints": {
-    "metaTitle": "Chatt-endpoints",
-    "title": "Chatt-endpoints",
-    "subtitle": "Publicera en chatt-endpoint — en chattmodell över den kunskap en åtkomst medger (skrivskyddat) — att bädda in på en extern webbplats. Ladan levererar den källhänvisade strömmen; webbplatsen renderar chatten. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
-    "emptyTitle": "Inga chatt-endpoints än",
-    "emptyDescription": "Skapa en för att exponera en källhänvisad chatt mot en kunskapsbas.",
-    "newButton": "Ny endpoint",
-    "enabled": "Aktiv",
-    "disabled": "Inaktiv",
-    "modelLabel": "Modell",
-    "edit": "Redigera",
-    "delete": "Ta bort",
-    "form": {
-      "newTitle": "Ny chatt-endpoint",
-      "editTitle": "Redigera chatt-endpoint",
-      "name": "Namn",
-      "slug": "Slug",
-      "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
-      "model": "Chattmodell",
-      "toolModel": "Verktygsmodell",
-      "toolModelSameAsChat": "Samma som chattmodellen",
-      "transcriptionModel": "Transkriberingsmodell",
-      "transcriptionModelDefault": "Installationens standard",
-      "enabled": "Aktiv",
-      "advanced": "Åtkomst & gränser",
-      "sessionTtl": "Sessionstid (sekunder)",
-      "rateLimitPerIp": "Sessioner per IP",
-      "rateWindow": "Tidsfönster (sekunder)",
-      "chatMax": "Chattsvar per session",
-      "turnstileEnabled": "Kräv Turnstile",
-      "turnstileHelp": "Besökare måste klara en Cloudflare Turnstile-kontroll innan en chattsession skapas.",
-      "turnstileUnavailable": "Inte tillgängligt — installationen saknar TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY.",
-      "add": "Skapa",
-      "save": "Spara",
-      "saving": "Sparar…",
-      "noModels": "Registrera en chattmodell först (Leverantörer & modeller).",
-      "collections": "Kunskapsytor",
-      "collectionsHelp": "Chatten söker i exakt de här kunskapsytorna. Lämna tomt för alla.",
-      "searchCollections": "Sök kunskapsytor…",
-      "noCollections": "Inga kunskapsytor ännu.",
-      "collectionsSelected": "{count, plural, one {# vald} other {# valda}}",
-      "capabilities": "Funktioner",
-      "capabilitiesHelp": "Verktygspaketen chattens modell får använda. Lämna tomt för alla sökfunktioner.",
-      "capability": {
-        "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
-        "deep_retrieve": "Fördjupad sökning",
-        "overview": "Översikt",
-        "deep_research": "Djupresearch",
-        "file_workbench": "Filer i chatten (tillfälligt)",
-        "audio": "Ljud (uppladdning, transkribering, ljudmetadata, frågor/sammanfattning över transkriptet)",
-        "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
-        "feeds": "Flöden",
-        "eservices": "E-tjänster",
-        "dataportal": "Sveriges dataportal (direktsökning)",
-        "introspection": "Insyn (ursprung, kostnadsuppskattning)",
-        "tabular": "Dataset (SQL mot tabellfiler)"
-      }
-    },
-    "deleteConfirm": {
-      "title": "Ta bort endpoint?",
-      "description": "Dess publika chatt-slug slutar fungera direkt. Detta kan inte ångras.",
-      "confirm": "Ta bort"
-    },
-    "toast": {
-      "created": "Endpoint skapad",
-      "updated": "Endpoint uppdaterad",
-      "deleted": "Endpoint borttagen",
-      "failed": "Något gick fel"
-    },
-    "knowledgeLabel": "Kunskap",
-    "allCollections": "Alla kunskapsytor",
-    "wizard": {
-      "sidebarDescription": "Publicera en chattmodell över utvald kunskap, att bädda in på en extern webbplats. Gå igenom stegen och granska innan du publicerar.",
-      "summaryLabel": "Sammanfattning",
-      "summaryUnnamed": "Namnlös endpoint",
-      "stepIndicator": "Steg {current} av {total}",
-      "back": "Bakåt",
-      "next": "Nästa",
-      "allCollections": "Alla kunskapsytor",
-      "allCapabilities": "Alla funktioner",
-      "steps": {
-        "basics": "Grundläggande",
-        "basicsDescription": "Namn och slug.",
-        "models": "Modeller",
-        "modelsDescription": "Vilka modeller driver chatten.",
-        "knowledge": "Kunskap",
-        "knowledgeDescription": "Kunskapsytor och funktioner.",
-        "review": "Granska",
-        "reviewDescription": "Granska och publicera."
-      },
-      "step1Title": "Namn och slug",
-      "step1Description": "Ge endpointen ett namn och en publik slug som besökare når den på.",
-      "step2Title": "Modeller",
-      "step2Description": "Välj vilka modeller som kör chatten, verktygen och eventuell ljudtranskribering.",
-      "step3Title": "Kunskap och funktioner",
-      "step3Description": "Begränsa vilken kunskap chatten når och vilka verktyg modellen får använda.",
-      "step4Title": "Granska och publicera",
-      "step4Description": "Bekräfta inställningarna och justera åtkomst och gränser om du behöver.",
-      "intro": "En chatt-endpoint publicerar en källhänvisad chatt på en öppen URL (din slug). Besökare chattar utan inloggning; Ladan levererar strömmen med källor och webbplatsen renderar den.",
-      "chatModelHelp": "Modellen som för samtalet med besökaren och skriver de källhänvisade svaren.",
-      "toolModelHelp": "Modellen som kör de tyngre verktygen bakom svaren (sökning, sammanfattning, djupresearch). Lämna som standard för att använda chattmodellen.",
-      "transcriptionModelHelp": "Modellen som omvandlar uppladdat ljud till text, om besökaren skickar ljud. Standard använder installationens förvalda transkriberingsmodell.",
-      "modelsAdvanced": "Verktygs- och transkriberingsmodell (valfritt)",
-      "knowledgeCeiling": "Dina val här blir chattens åtkomst — en skrivskyddad åtkomst som Ladan skapar och visar på Åtkomst-sidan. Chatten når aldrig mer kunskap eller fler funktioner än du väljer. Lämna tomt för allt.",
-      "serviceOwnedImpact": "Driftinställningar (modell, gränser, namn, aktivering) kan ändras här och påverkar tjänsten {service} direkt. Kunskap och förmågor hanteras från tjänsten."
     }
   },
   "Costs": {
@@ -2830,7 +2720,6 @@
       "grantsEmptyTitle": "Inga åtkomster än",
       "grantsEmpty": "Ingen åtkomst når den här kunskapsytan än. Skapa en för att göra den sökbar från ett AI-verktyg.",
       "emptyDescription": "Den här kunskapsytan nås via sin parkopplade kunskapsendpoint.",
-      "destinationChat": "Chatt-endpoint",
       "destinationNone": "Utan destination",
       "allSpaces": "Alla ytor",
       "manageLink": "Hantera",
@@ -3185,7 +3074,7 @@
       "subtitle": "Grundläggande uppgifter och språk för den här instansen.",
       "instanceCard": "Instans",
       "instanceName": "Instansnamn",
-      "instanceNameHint": "Visas i fönstertiteln och i delade chatt-endpoints.",
+      "instanceNameHint": "Visas i fönstertiteln och i ytor som hämtar instansens profil.",
       "address": "Adress",
       "copyAddress": "Kopiera adress",
       "timezone": "Tidszon",
@@ -3219,7 +3108,7 @@
     },
     "branding": {
       "title": "Märke",
-      "subtitle": "Hur instansen ser ut för användare och medarbetare i chatt-endpoints.",
+      "subtitle": "Hur instansen ser ut för användare och medarbetare i anslutna verktyg.",
       "appearanceCard": "Utseende",
       "logo": "Logotyp",
       "logoHint": "SVG eller PNG, minst 128×128 px. Visas i chattens sidhuvud.",
@@ -3239,7 +3128,7 @@
       "accentOchre": "Ockra",
       "displayName": "Visningsnamn i chatt",
       "welcome": "Välkomsthälsning",
-      "noConsumerHint": "Branding exponeras via API:t till chatt-endpoints. Inga invånarvända ytor i den här instansen visar det ännu."
+      "noConsumerHint": "Branding exponeras via API:t till anslutna verktyg. Inga invånarvända ytor i den här instansen visar det ännu."
     }
   },
   "Provisioned": {
@@ -3496,11 +3385,9 @@
     "mode": {
       "direct_mcp": "Direkt MCP",
       "managed_integration": "Hanterad integration",
-      "completion_chat": "Kompletteringschatt",
       "short": {
         "direct_mcp": "Direkt MCP",
-        "managed_integration": "Integration",
-        "completion_chat": "Chatt"
+        "managed_integration": "Integration"
       }
     },
     "openService": "Öppna tjänsten",
@@ -3512,9 +3399,7 @@
     "channel": {
       "integration": "Tillgänglig i {vendor} via {connection}",
       "integrationBare": "Tillgänglig i {vendor}",
-      "chat": "Serveras via chatt-endpointen {name}",
       "managedPending": "Hanterad publicering är inte ansluten än",
-      "chatPending": "Chattkanalen är inte ansluten än",
       "mcp": "Direkt MCP-åtkomst"
     },
     "openGrant": "Öppna åtkomsten",
@@ -3720,13 +3605,11 @@
       "technicalHint": "Åtkomster & endpoints · för felsökning",
       "technicalAccessLabel": "åtkomst",
       "technicalEndpointLabel": "endpoint",
-      "technicalChatEndpointLabel": "chatt-endpoint",
       "technicalGeneratedByService": "genererad av tjänsten",
       "technicalFootnote": "Genererade åtkomster följer tjänstepolicyn och kan inte redigeras separat.",
       "copyEndpointAria": "Kopiera endpoint-URL för {name}",
       "technicalGrants": "Åtkomster",
       "technicalEndpoints": "Endpoints",
-      "technicalChat": "Chatt-endpoints",
       "technicalIntegrations": "Integrationer",
       "technicalInsights": "Öppna insikter",
       "technicalEvaluations": "Öppna utvärderingar",
@@ -4117,7 +4000,6 @@
       "placeholderBody": "Välj en åtkomst i listan till vänster för att se dess detaljer.",
       "destination": {
         "label": "Destination",
-        "chat": "Chatt-endpoint",
         "none": "Utan destination"
       },
       "service": {
@@ -4718,11 +4600,6 @@
       "manual": "Manuell",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI"
-    },
-    "chatGrant": {
-      "title": "Ägs av en chatt-endpoint",
-      "body": "Den här åtkomsten avgränsar en publicerad chatt-endpoint. Nyckeln går inte att använda mot något API, och kunskaps-/funktionsomfånget redigeras från endpointen själv.",
-      "link": "Hantera chatt-endpoints"
     }
   },
   "Providers": {
@@ -6214,7 +6091,6 @@
       "migrationAmbiguousDelivery": "Tjänsten har flera eller saknade leveranser. Lös leveranserna innan migreringen bekräftas.",
       "grantServiceOwned": "Denna åtkomst är en kanal för tjänsten \"{service}\" — hantera den från tjänstesidan.",
       "collectionServiceAttached": "{count, plural, one {Kunskapsytan tillhör tjänsten {services} — koppla bort den från tjänsten innan den tas bort.} other {Kunskapsytan tillhör {count} tjänster ({services}) — koppla bort den från tjänsterna innan den tas bort.}}",
-      "endpointServiceChannel": "Denna chattyta är en kanal för tjänsten \"{service}\" — dess kunskapsomfång och borttagning hanteras från tjänstesidan.",
       "connectionHasBindings": "{count, plural, one {Kopplingen har fortfarande en provisionerad åtkomst.} other {Kopplingen har fortfarande {count} provisionerade åtkomster.}} Avpublicera de berörda tjänsterna och avprovisionera fristående åtkomster först.",
       "rotationUnavailable": "Kanalens nyckel är intern och lämnar aldrig servern — det finns inget att rotera.",
       "channelModeIncompatible": "Åtkomsten ”{channel}” passar inte kanaltypen {mode}.",

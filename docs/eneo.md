@@ -67,7 +67,7 @@ The `read`/`write`/`admin` levels are the per-space role the tenant-scoped key r
 
 ## Provision a grant to an Eneo space
 
-Provisioning takes one Ladan grant (an Access key scoped to some knowledge) and wires exactly that knowledge into one Eneo space and assistant, so a team can chat against it immediately. The grant becomes the bearer (1:1 with the target), so it cannot also back a completion endpoint or another target.
+Provisioning takes one Ladan grant (an Access key scoped to some knowledge) and wires exactly that knowledge into one Eneo space and assistant, so a team can chat against it immediately. The grant becomes the bearer (1:1 with the target), so it cannot also back another target.
 
 Do it from a grant's detail page (Ladan ▸ Access ▸ the grant ▸ **Provision**) or inline at the end of the goal funnel / new-space wizard. Pick the **Eneo** integration, then:
 

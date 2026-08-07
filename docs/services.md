@@ -73,13 +73,12 @@ Three tables define the aggregate:
 - `service_channel` — one dedicated grant per channel, globally unique per grant, with an explicit mode:
   - `direct_mcp`
   - `managed_integration`
-  - `completion_chat`
 
 A managed channel also persists its **publication intent** as the generic `ProvisionGrantTarget`, separate operator-facing presentation metadata (integration, destination, and optional user-surface labels), generic operation state (`publish`, `sync`, or `unpublish`), and the operator's access acknowledgment. The intent is written before Ladan contacts the integration, so a failed or interrupted operation always leaves a visible, retryable channel.
 
 Channel intent is stored because it cannot safely be inferred from delivery state. A managed publication that has not completed is still a managed channel; it must not appear as direct MCP.
 
-The live destination and sync state remain derived from `grant_target_binding`, `completion_endpoint`, and the delivery-status resolver. The intent column is what SHOULD be provisioned; the binding is what IS.
+The live destination and sync state remain derived from `grant_target_binding` and the delivery-status resolver. The intent column is what SHOULD be provisioned; the binding is what IS.
 
 ## Authoritative policy
 
@@ -106,23 +105,22 @@ What stays available on a service-owned grant:
 
 Credential rotation is mode-aware (`rotate_service_channel`): a direct MCP channel rotates the grant and returns the one-time bearer; a managed channel re-provisions the recorded destination so the provisioner rotates and installs the new bearer atomically; a completion-chat channel has no rotatable bearer and is rejected. A provisioned STANDALONE grant is also protected: raw rotation is rejected in favor of `sync_grant_provisioning`, which rotates and installs in one step.
 
-Unpublish is mode-aware too: managed integrations tear down provisioning, revoke, and detach; direct MCP revokes and detaches; a completion-chat channel deletes the completion endpoint together with its owned grant as one operation, so no disabled endpoint is left over a revoked grant.
+Unpublish is mode-aware too: managed integrations tear down provisioning, revoke, and detach; direct MCP revokes and detaches.
 
 Destructive guards on shared infrastructure:
 
 - A collection cannot be deleted while any service declares it as knowledge (`COLLECTION_SERVICE_ATTACHED`).
-- A completion endpoint's knowledge scope and deletion are locked while its grant is a service channel (`ENDPOINT_SERVICE_CHANNEL`); operational config (model, limits, Turnstile, naming, enabled) stays editable with an impact notice.
 - An integration connection cannot be deleted while any grant binding remains on it (`CONNECTION_HAS_BINDINGS`); the error lists the affected services and standalone grants.
 
 Source and MCP-endpoint changes stay allowed, but their pages warn with the affected services first.
 
-Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/services/error-i18n.ts`, and the guards inside `src/lib/commands/{api-keys,provisioning,collections,completion-endpoints,eneo,openwebui}.ts`.
+Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/services/error-i18n.ts`, and the guards inside `src/lib/commands/{api-keys,provisioning,collections,eneo,openwebui}.ts`.
 
 ## Service relationships across the console
 
 Every technical surface resolves its service context through two batched relation maps (`src/lib/services/relations.ts`): grant → owning service (via `service_channel`, 1:1) and collection → consuming services (via `service_collection`). Archived services stay visible with an archived treatment so technical objects never appear ownerless. Three shared treatments render them (`src/app/[locale]/(app)/_components/service-refs.tsx`):
 
-- **Owned channel resources** (grants, service-backed chat endpoints) show a singular owner notice that replaces the scope/provision/delete editors.
+- **Owned channel resources** (the grants a service mints) show a singular owner notice that replaces the scope/provision/delete editors.
 - **Shared dependencies** (collections, sources, MCP endpoints, integrations) show "used by services" chips and an affected-services warning before disruptive changes.
 - **Operational evidence** (sessions, insights, evaluations, costs, storage, flow, audit) attributes rows back to services and links into the service page's `#knowledge` / `#channels` / `#quality` sections.
 
@@ -160,7 +158,7 @@ The service page leads with state, not building blocks:
 - **Behavior** is edited as three capability groups (Knowledge, Datasets, Tools) mapped over `capabilityScope`. Toggling a group writes the whole group through the update command, which re-syncs every live channel grant. Fine-grained capability selection stays in the edit dialog.
 - **Channels** show their stored mode as a badge (Direct MCP, managed integration, completion chat) plus an explicit note that the channel follows the service policy. Per-row menus carry the channel verbs with visible guard reasons: direct MCP channels offer key rotation (the new key is revealed once, in the same show-once dialog as publish), and the destructive unpublish/detach actions sit below it.
 - **Quality** shows three tiles: questions in the trailing 7 days, the grounded-answer share (queries with at least one source hit), and source health. The first two come from `query_signal` scoped to the service's channel grants and are empty when the query-tracking opt-in is off (fail-closed, same gate as the recorder).
-- **Technical details** is a collapsed panel that consolidates the generated grants, each channel's runtime endpoint URL, and any chat endpoint, with links to the underlying registries for troubleshooting.
+- **Technical details** is a collapsed panel that consolidates the generated grants and each channel's runtime endpoint URL, with links to the underlying registries for troubleshooting.
 
 The list page mirrors the same vocabulary: named fact rows (knowledge, channels, audience), a status pill, and one concrete footer action per state.
 

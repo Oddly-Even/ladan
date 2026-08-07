@@ -15,9 +15,6 @@
  * Keeps the command (`src/lib/commands/provisioning.ts`) thin — it owns authz +
  * audit; this module owns the OpenWebUI-side choreography, mirroring `pairing.ts`.
  */
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { completionEndpoint } from "@/lib/db/schema";
 import { loadApiKeyWithScope, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
 import { findChannelForGrant } from "@/lib/runtime/resolve";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
@@ -100,23 +97,6 @@ export async function provisionGrantToModel(
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) throw new Error(`api_key ${apiKeyId} not found`);
   if (grant.revokedAt) throw new Error("cannot provision a revoked grant");
-  if (grant.surfaces.includes("chat")) {
-    throw new Error(
-      "this grant's surfaces cannot be provisioned to a model (a chat bearer is not usable on the MCP wire); create an mcp-surface grant",
-    );
-  }
-
-  // Guardrail: rotation would break any other use of the grant's bearer.
-  const [endpointBacked] = await db
-    .select({ id: completionEndpoint.id })
-    .from(completionEndpoint)
-    .where(eq(completionEndpoint.grantId, apiKeyId))
-    .limit(1);
-  if (endpointBacked) {
-    throw new Error(
-      "this grant backs a completion endpoint; provisioning would rotate its token. Create a separate grant for this model",
-    );
-  }
   const modelId = targetModelId(target);
   const existingBinding = await findBindingForGrant(apiKeyId);
   if (

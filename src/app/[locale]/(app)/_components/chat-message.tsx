@@ -2,8 +2,7 @@
 
 /**
  * Shared chat-message rendering for the operator chat surfaces — the MCP-server
- * playground (`playground-chat-panel.tsx`) and the completion-endpoint preview
- * (`completion-endpoints`). Renders text (markdown), grouped tool calls with
+ * playground (`playground-chat-panel.tsx`). Renders text (markdown), grouped tool calls with
  * collapsible input/output, and the optional plan/elicitation parts.
  *
  * Elicitation is opt-in via props: surfaces that wire a server→client

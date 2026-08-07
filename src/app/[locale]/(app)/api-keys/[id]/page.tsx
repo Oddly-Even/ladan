@@ -2,8 +2,6 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 
-import { Link } from "@/i18n/navigation";
-import { Card } from "@/components/ui/card";
 import { authorize, requireCan } from "@/lib/auth/authz";
 import { getSession } from "@/lib/auth/session";
 import { loadCreators } from "@/lib/audit/creators";
@@ -199,11 +197,6 @@ export default async function ApiKeyDetailPage({
     ? (await listSessions({ grantId: id }, { page: 1, pageSize: 25 })).rows
     : [];
 
-  // A chat-surface grant is owned by a completion endpoint: its bearer is
-  // unusable on every wire and its scope is edited from the endpoint form, so
-  // the grant page renders read-only with a pointer instead of the editors.
-  const isChatGrant = key.surfaces.includes("chat");
-
   const collectionOptions = collections.map((c) => ({
     id: c.id,
     slug: c.slug,
@@ -287,8 +280,8 @@ export default async function ApiKeyDetailPage({
       }
       rest={key.surfaces.includes("rest")}
       linkedLabel={binding ? tProvision(`integration.${binding.targetType}`) : null}
-      reachesNothing={!isChatGrant && connectEndpoints.length === 0}
-      showEditLink={!isChatGrant}
+      reachesNothing={connectEndpoints.length === 0}
+      showEditLink
     />
   );
 
@@ -310,98 +303,74 @@ export default async function ApiKeyDetailPage({
         <ApiKeyDetailTabs
           initialTab={initialTab}
           topSlot={reachStrip}
-          connect={
-            isChatGrant ? (
-              // Scope editing belongs to the endpoint, but viewing/adding to
-              // the knowledge is a collection operation — it applies to chat
-              // grants too, so the Kunskap card renders above the notice.
-              <div className="grid gap-4">
-                {knowledgeCard}
-                {serviceChannel ? (
-                  <ServiceOwnerNotice service={serviceChannel} anchor="channels" />
-                ) : (
-                  <ChatGrantNotice />
-                )}
-              </div>
+          connect={(() => {
+            // A service channel's destination is the service's publication
+            // intent — the provision panel's provision/unprovision/sync
+            // verbs are rejected for it, so the owner notice takes its
+            // slot instead.
+            const provisionPanel = serviceChannel ? (
+              <ServiceOwnerNotice service={serviceChannel} anchor="channels" />
             ) : (
-              (() => {
-                // A service channel's destination is the service's publication
-                // intent — the provision panel's provision/unprovision/sync
-                // verbs are rejected for it, so the owner notice takes its
-                // slot instead.
-                const provisionPanel = serviceChannel ? (
-                  <ServiceOwnerNotice service={serviceChannel} anchor="channels" />
-                ) : (
-                  <ApiKeyProvisionPanel
-                    apiKeyId={key.id}
-                    revoked={key.revokedAt !== null}
-                    hasIntegration={hasIntegration}
-                    stale={provisionStale}
-                    binding={
-                      binding
-                        ? {
-                            targetType: binding.targetType,
-                            connectionId: binding.connectionId,
-                            targetRef: binding.targetRef,
-                            label: bindingLabel ?? binding.targetRef,
-                          }
-                        : null
-                    }
-                  />
-                );
-                return (
-                  <div className="grid gap-4">
-                    {/* Knowledge first: what the grant serves outranks how it's
+              <ApiKeyProvisionPanel
+                apiKeyId={key.id}
+                revoked={key.revokedAt !== null}
+                hasIntegration={hasIntegration}
+                stale={provisionStale}
+                binding={
+                  binding
+                    ? {
+                        targetType: binding.targetType,
+                        connectionId: binding.connectionId,
+                        targetRef: binding.targetRef,
+                        label: bindingLabel ?? binding.targetRef,
+                      }
+                    : null
+                }
+              />
+            );
+            return (
+              <div className="grid gap-4">
+                {/* Knowledge first: what the grant serves outranks how it's
                         wired. The connect plumbing keeps its bearer reveal but
                         is demoted by position. */}
-                    {knowledgeCard}
-                    {/* A live integration is the likely intent → prime placement above the
+                {knowledgeCard}
+                {/* A live integration is the likely intent → prime placement above the
                         raw MCP-endpoint details. No integration → promo CTA in the trailing slot. */}
-                    {hasIntegration ? provisionPanel : null}
-                    <ApiKeyConnectPanel
-                      apiKeyId={key.id}
-                      name={key.name}
-                      ceilinged={ceiling !== null}
-                      endpoints={connectEndpoints}
-                    />
-                    <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
-                    {launchKit ? <ApiKeyLaunchKitPanel kit={launchKit} /> : null}
-                    {hasIntegration ? null : provisionPanel}
-                  </div>
-                );
-              })()
-            )
-          }
+                {hasIntegration ? provisionPanel : null}
+                <ApiKeyConnectPanel
+                  apiKeyId={key.id}
+                  name={key.name}
+                  ceilinged={ceiling !== null}
+                  endpoints={connectEndpoints}
+                />
+                <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
+                {launchKit ? <ApiKeyLaunchKitPanel kit={launchKit} /> : null}
+                {hasIntegration ? null : provisionPanel}
+              </div>
+            );
+          })()}
           access={
-            isChatGrant ? (
-              serviceChannel ? (
-                <ServiceOwnerNotice service={serviceChannel} anchor="knowledge" />
-              ) : (
-                <ChatGrantNotice />
-              )
-            ) : (
-              <ApiKeyAccessEditor
-                // Re-key on the saved collection set so a funnel attach (which
-                // revalidates this page) remounts the editor with fresh scope
-                // rather than keeping its initial-state snapshot.
-                key={ceiling === null ? "unrestricted" : ceiling.join(",")}
-                apiKeyId={key.id}
-                surfaces={key.surfaces}
-                collectionIds={ceiling ?? []}
-                capabilities={key.capabilities}
-                unmappedUserAccess={key.unmappedUserAccess}
-                bindings={key.bindings}
-                collectionTagOptions={collectionTagOptions}
-                collections={collectionOptions}
-                reachableCapabilities={[...reachableCapabilities]}
-                reachableEndpoints={connectEndpoints.map((e) => ({ slug: e.slug, name: e.name }))}
-                completionModels={completionModelOptions.models}
-                defaultCompletionModelId={completionModelOptions.defaultId}
-                backingOAuthEndpoints={backingOAuthEndpoints}
-                revoked={key.revokedAt !== null}
-                service={serviceChannel}
-              />
-            )
+            <ApiKeyAccessEditor
+              // Re-key on the saved collection set so a funnel attach (which
+              // revalidates this page) remounts the editor with fresh scope
+              // rather than keeping its initial-state snapshot.
+              key={ceiling === null ? "unrestricted" : ceiling.join(",")}
+              apiKeyId={key.id}
+              surfaces={key.surfaces}
+              collectionIds={ceiling ?? []}
+              capabilities={key.capabilities}
+              unmappedUserAccess={key.unmappedUserAccess}
+              bindings={key.bindings}
+              collectionTagOptions={collectionTagOptions}
+              collections={collectionOptions}
+              reachableCapabilities={[...reachableCapabilities]}
+              reachableEndpoints={connectEndpoints.map((e) => ({ slug: e.slug, name: e.name }))}
+              completionModels={completionModelOptions.models}
+              defaultCompletionModelId={completionModelOptions.defaultId}
+              backingOAuthEndpoints={backingOAuthEndpoints}
+              revoked={key.revokedAt !== null}
+              service={serviceChannel}
+            />
           }
           quality={
             <ApiKeyQualityPanel gaps={qualityGaps} runs={qualityRuns} unrestricted={!ceilingIds} />
@@ -486,25 +455,5 @@ export default async function ApiKeyDetailPage({
         />
       </div>
     </div>
-  );
-}
-
-/**
- * Replaces the connect/access editors for a completion endpoint's chat grant —
- * the scope is owned by the endpoint, not editable here.
- */
-async function ChatGrantNotice() {
-  const t = await getTranslations("ApiKeys.chatGrant");
-  return (
-    <Card className="mt-5 grid gap-1 px-4 py-4">
-      <span className="text-sm font-medium">{t("title")}</span>
-      <p className="text-muted-foreground text-[12px]">{t("body")}</p>
-      <Link
-        href="/completion-endpoints"
-        className="text-foreground hover:text-brand w-fit text-[12px] font-medium underline-offset-4 hover:underline"
-      >
-        {t("link")}
-      </Link>
-    </Card>
   );
 }

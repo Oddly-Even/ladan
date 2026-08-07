@@ -6,7 +6,7 @@ For what each server exposes, see [MCP servers](./mcp-servers.md). For authentic
 
 ## The one principle
 
-A Ladan server is a **retrieval and tooling backend**, not a personality. Its tools look things up in one organization's own knowledge and services. So the single most important instruction for the consuming model is: **use the tools, don't answer from memory.** A capable model left to its own devices will happily answer org-specific questions from its training data and never call a tool. That is exactly the wrong behavior for a grounded assistant. The prompt below fixes that. (The one surface where Ladan ships this prompt itself is the [quickstart chat](completion-endpoints.md), which runs a single fixed, thin grounded-assistant prompt over the operator's own model. Every MCP consumer supplies its own.)
+A Ladan server is a **retrieval and tooling backend**, not a personality. Its tools look things up in one organization's own knowledge and services. So the single most important instruction for the consuming model is: **use the tools, don't answer from memory.** A capable model left to its own devices will happily answer org-specific questions from its training data and never call a tool. That is exactly the wrong behavior for a grounded assistant. The prompt below fixes that. Every MCP consumer supplies its own.
 
 The prompt is necessary but not sufficient: a few behaviors (declaring the `elicitation` capability, routing `resource_link` blocks, echoing the session id) are host-code responsibilities, covered in [Beyond the prompt](#beyond-the-prompt-client-responsibilities) at the end.
 

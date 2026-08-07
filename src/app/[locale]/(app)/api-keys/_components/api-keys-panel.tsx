@@ -269,12 +269,10 @@ export function ApiKeysPanel({
 
   function destinationLabel(dest: NonNullable<ApiKeyPanelRow["destination"]> | string): string {
     if (typeof dest === "string") {
-      if (dest === "chat") return t("panel.destination.chat");
       if (dest === "eneo") return "Eneo";
       if (dest === "openwebui") return "OpenWebUI";
       return dest;
     }
-    if (dest.type === "chat") return t("panel.destination.chat");
     return `${dest.type === "eneo" ? "Eneo" : "OpenWebUI"} · ${dest.label}`;
   }
 

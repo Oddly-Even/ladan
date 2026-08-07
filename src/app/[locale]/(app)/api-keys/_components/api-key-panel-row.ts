@@ -5,13 +5,10 @@ export const API_KEY_PANEL_PAGE_SIZE = 25;
 
 /**
  * Where a delivery runs: provisioned to an integration target (with a
- * human-readable label), owned by a completion endpoint (`chat`), or headless
- * (`null` — a plain MCP/REST bearer not installed anywhere).
+ * human-readable label), or headless (`null` — a plain MCP/REST bearer not
+ * installed anywhere).
  */
-export type ApiKeyPanelDestination =
-  | { type: "openwebui" | "eneo"; label: string }
-  | { type: "chat" }
-  | null;
+export type ApiKeyPanelDestination = { type: "openwebui" | "eneo"; label: string } | null;
 
 /** The owning service when the grant is a service channel (serializable). */
 export type ApiKeyPanelService = { id: string; slug: string; name: string; archived: boolean };

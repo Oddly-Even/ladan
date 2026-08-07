@@ -61,7 +61,6 @@ export function McpExposurePanel({
 
   function destinationText(dest: ScopedKeyDestination): string | null {
     if (!dest) return null;
-    if (dest.type === "chat") return t("destinationChat");
     const vendor =
       dest.type === "eneo" ? "Eneo" : dest.type === "openwebui" ? "OpenWebUI" : dest.type;
     return dest.label ? `${vendor} · ${dest.label}` : vendor;

@@ -58,7 +58,6 @@ const ALL_PHASES = [
   "eval-assistant-chat",
   "mcp-chat-plan",
   "mcp-chat-synth",
-  "endpoint-chat-synth",
   "rerank",
 ] as const satisfies readonly CallPhase[];
 
@@ -91,7 +90,6 @@ describe("capex / opex partition", () => {
   it("buckets the obvious phases the right way", () => {
     expect(featureForPhase("crawl-embed")).toBe("indexing");
     expect(featureForPhase("qa-synth")).toBe("retrieval");
-    expect(featureForPhase("endpoint-chat-synth")).toBe("retrieval");
     expect(featureForPhase("helper-draft")).toBe("operator-assist");
     expect(featureForPhase("space-setup")).toBe("operator-assist");
     expect(featureForPhase("insights-label")).toBe("insights");

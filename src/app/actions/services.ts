@@ -37,6 +37,7 @@ import {
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   setServiceContentDefaultCommand,
+  setServiceContentTagsCommand,
   unarchiveServiceCommand,
   unpublishServiceChannelCommand,
   updateServiceCommand,
@@ -64,6 +65,19 @@ export async function updateServiceAction(slug: string, input: unknown) {
   );
   revalidateServices(slug);
   return updated;
+}
+
+/** Replace one service's content tags (the per-resource "Lägg till taggar" editor). */
+export async function setServiceContentTagsAction(
+  slug: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  const result = await translateServiceError(async () =>
+    setServiceContentTagsCommand(await authzFromSession(), slug, tags),
+  );
+  revalidateServices(slug);
+  revalidatePath("/tags");
+  return result;
 }
 
 export async function archiveServiceAction(slug: string) {

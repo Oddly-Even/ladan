@@ -10,7 +10,7 @@ import {
 /**
  * Server-side row assembly for the Åtkomster panel: one batched
  * `grant_target_binding` query resolves each grant's destination (integration
- * target with a readable label, completion-endpoint chat, or headless) and one
+ * target with a readable label, or headless) and one
  * batched `service_channel` query resolves the owning service. Kept out of
  * `api-key-panel-row.ts` because that module is imported by the client panel
  * and must stay db-free.
@@ -36,8 +36,6 @@ export async function toApiKeyPanelRows(
             ? (binding.targetMeta?.spaceName ?? binding.targetRef)
             : binding.targetRef,
       };
-    } else if (row.surfaces.includes("chat")) {
-      destination = { type: "chat" };
     }
     const owner = serviceMap.get(row.id);
     return toApiKeyPanelRow(

@@ -40,7 +40,6 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   MIGRATION_AMBIGUOUS_DELIVERY: "migrationAmbiguousDelivery",
   GRANT_SERVICE_OWNED: "grantServiceOwned",
   COLLECTION_SERVICE_ATTACHED: "collectionServiceAttached",
-  ENDPOINT_SERVICE_CHANNEL: "endpointServiceChannel",
   CONNECTION_HAS_BINDINGS: "connectionHasBindings",
   ROTATION_UNAVAILABLE: "rotationUnavailable",
   CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",

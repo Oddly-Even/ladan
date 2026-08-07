@@ -1,7 +1,7 @@
 /**
  * Service-ownership guards — the enforcement side of the service aggregate.
- * A grant that serves as a service channel, a collection a service declares,
- * and a completion endpoint whose grant is a channel are all "owned": their
+ * A grant that serves as a service channel and a collection a service
+ * declares are both "owned": their
  * policy and lifecycle belong to the service, and the generic mutation
  * commands reject them so the service can never be changed behind its back.
  * The service commands mutate through non-public cores instead — there is no

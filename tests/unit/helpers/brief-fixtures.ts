@@ -11,7 +11,7 @@ export function chain(over: Partial<InstanceChainState> = {}): InstanceChainStat
     sources: { count: 0, attention: 0, running: 0 },
     spaces: { count: 0, indexing: 0 },
     deliveries: { total: 0, waiting: 0, active: 0, outOfSync: 0 },
-    tools: { connections: 0, chatEndpoints: 0, boundConnections: 0 },
+    tools: { connections: 0, boundConnections: 0 },
     firstBroken: "sources",
     ...over,
   };
@@ -60,7 +60,7 @@ export function completeChain(over: Partial<InstanceChainState> = {}): InstanceC
     sources: { count: 1, attention: 0, running: 0 },
     spaces: { count: 1, indexing: 0 },
     deliveries: { total: 1, waiting: 0, active: 1, outOfSync: 0 },
-    tools: { connections: 1, chatEndpoints: 0, boundConnections: 1 },
+    tools: { connections: 1, boundConnections: 1 },
     firstBroken: null,
     ...over,
   });

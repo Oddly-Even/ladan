@@ -7,6 +7,7 @@ import {
   ChevronDown,
   CircleAlert,
   Clock,
+  Tags,
   CodeXml,
   FileText,
   HeartPulse,
@@ -47,6 +48,8 @@ import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { listResourceTagsById } from "@/lib/resource-tags";
+import { ResourceTagEditor } from "@/app/[locale]/(app)/_components/resource-tag-editor";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CopyRow } from "@/components/ui/copy-row";
 import { PageHeader } from "@/components/ui/page-header";
@@ -157,6 +160,9 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     ]);
   if (!overview) notFound();
   const { detail, channels, sourceAttention, lifecycle, endpoints } = overview;
+  const contentTags = (await listResourceTagsById("service", detail.id)).filter(
+    (tag) => tag.scope === "content",
+  );
   const publishIntegrations = integrationConnections
     .filter((entry) => entry.integration.serviceAdapter !== undefined)
     .map((entry) => ({
@@ -344,6 +350,34 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="size-3.5" strokeWidth={1.75} aria-hidden />
                 {t("detail.meta.updated", { time: format.relativeTime(detail.updatedAt) })}
+              </span>
+              {/* Tags are the registry's grouping dimension (förvaltning,
+                  verksamhetsområde). There is no bulk tag bar on /services, so
+                  this editor is where a service gets tagged. */}
+              <span className="inline-flex items-center gap-1.5">
+                <Tags className="size-3.5" strokeWidth={1.75} aria-hidden />
+                {contentTags.length > 0 ? (
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    {contentTags.map((tag) => (
+                      <Badge
+                        key={tag.id}
+                        variant="outline"
+                        className="border-tag/25 bg-tag-muted text-tag h-4 px-1.5 font-mono text-[10px] font-medium"
+                      >
+                        {tag.label}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="text-faint">{t("detail.meta.noTags")}</span>
+                )}
+                {canManage ? (
+                  <ResourceTagEditor
+                    target={{ kind: "service", slug: detail.slug }}
+                    initialTags={contentTags.map((tag) => ({ key: tag.key, label: tag.label }))}
+                    compact
+                  />
+                ) : null}
               </span>
             </span>
           </span>
@@ -897,32 +931,11 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     />
                   </div>
                 ))}
-                {channels.flatMap((channel) =>
-                  channel.channel?.type === "chat"
-                    ? [
-                        <div
-                          key={`chat-${channel.id}`}
-                          className="flex items-center justify-between gap-4 px-5 py-3"
-                        >
-                          <span className="text-muted-foreground font-mono text-[11px]">
-                            {t("detail.technicalChatEndpointLabel")}
-                          </span>
-                          <Link
-                            href={`/completion-endpoints`}
-                            className="truncate font-mono text-[11px] underline-offset-4 hover:underline"
-                          >
-                            {channel.channel.name}
-                          </Link>
-                        </div>,
-                      ]
-                    : [],
-                )}
                 <div className="flex flex-wrap gap-x-5 gap-y-1.5 px-5 py-3">
                   {(
                     [
                       ["/api-keys", "technicalGrants"],
                       ["/mcp-servers", "technicalEndpoints"],
-                      ["/completion-endpoints", "technicalChat"],
                       ["/integrations", "technicalIntegrations"],
                     ] as const
                   ).map(([href, key]) => (

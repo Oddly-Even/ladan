@@ -74,7 +74,6 @@ export const PHASE_FEATURE: Record<CallPhase, FeatureGroup> = {
   "overview-reduce": "retrieval",
   "deep-research-plan": "retrieval",
   "deep-research-synthesize": "retrieval",
-  "endpoint-chat-synth": "retrieval",
   rerank: "retrieval",
   // Operator assist (helper).
   "helper-draft": "operator-assist",

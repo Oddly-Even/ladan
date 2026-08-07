@@ -16,7 +16,11 @@ import { runtimeEndpointFor, runtimeOpenApiUrlFor } from "@/lib/runtime/urls";
 import type { GrantEndpoint } from "@/lib/mcp/grant-connections";
 import { loadServiceBySlug, type ServiceDetail } from "./store";
 import { resolveServiceLifecycle, type ServiceLifecycle } from "./lifecycle";
-import { loadServiceDocumentStats } from "./document-stats";
+import {
+  loadDocumentStatsByCollection,
+  sumDocumentStats,
+  type ServiceDocumentStats,
+} from "./document-stats";
 import type { CandidateChannel } from "./candidates";
 
 export type ServiceOverviewChannel = ServiceDetail["channels"][number] & {
@@ -48,22 +52,57 @@ export type ServiceOverview = {
   endpoints: GrantEndpoint[];
 };
 
-export async function loadServiceOverview(slug: string): Promise<ServiceOverview | null> {
-  const detail = await loadServiceBySlug(slug);
-  if (!detail) return null;
+/**
+ * Everything a service overview needs that is NOT service-specific. Source
+ * health, the integration registry, and the grant delivery statuses (whose
+ * drift check loads its own instance-wide provisioning context) are identical
+ * for every service on a page — resolving them per service made the registry
+ * cost O(services × instance size). Build once, hand to every service.
+ */
+export type ServiceOverviewContext = {
+  sourceHealth: Awaited<ReturnType<typeof loadSourceHealthOverview>>;
+  connectionById: Map<string, { vendorLabel: string; connectionLabel: string; hubHref: string }>;
+  grantById: Map<string, NonNullable<Awaited<ReturnType<typeof loadApiKeyWithScope>>>>;
+  statusByGrant: Map<string, GrantDeliveryStatus>;
+  documentsByCollection: Map<string, ServiceDocumentStats>;
+};
 
-  const [grants, sourceHealth, integrationConnections, documents] = await Promise.all([
-    Promise.all(detail.channels.map((c) => loadApiKeyWithScope(c.apiKeyId))),
+/**
+ * Resolve the shared context for a set of services in a constant number of
+ * round trips. `resolveDeliveryStatuses` is called ONCE with every service's
+ * active grants, so the batched drift check loads its provisioning context a
+ * single time and the `DRIFT_CHECK_MAX` guard applies to the real total instead
+ * of being bypassed per service.
+ */
+export async function buildServiceOverviewContext(
+  details: ServiceDetail[],
+): Promise<ServiceOverviewContext> {
+  const grantIds = [...new Set(details.flatMap((d) => d.channels.map((c) => c.apiKeyId)))];
+  const collectionIds = [
+    ...new Set(details.flatMap((d) => d.collections.map((c) => c.collectionId))),
+  ];
+
+  const [grants, sourceHealth, integrationConnections, documentsByCollection] = await Promise.all([
+    grantIds.length > 0
+      ? Promise.all(grantIds.map((id) => loadApiKeyWithScope(id)))
+      : Promise.resolve([]),
     loadSourceHealthOverview(),
     listAllIntegrationConnections(),
-    loadServiceDocumentStats(detail.collections.map((c) => c.collectionId)),
+    loadDocumentStatsByCollection(collectionIds),
   ]);
+
+  const grantById = new Map(grants.flatMap((g) => (g ? ([[g.id, g]] as const) : [])));
   const activeGrants = grants.filter(
     (g): g is NonNullable<(typeof grants)[number]> => g !== null && g.revokedAt === null,
   );
+  // Drift stays forced: `channelOutOfSync` is an attention-tier issue, so
+  // letting the DRIFT_CHECK_MAX guard switch it off would silently hide broken
+  // services at exactly the scale this page is built for. Batching is what
+  // makes that affordable — the provisioning context now loads once for every
+  // binding instead of once per service.
   const { statuses } = await resolveDeliveryStatuses(activeGrants, { checkDrift: true });
   const statusByGrant = new Map(statuses.map((s) => [s.apiKeyId, s]));
-  const grantById = new Map(grants.flatMap((g) => (g ? ([[g.id, g]] as const) : [])));
+
   const connectionById = new Map(
     integrationConnections.flatMap(({ integration, connections }) =>
       connections.map(
@@ -78,6 +117,25 @@ export async function loadServiceOverview(slug: string): Promise<ServiceOverview
           ] as const,
       ),
     ),
+  );
+
+  return { sourceHealth, connectionById, grantById, statusByGrant, documentsByCollection };
+}
+
+export async function loadServiceOverview(slug: string): Promise<ServiceOverview | null> {
+  const detail = await loadServiceBySlug(slug);
+  if (!detail) return null;
+  return buildServiceOverview(detail, await buildServiceOverviewContext([detail]));
+}
+
+export function buildServiceOverview(
+  detail: ServiceDetail,
+  ctx: ServiceOverviewContext,
+): ServiceOverview {
+  const { sourceHealth, connectionById, grantById, statusByGrant } = ctx;
+  const documents = sumDocumentStats(
+    ctx.documentsByCollection,
+    detail.collections.map((c) => c.collectionId),
   );
 
   const channels: ServiceOverviewChannel[] = detail.channels.map((c) => {
@@ -162,7 +220,7 @@ function toChannel(
   const delivery =
     mode === "managed_integration"
       ? status.deliveries.find((entry) => entry.kind === "integration")
-      : status.deliveries.find((entry) => entry.kind === "chat");
+      : undefined;
   if (mode === "managed_integration" && delivery?.kind === "integration") {
     const conn = connectionById.get(delivery.connectionId);
     return {
@@ -171,14 +229,6 @@ function toChannel(
       vendorLabel: conn?.vendorLabel ?? delivery.targetType,
       connectionLabel: conn?.connectionLabel ?? null,
       hubHref: conn?.hubHref ?? null,
-    };
-  }
-  if (mode === "completion_chat" && delivery?.kind === "chat") {
-    return {
-      type: "chat",
-      endpointId: delivery.endpointId,
-      slug: delivery.slug,
-      name: delivery.name,
     };
   }
   return null;

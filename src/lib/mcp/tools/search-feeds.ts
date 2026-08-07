@@ -29,7 +29,7 @@ import { FeedEntryMetadataSchema, isFeedMetadata } from "@oddly-even/kravla";
 export const SEARCH_FEEDS_KIND = "search_feeds";
 
 // A pure search/listing tool: read-only, non-destructive. Without this the
-// read-only-only filter (e.g. the public completion-endpoint runner) drops it.
+// read-only-only filter drops it.
 const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,

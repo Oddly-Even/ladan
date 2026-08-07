@@ -44,7 +44,6 @@ const ENDPOINT_TOGGLE_CAPS = new Set<Capability>(["tabular", "file_workbench"]);
 const SURFACE_PATH: Record<ApiKeySurface, string> = {
   mcp: "/mcp/…",
   rest: "/api/…",
-  chat: "",
 };
 
 export type CollectionOption = {

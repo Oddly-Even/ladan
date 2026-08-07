@@ -99,8 +99,8 @@ export type CreateMcpServerOptions = {
   exposureSettings?: ExposureSettings;
   /**
    * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
-   * Used by the public completion-endpoint chat, which must not even advertise
-   * mutating tools. The real `/mcp/{slug}` endpoint never sets it.
+   * A hard filter for callers that must not even advertise mutating tools (the
+   * playground's read-only mode). The real `/mcp/{slug}` endpoint never sets it.
    */
   readOnlyToolsOnly?: boolean;
   /**

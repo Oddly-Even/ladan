@@ -1,32 +1,32 @@
 /**
  * The åtkomst axis of the chain — the one place that folds a grant's binding
- * (`grant_target_binding`), chat surface (`completion_endpoint`), and drift
- * fingerprint into the delivery vocabulary every chain surface shares:
+ * (`grant_target_binding`) and drift fingerprint into the delivery vocabulary
+ * every chain surface shares:
  *
  *  - **waiting** (Väntar på verktyg) — the grant exists but nothing downstream
- *    serves it: no integration binding and no enabled chat endpoint.
+ *    serves it: no integration binding.
  *  - **active** (Aktiv) — provisioned to an integration with a matching
- *    fingerprint, or served live by an enabled chat endpoint (chat has no
- *    drift concept: Ladan serves it, nothing is pushed downstream).
+ *    fingerprint.
  *  - **outOfSync** (Ur synk) — provisioned, but the grant has been edited since
  *    the last push (fingerprint mismatch, incl. pre-fingerprint bindings).
  *
- * Resolution rules mirror the Flöde board (`/pipeline`): a binding wins, a
- * chat grant is matched on `completion_endpoint.grant_id`, `[]` collection
- * ceiling means unrestricted.
+ * A direct-MCP channel has no binding: it is served by the channel's own
+ * derived runtime endpoint, so it stays `waiting` on this axis by design.
  */
-import { inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { completionEndpoint } from "@/lib/db/schema";
 import { listGrantsReachingCollection, type ApiKeyWithScope } from "@/lib/auth/api-keys";
 import { findBindingsForGrants } from "@/lib/grants/target-bindings";
 import { computeDriftForBindings } from "@/lib/grants/provision-fingerprint";
 
 export type GrantDeliveryState = "waiting" | "active" | "outOfSync";
 
-export type DeliveryTool =
-  | { kind: "integration"; targetType: string; connectionId: string; targetRef: string }
-  | { kind: "chat"; endpointId: string; slug: string; name: string };
+export type DeliveryTool = {
+  kind: "integration";
+  targetType: string;
+  connectionId: string;
+  targetRef: string;
+};
 
 export type GrantDeliveryStatus = {
   apiKeyId: string;
@@ -60,7 +60,7 @@ export type DeliveryStatusResolution = {
   driftChecked: boolean;
 };
 
-/** Fold grant delivery states for the given grants (bindings + chat + drift). */
+/** Fold grant delivery states for the given grants (bindings + drift). */
 export async function resolveDeliveryStatuses(
   grants: ApiKeyWithScope[],
   opts?: { checkDrift?: boolean },
@@ -69,28 +69,14 @@ export async function resolveDeliveryStatuses(
   if (active.length === 0) return { statuses: [], driftChecked: true };
 
   const ids = active.map((g) => g.id);
-  const [bindings, chatRows] = await Promise.all([
-    findBindingsForGrants(ids),
-    db
-      .select({
-        id: completionEndpoint.id,
-        slug: completionEndpoint.slug,
-        name: completionEndpoint.name,
-        enabled: completionEndpoint.enabled,
-        grantId: completionEndpoint.grantId,
-      })
-      .from(completionEndpoint)
-      .where(inArray(completionEndpoint.grantId, ids)),
-  ]);
+  const bindings = await findBindingsForGrants(ids);
   const bindingByGrant = new Map(bindings.map((b) => [b.apiKeyId, b]));
-  const chatByGrant = new Map(chatRows.map((r) => [r.grantId, r]));
 
   const checkDrift = opts?.checkDrift ?? bindings.length <= DRIFT_CHECK_MAX;
   const drift = checkDrift ? await computeDriftForBindings(bindings) : new Map<string, boolean>();
 
   const statuses = active.map((grant): GrantDeliveryStatus => {
     const binding = bindingByGrant.get(grant.id);
-    const chat = chatByGrant.get(grant.id);
     const deliveries: DeliveryTool[] = [];
     if (binding) {
       deliveries.push({
@@ -99,9 +85,6 @@ export async function resolveDeliveryStatuses(
         connectionId: binding.connectionId,
         targetRef: binding.targetRef,
       });
-    }
-    if (chat?.enabled) {
-      deliveries.push({ kind: "chat", endpointId: chat.id, slug: chat.slug, name: chat.name });
     }
     return {
       apiKeyId: grant.id,
@@ -130,9 +113,9 @@ export function foldDeliveryCounts(resolution: DeliveryStatusResolution): Delive
 }
 
 /**
- * Whether ANY delivery is live — a provisioned binding on a non-revoked grant
- * or an enabled chat endpoint. Backs the sidebar's Åtkomster warning dot
- * (shown until the first active delivery exists). One EXISTS query.
+ * Whether ANY delivery is live — a provisioned binding on a non-revoked grant.
+ * Backs the sidebar's Åtkomster warning dot (shown until the first active
+ * delivery exists). One EXISTS query.
  */
 export async function hasAnyActiveDelivery(): Promise<boolean> {
   const [row] = await db.execute<{ any: boolean }>(sql`
@@ -140,8 +123,6 @@ export async function hasAnyActiveDelivery(): Promise<boolean> {
       SELECT 1 FROM grant_target_binding gtb
       JOIN api_key ak ON ak.id = gtb.api_key_id
       WHERE ak.revoked_at IS NULL
-    ) OR EXISTS(
-      SELECT 1 FROM completion_endpoint WHERE enabled
     ) AS any
   `);
   return row?.any ?? false;
@@ -151,7 +132,7 @@ export type CollectionDeliveryState = "notDelivered" | "waiting" | "active" | "o
 
 /**
  * One chip state for a collection, folded act-on-worst across the grants that
- * REACH it (explicit ceiling rows + unrestricted grants + chat grants):
+ * REACH it (explicit ceiling rows + unrestricted grants):
  * no grant ⇒ notDelivered; none live ⇒ waiting; ≥1 drifted ⇒ outOfSync (the
  * operator must act, even when another delivery is in sync); else active.
  */

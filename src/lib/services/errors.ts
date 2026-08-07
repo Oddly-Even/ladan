@@ -34,7 +34,6 @@ export type ServiceCommandErrorCode =
   /** Collection deletion blocked while attached to one or more services. */
   | "COLLECTION_SERVICE_ATTACHED"
   /** Completion-endpoint scope/delete blocked while its grant is a service channel. */
-  | "ENDPOINT_SERVICE_CHANNEL"
   /** Connection deletion blocked while grant bindings remain on it. */
   | "CONNECTION_HAS_BINDINGS"
   /** Rotation is not available for this channel mode (internal bearer). */

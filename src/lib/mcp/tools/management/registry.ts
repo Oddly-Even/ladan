@@ -41,12 +41,6 @@ import {
   CompletionModelUpdateShape,
 } from "@/lib/schemas/completion-model";
 import {
-  CompletionEndpointCreateSchema,
-  CompletionEndpointCreateShape,
-  CompletionEndpointUpdateSchema,
-  CompletionEndpointUpdateShape,
-} from "@/lib/schemas/completion-endpoint";
-import {
   RerankModelCreateSchema,
   RerankModelCreateShape,
   RerankModelUpdateSchema,
@@ -238,13 +232,6 @@ import {
   updateRerankModelCommand,
   updateTranscriptionModelCommand,
 } from "@/lib/commands/providers";
-import {
-  createCompletionEndpointCommand,
-  deleteCompletionEndpointCommand,
-  listCompletionEndpointsCommand,
-  loadCompletionEndpointCommand,
-  updateCompletionEndpointCommand,
-} from "@/lib/commands/completion-endpoints";
 import { PageShape } from "@/lib/commands/pagination";
 import {
   cancelRunCommand,
@@ -2120,70 +2107,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("Completion model id (UUID)."),
     {},
     (authz, id) => setCompletionModelHelperDefaultCommand(authz, id),
-  ),
-
-  // Completion endpoints
-  listOp(
-    {
-      name: "list_completion_endpoints",
-      resource: "completion_endpoints",
-      title: "List completion endpoints",
-      description:
-        "List published completion endpoints (a completion model + a grant scoping the knowledge, exposed for public chat by slug).",
-    },
-    (authz) => listCompletionEndpointsCommand(authz),
-  ),
-  argOp(
-    {
-      name: "get_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Get completion endpoint",
-      description: "Fetch one published completion endpoint by slug.",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    { readOnly: true },
-    (authz, s) => loadCompletionEndpointCommand(authz, s),
-  ),
-  bodyOp(
-    {
-      name: "create_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Create completion endpoint",
-      description:
-        "Publish a completion endpoint: a completion model plus one or more attached MCP servers (connected read-only), reachable for public chat by slug. Access is open with rate limits + optional Turnstile.",
-    },
-    CompletionEndpointCreateSchema,
-    CompletionEndpointCreateShape,
-    {},
-    (authz, input) => createCompletionEndpointCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Update completion endpoint",
-      description:
-        "Edit a completion endpoint's model, attached servers, access policy (rate limits, session TTL), or Turnstile opt-in (requires the deployment's TURNSTILE_* env).",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    CompletionEndpointUpdateSchema,
-    CompletionEndpointUpdateShape,
-    {},
-    (authz, s, body) => updateCompletionEndpointCommand(authz, s, body),
-  ),
-  argOp(
-    {
-      name: "delete_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Delete completion endpoint",
-      description: "Delete a completion endpoint (its public chat slug stops working).",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    { destructive: true, confirmSummary: (s) => `Delete completion endpoint "${s}".` },
-    (authz, s) => deleteCompletionEndpointCommand(authz, s),
   ),
 
   // Rerank models

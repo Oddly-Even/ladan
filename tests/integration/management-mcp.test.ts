@@ -170,25 +170,6 @@ describe("management authorization (in-memory)", () => {
       await conn.close();
     }
   });
-
-  it("denies completion endpoint management to a viewer", async () => {
-    await managementServer("mgmt-ce-viewer");
-    const conn = await connectPlaygroundMcpClient({
-      serverSlug: "mgmt-ce-viewer",
-      exposure: ["flat"],
-      operator: { userId: "v2", role: "viewer" },
-    });
-    try {
-      const denied = (await conn.client.callTool({
-        name: "list_completion_endpoints",
-        arguments: {},
-      })) as ToolResult;
-      expect(denied.isError).toBe(true);
-      expect(toolText(denied)).toMatch(/forbidden/i);
-    } finally {
-      await conn.close();
-    }
-  });
 });
 
 describe("management destructive confirmation (in-memory)", () => {

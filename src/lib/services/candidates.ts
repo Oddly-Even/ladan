@@ -35,7 +35,6 @@ export type CandidateChannel =
       connectionLabel: string | null;
       hubHref: string | null;
     }
-  | { type: "chat"; endpointId: string; slug: string; name: string }
   | { type: "mcp" };
 
 export type CandidateReview =
@@ -166,21 +165,13 @@ export function projectServiceCandidates(
   return { candidates, technicalAccess };
 
   function candidateChannel(delivery: GrantDeliveryStatus["deliveries"][number]): CandidateChannel {
-    if (delivery.kind === "integration") {
-      const conn = connectionById.get(delivery.connectionId);
-      return {
-        type: "integration",
-        targetType: delivery.targetType,
-        vendorLabel: conn?.vendorLabel ?? delivery.targetType,
-        connectionLabel: conn?.connectionLabel ?? null,
-        hubHref: conn?.hubHref ?? null,
-      };
-    }
+    const conn = connectionById.get(delivery.connectionId);
     return {
-      type: "chat",
-      endpointId: delivery.endpointId,
-      slug: delivery.slug,
-      name: delivery.name,
+      type: "integration",
+      targetType: delivery.targetType,
+      vendorLabel: conn?.vendorLabel ?? delivery.targetType,
+      connectionLabel: conn?.connectionLabel ?? null,
+      hubHref: conn?.hubHref ?? null,
     };
   }
 }

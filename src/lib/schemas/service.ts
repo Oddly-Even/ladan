@@ -254,7 +254,7 @@ export type ServiceSetContentDefault = z.infer<typeof ServiceSetContentDefaultSc
 export const ServiceAttachChannelSchema = z
   .object({
     apiKeyId: z.uuid(),
-    mode: z.enum(["direct_mcp", "managed_integration", "completion_chat"]).openapi({
+    mode: z.enum(["direct_mcp", "managed_integration"]).openapi({
       description:
         "How users are intended to reach the service. Stored explicitly so a failed managed publication is not mistaken for direct MCP.",
     }),

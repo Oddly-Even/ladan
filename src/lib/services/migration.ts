@@ -37,8 +37,6 @@ export function candidateChannelMode(candidate: ServiceCandidate): ServiceChanne
   switch (channel.type) {
     case "integration":
       return "managed_integration";
-    case "chat":
-      return "completion_chat";
     case "mcp":
       return "direct_mcp";
   }

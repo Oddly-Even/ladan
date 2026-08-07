@@ -645,7 +645,6 @@
       "observability": "Telemetry",
       "systemStatus": "System status",
       "mcpServers": "Endpoints",
-      "completionEndpoints": "Chat endpoints",
       "audit": "Logs",
       "sessions": "Sessions",
       "users": "Users",
@@ -682,7 +681,7 @@
         "sources": "Where the content comes from: web, files, push, and open data.",
         "spaces": "Where content is gathered and indexed for its purpose.",
         "deliveries": "Who may reach which spaces — the key that makes them searchable.",
-        "tools": "Where the questions get asked: chat platforms, MCP clients, and chat endpoints."
+        "tools": "Where the questions get asked: chat platforms and MCP clients."
       }
     },
     "topicDocs": "{count, plural, one {# document} other {# documents}}",
@@ -693,7 +692,6 @@
       "dataset": "Dataset",
       "curated": "Curated"
     },
-    "chatTool": "Quickstart chat",
     "allSpaces": "Reaches all knowledge spaces",
     "spaceCount": "{count, plural, one {Reaches # knowledge space} other {Reaches # knowledge spaces}}",
     "more": "+{count} more",
@@ -755,7 +753,6 @@
       "evaluations": "Evaluation",
       "runs": "Runs",
       "prompts": "Prompts",
-      "completionEndpoints": "Chat endpoints",
       "costs": "Costs",
       "usage": "Storage & hosting",
       "observability": "Telemetry",
@@ -835,113 +832,6 @@
       "backLabel": "Sessions",
       "title": "Session",
       "callCount": "{count, plural, one {# call} other {# calls}}"
-    }
-  },
-  "CompletionEndpoints": {
-    "metaTitle": "Chat endpoints",
-    "title": "Chat endpoints",
-    "subtitle": "Publish a chat endpoint — a completion model over the knowledge an access grant scopes (read-only) — to embed on an external site. Ladan serves the grounded stream; the site renders the chat. Access is open by slug with rate limits and optional Turnstile.",
-    "emptyTitle": "No chat endpoints yet",
-    "emptyDescription": "Create one to expose a grounded chat for a knowledge base.",
-    "newButton": "New endpoint",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "modelLabel": "Model",
-    "edit": "Edit",
-    "delete": "Delete",
-    "form": {
-      "newTitle": "New chat endpoint",
-      "editTitle": "Edit chat endpoint",
-      "name": "Name",
-      "slug": "Slug",
-      "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
-      "model": "Chat model",
-      "toolModel": "Tool model",
-      "toolModelSameAsChat": "Same as the chat model",
-      "transcriptionModel": "Transcription model",
-      "transcriptionModelDefault": "Deployment default",
-      "enabled": "Enabled",
-      "advanced": "Access & limits",
-      "sessionTtl": "Session TTL (seconds)",
-      "rateLimitPerIp": "Mints per IP",
-      "rateWindow": "Rate window (seconds)",
-      "chatMax": "Chat turns per session",
-      "turnstileEnabled": "Require Turnstile",
-      "turnstileHelp": "Visitors must pass a Cloudflare Turnstile check before a chat session is minted.",
-      "turnstileUnavailable": "Unavailable — the deployment has no TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY set.",
-      "add": "Create",
-      "save": "Save",
-      "saving": "Saving…",
-      "noModels": "Register a completion model first (Providers & models).",
-      "collections": "Knowledge spaces",
-      "collectionsHelp": "The chat searches exactly these knowledge spaces. Leave empty for all.",
-      "searchCollections": "Search knowledge spaces…",
-      "noCollections": "No knowledge spaces yet.",
-      "collectionsSelected": "{count, plural, one {# selected} other {# selected}}",
-      "capabilities": "Capabilities",
-      "capabilitiesHelp": "The tool bundles the chat's model may use. Leave empty for all retrieval capabilities.",
-      "capability": {
-        "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
-        "deep_retrieve": "Deep retrieve",
-        "overview": "Overview",
-        "deep_research": "Deep research",
-        "file_workbench": "Files in chat (temporary)",
-        "audio": "Audio (upload, transcription, audio metadata, Q&A/summary over the transcript)",
-        "ingest": "Add documents to the collection (durable)",
-        "feeds": "Feeds",
-        "eservices": "E-services",
-        "dataportal": "Sveriges dataportal (live search)",
-        "introspection": "Introspection (provenance, cost estimate)",
-        "tabular": "Datasets (SQL over table files)"
-      }
-    },
-    "deleteConfirm": {
-      "title": "Delete endpoint?",
-      "description": "Its public chat slug stops working immediately. This can't be undone.",
-      "confirm": "Delete"
-    },
-    "toast": {
-      "created": "Endpoint created",
-      "updated": "Endpoint updated",
-      "deleted": "Endpoint deleted",
-      "failed": "Something went wrong"
-    },
-    "knowledgeLabel": "Knowledge",
-    "allCollections": "All knowledge spaces",
-    "wizard": {
-      "sidebarDescription": "Publish a chat model over selected knowledge, to embed on an external site. Step through and review before you publish.",
-      "summaryLabel": "Summary",
-      "summaryUnnamed": "Unnamed endpoint",
-      "stepIndicator": "Step {current} of {total}",
-      "back": "Back",
-      "next": "Next",
-      "allCollections": "All knowledge spaces",
-      "allCapabilities": "All capabilities",
-      "steps": {
-        "basics": "Basics",
-        "basicsDescription": "Name and slug.",
-        "models": "Models",
-        "modelsDescription": "Which models drive the chat.",
-        "knowledge": "Knowledge",
-        "knowledgeDescription": "Knowledge spaces and capabilities.",
-        "review": "Review",
-        "reviewDescription": "Review and publish."
-      },
-      "step1Title": "Name and slug",
-      "step1Description": "Give the endpoint a name and a public slug that visitors reach it on.",
-      "step2Title": "Models",
-      "step2Description": "Choose which models run the chat, the tools, and any audio transcription.",
-      "step3Title": "Knowledge and capabilities",
-      "step3Description": "Limit which knowledge the chat reaches and which tools the model may use.",
-      "step4Title": "Review and publish",
-      "step4Description": "Confirm the settings and adjust access and limits if you need to.",
-      "intro": "A chat endpoint publishes a cited chat on an open URL (your slug). Visitors chat without signing in; Ladan delivers the cited stream and the site renders it.",
-      "chatModelHelp": "The model that carries the conversation with the visitor and writes the cited answers.",
-      "toolModelHelp": "The model that runs the heavier tools behind the answers (search, summarize, deep research). Leave as default to use the chat model.",
-      "transcriptionModelHelp": "The model that turns uploaded audio into text, if a visitor sends audio. Default uses the deployment's default transcription model.",
-      "modelsAdvanced": "Tool and transcription model (optional)",
-      "knowledgeCeiling": "Your choices here become the chat's Access grant — a read-only grant Ladan creates and lists on the Access page. The chat can never reach more knowledge or capabilities than you select. Leave empty for all.",
-      "serviceOwnedImpact": "Operational settings (model, limits, naming, enabled state) can be changed here and affect the service {service} immediately. Knowledge and capabilities are managed from the service."
     }
   },
   "Costs": {
@@ -2855,7 +2745,6 @@
       "grantsEmptyTitle": "No grants yet",
       "grantsEmpty": "No grant reaches this knowledge space yet. Create one to make it searchable from an AI tool.",
       "emptyDescription": "This knowledge space is reachable through its paired knowledge endpoint.",
-      "destinationChat": "Chat endpoint",
       "destinationNone": "No destination",
       "allSpaces": "All spaces",
       "manageLink": "Manage",
@@ -3210,7 +3099,7 @@
       "subtitle": "Basic details and language for this instance.",
       "instanceCard": "Instance",
       "instanceName": "Instance name",
-      "instanceNameHint": "Shown in the window title and in shared chat-endpoints.",
+      "instanceNameHint": "Shown in the window title and in surfaces that read the instance profile.",
       "address": "Address",
       "copyAddress": "Copy address",
       "timezone": "Time zone",
@@ -3244,7 +3133,7 @@
     },
     "branding": {
       "title": "Branding",
-      "subtitle": "How the instance looks to users and staff in chat endpoints.",
+      "subtitle": "How the instance looks to users and staff in connected tools.",
       "appearanceCard": "Appearance",
       "logo": "Logo",
       "logoHint": "SVG or PNG, at least 128×128 px. Shown in the chat header.",
@@ -3264,7 +3153,7 @@
       "accentOchre": "Ochre",
       "displayName": "Chat display name",
       "welcome": "Welcome greeting",
-      "noConsumerHint": "Branding is exposed via the API to chat-endpoints. No resident-facing surfaces in this instance render it yet."
+      "noConsumerHint": "Branding is exposed via the API to connected tools. No resident-facing surfaces in this instance render it yet."
     }
   },
   "Provisioned": {
@@ -3521,11 +3410,9 @@
     "mode": {
       "direct_mcp": "Direct MCP",
       "managed_integration": "Managed integration",
-      "completion_chat": "Completion chat",
       "short": {
         "direct_mcp": "Direct MCP",
-        "managed_integration": "Integration",
-        "completion_chat": "Chat"
+        "managed_integration": "Integration"
       }
     },
     "openService": "Open the service",
@@ -3537,9 +3424,7 @@
     "channel": {
       "integration": "Available in {vendor} via {connection}",
       "integrationBare": "Available in {vendor}",
-      "chat": "Served by the chat endpoint {name}",
       "managedPending": "Managed publication is not connected yet",
-      "chatPending": "Chat channel is not connected yet",
       "mcp": "Direct MCP access"
     },
     "openGrant": "Open the grant",
@@ -3745,13 +3630,11 @@
       "technicalHint": "Grants & endpoints · for troubleshooting",
       "technicalAccessLabel": "grant",
       "technicalEndpointLabel": "endpoint",
-      "technicalChatEndpointLabel": "chat endpoint",
       "technicalGeneratedByService": "generated by the service",
       "technicalFootnote": "Generated grants follow the service policy and cannot be edited separately.",
       "copyEndpointAria": "Copy the endpoint URL for {name}",
       "technicalGrants": "Access",
       "technicalEndpoints": "Endpoints",
-      "technicalChat": "Chat endpoints",
       "technicalIntegrations": "Integrations",
       "technicalInsights": "Open insights",
       "technicalEvaluations": "Open evaluations",
@@ -4142,7 +4025,6 @@
       "placeholderBody": "Pick a grant in the list on the left to see its details.",
       "destination": {
         "label": "Destination",
-        "chat": "Chat endpoint",
         "none": "No destination"
       },
       "service": {
@@ -4743,11 +4625,6 @@
       "manual": "Manual",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI"
-    },
-    "chatGrant": {
-      "title": "Owned by a chat endpoint",
-      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/capability scope is edited from the endpoint itself.",
-      "link": "Manage chat endpoints"
     }
   },
   "Providers": {
@@ -6214,7 +6091,6 @@
       "migrationAmbiguousDelivery": "The service has multiple or missing deliveries. Resolve them before confirming the migration.",
       "grantServiceOwned": "This access is a channel of the service \"{service}\" — manage it from the service page.",
       "collectionServiceAttached": "{count, plural, one {This knowledge space belongs to the service {services} — detach it from the service before deleting.} other {This knowledge space belongs to {count} services ({services}) — detach it from the services before deleting.}}",
-      "endpointServiceChannel": "This chat endpoint is a channel of the service \"{service}\" — its knowledge scope and deletion are managed from the service page.",
       "connectionHasBindings": "{count, plural, one {The connection still has one provisioned access.} other {The connection still has {count} provisioned accesses.}} Unpublish the affected services and unprovision standalone accesses first.",
       "rotationUnavailable": "This channel's key is internal and never leaves the server — there is nothing to rotate.",
       "channelModeIncompatible": "Grant “{channel}” is incompatible with channel mode {mode}.",

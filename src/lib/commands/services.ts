@@ -16,17 +16,14 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { db } from "@/lib/db/client";
+import { replaceResourceTags } from "@/lib/resource-tags";
 import {
-  deleteApiKey,
   loadApiKeyWithScope,
   revokeApiKey,
   rotateApiKey,
   setApiKeyScope,
 } from "@/lib/auth/api-keys";
-import {
-  deleteCompletionEndpointBySlug,
-  findCompletionEndpointByGrantId,
-} from "@/lib/completion-endpoints/store";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
 import type { AuthorityTier } from "@/lib/authority/tiers";
@@ -161,6 +158,40 @@ export async function updateServiceCommand(
       if (!row) throw serviceNotFound(slug);
       if (patch.capabilities) await syncServiceChannels(authz, existing.id);
       return row;
+    },
+  );
+}
+
+/**
+ * Replace a service's content tags. Tags are the registry's grouping dimension
+ * (förvaltning, verksamhetsområde) — the one field that makes ~40 services
+ * sliceable. Same replace-semantics and `resource_tag` store as collections, so
+ * the shared editor and facet helpers work unchanged.
+ */
+export async function setServiceContentTagsCommand(
+  authz: AuthzContext,
+  slug: string,
+  tags: { key: string; label: string }[],
+): Promise<{ tagged: number }> {
+  authz.require("update", "Service");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.update",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { subtype: "set-tags", slug, scope: "content", tags },
+    },
+    async () => {
+      await replaceResourceTags(
+        "service",
+        existing.id,
+        tags.map((tag) => ({ key: tag.key, label: tag.label })),
+        db,
+        "content",
+      );
+      return { tagged: tags.length };
     },
   );
 }
@@ -358,11 +389,8 @@ export async function attachServiceChannelCommand(
   if (!grant) throw grantNotFound(input.apiKeyId);
   if (grant.revokedAt !== null) throw grantRevoked(grant.name);
 
-  const [binding, endpoint] = await Promise.all([
-    findBindingForGrant(input.apiKeyId),
-    findCompletionEndpointByGrantId(input.apiKeyId),
-  ]);
-  assertChannelModeCompatible(input.mode, grant, { binding, endpoint });
+  const binding = await findBindingForGrant(input.apiKeyId);
+  assertChannelModeCompatible(input.mode, grant, { binding });
 
   const already = await findServiceForGrant(input.apiKeyId);
   if (already) {
@@ -529,12 +557,7 @@ export async function adoptServiceCandidateCommand(
   );
   return attachServiceChannelCommand(authz, input.slug, {
     apiKeyId: input.apiKeyId,
-    mode:
-      candidate?.channels[0]?.type === "integration"
-        ? "managed_integration"
-        : candidate?.channels[0]?.type === "chat"
-          ? "completion_chat"
-          : "direct_mcp",
+    mode: candidate?.channels[0]?.type === "integration" ? "managed_integration" : "direct_mcp",
   });
 }
 
@@ -936,10 +959,6 @@ export async function syncServiceChannelCommand(
  *    dedicated grant, detach the channel. A teardown failure keeps the channel
  *    (with the error recorded) so the operation stays retryable.
  *  - `direct_mcp`: nothing is provisioned — revoke the grant and detach.
- *  - `completion_chat`: the endpoint owns its grant, so delete the completion
- *    endpoint AND its grant as one lifecycle operation (never a disabled
- *    endpoint backed by a revoked grant). The grant deletion cascades the
- *    channel row.
  */
 export async function unpublishServiceChannelCommand(
   authz: AuthzContext,
@@ -961,22 +980,6 @@ export async function unpublishServiceChannelCommand(
       params: { slug, apiKeyId, mode: channel.mode },
     },
     async () => {
-      if (channel.mode === "completion_chat") {
-        const endpoint = await findCompletionEndpointByGrantId(apiKeyId);
-        if (endpoint) {
-          // Endpoint + grant are deleted in one transaction; deleting the
-          // grant cascades the channel row only after the transaction commits.
-          const deleted = await deleteCompletionEndpointBySlug(endpoint.slug);
-          if (!deleted.found) throw new Error(`completion endpoint "${endpoint.slug}" not found`);
-        } else {
-          // Endpoint already gone — hard-delete the orphaned internal grant;
-          // its FK cascade removes the channel row.
-          const deleted = await deleteApiKey(apiKeyId);
-          if (!deleted) throw new Error(`api_key ${apiKeyId} not found`);
-        }
-        return requireService(slug);
-      }
-
       const binding = await findBindingForGrant(apiKeyId);
       if (binding) {
         try {
@@ -1010,9 +1013,6 @@ export async function unpublishServiceChannelCommand(
  *    rotation would silently break it. Refresh by re-provisioning the recorded
  *    destination — the provisioner rotates and installs the new bearer. No
  *    cleartext to show.
- *  - `completion_chat`: the grant's bearer is internal and unusable (the
- *    `chat` surface is rejected on every wire) — rotation is meaningless and
- *    hidden in the UI.
  */
 export async function rotateServiceChannelCommand(
   authz: AuthzContext,
@@ -1027,14 +1027,6 @@ export async function rotateServiceChannelCommand(
   if (channel.grantRevoked) {
     throw channelRevoked(channel.label);
   }
-  if (channel.mode === "completion_chat") {
-    throw new ServiceCommandError(
-      "ROTATION_UNAVAILABLE",
-      {},
-      "a completion-chat channel's bearer is internal and never leaves the server — there is nothing to rotate",
-    );
-  }
-
   return withAudit(
     {
       action: "admin.service.rotate_channel",
@@ -1308,17 +1300,13 @@ function assertChannelModeCompatible(
   grant: NonNullable<Awaited<ReturnType<typeof loadApiKeyWithScope>>>,
   relationships: {
     binding: Awaited<ReturnType<typeof findBindingForGrant>>;
-    endpoint: Awaited<ReturnType<typeof findCompletionEndpointByGrantId>>;
   },
 ): void {
   const hasMcp = grant.surfaces.includes("mcp");
-  const isChatOnly = grant.surfaces.length === 1 && grant.surfaces[0] === "chat";
   const compatible =
-    mode === "completion_chat"
-      ? isChatOnly && relationships.endpoint !== null && relationships.binding === null
-      : mode === "managed_integration"
-        ? hasMcp && relationships.binding !== null && relationships.endpoint === null
-        : hasMcp && relationships.binding === null && relationships.endpoint === null;
+    mode === "managed_integration"
+      ? hasMcp && relationships.binding !== null
+      : hasMcp && relationships.binding === null;
   if (compatible) return;
   throw new ServiceCommandError(
     "CHANNEL_MODE_INCOMPATIBLE",

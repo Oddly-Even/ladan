@@ -133,10 +133,6 @@ export function ApiKeyManageActions({
     }
   }
 
-  // A completion-chat channel's bearer is internal and unusable — nothing to
-  // rotate; the service unpublish deletes endpoint + grant together.
-  const showRotate = !(service && channelMode === "completion_chat");
-
   return (
     <div className="grid gap-4">
       <Card>
@@ -153,26 +149,24 @@ export function ApiKeyManageActions({
         </CardContent>
       </Card>
 
-      {showRotate ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("rotateSectionTitle")}</CardTitle>
-            <CardDescription>
-              {service && channelMode === "managed_integration"
-                ? t("serviceOwned.rotateManagedSubtitle")
-                : revoked
-                  ? t("rotateReactivateSubtitle")
-                  : t("rotateSubtitle")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {/* Rotate clears `revokedAt`, so it doubles as "reactivate" for a revoked grant. */}
-            <Button variant="outline" onClick={() => setConfirmRotate(true)} disabled={rotating}>
-              {rotating ? t("rotating") : revoked ? t("reactivateButton") : t("rotateButton")}
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("rotateSectionTitle")}</CardTitle>
+          <CardDescription>
+            {service && channelMode === "managed_integration"
+              ? t("serviceOwned.rotateManagedSubtitle")
+              : revoked
+                ? t("rotateReactivateSubtitle")
+                : t("rotateSubtitle")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {/* Rotate clears `revokedAt`, so it doubles as "reactivate" for a revoked grant. */}
+          <Button variant="outline" onClick={() => setConfirmRotate(true)} disabled={rotating}>
+            {rotating ? t("rotating") : revoked ? t("reactivateButton") : t("rotateButton")}
+          </Button>
+        </CardContent>
+      </Card>
 
       {service ? (
         <Card>

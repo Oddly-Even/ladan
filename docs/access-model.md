@@ -13,8 +13,7 @@ collection/kunskapsyta.
 
 A grant carries a derived state shared by every chain surface (the overview
 strip, the collection page's chip, the sidebar dot): **waiting for a tool** (no
-integration binding and no enabled chat endpoint), **active** (provisioned with
-a matching fingerprint, or served by an enabled quickstart-chat endpoint), or
+integration binding), **active** (provisioned with a matching fingerprint), or
 **out of sync** (the grant changed since the last push). A collection that no
 grant reaches shows **no access**. Derivation lives in `src/lib/chain/`.
 
@@ -40,7 +39,7 @@ One sentence each:
   collection grouping, auth mode, or template surface.
 - A **grant** is THE access object and the day-to-day per-integration row. One
   grant maps 1:1 to one AI client (an assistant, an OpenWebUI connection, an
-  agent, a quickstart chat). Everything about "who reaches what" lives here.
+  agent). Everything about "who reaches what" lives here.
 - A **Collection** is referenced by endpoints explicitly: its slug sits in
   their template `parameterValues`.
 
@@ -48,7 +47,7 @@ The fan-out from `api_key`:
 
 ```
 api_key (a grant)
-  ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / chat
+  ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest
   ├─ collectionsUnrestricted (bool) + api_key_collection ─▶ collection   the collection ceiling
   ├─ capabilityScope (jsonb)                           tool bundles, inline
   ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: verified role/group claim → tagKey
@@ -58,8 +57,6 @@ api_key (a grant)
 mcp_server (Endpoint)
   ├─ parameterValues.collections ─▶ collection slugs (explicit, per template)
   └─ grantId ─▶ api_key                                oauth mode: backing grant whose ceiling + bindings narrow per verified JWT
-
-completion_endpoint ─ grantId ─▶ api_key               a quickstart chat consumes the same scope object
 ```
 
 Every axis only ever **narrows**. There is no server axis: any `api_key`-mode
@@ -75,11 +72,8 @@ REST at once when both are checked).
 | ------- | ----------------------------------------------------------------------------------------------------------- |
 | `mcp`   | `/mcp/{slug}` (Streamable HTTP) and its REST/OpenAPI projection (`/mcp/{slug}/openapi.json`, `/tools/{n}`). |
 | `rest`  | The REST data plane: upload staging (`/api/uploads`) and push data sources (`/api/sources/{id}/documents`). |
-| `chat`  | Internal: the grant a completion endpoint owns. Every wire gate rejects this bearer. **Exclusive.**         |
 
-A bearer presented outside its surfaces gets `insufficient_scope` (403). A chat
-grant's bearer is minted and discarded: only the endpoint's runtime consumes its
-scope.
+A bearer presented outside its surfaces gets `insufficient_scope` (403).
 
 ## Endpoint (`mcp_server`)
 
@@ -150,10 +144,9 @@ capability-axis system endpoints remain).
 
 A grant carries **no configuration** — every axis only narrows access. Model
 selection is a property of the surface that runs the tools: MCP servers pin
-models in their template parameters, and completion endpoints carry their own
-chat / tool / transcription model columns (see
-[Completion endpoints](completion-endpoints.md)). A grant answers _who may
-reach what_; an endpoint answers _what runs there_.
+models in their template parameters, and a service channel's runtime endpoint
+takes the deployment defaults (see [Runtime endpoint](runtime-endpoint.md)). A
+grant answers _who may reach what_; the surface answers _what runs there_.
 
 **Provisioning a grant to an integration target.** A grant can be bound outward
 to a downstream client as that client's bearer: an OpenWebUI model preset today
@@ -192,11 +185,11 @@ explicit-only capability only when its own array literally contains it.
 
 Two metadata columns drive the `/api-keys` list, never authz:
 
-- `origin`: who minted the grant (`manual`, `eneo`, `openwebui`,
-  `completion-endpoint`). Backs the origin facet.
+- `origin`: who minted the grant (`manual`, `eneo`, `openwebui`, `service`).
+  Backs the origin facet.
 - `groupLabel`: the parent object the grant belongs to (an Eneo assistant, an
-  OpenWebUI connection, a chat endpoint). `null` ⇒ "Ungrouped". The primary
-  collapsible-group axis.
+  OpenWebUI connection). `null` ⇒ "Ungrouped". The primary collapsible-group
+  axis.
 
 ## End-user plane (subject)
 
@@ -279,12 +272,11 @@ worker, model migrations) are a retrieval-internals concern documented in
 
 ## Every consumption path goes through a grant
 
-| Path                                        | Credential                                | Scope                                                                                              |
-| ------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| MCP wire (`/mcp/{slug}`)                    | mcp-surface grant bearer                  | the grant's ceiling (collections × capabilities × end-user)                                        |
-| REST tool projection (`/mcp/{slug}/tools`)  | the same bearer                           | the same ceiling                                                                                   |
-| Upload staging + push sources               | rest-surface grant bearer                 | `api_key_data_source` rows (absent ⇒ all sources)                                                  |
-| Quickstart chat (`/api/public-chat/{slug}`) | none on the wire (session token + limits) | the endpoint's own chat-surface grant ceiling, see [Completion endpoints](completion-endpoints.md) |
+| Path                                       | Credential                | Scope                                                       |
+| ------------------------------------------ | ------------------------- | ----------------------------------------------------------- |
+| MCP wire (`/mcp/{slug}`)                   | mcp-surface grant bearer  | the grant's ceiling (collections × capabilities × end-user) |
+| REST tool projection (`/mcp/{slug}/tools`) | the same bearer           | the same ceiling                                            |
+| Upload staging + push sources              | rest-surface grant bearer | `api_key_data_source` rows (absent ⇒ all sources)           |
 
 ## How a request resolves
 

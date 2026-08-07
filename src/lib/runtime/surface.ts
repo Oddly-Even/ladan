@@ -5,9 +5,9 @@
  * Two consumers, one build:
  *   - `/mcp/runtime/{channelRef}` — a published service channel's derived MCP
  *     endpoint. The channel's grant IS the ceiling.
- *   - the public completion-endpoint chat + the eval assistant arm, which had
- *     this surface first (as `grant-tool-surface.ts`) and kept the constants
- *     below for their virtual, row-less identity.
+ *   - the eval assistant arm, which had this surface first (as
+ *     `grant-tool-surface.ts`) and kept the constants below for its virtual,
+ *     row-less identity.
  *
  * Tools are built from the same `TemplateToolDef` shapes templates emit, then
  * run through the shared `buildToolDefinitions` pipeline, so this surface
@@ -20,9 +20,8 @@
  * `createMcpServerInstance`), so the defs are built directly from the grant's
  * scope with no post-hoc clamp. The MODELS are configuration and never come
  * from the grant — a runtime channel takes the deployment defaults
- * (`resolveDeploymentRuntimeModels`), a chat endpoint takes its own row's
- * columns. Either model may be null; the tools that need it are simply not
- * emitted.
+ * (`resolveDeploymentRuntimeModels`). Either model may be null; the tools that
+ * need it are simply not emitted.
  *
  * Source: docs/runtime-endpoint.md.
  */
@@ -45,14 +44,14 @@ const FEEDS_TAG_KEY = "feeds";
 const ESERVICES_TAG_KEY = "open_eplatform";
 
 /**
- * Stable slug for the completion-chat surface (`ToolContext.mcpServerSlug`).
+ * Stable slug for the row-less runtime surface (`ToolContext.mcpServerSlug`).
  * Shows up in tool scope copy and telemetry. Runtime channels use their own
  * service slug instead.
  */
 export const GRANT_CHAT_SLUG = "grant-chat";
 
 /**
- * Sentinel `ToolContext.mcpServerId` for the completion-chat surface. A valid
+ * Sentinel `ToolContext.mcpServerId` for the row-less surface. A valid
  * UUID so usage-event attribution (`usage_event.mcp_server_id`, a soft FK-less
  * ref) inserts cleanly, but matching no `mcp_server` row — file lookups keyed
  * on it find nothing, which is correct: nothing can be ingested onto a surface

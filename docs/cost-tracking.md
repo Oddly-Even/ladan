@@ -42,7 +42,7 @@ Every `usage_event` row carries a `call_phase` (the closed enum in `src/lib/usag
 | `playground`      | opex       | The operator MCP-testing sandbox chat                                                   | yes        |
 | `groundedness`    | opex       | Optional per-answer verification on qa/overview/deep-research                           | yes        |
 
-Capex is the one-time `indexing` feature; opex is everything else. Grant attribution (`api_key_id` on `usage_event`) is set on serving paths only (MCP wire + completion-endpoint chat); indexing, insights, eval, helper, and playground rows carry no grant.
+Capex is the one-time `indexing` feature; opex is everything else. Grant attribution (`api_key_id` on `usage_event`) is set on serving paths only (the MCP wire); indexing, insights, eval, helper, and playground rows carry no grant.
 
 ## Pre-ingest cost preview
 

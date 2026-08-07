@@ -1,8 +1,8 @@
 /**
  * Resolve the stored `instance_settings` row into effective values, merging the
  * row over the coded defaults. Used by the operator editor (initial form state),
- * the root layout (document title), the i18n request config (timezone/locale),
- * and the public-chat session payload (resident-facing branding).
+ * the root layout (document title), and the i18n request config
+ * (timezone/locale).
  */
 import type { AppLocale } from "@/i18n/routing";
 import {

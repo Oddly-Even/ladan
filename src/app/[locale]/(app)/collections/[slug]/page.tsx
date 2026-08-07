@@ -108,7 +108,7 @@ export default async function CollectionPage({
   ]);
 
   // Destination per delivery reaching this space: the integration binding
-  // (Eneo space name / OpenWebUI model), the completion-endpoint chat surface,
+  // (Eneo space name / OpenWebUI model),
   // or headless. `delivery.grants` includes unrestricted grants (empty ceiling
   // reaches every space) so the tab list can never contradict the header chip.
   const [scopedBindings, serviceByGrant, servicesByCollection] = await Promise.all([
@@ -130,9 +130,7 @@ export default async function CollectionPage({
               ? (binding.targetMeta?.spaceName ?? binding.targetRef)
               : binding.targetRef,
         }
-      : g.deliveries.some((entry) => entry.kind === "chat")
-        ? { type: "chat", label: null }
-        : null;
+      : null;
     const owner = serviceByGrant.get(g.apiKeyId);
     return {
       id: g.apiKeyId,

@@ -124,7 +124,7 @@ const UnmappedUserAccessField = z
 
 /**
  * Where the grant's bearer is valid. `chat` is internal-only (minted by the
- * completion-endpoint service) and never settable here.
+ * service) and never settable here.
  */
 const SurfacesField = z
   .array(z.enum(OPERATOR_GRANT_SURFACES))

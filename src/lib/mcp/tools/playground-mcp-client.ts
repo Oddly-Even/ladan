@@ -130,7 +130,7 @@ export type ConnectInProcessMcpInput = {
   sessionId?: string;
   /** Tool exposure (mirrors the wire's `?tools=`). Default `["flat"]`; `null` = server default. */
   exposure?: ExposureMode[] | null;
-  /** Expose only read-only tools (the public completion-endpoint chat). */
+  /** Expose only read-only tools — mutating tools are not even advertised. */
   readOnlyToolsOnly?: boolean;
   /** Plan-mode surface (mutating tools defer instead of executing). */
   planMode?: boolean;

@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   Library,
   Lightbulb,
-  MessagesSquare,
   PackageCheck,
   ScrollText,
   Server,
@@ -108,12 +107,6 @@ export const SYSTEM: NavEntry[] = [
   // anonymous surface. See docs/runtime-endpoint.md.
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "Recipe"] },
-  {
-    href: "/completion-endpoints",
-    labelKey: "nav.completionEndpoints",
-    icon: MessagesSquare,
-    can: ["manage", "CompletionEndpoint"],
-  },
   // The technical system map (källa→yta→åtkomst→verktyg) — an optional lens,
   // not the getting-started model.
   { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },

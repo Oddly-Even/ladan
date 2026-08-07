@@ -27,7 +27,6 @@ import {
   isNotNull,
   isNull,
   lt,
-  not,
   notExists,
   or,
   sql,
@@ -318,15 +317,12 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
     );
   }
   if (filter.destination) {
-    const isChat = sql`${apiKey.surfaces} @> '["chat"]'::jsonb`;
     const anyBinding = db
       .select({ one: sql`1` })
       .from(grantTargetBinding)
       .where(eq(grantTargetBinding.apiKeyId, apiKey.id));
-    if (filter.destination === "chat") {
-      conds.push(isChat);
-    } else if (filter.destination === "none") {
-      conds.push(and(notExists(anyBinding), not(isChat)));
+    if (filter.destination === "none") {
+      conds.push(notExists(anyBinding));
     } else {
       conds.push(
         exists(
@@ -373,23 +369,15 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
 
 /**
  * Which destination facet values exist in this deployment: the distinct
- * `grant_target_binding.targetType`s plus `chat` when any completion-endpoint
- * grant exists. `none` is always offered by the caller. Keeps the panel's
- * destination filter integration-aware instead of listing vendors that were
- * never paired.
+ * `grant_target_binding.targetType`s. `none` is always offered by the caller.
+ * Keeps the panel's destination filter integration-aware instead of listing
+ * vendors that were never paired.
  */
 export async function listGrantDestinationTypes(): Promise<string[]> {
-  const [bindingTypes, [chatRow]] = await Promise.all([
-    db.selectDistinct({ targetType: grantTargetBinding.targetType }).from(grantTargetBinding),
-    db
-      .select({ one: sql`1` })
-      .from(apiKey)
-      .where(sql`${apiKey.surfaces} @> '["chat"]'::jsonb`)
-      .limit(1),
-  ]);
-  const types: string[] = bindingTypes.map((r) => r.targetType).sort();
-  if (chatRow) types.push("chat");
-  return types;
+  const bindingTypes = await db
+    .selectDistinct({ targetType: grantTargetBinding.targetType })
+    .from(grantTargetBinding);
+  return bindingTypes.map((r) => r.targetType).sort();
 }
 
 /**
