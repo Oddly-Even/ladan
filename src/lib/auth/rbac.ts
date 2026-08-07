@@ -66,6 +66,14 @@ export type Subject =
   // a grant to a service) are ADDITIONALLY gated on `manage ApiKey` at the
   // command layer, so anything credential-touching stays admin-only.
   | "Service"
+  // Curated prompt recipes (the /prompts surface + the `recipe_override`
+  // singleton): one vendor-neutral catalog projected to BOTH Eneo's MCP
+  // prompts and OpenWebUI's slash-command presets. Deployment-wide text that
+  // shapes how every service's host LLM behaves, so admin-only via the `all`
+  // wildcard — like Provider. It used to borrow `McpServer`, which stopped
+  // meaning the right thing once configured endpoints became demoted
+  // infrastructure (see docs/runtime-endpoint.md).
+  | "Recipe"
   | "Health"
   | "AuditLog"
   // Platform-storage / hosting-cost meter (the `/usage` page + the

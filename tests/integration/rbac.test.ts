@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { USER_ROLES, abilityForRole, defineAbilityFor, isUserRole } from "@/lib/auth/rbac";
 
-const ADMIN_ONLY = ["Provider", "User", "ApiKey", "McpServer"] as const;
+const ADMIN_ONLY = ["Provider", "User", "ApiKey", "McpServer", "Recipe"] as const;
 const KNOWLEDGE = ["Collection", "Source"] as const;
 const WRITES = ["create", "update", "delete"] as const;
 

@@ -90,7 +90,7 @@ export const ADVANCED: NavEntry[] = [
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
-  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
+  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "Recipe"] },
   {
     href: "/completion-endpoints",
     labelKey: "nav.completionEndpoints",

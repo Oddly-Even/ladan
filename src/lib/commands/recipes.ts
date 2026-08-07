@@ -4,8 +4,10 @@
  * projected to BOTH integrations (Eneo MCP prompts + OpenWebUI presets), so
  * editing it here changes what every integration exposes.
  *
- * Admin-only, gated on the `McpServer` subject (the surface that owns the MCP
- * tool/prompt experience). Commands take already-validated input; the adapters
+ * Admin-only, gated on the `Recipe` subject. It used to borrow `McpServer`,
+ * which stopped meaning the right thing once configured endpoints became
+ * demoted infrastructure — the recipe catalog is deployment-wide prompt text,
+ * not an endpoint concern. Commands take already-validated input; the adapters
  * parse with `@/lib/schemas/recipes`. Per the command-layer rule, the command
  * owns authz + audit; locale is passed in (never read from ambient here).
  */
@@ -25,7 +27,7 @@ import { actorFields } from "./audit";
  * kinds a recipe may gate on. Plain read, no audit.
  */
 export async function loadRecipesCommand(authz: AuthzContext, locale: AppLocale) {
-  authz.require("manage", "McpServer");
+  authz.require("manage", "Recipe");
   const overrides = await loadRecipeOverrides();
   return {
     effective: resolveStoredRecipes(locale, overrides),
@@ -40,7 +42,7 @@ export async function loadRecipesCommand(authz: AuthzContext, locale: AppLocale)
  * rejected so the MCP prompt names + OpenWebUI commands stay unique.
  */
 export function updateRecipesCommand(authz: AuthzContext, input: RecipesInput) {
-  authz.require("manage", "McpServer");
+  authz.require("manage", "Recipe");
   const recipes: StoredRecipe[] | null = input.recipes && toStoredRecipes(input.recipes);
   return withAudit(
     {
