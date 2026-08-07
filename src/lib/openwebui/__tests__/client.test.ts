@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOpenWebUiClient, OpenWebUiApiError } from "@/lib/openwebui/client";
+import { IntegrationAuthError } from "@/lib/net/integration-fetch";
 
 type Call = { url: string; init: RequestInit | undefined };
 
@@ -80,9 +81,17 @@ describe("OpenWebUI client", () => {
   });
 
   it("throws OpenWebUiApiError on a non-2xx response", async () => {
-    mockFetch(() => ({ status: 403, body: "forbidden" }));
+    mockFetch(() => ({ status: 500, body: "boom" }));
     const client = createOpenWebUiClient(conn);
     await expect(client.listModels()).rejects.toBeInstanceOf(OpenWebUiApiError);
+  });
+
+  // 401/403 get their own vendor-neutral type: a refused token has a different
+  // fix than a generic API fault, and every surface classifies on that type.
+  it.each([401, 403])("throws IntegrationAuthError on %i", async (status) => {
+    mockFetch(() => ({ status, body: "forbidden" }));
+    const client = createOpenWebUiClient(conn);
+    await expect(client.listModels()).rejects.toBeInstanceOf(IntegrationAuthError);
   });
 
   it("createPrompt posts a public PromptForm with both name and title set", async () => {

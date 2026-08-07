@@ -140,6 +140,7 @@ import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
   listEneoConnectionsCommand,
+  probeEneoConnectionCommand,
   updateEneoConnectionCommand,
 } from "@/lib/commands/eneo";
 import { importCrawlSourcesCommand } from "@/lib/commands/imports";
@@ -1512,13 +1513,26 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listEneoConnectionsCommand(authz),
   ),
+  argOp(
+    {
+      name: "probe_eneo_connection",
+      resource: "mcp_servers",
+      title: "Probe Eneo connection",
+      description:
+        "Check whether a stored Eneo connection's admin key still works: one authenticated read of its spaces. Returns { ok: true, destinations } or { ok: false, reason } where reason is unauthorized (key refused — re-paste it), unreachable (nothing answered at the base URL), or error. Read-only; nothing is saved.",
+    },
+    "id",
+    uuid("Eneo connection id (UUID, from list_eneo_connections)."),
+    { readOnly: true },
+    (authz, id) => probeEneoConnectionCommand(authz, id),
+  ),
   bodyOp(
     {
       name: "create_eneo_connection",
       resource: "mcp_servers",
       title: "Create Eneo connection",
       description:
-        "Store an external Eneo instance (label, base URL, service key) so Ladan can provision grants into its spaces and assistants. The service key is write-only — it is never returned.",
+        "Store an external Eneo instance (label, base URL, service key) so Ladan can provision grants into its spaces and assistants. The key is validated against the live instance first — a refused or unreachable credential is not stored. The service key is write-only: it is never returned.",
     },
     EneoConnectionCreateSchema,
     EneoConnectionCreateShape,
@@ -1531,7 +1545,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update Eneo connection",
       description:
-        "Edit a stored Eneo connection's label, base URL, or service key. IMPORTANT: an omitted or empty serviceKey KEEPS the stored key (it is write-only and never re-shown) — it does not clear it.",
+        "Edit a stored Eneo connection's label, base URL, or service key. IMPORTANT: an omitted or empty serviceKey KEEPS the stored key (it is write-only and never re-shown) — it does not clear it. Changing the key or the base URL re-validates against the live instance and fails without saving if the credential is refused; a label-only edit skips the check so renaming works while the instance is down.",
     },
     "id",
     uuid("Eneo connection id (UUID, from list_eneo_connections)."),

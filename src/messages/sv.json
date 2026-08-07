@@ -2969,8 +2969,8 @@
       "editButton": "Redigera",
       "newTitle": "Lägg till Eneo-anslutning",
       "editTitle": "Redigera Eneo-anslutning",
-      "newDescription": "Spara en Eneo-instans bas-URL och en service-API-nyckel. Nyckeln krypteras i vila.",
-      "editDescription": "Uppdatera etikett eller bas-URL. Lämna nyckeln tom för att behålla den sparade.",
+      "newDescription": "Spara en Eneo-instans bas-URL och en admin-API-nyckel. Ladan testar nyckeln mot instansen innan den sparas. Nyckeln krypteras i vila.",
+      "editDescription": "Uppdatera etikett eller bas-URL. Lämna nyckeln tom för att behålla den sparade. Ändrar du nyckel eller adress testas de mot instansen innan de sparas.",
       "saving": "Sparar…",
       "saveButton": "Spara",
       "labelLabel": "Etikett",
@@ -2989,7 +2989,8 @@
       "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”? Avprovisionera åtkomster som är kopplade till dess ytor först.",
       "deleteConfirmButton": "Ta bort",
       "toastDeleted": "Anslutning borttagen",
-      "toastDeleteFailed": "Kunde inte ta bort anslutningen"
+      "toastDeleteFailed": "Kunde inte ta bort anslutningen",
+      "validationFailedTitle": "Anslutningen sparades inte"
     },
     "compat": {
       "title": "Kända förbehåll",
@@ -3803,14 +3804,13 @@
       },
       "destination": {
         "title": "Destination",
-        "lede": "Välj var användarna möter tjänsten. Direkt MCP-åtkomst fungerar alltid; anslutna integrationer är valfria destinationer.",
+        "lede": "Välj var användarna möter tjänsten. Direkt MCP-åtkomst är förvalt och fungerar alltid; anslutna integrationer är valfria destinationer.",
         "notConfigured": "Ingen anslutning är konfigurerad än — en valfri destination.",
         "configureCta": "Anslut {vendor}",
         "kindLabel": "Destination",
         "noPermission": "Publicering kräver administratörsbehörighet. Be en administratör publicera tjänsten, eller spara utkastet så länge.",
         "draftSurvives": "Utkastet sparas — du kan återvända hit när anslutningen finns.",
         "continue": "Fortsätt till granskning",
-        "unreachable": "Integrationen på {baseUrl} kan inte nås just nu. Kontrollera anslutningen och försök igen.",
         "directMcp": {
           "title": "Direkt MCP-åtkomst",
           "body": "Publicerar tjänsten som en MCP-kanal: en dedikerad nyckel och en endpoint-URL som valfri AI-klient kan anslutas till. Inget provisioneras nedströms.",
@@ -3851,6 +3851,18 @@
           "membershipNote": "Vilka användare som når tjänsten styrs av modellens åtkomst i OpenWebUI — Ladan kan inte se eller styra det.",
           "acknowledgeLabel": "Jag förstår att åtkomsten för användare styrs av modellens åtkomst i OpenWebUI.",
           "modelModeLabel": "Modellval"
+        },
+        "checklist": {
+          "ready": "Allt klart — du kan fortsätta.",
+          "progress": "{done} av {total} steg klara",
+          "steps": {
+            "destination": "Destination vald",
+            "connection": "Anslutning vald",
+            "space": "Yta vald",
+            "assistant": "Assistent vald",
+            "model": "Modell vald",
+            "acknowledged": "Åtkomsten bekräftad"
+          }
         }
       },
       "review": {
@@ -6174,7 +6186,12 @@
     "audienceGenerationTimedOut": "Genereringen av beskrivningsförslaget tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
     "audienceGenerationNoContent": "Kunskapsytan har inget innehåll att utgå ifrån ännu — lägg till källor eller dokument först.",
     "toolDescriptionGenerationDisabled": "Det här verktyget stöder inte genererade beskrivningar.",
-    "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
+    "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas.",
+    "integrations": {
+      "unauthorized": "{integration} på {url} avvisade nyckeln. Kontrollera att den är en giltig administratörsnyckel och inte återkallad.",
+      "unreachable": "{integration} på {url} kunde inte nås. Kontrollera att instansen är igång och att adressen är nåbar härifrån.",
+      "error": "{integration} på {url} svarade med något Ladan inte kunde tolka. Kontrollera adressen och instansens version."
+    }
   },
   "Audit": {
     "metaTitle": "Loggar",
@@ -7243,6 +7260,26 @@
           "dimensionsHint": "Tomt urval för en dimension hämtar alla värden."
         }
       }
+    }
+  },
+  "Integrations": {
+    "health": {
+      "ok": "{vendor} svarar. Nyckeln ser {count, plural, =0 {inga destinationer} one {# destination} other {# destinationer}}.",
+      "okPlain": "{vendor} svarar och nyckeln accepteras.",
+      "unauthorized": {
+        "title": "{vendor} avvisar nyckeln",
+        "fix": "Adressen svarar, men den sparade nyckeln nekas. Den kan vara återkallad, utgången eller sakna administratörsbehörighet. Redigera anslutningen och klistra in en ny nyckel."
+      },
+      "unreachable": {
+        "title": "{vendor} kan inte nås",
+        "fix": "Ingen svarade på adressen. Kontrollera att instansen är igång och att bas-URL:en är nåbar härifrån."
+      },
+      "error": {
+        "title": "{vendor} svarade oväntat",
+        "fix": "Instansen svarade med något Ladan inte kunde tolka. Kontrollera bas-URL:en och instansens version."
+      },
+      "retry": "Försök igen",
+      "checkConnection": "Kontrollera anslutningen"
     }
   }
 }

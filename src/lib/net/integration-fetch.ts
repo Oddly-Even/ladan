@@ -76,6 +76,34 @@ export function fetchFailureReason(err: unknown): IntegrationUnreachableReason |
 }
 
 /**
+ * A provisioning target answered, but rejected our credential (401/403). The
+ * distinction from `IntegrationUnreachableError` is what the operator has to
+ * fix: an unreachable target is an address/network problem, an unauthorized one
+ * is a stored key that is missing, expired, or lacks admin rights. Vendor
+ * clients throw this instead of their own `*ApiError` for those two statuses so
+ * every surface can classify the failure without knowing the vendor.
+ */
+export class IntegrationAuthError extends Error {
+  readonly integration: string;
+  readonly baseUrl: string;
+  /** 401 or 403 — kept apart because Eneo/OpenWebUI use them differently. */
+  readonly status: number;
+
+  constructor(integration: string, baseUrl: string, status: number, options?: { cause?: unknown }) {
+    super(`${integration} at ${baseUrl} rejected the stored credential (HTTP ${status})`, options);
+    this.name = "IntegrationAuthError";
+    this.integration = integration;
+    this.baseUrl = baseUrl;
+    this.status = status;
+  }
+}
+
+/** Whether an HTTP status means "your credential was refused", not "bad request". */
+export function isAuthStatus(status: number): boolean {
+  return status === 401 || status === 403;
+}
+
+/**
  * A provisioning target (OpenWebUI / Eneo connection) could not be reached. Carries
  * structured fields so the UI can show a translated, integration-named message and
  * a "check the connection" link. `cause` keeps the original errno for logs.
@@ -114,28 +142,35 @@ export function asIntegrationUnreachable(
     : null;
 }
 
-/** A list-load that failed because the integration was unreachable. */
-export type ProvisionLoadFailure = {
-  ok: false;
-  reason: IntegrationUnreachableReason;
-  baseUrl: string;
-};
+/**
+ * A list-load that failed against the integration. The two arms are the two
+ * different fixes: `unreachable` means the address or the network is wrong,
+ * `unauthorized` means the address is right but the stored credential was
+ * refused — the operator has to go re-paste a key, not check a firewall.
+ */
+export type ProvisionLoadFailure =
+  | { ok: false; kind: "unreachable"; reason: IntegrationUnreachableReason; baseUrl: string }
+  | { ok: false; kind: "unauthorized"; status: number; baseUrl: string };
 
-/** Result of a provisioning list-load: the items, or a structured unreachable failure. */
+/** Result of a provisioning list-load: the items, or a structured failure. */
 export type ProvisionLoad<T> = { ok: true; items: T[] } | ProvisionLoadFailure;
 
 /**
- * Run an integration list-load, converting an unreachable-target throw into a
+ * Run an integration list-load, converting a classified target failure into a
  * structured `{ ok: false }` result so the reason survives the server-action
  * boundary (Next.js redacts thrown error messages in production). Any other
- * error propagates unchanged.
+ * error propagates unchanged — an unclassified throw is a bug, and swallowing
+ * it here would hide it from the server log.
  */
 export async function loadIntegrationList<T>(load: () => Promise<T[]>): Promise<ProvisionLoad<T>> {
   try {
     return { ok: true, items: await load() };
   } catch (err) {
     if (err instanceof IntegrationUnreachableError) {
-      return { ok: false, reason: err.reason, baseUrl: err.baseUrl };
+      return { ok: false, kind: "unreachable", reason: err.reason, baseUrl: err.baseUrl };
+    }
+    if (err instanceof IntegrationAuthError) {
+      return { ok: false, kind: "unauthorized", status: err.status, baseUrl: err.baseUrl };
     }
     throw err;
   }

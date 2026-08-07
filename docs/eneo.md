@@ -51,6 +51,22 @@ Per Eneo call Ladan makes:
 
 The `read`/`write`/`admin` levels are the per-space role the tenant-scoped key resolves to, so a `tenant` + `admin` key satisfies the highest cell in the table — it is the one to mint. Requirements ground-truthed against Eneo's backend (`mcp_servers/.../mcp_server_router.py` + `mcp_server_service.py` for `@validate_permissions(ADMIN)`, `spaces/api/space_router.py` + `assistants/api/assistant_router.py`, `authentication/auth_dependencies.py` for `require_user_for_creation`, and `actors/.../space_actor.py` for `_get_api_key_role`). `Source:` [`src/lib/eneo/client.ts`](../src/lib/eneo/client.ts), [`src/lib/eneo/server-registration.ts`](../src/lib/eneo/server-registration.ts), [`src/lib/eneo/provision-grant.ts`](../src/lib/eneo/provision-grant.ts).
 
+## Credential validation
+
+A stored connection is only useful while Eneo still accepts its key. A revoked or expired key stays invisible until something fails on it. Ladan checks in three places, all through one probe: a single authenticated `GET /spaces/` against the connection.
+
+**On save.** `create_eneo_connection` and `update_eneo_connection` run the probe before writing the row. A refused or unreachable credential fails the call and stores nothing, so a persisted connection is one that worked at least once. An update re-validates only when the key or the base URL changes. Renaming the label still works while the instance is down.
+
+**On the integration page.** Each connection card probes on render and shows one of four states under the header: the key works (with the number of spaces it sees), Eneo refused the key, nothing answered at the base URL, or the instance returned something unreadable. Each failing state names the fix instead of the HTTP status.
+
+**In the service builder.** The destination step loads its space picker through the same path. A refused key renders in place as a classified alert with a retry and a link back to Integrations ▸ Eneo, rather than a toast carrying Eneo's raw response body.
+
+Classification stays vendor-neutral. The thin HTTP clients throw `IntegrationAuthError` on 401 and 403, and `IntegrationUnreachableError` on a socket-level failure. Every surface branches on those two types instead of re-reading status codes. Operator UI renders translated copy per reason (`Integrations.health.*`). The management MCP tools return the stable English `reason` and `detail`.
+
+Probe a stored connection at any time with the `probe_eneo_connection` management tool.
+
+`Source:` [`src/lib/integrations/connection-probe.ts`](../src/lib/integrations/connection-probe.ts), [`src/lib/eneo/connection.ts`](../src/lib/eneo/connection.ts), [`src/lib/commands/eneo.ts`](../src/lib/commands/eneo.ts), [`src/lib/net/integration-fetch.ts`](../src/lib/net/integration-fetch.ts).
+
 ## Prerequisites
 
 1. **A Ladan grant scoped to some knowledge.** Create an Access grant (Ladan ▸ Access) scoped to the collections you want the Eneo assistant to search. Eneo authenticates with a static bearer, so the grant is provisioned in `mcp` surface mode. The grant must reach at least one MCP endpoint (wire its collections into an endpoint first).
@@ -62,7 +78,7 @@ The `read`/`write`/`admin` levels are the per-space role the tenant-scoped key r
 
 ## Setup
 
-1. **Add the connection.** Ladan ▸ Integrations ▸ Eneo ▸ **New connection**. Enter a label, Eneo's base URL, and the admin key. The key is AES-GCM encrypted at rest. Only its last 4 characters are shown afterwards.
+1. **Add the connection.** Ladan ▸ Integrations ▸ Eneo ▸ **New connection**. Enter a label, Eneo's base URL, and the admin key. Ladan validates the pair against the live instance before storing it (see [Credential validation](#credential-validation)), so a key Eneo refuses never reaches the database. The key is AES-GCM encrypted at rest. Only its last 4 characters are shown afterwards.
 2. **Provision a grant** (see [Provision a grant to an Eneo space](#provision-a-grant-to-an-eneo-space) below). Once provisioned, the grant appears under **Provisioned grants** on the connection card, with its space, assistant, exposed endpoints, and a sync-status badge. **Sync all** re-pushes every provisioned grant on the connection.
 3. Ask the assistant a question that needs the knowledge. Eneo calls Ladan's `search_knowledge` (and any other exposed tools) and grounds its answer.
 

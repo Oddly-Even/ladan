@@ -12,7 +12,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { openwebuiConnection } from "@/lib/db/schema";
 import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
-import { createOpenWebUiClient, OpenWebUiApiError } from "@/lib/openwebui/client";
+import { createOpenWebUiClient } from "@/lib/openwebui/client";
+import { probeConnection, type ConnectionProbe } from "@/lib/integrations/connection-probe";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 
 export type OpenWebUiConnectionRow = typeof openwebuiConnection.$inferSelect;
@@ -79,32 +80,17 @@ export async function getConnectionPublic(id: string): Promise<OpenWebUiConnecti
  * single call verifies the URL is reachable AND the token is a valid admin key.
  * Never throws — failures map to a typed reason the UI localizes.
  */
-export type TestConnectionResult =
-  | { ok: true }
-  | { ok: false; reason: "unauthorized" | "unreachable" | "error"; detail: string };
-
-export async function testConnection(input: {
+export function testConnection(input: {
   baseUrl: string;
   adminToken: string;
-}): Promise<TestConnectionResult> {
+}): Promise<ConnectionProbe> {
   const client = createOpenWebUiClient({ baseUrl: input.baseUrl, token: input.adminToken });
-  try {
+  // A config read, not a destination listing — it is the narrowest call that
+  // proves the token is admin, so the probe reports no destination count.
+  return probeConnection(async () => {
     await client.getToolServers();
-    return { ok: true };
-  } catch (err) {
-    if (err instanceof OpenWebUiApiError) {
-      // 401/403 = the URL answered but the token is missing/non-admin; any other
-      // status is a reachable-but-unhappy server (bad path, 5xx, non-JSON).
-      const reason = err.status === 401 || err.status === 403 ? "unauthorized" : "error";
-      return { ok: false, reason, detail: err.message };
-    }
-    // fetch threw (DNS, refused, TLS, bad host) → OpenWebUI was not reachable.
-    return {
-      ok: false,
-      reason: "unreachable",
-      detail: err instanceof Error ? err.message : String(err),
-    };
-  }
+    return {};
+  });
 }
 
 export type UpdateConnectionInput = {

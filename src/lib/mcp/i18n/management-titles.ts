@@ -81,6 +81,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   unpair_openwebui_connection: "Riv ned OpenWebUI-konfiguration",
   // eneo
   list_eneo_connections: "Lista Eneo-anslutningar",
+  probe_eneo_connection: "Testa Eneo-anslutning",
   create_eneo_connection: "Skapa Eneo-anslutning",
   update_eneo_connection: "Uppdatera Eneo-anslutning",
   delete_eneo_connection: "Ta bort Eneo-anslutning",

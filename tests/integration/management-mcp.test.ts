@@ -398,6 +398,28 @@ describe("management strict confirm mode (in-memory)", () => {
   });
 });
 
+/**
+ * Stand in for the Eneo instance the connection commands probe before storing a
+ * credential. Only `/api/v1/spaces/` is answered; everything else falls through
+ * to the real fetch so nothing else in the test is affected. Returns a restore fn.
+ */
+function stubEneoSpaces(status: number, body: unknown): () => void {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith("https://eneo.example.test/api/v1/spaces/")) {
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return real(input, init);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
 describe("management registry additions (in-memory, DB-only)", () => {
   it("eneo connection lifecycle: create → list → delete", async () => {
     await managementServer("mgmt-eneo-crud");
@@ -406,6 +428,9 @@ describe("management registry additions (in-memory, DB-only)", () => {
       exposure: ["flat"],
       operator: ADMIN,
     });
+    // Create validates the credential against the live instance first, so the
+    // happy path needs an instance that accepts it.
+    const restore = stubEneoSpaces(200, [{ id: "space-1", name: "Test space" }]);
     try {
       const created = (await conn.client.callTool({
         name: "create_eneo_connection",
@@ -434,6 +459,39 @@ describe("management registry additions (in-memory, DB-only)", () => {
       })) as ToolResult;
       expect(deleted.isError).not.toBe(true);
     } finally {
+      restore();
+      await conn.close();
+    }
+  });
+
+  // The credential the operator would otherwise only discover was wrong when a
+  // publish 401s: a key Eneo refuses must not reach the database at all.
+  it("refuses to store an Eneo credential the instance rejects", async () => {
+    await managementServer("mgmt-eneo-reject");
+    const conn = await connectPlaygroundMcpClient({
+      serverSlug: "mgmt-eneo-reject",
+      exposure: ["flat"],
+      operator: ADMIN,
+    });
+    const restore = stubEneoSpaces(401, { detail: "Invalid API key" });
+    try {
+      const created = (await conn.client.callTool({
+        name: "create_eneo_connection",
+        arguments: {
+          label: "Bad key",
+          baseUrl: "https://eneo.example.test",
+          serviceKey: "sk-wrong",
+        },
+      })) as ToolResult;
+      expect(created.isError).toBe(true);
+
+      const listed = (await conn.client.callTool({
+        name: "list_eneo_connections",
+        arguments: {},
+      })) as ToolResult;
+      expect(listed.structuredContent?.result).toEqual([]);
+    } finally {
+      restore();
       await conn.close();
     }
   });

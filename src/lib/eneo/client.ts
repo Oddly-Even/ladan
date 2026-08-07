@@ -19,7 +19,11 @@
  * Source: live Eneo OpenAPI at `/openapi.json` (paths + request/response
  * schemas verified against a running instance).
  */
-import { asIntegrationUnreachable } from "@/lib/net/integration-fetch";
+import {
+  asIntegrationUnreachable,
+  IntegrationAuthError,
+  isAuthStatus,
+} from "@/lib/net/integration-fetch";
 
 /** A registered MCP server as Eneo returns it (Eneo's `MCPServerPublic`). Loose. */
 export type EneoMcpServer = {
@@ -276,7 +280,16 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
       throw err;
     }
     const text = await res.text();
-    if (!res.ok) throw new EneoApiError(res.status, text, path);
+    if (!res.ok) {
+      const apiError = new EneoApiError(res.status, text, path);
+      // A refused credential is not a generic API fault: it has its own
+      // remediation ("re-paste the admin key"), so it gets its own vendor-neutral
+      // error type. The `EneoApiError` rides along as `cause` for logs.
+      if (isAuthStatus(res.status)) {
+        throw new IntegrationAuthError("Eneo", base, res.status, { cause: apiError });
+      }
+      throw apiError;
+    }
     if (!text) return null;
     try {
       return JSON.parse(text);

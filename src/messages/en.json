@@ -2994,8 +2994,8 @@
       "editButton": "Edit",
       "newTitle": "Add Eneo connection",
       "editTitle": "Edit Eneo connection",
-      "newDescription": "Store an Eneo instance's base URL and a service API key. The key is encrypted at rest.",
-      "editDescription": "Update the label or base URL. Leave the key blank to keep the stored one.",
+      "newDescription": "Store an Eneo instance base URL and an admin API key. Ladan tests the key against the instance before saving it. The key is encrypted at rest.",
+      "editDescription": "Update the label or base URL. Leave the key blank to keep the stored one. Changing the key or the address tests them against the instance before saving.",
       "saving": "Saving…",
       "saveButton": "Save",
       "labelLabel": "Label",
@@ -3014,7 +3014,8 @@
       "deleteConfirm": "Delete the Eneo connection “{label}”? Unprovision grants bound to its spaces first.",
       "deleteConfirmButton": "Delete",
       "toastDeleted": "Connection deleted",
-      "toastDeleteFailed": "Could not delete the connection"
+      "toastDeleteFailed": "Could not delete the connection",
+      "validationFailedTitle": "Connection not saved"
     },
     "compat": {
       "title": "Known caveats",
@@ -3828,14 +3829,13 @@
       },
       "destination": {
         "title": "Destination",
-        "lede": "Choose where users meet the service. Direct MCP access always works; connected integrations are optional destinations.",
+        "lede": "Choose where users meet the service. Direct MCP access is preselected and always works; connected integrations are optional destinations.",
         "notConfigured": "No connection is configured yet — an optional destination.",
         "configureCta": "Connect {vendor}",
         "kindLabel": "Destination",
         "noPermission": "Publishing requires administrator rights. Ask an administrator to publish the service, or keep the draft for now.",
         "draftSurvives": "The draft is saved — you can return here once the connection exists.",
         "continue": "Continue to review",
-        "unreachable": "The integration at {baseUrl} cannot be reached right now. Check the connection and try again.",
         "directMcp": {
           "title": "Direct MCP access",
           "body": "Publishes the service as an MCP channel: a dedicated key and an endpoint URL any AI client can connect to. Nothing is provisioned downstream.",
@@ -3876,6 +3876,18 @@
           "membershipNote": "Which users reach the service is controlled by the model's access in OpenWebUI — Ladan cannot see or control it.",
           "acknowledgeLabel": "I understand that user access is controlled by the model's access in OpenWebUI.",
           "modelModeLabel": "Model choice"
+        },
+        "checklist": {
+          "ready": "All set — you can continue.",
+          "progress": "{done} of {total} steps done",
+          "steps": {
+            "destination": "Destination chosen",
+            "connection": "Connection chosen",
+            "space": "Space chosen",
+            "assistant": "Assistant chosen",
+            "model": "Model chosen",
+            "acknowledged": "Access acknowledged"
+          }
         }
       },
       "review": {
@@ -6174,7 +6186,12 @@
     "audienceGenerationTimedOut": "Description suggestion generation timed out. Try again, or choose a faster helper model under Providers.",
     "audienceGenerationNoContent": "The knowledge space has no content to draw from yet — add sources or documents first.",
     "toolDescriptionGenerationDisabled": "This tool does not support generated descriptions.",
-    "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
+    "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized.",
+    "integrations": {
+      "unauthorized": "{integration} at {url} rejected the key. Check that it is a valid admin key and has not been revoked.",
+      "unreachable": "{integration} at {url} could not be reached. Check that the instance is running and the address is reachable from here.",
+      "error": "{integration} at {url} returned something Ladan could not read. Check the address and the instance version."
+    }
   },
   "Audit": {
     "metaTitle": "Logs",
@@ -7243,6 +7260,26 @@
           "dimensionsHint": "An empty selection for a dimension fetches all of its values."
         }
       }
+    }
+  },
+  "Integrations": {
+    "health": {
+      "ok": "{vendor} responded. The key can see {count, plural, =0 {no destinations} one {# destination} other {# destinations}}.",
+      "okPlain": "{vendor} responded and accepted the key.",
+      "unauthorized": {
+        "title": "{vendor} rejected the key",
+        "fix": "The address answered, but the stored key was refused. It may be revoked, expired, or lack admin rights. Edit the connection and paste a new key."
+      },
+      "unreachable": {
+        "title": "{vendor} cannot be reached",
+        "fix": "Nothing answered at that address. Check that the instance is running and the base URL is reachable from here."
+      },
+      "error": {
+        "title": "{vendor} responded unexpectedly",
+        "fix": "The instance returned something Ladan could not read. Check the base URL and the instance version."
+      },
+      "retry": "Try again",
+      "checkConnection": "Check the connection"
     }
   }
 }

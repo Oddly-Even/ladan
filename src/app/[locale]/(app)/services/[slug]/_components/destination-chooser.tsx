@@ -12,9 +12,18 @@
  * render in a panel *below* the group, never inside it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CircleCheck,
+  CircleSlash,
+  Circle,
+  KeyRound,
+  Loader2,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 
 import { Link } from "@/i18n/navigation";
 import {
@@ -22,7 +31,9 @@ import {
   listServiceUserSurfacesAction,
 } from "@/app/actions/provisioning";
 import { listOpenWebUiBaseModelsAction } from "@/app/actions/openwebui";
+import type { ProvisionLoadFailure } from "@/lib/net/integration-fetch";
 import type { ServicePublishDestination } from "@/lib/schemas/service";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -72,13 +83,21 @@ function soleConnectionId(integration: DestinationIntegrationOption | undefined)
   return integration?.connections.length === 1 ? (integration.connections[0]?.id ?? "") : "";
 }
 
-/** A fresh choice: nothing selected, single connections pre-picked, model named after the service. */
+/**
+ * A fresh choice: direct MCP selected, single connections pre-picked, model
+ * named after the service. Direct MCP is the default because it is the one
+ * destination that always works — it needs no downstream instance, no stored
+ * credential, and nothing provisioned. Starting there means the step is
+ * answerable even when every integration is misconfigured, and picking an
+ * integration stays a deliberate act rather than the only way out of an empty
+ * radio group.
+ */
 export function emptyDestinationState(
   integrations: DestinationIntegrationOption[],
   serviceName: string,
 ): DestinationState {
   return {
-    kind: "",
+    kind: "direct_mcp",
     eneoConnectionId: soleConnectionId(integrations.find((i) => i.key === "eneo")),
     spaceId: "",
     spaceName: null,
@@ -244,28 +263,42 @@ export function DestinationChooser({
   const [assistants, setAssistants] = useState<Option[] | null>(null);
   const [owuiModels, setOwuiModels] = useState<Option[] | null>(null);
   const [owuiBaseModels, setOwuiBaseModels] = useState<Option[] | null>(null);
+  // One failure slot: only one integration is selected at a time, and every
+  // load under it (spaces → assistants) fails for the same reason. Loading the
+  // options IS the connection probe, so this doubles as the connection's health.
+  const [failure, setFailure] = useState<ChooserFailure | null>(null);
 
   // Async fetches only mutate state in .then — safe from any call site.
   const loadList = useCallback(
     (
       setList: (items: Option[]) => void,
-      load: () => Promise<{ ok: true; items: Option[] } | { ok: false; baseUrl: string }>,
+      load: () => Promise<{ ok: true; items: Option[] } | ProvisionLoadFailure>,
     ) => {
-      load()
-        .then((result) => {
-          if (result.ok) {
-            setList(result.items);
-          } else {
+      const run = () => {
+        setFailure(null);
+        load()
+          .then((result) => {
+            if (result.ok) {
+              setList(result.items);
+            } else {
+              // A refused key and an unreachable host need different fixes, and
+              // neither is the operator's fault here — show the classified state
+              // in place, next to the picker it broke, with a way back to the
+              // connection. Never the vendor's raw message: it is untranslated,
+              // it leaks response bodies, and in production Next.js replaces it
+              // with an opaque digest anyway.
+              setList([]);
+              setFailure({ failure: result, retry: run });
+            }
+          })
+          .catch(() => {
             setList([]);
-            toast.error(t("unreachable", { baseUrl: result.baseUrl }));
-          }
-        })
-        .catch((error: unknown) => {
-          setList([]);
-          toast.error(error instanceof Error ? error.message : String(error));
-        });
+            setFailure({ failure: null, retry: run });
+          });
+      };
+      run();
     },
-    [t],
+    [],
   );
 
   const fetchSpaces = useCallback(
@@ -322,6 +355,7 @@ export function DestinationChooser({
   // fetches the next level down.
   function selectKind(kind: DestinationKind) {
     onChange({ kind });
+    setFailure(null);
     if (kind === "eneo" && value.eneoConnectionId && spaces === null) {
       fetchSpaces(value.eneoConnectionId);
     }
@@ -372,9 +406,9 @@ export function DestinationChooser({
     }
   }
 
-  // Configured integrations lead: what the operator actually wired comes first,
-  // and direct MCP — the option that mints a one-time key — is not the default
-  // answer for someone who has a destination already.
+  // Direct MCP leads because it is the default (see `emptyDestinationState`) and
+  // the one option with no downstream prerequisite; configured integrations come
+  // next, and integrations with no connection sit last, disabled.
   const configured = integrations.filter((i) => i.connections.length > 0);
   const unconfigured = integrations.filter((i) => i.connections.length === 0);
   const selectedIntegration = configured.find((i) => i.key === value.kind);
@@ -388,6 +422,11 @@ export function DestinationChooser({
         value={value.kind}
         onValueChange={(next) => next && selectKind(next as DestinationKind)}
       >
+        <RadioGroupCard
+          value="direct_mcp"
+          title={t("directMcp.title")}
+          description={t("directMcp.body")}
+        />
         {configured.map((integration) => (
           <RadioGroupCard
             key={integration.key}
@@ -396,11 +435,6 @@ export function DestinationChooser({
             description={t(`${integration.key}.body`)}
           />
         ))}
-        <RadioGroupCard
-          value="direct_mcp"
-          title={t("directMcp.title")}
-          description={t("directMcp.body")}
-        />
         {unconfigured.map((integration) => (
           <RadioGroupCard
             key={integration.key}
@@ -425,12 +459,20 @@ export function DestinationChooser({
 
       {selectedIntegration ? (
         <div className="border-border-subtle bg-surface-2/40 grid gap-4 rounded-lg border px-4 py-4">
+          {failure ? (
+            <ConnectionFailureAlert
+              failure={failure}
+              vendorLabel={selectedIntegration.vendorLabel}
+              settingsHref={`${selectedIntegration.hubHref}?next=${encodeURIComponent(returnHref)}`}
+            />
+          ) : null}
           {selectedIntegration.key === "eneo" ? (
             <EneoFields
               connections={selectedIntegration.connections}
               value={value}
               spaces={spaces}
               assistants={assistants}
+              blocked={failure !== null}
               onConnection={selectEneoConnection}
               onSpace={selectSpace}
               onAssistant={(assistantId) =>
@@ -454,6 +496,7 @@ export function DestinationChooser({
               value={value}
               models={owuiModels}
               baseModels={owuiBaseModels}
+              blocked={failure !== null}
               onConnection={selectOwuiConnection}
               onModelMode={(owuiModelMode) => onChange({ owuiModelMode })}
               onModel={(owuiModelId) =>
@@ -489,7 +532,134 @@ export function DestinationChooser({
           </label>
         </div>
       ) : null}
+
+      <DestinationChecklist steps={checklistSteps(value, destination)} />
     </div>
+  );
+}
+
+/** One requirement of the chosen destination, and whether it is satisfied yet. */
+type ChecklistStep = { id: string; done: boolean };
+
+/**
+ * What the chosen destination still needs, in the order the fields appear. The
+ * publish gate (`destinationReady`) is a single boolean, which leaves a disabled
+ * Continue button with no explanation — especially for the eneo arm, where the
+ * missing piece is as often the assistant as the space. This spells the same
+ * gate out step by step.
+ */
+function checklistSteps(
+  value: DestinationState,
+  destination: ServicePublishDestination | null,
+): ChecklistStep[] {
+  const acknowledged = { id: "acknowledged", done: value.acknowledged };
+  if (value.kind === "direct_mcp") {
+    return [{ id: "destination", done: true }, acknowledged];
+  }
+  if (value.kind === "eneo") {
+    return [
+      { id: "connection", done: Boolean(value.eneoConnectionId) },
+      { id: "space", done: Boolean(value.spaceId) },
+      // Space-only publishing is a deliberate override, not a skipped step.
+      { id: "assistant", done: Boolean(value.assistantId) || value.allowSpaceOnly },
+      acknowledged,
+    ];
+  }
+  if (value.kind === "openwebui") {
+    return [
+      { id: "connection", done: Boolean(value.owuiConnectionId) },
+      { id: "model", done: destination !== null },
+      acknowledged,
+    ];
+  }
+  return [];
+}
+
+function DestinationChecklist({ steps }: { steps: ChecklistStep[] }) {
+  const t = useTranslations("Services.builder.destination.checklist");
+  if (steps.length === 0) return null;
+  const done = steps.filter((step) => step.done).length;
+  const complete = done === steps.length;
+
+  return (
+    <div className="border-border-subtle grid gap-2 rounded-lg border px-4 py-3">
+      <p className="flex items-center gap-1.5 text-[12px] font-medium">
+        {complete ? <CircleCheck className="text-success size-3.5 shrink-0" aria-hidden /> : null}
+        {complete ? t("ready") : t("progress", { done, total: steps.length })}
+      </p>
+      <ul className="grid gap-1">
+        {steps.map((step) => (
+          <li key={step.id} className="flex items-center gap-2 text-[12px]">
+            {step.done ? (
+              <Check className="text-success size-3.5 shrink-0" aria-hidden />
+            ) : (
+              <Circle className="text-muted-foreground/40 size-3.5 shrink-0" aria-hidden />
+            )}
+            <span className={step.done ? "text-muted-foreground" : undefined}>
+              {t(`steps.${step.id}`)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A failed option load: the classified failure (`null` = unclassified), plus how to retry it. */
+type ChooserFailure = { failure: ProvisionLoadFailure | null; retry: () => void };
+
+/**
+ * The connection answered badly. Names the fix — re-paste the key, check the
+ * address — instead of the status code, and links to the integration's own page
+ * with a `next` so the operator lands back on this step after fixing it.
+ */
+function ConnectionFailureAlert({
+  failure,
+  vendorLabel,
+  settingsHref,
+}: {
+  failure: ChooserFailure;
+  vendorLabel: string;
+  settingsHref: string;
+}) {
+  const t = useTranslations("Integrations.health");
+  // An unclassified throw still gets operator-readable copy — the raw message is
+  // untranslated and, in production, replaced by an opaque Next.js digest.
+  const kind = failure.failure?.kind ?? "error";
+  const Icon =
+    kind === "unauthorized" ? KeyRound : kind === "unreachable" ? CircleSlash : TriangleAlert;
+
+  return (
+    <Alert variant="destructive">
+      <Icon />
+      <AlertTitle>{t(`${kind}.title`, { vendor: vendorLabel })}</AlertTitle>
+      <AlertDescription className="grid gap-2">
+        <p>{t(`${kind}.fix`, { vendor: vendorLabel })}</p>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={failure.retry}
+            className="text-destructive font-medium underline underline-offset-3"
+          >
+            {t("retry")}
+          </button>
+          <Link href={settingsHref} className="font-medium underline underline-offset-3">
+            {t("checkConnection")}
+          </Link>
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** Live "the key works and sees N destinations" line, shown once a load succeeds. */
+function ConnectionOkLine({ vendorLabel, count }: { vendorLabel: string; count: number }) {
+  const t = useTranslations("Integrations.health");
+  return (
+    <p className="text-muted-foreground flex items-center gap-1.5 text-[12px]">
+      <CircleCheck className="text-success size-3.5 shrink-0" aria-hidden />
+      {t("ok", { vendor: vendorLabel, count })}
+    </p>
   );
 }
 
@@ -537,6 +707,7 @@ function EneoFields({
   value,
   spaces,
   assistants,
+  blocked,
   onConnection,
   onSpace,
   onAssistant,
@@ -546,6 +717,8 @@ function EneoFields({
   value: DestinationState;
   spaces: Option[] | null;
   assistants: Option[] | null;
+  /** The connection failed — its dependent pickers would only offer empty lists. */
+  blocked: boolean;
   onConnection: (id: string) => void;
   onSpace: (id: string) => void;
   onAssistant: (id: string) => void;
@@ -563,9 +736,12 @@ function EneoFields({
           placeholder={t("connectionPlaceholder")}
           onValueChange={onConnection}
         />
+        {!blocked && value.eneoConnectionId && spaces !== null ? (
+          <ConnectionOkLine vendorLabel="Eneo" count={spaces.length} />
+        ) : null}
       </div>
 
-      {value.eneoConnectionId ? (
+      {value.eneoConnectionId && !blocked ? (
         <div className="grid gap-1.5">
           <Label htmlFor="dest-space">{t("spaceLabel")}</Label>
           {spaces === null ? (
@@ -582,7 +758,7 @@ function EneoFields({
         </div>
       ) : null}
 
-      {value.spaceId ? (
+      {value.spaceId && !blocked ? (
         <div className="grid gap-1.5">
           <Label htmlFor="dest-assistant">{t("assistantLabel")}</Label>
           {assistants === null ? (
@@ -619,6 +795,7 @@ function OwuiFields({
   value,
   models,
   baseModels,
+  blocked,
   onConnection,
   onModelMode,
   onModel,
@@ -629,6 +806,8 @@ function OwuiFields({
   value: DestinationState;
   models: Option[] | null;
   baseModels: Option[] | null;
+  /** The connection failed — its dependent pickers would only offer empty lists. */
+  blocked: boolean;
   onConnection: (id: string) => void;
   onModelMode: (mode: "create" | "existing") => void;
   onModel: (id: string) => void;
@@ -649,9 +828,12 @@ function OwuiFields({
           placeholder={t("connectionPlaceholder")}
           onValueChange={onConnection}
         />
+        {!blocked && value.owuiConnectionId && models !== null ? (
+          <ConnectionOkLine vendorLabel="OpenWebUI" count={models.length} />
+        ) : null}
       </div>
 
-      {value.owuiConnectionId ? (
+      {value.owuiConnectionId && !blocked ? (
         <>
           <RadioGroup
             aria-label={t("modelModeLabel")}

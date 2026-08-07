@@ -12,7 +12,11 @@
  * The base URL + token come from a decrypted `openwebui_connection` row
  * (`src/lib/openwebui/connection.ts`), loaded at tool-call time.
  */
-import { asIntegrationUnreachable } from "@/lib/net/integration-fetch";
+import {
+  asIntegrationUnreachable,
+  IntegrationAuthError,
+  isAuthStatus,
+} from "@/lib/net/integration-fetch";
 
 /** A workspace model preset. Loose by design — see the file header. */
 export type OpenWebUiModel = {
@@ -221,7 +225,15 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
       throw err;
     }
     const text = await res.text();
-    if (!res.ok) throw new OpenWebUiApiError(res.status, text, path);
+    if (!res.ok) {
+      const apiError = new OpenWebUiApiError(res.status, text, path);
+      // See the Eneo client: a refused token is classified apart from other
+      // API faults so every surface can offer the right fix.
+      if (isAuthStatus(res.status)) {
+        throw new IntegrationAuthError("OpenWebUI", base, res.status, { cause: apiError });
+      }
+      throw apiError;
+    }
     if (!text) return null;
     try {
       return JSON.parse(text);

@@ -934,9 +934,11 @@ function EneoProvisionFields({
 type LoadError = { failure: ProvisionLoadFailure; retry: () => void };
 
 /**
- * Inline destructive alert shown next to the connection picker when a target is
- * unreachable: it names the integration + URL and the reason, offers a retry,
- * and links to the connection settings so the operator can fix the address.
+ * Inline destructive alert shown next to the connection picker when a target
+ * load fails: it names the integration + URL and the reason, offers a retry, and
+ * links to the connection settings. The two failure kinds get different copy
+ * because they have different fixes — an unreachable target is an address, an
+ * unauthorized one is a stored key.
  */
 function UnreachableAlert({
   failure,
@@ -948,6 +950,7 @@ function UnreachableAlert({
   onRetry: () => void;
 }) {
   const t = useTranslations("ApiKeys.provision");
+  const tHealth = useTranslations("Integrations.health");
   const integrationName =
     integration === "openwebui" ? t("integrationOpenWebUi") : t("integrationEneo");
   const settingsHref =
@@ -955,13 +958,19 @@ function UnreachableAlert({
   return (
     <Alert variant="destructive">
       <TriangleAlert />
-      <AlertTitle>{t("errors.unreachable.title")}</AlertTitle>
+      <AlertTitle>
+        {failure.kind === "unauthorized"
+          ? tHealth("unauthorized.title", { vendor: integrationName })
+          : t("errors.unreachable.title")}
+      </AlertTitle>
       <AlertDescription className="grid gap-2">
         <p>
-          {t(`errors.unreachable.${failure.reason}`, {
-            integration: integrationName,
-            url: failure.baseUrl,
-          })}
+          {failure.kind === "unauthorized"
+            ? tHealth("unauthorized.fix", { vendor: integrationName })
+            : t(`errors.unreachable.${failure.reason}`, {
+                integration: integrationName,
+                url: failure.baseUrl,
+              })}
         </p>
         <div className="flex items-center gap-4">
           <button
