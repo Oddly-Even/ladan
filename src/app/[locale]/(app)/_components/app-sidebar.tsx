@@ -21,7 +21,7 @@ import { routing, type AppLocale } from "@/i18n/routing";
 import type { AppAbility, UserRole } from "@/lib/auth/rbac";
 import {
   ACTIVITY,
-  ADVANCED,
+  KNOWLEDGE,
   SYSTEM,
   INTEGRATIONS,
   REFERENCE,
@@ -179,7 +179,7 @@ export function AppSidebar({
 
   // Filter each group by capability so editor/viewer never see admin surfaces.
   const activity = ACTIVITY.filter(visible);
-  const advanced = ADVANCED.filter(visible);
+  const knowledge = KNOWLEDGE.filter(visible);
   const system = SYSTEM.filter(visible);
   const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
@@ -384,7 +384,7 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
         {renderGroup({ groupKey: "activity", entries: activity })}
-        {renderGroup({ groupKey: "advanced", entries: advanced })}
+        {renderGroup({ groupKey: "knowledge", entries: knowledge })}
         {renderGroup({
           groupKey: "system",
           entries: [...system, ...integrations],

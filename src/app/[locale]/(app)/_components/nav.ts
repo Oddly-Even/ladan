@@ -54,13 +54,17 @@ export function navFlagOn(entry: NavEntry, flags: NavFeatureFlags): boolean {
 // sidebar (app-sidebar.tsx) and the ⌘K command palette (command-palette.tsx)
 // so grouping, ordering, and RBAC gating can never drift between the two.
 //
-// The IA is service-first: AI-tjänster and Översikt on top, then Kunskap
-// (documents/sources + knowledge spaces) and Kvalitet as the service's
-// supporting planes. Grants, endpoints, prompts, models, connections, and the
-// technical system map are backstage — under Drift or Inställningar — because
-// operators no longer assemble them during normal use. Kind-specific source
-// pages (/crawls, /sources/push, /sources/curated, /open-data) stay routable
-// from within the plane pages, not from the sidebar.
+// Groups name what the operator is doing, not which subsystem the page talks
+// to. (The old "Teknisk konfiguration" group was the nav-level twin of the
+// "Verktyg" capability bucket that `capability-groups.ts` retired: it named a
+// property of its members — "these are the technical ones" — rather than a
+// job.) So: Kunskapstjänster is the entry point, Aktivitet is what needs
+// attention, Kunskap is the material a service is made of, and everything an
+// operator no longer assembles by hand — grants, endpoints, prompts, models,
+// connections, the system map — is backstage under System.
+//
+// Kind-specific source pages (/crawls, /sources/push, /sources/curated,
+// /open-data) stay routable from within the plane pages, not from the sidebar.
 
 export const TOP_LEVEL: NavEntry[] = [
   { href: "/services", labelKey: "nav.services", icon: Blocks, can: ["read", "Service"] },
@@ -84,12 +88,25 @@ export const ACTIVITY: NavEntry[] = [
   },
 ];
 
-/** Lower-level control-plane objects used for expert troubleshooting. */
-export const ADVANCED: NavEntry[] = [
+/** The material a knowledge service is made of — sources, spaces, taxonomy. */
+export const KNOWLEDGE: NavEntry[] = [
   { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
+];
+
+/** Deployment, governance, runtime, and integration settings. */
+export const SYSTEM: NavEntry[] = [
+  // Credential mechanics are backstage: a service mints and owns its own
+  // channel grants, and the generic ops here reject service-owned rows (see
+  // `src/lib/services/ownership.ts`). What is left is standalone grants plus
+  // the access/ABAC control plane.
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
+  // Configured MCP endpoints are deployment infrastructure now, not a product
+  // object: a published service channel serves its own derived endpoint, and
+  // what remains here is the management control plane plus any hand-made
+  // anonymous surface. See docs/runtime-endpoint.md.
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "Recipe"] },
   {
     href: "/completion-endpoints",
@@ -97,23 +114,14 @@ export const ADVANCED: NavEntry[] = [
     icon: MessagesSquare,
     can: ["manage", "CompletionEndpoint"],
   },
+  // The technical system map (källa→yta→åtkomst→verktyg) — an optional lens,
+  // not the getting-started model.
   { href: "/pipeline", labelKey: "nav.pipeline", icon: Waypoints, can: ["read", "Health"] },
-];
-
-/** Deployment, governance, runtime, and integration settings. */
-export const SYSTEM: NavEntry[] = [
-  // Configured MCP endpoints are deployment infrastructure now, not a product
-  // object: a published service channel serves its own derived endpoint, and
-  // what remains here is the management control plane plus any hand-made
-  // anonymous surface. See docs/runtime-endpoint.md.
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.
   { href: "/systemstatus", labelKey: "nav.systemStatus", icon: ServerCog, can: ["read", "Health"] },
   { href: "/costs", labelKey: "nav.costs", icon: Coins, can: ["read", "Usage"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
-  // The technical system map (källa→yta→åtkomst→verktyg) — an optional lens,
-  // not the getting-started model.
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
   {
     href: "/sessions",

@@ -842,7 +842,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "services",
       title: "Get service",
       description:
-        "Get an AI service with its purpose, audience, behavior policy, knowledge, and explicitly typed channels. Live destination and sync state remain derived from the delivery control plane.",
+        "Get a knowledge service with its purpose, audience, behavior policy, knowledge, and explicitly typed channels. Live destination and sync state remain derived from the delivery control plane.",
     },
     "slug",
     slug(SERVICE_SLUG),

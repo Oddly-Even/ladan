@@ -620,15 +620,11 @@
     },
     "submenuToggle": "Visa undermeny",
     "groups": {
-      "services": "AI-tjänster",
+      "services": "Kunskapstjänster",
       "activity": "Aktivitet och åtgärder",
-      "advanced": "Teknisk konfiguration",
-      "system": "System",
-      "quality": "Kvalitet",
-      "operations": "Drift",
-      "reference": "Referens",
       "knowledge": "Kunskap",
-      "settings": "Inställningar"
+      "system": "System",
+      "reference": "Referens"
     },
     "search": "Sök…",
     "home": "Gå till översikten",
@@ -637,7 +633,7 @@
       "pipeline": "Flöde",
       "accessMatrix": "Åtkomstmatris",
       "sources": "Källor",
-      "services": "AI-tjänster",
+      "services": "Kunskapstjänster",
       "collections": "Kunskapsytor",
       "tags": "Taggar",
       "insights": "Insikter",
@@ -731,7 +727,7 @@
     "placeholder": "Hoppa till…",
     "noMatches": "Inga träffar",
     "actionsHeading": "Åtgärder",
-    "newService": "Skapa AI-tjänst",
+    "newService": "Skapa kunskapstjänst",
     "hints": {
       "navigate": "navigera",
       "select": "välj",
@@ -743,7 +739,7 @@
     "searchPlaceholder": "Sök…",
     "sections": {
       "dashboard": "Översikt",
-      "services": "AI-tjänster",
+      "services": "Kunskapstjänster",
       "new": "Ny",
       "setup": "Uppsättning",
       "pipeline": "Flöde",
@@ -1074,12 +1070,12 @@
   "Overview": {
     "metaTitle": "Översikt",
     "title": "Översikt",
-    "subtitle": "Dina AI-tjänster: läget just nu och vad som hänt sedan sist.",
+    "subtitle": "Dina kunskapstjänster: läget just nu och vad som hänt sedan sist.",
     "summary": {
       "attention": "{count} av {total, plural, one {# tjänst} other {# tjänster}} behöver din uppmärksamhet.",
       "mixed": "{ready, plural, one {# tjänst} other {# tjänster}} i drift, {ongoing} under arbete.",
       "buildingOnly": "{count, plural, one {# tjänst är under uppbyggnad} other {# tjänster är under uppbyggnad}} — ingen är i drift ännu.",
-      "allReady": "{count, plural, one {Din AI-tjänst är i drift} other {Alla # tjänster är i drift}} utan kända problem."
+      "allReady": "{count, plural, one {Din kunskapstjänst är i drift} other {Alla # tjänster är i drift}} utan kända problem."
     },
     "sections": {
       "attention": "Behöver din uppmärksamhet",
@@ -1089,8 +1085,8 @@
     },
     "viewAll": "Visa alla tjänster ({count, plural, one {# till} other {# till}})",
     "empty": {
-      "title": "Bygg din första AI-tjänst",
-      "body": "En AI-tjänst samlar allt: du beskriver vad den ska göra, laddar upp kunskapen den ska kunna och publicerar den där användarna finns. Testa, följ upp och uppdatera från tjänstens egen sida."
+      "title": "Bygg din första kunskapstjänst",
+      "body": "En kunskapstjänst samlar allt: du beskriver vad den ska göra, laddar upp kunskapen den ska kunna och publicerar den där användarna finns. Testa, följ upp och uppdatera från tjänstens egen sida."
     },
     "row": {
       "open": "Öppna tjänsten",
@@ -1119,10 +1115,10 @@
       "sourceFailures": "{count, plural, one {# källa felar} other {# källor felar}}"
     },
     "empty": {
-      "headline": "Välkommen. Ladan är tom — bygg din första AI-tjänst.",
-      "p1": "En [strong]AI-tjänst[/strong] är stället där allt hänger ihop: du beskriver vad tjänsten ska göra, laddar upp dokumenten den ska kunna, väljer hur den får bete sig och publicerar den till en befintlig Eneo-assistent. Testa, följ upp och uppdatera — allt från tjänstens egen sida.",
+      "headline": "Välkommen. Ladan är tom — bygg din första kunskapstjänst.",
+      "p1": "En [strong]kunskapstjänst[/strong] är stället där allt hänger ihop: du beskriver vad tjänsten ska göra, laddar upp dokumenten den ska kunna, väljer hur den får bete sig och publicerar den till en befintlig Eneo-assistent. Testa, följ upp och uppdatera — allt från tjänstens egen sida.",
       "p2": "Det brukar ta [strong]under tio minuter[/strong] från beskrivning till första besvarade fråga.",
-      "actionBuild": "Bygg din första AI-tjänst"
+      "actionBuild": "Bygg din första kunskapstjänst"
     },
     "chain": {
       "introHeading": "Så hänger det ihop",
@@ -3450,10 +3446,10 @@
     }
   },
   "Services": {
-    "metaTitle": "AI-tjänster",
-    "title": "AI-tjänster",
+    "metaTitle": "Kunskapstjänster",
+    "title": "Kunskapstjänster",
     "subtitle": "Hela erbjudandet till användarna: vad tjänsten kan, vad den vet och var den går att använda.",
-    "buildService": "Bygg en AI-tjänst",
+    "buildService": "Bygg en kunskapstjänst",
     "explainer": {
       "trigger": "Så hänger tjänsten ihop",
       "title": "Tjänsten är operatörens ansvarsenhet",
@@ -3737,7 +3733,7 @@
       "economySummary": "Serveringskostnad för tjänstens kanaler, senaste 30 dagarna:",
       "economyLink": "Öppna kostnader",
       "edit": "Redigera tjänst",
-      "editTitle": "Redigera AI-tjänst",
+      "editTitle": "Redigera kunskapstjänst",
       "editBody": "Syfte, målgrupp och beteende hör till tjänsten. Beteendeändringar tillämpas på varje aktiv kanal.",
       "editName": "Namn",
       "editPurpose": "Syfte (valfritt)",
@@ -3804,11 +3800,11 @@
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",
-      "newMetaTitle": "Ny AI-tjänst",
+      "newMetaTitle": "Ny kunskapstjänst",
       "setupMetaTitle": "Tjänstebyggaren",
-      "newTitle": "Ny AI-tjänst",
+      "newTitle": "Ny kunskapstjänst",
       "newLede": "Beskriv vad tjänsten ska göra. Utkastet sparas direkt — du kan fortsätta när som helst.",
-      "backToServices": "AI-tjänster",
+      "backToServices": "Kunskapstjänster",
       "draftPersists": "Allt du gör här sparas löpande. Du kan lämna sidan och fortsätta senare.",
       "back": "Tillbaka",
       "purpose": {
@@ -4398,7 +4394,7 @@
       "step3Title": "Granska",
       "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med en färdig klientkonfiguration att klistra in, på nästa skärm.",
       "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm en färdig MCP-klientkonfiguration att klistra in och engångstoken att lämna till klienten.",
-      "unrestrictedWarning": "Ingen kunskapsyta vald — åtkomsten blir obegränsad och når ALLA kunskapsytor, även framtida. En obegränsad åtkomst kan inte kopplas till en AI-tjänst.",
+      "unrestrictedWarning": "Ingen kunskapsyta vald — åtkomsten blir obegränsad och når ALLA kunskapsytor, även framtida. En obegränsad åtkomst kan inte kopplas till en kunskapstjänst.",
       "unrestrictedConfirm": "Jag förstår att åtkomsten når alla kunskapsytor och skapar den ändå."
     },
     "provision": {

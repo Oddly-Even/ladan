@@ -1,6 +1,6 @@
-# AI services (AI-tjänster)
+# Knowledge services (kunskapstjänster)
 
-An **AI service** is the operator-facing unit of responsibility in Ladan: an outcome such as “the Kolada assistant for analysts”. It is the primary object in the operator UI and brings the underlying control plane together without replacing it.
+A **knowledge service** is the operator-facing unit of responsibility in Ladan: an outcome such as “the Kolada assistant for analysts”. It is the primary object in the operator UI and brings the underlying control plane together without replacing it.
 
 An operator manages five questions on the service:
 

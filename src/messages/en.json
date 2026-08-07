@@ -620,15 +620,11 @@
     },
     "submenuToggle": "Toggle submenu",
     "groups": {
-      "services": "AI services",
+      "services": "Knowledge services",
       "activity": "Activity and attention",
-      "advanced": "Technical configuration",
-      "system": "System",
-      "quality": "Quality",
-      "operations": "Operations",
-      "reference": "Reference",
       "knowledge": "Knowledge",
-      "settings": "Settings"
+      "system": "System",
+      "reference": "Reference"
     },
     "search": "Search…",
     "home": "Go to dashboard",
@@ -637,7 +633,7 @@
       "pipeline": "Flow",
       "accessMatrix": "Access matrix",
       "sources": "Sources",
-      "services": "AI services",
+      "services": "Knowledge services",
       "collections": "Knowledge spaces",
       "tags": "Tags",
       "insights": "Insights",
@@ -731,7 +727,7 @@
     "placeholder": "Jump to…",
     "noMatches": "No matches",
     "actionsHeading": "Actions",
-    "newService": "Create AI service",
+    "newService": "Create knowledge service",
     "hints": {
       "navigate": "navigate",
       "select": "select",
@@ -743,7 +739,7 @@
     "searchPlaceholder": "Search…",
     "sections": {
       "dashboard": "Dashboard",
-      "services": "AI services",
+      "services": "Knowledge services",
       "new": "New",
       "setup": "Setup",
       "pipeline": "Flow",
@@ -1074,12 +1070,12 @@
   "Overview": {
     "metaTitle": "Overview",
     "title": "Overview",
-    "subtitle": "Your AI services: where they stand right now and what happened since your last visit.",
+    "subtitle": "Your knowledge services: where they stand right now and what happened since your last visit.",
     "summary": {
       "attention": "{count} of {total, plural, one {# service} other {# services}} need your attention.",
       "mixed": "{ready, plural, one {# service} other {# services}} live, {ongoing} in progress.",
       "buildingOnly": "{count, plural, one {# service is being built} other {# services are being built}} — none is live yet.",
-      "allReady": "{count, plural, one {Your AI service is live} other {All # services are live}} with no known issues."
+      "allReady": "{count, plural, one {Your knowledge service is live} other {All # services are live}} with no known issues."
     },
     "sections": {
       "attention": "Needs your attention",
@@ -1089,8 +1085,8 @@
     },
     "viewAll": "View all services ({count, plural, one {# more} other {# more}})",
     "empty": {
-      "title": "Build your first AI service",
-      "body": "An AI service brings everything together: describe what it should do, upload the knowledge it should master, and publish it where your users are. Test, follow up, and update from the service's own page."
+      "title": "Build your first knowledge service",
+      "body": "A knowledge service brings everything together: describe what it should do, upload the knowledge it should master, and publish it where your users are. Test, follow up, and update from the service's own page."
     },
     "row": {
       "open": "Open service",
@@ -1119,10 +1115,10 @@
       "sourceFailures": "{count, plural, one {# source failing} other {# sources failing}}"
     },
     "empty": {
-      "headline": "Welcome. Ladan is empty — build your first AI service.",
-      "p1": "An [strong]AI service[/strong] is where everything comes together: you describe what the service should do, upload the documents it should know, choose how it may behave, and publish it to an existing Eneo assistant. Test, monitor, and update — all from the service's own page.",
+      "headline": "Welcome. Ladan is empty — build your first knowledge service.",
+      "p1": "A [strong]knowledge service[/strong] is where everything comes together: you describe what the service should do, upload the documents it should know, choose how it may behave, and publish it to an existing Eneo assistant. Test, monitor, and update — all from the service's own page.",
       "p2": "It usually takes [strong]under ten minutes[/strong] from description to the first answered question.",
-      "actionBuild": "Build your first AI service"
+      "actionBuild": "Build your first knowledge service"
     },
     "chain": {
       "introHeading": "How it fits together",
@@ -3475,10 +3471,10 @@
     }
   },
   "Services": {
-    "metaTitle": "AI services",
-    "title": "AI services",
+    "metaTitle": "Knowledge services",
+    "title": "Knowledge services",
     "subtitle": "The full offer to your users: what the service can do, what it knows, and where it can be used.",
-    "buildService": "Build an AI service",
+    "buildService": "Build a knowledge service",
     "explainer": {
       "trigger": "How a service fits together",
       "title": "The service is the operator's unit of responsibility",
@@ -3762,7 +3758,7 @@
       "economySummary": "Serving cost across the service's channels, last 30 days:",
       "economyLink": "Open costs",
       "edit": "Edit service",
-      "editTitle": "Edit AI service",
+      "editTitle": "Edit knowledge service",
       "editBody": "Purpose, audience, and behavior belong to the service. Behavior changes are applied to every active channel.",
       "editName": "Name",
       "editPurpose": "Purpose (optional)",
@@ -3829,11 +3825,11 @@
     },
     "builder": {
       "eyebrow": "Service builder",
-      "newMetaTitle": "New AI service",
+      "newMetaTitle": "New knowledge service",
       "setupMetaTitle": "Service builder",
-      "newTitle": "New AI service",
+      "newTitle": "New knowledge service",
       "newLede": "Describe what the service should do. The draft is saved immediately — you can continue at any time.",
-      "backToServices": "AI services",
+      "backToServices": "Knowledge services",
       "draftPersists": "Everything you do here is saved as you go. You can leave the page and continue later.",
       "back": "Back",
       "purpose": {
@@ -4423,7 +4419,7 @@
       "step3Title": "Review",
       "step3Description": "The token is shown once after creation — you'll get it, plus a ready-to-paste client config, on the next screen.",
       "reviewNextHint": "After you create the grant, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client.",
-      "unrestrictedWarning": "No knowledge space selected — the grant becomes unrestricted and reaches ALL knowledge spaces, including future ones. An unrestricted grant cannot be attached to an AI service.",
+      "unrestrictedWarning": "No knowledge space selected — the grant becomes unrestricted and reaches ALL knowledge spaces, including future ones. An unrestricted grant cannot be attached to a knowledge service.",
       "unrestrictedConfirm": "I understand the grant reaches all knowledge spaces and want to create it anyway."
     },
     "provision": {

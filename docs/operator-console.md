@@ -5,6 +5,10 @@ creates, publishes, tests, monitors, and repairs. The underlying source →
 knowledge → grant → endpoint chain remains available for technical inspection,
 but ordinary delivery work never requires navigating through those registries.
 
+Groups are named after what the operator is doing, not after the subsystem the
+page talks to — the same rule `src/lib/services/capability-groups.ts` applies to
+capability names.
+
 Source: `src/app/[locale]/(app)/_components/nav.ts` (shared by the sidebar and
 the ⌘K palette), `src/app/[locale]/(app)/_components/chain-strip.tsx`,
 `src/lib/chain/`, `src/app/[locale]/(app)/pipeline/`,
@@ -14,13 +18,13 @@ the ⌘K palette), `src/app/[locale]/(app)/_components/chain-strip.tsx`,
 
 | Level                  | Pages                                                                                   | Operator meaning                                                                                    |
 | ---------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Services               | `/services`                                                                             | Create, publish, test, update, and repair complete AI services. This is the default starting point. |
+| Services               | `/services`                                                                             | Create, publish, test, update, and repair complete knowledge services. This is the default starting point. |
 | Activity and attention | `/`, `/insights`, `/evaluations`, `/observability`                                      | What needs attention and how live services are performing.                                          |
 | Advanced configuration | `/sources`, `/collections`, `/tags`, `/api-keys`, `/prompts`, endpoint registries, flow | Reusable knowledge packages and low-level control-plane troubleshooting.                            |
 | System settings        | integrations, providers, users, status, costs, audit, privacy, settings                 | Deployment-wide configuration and governance.                                                       |
 
 The command palette follows the same hierarchy. Its primary creation action is
-**Create AI service** and routes to `/services/new`. The former goal funnel and
+**Create knowledge service** and routes to `/services/new`. The former goal funnel and
 its alternate grant/endpoint provisioning path have been removed. The
 collection registry remains an explicitly advanced knowledge-package builder
 and stops after knowledge creation.
