@@ -7,9 +7,13 @@
  * preview caps on Översikt slice AFTER this projection.
  */
 import type { ServiceLifecycleState } from "./lifecycle";
-import { loadServiceOverview, type ServiceOverview } from "./overview";
+import {
+  buildServiceOverview,
+  buildServiceOverviewContext,
+  type ServiceOverview,
+} from "./overview";
 import { loadServiceQueryStats, type ServiceQueryStats } from "./query-stats";
-import { listServices } from "./store";
+import { countArchivedServices, listServiceDetails } from "./store";
 
 export type ServiceLifecycleCounts = Record<ServiceLifecycleState, number>;
 
@@ -100,11 +104,17 @@ export function serviceRowHref(
 }
 
 export async function loadServiceCommandView(): Promise<ServiceCommandView> {
-  const services = await listServices();
-  const active = services.filter((service) => service.archivedAt === null);
-  const overviews = (
-    await Promise.all(active.map((service) => loadServiceOverview(service.slug)))
-  ).flatMap((overview) => (overview ? [overview] : []));
+  // Batched throughout: every active service is hydrated in a constant number
+  // of queries, the shared overview context resolves once, and the lifecycle
+  // fold then runs in memory. The old shape called `loadServiceOverview(slug)`
+  // per service, and each of those independently re-scanned source health, the
+  // integration registry, and the provisioning context — O(services × instance).
+  const [details, archivedCount] = await Promise.all([
+    listServiceDetails(),
+    countArchivedServices(),
+  ]);
+  const ctx = await buildServiceOverviewContext(details);
+  const overviews = details.map((detail) => buildServiceOverview(detail, ctx));
   const queryStats = await loadServiceQueryStats(
     overviews.map((o) => ({
       serviceId: o.detail.id,
@@ -114,6 +124,6 @@ export async function loadServiceCommandView(): Promise<ServiceCommandView> {
   return {
     ...projectServiceCommandView(overviews, queryStats),
     queryStats,
-    archivedCount: services.length - active.length,
+    archivedCount,
   };
 }

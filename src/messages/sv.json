@@ -3425,7 +3425,8 @@
         "attention": "Behöver åtgärd",
         "draft": "Utkast",
         "building": "Byggs",
-        "updating": "Uppdateras"
+        "updating": "Uppdateras",
+        "archived": "Arkiverad"
       },
       "archivedBadge": "Arkiverad",
       "meta": {
@@ -3433,7 +3434,8 @@
         "setPurpose": "Ange syfte",
         "noAudience": "Ingen målgrupp",
         "setAudience": "Ange målgrupp",
-        "updated": "Uppdaterad {time}"
+        "updated": "Uppdaterad {time}",
+        "noTags": "Inga taggar"
       },
       "testService": "Testa tjänsten",
       "openSpace": "Öppna {integration}-ytan",
@@ -3979,6 +3981,63 @@
       },
       "detectedDeliveries": "Upptäckta leveranser: {deliveries}",
       "directMcp": "Direkt MCP"
+    },
+    "zones": {
+      "attention": {
+        "title": "Kräver dig ({count})",
+        "lede": "Tjänster där något har gått fel eller väntar på ett beslut."
+      },
+      "registry": {
+        "title": "Alla tjänster ({count})",
+        "lede": "Hela registret — sök, filtrera och gruppera för att hitta rätt tjänst.",
+        "allHealthy": "Inget kräver din åtgärd just nu."
+      }
+    },
+    "filters": {
+      "searchLabel": "Sök bland tjänster",
+      "searchPlaceholder": "Sök på namn, syfte, målgrupp eller kunskapsyta…",
+      "reset": "Rensa",
+      "resultSummary": "{count, plural, =1 {1 tjänst} other {# tjänster}}",
+      "status": "Status",
+      "allStatuses": "Alla statusar",
+      "knowledge": "Kunskapsyta",
+      "channel": "Kanal",
+      "tag": "Tagg"
+    },
+    "sort": {
+      "nameAsc": "Namn (A–Ö)",
+      "updatedDesc": "Senast ändrad",
+      "queriesDesc": "Flest frågor (7 d)"
+    },
+    "groupBy": {
+      "label": "Gruppera",
+      "none": "Ingen gruppering",
+      "status": "Status",
+      "tag": "Tagg"
+    },
+    "table": {
+      "columns": {
+        "name": "Namn",
+        "knowledge": "Kunskap",
+        "channels": "Kanaler",
+        "audience": "Målgrupp",
+        "tags": "Taggar",
+        "queries7d": "Frågor 7 d"
+      },
+      "knowledgeCount": "{count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}}",
+      "noKnowledge": "Ingen kunskap",
+      "noChannels": "Ingen kanal",
+      "noAudience": "Ingen angiven",
+      "untagged": "Utan tagg"
+    },
+    "emptyFiltered": {
+      "title": "Ingen tjänst matchar filtret",
+      "body": "Prova en bredare sökning, eller rensa filtren för att se hela registret igen."
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Gå till sida {page}"
     }
   },
   "ApiKeys": {

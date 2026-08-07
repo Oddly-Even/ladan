@@ -6,7 +6,7 @@
  * service — deleting a service NEVER deletes grants, collections, or anything
  * downstream.
  */
-import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { mintChannelRef } from "@/lib/runtime/channel-ref";
@@ -88,6 +88,136 @@ export async function loadServiceById(id: string): Promise<ServiceDetail | null>
   return hydrateDetail(row);
 }
 
+/**
+ * Every service, fully hydrated, in a constant number of queries — the registry
+ * read model. `hydrateDetail` per row would issue 2N queries; here the two link
+ * tables are fetched once and bucketed in memory. Ordering and the
+ * `contentDefault` derivation are shared with the single-service path via
+ * `assembleDetail`, so a service reads identically whichever loader produced it.
+ */
+export async function listServiceDetails(opts?: {
+  includeArchived?: boolean;
+}): Promise<ServiceDetail[]> {
+  const rows = await db
+    .select()
+    .from(service)
+    .where(opts?.includeArchived ? undefined : isNull(service.archivedAt))
+    .orderBy(asc(service.name));
+  if (rows.length === 0) return [];
+  const serviceIds = rows.map((row) => row.id);
+
+  const [collections, channels] = await Promise.all([
+    db
+      .select({
+        serviceId: serviceCollection.serviceId,
+        collectionId: serviceCollection.collectionId,
+        slug: collection.slug,
+        name: collection.name,
+        isContentDefault: serviceCollection.isContentDefault,
+        attachedAt: serviceCollection.attachedAt,
+      })
+      .from(serviceCollection)
+      .innerJoin(collection, eq(collection.id, serviceCollection.collectionId))
+      .where(inArray(serviceCollection.serviceId, serviceIds))
+      // The single-service ordering keys, minus the per-service name tiebreak
+      // (which needs the row) — that one is re-applied per bucket below.
+      .orderBy(
+        desc(serviceCollection.isContentDefault),
+        asc(serviceCollection.attachedAt),
+        asc(collection.name),
+      ),
+    db
+      .select({
+        serviceId: serviceChannel.serviceId,
+        id: serviceChannel.id,
+        apiKeyId: serviceChannel.apiKeyId,
+        label: serviceChannel.label,
+        mode: serviceChannel.mode,
+        channelRef: serviceChannel.channelRef,
+        credentialMode: serviceChannel.credentialMode,
+        grantName: apiKey.name,
+        revokedAt: apiKey.revokedAt,
+        publicationTarget: serviceChannel.publicationTarget,
+        publicationPresentation: serviceChannel.publicationPresentation,
+        lastOperation: serviceChannel.lastOperation,
+        lastOperationAttemptAt: serviceChannel.lastOperationAttemptAt,
+        lastOperationError: serviceChannel.lastOperationError,
+        accessAcknowledgedAt: serviceChannel.accessAcknowledgedAt,
+        accessAcknowledgedBy: serviceChannel.accessAcknowledgedBy,
+        createdAt: serviceChannel.createdAt,
+      })
+      .from(serviceChannel)
+      .innerJoin(apiKey, eq(apiKey.id, serviceChannel.apiKeyId))
+      .where(inArray(serviceChannel.serviceId, serviceIds))
+      .orderBy(asc(serviceChannel.createdAt)),
+  ]);
+
+  const collectionsBy = new Map<string, typeof collections>();
+  for (const entry of collections) {
+    const bucket = collectionsBy.get(entry.serviceId);
+    if (bucket) bucket.push(entry);
+    else collectionsBy.set(entry.serviceId, [entry]);
+  }
+  const channelsBy = new Map<string, typeof channels>();
+  for (const entry of channels) {
+    const bucket = channelsBy.get(entry.serviceId);
+    if (bucket) bucket.push(entry);
+    else channelsBy.set(entry.serviceId, [entry]);
+  }
+
+  return rows.map((row) => {
+    // Re-apply the `collection.name = service.name` tiebreak the SQL can't do
+    // across services: a space named after its service sorts first among peers
+    // sharing an isContentDefault/attachedAt rank.
+    const bucket = [...(collectionsBy.get(row.id) ?? [])].sort((a, b) => {
+      if (a.isContentDefault !== b.isContentDefault) return a.isContentDefault ? -1 : 1;
+      const aNamed = a.name === row.name;
+      const bNamed = b.name === row.name;
+      if (aNamed !== bNamed) return aNamed ? -1 : 1;
+      const byAttached = a.attachedAt.getTime() - b.attachedAt.getTime();
+      return byAttached !== 0 ? byAttached : a.name.localeCompare(b.name);
+    });
+    return assembleDetail(row, bucket, channelsBy.get(row.id) ?? []);
+  });
+}
+
+/** How many services are archived — the registry's "visa arkiverade" affordance. */
+export async function countArchivedServices(): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(service)
+    .where(isNotNull(service.archivedAt));
+  return row?.total ?? 0;
+}
+
+type DetailCollectionRow = {
+  collectionId: string;
+  slug: string;
+  name: string;
+  isContentDefault: boolean;
+  attachedAt: Date;
+};
+type DetailChannelRow = ServiceDetail["channels"][number] & { revokedAt: Date | null };
+
+/** The shared shaping step for both the single-service and batched loaders. */
+function assembleDetail(
+  row: ServiceRow,
+  collections: DetailCollectionRow[],
+  channels: (Omit<DetailChannelRow, "grantRevoked"> & { revokedAt: Date | null })[],
+): ServiceDetail {
+  const hasContentDefault = collections.some((entry) => entry.isContentDefault);
+  return {
+    ...row,
+    collections: collections.map(
+      ({ isContentDefault, attachedAt: _attachedAt, ...entry }, index) => ({
+        ...entry,
+        contentDefault: isContentDefault || (!hasContentDefault && index === 0),
+      }),
+    ),
+    channels: channels.map(({ revokedAt, ...c }) => ({ ...c, grantRevoked: revokedAt !== null })),
+  };
+}
+
 async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
   const [collections, channels] = await Promise.all([
     db
@@ -131,17 +261,7 @@ async function hydrateDetail(row: ServiceRow): Promise<ServiceDetail> {
       .where(eq(serviceChannel.serviceId, row.id))
       .orderBy(asc(serviceChannel.createdAt)),
   ]);
-  const hasContentDefault = collections.some((entry) => entry.isContentDefault);
-  return {
-    ...row,
-    collections: collections.map(
-      ({ isContentDefault, attachedAt: _attachedAt, ...entry }, index) => ({
-        ...entry,
-        contentDefault: isContentDefault || (!hasContentDefault && index === 0),
-      }),
-    ),
-    channels: channels.map(({ revokedAt, ...c }) => ({ ...c, grantRevoked: revokedAt !== null })),
-  };
+  return assembleDetail(row, collections, channels);
 }
 
 export async function createService(input: {

@@ -3450,7 +3450,8 @@
         "attention": "Needs action",
         "draft": "Draft",
         "building": "Building",
-        "updating": "Updating"
+        "updating": "Updating",
+        "archived": "Archived"
       },
       "archivedBadge": "Archived",
       "meta": {
@@ -3458,7 +3459,8 @@
         "setPurpose": "Set purpose",
         "noAudience": "No audience",
         "setAudience": "Set audience",
-        "updated": "Updated {time}"
+        "updated": "Updated {time}",
+        "noTags": "No tags"
       },
       "testService": "Test the service",
       "openSpace": "Open {integration} space",
@@ -4004,6 +4006,63 @@
       },
       "detectedDeliveries": "Detected deliveries: {deliveries}",
       "directMcp": "Direct MCP"
+    },
+    "zones": {
+      "attention": {
+        "title": "Needs you ({count})",
+        "lede": "Services where something failed or is waiting on a decision."
+      },
+      "registry": {
+        "title": "All services ({count})",
+        "lede": "The full registry — search, filter and group to find the right service.",
+        "allHealthy": "Nothing needs your attention right now."
+      }
+    },
+    "filters": {
+      "searchLabel": "Search services",
+      "searchPlaceholder": "Search name, purpose, audience or knowledge space…",
+      "reset": "Clear",
+      "resultSummary": "{count, plural, =1 {1 service} other {# services}}",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "knowledge": "Knowledge space",
+      "channel": "Channel",
+      "tag": "Tag"
+    },
+    "sort": {
+      "nameAsc": "Name (A–Z)",
+      "updatedDesc": "Recently changed",
+      "queriesDesc": "Most questions (7 d)"
+    },
+    "groupBy": {
+      "label": "Group by",
+      "none": "No grouping",
+      "status": "Status",
+      "tag": "Tag"
+    },
+    "table": {
+      "columns": {
+        "name": "Name",
+        "knowledge": "Knowledge",
+        "channels": "Channels",
+        "audience": "Audience",
+        "tags": "Tags",
+        "queries7d": "Questions 7 d"
+      },
+      "knowledgeCount": "{count, plural, =1 {1 knowledge space} other {# knowledge spaces}}",
+      "noKnowledge": "No knowledge",
+      "noChannels": "No channel",
+      "noAudience": "Not specified",
+      "untagged": "Untagged"
+    },
+    "emptyFiltered": {
+      "title": "No service matches the filter",
+      "body": "Try a broader search, or clear the filters to see the whole registry again."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Go to page {page}"
     }
   },
   "ApiKeys": {
