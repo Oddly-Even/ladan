@@ -18,7 +18,9 @@ import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -42,6 +44,8 @@ export type RunView = {
   hasJudge: boolean;
   summary: EvalRunSummary | null;
   cost: { costTotal: number; currency: string } | null;
+  /** Failure cause for a failed run — the card must say why, not just "failed". */
+  error: string | null;
   createdAt: string;
 };
 
@@ -73,6 +77,8 @@ type TargetOption = {
   grantId: string | null;
   /** The grant's (or raw endpoint's) own name — the option's first line. */
   name: string;
+  /** Owning service for channel grants — labels the option service-first. */
+  serviceName: string | null;
   /**
    * Endpoint name for the option's explicit second line, set only when a
    * DIRECT-mode grant reaches several endpoints. Rendered as "Endpoint · <name>"
@@ -132,6 +138,9 @@ const emptyArm = (mode: "precise" | "broad"): ArmState => ({
   maxSteps: 12,
 });
 
+/** Sentinel endpoint id for a grant's derived runtime surface (no `mcp_server` row). */
+const RUNTIME_ENDPOINT = "runtime";
+
 function buildArm(state: ArmState): EvalArm | null {
   if (!state.sourceKey || !state.tool) return null;
   const [kind, id] = state.sourceKey.split(":") as ["grant" | "endpoint", string];
@@ -151,9 +160,13 @@ function buildArm(state: ArmState): EvalArm | null {
     };
   }
   if (!state.endpointId) return null;
+  // The runtime sentinel builds a grant-only source: the arm drives the
+  // grant's derived runtime surface, not a configured endpoint row.
   const source: EvalArm["source"] =
     kind === "grant"
-      ? { kind: "grant", apiKeyId: id, mcpServerId: state.endpointId }
+      ? state.endpointId === RUNTIME_ENDPOINT
+        ? { kind: "grant", apiKeyId: id }
+        : { kind: "grant", apiKeyId: id, mcpServerId: state.endpointId }
       : { kind: "endpoint", mcpServerId: state.endpointId };
   return {
     source,
@@ -211,7 +224,19 @@ function initialArmA(
       hostModelId: completionModels.length === 1 ? completionModels[0]!.id : "",
     };
   }
-  const soleEndpoint = grant && grant.endpoints.length === 1 ? grant.endpoints[0]! : null;
+  // Preselect only when the grant reaches exactly one surface: its derived
+  // runtime endpoint (service channels), or a single configured endpoint.
+  if (grant && grant.runtimeTools.length > 0 && grant.endpoints.length === 0) {
+    return {
+      ...base,
+      sourceKey: `grant:${grant.id}:${RUNTIME_ENDPOINT}`,
+      endpointId: RUNTIME_ENDPOINT,
+    };
+  }
+  const soleEndpoint =
+    grant && grant.runtimeTools.length === 0 && grant.endpoints.length === 1
+      ? grant.endpoints[0]!
+      : null;
   return grant && soleEndpoint
     ? { ...base, sourceKey: `grant:${grant.id}:${soleEndpoint.id}`, endpointId: soleEndpoint.id }
     : base;
@@ -221,6 +246,7 @@ export function RunsPanel({
   setId,
   canRun,
   incompleteFacitCount = 0,
+  questionCount = 0,
   runs,
   judgeModels,
   armOptions,
@@ -231,6 +257,8 @@ export function RunsPanel({
   /** Questions still missing expected sources — surfaced as an inline hint by
    *  the run CTA (doesn't gate the run; the readiness banner is the warning). */
   incompleteFacitCount?: number;
+  /** Total questions in the set — drives the pre-run scale/cost line. */
+  questionCount?: number;
   runs: RunView[];
   judgeModels: { id: string; name: string }[];
   armOptions: EvalArmOptions;
@@ -261,35 +289,62 @@ export function RunsPanel({
   const [runSignal, setRunSignal] = useState(0);
 
   const { assistantTargets, directTargets } = useMemo(() => {
+    // Service channels lead; standalone grants follow (same order rule as the
+    // set-creation picker).
+    const orderedGrants = [...armOptions.grants].sort(
+      (a, b) => Number(b.service != null) - Number(a.service != null),
+    );
     // Assistant mode: one target per grant — the grant IS the scope (the
     // simulated host gets everything the grant can reach, like the real
     // integration), so no endpoint appears anywhere.
-    const assistantTargets: TargetOption[] = armOptions.grants.map((g) => ({
+    const assistantTargets: TargetOption[] = orderedGrants.map((g) => ({
       key: `grant:${g.id}`,
       kind: "grant" as const,
       grantId: g.id,
       name: g.name,
+      serviceName: g.service?.name ?? null,
       endpointDetail: null,
       endpoint: null,
     }));
     // Direct mode drives ONE endpoint's tool config, so grants flatten to
     // (grant, endpoint) pairs; the explicit endpoint line appears only when a
-    // grant reaches several.
-    const grantPairs: TargetOption[] = armOptions.grants.flatMap((g) =>
-      g.endpoints.map((e) => ({
+    // grant reaches several. A service channel's derived runtime surface is a
+    // first-class pair too — the sentinel builds a grant-only arm.
+    const grantPairs: TargetOption[] = orderedGrants.flatMap((g) => [
+      ...(g.runtimeTools.length > 0
+        ? [
+            {
+              key: `grant:${g.id}:${RUNTIME_ENDPOINT}`,
+              kind: "grant" as const,
+              grantId: g.id,
+              name: g.name,
+              serviceName: g.service?.name ?? null,
+              endpointDetail: null,
+              endpoint: {
+                id: RUNTIME_ENDPOINT,
+                name: g.service?.name ?? g.name,
+                slug: RUNTIME_ENDPOINT,
+                tools: g.runtimeTools,
+              },
+            },
+          ]
+        : []),
+      ...g.endpoints.map((e) => ({
         key: `grant:${g.id}:${e.id}`,
         kind: "grant" as const,
         grantId: g.id,
         name: g.name,
+        serviceName: g.service?.name ?? null,
         endpointDetail: g.endpoints.length > 1 ? e.name : null,
         endpoint: e,
       })),
-    );
+    ]);
     const endpoints: TargetOption[] = armOptions.endpoints.map((e) => ({
       key: `endpoint:${e.id}`,
       kind: "endpoint" as const,
       grantId: null,
       name: e.name,
+      serviceName: null,
       endpointDetail: null,
       endpoint: e,
     }));
@@ -343,11 +398,19 @@ export function RunsPanel({
       setOpen(false);
       setTimeout(resetForm, 200);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toastError"));
+      // Localized headline; the server detail rides along as the description.
+      toast.error(t("toastError"), {
+        description: err instanceof Error ? err.message : undefined,
+      });
     } finally {
       setSubmitting(false);
     }
   }
+
+  // The pre-run scale line: how many billed calls this configuration fans out
+  // to, shown at the same moment the spend is decided (not after the run).
+  const armCount = enableB ? 2 : 1;
+  const callTotal = questionCount * armCount;
 
   return (
     <div className="grid gap-4">
@@ -426,11 +489,17 @@ export function RunsPanel({
                     ) : null}
                   </div>
                 </div>
-                <div className="text-muted-foreground grid shrink-0 justify-items-end gap-0.5 text-right font-mono text-[12px]">
+                <div className="text-muted-foreground grid min-w-0 shrink-0 justify-items-end gap-0.5 text-right font-mono text-[12px] sm:max-w-64">
                   {run.summary ? (
                     <span>{headlineMetric(run.summary.a, format, t)}</span>
+                  ) : run.status === "failed" ? (
+                    // The peak-end rule: a failed run's card must say WHY, not
+                    // leave a red badge next to an em-dash.
+                    <span className="text-destructive line-clamp-2 font-sans text-[11px] break-words whitespace-normal">
+                      {run.error ?? t("failedNoDetail")}
+                    </span>
                   ) : (
-                    <span>—</span>
+                    <span aria-label={t("noMetricsYet")}>—</span>
                   )}
                   {run.cost && run.cost.costTotal > 0 ? (
                     <span className="text-[11px]">
@@ -531,6 +600,19 @@ export function RunsPanel({
           </Select>
           <p className="text-muted-foreground text-[11px]">{t("judgeHint")}</p>
         </div>
+
+        {questionCount > 0 ? (
+          <p className="border-border-subtle text-muted-foreground border-t pt-3 text-[12px]">
+            {t("scaleLine", { questions: questionCount, arms: armCount, calls: callTotal })}
+            {judgeModelId ? <> {t("scaleJudge", { calls: callTotal })}</> : null}
+            {purpose === "assistant" || judgeModelId ? (
+              <>
+                {" "}
+                <span className="text-foreground font-medium">{t("scaleBilled")}</span>
+              </>
+            ) : null}
+          </p>
+        ) : null}
       </FormDialog>
     </div>
   );
@@ -566,12 +648,22 @@ function ArmBuilder({
   const isAssistant = purpose === "assistant";
   const target = targets.find((o) => o.key === state.sourceKey);
   const tools = (target?.endpoint?.tools ?? []).filter((tool) => tool !== "assistant_chat");
-  // First line: the access/endpoint's own name (kind-prefixed in direct mode,
-  // where both kinds mix). Second line: the explicit endpoint disambiguator.
-  const targetName = (o: TargetOption) =>
-    isAssistant ? o.name : `${t(`sourceKind.${o.kind}`)} · ${o.name}`;
+  // First line: the SERVICE when the grant is a service channel (the operator's
+  // vocabulary), otherwise the access/endpoint's own name (kind-prefixed in
+  // direct mode, where kinds mix). Second line: the endpoint disambiguator, or
+  // the technical channel-grant name behind a service label.
+  const targetName = (o: TargetOption) => {
+    if (o.serviceName) {
+      return isAssistant ? o.serviceName : `${t("sourceKind.service")} · ${o.serviceName}`;
+    }
+    return isAssistant ? o.name : `${t(`sourceKind.${o.kind}`)} · ${o.name}`;
+  };
   const targetDetail = (o: TargetOption) =>
-    o.endpointDetail ? t("targetEndpointDetail", { endpoint: o.endpointDetail }) : null;
+    o.endpointDetail
+      ? t("targetEndpointDetail", { endpoint: o.endpointDetail })
+      : o.serviceName
+        ? t("targetGrantDetail", { grant: o.name })
+        : null;
 
   function selectTarget(key: string) {
     const next = targets.find((o) => o.key === key);
@@ -631,19 +723,38 @@ function ArmBuilder({
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {targets.map((o) => {
-              const detail = targetDetail(o);
+            {/* Grants (the product objects) lead; raw endpoints are deployment
+                infrastructure (see nav.ts) and sit demoted under a labelled
+                technical group instead of blending into the same list. */}
+            {(() => {
+              const renderItem = (o: TargetOption) => {
+                const detail = targetDetail(o);
+                return (
+                  <SelectItem key={o.key} value={o.key}>
+                    <span className="grid min-w-0 gap-0.5 py-0.5">
+                      <span className="truncate text-[13px]">{targetName(o)}</span>
+                      {detail ? (
+                        <span className="text-muted-foreground truncate text-[11px]">{detail}</span>
+                      ) : null}
+                    </span>
+                  </SelectItem>
+                );
+              };
+              const grantTargets = targets.filter((o) => o.kind === "grant");
+              const endpointTargets = targets.filter((o) => o.kind === "endpoint");
+              if (isAssistant || endpointTargets.length === 0 || grantTargets.length === 0) {
+                return targets.map(renderItem);
+              }
               return (
-                <SelectItem key={o.key} value={o.key}>
-                  <span className="grid min-w-0 gap-0.5 py-0.5">
-                    <span className="truncate text-[13px]">{targetName(o)}</span>
-                    {detail ? (
-                      <span className="text-muted-foreground truncate text-[11px]">{detail}</span>
-                    ) : null}
-                  </span>
-                </SelectItem>
+                <>
+                  {grantTargets.map(renderItem)}
+                  <SelectGroup>
+                    <SelectLabel>{t("sourceEndpointGroup")}</SelectLabel>
+                    {endpointTargets.map(renderItem)}
+                  </SelectGroup>
+                </>
               );
-            })}
+            })()}
           </SelectContent>
         </Select>
         {isAssistant ? (

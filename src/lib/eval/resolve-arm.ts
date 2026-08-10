@@ -212,6 +212,56 @@ async function grantSurfaceToolKinds(
   return toolKindByName;
 }
 
+/**
+ * Resolve a direct tool arm against the grant's derived RUNTIME surface — the
+ * same row-less build `/mcp/runtime/{channelRef}` serves for a published
+ * service channel. Mirrors `runtimeToolDefs`: search over the whole ceiling,
+ * synthesis tools on the deployment-default completion model, no per-endpoint
+ * rerank binding (an explicit `rerankOverride` still applies).
+ */
+async function resolveRuntimeToolArm(arm: EvalArm, apiKeyId: string): Promise<ResolvedArm> {
+  if (arm.tool === "assistant_chat")
+    throw new Error("unreachable: assistant arm in resolveRuntimeToolArm");
+  const grant = await loadApiKeyById(apiKeyId);
+  if (!grant?.surfaces.includes("mcp")) {
+    throw new Error("this grant's bearer is not valid on the MCP surface");
+  }
+  const ceiling = await resolveApiKeyCeiling(apiKeyId);
+  if (!toolKindAllowedByCapabilities(arm.tool, ceiling.capabilities)) {
+    throw new Error(`this grant does not expose the ${arm.tool} tool`);
+  }
+
+  const collectionIds =
+    ceiling.collectionIds ??
+    (await db.select({ id: collection.id }).from(collection)).map((r) => r.id);
+  if (collectionIds.length === 0) {
+    throw new Error("no collections are in scope for this arm (grant ceiling excludes them all)");
+  }
+
+  const { resolveDeploymentRuntimeModels } = await import("@/lib/runtime/policy");
+  const models = await resolveDeploymentRuntimeModels();
+  if (arm.tool !== "search_knowledge" && !models.completionModelId) {
+    throw new Error(
+      `the runtime surface exposes no ${arm.tool} tool (no default completion model is registered)`,
+    );
+  }
+
+  const embeddingModelId = await embeddingModelForCollections(collectionIds);
+  const p = arm.params ?? {};
+  return {
+    tool: arm.tool,
+    metricKind: metricKindForTool(arm.tool),
+    collectionIds,
+    embeddingModelId,
+    mode: p.mode ?? "broad",
+    topK: p.topK ?? DEFAULT_TOP_K[arm.tool],
+    types: p.types ?? null,
+    maxHops: p.maxHops ?? 3,
+    rerankModelId: "rerankOverride" in p ? (p.rerankOverride ?? null) : null,
+    completionModelId: arm.tool === "search_knowledge" ? null : models.completionModelId,
+  };
+}
+
 async function generatedSteeringPrompt(
   toolKindByName: Record<string, string>,
   exposure: "flat" | "discovery",
@@ -244,10 +294,16 @@ export async function grantSteeringPromptForGrant(input: {
 async function resolveToolArm(arm: EvalArm): Promise<ResolvedArm> {
   if (arm.tool === "assistant_chat")
     throw new Error("unreachable: assistant arm in resolveToolArm");
-  // Direct arms drive ONE endpoint's tool config (Zod requires the id; this
-  // guards hand-built arms in tests/scripts).
+  // A grant source WITHOUT an endpoint drives its derived runtime surface (the
+  // published service channel's row-less endpoint); with one it drives that
+  // configured endpoint's tool config.
   const mcpServerId = arm.source.mcpServerId;
-  if (!mcpServerId) throw new Error("direct tool arms require an endpoint (mcpServerId)");
+  if (!mcpServerId) {
+    if (arm.source.kind !== "grant") {
+      throw new Error("direct tool arms require an endpoint (mcpServerId) or a grant source");
+    }
+    return resolveRuntimeToolArm(arm, arm.source.apiKeyId);
+  }
   const [server] = await db.select().from(mcpServer).where(eq(mcpServer.id, mcpServerId)).limit(1);
   if (!server) throw new Error(`endpoint ${mcpServerId} not found`);
 

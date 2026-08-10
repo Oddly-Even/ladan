@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAbility } from "@casl/react";
-import { Check, ChevronRight, Lightbulb, MoreHorizontal, RefreshCw, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Lightbulb, MoreHorizontal, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -13,6 +13,7 @@ import type { AppAbility } from "@/lib/auth/rbac";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
+import { InlineConfirm } from "@/components/ui/inline-confirm";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
   suggestGapRemediationAction,
@@ -198,6 +199,7 @@ function RemediationActions({
   onApplied: () => void;
 }) {
   const t = useTranslations("Insights.index");
+  const tCommon = useTranslations("Common");
 
   // Kind-phrased button label; the install variant folds in the target space.
   const actionLabel = useCallback(
@@ -235,10 +237,14 @@ function RemediationActions({
         setCooldownUntil(Date.now() + REGEN_COOLDOWN_MS);
         setNow(Date.now());
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
+        // Localized headline; the server detail (untranslated) rides along as
+        // the description instead of being the message.
+        toast.error(t("remediation.suggestFailed"), {
+          description: err instanceof Error ? err.message : String(err),
+        });
       }
     });
-  }, [clusterId, cooldownUntil]);
+  }, [clusterId, cooldownUntil, t]);
 
   const applyOne = useCallback(
     (action: HydratedRemediationAction["action"]) => {
@@ -248,7 +254,9 @@ function RemediationActions({
           toast.success(t("remediation.applied", { count: 1 }));
           onApplied();
         } catch (err) {
-          toast.error(err instanceof Error ? err.message : String(err));
+          toast.error(t("remediation.applyFailed"), {
+            description: err instanceof Error ? err.message : String(err),
+          });
         }
       });
     },
@@ -268,7 +276,7 @@ function RemediationActions({
 
   return (
     <div className="border-brand-ring bg-brand-muted/40 grid gap-3 rounded-xl border p-3">
-      <p className="text-foreground text-[13px] leading-relaxed italic">{prose}</p>
+      <p className="text-foreground text-[13px] leading-relaxed">{prose}</p>
       <p className="text-muted-foreground text-[12px]">{t("detail.suggestedActionHint")}</p>
 
       {recommended ? (
@@ -277,16 +285,30 @@ function RemediationActions({
             <span className="text-brand-strong text-[10px] font-medium tracking-wide uppercase">
               {t("remediation.recommended")}
             </span>
+            {/* Applying mutates the knowledge base (installs sources, creates
+                spaces, retunes crawls) AND marks the gap addressed — so the
+                click gets an in-place receipt-before-the-fact, never a second
+                modal (InlineConfirm doctrine inside open dialogs). */}
             <div>
-              <Button
+              <InlineConfirm
+                variant="default"
                 size="sm"
                 disabled={busy}
                 title={recommended.reason}
-                onClick={() => applyOne(recommended.action)}
-              >
-                <Sparkles className="size-3.5" aria-hidden />
-                <span className="truncate">{actionLabel(recommended)}</span>
-              </Button>
+                label={
+                  <>
+                    <Lightbulb className="size-3.5" aria-hidden />
+                    <span className="truncate">{actionLabel(recommended)}</span>
+                  </>
+                }
+                prompt={t("remediation.confirmPrompt", {
+                  label: recommended.label,
+                  target: recommended.targetSpace,
+                })}
+                confirmLabel={t("remediation.confirmApply")}
+                cancelLabel={tCommon("cancel")}
+                onConfirm={() => applyOne(recommended.action)}
+              />
             </div>
           </div>
 
@@ -294,17 +316,22 @@ function RemediationActions({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-muted-foreground text-[12px]">{t("remediation.or")}</span>
               {alternatives.map((a, i) => (
-                <Button
+                <InlineConfirm
                   key={i}
                   variant="outline"
                   size="sm"
-                  className="rounded-full"
+                  buttonClassName="rounded-full"
                   disabled={busy}
                   title={a.reason}
-                  onClick={() => applyOne(a.action)}
-                >
-                  <span className="truncate">{actionLabel(a)}</span>
-                </Button>
+                  label={<span className="truncate">{actionLabel(a)}</span>}
+                  prompt={t("remediation.confirmPrompt", {
+                    label: a.label,
+                    target: a.targetSpace,
+                  })}
+                  confirmLabel={t("remediation.confirmApply")}
+                  cancelLabel={tCommon("cancel")}
+                  onConfirm={() => applyOne(a.action)}
+                />
               ))}
             </div>
           ) : null}
@@ -541,6 +568,9 @@ export function GapClustersTable({
   const canUpdate = ability.can("update", "Insights");
   const [isPending, startTransition] = useTransition();
   const [openId, setOpenId] = useState<string | null>(initialInsightId);
+  // Screen-reader receipt for E/X triage: the visual feedback is the drawer
+  // advancing + the row fading, both silent to assistive tech.
+  const [announcement, setAnnouncement] = useState("");
 
   // The open drawer lives in `?insight=<id>` so it survives reload, is shareable,
   // and the browser back-button closes it. State is the source of truth; opening
@@ -580,10 +610,11 @@ export function GapClustersTable({
       }
       startTransition(async () => {
         await updateGapStatusAction(id, { status });
+        setAnnouncement(t(`announce.${status}`));
         router.refresh();
       });
     },
-    [rows, router, selectInsight],
+    [rows, router, selectInsight, t],
   );
 
   const goTo = useCallback(
@@ -646,7 +677,7 @@ export function GapClustersTable({
           <ServiceChips services={row.original.services} anchor="quality" compact />
         </span>
       ),
-      meta: { width: "w-44", truncate: true },
+      meta: { width: "w-52", truncate: true },
     },
     {
       id: "count",
@@ -697,6 +728,9 @@ export function GapClustersTable({
 
   return (
     <>
+      <div aria-live="polite" role="status" className="sr-only">
+        {announcement}
+      </div>
       <DataTable
         columns={columns}
         data={rows}

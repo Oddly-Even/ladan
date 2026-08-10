@@ -22,6 +22,8 @@ export function InlineConfirm({
   size = "sm",
   destructive = false,
   disabled = false,
+  title,
+  buttonClassName,
 }: {
   /** Trigger button content (icon + text). */
   label: React.ReactNode;
@@ -34,6 +36,10 @@ export function InlineConfirm({
   size?: ButtonProps["size"];
   destructive?: boolean;
   disabled?: boolean;
+  /** Tooltip on the trigger button (e.g. the action's reasoning). */
+  title?: string;
+  /** Extra classes for the trigger button only (e.g. pill radius). */
+  buttonClassName?: string;
 }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -44,6 +50,8 @@ export function InlineConfirm({
         variant={variant}
         size={size}
         disabled={disabled}
+        title={title}
+        className={buttonClassName}
         onClick={() => setConfirming(true)}
       >
         {label}

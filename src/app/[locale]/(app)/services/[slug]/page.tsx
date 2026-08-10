@@ -12,6 +12,7 @@ import {
   FileText,
   HeartPulse,
   Library,
+  Lightbulb,
   MessagesSquare,
   Play,
   RefreshCw,
@@ -39,6 +40,9 @@ import {
   type SourceKindCounts,
 } from "@/lib/services/source-stats";
 import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
+import { listGapClusters } from "@/lib/analytics/gap-clusters";
+import { listRunsForGrants } from "@/lib/eval/store";
+import type { EvalRunSummary } from "@/lib/eval/types";
 import { grantCostMap } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import { loadServiceBySlug } from "@/lib/services/store";
@@ -148,6 +152,12 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   if (!ability.can("read", "Service")) redirect("/");
   const canManage = ability.can("update", "Service");
   const canManageChannels = canManage && ability.can("manage", "ApiKey");
+  // Kvalitet renders the service's own quality numbers for anyone who can read
+  // the service; the drill-down links only appear when the destination page
+  // would actually let the operator in.
+  const canReadInsights = ability.can("read", "Insights");
+  const canManageEvals = ability.can("manage", "Evaluation");
+  const canReadUsage = ability.can("read", "Usage");
 
   const [t, tDelivery, format, overview, collectionsWithStats, integrationConnections] =
     await Promise.all([
@@ -242,6 +252,29 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       ])
     )?.get(detail.id) ?? null;
   const trackingEnabled = queryStats !== null;
+
+  // Öppna luckor inside the service's attached spaces — the most actionable
+  // quality number the system computes. Gaps are collection-owned; no spaces
+  // means no reachable gaps, so the query is skipped rather than run empty.
+  const openGapCount =
+    declaredIds.length > 0
+      ? (await listGapClusters({ status: "open", collectionIds: declaredIds })).length
+      : 0;
+
+  // The truthful "how does this service score" line: the latest completed run
+  // whose arm actually exercised one of the service's channel grants (the arm
+  // jsonb is the record of what ran; `originGrantId` is only an authoring hint).
+  const grantRuns = await listRunsForGrants(detail.channels.map((c) => c.apiKeyId));
+  const latestEvalRun = (() => {
+    const hit = grantRuns.find(({ run }) => run.status === "completed" && run.summary);
+    if (!hit) return null;
+    return {
+      runId: hit.run.id,
+      setId: hit.setId,
+      summary: hit.run.summary as EvalRunSummary,
+      finishedAt: hit.run.finishedAt ?? hit.run.createdAt,
+    };
+  })();
 
   // Trailing-30-day serving cost across the service's channel grants, folded
   // per currency — the compact economy line under Kvalitet, linking to the
@@ -850,10 +883,51 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           stats={queryStats}
           trackingEnabled={trackingEnabled}
           statsByCollection={statsByCollection}
+          openGapCount={openGapCount}
+          serviceSlug={detail.slug}
+          canReadInsights={canReadInsights}
+          canManageEvals={canManageEvals}
           t={t}
           format={format}
         />
-        {channelCost.length > 0 ? (
+        {liveChannels.length > 0 ? (
+          <p className="text-muted-foreground text-[12px]">
+            {latestEvalRun ? (
+              <>
+                {t("detail.quality.evalLastLabel")}{" "}
+                {canManageEvals ? (
+                  <Link
+                    href={`/evaluations/${latestEvalRun.setId}/runs/${latestEvalRun.runId}`}
+                    className="text-brand font-medium underline-offset-4 hover:underline"
+                  >
+                    {evalHeadlineMetric(latestEvalRun.summary, t, format)}
+                  </Link>
+                ) : (
+                  <span className="text-foreground font-medium">
+                    {evalHeadlineMetric(latestEvalRun.summary, t, format)}
+                  </span>
+                )}{" "}
+                · {format.relativeTime(latestEvalRun.finishedAt)}
+              </>
+            ) : (
+              <>
+                {t("detail.quality.evalNever")}
+                {canManageEvals ? (
+                  <>
+                    {" · "}
+                    <Link
+                      href={`/evaluations?service=${detail.slug}&new=1`}
+                      className="text-brand font-medium underline-offset-4 hover:underline"
+                    >
+                      {t("detail.quality.evalCreate")}
+                    </Link>
+                  </>
+                ) : null}
+              </>
+            )}
+          </p>
+        ) : null}
+        {channelCost.length > 0 && canReadUsage ? (
           <p className="text-muted-foreground text-[12px]">
             {t("detail.economySummary")}{" "}
             <span className="text-foreground font-mono tabular-nums">
@@ -862,27 +936,24 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </p>
         ) : null}
         <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-          <Link
-            href={`/insights/queries?service=${detail.slug}`}
-            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
-          >
-            {t("detail.technicalInsights")}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-          <Link
-            href="/evaluations"
-            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
-          >
-            {t("detail.technicalEvaluations")}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-          <Link
-            href={`/costs?service=${detail.slug}`}
-            className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
-          >
-            {t("detail.economyLink")}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
+          {canReadInsights ? (
+            <Link
+              href={`/insights/queries?service=${detail.slug}`}
+              className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
+            >
+              {t("detail.technicalInsights")}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          ) : null}
+          {canReadUsage ? (
+            <Link
+              href={`/costs?service=${detail.slug}`}
+              className="text-brand inline-flex items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
+            >
+              {t("detail.economyLink")}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          ) : null}
         </div>
       </section>
 
@@ -1341,12 +1412,41 @@ function NextStepLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** The Kvalitet tiles: usage, groundedness, source health. */
+/** The one number an operator reads from a finished eval run, per metric family. */
+function evalHeadlineMetric(summary: EvalRunSummary, t: ServicesT, format: Formatter): string {
+  const a = summary.a;
+  switch (a.metricKind) {
+    case "retrieval": {
+      const p1 = a.meanPrecisionAtK[0];
+      return p1 !== undefined
+        ? t("detail.quality.evalMetricRetrieval", {
+            value: format.number(p1, { maximumFractionDigits: 2 }),
+          })
+        : t("detail.quality.evalMetricMrr", {
+            value: format.number(a.meanMrr, { maximumFractionDigits: 2 }),
+          });
+    }
+    case "answer":
+      return t("detail.quality.evalMetricAnswer", {
+        value: format.number(a.meanAnswerScore ?? a.meanCitationPrecision, {
+          maximumFractionDigits: 2,
+        }),
+      });
+    case "toolflow":
+      return t("detail.quality.evalMetricToolflow", { pct: Math.round(a.toolCallRate * 100) });
+  }
+}
+
+/** The Kvalitet tiles: usage, groundedness, open gaps, source health. */
 function QualityStrip({
   overview,
   stats,
   trackingEnabled,
   statsByCollection,
+  openGapCount,
+  serviceSlug,
+  canReadInsights,
+  canManageEvals,
   t,
   format,
 }: {
@@ -1354,6 +1454,10 @@ function QualityStrip({
   stats: ServiceQueryStats | null;
   trackingEnabled: boolean;
   statsByCollection: Map<string, { lastCrawlStartedAt: Date | null }>;
+  openGapCount: number;
+  serviceSlug: string;
+  canReadInsights: boolean;
+  canManageEvals: boolean;
   t: ServicesT;
   format: Formatter;
 }) {
@@ -1370,7 +1474,7 @@ function QualityStrip({
   const deltaPct = prior > 0 ? Math.round(((total - prior) / prior) * 100) : null;
 
   return (
-    <StatStrip cols={3}>
+    <StatStrip cols={4}>
       <StatTile
         icon={TrendingUp}
         label={t("detail.quality.queriesLabel")}
@@ -1416,13 +1520,19 @@ function QualityStrip({
       >
         {trackingEnabled && total > 0 ? (
           <span className="text-muted-foreground text-[12px]">
-            {t("detail.quality.zeroHitShare", { pct: zeroHitPct })}{" "}
-            <Link
-              href="/evaluations"
-              className="text-brand font-medium underline-offset-4 hover:underline"
-            >
-              {t("detail.quality.seeEvaluations")}
-            </Link>
+            {canManageEvals ? (
+              <>
+                {t("detail.quality.zeroHitShareNoLink", { pct: zeroHitPct })} ·{" "}
+                <Link
+                  href={`/evaluations?service=${serviceSlug}`}
+                  className="text-brand font-medium underline-offset-4 hover:underline"
+                >
+                  {t("detail.quality.seeEvaluations")}
+                </Link>
+              </>
+            ) : (
+              t("detail.quality.zeroHitShareNoLink", { pct: zeroHitPct })
+            )}
           </span>
         ) : trackingEnabled ? (
           <span className="text-muted-foreground text-[12px]">
@@ -1435,6 +1545,26 @@ function QualityStrip({
           >
             {t("detail.quality.enableTracking")}
           </Link>
+        )}
+      </StatTile>
+      <StatTile
+        icon={Lightbulb}
+        label={t("detail.quality.gapsLabel")}
+        value={format.number(openGapCount)}
+      >
+        {openGapCount > 0 && canReadInsights ? (
+          <Link
+            href={`/insights?service=${serviceSlug}`}
+            className="text-brand text-[12px] font-medium underline-offset-4 hover:underline"
+          >
+            {t("detail.quality.gapsReview")}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground text-[12px]">
+            {openGapCount > 0
+              ? t("detail.quality.gapsNeedInsightsRole")
+              : t("detail.quality.gapsNone")}
+          </span>
         )}
       </StatTile>
       <StatTile

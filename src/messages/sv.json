@@ -1661,7 +1661,7 @@
         },
         "audio-transcription": {
           "name": "Ljudtranskribering",
-          "description": "Ladda upp en ljudfil (mp3, m4a, wav, …) i en chatt och få den transkriberad med tidsstämplar, ställ sedan frågor eller sammanfatta. Använder deploymentens standard­transkriberingsmodell."
+          "description": "Ladda upp en ljudfil (mp3, m4a, wav, …) i en chatt och få den transkriberad med tidsstämplar, ställ sedan frågor eller sammanfatta. Använder deploymentens standardtranskriberingsmodell."
         },
         "grounding": {
           "name": "Chattkontext",
@@ -3441,21 +3441,21 @@
           "ready": "Redo att användas",
           "attention": "Behöver åtgärd",
           "draft": "Utkast",
-          "building": "Byggs — innehåll indexeras",
-          "updating": "Uppdateras — nytt innehåll indexeras"
+          "building": "Byggs, innehåll indexeras",
+          "updating": "Uppdateras, nytt innehåll indexeras"
         },
         "metCount": "{met} av {total} krav",
         "knowledgeTitle": "Kunskap kopplad",
         "synced": "synkad {time}",
         "noSourceProblems": "inga källproblem",
         "behaviorTitle": "Beteende satt",
-        "behaviorSub": "{groups} aktiverade — gäller alla kanaler",
+        "behaviorSub": "{groups} aktiverade. Gäller alla kanaler.",
         "channelsTitle": "{count, plural, =0 {Inte publicerad i någon kanal} =1 {Publicerad i 1 kanal} other {Publicerad i # kanaler}}",
         "purposeTitle": "Syfte saknas",
-        "purposeSub": "Rekommenderas — visas för alla som förvaltar tjänsten och beskriver vad den är till för.",
+        "purposeSub": "Rekommenderas. Visas för alla som förvaltar tjänsten och beskriver vad den är till för.",
         "purposeAction": "Ange",
         "audienceTitle": "Målgrupp saknas",
-        "audienceSub": "Rekommenderas — styr insikter och utvärderingar mot rätt användare.",
+        "audienceSub": "Rekommenderas. Styr insikter och utvärderingar mot rätt användare.",
         "audienceAction": "Ange",
         "stateMet": "uppfyllt",
         "stateUnmet": "behöver åtgärd"
@@ -3482,28 +3482,28 @@
         "readyTitle": "Tjänsten är redo",
         "readyBody": "Allt ser bra ut. Den här kanalen har ingen användaryta som Ladan kan öppna.",
         "publishFailedTitle": "Publiceringen misslyckades",
-        "publishFailedBody": "Kanalen {label} kunde inte publiceras. Felet finns kvar på kanalen — försök igen därifrån.",
+        "publishFailedBody": "Kanalen {label} kunde inte publiceras. Felet finns kvar på kanalen, försök igen därifrån.",
         "publishFailedCta": "Gå till kanalerna"
       },
       "followsPolicy": "följer tjänstens policy",
       "issue": {
-        "noKnowledge": "Tjänsten har ingen kunskap än — koppla minst en kunskapsyta.",
+        "noKnowledge": "Tjänsten har ingen kunskap än. Koppla minst en kunskapsyta.",
         "noChannel": "Kunskapen är indexerad men inte publicerad i någon kanal.",
-        "channelOutOfSync": "Kanalen {label} är ur synk — verktyget serverar en äldre konfiguration.",
+        "channelOutOfSync": "Kanalen {label} är ur synk. Verktyget serverar en äldre konfiguration.",
         "channelWaiting": "Kanalen {label} serveras inte av något verktyg just nu.",
         "channelRevoked": "Kanalen {label} pekar på en återkallad åtkomst.",
         "channelScopeExceeded": "Kanalen {label} når {count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}} utanför tjänstens kunskap.",
         "channelScopeMissing": "Kanalen {label} saknar {count, plural, =1 {1 kunskapsyta} other {# kunskapsytor}} som tjänsten anger.",
         "channelUnrestricted": "Kanalen {label} är obegränsad. En tjänstekanal ska följa tjänstens policy exakt.",
         "channelCapabilityMismatch": "Kanalen {label} har förmågor som avviker från tjänstens beteendepolicy.",
-        "channelModeMismatch": "Kanalen {label} är kopplad till ett verktyg som dess kanaltyp inte anger — tjänsten styr inte längre var dess kunskap levereras.",
+        "channelModeMismatch": "Kanalen {label} är kopplad till ett verktyg som dess kanaltyp inte anger. Tjänsten styr inte längre var dess kunskap levereras.",
         "grantLink": "Öppna åtkomsten",
         "sourceAttention": "{collection} har {count, plural, =1 {1 källa} other {# källor}} som behöver uppmärksamhet.",
         "collectionLink": "Öppna kunskapsytan",
-        "noDocuments": "Inga dokument än — ladda upp innehåll så tjänsten har något att svara utifrån",
+        "noDocuments": "Inga dokument än. Ladda upp innehåll så tjänsten har något att svara utifrån",
         "publishFailed": "Publiceringen av {label} misslyckades: {error}",
         "documentsFailed": "{count, plural, one {# dokument} other {# dokument}} kunde inte indexeras",
-        "migrationUnreviewed": "Tjänsten skapades från en befintlig åtkomst — granska syfte, målgrupp och destination"
+        "migrationUnreviewed": "Tjänsten skapades från en befintlig åtkomst. Granska syfte, målgrupp och destination"
       },
       "knowledgeTitle": "Kunskap",
       "knowledgeLede": "Kunskapsytorna tjänsten svarar utifrån.",
@@ -3534,9 +3534,9 @@
       "uploadCollapsedCount": "{count, plural, =1 {1 dokument} other {# dokument}}",
       "collectionMenuAria": "Åtgärder för {name}",
       "detachCollection": "Koppla bort",
-      "detachCollectionHint": "Ytan tas bara bort ur tjänsten — inget innehåll raderas.",
+      "detachCollectionHint": "Ytan tas bara bort ur tjänsten. Inget innehåll raderas.",
       "behaviorTitle": "Beteende",
-      "behaviorLede": "Vad tjänsten får göra. Policyn gäller varje kanal — du ändrar den på ett ställe.",
+      "behaviorLede": "Vad tjänsten får göra. Policyn gäller varje kanal och ändras på ett ställe.",
       "behavior": {
         "group": {
           "answerFromKnowledge": "Svara utifrån kunskap",
@@ -3577,17 +3577,17 @@
       "rotateChannel": "Rotera nyckel",
       "rotateChannelHint": "Skapar en ny nyckel och visar den en gång. Den tidigare slutar fungera direkt.",
       "rotateChannelConfirmTitle": "Rotera nyckeln för {label}?",
-      "rotateChannelConfirmBody": "Den tidigare nyckeln slutar fungera direkt. Den nya visas en gång — spara den på ett säkert ställe.",
+      "rotateChannelConfirmBody": "Den tidigare nyckeln slutar fungera direkt. Den nya visas en gång, spara den på ett säkert ställe.",
       "rotateChannelConfirm": "Rotera",
       "detachChannel": "Koppla bort",
       "detachChannelBlocked": "Öppna åtkomsten och återkalla eller avpublicera den först.",
-      "detachChannelHint": "Kanalen tas bort ur tjänsten — åtkomsten och kunskapen finns kvar.",
+      "detachChannelHint": "Kanalen tas bort ur tjänsten. Åtkomsten och kunskapen finns kvar.",
       "detachChannelConfirmTitle": "Koppla bort kanalen {label}?",
       "detachChannelConfirmBody": "En kanal kan bara tas bort efter att åtkomsten har återkallats eller avpublicerats, så att ingen aktiv leverans lämnas kvar.",
       "detachChannelConfirm": "Koppla bort",
       "toastChannelDetached": "Kanalen kopplades bort.",
       "qualityTitle": "Kvalitet",
-      "qualityLede": "Är tjänsten användbar, grundad och frisk — inte bara igång.",
+      "qualityLede": "Är tjänsten användbar, grundad och frisk, inte bara igång.",
       "quality": {
         "queriesLabel": "Frågor · 7 d",
         "groundedLabel": "Grundade svar",
@@ -3598,11 +3598,22 @@
         "noQueriesValue": "Inga frågor än",
         "vsPriorWeek": "mot föregående vecka",
         "firstWeek": "första mätveckan",
-        "zeroHitShare": "{pct} % utan källträff —",
         "seeEvaluations": "se utvärdering",
         "healthOk": "Inga problem",
         "healthIssues": "{count, plural, =1 {1 källa behöver åtgärd} other {# källor behöver åtgärd}}",
-        "noKnowledge": "ingen kunskap kopplad ännu"
+        "noKnowledge": "ingen kunskap kopplad ännu",
+        "zeroHitShareNoLink": "{pct} % utan källträff",
+        "gapsLabel": "Öppna luckor",
+        "gapsReview": "Granska luckorna",
+        "gapsNone": "inga öppna luckor just nu",
+        "gapsNeedInsightsRole": "kräver behörighet till Insikter",
+        "evalLastLabel": "Senaste utvärdering:",
+        "evalNever": "Aldrig utvärderad",
+        "evalCreate": "Skapa utvärdering",
+        "evalMetricRetrieval": "träffsäkerhet {value}",
+        "evalMetricMrr": "MRR {value}",
+        "evalMetricAnswer": "svarskvalitet {value}",
+        "evalMetricToolflow": "verktygsanrop {pct} %"
       },
       "technicalTitle": "Tekniska detaljer",
       "technicalHint": "Åtkomster & endpoints · för felsökning",
@@ -3615,7 +3626,6 @@
       "technicalEndpoints": "Endpoints",
       "technicalIntegrations": "Integrationer",
       "technicalInsights": "Öppna insikter",
-      "technicalEvaluations": "Öppna utvärderingar",
       "economySummary": "Serveringskostnad för tjänstens kanaler, senaste 30 dagarna:",
       "economyLink": "Öppna kostnader",
       "edit": "Redigera tjänst",
@@ -3633,7 +3643,7 @@
       "unarchive": "Återställ",
       "unarchiveHint": "Tjänsten visas i listan igen.",
       "delete": "Ta bort",
-      "deleteHint": "Endast utkast utan kanaler kan tas bort — inga kanaler lämnas live, och kunskap och åtkomster raderas aldrig.",
+      "deleteHint": "Endast utkast utan kanaler kan tas bort. Inga kanaler lämnas live, och kunskap och åtkomster raderas aldrig.",
       "deleteBlocked": "Ta bort alla kanaler innan utkastet kan raderas.",
       "deleteConfirmTitle": "Ta bort tjänsten?",
       "deleteConfirmBody": "Endast ett utkast utan kanaler kan tas bort. Kunskapsytorna behålls.",
@@ -3652,7 +3662,7 @@
       "publishErrorLine": "Senaste kanalåtgärden misslyckades: {error}",
       "unpublishChannel": "Avpublicera",
       "unpublishChannelHint": "Tar bort tjänsten från destinationen, återkallar åtkomsten och tar bort kanalen.",
-      "unpublishChannelBlocked": "Kanalen är redan återkallad — ta bort den i stället.",
+      "unpublishChannelBlocked": "Kanalen är redan återkallad. Ta bort den i stället.",
       "unpublishChannelConfirmTitle": "Avpublicera {label}?",
       "unpublishChannelConfirmBody": "Tjänstens verktyg tas bort från destinationen, den dedikerade åtkomsten återkallas och kanalen försvinner. Du kan publicera igen när som helst.",
       "unpublishChannelConfirm": "Avpublicera",
@@ -3663,14 +3673,14 @@
         "retrySucceeded": "Kanalen är synkroniserad",
         "publishCta": "Publicera tjänsten",
         "publishTitle": "Publicera tjänsten",
-        "publishLede": "Välj destination — direkt MCP-åtkomst eller en ansluten integration. En ny dedikerad åtkomst myntas, låst till exakt tjänstens kunskap och förmågor.",
+        "publishLede": "Välj destination: direkt MCP-åtkomst eller en ansluten integration. En ny dedikerad åtkomst myntas, låst till exakt tjänstens kunskap och förmågor.",
         "publishConfirm": "Publicera",
         "publishing": "Publicerar …",
-        "publishFailed": "Publiceringen misslyckades — kanalen är kvar och kan försökas igen",
+        "publishFailed": "Publiceringen misslyckades. Kanalen är kvar och kan försökas igen",
         "publishSucceeded": "Tjänsten är publicerad"
       },
       "migration": {
-        "title": "Importerad tjänst — granska innan den räknas som redo",
+        "title": "Importerad tjänst. Granska innan den räknas som redo",
         "body": "Tjänsten skapades automatiskt från en befintlig åtkomst. Kontrollera syfte, målgrupp, kunskap och destination, och bekräfta sedan granskningen.",
         "confirmCta": "Markera som granskad",
         "confirmed": "Tjänsten är granskad",
@@ -3682,7 +3692,7 @@
           "access": "Åtkomstgränsen är bekräftad"
         }
       },
-      "editBehaviorNote": "Beteende — vad tjänsten får göra — ändras med reglagen under Beteende på tjänstesidan.",
+      "editBehaviorNote": "Beteende, alltså vad tjänsten får göra, ändras med reglagen under Beteende på tjänstesidan.",
       "syncChannel": "Synkronisera nu",
       "syncChannelHint": "Skickar tjänstens kunskap och förmågor till destinationen igen. Använd när kanalen är ur synk."
     },
@@ -6369,7 +6379,7 @@
   "Insights": {
     "trackingOff": {
       "title": "Spårning är avstängd",
-      "body": "Inga nya frågor loggas just nu — listan fylls bara på när spårning är på.",
+      "body": "Inga nya frågor loggas just nu. Listan fylls bara på när spårning är på.",
       "cta": "Slå på under Inställningar →"
     },
     "index": {
@@ -6386,7 +6396,9 @@
         "status": "Status",
         "results": "{count} av {total}",
         "emptyTitle": "Inga matchande luckor",
-        "emptyDescription": "Inga luckkluster matchar dina filter."
+        "emptyDescription": "Inga luckkluster matchar dina filter.",
+        "service": "Tjänst",
+        "serviceAll": "Alla tjänster"
       },
       "status": {
         "all": "Alla",
@@ -6452,7 +6464,11 @@
           "no_helper_model": "Ingen hjälpmodell är konfigurerad. Ange en under Modeller innan du föreslår åtgärder.",
           "cluster_not_found": "Den här luckan finns inte längre.",
           "no_collection": "Den här luckan är inte kopplad till någon kunskapsyta."
-        }
+        },
+        "confirmPrompt": "”{label}” tillämpas på {target} och luckan markeras som åtgärdad.",
+        "confirmApply": "Tillämpa",
+        "suggestFailed": "Kunde inte föreslå åtgärd",
+        "applyFailed": "Åtgärden kunde inte tillämpas"
       },
       "actions": {
         "label": "Åtgärder",
@@ -6466,6 +6482,11 @@
         "previous": "Föregående",
         "next": "Nästa",
         "page": "Sida {page}"
+      },
+      "announce": {
+        "open": "Luckan återöppnades",
+        "addressed": "Luckan markerades som åtgärdad",
+        "dismissed": "Luckan avfärdades"
       }
     },
     "queries": {
@@ -6513,28 +6534,27 @@
       },
       "metaTitle": "Utvärdering",
       "title": "Utvärdering",
-      "subtitle": "Facit­frågor som mäter vad en åtkomst eller endpoint faktiskt returnerar — rankningsmått för sökverktyg, svarskvalitet för syntesverktyg.",
+      "subtitle": "Facitfrågor som mäter vad dina tjänster faktiskt svarar. Ställ frågorna mot en tjänsts kanal och följ träffsäkerhet och svarskvalitet över tid.",
       "newSet": "Ny uppsättning",
       "emptyTitle": "Inga uppsättningar ännu",
-      "emptyDescription": "Skapa en uppsättning för att skriva facit­frågor och mäta kvaliteten för de kunskapsytor du väljer.",
+      "emptyDescription": "Skapa en uppsättning för att skriva facitfrågor och mäta kvaliteten för de kunskapsytor du väljer.",
       "filters": {
         "searchLabel": "Sök",
         "searchPlaceholder": "Sök på namn eller kunskapsyta…",
         "reset": "Rensa",
         "results": "Visar {count} av {total}",
         "emptyTitle": "Inga uppsättningar matchar",
-        "emptyDescription": "Justera din sökning för att se fler uppsättningar."
+        "emptyDescription": "Justera din sökning för att se fler uppsättningar.",
+        "service": "Tjänst",
+        "serviceAll": "Alla tjänster"
       },
       "columns": {
         "name": "Namn",
         "collections": "Kunskapsytor",
-        "grain": "Matchningsnivå",
+        "service": "Tjänst",
+        "serviceNoneTitle": "Manuellt vald omfattning utan kopplad tjänst",
         "questions": "Frågor",
         "runs": "Körningar"
-      },
-      "grain": {
-        "document": "Dokument",
-        "chunk": "Stycke"
       }
     },
     "tools": {
@@ -6551,30 +6571,35 @@
       "toastSuccess": "Uppsättningen skapades",
       "toastError": "Det gick inte att skapa uppsättningen",
       "nameLabel": "Namn",
-      "namePlaceholder": "t.ex. Sökning i medborgar­FAQ",
-      "grantLabel": "Testa en åtkomst",
+      "namePlaceholder": "t.ex. Sökning i medborgarFAQ",
+      "grantLabel": "Vad ska utvärderas?",
       "grantManual": "Välj kunskapsytor manuellt",
-      "serviceOptionLabel": "Tjänst · {service}",
-      "grantHint": "Välj den åtkomst (integration) du vill testa — den fyller i kunskapsytorna den når nedan, och körningar utgår från den. Eller välj kunskapsytor manuellt.",
-      "newGrant": "Ny åtkomst",
+      "grantHint": "Välj tjänsten du vill utvärdera. Dess kunskapsytor fylls i automatiskt och körningar utgår från tjänstens kanal.",
       "collectionsLabel": "Kunskapsytor",
-      "collectionsFromGrantLabel": "Kunskapsytor (från åtkomst — redigerbara)",
+      "collectionsFromGrantLabel": "Kunskapsytor (härledda, redigerbara)",
       "collectionsSearchPlaceholder": "Filtrera kunskapsytor…",
       "collectionsSelected": "{count} valda",
-      "noCollections": "Inga kunskapsytor ännu — skapa en först.",
+      "noCollections": "Inga kunskapsytor ännu. Skapa en först.",
       "collectionsHint": "Frågorna mäts över exakt dessa kunskapsytor. De måste dela samma embedding-modell, så när du väljer en gråmarkeras kunskapsytor på andra modeller.",
-      "collectionsFromGrantHint": "Ögonblicksbild från åtkomsten. Begränsa den om du vill testa en mindre omfattning — körningen utgår fortfarande från åtkomsten.",
+      "collectionsFromGrantHint": "Ögonblicksbild från tjänstens kanal. Begränsa den om du vill mäta en mindre omfattning. Körningen utgår fortfarande från kanalens åtkomst.",
       "grainLabel": "Matchningsnivå",
       "grain": {
         "document": "Dokument",
         "chunk": "Stycke"
       },
       "grainHint": {
-        "document": "Förväntade källor matchas på dokumentnivå — tål omindexering. Rekommenderas.",
-        "chunk": "Förväntade källor matchas på exakt stycke (chunk) — precist men känsligt för ny inbäddning."
+        "document": "Förväntade källor matchas på dokumentnivå och tål omindexering. Rekommenderas.",
+        "chunk": "Förväntade källor matchas på exakt stycke (chunk). Precist men känsligt för ny inbäddning."
       },
       "descriptionLabel": "Beskrivning",
-      "descriptionPlaceholder": "Valfria anteckningar om vad uppsättningen täcker"
+      "descriptionPlaceholder": "Valfria anteckningar om vad uppsättningen täcker",
+      "noServicesHint": "Ingen publicerad tjänst kan utvärderas ännu. Publicera en tjänst i en kanal, eller välj kunskapsytor manuellt.",
+      "technicalGroup": "Tekniskt: åtkomster och manuellt val",
+      "changeSelection": "Ändra",
+      "collectionsDerivedHint": "Härledda från tjänstens kanal. Begränsa urvalet om du vill mäta en mindre omfattning.",
+      "advanced": "Avancerat",
+      "namePrefill": "Utvärdering av {service}",
+      "serviceChannelLabel": "{service} · kanal {channel}"
     },
     "detail": {
       "backLabel": "Utvärdering",
@@ -6583,7 +6608,7 @@
         "runs": "Körningar ({count})"
       },
       "readiness": {
-        "incomplete": "Facit ofullständigt — {count, plural, one {# fråga saknar} other {# frågor saknar}} förväntade källor.",
+        "incomplete": "Facit ofullständigt: {count, plural, one {# fråga saknar} other {# frågor saknar}} förväntade källor.",
         "fix": "Komplettera facit"
       },
       "config": {
@@ -6592,14 +6617,14 @@
         "grant": "Åtkomst",
         "grain": "Matchningsnivå",
         "noGrant": "Ingen (manuella kunskapsytor)",
-        "noCollections": "Inga kunskapsytor — uppsättningen kan inte mätas.",
+        "noCollections": "Inga kunskapsytor. Uppsättningen kan inte mätas.",
         "grainValue": {
           "document": "Dokument",
           "chunk": "Stycke"
         }
       },
       "questions": {
-        "intro": "Facitfrågor för den här uppsättningen. Varje fråga kombinerar en sökfråga med de källor du förväntar dig att sökningen hittar — körningar mäter hur väl träffarna stämmer med förväntningarna.",
+        "intro": "Facitfrågor för den här uppsättningen. Varje fråga kombinerar en sökfråga med de källor du förväntar dig att sökningen hittar. Körningar mäter hur väl träffarna stämmer med förväntningarna.",
         "add": "Lägg till fråga",
         "emptyTitle": "Inga frågor ännu",
         "emptyDescription": "Lägg till en facitfråga och välj de källor du förväntar dig att sökningen hittar.",
@@ -6611,12 +6636,12 @@
         "referenceLabel": "Facitsvar (valfritt)",
         "referencePlaceholder": "Ett facitsvar som syntesverktygen bör stämma överens med",
         "referenceHint": "Används bara av svarskvalitetsdomaren för syntesarmar (översikt / deep research). Lämna tomt för att bedöma på svaret och dess källhänvisningar enbart.",
-        "advanced": "Avancerat — klistra in id:n",
+        "advanced": "Avancerat: klistra in id:n",
         "addIds": "Lägg till id:n",
         "expectedPlaceholder": "Ett id per rad, eller kommaseparerat",
         "expectedHint": {
           "document": "Dokument-id:n (source_document.id för webbsidor, fil-id för uppladdade filer).",
-          "chunk": "Chunk-id:n — de exakta stycken du förväntar dig matchar."
+          "chunk": "Chunk-id:n, alltså de exakta stycken du förväntar dig matchar."
         },
         "noneExpected": "Inga förväntade källor",
         "moreCount": "+{count}",
@@ -6638,10 +6663,10 @@
           "section": "Förväntningar på assistent",
           "intro": "Gäller körningar som testar assistenten. Direkta sökkörningar använder bara frågetexten och de förväntade källorna.",
           "expectedToolsLabel": "Vilka verktyg räknas som rätt?",
-          "expectedToolsHint": "Lämna tomt om vilket uppslag som helst duger — frågan räknas då bara in i övergripande verktygsanvändning.",
+          "expectedToolsHint": "Lämna tomt om vilket uppslag som helst duger. Frågan räknas då bara in i övergripande verktygsanvändning.",
           "recipeLabel": "Ställ frågan via ett kommando (valfritt)",
-          "recipeNone": "Inget — skicka frågetexten",
-          "recipeHint": "Testar att kommandot leder assistenten rätt — som när en användare skriver /kommandot i chatten. Frågetexten ovan används fortfarande som facit vid bedömning.",
+          "recipeNone": "Inget (skicka frågetexten)",
+          "recipeHint": "Testar att kommandot leder assistenten rätt, som när en användare skriver /kommandot i chatten. Frågetexten ovan används fortfarande som facit vid bedömning.",
           "recipeRequires": "Fungerar med: {tools}",
           "recipePreview": "Det här skickas till assistenten",
           "noToolBadge": "Inget verktyg förväntas",
@@ -6655,16 +6680,16 @@
           "behaviorHint": {
             "none": "Frågan räknas ändå in i svarskvalitet och övergripande verktygsanvändning.",
             "lookup": "Välj vilka verktyg som räknas som rätt val.",
-            "noTool": "För kallprat och hälsningar — ett kunskapsverktygsanrop räknas som miss."
+            "noTool": "För kallprat och hälsningar. Ett kunskapsverktygsanrop räknas som miss."
           },
           "toolScopeGrant": "Visar verktygen som åtkomsten \"{grant}\" exponerar.",
-          "toolScopeAll": "Visar alla uppslagsverktyg — koppla uppsättningen till en åtkomst för att begränsa listan.",
+          "toolScopeAll": "Visar alla uppslagsverktyg. Koppla uppsättningen till en åtkomst för att begränsa listan.",
           "toolInfoAria": "Vad gör {tool}?",
           "noToolsAvailable": "Åtkomsten exponerar inga uppslagsverktyg."
         }
       },
       "runs": {
-        "intro": "Varje körning mäter uppsättningen genom en verklig åtkomst eller endpoint och kör verktyget du väljer. Lägg till en andra arm för att jämföra två sida vid sida (A/B) — t.ex. sök mot deep retrieve, eller samma åtkomst på två endpoints.",
+        "intro": "Varje körning ställer uppsättningens frågor genom en tjänst eller åtkomst och mäter svaren. Lägg till en andra arm för att jämföra två uppställningar sida vid sida (A/B), t.ex. två styrprompter eller två modeller.",
         "newRun": "Ny körning",
         "live": {
           "resultsLabel": "resultat utvärderade",
@@ -6675,7 +6700,7 @@
         "emptyTitle": "Inga körningar ännu",
         "emptyDescription": "Starta en körning för att mäta uppsättningen genom en åtkomst eller endpoint.",
         "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",
-        "emptyNoSources": "Ingen åtkomst eller endpoint exponerar ett sökverktyg ännu — skapa en under Åtkomst först.",
+        "emptyNoSources": "Ingen tjänst eller åtkomst exponerar ett sökverktyg ännu. Publicera en tjänst eller skapa en åtkomst först.",
         "emptyIncompleteFacit": "Komplettera facit (förväntade källor) först.",
         "emptyMetricsAria": "Mått en körning beräknar",
         "mrr": "MRR",
@@ -6704,14 +6729,15 @@
         "sourcePlaceholder": "Välj en åtkomst eller endpoint",
         "sourceKind": {
           "grant": "Åtkomst",
-          "endpoint": "Endpoint"
+          "endpoint": "Endpoint",
+          "service": "Tjänst"
         },
         "toolLabel": "Verktyg",
         "toolPlaceholder": "Välj ett verktyg",
         "modeLabel": "Läge",
         "mode": {
-          "broad": "Brett — hela sidan som kontext, fler träffar",
-          "precise": "Precist — korta stycke­utdrag"
+          "broad": "Brett: hela sidan som kontext, fler träffar",
+          "precise": "Precist: korta styckeutdrag"
         },
         "topKLabel": "Antal träffar (topp K)",
         "armA": "Arm A",
@@ -6741,7 +6767,7 @@
           "assistant": {
             "title": "Testa assistenten",
             "description": "Simulerar chatten dina användare möter (t.ex. OpenWebUI eller Eneo): använder assistenten verktygen och svarar den rätt?",
-            "needsGrant": "Kräver en åtkomst — koppla uppsättningen till en, eller skapa en åtkomst först."
+            "needsGrant": "Kräver en tjänst eller åtkomst. Koppla uppsättningen till en, eller skapa en först."
           },
           "direct": {
             "title": "Testa sökningen direkt",
@@ -6749,24 +6775,32 @@
           }
         },
         "purposeDescription": {
-          "assistant": "Uppsättningens frågor skickas till en simulerad assistent med åtkomstens riktiga styrprompt och verktyg — exakt det din integration får.",
+          "assistant": "Uppsättningens frågor skickas till en simulerad assistent med tjänstens riktiga styrprompt och verktyg, exakt det din integration får.",
           "direct": "Uppsättningens frågor körs genom verktyget exakt som den valda åtkomsten eller endpointen skulle svara."
         },
         "abHint": {
-          "assistant": "T.ex. en ändrad styrprompt eller en annan modell — samma frågor körs genom båda och skillnaden visas per mått.",
+          "assistant": "T.ex. en ändrad styrprompt eller en annan modell. Samma frågor körs genom båda och skillnaden visas per mått.",
           "direct": "T.ex. med och utan rerank, eller två olika verktyg."
         },
         "sourceGrantLabel": "Åtkomst",
-        "sourceGrantHint": "Integrationens åtkomst — testet ser exakt de verktyg och det innehåll den ser.",
+        "sourceGrantHint": "Tjänstens kanal (åtkomst). Testet ser exakt de verktyg och det innehåll den ser.",
         "advanced": "Avancerat",
         "exposureHint": "Hur verktygen presenteras för assistenten. Behåll Flat om inte din integration ansluter med discovery.",
         "maxStepsHint": "Hur många verktygsrundor assistenten får per fråga innan den måste svara.",
-        "targetEndpointDetail": "Endpoint · {endpoint}"
+        "targetEndpointDetail": "Endpoint · {endpoint}",
+        "scaleLine": "{questions, plural, one {# fråga} other {# frågor}} × {arms, plural, one {# arm} other {# armar}} = {calls} anrop.",
+        "scaleJudge": "Domaren bedömer alla {calls}.",
+        "scaleBilled": "Debiteras per anrop.",
+        "failedNoDetail": "Okänt fel, ingen felorsak registrerad",
+        "noMetricsYet": "Inga mätvärden ännu",
+        "sourceEndpointGroup": "Tekniskt: råa endpoints",
+        "targetGrantDetail": "Kanal · {grant}"
       },
       "editNameAria": "Byt namn på utvärdering",
       "saveNameButton": "Spara namn",
       "nameRenamed": "Utvärderingen har bytt namn",
-      "renameFailed": "Kunde inte byta namn på utvärderingen"
+      "renameFailed": "Kunde inte byta namn på utvärderingen",
+      "metaFallback": "Utvärdering"
     },
     "run": {
       "metaTitle": "Körning",
@@ -6824,13 +6858,13 @@
         "citeRec": "Källa R",
         "answer": "Svar",
         "explain": {
-          "pAt1": "Precision@1 — andelen frågor där den högst rankade träffen var en förväntad källa. 1,00 betyder att den första träffen alltid var relevant.",
-          "mrr": "Mean Reciprocal Rank — medelvärdet av 1/rang för den första förväntade källan. 1,00 = den rankades alltid först; 0,50 = i genomsnitt tvåa.",
-          "ndcg": "Normalized Discounted Cumulative Gain — övergripande rankningskvalitet från 0 till 1 som belönar att förväntade källor placeras högre. 1,00 = perfekt ordning.",
-          "judge": "LLM-domarens trohetsbedömning från 0 till 1 — hur väl de hämtade styckena faktiskt besvarar varje fråga, bedömt av domarmodellen. Oberoende av käll-måtten.",
-          "citePrec": "Källhänvisningsprecision — av de källor svaret hänvisade till, andelen som var förväntade källor (matchat på URL). 1,00 = varje hänvisning var relevant.",
-          "citeRec": "Källhänvisningstäckning — av de förväntade källorna, andelen svaret faktiskt hänvisade till. 1,00 = svaret grundades i alla.",
-          "answer": "Svarskvalitetsdomare från 0 till 1 — hur korrekt, fullständigt och grundat det genererade svaret är, bedömt av domarmodellen (viktat mot facitsvaret när ett anges).",
+          "pAt1": "Precision@1: andelen frågor där den högst rankade träffen var en förväntad källa. 1,00 betyder att den första träffen alltid var relevant.",
+          "mrr": "Mean Reciprocal Rank: medelvärdet av 1/rang för den första förväntade källan. 1,00 = den rankades alltid först, 0,50 = i genomsnitt tvåa.",
+          "ndcg": "Normalized Discounted Cumulative Gain: övergripande rankningskvalitet från 0 till 1 som belönar att förväntade källor placeras högre. 1,00 = perfekt ordning.",
+          "judge": "LLM-domarens trohetsbedömning från 0 till 1: hur väl de hämtade styckena faktiskt besvarar varje fråga, bedömt av domarmodellen. Oberoende av källmåtten.",
+          "citePrec": "Källhänvisningsprecision: av de källor svaret hänvisade till, andelen som var förväntade källor (matchat på URL). 1,00 = varje hänvisning var relevant.",
+          "citeRec": "Källhänvisningstäckning: av de förväntade källorna, andelen svaret faktiskt hänvisade till. 1,00 = svaret grundades i alla.",
+          "answer": "Svarskvalitetsdomare från 0 till 1: hur korrekt, fullständigt och grundat det genererade svaret är, bedömt av domarmodellen (viktat mot facitsvaret när ett anges).",
           "toolCallRate": "Av frågorna som borde använda verktyg: andelen där assistenten gjorde minst ett kunskapsverktygsanrop i stället för att svara ur minnet.",
           "routing": "Andelen poängsatta frågor där assistentens första kunskapsverktygsanrop var ett av frågans förväntade verktyg.",
           "noToolCompliance": "Av frågorna markerade som utan verktygsbehov: andelen där assistenten korrekt inte anropade något kunskapsverktyg.",
@@ -6860,7 +6894,7 @@
         "extraneous": "Onödiga",
         "steps": "Steg"
       },
-      "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå.",
+      "emptyResults": "Inga resultat ännu. Körningen kan fortfarande vara i kö eller pågå.",
       "routingCell": {
         "hit": "Träff",
         "late": "Sen",

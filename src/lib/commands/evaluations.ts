@@ -43,7 +43,10 @@ const PAGE_TYPE = z.enum(["e_service", "web_page", "file", "document", "feed_ent
  */
 const ToolArmSchema = z.object({
   source: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid() }),
+    // A grant WITHOUT `mcpServerId` drives its derived runtime surface (the
+    // published service channel's row-less endpoint); with the id it drives
+    // one configured endpoint's tool config.
+    z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid().optional() }),
     z.object({ kind: z.literal("endpoint"), mcpServerId: z.uuid() }),
   ]),
   tool: z.enum(["search_knowledge", "deep_retrieve", "overview", "deep_research"]),

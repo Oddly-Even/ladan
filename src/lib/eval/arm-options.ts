@@ -8,9 +8,10 @@
  * (a run there would only fail at resolve). Connection-callback grants (the
  * OpenWebUI pairing bearer) are infrastructure, not integrations — excluded.
  */
-import { isNotNull } from "drizzle-orm";
+import { isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { openwebuiConnection } from "@/lib/db/schema";
+import { collection, openwebuiConnection } from "@/lib/db/schema";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { materializeServerToolConfigs } from "@/lib/mcp/templates/materialize";
@@ -39,8 +40,17 @@ export type EvalGrantOption = {
   name: string;
   /** The grant's collection ceiling. `null` ⇒ unrestricted; `[]` ⇒ nothing. */
   collectionIds: string[] | null;
+  /** Owning service when the grant is a service channel — arm targets are
+   *  labelled by the service, not the raw grant. */
+  service: { id: string; slug: string; name: string } | null;
   /** Endpoints this grant can reach, each with the tools it's allowed to drive. */
   endpoints: EvalEndpointOption[];
+  /**
+   * Eval tools on the grant's derived RUNTIME surface (the row-less endpoint a
+   * published service channel serves) — non-empty only for service channels.
+   * Lets a runtime-published service be evaluated with no `mcp_server` row.
+   */
+  runtimeTools: EvalToolKind[];
 };
 
 /** A grant offered in the set-creation "test a grant" picker (eval-capable only). */
@@ -115,7 +125,7 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
     }))
     .filter((e) => e.tools.length > 0);
 
-  const grantOptions: EvalGrantOption[] = grants
+  const grantOptions = grants
     // Skip revoked keys, keys without the MCP surface (they can't answer), and
     // connection-callback plumbing grants.
     .filter((g) => !g.revokedAt && g.surfaces.includes("mcp") && !callbackGrantIds.has(g.id))
@@ -144,33 +154,69 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
           return { ...e, tools };
         })
         .filter((e) => e.tools.length > 0);
-      return { id: g.id, name: g.name, collectionIds: g.collectionIds, endpoints: gated };
-    })
-    .filter((g) => g.endpoints.length > 0);
+      return {
+        id: g.id,
+        name: g.name,
+        collectionIds: g.collectionIds,
+        capabilities: g.capabilities,
+        service: null as EvalGrantOption["service"],
+        endpoints: gated,
+        runtimeTools: [] as EvalToolKind[],
+      };
+    });
 
-  return { grants: grantOptions, endpoints };
+  // Service attribution: arm targets are labelled by the owning service, so the
+  // run dialog speaks the operator's vocabulary and the raw grant name stays a
+  // technical detail.
+  const serviceByGrantId = await mapServicesByGrantIds(grantOptions.map((g) => g.id));
+  for (const g of grantOptions) {
+    const owner = serviceByGrantId.get(g.id);
+    if (owner) g.service = { id: owner.id, slug: owner.slug, name: owner.name };
+  }
+
+  // Service channels serve a derived runtime endpoint with no `mcp_server`
+  // row — mirror `runtimeToolDefs` gating (search over a non-empty ceiling,
+  // synthesis only with a deployment-default completion model) so a
+  // runtime-published service is evaluable at all.
+  const [runtimeModels, [collectionCount]] = await Promise.all([
+    resolveDeploymentRuntimeModels(),
+    db.select({ count: sql<number>`count(*)::int` }).from(collection),
+  ]);
+  const totalCollections = collectionCount?.count ?? 0;
+  for (const g of grantOptions) {
+    if (!g.service) continue;
+    const reachable = g.collectionIds === null ? totalCollections : g.collectionIds.length;
+    if (reachable === 0) continue;
+    const base: EvalToolKind[] = ["search_knowledge"];
+    if (runtimeModels.completionModelId) base.push("deep_retrieve", "overview", "deep_research");
+    const gated = base.filter((t) => toolKindAllowedByCapabilities(t, g.capabilities));
+    if (gated.length > 0) gated.push("assistant_chat");
+    g.runtimeTools = gated;
+  }
+
+  const offeredGrants: EvalGrantOption[] = grantOptions
+    .filter((g) => g.endpoints.length > 0 || g.runtimeTools.length > 0)
+    .map(({ capabilities: _capabilities, ...g }) => g);
+  return { grants: offeredGrants, endpoints };
 }
 
 /**
- * Grants for the set-creation "test a grant" picker — exactly the grants that can
- * actually be run as an eval arm (≥1 reachable endpoint exposing an eval tool, per
- * the grant's capabilities). This keeps the picker consistent with the run dialog
- * and drops noise (keys with no retrieval access).
+ * Grants for the set-creation "test a grant" picker — exactly the grants that
+ * can actually be run as an eval arm (≥1 reachable endpoint OR a runtime
+ * surface exposing an eval tool, per the grant's capabilities). This keeps the
+ * picker consistent with the run dialog and drops noise (keys with no
+ * retrieval access).
  */
 export async function listEvalSetGrantOptions(): Promise<EvalSetGrantOption[]> {
+  // Services first: "evaluate the service" is the default mental model and the
+  // channel grant + collections are derived rather than hand-picked. The
+  // service attribution now rides on listEvalArmOptions itself.
   const { grants } = await listEvalArmOptions();
-  // Label service-backed grants by their service — the dialog offers those
-  // first, so "evaluate the service" is the default mental model and the
-  // channel grant + collections are derived rather than hand-picked.
-  const serviceByGrant = await mapServicesByGrantIds(grants.map((g) => g.id));
-  const options = grants.map((g) => {
-    const owner = serviceByGrant.get(g.id);
-    return {
-      id: g.id,
-      name: g.name,
-      collectionIds: g.collectionIds,
-      service: owner ? { id: owner.id, slug: owner.slug, name: owner.name } : null,
-    };
-  });
+  const options = grants.map((g) => ({
+    id: g.id,
+    name: g.name,
+    collectionIds: g.collectionIds,
+    service: g.service,
+  }));
   return [...options.filter((o) => o.service), ...options.filter((o) => !o.service)];
 }

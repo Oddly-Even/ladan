@@ -37,8 +37,8 @@ export async function generateMetadata({
   params: Promise<{ setId: string }>;
 }): Promise<Metadata> {
   const { setId } = await params;
-  const set = await getEvalSet(setId);
-  return { title: set?.name ?? "Evaluation" };
+  const [set, t] = await Promise.all([getEvalSet(setId), getTranslations("Evaluations.detail")]);
+  return { title: set?.name ?? t("metaFallback") };
 }
 
 export default async function EvalSetPage({
@@ -109,6 +109,7 @@ export default async function EvalSetPage({
     hasJudge: r.judgeCompletionModelId != null,
     summary: r.summary,
     cost: costs.get(r.id) ?? null,
+    error: r.error,
     createdAt: r.createdAt.toISOString(),
   }));
 
@@ -197,6 +198,7 @@ export default async function EvalSetPage({
             setId={setId}
             canRun={questionViews.length > 0}
             incompleteFacitCount={missingExpected}
+            questionCount={questionViews.length}
             runs={runViews}
             judgeModels={judgeModels}
             armOptions={armOptions}

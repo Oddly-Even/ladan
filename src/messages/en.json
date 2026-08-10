@@ -3466,21 +3466,21 @@
           "ready": "Ready to use",
           "attention": "Needs action",
           "draft": "Draft",
-          "building": "Building — content is indexing",
-          "updating": "Updating — new content is indexing"
+          "building": "Building, content is indexing",
+          "updating": "Updating, new content is indexing"
         },
         "metCount": "{met} of {total} requirements",
         "knowledgeTitle": "Knowledge attached",
         "synced": "synced {time}",
         "noSourceProblems": "no source problems",
         "behaviorTitle": "Behavior set",
-        "behaviorSub": "{groups} enabled — applies to every channel",
+        "behaviorSub": "{groups} enabled. Applies to every channel.",
         "channelsTitle": "{count, plural, =0 {Not published in any channel} =1 {Published in 1 channel} other {Published in # channels}}",
         "purposeTitle": "Purpose missing",
-        "purposeSub": "Recommended — shown to everyone who manages the service and describes what it is for.",
+        "purposeSub": "Recommended. Shown to everyone who manages the service and describes what it is for.",
         "purposeAction": "Set",
         "audienceTitle": "Audience missing",
-        "audienceSub": "Recommended — steers insights and evaluations toward the right users.",
+        "audienceSub": "Recommended. Steers insights and evaluations toward the right users.",
         "audienceAction": "Set",
         "stateMet": "met",
         "stateUnmet": "needs attention"
@@ -3507,28 +3507,28 @@
         "readyTitle": "Service ready",
         "readyBody": "Everything looks good. This channel has no launchable user surface in Ladan.",
         "publishFailedTitle": "Publishing failed",
-        "publishFailedBody": "The channel {label} could not be published. The error is recorded on the channel — retry from there.",
+        "publishFailedBody": "The channel {label} could not be published. The error is recorded on the channel, retry from there.",
         "publishFailedCta": "Go to channels"
       },
       "followsPolicy": "follows the service policy",
       "issue": {
-        "noKnowledge": "The service has no knowledge yet — attach at least one collection.",
+        "noKnowledge": "The service has no knowledge yet. Attach at least one collection.",
         "noChannel": "The knowledge is indexed but not published to any channel.",
-        "channelOutOfSync": "The channel {label} is out of sync — the tool serves an older configuration.",
+        "channelOutOfSync": "The channel {label} is out of sync. The tool serves an older configuration.",
         "channelWaiting": "The channel {label} is not served by any tool right now.",
         "channelRevoked": "The channel {label} points at a revoked grant.",
         "channelScopeExceeded": "The channel {label} reaches {count, plural, =1 {1 collection} other {# collections}} outside this service's knowledge.",
         "channelScopeMissing": "The channel {label} is missing {count, plural, =1 {1 knowledge space} other {# knowledge spaces}} declared by the service.",
         "channelUnrestricted": "The channel {label} is unrestricted. A service channel must follow the service policy exactly.",
         "channelCapabilityMismatch": "The channel {label} has capabilities that differ from the service's behavior policy.",
-        "channelModeMismatch": "The channel {label} is connected to a tool its channel type does not declare — the service no longer controls where its knowledge is delivered.",
+        "channelModeMismatch": "The channel {label} is connected to a tool its channel type does not declare. The service no longer controls where its knowledge is delivered.",
         "grantLink": "Open the grant",
         "sourceAttention": "{collection} has {count, plural, =1 {1 source} other {# sources}} needing attention.",
         "collectionLink": "Open the collection",
-        "noDocuments": "No documents yet — upload content so the service has something to answer from",
+        "noDocuments": "No documents yet. Upload content so the service has something to answer from",
         "publishFailed": "Publishing {label} failed: {error}",
         "documentsFailed": "{count, plural, one {# document} other {# documents}} could not be indexed",
-        "migrationUnreviewed": "This service was created from an existing grant — review purpose, audience, and destination"
+        "migrationUnreviewed": "This service was created from an existing grant. Review purpose, audience, and destination"
       },
       "knowledgeTitle": "Knowledge",
       "knowledgeLede": "The collections the service answers from.",
@@ -3559,9 +3559,9 @@
       "uploadCollapsedCount": "{count, plural, =1 {1 document} other {# documents}}",
       "collectionMenuAria": "Actions for {name}",
       "detachCollection": "Detach",
-      "detachCollectionHint": "The collection is only removed from the service — no content is deleted.",
+      "detachCollectionHint": "The collection is only removed from the service. No content is deleted.",
       "behaviorTitle": "Behavior",
-      "behaviorLede": "What the service may do. The policy applies to every channel — you change it in one place.",
+      "behaviorLede": "What the service may do. The policy applies to every channel and is changed in one place.",
       "behavior": {
         "group": {
           "answerFromKnowledge": "Answer from knowledge",
@@ -3602,17 +3602,17 @@
       "rotateChannel": "Rotate key",
       "rotateChannelHint": "Creates a new key and shows it once. The previous one stops working immediately.",
       "rotateChannelConfirmTitle": "Rotate the key for {label}?",
-      "rotateChannelConfirmBody": "The previous key stops working immediately. The new one is shown once — store it somewhere safe.",
+      "rotateChannelConfirmBody": "The previous key stops working immediately. The new one is shown once, store it somewhere safe.",
       "rotateChannelConfirm": "Rotate",
       "detachChannel": "Detach",
       "detachChannelBlocked": "Open the grant and revoke or unpublish it first.",
-      "detachChannelHint": "The channel is removed from the service — the grant and knowledge remain.",
+      "detachChannelHint": "The channel is removed from the service. The grant and knowledge remain.",
       "detachChannelConfirmTitle": "Detach the channel {label}?",
       "detachChannelConfirmBody": "A channel can only be removed after its grant has been revoked or unpublished, so no live delivery is left behind.",
       "detachChannelConfirm": "Detach",
       "toastChannelDetached": "The channel was detached.",
       "qualityTitle": "Quality",
-      "qualityLede": "Is the service useful, grounded, and healthy — not just running.",
+      "qualityLede": "Is the service useful, grounded, and healthy, not just running.",
       "quality": {
         "queriesLabel": "Questions · 7 d",
         "groundedLabel": "Grounded answers",
@@ -3623,11 +3623,22 @@
         "noQueriesValue": "No questions yet",
         "vsPriorWeek": "vs the previous week",
         "firstWeek": "first measured week",
-        "zeroHitShare": "{pct} % without a source hit —",
         "seeEvaluations": "see evaluations",
         "healthOk": "No problems",
         "healthIssues": "{count, plural, =1 {1 source needs attention} other {# sources need attention}}",
-        "noKnowledge": "no knowledge attached yet"
+        "noKnowledge": "no knowledge attached yet",
+        "zeroHitShareNoLink": "{pct} % without a source hit",
+        "gapsLabel": "Open gaps",
+        "gapsReview": "Review the gaps",
+        "gapsNone": "no open gaps right now",
+        "gapsNeedInsightsRole": "requires the Insights permission",
+        "evalLastLabel": "Latest evaluation:",
+        "evalNever": "Never evaluated",
+        "evalCreate": "Create an evaluation",
+        "evalMetricRetrieval": "hit precision {value}",
+        "evalMetricMrr": "MRR {value}",
+        "evalMetricAnswer": "answer quality {value}",
+        "evalMetricToolflow": "tool-call rate {pct} %"
       },
       "technicalTitle": "Technical details",
       "technicalHint": "Grants & endpoints · for troubleshooting",
@@ -3640,7 +3651,6 @@
       "technicalEndpoints": "Endpoints",
       "technicalIntegrations": "Integrations",
       "technicalInsights": "Open insights",
-      "technicalEvaluations": "Open evaluations",
       "economySummary": "Serving cost across the service's channels, last 30 days:",
       "economyLink": "Open costs",
       "edit": "Edit service",
@@ -3658,7 +3668,7 @@
       "unarchive": "Restore",
       "unarchiveHint": "The service appears in the list again.",
       "delete": "Delete",
-      "deleteHint": "Only drafts without channels can be deleted — no channels are left live, and knowledge and grants are never deleted.",
+      "deleteHint": "Only drafts without channels can be deleted. No channels are left live, and knowledge and grants are never deleted.",
       "deleteBlocked": "Remove every channel before deleting this draft.",
       "deleteConfirmTitle": "Delete the service?",
       "deleteConfirmBody": "Only a draft with no channels can be deleted. Knowledge spaces are kept.",
@@ -3677,7 +3687,7 @@
       "publishErrorLine": "The last channel operation failed: {error}",
       "unpublishChannel": "Unpublish",
       "unpublishChannelHint": "Removes the service from its destination, revokes the grant, and removes the channel.",
-      "unpublishChannelBlocked": "The channel is already revoked — detach it instead.",
+      "unpublishChannelBlocked": "The channel is already revoked. Detach it instead.",
       "unpublishChannelConfirmTitle": "Unpublish {label}?",
       "unpublishChannelConfirmBody": "The service's tools are removed from the destination, the dedicated grant is revoked, and the channel disappears. You can publish again at any time.",
       "unpublishChannelConfirm": "Unpublish",
@@ -3688,14 +3698,14 @@
         "retrySucceeded": "The channel is synchronized",
         "publishCta": "Publish the service",
         "publishTitle": "Publish the service",
-        "publishLede": "Choose a destination — direct MCP access or a connected integration. A new dedicated grant is minted, locked to exactly the service's knowledge and capabilities.",
+        "publishLede": "Choose a destination: direct MCP access or a connected integration. A new dedicated grant is minted, locked to exactly the service's knowledge and capabilities.",
         "publishConfirm": "Publish",
         "publishing": "Publishing …",
-        "publishFailed": "Publishing failed — the channel remains and can be retried",
+        "publishFailed": "Publishing failed. The channel remains and can be retried",
         "publishSucceeded": "The service is published"
       },
       "migration": {
-        "title": "Imported service — review before it counts as ready",
+        "title": "Imported service. Review before it counts as ready",
         "body": "This service was created automatically from an existing grant. Check purpose, audience, knowledge, and destination, then confirm the review.",
         "confirmCta": "Mark as reviewed",
         "confirmed": "The service is reviewed",
@@ -3707,7 +3717,7 @@
           "access": "Access boundary is acknowledged"
         }
       },
-      "editBehaviorNote": "Behaviour — what the service may do — is changed with the switches under Behaviour on the service page.",
+      "editBehaviorNote": "Behaviour, meaning what the service may do, is changed with the switches under Behaviour on the service page.",
       "syncChannel": "Sync now",
       "syncChannelHint": "Pushes the service's knowledge and functions to the destination again. Use when the channel is out of sync."
     },
@@ -6369,7 +6379,7 @@
   "Insights": {
     "trackingOff": {
       "title": "Tracking is off",
-      "body": "No new questions are being logged — this list only grows while tracking is on.",
+      "body": "No new questions are being logged. This list only grows while tracking is on.",
       "cta": "Turn it on under Settings →"
     },
     "index": {
@@ -6386,7 +6396,9 @@
         "status": "Status",
         "results": "{count} of {total}",
         "emptyTitle": "No matching gaps",
-        "emptyDescription": "No gap clusters match your filters."
+        "emptyDescription": "No gap clusters match your filters.",
+        "service": "Service",
+        "serviceAll": "All services"
       },
       "status": {
         "all": "All",
@@ -6452,7 +6464,11 @@
           "no_helper_model": "No helper model is configured. Set one under Models before suggesting actions.",
           "cluster_not_found": "This gap no longer exists.",
           "no_collection": "This gap is not bound to a knowledge space."
-        }
+        },
+        "confirmPrompt": "“{label}” will be applied to {target} and the gap marked addressed.",
+        "confirmApply": "Apply",
+        "suggestFailed": "Could not suggest an action",
+        "applyFailed": "The action could not be applied"
       },
       "actions": {
         "label": "Actions",
@@ -6466,6 +6482,11 @@
         "previous": "Previous",
         "next": "Next",
         "page": "Page {page}"
+      },
+      "announce": {
+        "open": "Gap reopened",
+        "addressed": "Gap marked as addressed",
+        "dismissed": "Gap dismissed"
       }
     },
     "queries": {
@@ -6513,7 +6534,7 @@
       },
       "metaTitle": "Evaluation",
       "title": "Evaluation",
-      "subtitle": "Golden Q&A sets that score what a grant or endpoint actually returns — ranked-hit metrics for search tools, answer quality for synthesis tools.",
+      "subtitle": "Golden questions that score what your services actually answer. Run them against a service's channel and follow hit precision and answer quality over time.",
       "newSet": "New eval set",
       "emptyTitle": "No eval sets yet",
       "emptyDescription": "Create an eval set to author golden questions and measure quality for the knowledge spaces you choose.",
@@ -6523,18 +6544,17 @@
         "reset": "Clear",
         "results": "Showing {count} of {total}",
         "emptyTitle": "No eval sets match",
-        "emptyDescription": "Adjust your search to see more eval sets."
+        "emptyDescription": "Adjust your search to see more eval sets.",
+        "service": "Service",
+        "serviceAll": "All services"
       },
       "columns": {
         "name": "Name",
         "collections": "Knowledge spaces",
-        "grain": "Match grain",
+        "service": "Service",
+        "serviceNoneTitle": "Manually scoped, no linked service",
         "questions": "Questions",
         "runs": "Runs"
-      },
-      "grain": {
-        "document": "Document",
-        "chunk": "Chunk"
       }
     },
     "tools": {
@@ -6552,29 +6572,34 @@
       "toastError": "Could not create the eval set",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Citizen FAQ retrieval",
-      "grantLabel": "Test a grant",
+      "grantLabel": "What should be evaluated?",
       "grantManual": "Choose knowledge spaces manually",
-      "serviceOptionLabel": "Service · {service}",
-      "grantHint": "Pick the grant (integration) you want to test — it fills the knowledge spaces it can reach below, and runs default to it. Or choose knowledge spaces manually.",
-      "newGrant": "New grant",
+      "grantHint": "Pick the service to evaluate. Its knowledge spaces are filled in automatically and runs go through the service's channel.",
       "collectionsLabel": "Knowledge spaces",
-      "collectionsFromGrantLabel": "Knowledge spaces (from grant — editable)",
+      "collectionsFromGrantLabel": "Knowledge spaces (derived, editable)",
       "collectionsSearchPlaceholder": "Filter knowledge spaces…",
       "collectionsSelected": "{count} selected",
-      "noCollections": "No knowledge spaces yet — create one first.",
+      "noCollections": "No knowledge spaces yet. Create one first.",
       "collectionsHint": "The questions score over exactly these knowledge spaces. They must share one embedding model, so picking one greys out knowledge spaces on other models.",
-      "collectionsFromGrantHint": "Snapshotted from the grant. Narrow it if you want to test a smaller scope — the run still defaults to the grant.",
+      "collectionsFromGrantHint": "Snapshot from the service's channel. Narrow it to measure a smaller scope. The run still goes through the channel's grant.",
       "grainLabel": "Match grain",
       "grain": {
         "document": "Document",
         "chunk": "Chunk"
       },
       "grainHint": {
-        "document": "Expected sources are matched at document level — survives re-indexing. Recommended.",
-        "chunk": "Expected sources are matched at exact passage (chunk) level — precise but brittle to re-embedding."
+        "document": "Expected sources are matched at document level and survive re-indexing. Recommended.",
+        "chunk": "Expected sources are matched at exact passage (chunk) level. Precise but brittle to re-embedding."
       },
       "descriptionLabel": "Description",
-      "descriptionPlaceholder": "Optional notes about what this set covers"
+      "descriptionPlaceholder": "Optional notes about what this set covers",
+      "noServicesHint": "No published service can be evaluated yet. Publish a service to a channel, or pick knowledge spaces manually.",
+      "technicalGroup": "Technical: grants and manual scope",
+      "changeSelection": "Change",
+      "collectionsDerivedHint": "Derived from the service's channel. Narrow the selection to measure a smaller scope.",
+      "advanced": "Advanced",
+      "namePrefill": "Evaluation of {service}",
+      "serviceChannelLabel": "{service} · channel {channel}"
     },
     "detail": {
       "backLabel": "Evaluation",
@@ -6583,7 +6608,7 @@
         "runs": "Runs ({count})"
       },
       "readiness": {
-        "incomplete": "Reference set incomplete — {count, plural, one {# question lacks} other {# questions lack}} expected sources.",
+        "incomplete": "Reference set incomplete: {count, plural, one {# question lacks} other {# questions lack}} expected sources.",
         "fix": "Complete the reference set"
       },
       "config": {
@@ -6592,14 +6617,14 @@
         "grant": "Grant",
         "grain": "Match grain",
         "noGrant": "None (manual knowledge spaces)",
-        "noCollections": "No knowledge spaces — this set can't be scored.",
+        "noCollections": "No knowledge spaces. This set can't be scored.",
         "grainValue": {
           "document": "Document",
           "chunk": "Chunk"
         }
       },
       "questions": {
-        "intro": "Golden questions for this set. Each question pairs a query with the sources you expect retrieval to surface — runs score how well the retrieved hits match those expectations.",
+        "intro": "Golden questions for this set. Each question pairs a query with the sources you expect retrieval to surface. Runs score how well the retrieved hits match those expectations.",
         "add": "Add question",
         "emptyTitle": "No questions yet",
         "emptyDescription": "Add a golden question and pick the sources you expect retrieval to surface.",
@@ -6611,12 +6636,12 @@
         "referenceLabel": "Reference answer (optional)",
         "referencePlaceholder": "A gold answer the synthesis tools should agree with",
         "referenceHint": "Used only by the answer-quality judge for synthesis arms (overview / deep research). Leave blank to judge on the answer and its citations alone.",
-        "advanced": "Advanced — paste ids",
+        "advanced": "Advanced: paste ids",
         "addIds": "Add ids",
         "expectedPlaceholder": "One id per line, or comma-separated",
         "expectedHint": {
           "document": "Document ids (source_document.id for crawl pages, file id for uploaded files).",
-          "chunk": "Chunk ids — the exact passages you expect to match."
+          "chunk": "Chunk ids, the exact passages you expect to match."
         },
         "noneExpected": "No expected sources",
         "moreCount": "+{count}",
@@ -6638,10 +6663,10 @@
           "section": "Assistant expectations",
           "intro": "Applies to runs that test the assistant. Direct search runs only use the question text and the expected sources.",
           "expectedToolsLabel": "Which tools count as right?",
-          "expectedToolsHint": "Leave empty if any lookup is fine — the question then only counts toward overall tool use.",
+          "expectedToolsHint": "Leave empty if any lookup is fine. The question then only counts toward overall tool use.",
           "recipeLabel": "Ask via a command (optional)",
-          "recipeNone": "None — send the question text",
-          "recipeHint": "Tests that the command steers the assistant right — like when a user types the /command in chat. The question text above is still what grading compares against.",
+          "recipeNone": "None (send the question text)",
+          "recipeHint": "Tests that the command steers the assistant right, like when a user types the /command in chat. The question text above is still what grading compares against.",
           "recipeRequires": "Works with: {tools}",
           "recipePreview": "This is sent to the assistant",
           "noToolBadge": "No tool expected",
@@ -6655,16 +6680,16 @@
           "behaviorHint": {
             "none": "The question still counts toward answer quality and overall tool use.",
             "lookup": "Choose which tools count as the right choice.",
-            "noTool": "For small talk and greetings — calling a knowledge tool counts as a miss."
+            "noTool": "For small talk and greetings. Calling a knowledge tool counts as a miss."
           },
           "toolScopeGrant": "Showing the tools the access \"{grant}\" exposes.",
-          "toolScopeAll": "Showing all lookup tools — connect the set to an access to narrow the list.",
+          "toolScopeAll": "Showing all lookup tools. Connect the set to an access to narrow the list.",
           "toolInfoAria": "What does {tool} do?",
           "noToolsAvailable": "The access exposes no lookup tools."
         }
       },
       "runs": {
-        "intro": "Each run scores this set through a real grant or endpoint, driving the tool you pick. Add a second arm to compare two side by side (A/B) — e.g. search vs deep retrieve, or the same grant on two endpoints.",
+        "intro": "Each run sends the set's questions through a service or grant and scores the answers. Add a second arm to compare two configurations side by side (A/B), for example two steering prompts or two models.",
         "newRun": "New run",
         "live": {
           "resultsLabel": "results evaluated",
@@ -6675,7 +6700,7 @@
         "emptyTitle": "No runs yet",
         "emptyDescription": "Start a run to score this set through a grant or endpoint.",
         "emptyNoQuestions": "Add at least one question before running.",
-        "emptyNoSources": "No grant or endpoint exposes a retrieval tool yet — create one under Access first.",
+        "emptyNoSources": "No service or grant exposes a retrieval tool yet. Publish a service or create a grant first.",
         "emptyIncompleteFacit": "Complete the answer key (expected sources) first.",
         "emptyMetricsAria": "Metrics a run computes",
         "mrr": "MRR",
@@ -6704,14 +6729,15 @@
         "sourcePlaceholder": "Select a grant or endpoint",
         "sourceKind": {
           "grant": "Grant",
-          "endpoint": "Endpoint"
+          "endpoint": "Endpoint",
+          "service": "Service"
         },
         "toolLabel": "Tool",
         "toolPlaceholder": "Select a tool",
         "modeLabel": "Mode",
         "mode": {
-          "broad": "Broad — full-page context, more results",
-          "precise": "Precise — tight chunk-level snippets"
+          "broad": "Broad: full-page context, more results",
+          "precise": "Precise: tight chunk-level snippets"
         },
         "topKLabel": "Results (top K)",
         "armA": "Arm A",
@@ -6741,7 +6767,7 @@
           "assistant": {
             "title": "Test the assistant",
             "description": "Simulates the chat your users meet (e.g. OpenWebUI or Eneo): does the assistant use the tools, and does it answer correctly?",
-            "needsGrant": "Requires an access — connect the set to one, or create an access first."
+            "needsGrant": "Requires a service or grant. Connect the set to one, or create one first."
           },
           "direct": {
             "title": "Test search directly",
@@ -6749,24 +6775,32 @@
           }
         },
         "purposeDescription": {
-          "assistant": "The set's questions are sent to a simulated assistant with the access's real steering prompt and tools — exactly what your integration gets.",
+          "assistant": "The set's questions are sent to a simulated assistant with the service's real steering prompt and tools, exactly what your integration gets.",
           "direct": "The set's questions are run through the tool exactly as the chosen access or endpoint would serve it."
         },
         "abHint": {
-          "assistant": "For example an edited steering prompt or a different model — the same questions run through both and the difference is shown per metric.",
+          "assistant": "For example an edited steering prompt or a different model. The same questions run through both and the difference is shown per metric.",
           "direct": "For example with and without rerank, or two different tools."
         },
         "sourceGrantLabel": "Access",
-        "sourceGrantHint": "The integration's access — the test sees exactly the tools and content it sees.",
+        "sourceGrantHint": "The service's channel (grant). The test sees exactly the tools and content it sees.",
         "advanced": "Advanced",
         "exposureHint": "How the tools are presented to the assistant. Keep Flat unless your integration connects with discovery.",
         "maxStepsHint": "How many tool rounds the assistant gets per question before it must answer.",
-        "targetEndpointDetail": "Endpoint · {endpoint}"
+        "targetEndpointDetail": "Endpoint · {endpoint}",
+        "scaleLine": "{questions, plural, one {# question} other {# questions}} × {arms, plural, one {# arm} other {# arms}} = {calls} calls.",
+        "scaleJudge": "The judge scores all {calls}.",
+        "scaleBilled": "Billed per call.",
+        "failedNoDetail": "Unknown error, no failure detail recorded",
+        "noMetricsYet": "No metrics yet",
+        "sourceEndpointGroup": "Technical: raw endpoints",
+        "targetGrantDetail": "Channel · {grant}"
       },
       "editNameAria": "Rename evaluation",
       "saveNameButton": "Save name",
       "nameRenamed": "Evaluation renamed",
-      "renameFailed": "Failed to rename evaluation"
+      "renameFailed": "Failed to rename evaluation",
+      "metaFallback": "Evaluation"
     },
     "run": {
       "metaTitle": "Eval run",
@@ -6824,13 +6858,13 @@
         "citeRec": "Cite R",
         "answer": "Answer",
         "explain": {
-          "pAt1": "Precision@1 — the share of questions whose top-ranked result was an expected source. 1.00 means the #1 hit was always relevant.",
-          "mrr": "Mean Reciprocal Rank — the average of 1/rank of the first expected source. 1.00 = it was always ranked #1; 0.50 = on average #2.",
-          "ndcg": "Normalized Discounted Cumulative Gain — overall ranking quality from 0 to 1 that rewards placing expected sources higher. 1.00 = the ideal ordering.",
-          "judge": "LLM judge faithfulness from 0 to 1 — how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics.",
-          "citePrec": "Citation precision — of the sources the answer cited, the share that were expected sources (matched by URL). 1.00 = every citation was relevant.",
-          "citeRec": "Citation recall — of the expected sources, the share the answer actually cited. 1.00 = the answer grounded in all of them.",
-          "answer": "Answer-quality judge from 0 to 1 — how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set).",
+          "pAt1": "Precision@1: the share of questions whose top-ranked result was an expected source. 1.00 means the #1 hit was always relevant.",
+          "mrr": "Mean Reciprocal Rank: the average of 1/rank of the first expected source. 1.00 = it was always ranked #1, 0.50 = on average #2.",
+          "ndcg": "Normalized Discounted Cumulative Gain: overall ranking quality from 0 to 1 that rewards placing expected sources higher. 1.00 = the ideal ordering.",
+          "judge": "LLM judge faithfulness from 0 to 1: how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics.",
+          "citePrec": "Citation precision: of the sources the answer cited, the share that were expected sources (matched by URL). 1.00 = every citation was relevant.",
+          "citeRec": "Citation recall: of the expected sources, the share the answer actually cited. 1.00 = the answer grounded in all of them.",
+          "answer": "Answer-quality judge from 0 to 1: how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set).",
           "toolCallRate": "Of the questions that should use tools, the share where the assistant made at least one knowledge-tool call instead of answering from memory.",
           "routing": "The share of routing-scored questions where the assistant's first knowledge-tool call was one of the question's expected tools.",
           "noToolCompliance": "Of the questions marked as needing no tool, the share where the assistant correctly made no knowledge-tool call.",
@@ -6860,7 +6894,7 @@
         "extraneous": "Extraneous",
         "steps": "Steps"
       },
-      "emptyResults": "No results yet — the run may still be queued or running.",
+      "emptyResults": "No results yet. The run may still be queued or running.",
       "routingCell": {
         "hit": "Hit",
         "late": "Late",

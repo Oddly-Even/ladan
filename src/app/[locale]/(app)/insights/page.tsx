@@ -8,6 +8,7 @@ import { requireCan } from "@/lib/auth/authz";
 import { isQueryTrackingEnabled } from "@/lib/analytics/query-tracking";
 import { listGapClusters, type GapStatus } from "@/lib/analytics/gap-clusters";
 import { mapServicesByCollectionIds } from "@/lib/services/relations";
+import { listServiceCollectionIds, listServices } from "@/lib/services/store";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -78,8 +79,17 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
     ? (statusParam as GapStatus)
     : undefined;
 
+  // `?service=<slug>` — the shared evidence-filter convention. Gaps are
+  // collection-owned, so the service filter resolves to its attached spaces.
+  const services = await listServices();
+  const serviceOptions = services.filter((s) => s.collectionCount > 0);
+  const serviceParam = firstParam(params.service);
+  const serviceSlug = serviceOptions.some((s) => s.slug === serviceParam) ? serviceParam : "all";
+  const serviceId = serviceOptions.find((s) => s.slug === serviceSlug)?.id;
+  const serviceCollectionIds = serviceId ? await listServiceCollectionIds(serviceId) : undefined;
+
   const [clusters, trackingEnabled, t, tSort, tCommon] = await Promise.all([
-    listGapClusters(status ? { status } : {}),
+    listGapClusters({ status, collectionIds: serviceCollectionIds }),
     isQueryTrackingEnabled(),
     getTranslations("Insights.index"),
     getTranslations("Sort"),
@@ -128,10 +138,12 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "sort", "status"] as const) {
+  // `insight` rides along so paging doesn't slam the open drawer shut.
+  for (const key of ["q", "sort", "status", "insight"] as const) {
     const value = firstParam(params[key]);
     if (value) paginationParams.set(key, value);
   }
+  if (serviceId) paginationParams.set("service", serviceSlug);
 
   const openCount = allRows.filter((r) => r.status === "open").length;
 
@@ -153,7 +165,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
 
       {!trackingEnabled ? <TrackingOffNotice /> : null}
 
-      {clusters.length === 0 && !status && !normalizedQuery ? (
+      {clusters.length === 0 && !status && !normalizedQuery && !serviceId ? (
         <EmptyState
           icon={<Lightbulb className="size-5" strokeWidth={1.5} />}
           title={t("emptyTitle")}
@@ -170,6 +182,19 @@ export default async function InsightsPage({ searchParams }: { searchParams: Sea
             facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
             filters={[
+              ...(serviceOptions.length > 0
+                ? [
+                    {
+                      name: "service",
+                      label: t("filters.service"),
+                      value: serviceSlug,
+                      options: [
+                        { value: "all", label: t("filters.serviceAll") },
+                        ...serviceOptions.map((s) => ({ value: s.slug, label: s.name })),
+                      ],
+                    },
+                  ]
+                : []),
               {
                 name: "status",
                 label: t("filters.status"),
