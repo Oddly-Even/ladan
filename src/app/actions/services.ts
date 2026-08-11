@@ -7,6 +7,8 @@ import {
   ServiceAdoptCandidateSchema,
   ServiceAttachChannelSchema,
   ServiceAttachCollectionSchema,
+  ServiceChannelDiagnoseSchema,
+  ServiceDirectCreateSchema,
   ServiceCreateDraftSchema,
   ServiceCreateFromSetupSchema,
   ServiceCreateSchema,
@@ -25,8 +27,10 @@ import {
   attachServiceCollectionCommand,
   confirmServiceMigrationCommand,
   createServiceCommand,
+  createDirectServiceCommand,
   createServiceDraftCommand,
   createServiceFromSetupCommand,
+  diagnoseServiceChannelCommand,
   deleteServiceCommand,
   detachServiceChannelCommand,
   detachServiceCollectionCommand,
@@ -57,6 +61,26 @@ export async function createServiceAction(input: unknown) {
   );
   revalidateServices(created.slug);
   return created;
+}
+
+/** The expert shortcut: one call from name+collections to a published direct-MCP channel. */
+export async function createDirectServiceAction(input: unknown) {
+  const result = await translateServiceError(async () =>
+    createDirectServiceCommand(await authzFromSession(), ServiceDirectCreateSchema.parse(input)),
+  );
+  revalidateServices(result.detail.slug);
+  return result;
+}
+
+/** Read-only channel diagnosis — no mutation, no revalidation. */
+export async function diagnoseServiceChannelAction(slug: string, input: unknown) {
+  return translateServiceError(async () =>
+    diagnoseServiceChannelCommand(
+      await authzFromSession(),
+      slug,
+      ServiceChannelDiagnoseSchema.parse(input),
+    ),
+  );
 }
 
 export async function updateServiceAction(slug: string, input: unknown) {

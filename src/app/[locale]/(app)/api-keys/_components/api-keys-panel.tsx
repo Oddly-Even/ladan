@@ -388,7 +388,7 @@ export function ApiKeysPanel({
           </h2>
           <span className="flex items-center gap-1">
             <Link
-              href="/api-keys/matrix"
+              href="/services/matrix"
               aria-label={t("matrix.openLink")}
               title={t("matrix.openLink")}
               className="text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-7 items-center justify-center rounded-md transition-colors"

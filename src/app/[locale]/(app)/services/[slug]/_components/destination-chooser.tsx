@@ -54,7 +54,7 @@ export type DestinationIntegrationOption = {
   connections: { id: string; label: string }[];
 };
 
-export type DestinationKind = "" | "direct_mcp" | "eneo" | "openwebui";
+export type DestinationKind = "" | "direct_mcp" | "public_mcp" | "eneo" | "openwebui";
 
 /** Flattened destination-choice state — one bag so handlers can persist next-values. */
 export type DestinationState = {
@@ -72,6 +72,8 @@ export type DestinationState = {
   owuiCreateName: string;
   owuiBaseModelId: string;
   acknowledged: boolean;
+  /** The public channel's DISTINCT confirmation — "anyone on the internet". */
+  publicAcknowledged: boolean;
 };
 
 /** Slug-safe OpenWebUI preset id derived from the service slug. */
@@ -111,6 +113,7 @@ export function emptyDestinationState(
     owuiCreateName: serviceName,
     owuiBaseModelId: "",
     acknowledged: false,
+    publicAcknowledged: false,
   };
 }
 
@@ -124,9 +127,10 @@ export function destinationStateFromDraft(
   const empty = emptyDestinationState(integrations, serviceName);
   if (destination === undefined) return empty;
   if (destination.kind === "direct_mcp") return { ...empty, kind: "direct_mcp", acknowledged };
-  // The chooser has no public-channel option yet (management-MCP-only publish
-  // path for now) — a persisted public draft resumes on the empty choice.
-  if (destination.kind === "public_mcp") return empty;
+  if (destination.kind === "public_mcp") {
+    // A persisted public draft already carried its distinct acknowledgment.
+    return { ...empty, kind: "public_mcp", publicAcknowledged: true, acknowledged };
+  }
 
   const { target, presentation } = destination;
   if (target.type === "eneo") {
@@ -161,6 +165,10 @@ export function buildDestination(
   serviceSlug: string,
 ): ServicePublishDestination | null {
   if (s.kind === "direct_mcp") return { kind: "direct_mcp" };
+  if (s.kind === "public_mcp") {
+    // Incomplete until the distinct public acknowledgment is given.
+    return s.publicAcknowledged ? { kind: "public_mcp", acknowledgePublic: true } : null;
+  }
   if (s.kind === "eneo" && s.eneoConnectionId && s.spaceId) {
     return {
       kind: "integration",
@@ -231,8 +239,11 @@ export function destinationReady(destination: ServicePublishDestination | null, 
 }
 
 /** The i18n key namespacing the copy for a chosen kind. */
-function vendorKeyFor(kind: DestinationKind): "directMcp" | "eneo" | "openwebui" | null {
+function vendorKeyFor(
+  kind: DestinationKind,
+): "directMcp" | "publicMcp" | "eneo" | "openwebui" | null {
   if (kind === "direct_mcp") return "directMcp";
+  if (kind === "public_mcp") return "publicMcp";
   if (kind === "") return null;
   return kind;
 }
@@ -430,6 +441,11 @@ export function DestinationChooser({
           title={t("directMcp.title")}
           description={t("directMcp.body")}
         />
+        <RadioGroupCard
+          value="public_mcp"
+          title={t("publicMcp.title")}
+          description={t("publicMcp.body")}
+        />
         {configured.map((integration) => (
           <RadioGroupCard
             key={integration.key}
@@ -459,6 +475,22 @@ export function DestinationChooser({
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       ))}
+
+      {value.kind === "public_mcp" ? (
+        <div className="border-warning/40 grid gap-3 rounded-lg border px-4 py-4">
+          <p className="text-warning text-[12px] leading-relaxed font-medium">
+            {t("publicMcp.warning")}
+          </p>
+          <label className="flex items-start gap-2.5 text-[12px] leading-relaxed">
+            <Checkbox
+              checked={value.publicAcknowledged}
+              onCheckedChange={(checked) => onChange({ publicAcknowledged: checked === true })}
+              className="mt-0.5"
+            />
+            {t("publicMcp.acknowledge")}
+          </label>
+        </div>
+      ) : null}
 
       {selectedIntegration ? (
         <div className="border-border-subtle bg-surface-2/40 grid gap-4 rounded-lg border px-4 py-4">

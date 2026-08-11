@@ -3376,6 +3376,17 @@
     "title": "Knowledge services",
     "subtitle": "The full offer to your users: what the service can do, what it knows, and where it can be used.",
     "buildService": "Build a knowledge service",
+    "directAccess": {
+      "button": "Direct access",
+      "title": "Create a direct-access service",
+      "lede": "The express path for scripts and custom clients: name, knowledge spaces, and capabilities — the key and address are shown immediately. The result is an ordinary service you can extend later.",
+      "submit": "Create and publish",
+      "nameLabel": "Name",
+      "collectionsLabel": "Knowledge spaces",
+      "noCollections": "No knowledge spaces yet — create one under Knowledge spaces, or use the builder.",
+      "groupsLabel": "Capabilities",
+      "acknowledge": "I understand that anyone holding the key reaches the service."
+    },
     "explainer": {
       "trigger": "How a service fits together",
       "title": "The service is the operator's unit of responsibility",
@@ -3611,6 +3622,35 @@
       "moreModes": "More modes",
       "channelMenuAria": "Actions for channel {label}",
       "rotateChannel": "Rotate key",
+      "diagnoseChannel": "Diagnose access",
+      "diagnoseChannelHint": "See exactly what the channel reaches, simulate a user's access, and identify a key.",
+      "diagnosis": {
+        "title": "Diagnose access",
+        "lede": "The ceiling resolves exactly as it does on the wire. Simulate a user's roles and groups, or identify which channel a key belongs to.",
+        "revoked": "Revoked",
+        "abacActive": "ABAC active",
+        "slice": "Slice: {tags}",
+        "collections": "Knowledge spaces (machine-to-machine)",
+        "collectionsSimulated": "Knowledge spaces (simulated user)",
+        "noCollections": "The service declares no knowledge spaces.",
+        "reason": {
+          "ok": "Reachable",
+          "abacNarrowed": "ABAC-narrowed for this user",
+          "clampedEmpty": "Empty ceiling — no claims matched"
+        },
+        "simulatorLabel": "Simulate a user (roles and groups, comma-separated)",
+        "rolesPlaceholder": "Roles, e.g. hr,finance",
+        "groupsPlaceholder": "Groups",
+        "simulate": "Simulate",
+        "resetSimulation": "Show without a user",
+        "probeLabel": "Identify a key (never validated against the channel)",
+        "probeButton": "Identify",
+        "probeUnknown": "The key is not recognised — mistyped or revoked.",
+        "probeThisChannel": "The key is this channel's own.",
+        "probeOtherService": "The key belongs to another service: {slug}.",
+        "probeStandalone": "The key is valid but belongs to no service channel.",
+        "loading": "Resolving the ceiling…"
+      },
       "rotateChannelHint": "Creates a new key and shows it once. The previous one stops working immediately.",
       "rotateChannelConfirmTitle": "Rotate the key for {label}?",
       "rotateChannelConfirmBody": "The previous key stops working immediately. The new one is shown once, store it somewhere safe.",
@@ -3864,6 +3904,14 @@
           "body": "Publishes the service as an MCP channel: a dedicated key and an endpoint URL any AI client can connect to. Nothing is provisioned downstream.",
           "membershipNote": "Anyone holding the key reaches the service's knowledge. The key is shown once at publish and can be rotated from the service page.",
           "acknowledgeLabel": "I understand that anyone holding the key reaches the service."
+        },
+        "publicMcp": {
+          "title": "Public MCP (no sign-in)",
+          "body": "Publishes an anonymous endpoint URL that answers without any key. Requires all content to be classified public and the service to carry no upload capabilities.",
+          "warning": "Anyone on the internet can call the channel — no key, no sign-in.",
+          "acknowledge": "I understand the channel becomes open to anyone on the internet.",
+          "membershipNote": "No access control happens per call. Unpublishing the channel is the only way to close it.",
+          "acknowledgeLabel": "I understand where user access is controlled."
         },
         "eneo": {
           "body": "Publish to an Eneo space and assistant.",

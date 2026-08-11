@@ -42,7 +42,7 @@ export default async function PipelinePage() {
             variant="outline"
             size="sm"
             nativeButton={false}
-            render={<Link href="/api-keys/matrix" />}
+            render={<Link href="/services/matrix" />}
           >
             <Grid3x3 className="size-4" strokeWidth={1.75} aria-hidden />
             {t("matrixLink")}

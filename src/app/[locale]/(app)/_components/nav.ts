@@ -168,7 +168,7 @@ export const REFERENCE: NavEntry[] = [
  */
 export const PALETTE_EXTRAS: NavEntry[] = [
   {
-    href: "/api-keys/matrix",
+    href: "/services/matrix",
     labelKey: "nav.accessMatrix",
     icon: Grid3x3,
     can: ["manage", "ApiKey"],

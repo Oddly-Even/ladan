@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ArrowUpRight } from "lucide-react";
 
 import { OpenWebUiIcon } from "@/components/vendor-icons";
 import { getTranslations } from "next-intl/server";
@@ -14,7 +13,6 @@ import { getProvisionDriftCommand } from "@/lib/commands/provisioning";
 import { mapServicesByGrantIds } from "@/lib/services/relations";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";

@@ -36,6 +36,8 @@ import { ChannelIcon } from "./_components/channel-meta";
 import { cardIssueContent, LIFECYCLE_TONE, topIssue } from "./_components/issue-content";
 import { BlockedGrantRow, MigrateEligibleButton } from "./_components/migration-inbox";
 import { ServiceCreateActions } from "./_components/service-create-actions";
+import { DirectAccessDialog } from "./_components/direct-access-dialog";
+import { listCollections } from "@/lib/providers/collections";
 import { ServiceModelExplainer } from "./_components/service-model-explainer";
 import { ServicesTable, type ServiceTableRow } from "./_components/services-table";
 import {
@@ -196,6 +198,10 @@ export default async function ServicesPage({ searchParams }: { searchParams: Sea
     };
   });
 
+  // Every knowledge space on the deployment, for the direct-access quick create
+  // (the facet options below only cover collections already attached).
+  const allCollections = (await listCollections()).map((c) => ({ id: c.id, name: c.name }));
+
   // --- Facet options, built from the data that actually exists --------------
   const collectionOptions = dedupeOptions(
     entries.flatMap((entry) =>
@@ -273,7 +279,14 @@ export default async function ServicesPage({ searchParams }: { searchParams: Sea
             <ServiceModelExplainer />
           </span>
         }
-        action={ability.can("create", "Service") ? <ServiceCreateActions /> : undefined}
+        action={
+          ability.can("create", "Service") ? (
+            <div className="flex items-center gap-2">
+              <DirectAccessDialog collections={allCollections} />
+              <ServiceCreateActions />
+            </div>
+          ) : undefined
+        }
       />
 
       {overviews.length === 0 ? (

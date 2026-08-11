@@ -3351,6 +3351,17 @@
     "title": "Kunskapstjänster",
     "subtitle": "Hela erbjudandet till användarna: vad tjänsten kan, vad den vet och var den går att använda.",
     "buildService": "Bygg en kunskapstjänst",
+    "directAccess": {
+      "button": "Direktåtkomst",
+      "title": "Skapa tjänst med direktåtkomst",
+      "lede": "Expressvägen för skript och egna klienter: namn, kunskapsytor och förmågor — nyckeln och adressen visas direkt. Tjänsten blir en vanlig tjänst som kan byggas ut senare.",
+      "submit": "Skapa och publicera",
+      "nameLabel": "Namn",
+      "collectionsLabel": "Kunskapsytor",
+      "noCollections": "Inga kunskapsytor finns ännu — skapa en under Kunskapsytor, eller använd byggaren.",
+      "groupsLabel": "Förmågor",
+      "acknowledge": "Jag förstår att alla som har nyckeln når tjänsten."
+    },
     "explainer": {
       "trigger": "Så hänger tjänsten ihop",
       "title": "Tjänsten är operatörens ansvarsenhet",
@@ -3586,6 +3597,35 @@
       "moreModes": "Fler lägen",
       "channelMenuAria": "Åtgärder för kanalen {label}",
       "rotateChannel": "Rotera nyckel",
+      "diagnoseChannel": "Felsök åtkomst",
+      "diagnoseChannelHint": "Visa exakt vad kanalen når, simulera en användares behörighet och identifiera en nyckel.",
+      "diagnosis": {
+        "title": "Felsök åtkomst",
+        "lede": "Taket löses upp precis som på tråden. Simulera en användares roller och grupper, eller identifiera vilken kanal en nyckel hör till.",
+        "revoked": "Återkallad",
+        "abacActive": "ABAC aktiv",
+        "slice": "Avgränsning: {tags}",
+        "collections": "Kunskapsytor (maskin-till-maskin)",
+        "collectionsSimulated": "Kunskapsytor (simulerad användare)",
+        "noCollections": "Tjänsten deklarerar inga kunskapsytor.",
+        "reason": {
+          "ok": "Nås",
+          "abacNarrowed": "ABAC-avgränsad för denna användare",
+          "clampedEmpty": "Tomt tak — inga anspråk matchade"
+        },
+        "simulatorLabel": "Simulera användare (roller och grupper, kommaseparerade)",
+        "rolesPlaceholder": "Roller, t.ex. hr,ekonomi",
+        "groupsPlaceholder": "Grupper",
+        "simulate": "Simulera",
+        "resetSimulation": "Visa utan användare",
+        "probeLabel": "Identifiera en nyckel (valideras aldrig mot kanalen)",
+        "probeButton": "Identifiera",
+        "probeUnknown": "Nyckeln känns inte igen — felskriven eller återkallad.",
+        "probeThisChannel": "Nyckeln är den här kanalens egen.",
+        "probeOtherService": "Nyckeln hör till en annan tjänst: {slug}.",
+        "probeStandalone": "Nyckeln är giltig men hör inte till någon tjänstekanal.",
+        "loading": "Löser upp taket …"
+      },
       "rotateChannelHint": "Skapar en ny nyckel och visar den en gång. Den tidigare slutar fungera direkt.",
       "rotateChannelConfirmTitle": "Rotera nyckeln för {label}?",
       "rotateChannelConfirmBody": "Den tidigare nyckeln slutar fungera direkt. Den nya visas en gång, spara den på ett säkert ställe.",
@@ -3839,6 +3879,14 @@
           "body": "Publicerar tjänsten som en MCP-kanal: en dedikerad nyckel och en endpoint-URL som valfri AI-klient kan anslutas till. Inget provisioneras nedströms.",
           "membershipNote": "Alla som har nyckeln når tjänstens kunskap. Nyckeln visas en gång vid publicering och kan roteras från tjänstesidan.",
           "acknowledgeLabel": "Jag förstår att alla som har nyckeln når tjänsten."
+        },
+        "publicMcp": {
+          "title": "Publik MCP (utan inloggning)",
+          "body": "Publicerar en anonym endpoint-URL som svarar utan nyckel. Kräver att allt innehåll är klassat som publikt och att tjänsten saknar uppladdningsförmågor.",
+          "warning": "Vem som helst på internet kan anropa kanalen — ingen nyckel, ingen inloggning.",
+          "acknowledge": "Jag förstår att kanalen blir öppen för vem som helst på internet.",
+          "membershipNote": "Ingen åtkomstkontroll sker vid anrop. Att avpublicera kanalen är enda sättet att stänga den.",
+          "acknowledgeLabel": "Jag förstår var användarnas åtkomst styrs."
         },
         "eneo": {
           "body": "Publicera till en Eneo-yta och assistent.",

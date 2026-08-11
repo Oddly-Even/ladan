@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ServiceChip } from "../../_components/service-refs";
 
 export const dynamic = "force-dynamic";
 
@@ -22,12 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * The access matrix — kunskapsytor × åtkomster in one grid, the audit answer
- * to "who can reach what". A filled cell means the space is inside the
- * delivery's collection ceiling (explicitly, or because the delivery has no
- * ceiling and reaches everything). Deliveries with ABAC bindings carry a row
- * badge: their end-users see a narrowed subset of the marked spaces. Cells
- * link to the delivery's Räckvidd tab, where the ceiling is edited.
+ * The access matrix — kunskapsytor × tjänstekanaler in one grid, the audit
+ * answer to "who can reach what". Rows are the live channel grants, labeled by
+ * their owning service when one exists (the ceiling is service policy there,
+ * so cells link to the service's knowledge); standalone grants keep their own
+ * label and link until the endpoint generation is removed. ABAC rows carry a
+ * badge: their end-users see a narrowed subset of the marked spaces.
  */
 export default async function AccessMatrixPage() {
   await requireCan("manage", "ApiKey");
@@ -114,12 +113,13 @@ export default async function AccessMatrixPage() {
                   <th className="bg-background group-hover/row:bg-surface-1 sticky left-0 z-10 border-b py-1.5 pr-3 text-left font-normal">
                     <span className="flex items-center gap-1.5">
                       <Link
-                        href={`/api-keys/${delivery.id}`}
+                        href={
+                          owner ? `/services/${owner.slug}#channels` : `/api-keys/${delivery.id}`
+                        }
                         className="text-foreground hover:text-brand max-w-[12rem] truncate font-medium underline-offset-4 hover:underline"
                       >
-                        {delivery.name}
+                        {owner ? owner.name : delivery.name}
                       </Link>
-                      {owner ? <ServiceChip service={owner} anchor="channels" /> : null}
                       {hasAbac ? (
                         <Tooltip>
                           <TooltipTrigger
@@ -144,7 +144,11 @@ export default async function AccessMatrixPage() {
                       >
                         {inCeiling ? (
                           <Link
-                            href={`/api-keys/${delivery.id}?tab=access`}
+                            href={
+                              owner
+                                ? `/services/${owner.slug}#knowledge`
+                                : `/api-keys/${delivery.id}?tab=access`
+                            }
                             aria-label={t("cellReaches", {
                               delivery: delivery.name,
                               space: space.name,

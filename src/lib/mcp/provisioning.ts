@@ -12,7 +12,6 @@
  * template and is the natural choke point for future cross-cutting
  * concerns (audit, rate-limit, tenant tagging).
  */
-import { eq } from "drizzle-orm";
 import { type DB, db } from "@/lib/db/client";
 import { RUNTIME_SLUG } from "@/lib/runtime/urls";
 import { getSystemMount } from "@/lib/mcp/system-mounts";

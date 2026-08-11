@@ -15,7 +15,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { CloudOff, MoreHorizontal, RefreshCw, Unlink } from "lucide-react";
+import { CloudOff, MoreHorizontal, RefreshCw, Stethoscope, Unlink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -33,6 +33,7 @@ import {
 } from "@/app/actions/services";
 import type { ServiceChannelMode } from "@/lib/schemas/service";
 import { CredentialRevealDialog, type RevealedCredential } from "./credential-reveal-dialog";
+import { ChannelDiagnosisDialog } from "./channel-diagnosis-dialog";
 
 export function ChannelRowMenu({
   slug,
@@ -53,6 +54,7 @@ export function ChannelRowMenu({
   const t = useTranslations("Services.detail");
   const router = useRouter();
   const [confirmDetach, setConfirmDetach] = useState(false);
+  const [diagnosisOpen, setDiagnosisOpen] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [credential, setCredential] = useState<RevealedCredential | null>(null);
@@ -136,6 +138,19 @@ export function ChannelRowMenu({
           }
         />
         <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuItem
+            disabled={busy}
+            onClick={() => setDiagnosisOpen(true)}
+            className="items-start gap-2.5 px-2.5 py-2 whitespace-normal"
+          >
+            <Stethoscope aria-hidden className="mt-0.5 size-4" />
+            <span className="grid gap-0.5">
+              <span className="text-[14px] leading-tight font-medium">{t("diagnoseChannel")}</span>
+              <span className="text-muted-foreground text-[12px] leading-snug">
+                {t("diagnoseChannelHint")}
+              </span>
+            </span>
+          </DropdownMenuItem>
           {mode === "managed_integration" ? (
             <DropdownMenuItem
               disabled={busy || !active}
@@ -196,6 +211,12 @@ export function ChannelRowMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <ChannelDiagnosisDialog
+        slug={slug}
+        apiKeyId={apiKeyId}
+        open={diagnosisOpen}
+        onOpenChange={setDiagnosisOpen}
+      />
       <ConfirmDialog
         open={confirmUnpublish}
         onOpenChange={setConfirmUnpublish}
