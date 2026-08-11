@@ -14,14 +14,18 @@
  *  - Deleting/archiving a service only removes link rows; grants, collections,
  *    endpoints, and downstream resources are never touched.
  */
+import { and, eq, inArray } from "drizzle-orm";
+
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { db } from "@/lib/db/client";
+import { dataSource } from "@/lib/db/schema";
 import { replaceResourceTags } from "@/lib/resource-tags";
 import {
   loadApiKeyWithScope,
   revokeApiKey,
   rotateApiKey,
+  setApiKeyDataSources,
   setApiKeyScope,
 } from "@/lib/auth/api-keys";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
@@ -62,6 +66,7 @@ import type {
   ServiceCreateDraft,
   ServiceCreateFromSetup,
   ServiceProvisionKnowledge,
+  ServiceChannelRestIntake,
   ServicePublishChannel,
   ServiceSaveSetupState,
   ServiceSetContentDefault,
@@ -1143,6 +1148,95 @@ export async function rotateServiceChannelCommand(
         );
       }
       return { detail: await requireService(slug), cleartext: null };
+    },
+  );
+}
+
+/**
+ * Toggle REST intake on a direct-MCP channel: the channel's bearer becomes
+ * valid on the push-ingestion REST surface (`/api/sources/{id}/documents*`),
+ * assigned to push sources feeding the service's knowledge. This is the
+ * sanctioned path for surface changes on a service-owned grant — the generic
+ * grant commands reject them (`GRANT_SERVICE_OWNED`).
+ *
+ * Only `api_key`-credential channels qualify: an SSO or public channel's
+ * bearer is never distributed, so a REST surface on it would be unreachable
+ * (public) or a credential leak (SSO).
+ */
+export async function setServiceChannelRestIntakeCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceChannelRestIntake,
+): Promise<ServiceDetail> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === input.apiKeyId);
+  if (!channel) throw channelNotFound(input.apiKeyId, existing.name);
+  if (channel.grantRevoked) throw channelRevoked(channel.label);
+  if (channel.credentialMode !== "api_key") {
+    throw new ServiceCommandError(
+      "CHANNEL_MODE_INCOMPATIBLE",
+      { channel: channel.label },
+      `channel "${channel.label}" does not use a distributable bearer (${channel.credentialMode}) — REST intake needs an api_key channel`,
+    );
+  }
+  if (input.enabled && !(existing.capabilityScope ?? []).includes("ingest")) {
+    throw new ServiceCommandError(
+      "REST_INTAKE_REQUIRES_INGEST",
+      {},
+      "REST intake requires the service to declare the `ingest` capability — the push API rejects the bearer without it",
+    );
+  }
+
+  const declaredIds = existing.collections.map((c) => c.collectionId);
+  let dataSourceIds: string[] = [];
+  if (input.enabled) {
+    // The assignable universe is the push sources feeding the service's
+    // knowledge — an explicit pick outside it would widen past the declaration.
+    const pushSources =
+      declaredIds.length > 0
+        ? await db
+            .select({ id: dataSource.id, name: dataSource.name })
+            .from(dataSource)
+            .where(and(eq(dataSource.kind, "push"), inArray(dataSource.collectionId, declaredIds)))
+        : [];
+    if (input.dataSourceIds) {
+      const known = new Map(pushSources.map((s) => [s.id, s.name]));
+      for (const id of input.dataSourceIds) {
+        if (!known.has(id)) {
+          throw new ServiceCommandError(
+            "REST_INTAKE_SOURCE_OUT_OF_SCOPE",
+            { source: id },
+            `push source ${id} does not feed any of this service's knowledge spaces`,
+          );
+        }
+      }
+      dataSourceIds = input.dataSourceIds;
+    } else {
+      dataSourceIds = pushSources.map((s) => s.id);
+    }
+  }
+
+  return withAudit(
+    {
+      action: "admin.service.set_channel_rest_intake",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: {
+        slug,
+        apiKeyId: input.apiKeyId,
+        enabled: input.enabled,
+        dataSourceIds,
+      },
+    },
+    async () => {
+      await setApiKeyScope(input.apiKeyId, {
+        surfaces: input.enabled ? ["mcp", "rest"] : ["mcp"],
+      });
+      await setApiKeyDataSources(input.apiKeyId, dataSourceIds);
+      return (await loadServiceBySlug(slug))!;
     },
   );
 }

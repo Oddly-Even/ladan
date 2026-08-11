@@ -317,6 +317,7 @@ import {
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
   rotateServiceChannelCommand,
+  setServiceChannelRestIntakeCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unarchiveServiceCommand,
@@ -329,6 +330,7 @@ import {
   ServiceAttachCollectionSchema,
   ServiceCreateDraftSchema,
   ServiceCreateSchema,
+  ServiceChannelRestIntakeSchema,
   ServiceDetachChannelSchema,
   ServiceDetachCollectionSchema,
   ServiceProvisionKnowledgeSchema,
@@ -1086,6 +1088,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Rotate the credential of channel ${i.apiKeyId} on "${s}" — the previous bearer stops working immediately.`,
     },
     (authz, s, body) => rotateServiceChannelCommand(authz, s, body.apiKeyId),
+  ),
+  pathBodyOp(
+    {
+      name: "set_service_channel_rest_intake",
+      resource: "services",
+      title: "Toggle REST intake on a service channel",
+      description:
+        "Toggle the push-ingestion REST surface on a direct-MCP (api_key) service channel: enabling adds the `rest` surface to the channel's bearer and assigns it the push sources feeding the service's knowledge spaces (all of them, or an explicit subset); disabling removes the surface and clears the assignments. Requires the service to declare the `ingest` capability. SSO and public channels are rejected — their bearers are never distributed.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceChannelRestIntakeSchema,
+    ServiceChannelRestIntakeSchema.shape,
+    {},
+    (authz, s, body) => setServiceChannelRestIntakeCommand(authz, s, body),
   ),
   argOp(
     {

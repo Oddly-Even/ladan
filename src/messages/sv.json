@@ -6186,6 +6186,8 @@
       "accessAckRequired": "Bekräfta var användarnas åtkomst styrs innan tjänsten publiceras.",
       "publicChannelCapability": "En publik kanal kan inte ha uppladdningsförmågor ({capabilities}) — vem som helst på internet skulle kunna ladda upp.",
       "publicChannelSensitivity": "Kunskapsytan \"{collection}\" innehåller material klassat som {level}. En publik kanal kan bara servera innehåll klassat som publikt.",
+      "restIntakeRequiresIngest": "REST-intag kräver att tjänsten har förmågan Underhålla kunskap (ingest) aktiverad.",
+      "restIntakeSourceOutOfScope": "Push-källan \"{source}\" matar inte någon av tjänstens kunskapsytor.",
       "assistantRequired": "Välj en Eneo-assistent, eller aktivera det avancerade valet för publicering endast till ytan.",
       "migrationPurposeRequired": "Ersätt den importerade platshållaren med tjänstens verkliga syfte.",
       "migrationAudienceRequired": "Ange vem tjänsten är till för innan migreringen bekräftas.",

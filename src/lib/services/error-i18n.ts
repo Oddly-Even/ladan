@@ -34,6 +34,8 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   ACCESS_ACK_REQUIRED: "accessAckRequired",
   PUBLIC_CHANNEL_CAPABILITY: "publicChannelCapability",
   PUBLIC_CHANNEL_SENSITIVITY: "publicChannelSensitivity",
+  REST_INTAKE_REQUIRES_INGEST: "restIntakeRequiresIngest",
+  REST_INTAKE_SOURCE_OUT_OF_SCOPE: "restIntakeSourceOutOfScope",
   ASSISTANT_REQUIRED: "assistantRequired",
   MIGRATION_PURPOSE_REQUIRED: "migrationPurposeRequired",
   MIGRATION_AUDIENCE_REQUIRED: "migrationAudienceRequired",

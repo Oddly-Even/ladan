@@ -6186,6 +6186,8 @@
       "accessAckRequired": "Acknowledge where user access is controlled before publishing the service.",
       "publicChannelCapability": "A public channel cannot carry upload capabilities ({capabilities}) — anyone on the internet could upload.",
       "publicChannelSensitivity": "Knowledge space \"{collection}\" carries content classified {level}. A public channel can only serve content classified public.",
+      "restIntakeRequiresIngest": "REST intake requires the service to have the Maintain knowledge (ingest) capability enabled.",
+      "restIntakeSourceOutOfScope": "Push source \"{source}\" does not feed any of the service's knowledge spaces.",
       "assistantRequired": "Choose an Eneo assistant, or explicitly enable the advanced space-only option.",
       "migrationPurposeRequired": "Replace the imported placeholder with the service's real purpose.",
       "migrationAudienceRequired": "Specify who the service is for before confirming the migration.",

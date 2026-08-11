@@ -31,7 +31,7 @@ import { _resetConfigCache } from "@/lib/config";
 import { deleteMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
-import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { createApiKey, getApiKeyDataSources, loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { loadServiceOverview } from "@/lib/services/overview";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -48,6 +48,7 @@ import {
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
   rotateServiceChannelCommand,
+  setServiceChannelRestIntakeCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unpublishServiceChannelCommand,
@@ -857,6 +858,84 @@ describe("direct MCP publication", () => {
     await updateServiceCommand(admin(), slug, { knowledgeTags: null });
     const cleared = await loadApiKeyWithScope(channel.apiKeyId);
     expect(cleared?.knowledgeTags).toBeNull();
+  });
+});
+
+describe("REST intake on a service channel", () => {
+  async function publishedDirectChannel() {
+    const slug = await draftWithKnowledge();
+    await updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "ingest"] });
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    const spaceId = detail.collections[0]!.collectionId;
+    const [push] = await db
+      .insert(dataSource)
+      .values({ collectionId: spaceId, kind: "push", name: "Ärendesystemet", slug: "arenden" })
+      .returning({ id: dataSource.id });
+    return { slug, channel: detail.channels[0]!, pushSourceId: push!.id };
+  }
+
+  it("enable: rest surface + push-source assignment; disable: both cleared", async () => {
+    const { slug, channel, pushSourceId } = await publishedDirectChannel();
+
+    await setServiceChannelRestIntakeCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      enabled: true,
+    });
+    const enabled = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(enabled!.surfaces).toContain("rest");
+    expect(await getApiKeyDataSources(channel.apiKeyId)).toEqual([pushSourceId]);
+
+    await setServiceChannelRestIntakeCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      enabled: false,
+    });
+    const disabled = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(disabled!.surfaces).not.toContain("rest");
+    expect(await getApiKeyDataSources(channel.apiKeyId)).toEqual([]);
+  });
+
+  it("requires the ingest capability — the push API would reject the bearer without it", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    await expect(
+      setServiceChannelRestIntakeCommand(admin(), slug, {
+        apiKeyId: detail.channels[0]!.apiKeyId,
+        enabled: true,
+      }),
+    ).rejects.toThrow(/ingest/);
+  });
+
+  it("refuses a push source outside the service's knowledge", async () => {
+    const { slug, channel } = await publishedDirectChannel();
+    await expect(
+      setServiceChannelRestIntakeCommand(admin(), slug, {
+        apiKeyId: channel.apiKeyId,
+        enabled: true,
+        dataSourceIds: ["99999999-9999-9999-9999-999999999999"],
+      }),
+    ).rejects.toThrow(/does not feed/);
+  });
+
+  it("refuses non-api_key channels — their bearers are never distributed", async () => {
+    // Note: a public channel can never carry `ingest` anyway (publish gate);
+    // the credential-mode rejection fires first and is what this pins.
+    const slug = await draftWithKnowledge();
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "public_mcp", acknowledgePublic: true },
+      acknowledgeAccess: true,
+    });
+    await expect(
+      setServiceChannelRestIntakeCommand(admin(), slug, {
+        apiKeyId: detail.channels[0]!.apiKeyId,
+        enabled: true,
+      }),
+    ).rejects.toThrow(/distributable bearer/);
   });
 });
 

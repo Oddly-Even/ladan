@@ -78,6 +78,8 @@ A managed channel also persists its **publication intent** as the generic `Provi
 
 Besides `direct_mcp` and `integration` destinations, a service can publish a **`public_mcp`** destination: an anonymous channel (`credential_mode: none`) whose runtime URL serves without any credential. It requires its own explicit acknowledgment ("anyone on the internet"), and two gates protect it: the service may declare no session-intake capability (`file_workbench`, `audio`, `ingest`), and every attached knowledge space's high-water content sensitivity must be `public`. The reveal is the URL alone — the channel's grant is an internal enforcement row whose bearer is never shown and never rotated; revoking it is the kill switch. See [runtime-endpoint.md](runtime-endpoint.md) for the wire behavior.
 
+A direct-MCP channel can additionally enable **REST intake** (`set_service_channel_rest_intake`): the channel's bearer becomes valid on the push-ingestion REST surface ([push-ingestion.md](push-ingestion.md)), assigned to the push sources feeding the service's knowledge spaces (all of them, or an explicit subset). It requires the service to declare the `ingest` capability, and it is the sanctioned path for surface changes on a service-owned grant — the generic grant commands reject them. SSO and public channels are refused: their bearers are never distributed.
+
 Channel intent is stored because it cannot safely be inferred from delivery state. A managed publication that has not completed is still a managed channel; it must not appear as direct MCP.
 
 The live destination and sync state remain derived from `grant_target_binding` and the delivery-status resolver. The intent column is what SHOULD be provisioned; the binding is what IS.

@@ -27,6 +27,10 @@ export type ServiceCommandErrorCode =
   | "PUBLIC_CHANNEL_CAPABILITY"
   /** A public (anonymous) channel over content classified above `public`. */
   | "PUBLIC_CHANNEL_SENSITIVITY"
+  /** REST intake needs the service to declare the `ingest` capability. */
+  | "REST_INTAKE_REQUIRES_INGEST"
+  /** REST intake asked for a push source outside the service's knowledge. */
+  | "REST_INTAKE_SOURCE_OUT_OF_SCOPE"
   | "ASSISTANT_REQUIRED"
   | "MIGRATION_PURPOSE_REQUIRED"
   | "MIGRATION_AUDIENCE_REQUIRED"

@@ -246,6 +246,27 @@ export const ServiceRotateChannelSchema = z
   .openapi("ServiceRotateChannel");
 export type ServiceRotateChannel = z.infer<typeof ServiceRotateChannelSchema>;
 
+/**
+ * Toggle REST intake on a direct-MCP channel: the channel's bearer becomes
+ * valid on the push-ingestion REST surface, scoped to push sources feeding the
+ * service's knowledge. The sanctioned path for surface changes on a
+ * service-owned grant (the generic grant commands reject them).
+ */
+export const ServiceChannelRestIntakeSchema = z
+  .object({
+    apiKeyId: z.uuid(),
+    enabled: z.boolean().openapi({
+      description:
+        "true: add the `rest` surface and scope the bearer to the service's push sources; false: remove the surface and clear the push-source assignments.",
+    }),
+    dataSourceIds: z.array(z.uuid()).max(100).optional().openapi({
+      description:
+        "Explicit push sources to assign (must feed the service's knowledge spaces). Omit to assign every push source feeding them.",
+    }),
+  })
+  .openapi("ServiceChannelRestIntake");
+export type ServiceChannelRestIntake = z.infer<typeof ServiceChannelRestIntakeSchema>;
+
 export const ServiceUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
