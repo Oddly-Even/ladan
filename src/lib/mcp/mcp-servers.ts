@@ -11,7 +11,9 @@
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
+import { mcpServer, uploadedFile } from "@/lib/db/schema";
+import { deleteAssetObjects, assetStorageKeysForFiles } from "@/lib/files/asset-store";
+import { s3Storage } from "@/lib/files/storage";
 import {
   narrowCollectionCeilingForSubject,
   resolveApiKey,
@@ -364,13 +366,39 @@ export async function updateMcpServer(
 }
 
 export async function deleteMcpServerBySlug(slug: string): Promise<string | null> {
-  return db.transaction(async (tx) => {
-    const deleted = await tx
-      .delete(mcpServer)
-      .where(eq(mcpServer.slug, slug))
-      .returning({ id: mcpServer.id });
-    return deleted[0]?.id ?? null;
+  // `uploaded_file.mcp_server_id` is a soft reference since the runtime-channel
+  // pivot (the id can be a `service_channel` id with no server row), so the old
+  // FK cascade is an explicit purge here: rows in the transaction, S3 objects
+  // best-effort after commit (mirrors `cleanupExpiredMcpFiles`).
+  const [row] = await db
+    .select({ id: mcpServer.id })
+    .from(mcpServer)
+    .where(eq(mcpServer.slug, slug))
+    .limit(1);
+  if (!row) return null;
+  const files = await db
+    .select({ id: uploadedFile.id, storageKey: uploadedFile.storageKey })
+    .from(uploadedFile)
+    .where(eq(uploadedFile.mcpServerId, row.id));
+  const assetKeys = await assetStorageKeysForFiles(files.map((f) => f.id));
+
+  await db.transaction(async (tx) => {
+    await tx.delete(uploadedFile).where(eq(uploadedFile.mcpServerId, row.id));
+    await tx.delete(mcpServer).where(eq(mcpServer.id, row.id));
   });
+
+  await deleteAssetObjects(assetKeys);
+  for (const f of files) {
+    try {
+      await s3Storage().delete(f.storageKey);
+    } catch (err) {
+      logger.warn(
+        { err, storageKey: f.storageKey, mcpServerId: row.id },
+        "mcp server delete: orphan s3 object (file row already purged)",
+      );
+    }
+  }
+  return row.id;
 }
 
 /**

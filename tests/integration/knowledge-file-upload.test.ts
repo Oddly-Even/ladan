@@ -82,7 +82,7 @@ describe("knowledge template — enable_file_upload", () => {
     });
 
     const file = new File(["Knowledge upload fixture.\n"], "notes.txt", { type: "text/plain" });
-    const result = await performMcpUpload(server.slug, "session-kb", file);
+    const result = await performMcpUpload(server, "session-kb", file);
     expect(result.status).toBe("queued");
 
     const uuid = parseFileRef(result.file_id).uuid;
@@ -116,7 +116,7 @@ describe("knowledge template — enable_file_upload", () => {
       auth: { mode: "none" },
     });
     const audio = new File([new Uint8Array([0, 1, 2, 3])], "clip.mp3", { type: "audio/mpeg" });
-    await expect(performMcpUpload(server.slug, "session-kb", audio)).rejects.toMatchObject({
+    await expect(performMcpUpload(server, "session-kb", audio)).rejects.toMatchObject({
       status: 415,
     });
   });
@@ -136,10 +136,10 @@ describe("knowledge template — enable_file_upload", () => {
       auth: { mode: "none" },
     });
     const file = new File(["x"], "x.txt", { type: "text/plain" });
-    await expect(performMcpUpload(server.slug, "session-kb", file)).rejects.toBeInstanceOf(
+    await expect(performMcpUpload(server, "session-kb", file)).rejects.toBeInstanceOf(
       McpUploadError,
     );
-    await expect(performMcpUpload(server.slug, "session-kb", file)).rejects.toMatchObject({
+    await expect(performMcpUpload(server, "session-kb", file)).rejects.toMatchObject({
       status: 409,
     });
   });
@@ -172,7 +172,7 @@ describe("file-workbench — embedding model follows pinned collections", () => 
       auth: { mode: "none" },
     });
     const file = new File(["pinned fixture\n"], "p.txt", { type: "text/plain" });
-    const result = await performMcpUpload(server.slug, "session-fw", file);
+    const result = await performMcpUpload(server, "session-fw", file);
     const uuid = parseFileRef(result.file_id).uuid;
     const [uploaded] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, uuid));
     expect(uploaded?.embeddingModelId).toBe(model.id); // derived from the collection

@@ -169,9 +169,14 @@ async function ingestOne(
       // one-shot-delete the staged row. `performMcpUploadFromStaging`
       // returns the composite '{name}#{uuid}' — unwrap to the bare UUID
       // for the wait/lookup.
-      const uploaded = await performMcpUploadFromStaging(ctx.mcpServerSlug, sessionId, stagedId, {
-        ...(transcriptionModelId ? { transcriptionModelId } : {}),
-      });
+      // Identity comes from the tool context: `mcpServerId` is the scoping id
+      // (an mcp_server row, or the service_channel id on a runtime channel).
+      const uploaded = await performMcpUploadFromStaging(
+        { id: ctx.mcpServerId, slug: ctx.mcpServerSlug },
+        sessionId,
+        stagedId,
+        { ...(transcriptionModelId ? { transcriptionModelId } : {}) },
+      );
       fileId = parseFileRef(uploaded.file_id).uuid;
       mimeType = uploaded.mime_type;
     } else {
@@ -181,10 +186,15 @@ async function ingestOne(
       // authenticated — the credential is resolved + decrypted server-side and
       // never crosses the model. Non-OWUI URLs resolve to null (unauthenticated).
       const owui = await findConnectionSecretForUrl(rawUrl);
-      const uploaded = await performMcpUploadFromUrl(ctx.mcpServerSlug, sessionId, rawUrl, {
-        ...(owui ? { headers: { authorization: `Bearer ${owui.token}` } } : {}),
-        ...(transcriptionModelId ? { transcriptionModelId } : {}),
-      });
+      const uploaded = await performMcpUploadFromUrl(
+        { id: ctx.mcpServerId, slug: ctx.mcpServerSlug },
+        sessionId,
+        rawUrl,
+        {
+          ...(owui ? { headers: { authorization: `Bearer ${owui.token}` } } : {}),
+          ...(transcriptionModelId ? { transcriptionModelId } : {}),
+        },
+      );
       fileId = parseFileRef(uploaded.file_id).uuid;
       mimeType = uploaded.mime_type;
     }

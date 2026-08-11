@@ -23,7 +23,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog } from "@/lib/db/schema";
+import { auditLog, uploadedFile } from "@/lib/db/schema";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -37,6 +37,8 @@ import { _resetSigningKeyCache } from "@/lib/auth/as/keys";
 import { _resetDiscoveryCache } from "@/lib/auth/oauth/discovery";
 import { _resetConfigCache } from "@/lib/config";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
+import { performMcpUpload } from "@/lib/files/mcp-upload";
+import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import { mintApiKeyForServer } from "../helpers/api-key";
 import { startMockIdp, type MockIdp } from "../helpers/mock-idp";
@@ -54,7 +56,7 @@ afterAll(async () => {
 beforeEach(async () => {
   httpServer ??= await startMcpRouteServer();
   await db.execute(
-    sql`TRUNCATE service, service_channel, service_collection, mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE uploaded_file, service, service_channel, service_collection, mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -537,5 +539,55 @@ describe("an enterprise_oauth channel takes per-user tokens from the embedded AS
       headers: { authorization: `Bearer ${grant.cleartext}` },
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("runtime channel file intake (uploaded_file soft server ref)", () => {
+  it("performMcpUpload keyed by the service_channel id lands scoped to the channel", async () => {
+    // The runtime surface has NO mcp_server row: its slug is the SERVICE slug
+    // and its scoping id is the service_channel id. The upload pipeline must
+    // resolve that identity (pre-fix it looked mcp_server up by slug and
+    // 404'd every runtime-channel ingest_urls call — the Eneo report).
+    const col = await makeCollection("kb");
+    const { service, channel } = await publishChannel({
+      slug: "fil-tjanst",
+      collectionIds: [col.id],
+    });
+
+    const file = new File(["runtime ingest fixture"], "runtime-doc.txt", { type: "text/plain" });
+    const result = await performMcpUpload(
+      { id: channel.id, slug: service.slug },
+      "session-runtime",
+      file,
+    );
+    expect(result.file_id).toContain("runtime-doc.txt");
+    expect(result.expires_at).not.toBeNull();
+
+    const { uuid } = parseFileRef(result.file_id);
+    const [row] = await db
+      .select({
+        mcpServerId: uploadedFile.mcpServerId,
+        embeddingModelId: uploadedFile.embeddingModelId,
+        mcpSessionId: uploadedFile.mcpSessionId,
+      })
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, uuid));
+    expect(row).toBeDefined();
+    // Scoped to the channel id — the same key the session file tools authorize on.
+    expect(row!.mcpServerId).toBe(channel.id);
+    // Runtime intake mirrors runtimeToolDefs: the deployment-default embedding model.
+    expect(row!.embeddingModelId).not.toBeNull();
+    expect(row!.mcpSessionId).toBe("session-runtime");
+  });
+
+  it("an id that is neither a server nor a channel still 404s", async () => {
+    const file = new File(["x"], "nope.txt", { type: "text/plain" });
+    await expect(
+      performMcpUpload(
+        { id: "00000000-0000-0000-0000-000000000000", slug: "grant-chat" },
+        "sess",
+        file,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

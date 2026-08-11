@@ -124,7 +124,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
     // Seed a file under chat A's derived session — exactly what the route computes.
     const sessionA = restSessionKey(keyA.id, "chatA");
     await performMcpUpload(
-      server.slug,
+      server,
       sessionA,
       new File(["hello phase2"], "phase2-doc.txt", { type: "text/plain" }),
     );
@@ -157,7 +157,7 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
 
     const session = restSessionKey(key.id, "chat-xyz");
     await performMcpUpload(
-      server.slug,
+      server,
       session,
       new File(["server-side"], "serverside-doc.txt", { type: "text/plain" }),
     );

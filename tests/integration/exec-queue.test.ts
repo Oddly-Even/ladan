@@ -87,7 +87,7 @@ async function uploadAndGetStorageKey(slug: string): Promise<string> {
     parameterValues: { embedding_model_id: model.id, completion_model_id: chat.id },
   });
   const file = new File([CSV], "t.csv", { type: "text/csv" });
-  const upload = await performMcpUpload(server.slug, `sess-${slug}`, file);
+  const upload = await performMcpUpload(server, `sess-${slug}`, file);
   await processFileIngest(uuidOf(upload.file_id));
   const [row] = await db
     .select({ storageKey: uploadedFile.storageKey })

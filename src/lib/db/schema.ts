@@ -1957,10 +1957,15 @@ export const uploadedFile = pgTable(
      * page was re-crawled this run and no longer links it. Null elsewhere.
      */
     linkedFromUrl: text("linked_from_url"),
-    /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
-    mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
-      onDelete: "cascade",
-    }),
+    /**
+     * Set ⇔ this row is MCP-owned. The owning surface's scoping id: an
+     * `mcp_server` row id on template surfaces, or the `service_channel` id on
+     * a published service's derived runtime endpoint. A SOFT reference (no FK)
+     * because the runtime surface has no `mcp_server` row. Template-server
+     * deletion purges its rows explicitly (`deleteMcpServerBySlug`); runtime
+     * session files always carry `expires_at` and fall to the TTL cleanup.
+     */
+    mcpServerId: uuid("mcp_server_id"),
     /** Client-supplied `Mcp-Session-Id` header value. Opaque scoping label. */
     mcpSessionId: text("mcp_session_id"),
     name: text("name").notNull(),

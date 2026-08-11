@@ -357,7 +357,7 @@ describe("file-workbench Phase 1", () => {
     const text = "The quick brown fox jumps over the lazy dog.\nFile workbench test fixture.\n";
     const file = new File([text], "fixture.txt", { type: "text/plain" });
 
-    const result = await performMcpUpload(server.slug, sessionId, file);
+    const result = await performMcpUpload(server, sessionId, file);
     expect(result.status).toBe("queued");
     expect(result.name).toBe("fixture.txt");
     // The File constructor appends `;charset=utf-8` to text/plain — the
@@ -414,7 +414,7 @@ describe("file-workbench Phase 1", () => {
     const text =
       "The capital of France is Paris.\nWater boils at 100 degrees Celsius at sea level.";
     const file = new File([text], "facts.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -457,7 +457,7 @@ describe("file-workbench Phase 1", () => {
     // Markdown with an embedded image → rehosted to /api/assets at ingest.
     const md = `# Reset guide\n\nPress the button shown below.\n\n![the reset button](data:image/png;base64,${PNG_1PX_B64})`;
     const file = new File([md], "guide.md", { type: "text/markdown" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -503,7 +503,7 @@ describe("file-workbench Phase 1", () => {
 
     const text = "Confidential data for session A.";
     const file = new File([text], "secret.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionA, file);
+    const upload = await performMcpUpload(server, sessionA, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -533,7 +533,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-no-session");
     const text = "anything";
     const file = new File([text], "x.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, "any-session", file);
+    const upload = await performMcpUpload(server, "any-session", file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -563,7 +563,7 @@ describe("file-workbench Phase 1", () => {
       "Earth is the only known planet with abundant liquid water. " +
       "Mars has the largest volcano in the Solar System.";
     const file = new File([text], "planets.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -606,7 +606,7 @@ describe("file-workbench Phase 1", () => {
 
     const md = `# Reset guide\n\nPress the button shown below.\n\n![the reset button](data:image/png;base64,${PNG_1PX_B64})`;
     const file = new File([md], "guide.md", { type: "text/markdown" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -642,7 +642,7 @@ describe("file-workbench Phase 1", () => {
     const sessionB = "session-B";
 
     const file = new File(["confidential"], "x.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionA, file);
+    const upload = await performMcpUpload(server, sessionA, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -667,8 +667,8 @@ describe("file-workbench Phase 1", () => {
 
     const fileA = new File(["alpha"], "a.txt", { type: "text/plain" });
     const fileB = new File(["beta"], "b.txt", { type: "text/plain" });
-    const uploadA = await performMcpUpload(server.slug, sessionA, fileA);
-    const uploadB = await performMcpUpload(server.slug, sessionB, fileB);
+    const uploadA = await performMcpUpload(server, sessionA, fileA);
+    const uploadB = await performMcpUpload(server, sessionB, fileB);
 
     const { client: clientA } = await connectedClient(server.id, server.slug, sessionA);
     const resultA = (await clientA.callTool({ name: "list_files", arguments: {} })) as {
@@ -705,7 +705,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-del");
     const sessionId = "session-del";
     const file = new File(["delete me"], "del.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -742,7 +742,7 @@ describe("file-workbench Phase 1", () => {
     const sessionA = "session-A";
     const sessionB = "session-B";
     const file = new File(["dont delete me"], "x.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionA, file);
+    const upload = await performMcpUpload(server, sessionA, file);
 
     const { client } = await connectedClient(server.id, server.slug, sessionB);
     const result = await client.callTool({
@@ -764,7 +764,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-cleanup");
     const sessionId = "session-cleanup";
     const file = new File(["stale content"], "stale.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -799,7 +799,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-bare-uuid");
     const sessionId = "session-bare-uuid";
     const file = new File(["bare-uuid fixture"], "bare.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -821,7 +821,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-name-mismatch");
     const sessionId = "session-name-mismatch";
     const file = new File(["truth"], "employees.docx", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -843,7 +843,7 @@ describe("file-workbench Phase 1", () => {
     const { server } = await setupServer("workbench-del-mismatch");
     const sessionId = "session-del-mismatch";
     const file = new File(["leave me"], "truth.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     const { client } = await connectedClient(server.id, server.slug, sessionId);
     const tampered = composite(uuidOf(upload.file_id), "wrong.txt");
     const result = await client.callTool({
@@ -868,7 +868,7 @@ describe("file-workbench Phase 1", () => {
     // The string "översikt.pdf" in NFC (precomposed) is what gets stored.
     const nfcName = "översikt.pdf".normalize("NFC");
     const file = new File(["overview"], nfcName, { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
@@ -899,7 +899,7 @@ describe("file-workbench Phase 1", () => {
     // Real-world-ish filename: Swedish, spaces, mixed case, an extension.
     const oddName = "Stöd för OpenTelemetry-loggning.md";
     const file = new File(["slugify fixture"], oddName, { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const upload = await performMcpUpload(server, sessionId, file);
     // The composite slug-portion is lowercase ASCII with dashes — no spaces,
     // no diacritics, but `.md` extension preserved.
     expect(upload.file_id).toMatch(/^stod-for-opentelemetry-loggning\.md#[0-9a-f-]{36}$/);
@@ -962,7 +962,7 @@ describe("file-workbench Phase 1", () => {
   it("rejects audio uploads — transcription is exclusive to the audio-transcription template", async () => {
     const { server } = await setupServer("workbench-no-audio");
     const file = new File(["fake-mp3-bytes"], "meeting.mp3", { type: "audio/mpeg" });
-    await expect(performMcpUpload(server.slug, "session-no-audio", file)).rejects.toMatchObject({
+    await expect(performMcpUpload(server, "session-no-audio", file)).rejects.toMatchObject({
       status: 415,
       name: "McpUploadError",
     });
@@ -1133,7 +1133,7 @@ describe("file-workbench Phase 1", () => {
     });
 
     const file = new File(["x"], "x.txt", { type: "text/plain" });
-    await expect(performMcpUpload(wrongServer.slug, "any-session", file)).rejects.toMatchObject({
+    await expect(performMcpUpload(wrongServer, "any-session", file)).rejects.toMatchObject({
       status: 409,
     });
   });
@@ -1169,7 +1169,7 @@ describe("file-workbench: multi-server disambiguation", () => {
 
     // Ingest a file on server A.
     const file = new File(["Cross-server routing fixture."], "memo.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(serverA.slug, session, file);
+    const upload = await performMcpUpload(serverA, session, file);
     await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });

@@ -125,9 +125,9 @@ async function codeModeClient(serverId: string, slug: string, sessionId: string 
   return client;
 }
 
-async function uploadCsv(slug: string, sessionId: string) {
+async function uploadCsv(server: { id: string; slug: string }, sessionId: string) {
   const file = new File([CSV_FIXTURE], "people.csv", { type: "text/csv" });
-  const upload = await performMcpUpload(slug, sessionId, file);
+  const upload = await performMcpUpload(server, sessionId, file);
   await processFileIngest(uuidOf(upload.file_id));
   return upload;
 }
@@ -146,7 +146,7 @@ describe("file-workbench under code mode (cohesive flow)", () => {
   it("run_code drives codemode.query_table + post-processes the result in JS", async () => {
     const server = await setupServer("fw-code-query");
     const sessionId = "session-code-query";
-    const upload = await uploadCsv(server.slug, sessionId);
+    const upload = await uploadCsv(server, sessionId);
     const client = await codeModeClient(server.id, server.slug, sessionId);
 
     // One program: inspect, run a GROUP BY aggregate via DuckDB, then reduce in
@@ -178,7 +178,7 @@ describe("file-workbench under code mode (cohesive flow)", () => {
 
   it("enforces session-scoped file auth inside run_code (extra.sessionId is forwarded)", async () => {
     const server = await setupServer("fw-code-iso");
-    const upload = await uploadCsv(server.slug, "session-owner");
+    const upload = await uploadCsv(server, "session-owner");
     // A different session must not reach the owner's file from inside run_code.
     const intruder = await codeModeClient(server.id, server.slug, "session-intruder");
     const code = `
