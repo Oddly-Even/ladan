@@ -158,7 +158,7 @@ export default defineMcpTemplate({
         names: { ingest: "ingest_audiofiles" },
         ingestTitle: "Ingest audio files",
         ingestDescription:
-          "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. Ingest only stores the file and probes its metadata — it does NOT transcribe (transcription is billed and starts only when `transcribe` is called). Returns a file_id per URL (composite '{name}#{uuid}'). After ingesting, just confirm the upload to the user — do NOT call transcribe unprompted; wait until they ask for the transcript or about the content. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
+          "Pull one or more audio files (mp3, m4a, wav, …) into this session from URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. Ingest only stores the file and probes its metadata — it does NOT transcribe (transcription is billed and starts only when `transcribe` is called). Returns a file_id per URL (composite '{name}#{uuid}'). After ingesting, just confirm the upload to the user — do NOT call transcribe unprompted; wait until they ask for the transcript or about the content. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
         // Operator-editable copy on top of the auto scope suffix (matches `knowledge`).
         descriptionOverride: { enabled: true, helperGeneration: true },
       }),

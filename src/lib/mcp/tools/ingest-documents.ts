@@ -1,6 +1,7 @@
 /**
  * `ingest_documents` tool kind — **durable** ingestion of files (by URL) into a
- * knowledge Collection. The model passes one or more (signed) HTTPS URLs; Ladan
+ * knowledge Collection. The model passes one or more URLs (typically the signed
+ * download URLs the host mints for attached files); Ladan
  * fetches the bytes server-side (SSRF-guarded) and attaches each as a
  * collection-scoped `uploaded_file`, which the file-ingest worker chunks +
  * embeds so it becomes searchable via `search_knowledge`.
@@ -38,7 +39,7 @@ const MAX_URLS_PER_CALL = 20;
 const DEFAULT_FANOUT_CONCURRENCY = 4;
 
 const DEFAULT_DESCRIPTION =
-  "Add documents to the knowledge base PERMANENTLY by ingesting files from (signed) HTTPS URLs — PDF, DOCX, Markdown, plain text, CSV, XLSX. Use this when the user wants to save attached/linked files into the knowledge collection so they become searchable later (not just for this chat). Each file is fetched server-side, stored, and indexed; it then shows up in search_knowledge. Returns a status per URL. Multiple URLs ingest in parallel; bytes never travel over the tool — only URLs do.";
+  "Add documents to the knowledge base PERMANENTLY by ingesting files from URLs, including the signed URLs the host provides for attached files — PDF, DOCX, Markdown, plain text, CSV, XLSX. Use this when the user wants to save attached/linked files into the knowledge collection so they become searchable later (not just for this chat). Each file is fetched server-side, stored, and indexed; it then shows up in search_knowledge. Returns a status per URL. Multiple URLs ingest in parallel; bytes never travel over the tool — only URLs do.";
 
 export const IngestDocumentsInputSchema = z.object({
   urls: z
@@ -46,7 +47,7 @@ export const IngestDocumentsInputSchema = z.object({
     .min(1)
     .max(MAX_URLS_PER_CALL)
     .describe(
-      `HTTPS URLs of files to add to the knowledge base. Up to ${MAX_URLS_PER_CALL} per call. Order is preserved in the response.`,
+      `URLs of files to add to the knowledge base (signed host URLs for attached files work). Up to ${MAX_URLS_PER_CALL} per call. Order is preserved in the response.`,
     ),
   collection: z
     .string()

@@ -221,7 +221,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   ingest_url: {
     defaultTitle: "Ingest files from URLs",
     defaultDescription:
-      "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — from (signed) HTTPS URLs so you can ask about them with qa/summarize. Returns a file_id per URL usable by qa/summarize/list_files/delete_file in the same session.",
+      "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — from URLs, including the signed URLs the host provides for attached files. Returns a file_id per URL usable by follow-up tools in the same session: qa/summarize for documents, inspect_table/query_table for tabular files.",
     defaultAnnotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -233,7 +233,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         name: "urls",
         type: "string[]",
         required: true,
-        description: "HTTPS URLs to ingest. Up to 20 per call.",
+        description: "URLs to ingest (signed host URLs or self-URLs). Up to 20 per call.",
       },
     ],
   },
@@ -1034,7 +1034,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   ingest_collection_file: {
     defaultTitle: "Add documents to the knowledge base",
     defaultDescription:
-      "Add documents to the knowledge base PERMANENTLY by ingesting files from (signed) HTTPS URLs — PDF, DOCX, Markdown, plain text, CSV, XLSX. Use this when the user wants to save attached/linked files into the knowledge collection so they become searchable later (not just for this chat). Each file is fetched server-side, stored, and indexed; it then shows up in search_knowledge. Returns a status per URL. Multiple URLs ingest in parallel; bytes never travel over the tool — only URLs do.",
+      "Add documents to the knowledge base PERMANENTLY by ingesting files from URLs, including the signed URLs the host provides for attached files — PDF, DOCX, Markdown, plain text, CSV, XLSX. Use this when the user wants to save attached/linked files into the knowledge collection so they become searchable later (not just for this chat). Each file is fetched server-side, stored, and indexed; it then shows up in search_knowledge. Returns a status per URL. Multiple URLs ingest in parallel; bytes never travel over the tool — only URLs do.",
     defaultAnnotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -1047,7 +1047,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         type: "string[]",
         required: true,
         description:
-          "HTTPS URLs of files to add to the knowledge base. Up to 20 per call. Order is preserved in the response.",
+          "URLs of files to add to the knowledge base (signed host URLs for attached files work). Up to 20 per call. Order is preserved in the response.",
       },
       {
         name: "collection",

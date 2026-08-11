@@ -54,7 +54,7 @@ import { findConnectionSecretForUrl } from "@/lib/openwebui/connection";
 export const INGEST_URL_KIND = "ingest_url" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — into this chat session from (signed) HTTPS URLs, so you can ask about them with qa/summarize. Use this when the user attaches or links a file to work with. Returns a file_id per URL (the composite '{name}#{uuid}') to pass verbatim to qa/summarize/list_files/delete_file. Multiple URLs ingest in parallel; bytes never travel over MCP — only URLs do.";
+  "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — into this chat session from URLs, including the signed URLs the host provides for attached files. Use this whenever the user attaches or links a file to work with. Returns a file_id per URL (the composite '{name}#{uuid}') to pass verbatim to the follow-up tools: qa/summarize for documents; for tabular files (CSV, XLSX) ingest first, then analyze with inspect_table/query_table. Multiple URLs ingest in parallel; bytes never travel over MCP — only URLs do.";
 
 const MAX_URLS_PER_CALL = 20;
 const DEFAULT_FANOUT_CONCURRENCY = 4;
@@ -71,7 +71,7 @@ export const IngestUrlsInputSchema = z.object({
     .min(1)
     .max(MAX_URLS_PER_CALL)
     .describe(
-      `HTTPS URLs to ingest. Up to ${MAX_URLS_PER_CALL} per call. Self-URLs short-circuit. Order is preserved in the response.`,
+      `URLs to ingest (signed host URLs for attached files, or self-URLs). Up to ${MAX_URLS_PER_CALL} per call. Self-URLs short-circuit. Order is preserved in the response.`,
     ),
 });
 

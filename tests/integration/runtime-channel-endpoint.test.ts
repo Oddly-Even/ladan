@@ -19,6 +19,8 @@
  * The enterprise_oauth arm lives in enterprise-oauth-e2e.test.ts, which drives
  * the same route through the embedded AS.
  */
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -38,7 +40,9 @@ import { _resetDiscoveryCache } from "@/lib/auth/oauth/discovery";
 import { _resetConfigCache } from "@/lib/config";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
+import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
+import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import { mintApiKeyForServer } from "../helpers/api-key";
 import { startMockIdp, type MockIdp } from "../helpers/mock-idp";
@@ -90,6 +94,43 @@ async function publishChannel(opts: {
   });
   const channel = await attachServiceChannel(svc.id, grant.id, opts.slug, "direct_mcp");
   return { service: svc, grant, channel };
+}
+
+/** Loopback fixture serving a single text file — the "signed host URL" stand-in. */
+async function startTextFileServer(
+  text: string,
+): Promise<{ url: string; close: () => Promise<void> }> {
+  const server: Server = createServer((req, res) => {
+    if (req.url === "/file.txt") {
+      const body = Buffer.from(text, "utf8");
+      res.writeHead(200, { "Content-Type": "text/plain", "Content-Length": String(body.length) });
+      res.end(body);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () =>
+      new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+  };
+}
+
+/** Poll until the upload pipeline has inserted a file row for the surface. */
+async function waitForUploadedFileRow(mcpServerId: string, timeoutMs = 15_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const [row] = await db
+      .select({ id: uploadedFile.id })
+      .from(uploadedFile)
+      .where(eq(uploadedFile.mcpServerId, mcpServerId))
+      .limit(1);
+    if (row) return row.id;
+    if (Date.now() > deadline) throw new Error("uploaded_file row never appeared");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 type JsonRpcCall = { method: string; params?: Record<string, unknown> };
@@ -578,6 +619,64 @@ describe("runtime channel file intake (uploaded_file soft server ref)", () => {
     // Runtime intake mirrors runtimeToolDefs: the deployment-default embedding model.
     expect(row!.embeddingModelId).not.toBeNull();
     expect(row!.mcpSessionId).toBe("session-runtime");
+  });
+
+  it("ingest_urls over the wire returns a composite file_id and scopes the row to the channel", async () => {
+    // The Eneo repro end-to-end: a host hands the model a plain-http download
+    // URL for an attached file, the model calls ingest_urls on the runtime
+    // endpoint. Drives the REAL route handler over HTTP, so the whole chain is
+    // covered — ctx.mcpServerId = service_channel.id threading through the
+    // tool into the upload pipeline (pre-fix: "MCP server <slug> not found").
+    const col = await makeCollection("kb");
+    const { grant, channel } = await publishChannel({
+      slug: "fil-tjanst-http",
+      collectionIds: [col.id],
+    });
+    const url = httpServer.runtimeEndpoint(channel.channelRef);
+    const sid = await openSession(url, grant.cleartext);
+
+    const fixture = await startTextFileServer("Runtime ingest over the wire.\n");
+    try {
+      const callPromise = rpc(
+        url,
+        grant.cleartext,
+        {
+          method: "tools/call",
+          params: { name: "ingest_urls", arguments: { urls: [`${fixture.url}/file.txt`] } },
+        },
+        sid,
+      );
+      // No BullMQ worker runs in tests: once the tool has inserted the pending
+      // row, drive the ingest ourselves so its real waitForFileReady poll
+      // observes the ready flip.
+      const pendingId = await waitForUploadedFileRow(channel.id);
+      await processFileIngest(pendingId, {
+        embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+      });
+
+      const call = await callPromise;
+      expect(call.status).toBe(200);
+      const result = call.body.result as {
+        isError?: boolean;
+        content: Array<{ type: string; text?: string }>;
+      };
+      expect(result.isError).not.toBe(true);
+      const payload = JSON.parse(result.content[0]!.text ?? "{}") as {
+        files: Array<{ file_id: string; status: string }>;
+      };
+      expect(payload.files).toHaveLength(1);
+      expect(payload.files[0]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
+      expect(payload.files[0]!.status).toBe("ready");
+
+      const [row] = await db
+        .select({ mcpServerId: uploadedFile.mcpServerId, status: uploadedFile.status })
+        .from(uploadedFile)
+        .where(eq(uploadedFile.id, parseFileRef(payload.files[0]!.file_id).uuid));
+      expect(row!.mcpServerId).toBe(channel.id);
+      expect(row!.status).toBe("ready");
+    } finally {
+      await fixture.close();
+    }
   });
 
   it("an id that is neither a server nor a channel still 404s", async () => {

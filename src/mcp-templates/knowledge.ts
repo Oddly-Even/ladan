@@ -225,7 +225,7 @@ export default defineMcpTemplate({
       type: "boolean",
       label: "Expose ingest_documents",
       description:
-        "Add an ingest_documents tool that DURABLY adds files to this server's collection from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required.",
+        "Add an ingest_documents tool that DURABLY adds files to this server's collection from URLs (e.g. signed host URLs for attached files) — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required.",
       defaultValue: false,
     },
     groundedness_sample_percent: {
