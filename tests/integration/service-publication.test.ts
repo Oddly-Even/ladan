@@ -32,7 +32,12 @@ import { _resetConfigCache } from "@/lib/config";
 import { createMcpServerFromTemplate, deleteMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
-import { createApiKey, getApiKeyDataSources, loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import {
+  createApiKey,
+  getApiKeyDataSources,
+  loadApiKeyWithScope,
+  setApiKeyScope,
+} from "@/lib/auth/api-keys";
 import { loadServiceOverview } from "@/lib/services/overview";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -43,6 +48,8 @@ import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import {
   attachServiceCollectionCommand,
   confirmServiceMigrationCommand,
+  createDirectServiceCommand,
+  diagnoseServiceChannelCommand,
   createServiceCommand,
   createServiceDraftCommand,
   listServiceMigrationInboxCommand,
@@ -857,6 +864,105 @@ describe("legacy adoption", () => {
     expect(migrated).toHaveLength(1);
     const adopted = await loadServiceBySlug(migrated[0]!.slug);
     expect(adopted?.dcat).toMatchObject({ catalogTitle: "Kommunkatalogen" });
+  });
+});
+
+describe("the direct-access quick create", () => {
+  it("creates and publishes in one call — full service, show-once credential", async () => {
+    // The publish gates still run: the corpus must hold at least one document.
+    await db.insert(uploadedFile).values({
+      collectionId,
+      name: "underlag.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 100,
+      status: "queued",
+      embeddingModelId,
+      storageKey: "tests/direct/underlag.pdf",
+    });
+    const { detail, credential } = await createDirectServiceCommand(admin(), {
+      name: "Skript-nyckeln",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+      acknowledgeAccess: true,
+    });
+    expect(detail.collections.map((c) => c.collectionId)).toEqual([collectionId]);
+    expect(detail.capabilityScope).toEqual(["knowledge"]);
+    expect(detail.channels).toHaveLength(1);
+    expect(detail.channels[0]!.mode).toBe("direct_mcp");
+    expect(credential!.cleartext!.length).toBeGreaterThan(20);
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+  });
+
+  it("runs the same gates as the builder — an api-key caller stays inside its ceiling", async () => {
+    const caller = await createApiKey({
+      name: "smal",
+      collectionIds: [],
+      capabilities: ["management"],
+    });
+    const authz = makeAuthzContext({
+      actorKind: "api-key",
+      actorRef: caller.id,
+      ability: abilityForRole("admin"),
+    });
+    await expect(
+      createDirectServiceCommand(authz, {
+        name: "För bred",
+        collectionIds: [collectionId],
+        capabilities: ["knowledge"],
+        acknowledgeAccess: true,
+      }),
+    ).rejects.toThrow(/outside the minting key/);
+  });
+});
+
+describe("channel diagnosis", () => {
+  it("resolves the wire ceiling, simulates ABAC subjects, and identifies probed bearers", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    const channel = detail.channels[0]!;
+
+    // Machine-to-machine view: everything declared is reachable.
+    const plain = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+    });
+    expect(plain.collections).toHaveLength(1);
+    expect(plain.collections[0]).toMatchObject({ reachable: true, reason: "ok" });
+    expect(plain.abacActive).toBe(false);
+
+    // ABAC bindings on the channel grant: a subject without the role narrows
+    // to nothing (unmappedUserAccess defaults to none).
+    await setApiKeyScope(channel.apiKeyId, {
+      bindings: [{ claimType: "role", claimValue: "hr", tagKey: "hr-content" }],
+    });
+    const outsider = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      subject: { roles: ["ekonomi"], groups: [] },
+    });
+    expect(outsider.abacActive).toBe(true);
+    expect(outsider.collections[0]).toMatchObject({ reachable: false, reason: "clampedEmpty" });
+
+    // Probe: the channel's own bearer vs a foreign one.
+    const own = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      probeBearer: credential!.cleartext!,
+    });
+    expect(own.probe).toMatchObject({ recognised: true, thisChannel: true, serviceSlug: slug });
+
+    const foreign = await createApiKey({ name: "annan", surfaces: ["mcp"] });
+    const other = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      probeBearer: foreign.cleartext,
+    });
+    expect(other.probe).toMatchObject({ recognised: true, thisChannel: false, serviceSlug: null });
+
+    const garbage = await diagnoseServiceChannelCommand(admin(), slug, {
+      apiKeyId: channel.apiKeyId,
+      probeBearer: "ladan_not-a-real-token",
+    });
+    expect(garbage.probe).toMatchObject({ recognised: false, thisChannel: false });
   });
 });
 

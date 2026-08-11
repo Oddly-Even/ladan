@@ -247,6 +247,56 @@ export const ServiceRotateChannelSchema = z
 export type ServiceRotateChannel = z.infer<typeof ServiceRotateChannelSchema>;
 
 /**
+ * The expert shortcut: one call composing draft → knowledge attach →
+ * capabilities → direct-MCP publish, returning the show-once bearer + runtime
+ * URL. The resulting object is a full service (resumable, auditable,
+ * revocable) — this skips the builder's steps, never its gates.
+ */
+export const ServiceDirectCreateSchema = z
+  .object({
+    name: z.string().min(1).max(200),
+    collectionIds: z.array(z.uuid()).max(50).openapi({
+      description:
+        "Existing knowledge spaces the service reaches. May be empty for corpus-free behavior (the publish gates still apply).",
+    }),
+    capabilities: ServiceCapabilitiesSchema.optional(),
+    acknowledgeAccess: z.literal(true).openapi({
+      description: "Confirmation that anyone holding the minted key reaches the service.",
+    }),
+  })
+  .openapi("ServiceDirectCreate");
+export type ServiceDirectCreate = z.infer<typeof ServiceDirectCreateSchema>;
+
+/**
+ * Read-only channel diagnosis — "why can't this bearer see collection X".
+ * Resolves the ceiling exactly as the wire does, optionally narrowed for a
+ * simulated end-user subject, and optionally identifies which channel a
+ * presented bearer actually belongs to (the runtime endpoint deliberately
+ * answers `invalid_token` for wrong-channel bearers, so the console is where
+ * that distinction becomes visible).
+ */
+export const ServiceChannelDiagnoseSchema = z
+  .object({
+    apiKeyId: z.uuid(),
+    subject: z
+      .object({
+        roles: z.array(z.string().min(1).max(120)).max(20),
+        groups: z.array(z.string().min(1).max(120)).max(20),
+      })
+      .optional()
+      .openapi({
+        description:
+          "Simulated end-user claims for the ABAC narrowing preview. Omit for the machine-to-machine view.",
+      }),
+    probeBearer: z.string().min(8).max(200).optional().openapi({
+      description:
+        "A bearer to identify: which grant/channel it belongs to (never validated here).",
+    }),
+  })
+  .openapi("ServiceChannelDiagnose");
+export type ServiceChannelDiagnose = z.infer<typeof ServiceChannelDiagnoseSchema>;
+
+/**
  * Toggle REST intake on a direct-MCP channel: the channel's bearer becomes
  * valid on the push-ingestion REST surface, scoped to push sources feeding the
  * service's knowledge. The sanctioned path for surface changes on a

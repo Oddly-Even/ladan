@@ -317,6 +317,8 @@ import {
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
   rotateServiceChannelCommand,
+  createDirectServiceCommand,
+  diagnoseServiceChannelCommand,
   setServiceChannelRestIntakeCommand,
   setServiceDcatCommand,
   syncServiceChannelCommand,
@@ -331,7 +333,9 @@ import {
   ServiceAttachCollectionSchema,
   ServiceCreateDraftSchema,
   ServiceCreateSchema,
+  ServiceChannelDiagnoseSchema,
   ServiceChannelRestIntakeSchema,
+  ServiceDirectCreateSchema,
   ServiceDetachChannelSchema,
   ServiceDetachCollectionSchema,
   ServiceProvisionKnowledgeSchema,
@@ -842,6 +846,34 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     slug(SERVICE_SLUG),
     { readOnly: true },
     (authz, s) => getServiceCommand(authz, s),
+  ),
+  bodyOp(
+    {
+      name: "create_direct_service",
+      resource: "services",
+      title: "Create direct-access service",
+      description:
+        "The expert shortcut: create a service over existing knowledge spaces and publish a direct-MCP channel in one call — returns the one-time bearer cleartext and the runtime endpoint URL. Composes the same commands the builder runs (draft, attach knowledge, capabilities, publish), so every gate and the caller-ceiling attenuation still apply. Store the returned key immediately; it is shown once.",
+    },
+    ServiceDirectCreateSchema,
+    ServiceDirectCreateSchema.shape,
+    {},
+    (authz, input) => createDirectServiceCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "diagnose_service_channel",
+      resource: "services",
+      title: "Diagnose service channel access",
+      description:
+        "Read-only diagnosis of a channel's effective access — 'why can't this bearer see collection X'. Resolves the ceiling exactly as the wire does, lists each declared knowledge space with a reachability reason (ok / abacNarrowed / clampedEmpty), optionally simulates an end-user's role/group claims through the ABAC narrowing, and optionally identifies which channel a presented bearer belongs to (the runtime endpoint deliberately hides that distinction behind invalid_token).",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceChannelDiagnoseSchema,
+    ServiceChannelDiagnoseSchema.shape,
+    {},
+    (authz, s, body) => diagnoseServiceChannelCommand(authz, s, body),
   ),
   bodyOp(
     {

@@ -26,12 +26,16 @@ import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import { replaceResourceTags } from "@/lib/resource-tags";
 import {
   loadApiKeyWithScope,
+  narrowCollectionCeilingForSubject,
+  resolveApiKey,
+  resolveApiKeyGrant,
   revokeApiKey,
   rotateApiKey,
   setApiKeyDataSources,
   setApiKeyScope,
 } from "@/lib/auth/api-keys";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
+import type { CallerIdentity } from "@/lib/auth/oauth/types";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
@@ -69,7 +73,9 @@ import type {
   ServiceCreateDraft,
   ServiceCreateFromSetup,
   ServiceProvisionKnowledge,
+  ServiceChannelDiagnose,
   ServiceChannelRestIntake,
+  ServiceDirectCreate,
   ServicePublishChannel,
   ServiceSaveSetupState,
   ServiceSetContentDefault,
@@ -1259,6 +1265,144 @@ export async function setServiceChannelRestIntakeCommand(
       return (await loadServiceBySlug(slug))!;
     },
   );
+}
+
+/**
+ * The "Direct access" quick create — one call composing the existing cores:
+ * draft → attach knowledge → declare capabilities → publish a direct-MCP
+ * channel. Every gate the builder enforces still runs (publish gates,
+ * caller-ceiling attenuation, audit per step); this skips steps, not checks.
+ * Returns the show-once credential like a manual publish.
+ */
+export async function createDirectServiceCommand(
+  authz: AuthzContext,
+  input: ServiceDirectCreate,
+): Promise<ServicePublishResult> {
+  authz.require("create", "Service");
+  authz.require("manage", "ApiKey");
+  const draft = await createServiceDraftCommand(authz, { name: input.name });
+  for (const collectionId of input.collectionIds) {
+    await attachServiceCollectionCommand(authz, draft.slug, { collectionId });
+  }
+  if (input.capabilities) {
+    await updateServiceCommand(authz, draft.slug, { capabilities: input.capabilities });
+  }
+  return publishServiceChannelCommand(authz, draft.slug, {
+    destination: { kind: "direct_mcp" },
+    acknowledgeAccess: input.acknowledgeAccess,
+  });
+}
+
+/** One collection row in a channel diagnosis, with the reason it is (un)reachable. */
+export type ChannelDiagnosisCollection = {
+  collectionId: string;
+  name: string;
+  reachable: boolean;
+  /** `ok` | `abacNarrowed` (bindings dropped it for this subject) | `clampedEmpty` (explicit empty ceiling). */
+  reason: "ok" | "abacNarrowed" | "clampedEmpty";
+};
+
+export type ChannelDiagnosis = {
+  channel: { label: string; mode: string; credentialMode: string; revoked: boolean };
+  surfaces: string[];
+  /** Effective capability scope (null = every implicit bundle). */
+  capabilities: string[] | null;
+  knowledgeTags: string[] | null;
+  abacActive: boolean;
+  unmappedUserAccess: string;
+  collections: ChannelDiagnosisCollection[];
+  /** Set when a probe bearer was supplied. */
+  probe?: {
+    recognised: boolean;
+    thisChannel: boolean;
+    /** The owning service of the probed bearer's channel, when any. */
+    serviceSlug: string | null;
+  };
+};
+
+/**
+ * Read-only diagnosis of a channel's effective access — resolves the ceiling
+ * exactly as the wire does (`resolveApiKeyGrant` → ABAC narrowing), optionally
+ * for a simulated end-user subject, and optionally identifies which channel a
+ * presented bearer belongs to. No mutation, no audit.
+ */
+export async function diagnoseServiceChannelCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceChannelDiagnose,
+): Promise<ChannelDiagnosis> {
+  authz.require("read", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  const channel = existing.channels.find((entry) => entry.apiKeyId === input.apiKeyId);
+  if (!channel) throw channelNotFound(input.apiKeyId, existing.name);
+
+  const scope = await loadApiKeyWithScope(input.apiKeyId);
+  const grant = await resolveApiKeyGrant(input.apiKeyId);
+  if (!scope || !grant) throw channelNotFound(input.apiKeyId, existing.name);
+
+  const subject: CallerIdentity | null = input.subject
+    ? {
+        sub: "diagnosis-simulator",
+        email: null,
+        name: null,
+        preferredUsername: null,
+        issuer: "urn:ladan:diagnosis",
+        scopes: [],
+        roles: input.subject.roles,
+        groups: input.subject.groups,
+        tenant: null,
+        assurance: "verified",
+        source: "oauth",
+        raw: {},
+      }
+    : null;
+  const narrowed = await narrowCollectionCeilingForSubject(grant, grant.ceiling, subject);
+
+  const reachableIds = new Set(
+    narrowed.collectionIds ?? existing.collections.map((c) => c.collectionId),
+  );
+  const clampedEmpty = narrowed.collectionIds !== null && narrowed.collectionIds.length === 0;
+  const collections: ChannelDiagnosisCollection[] = existing.collections.map((c) => {
+    const reachable = reachableIds.has(c.collectionId);
+    return {
+      collectionId: c.collectionId,
+      name: c.name,
+      reachable,
+      reason: reachable ? "ok" : clampedEmpty ? "clampedEmpty" : "abacNarrowed",
+    };
+  });
+
+  let probe: ChannelDiagnosis["probe"];
+  if (input.probeBearer) {
+    const resolved = await resolveApiKey(input.probeBearer);
+    if (!resolved) {
+      probe = { recognised: false, thisChannel: false, serviceSlug: null };
+    } else {
+      const owner = await findServiceForGrant(resolved.apiKeyId);
+      probe = {
+        recognised: true,
+        thisChannel: resolved.apiKeyId === input.apiKeyId,
+        serviceSlug: owner?.slug ?? null,
+      };
+    }
+  }
+
+  return {
+    channel: {
+      label: channel.label,
+      mode: channel.mode,
+      credentialMode: channel.credentialMode,
+      revoked: channel.grantRevoked,
+    },
+    surfaces: scope.surfaces,
+    capabilities: grant.ceiling.capabilities,
+    knowledgeTags: grant.ceiling.knowledgeTags ?? null,
+    abacActive: grant.bindings.length > 0,
+    unmappedUserAccess: grant.unmappedUserAccess,
+    collections,
+    ...(probe ? { probe } : {}),
+  };
 }
 
 /**
