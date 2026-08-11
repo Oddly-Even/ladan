@@ -31,6 +31,7 @@ import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import type { SearchHit, SearchDeps } from "@/lib/mcp/search-service";
+import type { FormatFamily } from "@/lib/mcp/format-families";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -214,6 +215,10 @@ const DeepResearchState = Annotation.Root({
   types: Annotation<PageType[] | undefined>(),
   dateFrom: Annotation<string | undefined>(),
   dateTo: Annotation<string | undefined>(),
+  tags: Annotation<string[] | undefined>(),
+  tagCeiling: Annotation<string[] | undefined>(),
+  formats: Annotation<FormatFamily[] | undefined>(),
+  metadata: Annotation<Record<string, string | number | boolean> | undefined>(),
   maxSubQuestions: Annotation<number>(),
   perQuestionTopK: Annotation<number>(),
   maxHopsPerQuestion: Annotation<number>(),
@@ -289,6 +294,10 @@ async function investigateNode(
           types: state.types,
           dateFrom: state.dateFrom,
           dateTo: state.dateTo,
+          tags: state.tags,
+          tagCeiling: state.tagCeiling,
+          formats: state.formats,
+          metadata: state.metadata,
           attribution: state.attribution,
         },
         c.retrieveDeps,
@@ -404,6 +413,12 @@ export type DeepResearchInput = {
   maxHopsPerQuestion: number;
   /** Optional page-type filter (already narrowed against the operator ceiling). */
   types?: PageType[];
+  /** Caller tag narrowing + operator tag slice, forwarded to every inner deep_retrieve. */
+  tags?: string[];
+  tagCeiling?: string[];
+  /** Format-family and metadata filters, forwarded likewise. */
+  formats?: FormatFamily[];
+  metadata?: Record<string, string | number | boolean>;
   /** Optional ISO-8601 content-date bounds, forwarded to each inner search. */
   dateFrom?: string;
   dateTo?: string;
@@ -446,6 +461,10 @@ export async function runDeepResearch(
     types: input.types,
     dateFrom: input.dateFrom,
     dateTo: input.dateTo,
+    tags: input.tags,
+    tagCeiling: input.tagCeiling,
+    formats: input.formats,
+    metadata: input.metadata,
     maxSubQuestions: input.maxSubQuestions,
     perQuestionTopK: input.perQuestionTopK,
     maxHopsPerQuestion: input.maxHopsPerQuestion,

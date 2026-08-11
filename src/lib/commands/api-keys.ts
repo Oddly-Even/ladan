@@ -133,6 +133,22 @@ const SurfacesField = z
     "Where the bearer is valid: 'mcp' (the /mcp endpoints + their OpenAPI projection), 'rest' (upload staging + push data sources).",
   );
 
+/** Content-tag slice of the knowledge axis (avgränsning). */
+const KnowledgeTagsField = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(60)
+      .regex(/^[a-z0-9][a-z0-9-]*$/),
+  )
+  .max(16)
+  .nullable()
+  .optional()
+  .describe(
+    "Restrict the grant's retrieval to content carrying ANY of these vocabulary tag keys (matched on the document or its owning source). Null/omitted/empty = no slice (the whole reachable corpus). Callers of the grant's tools can only narrow further, never widen.",
+  );
+
 const ApiKeyCreateObject = z.object({
   name: NameSchema,
   surfaces: SurfacesField.optional().describe(
@@ -194,6 +210,7 @@ const ApiKeyScopeObject = z.object({
   surfaces: SurfacesField,
   collections: CollectionsField,
   capabilities: CapabilitiesField,
+  knowledgeTags: KnowledgeTagsField,
   bindings: BindingsField,
   unmappedUserAccess: UnmappedUserAccessField,
 });
@@ -470,6 +487,9 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         // the service publish path, which passes `[]` deliberately.
         collectionIds: input.collections ?? null,
         capabilities: input.capabilities ?? null,
+        // The tag slice follows the same full-replace rule: a cleared picker
+        // means "no slice", so absent maps to null.
+        knowledgeTags: input.knowledgeTags ?? null,
         // End-user plane: full replace when present. Editor always sends bindings
         // so clearing them works; omit leaves them untouched.
         bindings: input.bindings,

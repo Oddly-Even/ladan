@@ -27,6 +27,11 @@ export type ToolsForServerOptions = {
    * dropped. Null/absent ⇒ no clamp (unscoped/legacy key, oauth/none, playground).
    */
   collectionCeiling?: string[] | null;
+  /**
+   * The grant's content-tag slice (`api_key.knowledge_tags`). When non-null,
+   * every tag-capable retrieval tool is built with it as its `tags` ceiling.
+   */
+  tagCeiling?: string[] | null;
 };
 
 export async function toolsForMcpServer(
@@ -56,6 +61,6 @@ export async function toolsForMcpServer(
     },
     ctx,
     toolDeps,
-    { collectionCeiling: opts.collectionCeiling ?? null },
+    { collectionCeiling: opts.collectionCeiling ?? null, tagCeiling: opts.tagCeiling ?? null },
   );
 }

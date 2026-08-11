@@ -14,6 +14,10 @@ import type { ServiceRef } from "@/lib/services/relations";
 import { ServiceOwnerNotice } from "../../../_components/service-refs";
 import { ScopeFields, SurfacesField, type CollectionOption } from "../../_components/scope-fields";
 import {
+  KnowledgeSliceField,
+  type KnowledgeSliceOption,
+} from "../../_components/knowledge-slice-field";
+import {
   EndUserAccessCard,
   type AccessBindingRow,
   type AccessFormState,
@@ -39,6 +43,8 @@ export function ApiKeyAccessEditor({
   bindings: initialBindings,
   collectionTagOptions,
   collections,
+  knowledgeTags: initialKnowledgeTags,
+  knowledgeTagOptions,
   reachableCapabilities,
   reachableEndpoints,
   completionModels,
@@ -55,6 +61,10 @@ export function ApiKeyAccessEditor({
   bindings: AccessBindingRow[];
   collectionTagOptions: { key: string; label: string }[];
   collections: CollectionOption[];
+  /** The grant's content-tag slice (avgränsning); null = whole corpus. */
+  knowledgeTags: string[] | null;
+  /** Approved vocabulary options for the slice picker. */
+  knowledgeTagOptions: KnowledgeSliceOption[];
   /** Capabilities a reachable endpoint actually exposes a tool for — drives the "no endpoint exposes this" warning in the picker. */
   reachableCapabilities: Capability[];
   /** Endpoints this grant reaches — when exactly one, the warning offers an inline "enable on it" action. */
@@ -79,6 +89,9 @@ export function ApiKeyAccessEditor({
   );
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
     new Set(initialCapabilities ?? []),
+  );
+  const [knowledgeSlice, setKnowledgeSlice] = useState<Set<string>>(
+    new Set(initialKnowledgeTags ?? []),
   );
   const [access, setAccess] = useState<AccessFormState>({
     unmappedUserAccess: initialUnmappedUserAccess,
@@ -137,6 +150,7 @@ export function ApiKeyAccessEditor({
         surfaces: [...surfaces],
         collections,
         capabilities,
+        knowledgeTags: knowledgeSlice.size > 0 ? [...knowledgeSlice] : null,
         bindings,
         unmappedUserAccess: access.unmappedUserAccess,
       });
@@ -172,6 +186,16 @@ export function ApiKeyAccessEditor({
               reachableEndpoints={reachableEndpoints}
               completionModels={completionModels}
               defaultCompletionModelId={defaultCompletionModelId}
+            />
+
+            <KnowledgeSliceField
+              options={knowledgeTagOptions}
+              selected={knowledgeSlice}
+              onChange={setKnowledgeSlice}
+              // Preview over the picked collections; an empty picker means the
+              // grant is unrestricted, so the count spans the whole deployment.
+              collectionIds={selectedCollections.size > 0 ? [...selectedCollections] : null}
+              disabled={revoked}
             />
           </CardContent>
         </Card>

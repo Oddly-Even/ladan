@@ -526,7 +526,8 @@
         "facet": "Facett",
         "status": "Status",
         "usage": "Använd",
-        "actions": "Åtgärder"
+        "actions": "Åtgärder",
+        "documents": "Dokument"
       }
     },
     "consolidate": {
@@ -4119,7 +4120,8 @@
       "mcpChip": "MCP · {count} verktyg",
       "restChip": "REST",
       "linkedChip": "{label} · kopplad",
-      "emptyWarning": "Ingen yta nås — nyckeln når ingenting"
+      "emptyWarning": "Ingen yta nås — nyckeln når ingenting",
+      "sliceLabel": "Avgränsning"
     },
     "knowledge": {
       "title": "Kunskap",
@@ -4264,6 +4266,16 @@
       "surfaceHelp": {
         "mcp": "MCP-endpointerna (/mcp/…) och deras OpenAPI-projektion — bevisets verktygsyta.",
         "rest": "REST-dataplanet: filuppladdning och push-datakällor."
+      },
+      "knowledgeSlice": {
+        "label": "Avgränsa innehåll",
+        "hint": "Åtkomsten når endast innehåll märkt med någon av taggarna — på dokumentet eller dess källa. Utan val nås hela innehållet.",
+        "everything": "Hela innehållet",
+        "counting": "Räknar matchande dokument …",
+        "matchCount": "≈ {matched} av {total} dokument matchar",
+        "zeroMatch": "Inga dokument bär de här taggarna ännu — tjänsten kommer att svara tomt.",
+        "noVocabulary": "Inga godkända taggar finns ännu.",
+        "noVocabularyLink": "Bygg ordlistan under Taggar"
       }
     },
     "tabs": {

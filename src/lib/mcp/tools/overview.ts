@@ -53,6 +53,17 @@ export const OverviewConfigSchema = z.object({
   completionModelId: z.uuid(),
   /** Operator-fixed page-type ceiling (caps the caller's `filters.types`). */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /** Operator-pinned content-tag slice (ANY-of) — same semantics as `search_knowledge`. */
+  tags: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(60)
+        .regex(/^[a-z0-9][a-z0-9-]*$/),
+    )
+    .min(1)
+    .optional(),
   /** Optional rerank model. When set, the retrieved pool is reranked down to top_k before synthesis. */
   rerankModelId: z.uuid().optional(),
   /**
@@ -262,6 +273,7 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
                 topK,
                 poolK,
                 types: narrowTypes(args.config.types, filters?.types),
+                tagCeiling: args.config.tags,
                 dateFrom: filters?.date_from,
                 dateTo: filters?.date_to,
                 attribution,

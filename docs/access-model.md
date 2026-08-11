@@ -142,6 +142,23 @@ empty ceiling: clearing the picker means "every collection", and maps to `true`.
 every authenticated data endpoint, an empty ceiling to none of them (only the
 capability-axis system endpoints remain).
 
+### The tag slice (avgränsning)
+
+The knowledge axis has an optional second dimension: `api_key.knowledge_tags`,
+an ANY-of set of controlled-vocabulary tag keys ([tagging](tagging.md)). `NULL`
+(the default) means no slice; a non-empty array limits the grant's retrieval to
+content carrying one of the keys, matched on the document or its owning source.
+Reach = collections ∩ tag slice. Every tag-capable retrieval tool built for the
+grant — on the runtime endpoint and on configured endpoints alike — gets the
+slice stamped as its `tags` ceiling, and a caller's `filters.tags` can only
+narrow within it. An empty array normalizes to `NULL` at the write path: "reach
+nothing" is expressed on the collection axis, never here.
+
+This is the one-corpus-many-services mechanism: two service channels over the
+same kunskapsyta, one sliced to `bygglov`, one to `avfall`, with no collection
+split and no content duplication. The access editor's "Avgränsa innehåll"
+picker shows a live document-match count and warns on a zero-match slice.
+
 A grant carries **no configuration** — every axis only narrows access. Model
 selection is a property of the surface that runs the tools: MCP servers pin
 models in their template parameters, and a service channel's runtime endpoint

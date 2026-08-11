@@ -6,6 +6,7 @@ import {
   AddVocabularyEntrySchema,
   ApplyResourceTagsSchema,
   ApplyVocabularySchema,
+  SetDocumentTagsSchema,
   SuggestResourceTagsSchema,
   SuggestVocabularySchema,
 } from "@/lib/schemas/tag-vocabulary";
@@ -14,6 +15,7 @@ import {
   applyResourceTagsCommand,
   applyTagVocabularyCommand,
   deleteTagVocabularyCommand,
+  setDocumentTagsCommand,
   suggestResourceTagsCommand,
   suggestTagVocabularyCommand,
 } from "@/lib/commands/tags";
@@ -92,5 +94,30 @@ export async function applyResourceTagsAction(input: unknown) {
   revalidatePath("/collections");
   revalidatePath("/sources");
   revalidatePath("/crawls");
+  return result;
+}
+
+/**
+ * Live reach preview for a knowledge-tag slice: how many ready documents the
+ * given ANY-of tag set matches (document ∪ owning-source tags) within the
+ * given collections (`null` = whole deployment). Read-only.
+ */
+export async function countTagSliceMatchesAction(
+  keys: string[],
+  collectionIds: string[] | null,
+): Promise<{ matched: number; total: number }> {
+  await requireCan("read", "Source");
+  const { countTagSliceMatches } = await import("@/lib/document-tags");
+  const safeKeys = keys.filter((k) => /^[a-z0-9][a-z0-9-]*$/.test(k)).slice(0, 16);
+  return countTagSliceMatches(safeKeys, collectionIds);
+}
+
+/** Replace one document's operator tags (full desired set; system tags untouched). */
+export async function setDocumentTagsAction(input: unknown) {
+  const result = await setDocumentTagsCommand(
+    await authzFromSession(),
+    SetDocumentTagsSchema.parse(input),
+  );
+  revalidatePath("/sources");
   return result;
 }

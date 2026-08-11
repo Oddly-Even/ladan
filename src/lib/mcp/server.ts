@@ -174,6 +174,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     opts.resolveTools ?? ((ctx, deps, o) => toolsForMcpServer(opts.mcpServerId, ctx, deps, o));
   const allTools = await resolveTools(opts.ctx, toolDeps, {
     collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
+    tagCeiling: opts.access?.keyCeiling?.knowledgeTags ?? null,
   });
   // Capability scope: drop any tool whose kind's bundle the key wasn't granted.
   // Un-bundled kinds (grounding, ask_user) pass through; a null ceiling allows

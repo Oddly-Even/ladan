@@ -723,6 +723,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
           ...(toolDef.authorityFloor ? { authorityFloor: toolDef.authorityFloor } : {}),
           ...(toolDef.noMix ? { noMix: true } : {}),
+          ...(toolDef.tags?.length ? { tags: toolDef.tags } : {}),
         }),
         description: toolDef.description,
         resultUi: toolDef.resultUi ?? false,
@@ -738,6 +739,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
           completionModelId: toolDef.completionModelId,
           ...(toolDef.maxHops !== undefined ? { maxHops: toolDef.maxHops } : {}),
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
+          ...(toolDef.tags?.length ? { tags: toolDef.tags } : {}),
         }),
         description: toolDef.description,
       };
@@ -750,6 +752,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         config: OverviewConfigSchema.parse({
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
+          ...(toolDef.tags?.length ? { tags: toolDef.tags } : {}),
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
           ...(toolDef.groundednessModelId
             ? { groundednessModelId: toolDef.groundednessModelId }
@@ -769,6 +772,7 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         config: DeepResearchConfigSchema.parse({
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
+          ...(toolDef.tags?.length ? { tags: toolDef.tags } : {}),
           ...(toolDef.groundednessModelId
             ? { groundednessModelId: toolDef.groundednessModelId }
             : {}),
@@ -1030,7 +1034,10 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         kind: BROWSE_DOCUMENTS_KIND,
         name: toolDef.name ?? BROWSE_DOCUMENTS_KIND,
         title: toolDef.title,
-        config: BrowseDocumentsConfigSchema.parse({ collectionIds: toolDef.collections }),
+        config: BrowseDocumentsConfigSchema.parse({
+          collectionIds: toolDef.collections,
+          ...(toolDef.tags?.length ? { tags: toolDef.tags } : {}),
+        }),
         description: toolDef.description,
       };
     }
@@ -1488,6 +1495,12 @@ export type MaterializeOptions = {
    * it; a retrieval tool clamped to zero collections is dropped. Null ⇒ no clamp.
    */
   collectionCeiling?: string[] | null;
+  /**
+   * The grant's content-tag slice (`api_key.knowledge_tags`). When non-null,
+   * every tag-capable retrieval tool gets it as its `tags` ceiling — the
+   * caller's `filters.tags` can then only narrow within it. Null ⇒ no slice.
+   */
+  tagCeiling?: string[] | null;
 };
 
 /** Template tool-def kinds that pin a `collections` array (vs qa's `pinnedCollectionIds`). */
@@ -1519,6 +1532,37 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
  * over session-uploaded files), so its `pinnedCollectionIds` is clamped but the
  * tool is never dropped. A `null` ceiling passes the def through untouched.
  */
+/** Template tool-def kinds that accept an operator content-tag slice (`tags`). */
+const TAG_CAPABLE_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
+  "search_knowledge",
+  "deep_retrieve",
+  "overview",
+  "deep_research",
+  "browse_documents",
+]);
+
+/**
+ * Stamp the grant's content-tag slice onto a tag-capable retrieval def. A def
+ * that already carries its own `tags` (a template/endpoint pin) is intersected
+ * with the grant slice — the stricter composition, so neither authority is
+ * widened; an empty intersection drops the tool (nothing reachable), matching
+ * the zero-collections clamp. `null` slice passes the def through untouched.
+ */
+export function stampToolDefTagCeiling(
+  td: TemplateToolDef,
+  tagCeiling: string[] | null,
+): TemplateToolDef | null {
+  if (tagCeiling === null || !TAG_CAPABLE_KINDS.has(td.kind) || !("collections" in td)) return td;
+  const own = "tags" in td ? (td.tags as string[] | undefined) : undefined;
+  // The spread widens the discriminated union, so re-assert the def type —
+  // the kind guard above restricts this to defs that carry `tags`.
+  if (!own || own.length === 0) return { ...td, tags: tagCeiling } as TemplateToolDef;
+  const slice = new Set(tagCeiling);
+  const both = own.filter((k) => slice.has(k));
+  if (both.length === 0) return null;
+  return { ...td, tags: both } as TemplateToolDef;
+}
+
 export function clampToolDefCollections(
   td: TemplateToolDef,
   ceiling: string[] | null,
@@ -1557,9 +1601,11 @@ export async function materializeServerTools(
     server.parameterValues ?? {},
   );
   const ceiling = opts.collectionCeiling ?? null;
+  const tagCeiling = opts.tagCeiling ?? null;
   const toolDefs = template
     .materialize(resolved)
     .map((td) => clampToolDefCollections(td, ceiling))
+    .map((td) => (td === null ? null : stampToolDefTagCeiling(td, tagCeiling)))
     .filter((td): td is TemplateToolDef => td !== null);
   const scope = serverCollectionScope(template, resolved, collectionMeta);
   return buildToolDefinitions(toolDefs, ctx, toolDeps, {

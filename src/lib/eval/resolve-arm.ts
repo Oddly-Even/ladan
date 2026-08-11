@@ -75,6 +75,8 @@ async function embeddingModelForCollections(collectionIds: string[]): Promise<st
 type ToolFields = {
   collectionIds: string[];
   types?: readonly string[];
+  /** Endpoint-config content-tag slice (the operator pin). */
+  tags?: readonly string[];
   rerankModelId?: string;
   completionModelId?: string;
   maxHops?: number;
@@ -88,12 +90,14 @@ function fieldsFor(mc: MaterializedToolConfig, tool: EvalToolKind): ToolFields |
       return {
         collectionIds: mc.config.collectionIds,
         types: mc.config.types,
+        tags: mc.config.tags,
         rerankModelId: mc.config.rerankModelId,
       };
     case "deep_retrieve":
       return {
         collectionIds: mc.config.collectionIds,
         types: mc.config.types,
+        tags: mc.config.tags,
         rerankModelId: mc.config.rerankModelId,
         completionModelId: mc.config.completionModelId,
         maxHops: mc.config.maxHops,
@@ -102,6 +106,7 @@ function fieldsFor(mc: MaterializedToolConfig, tool: EvalToolKind): ToolFields |
       return {
         collectionIds: mc.config.collectionIds,
         types: mc.config.types,
+        tags: mc.config.tags,
         rerankModelId: mc.config.rerankModelId,
         completionModelId: mc.config.completionModelId,
       };
@@ -109,6 +114,7 @@ function fieldsFor(mc: MaterializedToolConfig, tool: EvalToolKind): ToolFields |
       return {
         collectionIds: mc.config.collectionIds,
         types: mc.config.types,
+        tags: mc.config.tags,
         completionModelId: mc.config.completionModelId,
       };
     default:
@@ -256,10 +262,28 @@ async function resolveRuntimeToolArm(arm: EvalArm, apiKeyId: string): Promise<Re
     mode: p.mode ?? "broad",
     topK: p.topK ?? DEFAULT_TOP_K[arm.tool],
     types: p.types ?? null,
+    tags: p.tags ?? null,
+    formats: p.formats ?? null,
+    tagCeiling: ceiling.knowledgeTags ?? null,
     maxHops: p.maxHops ?? 3,
     rerankModelId: "rerankOverride" in p ? (p.rerankOverride ?? null) : null,
     completionModelId: arm.tool === "search_knowledge" ? null : models.completionModelId,
   };
+}
+
+/**
+ * Compose the endpoint config's tag pin with the grant's knowledge-tag slice —
+ * the same stricter-intersection rule as `stampToolDefTagCeiling`, so an eval
+ * arm resolves exactly what the live wire would enforce.
+ */
+function resolveTagCeiling(
+  configTags: readonly string[] | undefined,
+  grantSlice: string[] | null,
+): string[] | null {
+  if (!configTags || configTags.length === 0) return grantSlice;
+  if (!grantSlice) return [...configTags];
+  const slice = new Set(grantSlice);
+  return configTags.filter((k) => slice.has(k));
 }
 
 async function generatedSteeringPrompt(
@@ -354,6 +378,9 @@ async function resolveToolArm(arm: EvalArm): Promise<ResolvedArm> {
     mode: p.mode ?? "broad",
     topK: p.topK ?? DEFAULT_TOP_K[arm.tool],
     types: p.types ?? (fields.types as ResolvedArm["types"]) ?? null,
+    tags: p.tags ?? null,
+    formats: p.formats ?? null,
+    tagCeiling: resolveTagCeiling(fields.tags, ceiling.knowledgeTags ?? null),
     maxHops: p.maxHops ?? fields.maxHops ?? 3,
     rerankModelId,
     completionModelId: fields.completionModelId ?? null,

@@ -29,6 +29,7 @@ import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import { KNOWLEDGE_TOOL_KINDS } from "@/lib/eval/tool-categories";
 import type { PreviewHit } from "@/lib/eval/types";
 import { loadConfig } from "@/lib/config";
+import { FORMAT_FAMILY_VALUES } from "@/lib/mcp/format-families";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
 import { loadRecipeOverrides } from "@/lib/recipes/store";
 import { argsFromBody } from "@/lib/recipes/args";
@@ -55,6 +56,18 @@ const ToolArmSchema = z.object({
       mode: z.enum(["precise", "broad"]).optional(),
       topK: z.number().int().min(1).max(25).optional(),
       types: z.array(PAGE_TYPE).min(1).nullish(),
+      tags: z
+        .array(
+          z
+            .string()
+            .min(1)
+            .max(60)
+            .regex(/^[a-z0-9][a-z0-9-]*$/),
+        )
+        .min(1)
+        .max(16)
+        .nullish(),
+      formats: z.array(z.enum(FORMAT_FAMILY_VALUES)).min(1).nullish(),
       maxHops: z.number().int().min(1).max(5).optional(),
       rerankOverride: z.uuid().nullish(),
     })

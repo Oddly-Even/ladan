@@ -94,6 +94,12 @@ export type ApiKeyWithScope = ApiKeyPublic & {
   collectionIds: string[] | null;
   /** Capability ceiling. `null` ⇒ all capabilities; otherwise the granted bundles. */
   capabilities: Capability[] | null;
+  /**
+   * Content-tag slice of the knowledge axis (avgränsning). `null` ⇒ no slice
+   * (the whole reachable corpus). Non-empty ⇒ retrieval is limited to content
+   * carrying ANY of these vocabulary keys (document or owning source).
+   */
+  knowledgeTags: string[] | null;
   /** Freeform tags from `resource_tag` (`resourceType='api_key'`). */
   tags: ApiKeyTag[];
   /** ABAC role/group → collection-tag bindings. Empty ⇒ ABAC inactive for this grant. */
@@ -136,6 +142,12 @@ type ListPage = { offset: number; limit: number };
 export type ApiKeyCeiling = {
   collectionIds: string[] | null;
   capabilities: Capability[] | null;
+  /**
+   * Content-tag slice of the knowledge axis (`api_key.knowledge_tags`):
+   * ANY-of vocabulary keys, `null`/absent ⇒ no slice. Stamped onto every
+   * tag-capable retrieval tool as its `tags` ceiling at build time.
+   */
+  knowledgeTags?: string[] | null;
 };
 
 export type ApiKeyWithCleartext = ApiKeyPublic & {
@@ -666,6 +678,7 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
     .select({
       capabilityScope: apiKey.capabilityScope,
       collectionsUnrestricted: apiKey.collectionsUnrestricted,
+      knowledgeTags: apiKey.knowledgeTags,
     })
     .from(apiKey)
     .where(eq(apiKey.id, apiKeyId))
@@ -677,6 +690,7 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
   return {
     collectionIds: row?.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
     capabilities: row?.capabilityScope ?? null,
+    knowledgeTags: row?.knowledgeTags?.length ? row.knowledgeTags : null,
   };
 }
 
@@ -717,6 +731,7 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
     .select({
       capabilityScope: apiKey.capabilityScope,
       collectionsUnrestricted: apiKey.collectionsUnrestricted,
+      knowledgeTags: apiKey.knowledgeTags,
       unmappedUserAccess: apiKey.unmappedUserAccess,
     })
     .from(apiKey)
@@ -736,6 +751,7 @@ export async function resolveApiKeyGrant(apiKeyId: string): Promise<ApiKeyGrant 
     ceiling: {
       collectionIds: row.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
       capabilities: row.capabilityScope ?? null,
+      knowledgeTags: row.knowledgeTags?.length ? row.knowledgeTags : null,
     },
     bindings: bindingRows,
     unmappedUserAccess: row.unmappedUserAccess,
@@ -835,6 +851,13 @@ export async function setApiKeyScope(
      * capabilities). **Omit** (`undefined`) to leave the column untouched.
      */
     capabilities?: Capability[] | null;
+    /**
+     * Content-tag slice (avgränsning) — full replace when provided. `null` OR
+     * `[]` ⇒ no slice (whole reachable corpus; empty normalizes to NULL — an
+     * empty reach is expressed on the collection axis). **Omit** to leave
+     * untouched.
+     */
+    knowledgeTags?: string[] | null;
     /** ABAC bindings — full replace when provided ([] clears). Omit to leave untouched. */
     bindings?: ApiKeyUserBinding[];
     /** Unmapped-user fallback. Omit to leave untouched. */
@@ -854,6 +877,10 @@ export async function setApiKeyScope(
       // scalar — rewrite both together or `[]` would read as unrestricted.
       ...(scope.collectionIds !== undefined
         ? { collectionsUnrestricted: scope.collectionIds === null }
+        : {}),
+      // Only rewrite the tag slice when the caller passed it ([] ⇒ NULL).
+      ...(scope.knowledgeTags !== undefined
+        ? { knowledgeTags: scope.knowledgeTags?.length ? scope.knowledgeTags : null }
         : {}),
       // Only rewrite the unmapped-user fallback when the caller passed it.
       ...unmappedUserAccessPatch(scope.unmappedUserAccess),
@@ -903,6 +930,7 @@ export async function setApiKeyScope(
       ...publicShape(updated),
       collectionIds: updated.collectionsUnrestricted ? null : collRows.map((r) => r.collectionId),
       capabilities: updated.capabilityScope ?? null,
+      knowledgeTags: updated.knowledgeTags?.length ? updated.knowledgeTags : null,
       tags: tagRows,
       bindings: bindingRows,
     };

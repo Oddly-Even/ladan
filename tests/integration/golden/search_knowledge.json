@@ -87,6 +87,58 @@
               "approved",
               "contractual_or_legal"
             ]
+          },
+          "tags": {
+            "description": "Restrict to content carrying ANY of these tag keys (controlled vocabulary, e.g. [\"bygglov\",\"avgifter\"]). Matches tags on the document or its source. Narrows within the tool's configured tag slice when one is set. Unknown keys simply match nothing.",
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            }
+          },
+          "formats": {
+            "description": "Restrict to document formats, e.g. [\"pdf\"] to find forms and official documents, [\"html\"] for web pages. Families map to concrete MIME types server-side.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "word",
+                "excel",
+                "powerpoint",
+                "html",
+                "markdown",
+                "text"
+              ]
+            }
+          },
+          "metadata": {
+            "description": "Key/value filter over document metadata supplied at ingest (push payloads, crawler signals), e.g. {\"department\": \"miljö\"}. ALL pairs must match. Documents without that metadata are excluded.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
           }
         }
       }

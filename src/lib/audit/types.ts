@@ -108,6 +108,7 @@ export type AuditAction =
   | "data_source.document.bulk_upsert"
   | "data_source.document.delete"
   | "data_source.document.rename"
+  | "data_source.document.set_tags"
   | "data_source.document.sync_sweep"
   | "data_source.curated.import"
   | "data_source.curated.export"

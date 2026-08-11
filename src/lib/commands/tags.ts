@@ -39,11 +39,16 @@ import {
   type ApplyResourceTags,
   type ApplyVocabulary,
   type ResourceTagProposal,
+  type SetDocumentTags,
   type SuggestResourceTags,
   type SuggestVocabulary,
   type TaggableResourceType,
   type VocabularyProposal,
 } from "@/lib/schemas/tag-vocabulary";
+import { partitionApprovedTagKeys, replaceDocumentTags } from "@/lib/document-tags";
+import { db } from "@/lib/db/client";
+import { sourceDocument } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { actorFields } from "./audit";
 import { setCollectionTagsCommand } from "./collections";
 import { setSourceTagsCommand } from "./sources";
@@ -478,6 +483,46 @@ export async function applyResourceTagsCommand(
   }
 
   return { applied: pairs.length };
+}
+
+// ---------------------------------------------------------------------------
+// Document tags — set (per-document grain)
+// ---------------------------------------------------------------------------
+
+export type SetDocumentTagsResult = { applied: number; ignored: string[] };
+
+/**
+ * Replace one document's OPERATOR (`user`) tags wholesale — the per-document
+ * tag editor and the `set_document_tags` MCP op. Pipeline (`system`) tags from
+ * push payloads / curated frontmatter are untouched, so an operator edit and a
+ * re-sync never clobber each other. Unapproved keys are dropped and reported.
+ */
+export async function setDocumentTagsCommand(
+  authz: AuthzContext,
+  input: SetDocumentTags,
+): Promise<SetDocumentTagsResult> {
+  authz.require("update", "Source");
+  const [doc] = await db
+    .select({ id: sourceDocument.id })
+    .from(sourceDocument)
+    .where(eq(sourceDocument.id, input.documentId))
+    .limit(1);
+  if (!doc) throw new Error(`document ${input.documentId} not found`);
+
+  const { approved, ignored } = await partitionApprovedTagKeys(input.keys);
+  return withAudit(
+    {
+      action: "data_source.document.set_tags",
+      ...actorFields(authz),
+      targetType: "source_document",
+      targetId: input.documentId,
+      params: { documentId: input.documentId, keys: approved, ignored },
+    },
+    async () => {
+      await replaceDocumentTags(input.documentId, approved, "user");
+      return { applied: approved.length, ignored };
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------

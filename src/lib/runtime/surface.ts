@@ -34,6 +34,7 @@ import {
   buildCorpusScopeSuffix,
   buildServerScopeSuffix,
   buildToolDefinitions,
+  stampToolDefTagCeiling,
   type CollectionScopeInfo,
 } from "@/lib/mcp/templates/materialize";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
@@ -165,7 +166,17 @@ export function runtimeToolResolver(
   models: RuntimeToolModels,
 ): NonNullable<CreateMcpServerOptions["resolveTools"]> {
   return async (ctx, toolDeps, opts) => {
-    const { defs, collectionScope } = await runtimeToolDefs(opts.collectionCeiling ?? null, models);
+    const { defs: rawDefs, collectionScope } = await runtimeToolDefs(
+      opts.collectionCeiling ?? null,
+      models,
+    );
+    // The grant's content-tag slice (avgränsning) — stamped the same way the
+    // template path does it, so both surfaces enforce the knowledge axis
+    // identically. Tag-capable retrieval tools get it as their `tags` ceiling.
+    const tagCeiling = opts.tagCeiling ?? null;
+    const defs = rawDefs
+      .map((d) => stampToolDefTagCeiling(d, tagCeiling))
+      .filter((d): d is TemplateToolDef => d !== null);
     return buildToolDefinitions(defs, ctx, toolDeps, {
       scopeSuffix: buildServerScopeSuffix(
         ctx.mcpServerSlug,

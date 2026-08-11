@@ -12,6 +12,7 @@
  * actually deployed, not a hypothetical retrieval config. See `resolve-arm.ts`.
  */
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { FormatFamily } from "@/lib/mcp/format-families";
 import type { SearchHit } from "@/lib/mcp/search-service";
 
 export type { SearchHit };
@@ -69,6 +70,10 @@ export type EvalArmParams = {
   topK?: number;
   /** Restrict to these page types (within the endpoint's own ceiling). */
   types?: PageType[] | null;
+  /** Caller-side content-tag filter (ANY-of vocabulary keys) — A/B a tag slice. */
+  tags?: string[] | null;
+  /** Caller-side format-family filter (`pdf`, `word`, …). */
+  formats?: FormatFamily[] | null;
   /** `deep_retrieve` only — max retrieval rounds. */
   maxHops?: number;
   /** `null` forces rerank off; `undefined` inherits the endpoint's binding. */
@@ -129,6 +134,11 @@ export type ResolvedArm = {
   mode: "precise" | "broad";
   topK: number;
   types?: PageType[] | null;
+  /** Caller-side tag narrowing under test; the grant/endpoint tag slice applies separately. */
+  tags?: string[] | null;
+  formats?: FormatFamily[] | null;
+  /** The resolved tag slice (grant `knowledge_tags` / endpoint config `tags`). */
+  tagCeiling?: string[] | null;
   maxHops: number;
   /** From the endpoint binding (or the arm's rerankOverride). null when off. */
   rerankModelId: string | null;

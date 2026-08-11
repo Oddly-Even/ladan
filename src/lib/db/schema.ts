@@ -974,6 +974,18 @@ export const apiKey = pgTable(
      */
     collectionsUnrestricted: boolean("collections_unrestricted").notNull().default(false),
     /**
+     * Content-tag slice of the knowledge axis (avgränsning): controlled-
+     * vocabulary keys the grant's retrieval is limited to, ANY-of, matched on
+     * the document OR its owning source. `NULL` ⇒ no slice (the whole reachable
+     * corpus — the default and the common case). Composes WITH the collection
+     * ceiling: reach = collections ∩ tag slice. Threaded as the `tags` ceiling
+     * on every tag-capable retrieval tool (`stampToolDefTagCeiling`), where the
+     * caller's `filters.tags` may only narrow within it. An empty array is
+     * normalized to NULL at the write path — "empty slice" (reach nothing) is
+     * expressed on the collection axis, not here.
+     */
+    knowledgeTags: text("knowledge_tags").array(),
+    /**
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
@@ -1527,6 +1539,13 @@ export const sourceDocument = pgTable(
     index("source_document_pii_matches_gin")
       .using("gin", t.piiMatches.op("jsonb_path_ops"))
       .where(sql`pii_matches IS NOT NULL AND pii_matches <> '{}'::jsonb`),
+    // Backs the caller-supplied `filters.metadata` containment probe
+    // (`metadata @> '{"department": "miljö"}'`) in search/browse. Same shape as
+    // the PII register index above: `jsonb_path_ops` because `@>` is the only
+    // operator, partial because many rows carry no metadata.
+    index("source_document_metadata_gin")
+      .using("gin", t.metadata.op("jsonb_path_ops"))
+      .where(sql`metadata IS NOT NULL`),
     index("source_document_collection_status_idx").on(t.collectionId, t.status),
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
@@ -1845,6 +1864,39 @@ export const tagVocabulary = pgTable(
   (t) => [
     uniqueIndex("tag_vocabulary_key_uq").on(t.key),
     index("tag_vocabulary_status_idx").on(t.status),
+  ],
+);
+
+/**
+ * Per-document content tags — the document-grain sibling of `resource_tag`.
+ * A dedicated junction (real FK, cascade) instead of the polymorphic table:
+ * documents number in the hundreds of thousands, so orphan rows and the
+ * denormalized per-row label `resource_tag` tolerates would be real costs here.
+ * Keys come from the controlled vocabulary (`tag_vocabulary`, `approved` only);
+ * labels are resolved through it at read time. Deliberately OUTSIDE
+ * `content_hash`/`index_hash` (like `authority_tier`), so retagging never
+ * re-chunks or re-embeds. The search-time tag filter matches a document when
+ * it or its owning source (`resource_tag` on `data_source`/`crawl_source`,
+ * scope `content`) carries the key.
+ */
+export const sourceDocumentTag = pgTable(
+  "source_document_tag",
+  {
+    sourceDocumentId: uuid("source_document_id")
+      .references(() => sourceDocument.id, { onDelete: "cascade" })
+      .notNull(),
+    /** Canonical vocabulary key — same regex as `resource_tag.key`. */
+    key: text("key").notNull(),
+    /** Who applied it: a pipeline (`system`: push payloads, curated frontmatter) or an operator (`user`). */
+    kind: text("kind", { enum: ["system", "user"] })
+      .notNull()
+      .default("user"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceDocumentId, t.key] }),
+    // Backs the search-time `key = ANY(...)` EXISTS probe and per-tag match counts.
+    index("source_document_tag_key_idx").on(t.key, t.sourceDocumentId),
   ],
 );
 

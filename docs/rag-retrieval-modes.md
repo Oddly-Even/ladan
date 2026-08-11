@@ -180,6 +180,20 @@ Every Collection holds several source kinds: `web_page`, `file`, `document`, `e_
 
 The ceiling is authoritative: a caller filter that lands fully outside it is ignored (the ceiling wins) rather than returning nothing. The same rule applies to both `search_knowledge` and `deep_retrieve` (`resolveSearchParams()` / `narrowTypes()`).
 
+## Filtering by tags, format, and metadata
+
+Three more filter axes narrow retrieval before ranking. All compile into the same per-table WHERE clause as the type/date/path/authority filters, so excluded documents never enter the kNN candidate set.
+
+- **`filters.tags`** — ANY-of over controlled-vocabulary keys ([tagging](tagging.md)). A document matches when it carries the tag itself (`source_document_tag`, written by push payloads, curated frontmatter, or the `set_document_tags` operator command) **or** when its owning source carries it (`resource_tag` on the data source or crawl source, scope `content`). The union means source-level tagging works from day one: tag a crawl source `bygglov` and every page it owns is filterable immediately. Unknown keys match nothing.
+- **`filters.formats`** — document-format families (`pdf`, `word`, `excel`, `powerpoint`, `html`, `markdown`, `text`), mapped to concrete `mime_type` values server-side so an LLM caller never has to produce a raw MIME string. `["pdf"]` is the "find the application form" filter.
+- **`filters.metadata`** — up to 8 key/value pairs matched against `source_document.metadata` by indexed jsonb containment (ALL pairs must match). This is how structured fields from push integrations (department, case type, diarienummer) become searchable dimensions with no schema change per field.
+
+`search_knowledge`, `deep_retrieve`, and `research` accept all three; `browse_documents` accepts `tags` and `formats`.
+
+**The tag slice (avgränsning).** Tags also exist as an operator-side pin. A grant's knowledge axis carries an optional `knowledge_tags` slice (`api_key.knowledge_tags`): when set, every tag-capable retrieval tool built for that grant gets the slice as its `tags` ceiling, and a caller's `filters.tags` can only narrow within it. Reach = collections ∩ tag slice. This is how one corpus serves many differently-scoped services without splitting collections: two channels over the same kunskapsyta, one sliced to `bygglov`, one to `avfall`. The access editor shows a live match count when picking the slice, and warns when the selection matches zero documents. Configured (specialist) endpoints can pin the same `tags` field in tool config; when both a config pin and a grant slice exist they intersect (the stricter composition). Unlike `types` there is no fallback-to-ceiling: a caller tag set disjoint from the slice returns nothing, which is honest.
+
+Source: `tagsFilter()`, `formatsFilter()`, `metadataFilter()` in `src/lib/mcp/search-service.ts`, `src/lib/mcp/format-families.ts`, `stampToolDefTagCeiling()` in `src/lib/mcp/templates/materialize.ts`, `src/lib/document-tags.ts`.
+
 ## Temporal filtering and recency
 
 "Senaste om X", "vad är nytt sedan förra veckan", "X under det senaste året": recency questions need retrieval to filter and order by _when the content is from_, not by relevance alone. Ladan answers these from a single sortable column, **`source_document.effective_date`**.
@@ -211,6 +225,10 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 | Sharper ordering on precise / deep results                  | enable a rerank model            |
 | A trust score on a synthesized answer (flag hallucinations) | enable a groundedness model      |
 | To restrict a tool to certain source kinds                  | `types` config / `filters.types` |
+| Only content on a subject (tagged)                          | `filters.tags`                   |
+| Only certain document formats (forms → PDF)                 | `filters.formats`                |
+| Only content matching ingest metadata (department, …)       | `filters.metadata`               |
+| One corpus, many differently-scoped services                | grant `knowledge_tags` slice     |
 | The latest / most recent content on a topic                 | `sort: recency`                  |
 | Results from a specific time window                         | `filters.date_from` / `date_to`  |
 

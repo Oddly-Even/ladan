@@ -40,7 +40,7 @@ curl -X POST "$LADAN/api/sources/$SOURCE_ID/documents" \
   -d '{"externalId":"case-4711","title":"Case 4711","uri":"crm://case/4711","text":"..."}'
 ```
 
-Body: `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Optional `title`, `uri`, `mimeType`, a `path` array (folder breadcrumb, see [Folder hierarchy](#folder-hierarchy)), and a free-form `metadata` object (article or Dublin Core dates in `metadata` set the document's sortable effective date). Returns `202` with `{ id, externalId, status }` where status is `pending` or `unchanged`.
+Body: `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Optional `title`, `uri`, `mimeType`, a `path` array (folder breadcrumb, see [Folder hierarchy](#folder-hierarchy)), a free-form `metadata` object (article or Dublin Core dates in `metadata` set the document's sortable effective date; other keys become searchable via the `filters.metadata` containment filter, see [rag-retrieval-modes.md](rag-retrieval-modes.md)), and a `tags` array of controlled-vocabulary keys ([tagging](tagging.md)). Tags are replaced wholesale on every push that includes the field and applied even on an unchanged re-push (they live outside the content hash, so retagging never re-embeds); keys not in the approved vocabulary are dropped and echoed back as `ignoredTags`. Returns `202` with `{ id, externalId, status }` (plus `ignoredTags` when `tags` was sent) where status is `pending` or `unchanged`.
 
 ### Bulk
 

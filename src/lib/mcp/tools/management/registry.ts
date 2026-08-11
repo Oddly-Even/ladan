@@ -451,6 +451,7 @@ import {
   listTagVocabularyCommand,
   renderResourceTagsSuggestion,
   renderVocabularySuggestion,
+  setDocumentTagsCommand,
   suggestResourceTagsCommand,
   suggestTagVocabularyCommand,
 } from "@/lib/commands/tags";
@@ -461,6 +462,8 @@ import {
   ApplyResourceTagsShape,
   ApplyVocabularySchema,
   ApplyVocabularyShape,
+  SetDocumentTagsSchema,
+  SetDocumentTagsShape,
   SuggestResourceTagsSchema,
   SuggestResourceTagsShape,
   SuggestVocabularySchema,
@@ -3732,6 +3735,25 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       confirmSummary: (i) => `Tag ${i.resourceType} ${i.resourceId} with ${i.keys.length} tag(s).`,
     },
     (authz, input) => applyResourceTagsCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "set_document_tags",
+      resource: "tags",
+      title: "Set document tags",
+      description:
+        "Replace one document's OPERATOR tags with the given approved vocabulary keys (the full desired " +
+        "set — an empty list clears them; non-approved keys are dropped and reported in `ignored`). " +
+        "Pipeline tags from push payloads or curated frontmatter are untouched. Document tags back the " +
+        "`filters.tags` axis of search_knowledge.",
+    },
+    SetDocumentTagsSchema,
+    SetDocumentTagsShape,
+    {
+      destructive: true,
+      confirmSummary: (i) => `Set ${i.keys.length} tag(s) on document ${i.documentId}.`,
+    },
+    (authz, input) => setDocumentTagsCommand(authz, input),
   ),
   listOp(
     {

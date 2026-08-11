@@ -41,7 +41,9 @@ A **run** scores a set against **arm A**, and optionally **arm B** for an A/B co
 - the same grant before and after an endpoint binding change (point arm B at the updated endpoint),
 - two different grants over the same questions,
 - two tools (e.g. `search_knowledge` broad vs `overview`), or
-- one tool under two overrides (precise vs broad, different `top_k`).
+- one tool under two overrides (precise vs broad, different `top_k`, a `tags`/`formats` caller filter, rerank forced off).
+
+Per-arm overrides live in `params` (`mode`, `topK`, `types`, `tags`, `formats`, `maxHops`, `rerankOverride`). The grant's `knowledge_tags` slice and an endpoint's configured `tags` pin resolve into the arm automatically (they compose by intersection, exactly as on the live wire), so an eval measures what a real caller would get — and an A/B with `tags` on one arm answers "does slicing this grant to `bygglov` improve precision".
 
 Each run is a BullMQ job on the `eval` queue (one worker, `EVAL_WORKER_CONCURRENCY`, default 1). Status walks `queued → running → completed` (or `failed` / `cancelled`). A `eval_run_one_active_per_set` index allows only one in-flight run per set. The set's **Runs** tab shows a live progress banner and a self-describing card per run (status + the tool(s) tested + the headline metric). The run page shows a per-question results table (one row per question × variant) plus summary cards. For a same-family A/B, it shows the Δ (B − A) per metric.
 

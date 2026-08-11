@@ -29,10 +29,23 @@ import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import type { AuthorityTier } from "@/lib/authority/tiers";
 import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
+import { tagKeyArrayLiteral } from "@/lib/document-tags";
+import {
+  FORMAT_FAMILY_VALUES,
+  mimeTypesForFormats,
+  type FormatFamily,
+} from "@/lib/mcp/format-families";
 import { renderResultText } from "@/lib/mcp/render-text";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 export const BROWSE_DOCUMENTS_KIND = "browse_documents";
+
+/** Canonical vocabulary tag key — mirrors `search_knowledge`'s schema. */
+const TagKeySchema = z
+  .string()
+  .min(1)
+  .max(60)
+  .regex(/^[a-z0-9][a-z0-9-]*$/);
 
 export const BrowseDocumentsConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
@@ -43,6 +56,8 @@ export const BrowseDocumentsConfigSchema = z.object({
    * own per-call `types` filter (which can only narrow within this ceiling).
    */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /** Operator-pinned content-tag slice (ANY-of) — same semantics as `search_knowledge`. */
+  tags: z.array(TagKeySchema).min(1).optional(),
 });
 export type BrowseDocumentsConfig = z.infer<typeof BrowseDocumentsConfigSchema>;
 
@@ -82,6 +97,19 @@ export const BrowseDocumentsInputSchema = z.object({
     .string()
     .optional()
     .describe("Only documents with a content date on/before this ISO-8601 date or datetime."),
+  tags: z
+    .array(TagKeySchema)
+    .min(1)
+    .max(16)
+    .optional()
+    .describe(
+      "Only documents carrying ANY of these tag keys (controlled vocabulary), on the document or its source. Narrows within the tool's configured tag slice when one is set.",
+    ),
+  formats: z
+    .array(z.enum(FORMAT_FAMILY_VALUES))
+    .min(1)
+    .optional()
+    .describe('Only these document formats, e.g. ["pdf"]. Families map to MIME types server-side.'),
   path_prefix: z
     .array(z.string().min(1))
     .min(1)
@@ -168,6 +196,8 @@ export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDe
           types,
           date_from,
           date_to,
+          tags,
+          formats,
           path_prefix,
           limit,
           offset,
@@ -180,6 +210,9 @@ export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDe
             titleContains: title_contains,
             dateFrom: date_from,
             dateTo: date_to,
+            tags,
+            tagCeiling: args.config.tags,
+            formats,
             pathPrefix: path_prefix,
             limit,
             offset,
@@ -226,11 +259,43 @@ export type BrowseDocumentsQuery = {
   titleContains?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Caller tag narrowing (ANY-of) + the operator's pinned slice — both must match. */
+  tags?: string[];
+  tagCeiling?: string[];
+  /** Format families, mapped to `mime_type` values. */
+  formats?: FormatFamily[];
   /** Folder subtree to scope to (ancestor chain). Omit/empty = browse from root. */
   pathPrefix?: string[];
   limit: number;
   offset: number;
 };
+
+/**
+ * ANY-of tag match over the document's own tags (`source_document_tag`) or its
+ * owning source's content tags (`resource_tag` on the `data_source` row or the
+ * crawl source behind it) — the same doc∪source union as `search_knowledge`'s
+ * `tagsFilter`, expressed against the Drizzle query's `source_document` table.
+ */
+function documentTagCondition(keys: string[]): SQL {
+  const arr = sql.raw(tagKeyArrayLiteral(keys));
+  return sql`(
+    EXISTS (
+      SELECT 1 FROM source_document_tag sdt
+      WHERE sdt.source_document_id = ${sourceDocument.id} AND sdt.key = ANY(${arr})
+    )
+    OR EXISTS (
+      SELECT 1 FROM resource_tag rt
+      WHERE rt.resource_type = 'data_source' AND rt.resource_id = ${sourceDocument.dataSourceId}
+        AND rt.scope = 'content' AND rt.key = ANY(${arr})
+    )
+    OR EXISTS (
+      SELECT 1 FROM resource_tag rt
+      JOIN data_source dsx ON dsx.id = ${sourceDocument.dataSourceId}
+      WHERE rt.resource_type = 'crawl_source' AND rt.resource_id = dsx.crawl_source_id
+        AND rt.scope = 'content' AND rt.key = ANY(${arr})
+    )
+  )`;
+}
 
 export type BrowseDocumentsResult = {
   total_count: number;
@@ -270,6 +335,14 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
   // with no path (crawl pages, uploads) have a NULL path_text and never match.
   if (depth > 0) {
     conditions.push(sql`${sourceDocument.pathText} LIKE ${pathPrefixLike(pathPrefix)}`);
+  }
+  // Content-tag predicate (doc ∪ owning source), one instance per set so the
+  // operator's pinned slice and the caller's narrowing AND together.
+  for (const keys of [q.tagCeiling, q.tags]) {
+    if (keys && keys.length > 0) conditions.push(documentTagCondition(keys));
+  }
+  if (q.formats && q.formats.length > 0) {
+    conditions.push(inArray(sourceDocument.mimeType, mimeTypesForFormats(q.formats)));
   }
   if (q.query) {
     const tsq = sql`websearch_to_tsquery('swedish', ${q.query})`;

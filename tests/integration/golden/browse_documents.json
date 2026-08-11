@@ -41,6 +41,35 @@
         "description": "Only documents with a content date on/before this ISO-8601 date or datetime.",
         "type": "string"
       },
+      "tags": {
+        "description": "Only documents carrying ANY of these tag keys (controlled vocabulary), on the document or its source. Narrows within the tool's configured tag slice when one is set.",
+        "minItems": 1,
+        "maxItems": 16,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        }
+      },
+      "formats": {
+        "description": "Only these document formats, e.g. [\"pdf\"]. Families map to MIME types server-side.",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "pdf",
+            "word",
+            "excel",
+            "powerpoint",
+            "html",
+            "markdown",
+            "text"
+          ]
+        }
+      },
       "path_prefix": {
         "description": "Navigate the folder tree (hierarchical push sources). Pass a folder path (ancestor chain, root-first), e.g. [\"Shared Documents\",\"HR\"], to scope to that subtree. `folders` then lists the immediate subfolders under it (with recursive document counts) and `documents` lists every matching document in the subtree. Omit to browse from the root: `folders` returns the top-level folders, `documents` enumerates all matches.",
         "minItems": 1,

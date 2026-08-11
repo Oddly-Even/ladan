@@ -526,7 +526,8 @@
         "facet": "Facet",
         "status": "Status",
         "usage": "Used",
-        "actions": "Actions"
+        "actions": "Actions",
+        "documents": "Documents"
       }
     },
     "consolidate": {
@@ -4144,7 +4145,8 @@
       "mcpChip": "MCP · {count, plural, one {# tool} other {# tools}}",
       "restChip": "REST",
       "linkedChip": "{label} · linked",
-      "emptyWarning": "No space reachable — this key reaches nothing"
+      "emptyWarning": "No space reachable — this key reaches nothing",
+      "sliceLabel": "Content slice"
     },
     "knowledge": {
       "title": "Knowledge",
@@ -4289,6 +4291,16 @@
       "surfaceHelp": {
         "mcp": "The MCP endpoints (/mcp/…) and their OpenAPI tool projection — the grant's tool surface.",
         "rest": "The REST data plane: upload staging and push data sources."
+      },
+      "knowledgeSlice": {
+        "label": "Narrow content",
+        "hint": "The grant only reaches content carrying any of these tags — on the document or its source. With none selected it reaches everything.",
+        "everything": "All content",
+        "counting": "Counting matching documents…",
+        "matchCount": "≈ {matched} of {total} documents match",
+        "zeroMatch": "No documents carry these tags yet — the service will return empty results.",
+        "noVocabulary": "No approved tags exist yet.",
+        "noVocabularyLink": "Build the vocabulary under Tags"
       }
     },
     "tabs": {

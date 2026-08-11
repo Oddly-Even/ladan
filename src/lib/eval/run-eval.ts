@@ -105,6 +105,9 @@ async function runTool(
         evalRunId: runId,
       };
       const types = resolved.types ?? undefined;
+      const tags = resolved.tags ?? undefined;
+      const formats = resolved.formats ?? undefined;
+      const tagCeiling = resolved.tagCeiling ?? undefined;
       const rerank = resolved.rerankModelId
         ? (hits: SearchHit[], topN: number) =>
             rerankHits(
@@ -123,6 +126,9 @@ async function runTool(
               topK: resolved.topK,
               expand: resolved.mode === "broad",
               types,
+              tags,
+              formats,
+              tagCeiling,
               embeddingModelId: resolved.embeddingModelId,
               attribution,
             },
@@ -142,6 +148,9 @@ async function runTool(
               topK: resolved.topK,
               maxHops: resolved.maxHops,
               types,
+              tags,
+              formats,
+              tagCeiling,
               attribution,
             },
             { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel },
@@ -159,6 +168,7 @@ async function runTool(
               completionModelId: resolved.completionModelId!,
               topK: resolved.topK,
               types,
+              tagCeiling,
               attribution,
             },
             { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel, rerank },
@@ -181,6 +191,9 @@ async function runTool(
               perQuestionTopK: 5,
               maxHopsPerQuestion: resolved.maxHops,
               types,
+              tags,
+              formats,
+              tagCeiling,
               attribution,
             },
             { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel },

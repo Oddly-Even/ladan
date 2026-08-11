@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth/session";
 import { loadCreators } from "@/lib/audit/creators";
 import { CreatedByMeta } from "@/components/ui/created-by";
 import { loadConfig } from "@/lib/config";
+import { listVocabulary } from "@/lib/tag-vocabulary";
 import { listSessions } from "@/lib/sessions/queries";
 import {
   loadApiKeyWithScope,
@@ -115,6 +116,7 @@ export default async function ApiKeyDetailPage({
     relatedGrants,
     completionModelOptions,
     serviceMap,
+    approvedVocabulary,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -137,6 +139,7 @@ export default async function ApiKeyDetailPage({
     listRelatedGrants(id),
     listCompletionModelOptions(),
     mapServicesByGrantIds([id]),
+    listVocabulary({ status: "approved" }),
   ]);
   if (!key) notFound();
 
@@ -272,6 +275,12 @@ export default async function ApiKeyDetailPage({
           ceiling === null ? [] : coveredCollections.map((c) => ({ name: c.name, slug: c.slug })),
         total: collections.length,
       }}
+      // Slice keys resolve to vocabulary labels; an off-vocabulary residue key
+      // (vocab entry deleted after pinning) falls back to the raw key.
+      knowledgeTags={(key.knowledgeTags ?? []).map((k) => ({
+        key: k,
+        label: approvedVocabulary.find((v) => v.key === k)?.label ?? k,
+      }))}
       capabilities={key.capabilities}
       mcpToolCount={
         key.surfaces.includes("mcp")
@@ -368,6 +377,8 @@ export default async function ApiKeyDetailPage({
               completionModels={completionModelOptions.models}
               defaultCompletionModelId={completionModelOptions.defaultId}
               backingOAuthEndpoints={backingOAuthEndpoints}
+              knowledgeTags={key.knowledgeTags}
+              knowledgeTagOptions={approvedVocabulary.map((v) => ({ key: v.key, label: v.label }))}
               revoked={key.revokedAt !== null}
               service={serviceChannel}
             />

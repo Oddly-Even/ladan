@@ -245,6 +245,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   apply_tag_vocabulary: "Tillämpa taggordlista",
   suggest_resource_tags: "Föreslå taggar",
   apply_resource_tags: "Tillämpa taggar",
+  set_document_tags: "Sätt dokumenttaggar",
   // health
   list_queue_health: "Lista köhälsa",
   retry_failed_queue_jobs: "Kör om misslyckade köjobb",

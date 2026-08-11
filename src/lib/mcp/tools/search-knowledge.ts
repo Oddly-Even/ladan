@@ -28,6 +28,7 @@ import {
   type SearchHit,
 } from "@/lib/mcp/search-service";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
+import { FORMAT_FAMILY_VALUES, type FormatFamily } from "@/lib/mcp/format-families";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import { SEARCH_RESULTS_APP_CSS } from "@/lib/mcp/apps/host-css";
@@ -115,8 +116,31 @@ const PAGE_TYPE_VALUES = [
   "curated",
 ] as const satisfies readonly PageType[];
 
+/** Canonical vocabulary tag key — mirrors `resource_tag.key` / `tag_vocabulary.key`. */
+const TagKeySchema = z
+  .string()
+  .min(1)
+  .max(60)
+  .regex(/^[a-z0-9][a-z0-9-]*$/);
+
+/**
+ * Caller-side `filters.metadata`: up to 8 key/value pairs matched against
+ * `source_document.metadata` by jsonb containment (ALL pairs must match).
+ */
+const MetadataFilterSchema = z
+  .record(z.string().min(1).max(100), z.union([z.string().max(500), z.number(), z.boolean()]))
+  .refine((m) => Object.keys(m).length <= 8, { message: "at most 8 metadata keys" });
+
 export const SearchKnowledgeConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
+  /**
+   * Operator-pinned content-tag slice (ANY-of, controlled-vocabulary keys) —
+   * the grant's knowledge-axis avgränsning, threaded here by the runtime
+   * surface and the endpoint template alike. Compiled as an independent
+   * predicate the caller's `filters.tags` can only narrow WITHIN, never widen
+   * past. Omit for the whole corpus.
+   */
+  tags: z.array(TagKeySchema).min(1).optional(),
   /**
    * Operator-fixed page-type ceiling. Omit to allow every type in the
    * collection(s); set e.g. `["file"]` to restrict the tool to documents.
@@ -236,6 +260,24 @@ export const SearchKnowledgeInputSchema = z.object({
         .describe(
           "Minimum provenance/authority tier to return (contractual_or_legal > approved > reviewed > draft > unverified). Raises the grant's configured floor for this call; it can never go below it. Use when an answer must rest on authoritative sources only.",
         ),
+      tags: z
+        .array(TagKeySchema)
+        .min(1)
+        .max(16)
+        .optional()
+        .describe(
+          'Restrict to content carrying ANY of these tag keys (controlled vocabulary, e.g. ["bygglov","avgifter"]). Matches tags on the document or its source. Narrows within the tool\'s configured tag slice when one is set. Unknown keys simply match nothing.',
+        ),
+      formats: z
+        .array(z.enum(FORMAT_FAMILY_VALUES))
+        .min(1)
+        .optional()
+        .describe(
+          'Restrict to document formats, e.g. ["pdf"] to find forms and official documents, ["html"] for web pages. Families map to concrete MIME types server-side.',
+        ),
+      metadata: MetadataFilterSchema.optional().describe(
+        'Key/value filter over document metadata supplied at ingest (push payloads, crawler signals), e.g. {"department": "miljö"}. ALL pairs must match. Documents without that metadata are excluded.',
+      ),
     })
     .optional()
     .describe("Optional metadata filters applied before ranking."),
@@ -264,9 +306,17 @@ export function resolveSearchParams(
       date_to?: string;
       path_prefix?: string[];
       authority_floor?: AuthorityTier;
+      tags?: string[];
+      formats?: FormatFamily[];
+      metadata?: Record<string, string | number | boolean>;
     };
   },
-  config: { types?: PageType[]; authorityFloor?: AuthorityTier; noMix?: boolean },
+  config: {
+    types?: PageType[];
+    authorityFloor?: AuthorityTier;
+    noMix?: boolean;
+    tags?: string[];
+  },
 ): {
   topK: number;
   expand: boolean;
@@ -277,6 +327,10 @@ export function resolveSearchParams(
   pathPrefix: string[] | undefined;
   authorityFloor: AuthorityTier | undefined;
   noMix: boolean;
+  tags: string[] | undefined;
+  tagCeiling: string[] | undefined;
+  formats: FormatFamily[] | undefined;
+  metadata: Record<string, string | number | boolean> | undefined;
 } {
   const mode = params.mode ?? "broad";
   const topK = params.top_k ?? TOP_K_DEFAULT_BY_MODE[mode];
@@ -314,6 +368,15 @@ export function resolveSearchParams(
     pathPrefix: params.filters?.path_prefix,
     authorityFloor,
     noMix: config.noMix ?? false,
+    // Tags compose as an AND of two ANY-sets: the operator's pinned slice
+    // (`tagCeiling`) and the caller's narrowing (`tags`) each compile to their
+    // own predicate in the search service, so the caller can only narrow
+    // WITHIN the ceiling — a caller set disjoint from the pin returns nothing,
+    // which is honest (unlike `types`, tag sets have no useful fallback).
+    tags: params.filters?.tags,
+    tagCeiling: config.tags,
+    formats: params.filters?.formats,
+    metadata: params.filters?.metadata,
   };
 }
 
@@ -394,6 +457,10 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               pathPrefix,
               authorityFloor,
               noMix,
+              tags,
+              tagCeiling,
+              formats,
+              metadata,
             } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
             const attribution = {
               mcpServerId,
@@ -422,6 +489,10 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
                 dateTo,
                 pathPrefix,
                 authorityFloor,
+                tags,
+                tagCeiling,
+                formats,
+                metadata,
                 sort: resolvedSort,
                 attribution,
               },

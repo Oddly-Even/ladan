@@ -276,6 +276,12 @@ export type SearchKnowledgeToolDef = {
   authorityFloor?: AuthorityTier;
   /** Collapse a tier-spanning result set to its highest tier present. */
   noMix?: boolean;
+  /**
+   * Operator-pinned content-tag slice (ANY-of vocabulary keys). Stamped by the
+   * materialize/runtime layers from the grant's knowledge axis; callers can
+   * only narrow within it.
+   */
+  tags?: string[];
 };
 
 /**
@@ -331,6 +337,12 @@ export type DeepRetrieveToolDef = {
   maxHops?: number;
   /** Optional rerank_model.id — when set, the final candidate pool is reranked. */
   rerankModelId?: string;
+  /**
+   * Operator-pinned content-tag slice (ANY-of vocabulary keys). Stamped by the
+   * materialize/runtime layers from the grant's knowledge axis; callers can
+   * only narrow within it.
+   */
+  tags?: string[];
 };
 
 /**
@@ -354,6 +366,12 @@ export type OverviewToolDef = {
   groundednessModelId?: string;
   /** Fraction of answers to score for groundedness, 0..1 (default 1). */
   groundednessSampleRate?: number;
+  /**
+   * Operator-pinned content-tag slice (ANY-of vocabulary keys). Stamped by the
+   * materialize/runtime layers from the grant's knowledge axis; callers can
+   * only narrow within it.
+   */
+  tags?: string[];
 };
 
 /**
@@ -376,6 +394,12 @@ export type DeepResearchToolDef = {
   groundednessModelId?: string;
   /** Fraction of reports to score for groundedness, 0..1 (default 1). */
   groundednessSampleRate?: number;
+  /**
+   * Operator-pinned content-tag slice (ANY-of vocabulary keys). Stamped by the
+   * materialize/runtime layers from the grant's knowledge axis; callers can
+   * only narrow within it.
+   */
+  tags?: string[];
 };
 
 /**
@@ -731,6 +755,12 @@ export type BrowseDocumentsToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Operator-pinned content-tag slice (ANY-of vocabulary keys). Stamped by the
+   * materialize/runtime layers from the grant's knowledge axis; callers can
+   * only narrow within it.
+   */
+  tags?: string[];
 };
 
 /**

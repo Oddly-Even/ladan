@@ -78,6 +78,7 @@ const OverviewState = Annotation.Root({
   embeddingModelId: Annotation<string | undefined>(),
   types: Annotation<PageType[] | undefined>(),
   dateFrom: Annotation<string | undefined>(),
+  tagCeiling: Annotation<string[] | undefined>(),
   dateTo: Annotation<string | undefined>(),
   /** Final number of sources synthesized across. */
   topK: Annotation<number>(),
@@ -138,6 +139,7 @@ async function retrieveNode(
       types: state.types,
       dateFrom: state.dateFrom,
       dateTo: state.dateTo,
+      tagCeiling: state.tagCeiling,
       embeddingModelId: state.embeddingModelId,
       attribution: state.attribution,
     },
@@ -339,6 +341,8 @@ export type OverviewInput = {
   poolK?: number;
   /** Optional page-type filter (already narrowed against the operator ceiling). */
   types?: PageType[];
+  /** Operator-pinned content-tag slice — forwarded to the broad retrieve. */
+  tagCeiling?: string[];
   /** Optional ISO-8601 content-date bounds, forwarded to the inner search. */
   dateFrom?: string;
   dateTo?: string;
@@ -382,6 +386,7 @@ export async function runOverview(
     embeddingModelId: input.embeddingModelId,
     types: input.types,
     dateFrom: input.dateFrom,
+    tagCeiling: input.tagCeiling,
     dateTo: input.dateTo,
     topK: input.topK,
     poolK: input.poolK ?? input.topK,

@@ -226,6 +226,19 @@ export const SourceDocumentUpsertSchema = z
         message: `json content exceeds ${MAX_DOCUMENT_CHARS} serialized characters`,
       }),
     metadata: z.record(z.string(), z.unknown()).optional(),
+    tags: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(60)
+          .regex(/^[a-z0-9][a-z0-9-]*$/, "tag keys are lowercase slugs (a-z, 0-9, -)"),
+      )
+      .max(32)
+      .optional()
+      .describe(
+        "Controlled-vocabulary tag KEYS for this document (see the tag vocabulary). Replaced wholesale on every push that includes the field; omit it to leave existing tags untouched. Keys not in the approved vocabulary are silently dropped and echoed back in `ignoredTags`. Tags are metadata only — retagging never re-embeds the document — and they back the `filters.tags` axis of search_knowledge.",
+      ),
   })
   .refine(
     (value) => value.text !== undefined || value.markdown !== undefined || value.json !== undefined,

@@ -652,6 +652,12 @@ registry.registerPath({
             id: z.uuid(),
             externalId: z.string(),
             status: z.enum(["pending", "unchanged"]),
+            ignoredTags: z
+              .array(z.string())
+              .optional()
+              .describe(
+                "Present when the request carried `tags`: the keys dropped for not being approved vocabulary entries (`[]` = all applied).",
+              ),
           }),
         },
       },
@@ -699,6 +705,12 @@ registry.registerPath({
                 status: z.enum(["accepted", "unchanged", "rejected"]),
                 id: z.uuid().optional(),
                 error: z.string().optional(),
+                ignoredTags: z
+                  .array(z.string())
+                  .optional()
+                  .describe(
+                    "Present when the item carried `tags`: the keys dropped for not being approved vocabulary entries.",
+                  ),
               }),
             ),
           }),

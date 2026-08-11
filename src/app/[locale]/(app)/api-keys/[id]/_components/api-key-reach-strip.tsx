@@ -30,6 +30,7 @@ const EYELABEL_CLASS =
 
 export function ApiKeyReachStrip({
   spaces,
+  knowledgeTags,
   capabilities,
   mcpToolCount,
   rest,
@@ -42,6 +43,8 @@ export function ApiKeyReachStrip({
     items: { name: string; slug: string }[];
     total: number;
   };
+  /** The grant's content-tag slice (avgränsning), resolved to labels; empty = no slice. */
+  knowledgeTags: { key: string; label: string }[];
   /** Capability ceiling (ids); null ⇒ every capability. */
   capabilities: string[] | null;
   /** Effective tool count over MCP, or null when the grant has no MCP surface. */
@@ -156,6 +159,23 @@ export function ApiKeyReachStrip({
             ) : null}
           </>
         )}
+
+        {/* The tag slice refines räckvidden within the spaces — teal keeps the
+            categorical-tag identity distinct from the brand space chips. */}
+        {knowledgeTags.length > 0 ? (
+          <>
+            <span className={EYELABEL_CLASS}>{t("reach.sliceLabel")}</span>
+            {knowledgeTags.map(({ key, label }) => (
+              <Badge
+                key={key}
+                variant="outline"
+                className="border-tag/25 bg-tag-muted text-tag shrink-0 font-mono text-[11px]"
+              >
+                {label}
+              </Badge>
+            ))}
+          </>
+        ) : null}
 
         <ArrowRight className="text-faint size-3.5 shrink-0" aria-hidden />
 
