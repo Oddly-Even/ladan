@@ -29,8 +29,8 @@ import {
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
-import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
+import { connectChannelMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
+import { seedCollectionWithChannel } from "../helpers/seed-collection";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import {
@@ -56,8 +56,12 @@ function toolText(result: unknown): string | undefined {
   return block?.text;
 }
 
-/** Create a knowledge server (no auth) with `ask_user` optionally enabled. */
-async function knowledgeServer(slug: string) {
+/**
+ * A PUBLIC service channel (credential_mode `none`) over a fresh collection —
+ * the runtime generation's anonymous surface, serving `ask_user` always-on at
+ * `/mcp/runtime/{channelRef}` with no bearer.
+ */
+async function knowledgeSurface(slug: string) {
   const cred = await createProviderCredential({
     kind: "openai",
     label: `${slug}-cred`,
@@ -69,18 +73,11 @@ async function knowledgeServer(slug: string) {
     modelName: "text-embedding-3-small",
     dim: 1536,
   });
-  const collection = await createCollection({
-    slug: `${slug}-col`,
-    name: `Collection ${slug}`,
-    embeddingModelId: model.id,
-  });
-  return createMcpServerFromTemplate({
-    slug,
-    name: `Knowledge ${slug}`,
-    templateId: "knowledge",
-    parameterValues: { collections: [collection.slug] },
-    auth: { mode: "none" },
-  });
+  const { channel, grant } = await seedCollectionWithChannel(
+    { slug: `${slug}-col`, name: `Collection ${slug}`, embeddingModelId: model.id },
+    { credentialMode: "none" },
+  );
+  return { channelRef: channel.channelRef, grantId: grant.id };
 }
 
 describe("buildAskUserResult — pure handler", () => {
@@ -245,14 +242,14 @@ describe("knowledge ask_user — over the wire", () => {
   });
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE mcp_server, service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
     );
   });
 
   it("advertises ask_user with _meta.ui.resourceUri on tools/list (always-on)", async () => {
-    const server = await knowledgeServer("ask_user-on");
+    const surface = await knowledgeSurface("ask_user-on");
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.runtimeEndpoint(surface.channelRef),
       method: "tools/list",
     })) as ToolsListResult;
 
@@ -262,9 +259,9 @@ describe("knowledge ask_user — over the wire", () => {
   });
 
   it("serves the ask_user app at its ui:// resource", async () => {
-    const server = await knowledgeServer("ask_user-res");
+    const surface = await knowledgeSurface("ask_user-res");
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.runtimeEndpoint(surface.channelRef),
       method: "resources/read",
       resourceUri: ASK_USER_RESOURCE_URI,
     })) as ResourceReadResult;
@@ -283,7 +280,7 @@ describe("knowledge ask_user — over the wire", () => {
   // SSE response mode so the request can be pushed mid-tool-call). The Inspector
   // CLI can't do this — it never answers a server-initiated request.
   it("uses MCP elicitation over HTTP: ask_user asks, the client answers, the model reads the pick", async () => {
-    const server = await knowledgeServer("ask_user-elicit");
+    const surface = await knowledgeSurface("ask_user-elicit");
     const client = new Client(
       { name: "elicit-client", version: "1.0.0" },
       { capabilities: { elicitation: {} } },
@@ -293,7 +290,9 @@ describe("knowledge ask_user — over the wire", () => {
       received.push(req.params);
       return { action: "accept", content: { choice: "building" } };
     });
-    const transport = new StreamableHTTPClientTransport(new URL(httpServer.endpoint(server.slug)));
+    const transport = new StreamableHTTPClientTransport(
+      new URL(httpServer.runtimeEndpoint(surface.channelRef)),
+    );
     await client.connect(transport);
     try {
       const result = await client.callTool({
@@ -311,11 +310,13 @@ describe("knowledge ask_user — over the wire", () => {
   });
 
   it("falls back to the card/text path when the client declares no elicitation capability", async () => {
-    const server = await knowledgeServer("ask_user-noelicit");
+    const surface = await knowledgeSurface("ask_user-noelicit");
     // No `capabilities.elicitation` → the route keeps JSON-response mode and the
     // tool never attempts a roundtrip; it returns the text fallback instead.
     const client = new Client({ name: "plain-client", version: "1.0.0" });
-    const transport = new StreamableHTTPClientTransport(new URL(httpServer.endpoint(server.slug)));
+    const transport = new StreamableHTTPClientTransport(
+      new URL(httpServer.runtimeEndpoint(surface.channelRef)),
+    );
     await client.connect(transport);
     try {
       const result = await client.callTool({
@@ -335,10 +336,10 @@ describe("knowledge ask_user — over the wire", () => {
   // capability and sets `ctx.supportsElicitation`, so ask_user elicits over the
   // in-memory transport and the handler's answer comes back as the model text.
   it("playground client: an onElicit handler drives ask_user's elicitation roundtrip", async () => {
-    const server = await knowledgeServer("ask_user-playground");
+    const surface = await knowledgeSurface("ask_user-playground");
     const received: unknown[] = [];
-    const connection = await connectPlaygroundMcpClient({
-      serverSlug: server.slug,
+    const connection = await connectChannelMcpClient({
+      apiKeyId: surface.grantId,
       onElicit: async (params) => {
         received.push(params);
         return { action: "accept", content: { choice: "building" } };
