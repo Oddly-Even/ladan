@@ -30,6 +30,11 @@ import { GET as catalogGet } from "@/app/dcat/[slug]/catalog/route";
 import { GET as feedGet } from "@/app/dcat/[slug]/feed/route";
 import { GET as filesGet } from "@/app/dcat/[slug]/files/[...path]/route";
 import { mintGlobalApiKey } from "../helpers/api-key";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
+import { abilityForRole } from "@/lib/auth/rbac";
+import { attachServiceChannel, attachServiceCollection, createService } from "@/lib/services/store";
+import { setServiceDcatCommand } from "@/lib/commands/services";
 // Side-effect: register templates (knowledge, management).
 import "@/mcp-templates";
 
@@ -39,8 +44,9 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, provider_credential,
-        crawl_source, data_source, source_document, chunk, uploaded_file, dcat_change
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model,
+        provider_credential, crawl_source, data_source, source_document, chunk, uploaded_file,
+        dcat_change, service, service_channel, service_collection
         RESTART IDENTITY CASCADE`,
   );
 });
@@ -297,5 +303,86 @@ describe("dcat feed route", () => {
     await seedPage(c, "https://example.test/x", "X", "Samma text.");
     const after = await db.select().from(dcatChange);
     expect(after).toEqual(before);
+  });
+});
+
+describe("a service's DCAT surface (/dcat/{serviceSlug})", () => {
+  function admin(): AuthzContext {
+    return makeAuthzContext({
+      actorKind: "operator",
+      actorRef: "user-admin",
+      ability: abilityForRole("admin"),
+    });
+  }
+
+  async function seedService(opts: { credentialMode: "api_key" | "none" }) {
+    const c = await seedCollection("tjanstekatalog");
+    await seedPage(
+      c,
+      "https://example.test/riktlinje",
+      "Riktlinje",
+      "Riktlinjens fullständiga text.",
+    );
+    const svc = await createService({ slug: "oppna-tjansten", name: "Öppna tjänsten" });
+    await attachServiceCollection(svc.id, c.collectionId);
+    const grant = await createApiKey({
+      name: "kanal",
+      surfaces: ["mcp"],
+      collectionIds: [c.collectionId],
+      capabilities: ["knowledge"],
+    });
+    await attachServiceChannel(svc.id, grant.id, "kanal", "direct_mcp", {
+      credentialMode: opts.credentialMode,
+    });
+    await setServiceDcatCommand(admin(), svc.slug, DCAT_CONFIG);
+    return { svc, grant, collectionId: c.collectionId };
+  }
+
+  it("serves the catalog anonymously when the service has a public channel", async () => {
+    await seedService({ credentialMode: "none" });
+    const res = await catalogGet(new Request("http://x/dcat/oppna-tjansten/catalog"), {
+      ...routeParams({ slug: "oppna-tjansten" }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("Riktlinje");
+    expect(body).toContain("Testkatalog");
+  });
+
+  it("requires the channel's own bearer when there is no public channel", async () => {
+    const { grant } = await seedService({ credentialMode: "api_key" });
+
+    const anonymous = await catalogGet(new Request("http://x/dcat/oppna-tjansten/catalog"), {
+      ...routeParams({ slug: "oppna-tjansten" }),
+    });
+    expect(anonymous.status).toBe(401);
+
+    // A VALID bearer that is not one of the service's channels: same shape.
+    const foreign = await createApiKey({ name: "främmande", surfaces: ["mcp"] });
+    const wrongGrant = await catalogGet(
+      new Request("http://x/dcat/oppna-tjansten/catalog", {
+        headers: { authorization: `Bearer ${foreign.cleartext}` },
+      }),
+      { ...routeParams({ slug: "oppna-tjansten" }) },
+    );
+    expect(wrongGrant.status).toBe(401);
+
+    const own = await catalogGet(
+      new Request("http://x/dcat/oppna-tjansten/catalog", {
+        headers: { authorization: `Bearer ${grant.cleartext}` },
+      }),
+      { ...routeParams({ slug: "oppna-tjansten" }) },
+    );
+    expect(own.status).toBe(200);
+    expect(await own.text()).toContain("Riktlinje");
+  });
+
+  it("stays indistinguishable from a missing surface when DCAT is off", async () => {
+    await seedService({ credentialMode: "none" });
+    await setServiceDcatCommand(admin(), "oppna-tjansten", null);
+    const res = await catalogGet(new Request("http://x/dcat/oppna-tjansten/catalog"), {
+      ...routeParams({ slug: "oppna-tjansten" }),
+    });
+    expect(res.status).toBe(404);
   });
 });

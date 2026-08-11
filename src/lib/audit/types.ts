@@ -56,6 +56,7 @@ export type AuditAction =
   | "admin.service.unpublish_channel"
   | "admin.service.rotate_channel"
   | "admin.service.set_channel_rest_intake"
+  | "admin.service.set_dcat"
   | "admin.service.confirm_migration"
   | "admin.service.adopt_grant"
   | "admin.mcp_server.create"

@@ -318,6 +318,7 @@ import {
   publishServiceChannelCommand,
   rotateServiceChannelCommand,
   setServiceChannelRestIntakeCommand,
+  setServiceDcatCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unarchiveServiceCommand,
@@ -1088,6 +1089,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Rotate the credential of channel ${i.apiKeyId} on "${s}" — the previous bearer stops working immediately.`,
     },
     (authz, s, body) => rotateServiceChannelCommand(authz, s, body.apiKeyId),
+  ),
+  pathBodyOp(
+    {
+      name: "set_service_dcat",
+      resource: "services",
+      title: "Set service DCAT publishing",
+      description:
+        "Enable, update, or disable (config: null) a service's DCAT surface — /dcat/{serviceSlug}/catalog (DCAT-AP-SE snapshot) and /dcat/{serviceSlug}/feed (DCAT-AP Feeds) over the declared knowledge spaces. Enabling backfills the change feed. Anonymous harvesting (dataportal.se) requires the service to have a live public (none-credential) channel; otherwise a bearer that IS one of the service's channel grants is required.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    SetMcpServerDcatSchema,
+    SetMcpServerDcatSchema.shape,
+    {},
+    (authz, s, body) => setServiceDcatCommand(authz, s, body.config),
   ),
   pathBodyOp(
     {

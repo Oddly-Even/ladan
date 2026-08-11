@@ -19,7 +19,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { db } from "@/lib/db/client";
-import { dataSource } from "@/lib/db/schema";
+import { dataSource, service } from "@/lib/db/schema";
+import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
+import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import { replaceResourceTags } from "@/lib/resource-tags";
 import {
   loadApiKeyWithScope,
@@ -1236,6 +1238,38 @@ export async function setServiceChannelRestIntakeCommand(
         surfaces: input.enabled ? ["mcp", "rest"] : ["mcp"],
       });
       await setApiKeyDataSources(input.apiKeyId, dataSourceIds);
+      return (await loadServiceBySlug(slug))!;
+    },
+  );
+}
+
+/**
+ * Enable, update, or disable (`config: null`) the service's DCAT surface
+ * (`/dcat/{serviceSlug}/…` over the declared knowledge spaces). Enabling
+ * backfills the change log for those collections so the feed is complete from
+ * day one. Anonymous harvesting additionally requires a live public (`none`)
+ * channel — stated here, enforced by the resolver per request.
+ */
+export async function setServiceDcatCommand(
+  authz: AuthzContext,
+  slug: string,
+  config: DcatEndpointConfig | null,
+): Promise<ServiceDetail> {
+  authz.require("update", "Service");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.set_dcat",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, enabled: config !== null },
+    },
+    async () => {
+      await db.update(service).set({ dcat: config }).where(eq(service.id, existing.id));
+      if (config) {
+        await seedDcatChangelogForCollections(existing.collections.map((c) => c.collectionId));
+      }
       return (await loadServiceBySlug(slug))!;
     },
   );

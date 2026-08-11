@@ -47,6 +47,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   unpublish_service_channel: "Avpublicera tjänstekanal",
   rotate_service_channel: "Rotera tjänstekanalens nyckel",
   set_service_channel_rest_intake: "Växla REST-intag på tjänstekanal",
+  set_service_dcat: "Ställ in DCAT-publicering för tjänst",
   confirm_service_migration: "Bekräfta tjänstemigrering",
   list_service_migration_inbox: "Lista migreringsinkorg för tjänster",
   migrate_eligible_services: "Importera säkra tjänster",

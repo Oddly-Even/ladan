@@ -7,11 +7,26 @@
  */
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, dcatChange, instanceSettings, mcpServer } from "@/lib/db/schema";
+import {
+  apiKey,
+  collection,
+  dcatChange,
+  instanceSettings,
+  mcpServer,
+  service,
+  serviceChannel,
+  serviceCollection,
+} from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import { httpStatusForCode } from "@/lib/auth/oauth/types";
+import {
+  narrowCollectionCeilingForSubject,
+  resolveApiKey,
+  resolveApiKeyGrant,
+} from "@/lib/auth/api-keys";
 import { resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
 import { getSystemMount } from "@/lib/mcp/system-mounts";
+import { collectionFilesProvider } from "@/lib/dcat/files/collection-files";
 import { getMcpTemplate } from "@/lib/mcp/templates/registry";
 import { resolveServerParameterValues } from "@/lib/mcp/templates/materialize";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
@@ -45,7 +60,106 @@ export function collectionParamKeys(template: McpTemplate): string[] {
     .map(([key]) => key);
 }
 
+/**
+ * A service's DCAT surface. Returns null when no service with the slug has
+ * DCAT enabled (the caller falls through to the mount/endpoint branches).
+ *
+ * Access follows the service's channels: anonymous requests are served only
+ * when the service has a live public (`none`) channel — the same gate that
+ * already guarantees public-only content sensitivity — otherwise the bearer
+ * must BE one of the service's channel grants (the runtime tightening), with
+ * its ceiling clamping the collection set.
+ */
+async function resolveServiceDcatRequest(
+  slug: string,
+  request: Request,
+): Promise<DcatResolution | null> {
+  const [svc] = await db
+    .select({ id: service.id, slug: service.slug, dcat: service.dcat })
+    .from(service)
+    .where(eq(service.slug, slug))
+    .limit(1);
+  if (!svc?.dcat) return null;
+
+  const [channels, declared] = await Promise.all([
+    db
+      .select({
+        apiKeyId: serviceChannel.apiKeyId,
+        credentialMode: serviceChannel.credentialMode,
+        revokedAt: apiKey.revokedAt,
+      })
+      .from(serviceChannel)
+      .innerJoin(apiKey, eq(apiKey.id, serviceChannel.apiKeyId))
+      .where(eq(serviceChannel.serviceId, svc.id)),
+    db
+      .select({ collectionId: serviceCollection.collectionId })
+      .from(serviceCollection)
+      .where(eq(serviceCollection.serviceId, svc.id)),
+  ]);
+  const declaredIds = declared.map((row) => row.collectionId);
+  const hasPublicChannel = channels.some(
+    (c) => c.credentialMode === "none" && c.revokedAt === null,
+  );
+
+  const header = request.headers.get("authorization") ?? "";
+  let collectionIds = declaredIds;
+  if (!header.startsWith("Bearer ")) {
+    if (!hasPublicChannel) {
+      return {
+        ok: false,
+        response: Response.json(
+          { error: "missing_bearer" },
+          { status: 401, headers: { "WWW-Authenticate": "Bearer" } },
+        ),
+      };
+    }
+    // Anonymous harvest via the public channel: full declared set (its
+    // publish gate already verified public-only sensitivity).
+  } else {
+    const token = header.slice("Bearer ".length).trim();
+    const resolved = await resolveApiKey(token);
+    const channelGrantIds = new Set(channels.map((c) => c.apiKeyId));
+    if (!resolved || !channelGrantIds.has(resolved.apiKeyId)) {
+      // Wrong-grant bearers get the same shape as garbage tokens — the
+      // surface is no oracle for which services exist.
+      return {
+        ok: false,
+        response: Response.json({ error: "invalid_token" }, { status: 401 }),
+      };
+    }
+    const grant = await resolveApiKeyGrant(resolved.apiKeyId);
+    const ceiling = grant
+      ? (await narrowCollectionCeilingForSubject(grant, grant.ceiling, null)).collectionIds
+      : [];
+    collectionIds =
+      ceiling === null ? declaredIds : declaredIds.filter((id) => ceiling.includes(id));
+  }
+
+  const config = loadConfig();
+  return {
+    ok: true,
+    dcat: {
+      serverId: svc.id,
+      slug: svc.slug,
+      filesProvider: collectionFilesProvider("collections"),
+      params: { collections: collectionIds },
+      collectionIds,
+      ctx: {
+        root: dcatRoot(config.PUBLIC_BASE_URL, svc.slug),
+        baseUrl: config.PUBLIC_BASE_URL,
+        config: svc.dcat,
+      },
+    },
+  };
+}
+
 export async function resolveDcatRequest(slug: string, request: Request): Promise<DcatResolution> {
+  // A SERVICE's DCAT surface: `/dcat/{serviceSlug}` over the declared
+  // knowledge spaces. Services win over legacy endpoint rows (mirrors the
+  // mount-before-row precedence on `/mcp/{slug}`).
+  const serviceResolution = await resolveServiceDcatRequest(slug, request);
+  if (serviceResolution) return serviceResolution;
+
   // The management system mount has no `mcp_server` row — its DCAT config
   // lives on `instance_settings.management_dcat` (migration 0163) and its
   // files provider is the management template's. Same opt-in-before-auth gate.

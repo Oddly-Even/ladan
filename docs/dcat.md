@@ -14,7 +14,9 @@ Push and manual-upload documents are not part of the files surface in v1.
 
 ## Publishing (producer)
 
-Enable DCAT on an endpoint from its detail page (or the `set_mcp_server_dcat` management op). The config holds the catalog title, description, and publisher (name plus EU NAL publisher type). Three routes open up:
+The primary publishing surface is a **service**: enable DCAT with the `set_service_dcat` management op and `/dcat/{serviceSlug}/…` serves the declared knowledge spaces. Access follows the service's channels: anonymous harvesting (what dataportal.se needs) requires a live public (`none`-credential) channel — whose publish gate already guarantees public-only content sensitivity — otherwise a bearer that IS one of the service's channel grants is required, with its ceiling clamping the collection set. Services resolve before legacy endpoint rows on the `/dcat/{slug}` path; the management system mount keeps its own files surface (config on the instance settings).
+
+DCAT can also still be enabled on a legacy configured endpoint from its detail page (or the `set_mcp_server_dcat` management op). The config — shared by both surfaces — holds the catalog title, description, and publisher (name plus EU NAL publisher type). Three routes open up:
 
 | Route                       | Serves                                                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------------------ |

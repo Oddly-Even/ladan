@@ -3355,6 +3355,14 @@ export const service = pgTable("service", {
    * NULL at the write path.
    */
   knowledgeTags: text("knowledge_tags").array(),
+  /**
+   * DCAT publishing config for the service's files surface
+   * (`/dcat/{serviceSlug}/…` over the declared knowledge spaces). Null ⇒ off.
+   * Replaces the per-endpoint `mcp_server.dcat` for data surfaces; anonymous
+   * harvesting requires the service to have a live public (`none`) channel,
+   * otherwise a bearer must BE one of the service's channel grants.
+   */
+  dcat: jsonb("dcat").$type<DcatEndpointConfig | null>(),
   /** The operator responsible for the outcome. Kept when the user is deleted. */
   ownerUserId: uuid("owner_user_id").references(() => user.id, { onDelete: "set null" }),
   /**
