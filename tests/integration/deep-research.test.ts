@@ -14,8 +14,6 @@
  * The embedder is the deterministic test embedder; the report-level planner and
  * the inner deep_retrieve judge are both injected.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -27,8 +25,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import {
   runDeepResearch,
   type DeepResearchPlanner,
@@ -118,45 +115,27 @@ async function setupCollection(slug: string, bodyHtml: string) {
   return { collection: c, providerCredentialId: cred.id };
 }
 
-async function knowledgeServerWithResearch(slug: string, bodyHtml: string) {
+async function knowledgeSurfaceWithResearch(slug: string, bodyHtml: string) {
   const { collection, providerCredentialId } = await setupCollection(slug, bodyHtml);
-  const researchModel = await createCompletionModel({
+  // First completion model on the deployment ⇒ the default the runtime
+  // surface's synthesis ladder runs on.
+  await createCompletionModel({
     name: `${slug}-research`,
     providerCredentialId,
     modelName: "gpt-4o-mini",
   });
-  const server = await createMcpServerFromTemplate({
-    slug: `${slug}-mcp`,
-    name: `Research ${slug}`,
-    templateId: "knowledge",
-    parameterValues: {
-      collections: [collection.slug],
-      enable_deep_research: true,
-      research_model_id: researchModel.id,
-    },
-  });
-  return { collection, server };
+  return { collection };
 }
 
-async function connectedClient(mcpServerId: string, planner: DeepResearchPlanner) {
-  const server = await createMcpServerInstance({
-    mcpServerId,
-    ctx: {
-      mcpServerId,
-      mcpServerSlug: "test",
-      publicBaseUrl: "http://localhost:3001",
-      caller: null,
-    },
+async function connectedClient(collectionIds: string[], planner: DeepResearchPlanner) {
+  return connectRuntimeSurface({
+    collectionIds,
+    capabilities: ["knowledge", "deep_research"],
     toolDeps: {
       searchDeps: { embedQuery: deterministicQueryEmbed },
       deepResearchGraphDeps: { planner, judge: passthroughJudge },
     },
   });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: "test-client", version: "1.0.0" });
-  await client.connect(clientTransport);
-  return { client };
 }
 
 describe("deep_research graph", () => {
@@ -192,18 +171,30 @@ describe("deep_research graph", () => {
 
 describe("deep_research tool kind", () => {
   it("knowledge template exposes the research tool; the call returns a cited report", async () => {
-    const { server } = await knowledgeServerWithResearch(
+    const { collection } = await knowledgeSurfaceWithResearch(
       "dres-wire",
       "<p>Bygglov kostar en avgift som beror på åtgärdens storlek.</p>",
     );
     const { client } = await connectedClient(
-      server.id,
+      [collection.id],
       recordingPlanner(["bygglov avgift", "bygglov storlek"]),
     );
 
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
-    expect(names).toEqual(["ask_user", "research", "search_knowledge", "what_i_can_help_with"]);
+    // The runtime surface emits the whole `knowledge` bundle plus the granted
+    // `deep_research` and the always-on primitives — no per-tool toggles.
+    expect(names).toEqual([
+      "ask_user",
+      "browse_documents",
+      "expand_context",
+      "get_chat_grounding",
+      "get_document",
+      "list_recent_changes",
+      "research",
+      "search_knowledge",
+      "what_i_can_help_with",
+    ]);
     const research = tools.tools.find((t) => t.name === "research")!;
     // Title localizes from MCP_DEFAULT_LOCALE (default "sv").
     expect(research.title).toBe("Djupresearch");
@@ -231,11 +222,11 @@ describe("deep_research tool kind", () => {
   });
 
   it("emits progress notifications while the graph runs", async () => {
-    const { server } = await knowledgeServerWithResearch(
+    const { collection } = await knowledgeSurfaceWithResearch(
       "dres-progress",
       "<p>Återvinning och sophämtning sköts av kommunen.</p>",
     );
-    const { client } = await connectedClient(server.id, recordingPlanner(["återvinning"]));
+    const { client } = await connectedClient([collection.id], recordingPlanner(["återvinning"]));
 
     const messages: string[] = [];
     await client.callTool(

@@ -154,6 +154,7 @@ describe("the runtime surface materializes the same tools as the template path",
     const runtime = await runtimeSurface([collection.id], {
       completionModelId: null,
       transcriptionModelId: null,
+      groundednessModelId: null,
     });
 
     // Every tool the configured server exposes exists on the runtime surface.
@@ -184,6 +185,7 @@ describe("the runtime surface materializes the same tools as the template path",
     const runtime = await runtimeSurface([collection.id], {
       completionModelId: null,
       transcriptionModelId: null,
+      groundednessModelId: null,
     });
     expect([...runtime.keys()].sort()).toEqual(
       [
@@ -236,10 +238,12 @@ describe("the runtime surface materializes the same tools as the template path",
     const withoutModel = await runtimeSurface([collection.id], {
       completionModelId: null,
       transcriptionModelId: null,
+      groundednessModelId: null,
     });
     const withModel = await runtimeSurface([collection.id], {
       completionModelId: completion.id,
       transcriptionModelId: null,
+      groundednessModelId: null,
     });
 
     const added = [...withModel.keys()].filter((n) => !withoutModel.has(n)).sort();
@@ -259,6 +263,7 @@ describe("the runtime surface materializes the same tools as the template path",
     expect(await resolveDeploymentRuntimeModels()).toEqual({
       completionModelId: null,
       transcriptionModelId: null,
+      groundednessModelId: null,
     });
   });
 });

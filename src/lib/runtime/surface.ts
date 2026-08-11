@@ -127,11 +127,15 @@ async function runtimeToolDefs(
     defs.push({ kind: "assert_dataset", collections: allIds });
     // The synthesis ladder needs a completion model. With none registered the
     // surface stays retrieval-only rather than advertising tools that would
-    // fail at call time.
+    // fail at call time. Groundedness scoring rides on the deployment's
+    // helper-default model when one is registered.
     if (completionModelId) {
+      const grounded = models.groundednessModelId
+        ? { groundednessModelId: models.groundednessModelId }
+        : {};
       defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
-      defs.push({ kind: "overview", collections: allIds, completionModelId });
-      defs.push({ kind: "deep_research", collections: allIds, completionModelId });
+      defs.push({ kind: "overview", collections: allIds, completionModelId, ...grounded });
+      defs.push({ kind: "deep_research", collections: allIds, completionModelId, ...grounded });
     }
     // The ladder spans four price points — give the model the price tag.
     defs.push({ kind: "estimate_cost" });
@@ -152,6 +156,7 @@ async function runtimeToolDefs(
         embeddingModelId: fileEmbedding.id,
         ...(completionModelId ? { completionModelId } : {}),
         ...(transcriptionModelId ? { transcriptionModelId } : {}),
+        ...(models.groundednessModelId ? { groundednessModelId: models.groundednessModelId } : {}),
         pinnedCollectionIds: allIds,
       }),
     );

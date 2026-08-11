@@ -20,7 +20,10 @@
  *
  * Source: src/lib/runtime/surface.ts (the consumer), docs/runtime-endpoint.md.
  */
-import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
+import {
+  loadDefaultCompletionModel,
+  loadDefaultHelperCompletionModel,
+} from "@/lib/providers/completion-models";
 import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 
 /** The models a runtime tool surface builds its gated tools on. Null ⇒ omit those tools. */
@@ -29,20 +32,30 @@ export type RuntimeToolModels = {
   completionModelId: string | null;
   /** Speech-to-text model; its presence is what surfaces the audio tools at all. */
   transcriptionModelId: string | null;
+  /**
+   * Groundedness scorer model (overview / deep_research / file qa). The
+   * deployment's helper-default completion model — the template generation's
+   * per-endpoint groundedness pins have no runtime counterpart. Null ⇒ the
+   * synthesis tools run without groundedness scoring, exactly like a template
+   * server with no groundedness model configured.
+   */
+  groundednessModelId: string | null;
 };
 
 /**
  * The deployment's default models, as a runtime surface consumes them. One
- * round trip per surface build; both loads are single-row lookups on a
- * `is_default` flag.
+ * round trip per surface build; the loads are single-row lookups on
+ * `is_default` / `is_helper_default` flags.
  */
 export async function resolveDeploymentRuntimeModels(): Promise<RuntimeToolModels> {
-  const [completion, transcription] = await Promise.all([
+  const [completion, helper, transcription] = await Promise.all([
     loadDefaultCompletionModel(),
+    loadDefaultHelperCompletionModel(),
     loadDefaultTranscriptionModel(),
   ]);
   return {
     completionModelId: completion?.id ?? null,
     transcriptionModelId: transcription?.id ?? null,
+    groundednessModelId: helper?.id ?? null,
   };
 }

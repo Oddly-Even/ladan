@@ -207,6 +207,9 @@ async function grantSurfaceToolKinds(
   const resolver = runtimeToolResolver({
     completionModelId: hostCompletionModelId,
     transcriptionModelId: null,
+    // Eval runs score groundedness through their own metric family, not the
+    // per-call scorer.
+    groundednessModelId: null,
   });
   const tools = await resolver(ctx, {}, { collectionCeiling: ceiling.collectionIds });
   const toolKindByName: Record<string, string> = {};

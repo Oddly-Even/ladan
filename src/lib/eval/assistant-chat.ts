@@ -124,6 +124,8 @@ export async function runAssistantChat(
       resolveTools: runtimeToolResolver({
         completionModelId: resolved.hostCompletionModelId,
         transcriptionModelId: null,
+        // Eval scores groundedness via its own metric family, not the scorer.
+        groundednessModelId: null,
       }),
       toolDeps,
     };

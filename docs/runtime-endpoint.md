@@ -41,11 +41,14 @@ The models the gated tools run on are deployment defaults: the registered defaul
 
 Either model may be absent. The surface degrades by omitting the tools that need it:
 
-| Missing model       | Tools omitted                                                                       |
-| ------------------- | ----------------------------------------------------------------------------------- |
-| Completion          | `deep_retrieve`, `overview`, `research`, and `qa` / `summarize` over uploaded files |
-| Transcription       | `ingest_audiofiles` and the transcript read tools                                   |
-| Embedding (default) | the whole ephemeral file workbench                                                  |
+| Missing model               | Tools omitted                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------- |
+| Completion                  | `deep_retrieve`, `overview`, `research`, and `qa` / `summarize` over uploaded files    |
+| Transcription               | `ingest_audiofiles` and the transcript read tools                                      |
+| Embedding (default)         | the whole ephemeral file workbench                                                     |
+| Helper completion (default) | nothing omitted — `overview` / `research` / file `qa` run without groundedness scoring |
+
+Groundedness scoring on the runtime surface rides on the deployment's **helper-default** completion model (the template generation's per-endpoint groundedness pins and sampling percent have no runtime counterpart): registered ⇒ the synthesis tools score every report; absent ⇒ they run unscored.
 
 `RuntimeToolModels` in `src/lib/runtime/policy.ts` is the seam a per-service runtime profile plugs into later. Resolve it from the service row instead of the deployment and nothing downstream changes.
 
