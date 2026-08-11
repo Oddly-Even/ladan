@@ -25,7 +25,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog, uploadedFile } from "@/lib/db/schema";
+import { apiKey, auditLog, uploadedFile } from "@/lib/db/schema";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -84,6 +84,7 @@ async function publishChannel(opts: {
   slug: string;
   collectionIds: string[];
   capabilities?: Parameters<typeof createApiKey>[0]["capabilities"];
+  credentialMode?: "api_key" | "none";
 }) {
   const svc = await createService({ slug: opts.slug, name: opts.slug });
   const grant = await createApiKey({
@@ -92,7 +93,9 @@ async function publishChannel(opts: {
     collectionIds: opts.collectionIds,
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
   });
-  const channel = await attachServiceChannel(svc.id, grant.id, opts.slug, "direct_mcp");
+  const channel = await attachServiceChannel(svc.id, grant.id, opts.slug, "direct_mcp", {
+    ...(opts.credentialMode ? { credentialMode: opts.credentialMode } : {}),
+  });
   return { service: svc, grant, channel };
 }
 
@@ -303,6 +306,73 @@ describe("the runtime endpoint serves a published channel", () => {
     );
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_tools_param");
+  });
+});
+
+describe("a public (none) channel serves anonymously", () => {
+  it("initialize → tools/list → tools/call with no credential at all", async () => {
+    const col = await makeCollection("oppen");
+    const { channel } = await publishChannel({
+      slug: "oppen-tjanst",
+      collectionIds: [col.id],
+      capabilities: ["knowledge"],
+      credentialMode: "none",
+    });
+    const url = httpServer.runtimeEndpoint(channel.channelRef);
+
+    const init = await rpc(url, null, INITIALIZE);
+    expect(init.status).toBe(200);
+    const sid = init.sessionId!;
+    const names = toolNames((await rpc(url, null, { method: "tools/list" }, sid)).body);
+    expect(names).toContain("search_knowledge");
+
+    const call = await rpc(
+      url,
+      null,
+      { method: "tools/call", params: { name: "what_i_can_help_with", arguments: {} } },
+      sid,
+    );
+    expect(call.status).toBe(200);
+    expect((call.body.result as { isError?: boolean }).isError).not.toBe(true);
+  });
+
+  it("ignores a presented bearer instead of validating it — no token oracle", async () => {
+    const col = await makeCollection("oppen");
+    const { channel } = await publishChannel({
+      slug: "oppen-tjanst",
+      collectionIds: [col.id],
+      credentialMode: "none",
+    });
+    const url = httpServer.runtimeEndpoint(channel.channelRef);
+    // Garbage bearer and no bearer behave identically: both serve.
+    const garbage = await rpc(url, "ladan_definitely-not-a-token", INITIALIZE);
+    expect(garbage.status).toBe(200);
+  });
+
+  it("revoking the enforcement grant is the kill switch", async () => {
+    const col = await makeCollection("oppen");
+    const { grant, channel } = await publishChannel({
+      slug: "oppen-tjanst",
+      collectionIds: [col.id],
+      credentialMode: "none",
+    });
+    await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.id, grant.id));
+    const res = await rpc(httpServer.runtimeEndpoint(channel.channelRef), null, INITIALIZE);
+    expect(res.status).toBe(401);
+  });
+
+  it("projects over REST/OpenAPI without auth, stateless-only", async () => {
+    const col = await makeCollection("oppen");
+    const { channel } = await publishChannel({
+      slug: "oppen-tjanst",
+      collectionIds: [col.id],
+      capabilities: ["knowledge"],
+      credentialMode: "none",
+    });
+    const spec = await fetch(`${httpServer.runtimeEndpoint(channel.channelRef)}/openapi.json`);
+    expect(spec.status).toBe(200);
+    const doc = (await spec.json()) as { paths?: Record<string, unknown> };
+    expect(Object.keys(doc.paths ?? {}).some((p) => p.includes("search_knowledge"))).toBe(true);
   });
 });
 

@@ -23,6 +23,10 @@ export type ServiceCommandErrorCode =
   | "NO_DOCUMENTS"
   | "NO_USABLE_DOCUMENTS"
   | "ACCESS_ACK_REQUIRED"
+  /** A public (anonymous) channel with a session-intake capability declared. */
+  | "PUBLIC_CHANNEL_CAPABILITY"
+  /** A public (anonymous) channel over content classified above `public`. */
+  | "PUBLIC_CHANNEL_SENSITIVITY"
   | "ASSISTANT_REQUIRED"
   | "MIGRATION_PURPOSE_REQUIRED"
   | "MIGRATION_AUDIENCE_REQUIRED"

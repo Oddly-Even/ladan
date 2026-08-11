@@ -1,0 +1,1 @@
+ALTER TABLE "service_channel" ADD COLUMN "required_scopes" jsonb;

@@ -138,8 +138,10 @@ export async function resolveRuntimeRestProjection(
   // Gate on the channel's credential mode BEFORE attempting auth, exactly as
   // the slug path gates on `authMode`: an SSO channel must 404 rather than 401,
   // or a caller could tell "this ref exists but needs SSO" from "no such ref".
+  // Static-bearer channels project, and so do anonymous `none` channels —
+  // matching the slug rule where `none` servers always projected.
   const channel = await loadRuntimeChannelByRef(channelRef);
-  if (!channel || channel.credentialMode !== "api_key") {
+  if (!channel || channel.credentialMode === "enterprise_oauth") {
     return { ok: false, response: mcpJsonError(404, { error: "not_found" }) };
   }
 
@@ -149,7 +151,7 @@ export async function resolveRuntimeRestProjection(
     // REST caller learns nothing beyond 401.
     return { ok: false, response: authFailure(resolved.code) };
   }
-  if (resolved.authMode !== "api_key") {
+  if (resolved.authMode === "enterprise_oauth") {
     return { ok: false, response: mcpJsonError(404, { error: "not_found" }) };
   }
   return {
@@ -160,7 +162,7 @@ export async function resolveRuntimeRestProjection(
       name: resolved.serviceSlug,
       description: "",
       basePath: runtimeEndpointFor(resolved.channelRef),
-      authMode: "api_key",
+      authMode: resolved.authMode === "none" ? "none" : "api_key",
       apiKeyId: resolved.apiKeyId,
       identity: resolved.identity,
       keyCeiling: resolved.keyCeiling,

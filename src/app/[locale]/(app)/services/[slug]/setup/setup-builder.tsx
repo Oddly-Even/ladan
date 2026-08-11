@@ -1055,7 +1055,9 @@ function ReviewStep(
       ? null
       : props.destination.kind === "direct_mcp"
         ? t("rowDestinationDirectMcp")
-        : `${props.destination.presentation.integrationLabel} · ${props.destination.presentation.destinationLabel}${props.destination.presentation.surfaceLabel ? ` · ${props.destination.presentation.surfaceLabel}` : ""}`;
+        : props.destination.kind === "public_mcp"
+          ? t("rowDestinationPublicMcp")
+          : `${props.destination.presentation.integrationLabel} · ${props.destination.presentation.destinationLabel}${props.destination.presentation.surfaceLabel ? ` · ${props.destination.presentation.surfaceLabel}` : ""}`;
 
   function publish() {
     const destination = props.destination;

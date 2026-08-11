@@ -69,7 +69,12 @@ import type {
 } from "@/lib/schemas/service";
 import { ProvisionTargetSchema, type ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { slugify } from "@/lib/text/slug";
-import { IMPLICIT_CAPABILITIES, isExplicitOnlyCapability } from "@/lib/mcp/tools/capabilities";
+import {
+  IMPLICIT_CAPABILITIES,
+  isExplicitOnlyCapability,
+  PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES,
+} from "@/lib/mcp/tools/capabilities";
+import { collectionMaxSensitivity } from "@/lib/confidentiality/sql";
 import { actorFields } from "./audit";
 import { createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
 import { createCollectionCommand } from "./collections";
@@ -748,16 +753,20 @@ export async function uploadServiceDocumentCommand(
   );
 }
 
-/** One-time credential returned by a direct-MCP publish (cleartext shown once). */
+/**
+ * One-time reveal returned by an inbound publish. For `direct_mcp` the
+ * cleartext bearer is shown once; for `public_mcp` it is null — the channel is
+ * anonymous and the enforcement grant's bearer is never handed out.
+ */
 export type ServicePublishCredential = {
   apiKeyId: string;
-  cleartext: string;
+  cleartext: string | null;
   endpoints: { slug: string; name: string; mcpUrl: string }[];
 };
 
 export type ServicePublishResult = {
   detail: ServiceDetail;
-  /** Set only for `direct_mcp` publishes. */
+  /** Set for the inbound publishes (`direct_mcp`, `public_mcp`). */
   credential: ServicePublishCredential | null;
 };
 
@@ -822,14 +831,44 @@ export async function publishServiceChannelCommand(
   // No endpoint-reachability pre-flight any more: the channel's runtime URL
   // exists the moment its row does, so there is nothing to be unreachable. What
   // the destination DOES decide is how callers authenticate there. Only a
-  // destination whose adapter brokers per-user tokens can take an SSO channel.
+  // destination whose adapter brokers per-user tokens can take an SSO channel;
+  // a `public_mcp` destination serves anonymously.
   const credentialMode: ServiceChannelCredentialMode =
-    destination.kind === "integration" &&
-    destination.target.type === "eneo" &&
-    destination.target.perUserSso === true &&
-    serviceEndpointAuthModes(destination.target).includes("enterprise_oauth")
-      ? "enterprise_oauth"
-      : "api_key";
+    destination.kind === "public_mcp"
+      ? "none"
+      : destination.kind === "integration" &&
+          destination.target.type === "eneo" &&
+          destination.target.perUserSso === true &&
+          serviceEndpointAuthModes(destination.target).includes("enterprise_oauth")
+        ? "enterprise_oauth"
+        : "api_key";
+
+  if (destination.kind === "public_mcp") {
+    // An anonymous surface must not carry session intake: uploads onto a
+    // public channel are an open write path (storage, transcription spend).
+    const intake = (existing.capabilityScope ?? []).filter((capability) =>
+      PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES.has(capability),
+    );
+    if (intake.length > 0) {
+      throw new ServiceCommandError(
+        "PUBLIC_CHANNEL_CAPABILITY",
+        { capabilities: intake.join(", ") },
+        `a public channel cannot carry session-intake capabilities (${intake.join(", ")}) — anyone on the internet could upload`,
+      );
+    }
+    // Bell-LaPadula at the front door: everything the channel can serve must
+    // be classified public. The high-water mark per attached space decides.
+    for (const attached of existing.collections) {
+      const level = await collectionMaxSensitivity(attached.collectionId);
+      if (level !== "public") {
+        throw new ServiceCommandError(
+          "PUBLIC_CHANNEL_SENSITIVITY",
+          { collection: attached.name, level },
+          `knowledge space "${attached.name}" carries ${level} content — a public channel serves only public-classified content`,
+        );
+      }
+    }
+  }
 
   if (destination.kind === "integration") {
     // The vendor adapter declares whether a separate end-user surface must be
@@ -857,7 +896,9 @@ export async function publishServiceChannelCommand(
     input.label ??
     (destination.kind === "integration"
       ? `${destination.presentation.integrationLabel} · ${destination.presentation.destinationLabel}`
-      : "MCP");
+      : destination.kind === "public_mcp"
+        ? "Public MCP"
+        : "MCP");
   const grant = await createApiKeyCommand(authz, {
     name: `${existing.name} · ${label}`,
     collections: declaredIds,
@@ -912,6 +953,17 @@ export async function publishServiceChannelCommand(
     await attemptChannelOperation(existing.id, grant.id, "publish", async () =>
       provisionGrantToTargetCore({ apiKeyId: grant.id, target: destination.target }),
     );
+  } else if (destination.kind === "public_mcp") {
+    // Anonymous surface: the reveal is the URL alone. The grant's bearer is
+    // deliberately NOT handed out — the grant is the enforcement row, not a
+    // credential, and nothing should ever authenticate as it.
+    credential = {
+      apiKeyId: grant.id,
+      cleartext: null,
+      endpoints: [
+        { slug: existing.slug, name: existing.name, mcpUrl: runtimeEndpointFor(channelRef) },
+      ],
+    };
   } else {
     // Inbound-only: nothing to provision. The reveal hands out ONE URL — the
     // channel's runtime endpoint — plus the bearer that opens it.
@@ -1062,6 +1114,16 @@ export async function rotateServiceChannelCommand(
       params: { slug, apiKeyId, mode: channel.mode },
     },
     async () => {
+      // An anonymous channel's grant is an internal enforcement row — its
+      // bearer is ignored on the channel itself but would authenticate on any
+      // remaining api_key endpoint, so its cleartext must never be revealed.
+      if (channel.credentialMode === "none") {
+        throw new ServiceCommandError(
+          "ROTATION_UNAVAILABLE",
+          { channel: channel.label },
+          `channel "${channel.label}" is a public (anonymous) channel — its internal bearer is never revealed, so there is nothing to rotate`,
+        );
+      }
       if (channel.mode === "direct_mcp") {
         const rotated = await rotateApiKey(apiKeyId);
         if (!rotated) throw new Error(`api_key ${apiKeyId} not found`);

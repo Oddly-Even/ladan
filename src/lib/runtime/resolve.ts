@@ -14,7 +14,7 @@
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { service, serviceChannel } from "@/lib/db/schema";
+import { apiKey, service, serviceChannel } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { asIssuer } from "@/lib/auth/as/issuer";
@@ -44,8 +44,12 @@ export type RuntimeChannelSuccess = {
   channelRef: string;
   /** Owning service's slug — the human handle in tracing, logs, and tool scope copy. */
   serviceSlug: string;
-  authMode: "api_key" | "enterprise_oauth";
-  /** The channel's grant. Present in both modes: SSO callers still spend the grant's ceiling. */
+  authMode: "api_key" | "enterprise_oauth" | "none";
+  /**
+   * The channel's grant. Present in `api_key` mode (the presented bearer).
+   * Null in the other modes: the grant supplies the ceiling but is never the
+   * wire credential — SSO's actor is the verified user, `none` has no actor.
+   */
   apiKeyId: string | null;
   identity: CallerIdentity | null;
   keyCeiling: ApiKeyCeiling;
@@ -82,8 +86,9 @@ function invalidToken(resourceMetadataUrl: string | null): RuntimeChannelFailure
 type ChannelRow = {
   channelId: string;
   channelRef: string;
-  credentialMode: "api_key" | "enterprise_oauth";
+  credentialMode: "api_key" | "enterprise_oauth" | "none";
   apiKeyId: string;
+  requiredScopes: string[] | null;
   serviceSlug: string;
   serviceArchivedAt: Date | null;
 };
@@ -96,6 +101,7 @@ async function loadChannel(channelRef: string): Promise<ChannelRow | null> {
       channelRef: serviceChannel.channelRef,
       credentialMode: serviceChannel.credentialMode,
       apiKeyId: serviceChannel.apiKeyId,
+      requiredScopes: serviceChannel.requiredScopes,
       serviceSlug: service.slug,
       serviceArchivedAt: service.archivedAt,
     })
@@ -118,6 +124,34 @@ export async function resolveRuntimeChannelForRequest(
 
   const isSso = channel.credentialMode === "enterprise_oauth";
   const prmUrl = isSso ? runtimeResourceMetadataUrlFor(channel.channelRef) : null;
+
+  // Anonymous public surface: no credential is required, and any presented
+  // bearer is IGNORED rather than validated — an anonymous endpoint must not
+  // double as a token-checking oracle. The channel's grant still supplies the
+  // ceiling (it is the enforcement row), narrowed with no identity. Revoking
+  // that grant is the kill switch: a revoked enforcement row serves nothing.
+  if (channel.credentialMode === "none") {
+    const [keyRow] = await db
+      .select({ revokedAt: apiKey.revokedAt })
+      .from(apiKey)
+      .where(eq(apiKey.id, channel.apiKeyId))
+      .limit(1);
+    if (!keyRow || keyRow.revokedAt !== null) return invalidToken(null);
+    const grant = await resolveApiKeyGrant(channel.apiKeyId);
+    if (!grant) return invalidToken(null);
+    const keyCeiling = await narrowCollectionCeilingForSubject(grant, grant.ceiling, null);
+    return {
+      ok: true,
+      channelId: channel.channelId,
+      channelRef: channel.channelRef,
+      serviceSlug: channel.serviceSlug,
+      authMode: "none",
+      apiKeyId: null,
+      identity: null,
+      keyCeiling,
+      models: await resolveDeploymentRuntimeModels(),
+    };
+  }
 
   const header = request.headers.get("authorization") ?? "";
   if (!header.startsWith(BEARER_PREFIX)) {
@@ -188,9 +222,12 @@ export async function resolveRuntimeChannelForRequest(
     groupsClaim: config.OAUTH_GROUPS_CLAIM,
   };
   const audience = audienceForChannel(channel.channelRef);
-  // Channels carry no per-row scope override — the deployment default is the
-  // requirement, which is what every enterprise_oauth endpoint inherited too.
-  const effectiveRequiredScopes = resolveEffectiveScopes(null, deploymentOauth.defaultScopes);
+  // Same tri-state as configured endpoints: NULL inherits the deployment
+  // default scopes, an explicit empty array means any valid token passes.
+  const effectiveRequiredScopes = resolveEffectiveScopes(
+    channel.requiredScopes,
+    deploymentOauth.defaultScopes,
+  );
 
   try {
     const identity = await verifyJwt({
@@ -267,7 +304,7 @@ export function audienceForChannel(channelRef: string): string {
 export async function findChannelForGrant(apiKeyId: string): Promise<{
   channelId: string;
   channelRef: string;
-  credentialMode: "api_key" | "enterprise_oauth";
+  credentialMode: "api_key" | "enterprise_oauth" | "none";
   serviceSlug: string;
   serviceName: string;
 } | null> {

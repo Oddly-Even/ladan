@@ -124,6 +124,9 @@ export function destinationStateFromDraft(
   const empty = emptyDestinationState(integrations, serviceName);
   if (destination === undefined) return empty;
   if (destination.kind === "direct_mcp") return { ...empty, kind: "direct_mcp", acknowledged };
+  // The chooser has no public-channel option yet (management-MCP-only publish
+  // path for now) — a persisted public draft resumes on the empty choice.
+  if (destination.kind === "public_mcp") return empty;
 
   const { target, presentation } = destination;
   if (target.type === "eneo") {

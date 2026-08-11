@@ -141,6 +141,18 @@ export const ServicePublishDestinationSchema = z.discriminatedUnion("kind", [
     }),
   }),
   z.object({
+    kind: z.literal("public_mcp").openapi({
+      description:
+        "Publish as an anonymous MCP channel: the runtime URL serves without any credential. " +
+        "Gated on every attached knowledge space being classified public and on the service " +
+        "declaring no session-intake capability (file workbench, audio, ingest).",
+    }),
+    acknowledgePublic: z.literal(true).openapi({
+      description:
+        "Distinct confirmation that ANYONE ON THE INTERNET can call this channel — no key, no login.",
+    }),
+  }),
+  z.object({
     kind: z.literal("integration"),
     target: ProvisionTargetSchema,
     presentation: ServicePublicationPresentationSchema,
@@ -297,10 +309,12 @@ export type ServiceChannelMode = ServiceAttachChannel["mode"];
 /**
  * How callers authenticate at a channel's runtime URL
  * (`/mcp/runtime/{channelRef}`). Set at publish from the destination choice:
- * a destination that brokers per-user SSO tokens gets `enterprise_oauth`,
- * everything else installs the channel's static bearer.
+ * a destination that brokers per-user SSO tokens gets `enterprise_oauth`, a
+ * `public_mcp` destination gets `none` (anonymous surface — the channel's
+ * grant exists only as the enforcement row supplying the ceiling), everything
+ * else installs the channel's static bearer.
  */
-export type ServiceChannelCredentialMode = "api_key" | "enterprise_oauth";
+export type ServiceChannelCredentialMode = "api_key" | "enterprise_oauth" | "none";
 
 /**
  * The build wizard's one-shot declaration: name + purpose from the operator's

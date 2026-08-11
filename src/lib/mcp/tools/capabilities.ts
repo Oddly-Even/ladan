@@ -149,6 +149,20 @@ export function isExplicitOnlyCapability(value: Capability): boolean {
   return EXPLICIT_ONLY_CAPABILITIES.has(value);
 }
 
+/**
+ * Capabilities a PUBLIC (anonymous, `credential_mode: none`) service channel
+ * may never carry. All three are session-intake surfaces: on an anonymous
+ * endpoint they become an open write path — arbitrary uploads into storage
+ * (`file_workbench`, `audio`) or into the corpus itself (`ingest`), plus
+ * unmetered transcription spend. Read-shaped bundles (knowledge, tabular,
+ * dataportal, …) stay publishable. Enforced by `publish_service_channel`.
+ */
+export const PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES: ReadonlySet<Capability> = new Set([
+  "file_workbench",
+  "audio",
+  "ingest",
+]);
+
 /** The retrieval bundles a `null` (all-permissive) scope covers — everything but the explicit-only control planes. */
 export const IMPLICIT_CAPABILITIES: readonly Capability[] = CAPABILITIES.filter(
   (c) => !EXPLICIT_ONLY_CAPABILITIES.has(c),

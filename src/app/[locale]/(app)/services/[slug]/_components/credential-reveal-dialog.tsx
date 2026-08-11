@@ -26,7 +26,8 @@ import {
 } from "@/components/ui/dialog";
 
 export type RevealedCredential = {
-  cleartext: string;
+  /** Null for a public (anonymous) channel — there is no key to reveal, only the URL. */
+  cleartext: string | null;
   endpoints: { slug: string; name: string; mcpUrl: string }[];
 };
 
@@ -72,23 +73,28 @@ export function CredentialRevealDialog({
               copyAria={t("credentialCopy")}
             />
           ))}
-          <CopyRow
-            label={t("credentialKey")}
-            value={credential?.cleartext ?? null}
-            copyAria={t("credentialCopy")}
-          />
-          <p className="text-warning text-[12px] leading-relaxed">{t("credentialShownOnce")}</p>
-          <label className="flex items-start gap-2.5 text-[12px] leading-relaxed">
-            <Checkbox
-              checked={saved}
-              onCheckedChange={(checked) => setSaved(checked === true)}
-              className="mt-0.5"
-            />
-            {t("credentialAcknowledge")}
-          </label>
+          {credential?.cleartext != null ? (
+            <>
+              <CopyRow
+                label={t("credentialKey")}
+                value={credential.cleartext}
+                copyAria={t("credentialCopy")}
+              />
+              <p className="text-warning text-[12px] leading-relaxed">{t("credentialShownOnce")}</p>
+              <label className="flex items-start gap-2.5 text-[12px] leading-relaxed">
+                <Checkbox
+                  checked={saved}
+                  onCheckedChange={(checked) => setSaved(checked === true)}
+                  className="mt-0.5"
+                />
+                {t("credentialAcknowledge")}
+              </label>
+            </>
+          ) : null}
         </div>
         <DialogFooter>
-          <Button onClick={done} disabled={!saved}>
+          {/* A key-less reveal (public channel) has nothing irrecoverable to acknowledge. */}
+          <Button onClick={done} disabled={credential?.cleartext != null && !saved}>
             {t("credentialDone")}
           </Button>
         </DialogFooter>

@@ -47,6 +47,7 @@ import {
   migrateEligibleServicesCommand,
   provisionServiceKnowledgeCommand,
   publishServiceChannelCommand,
+  rotateServiceChannelCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unpublishServiceChannelCommand,
@@ -818,7 +819,7 @@ describe("direct MCP publication", () => {
     // The show-once credential: the grant's cleartext + resolvable endpoints.
     expect(credential).not.toBeNull();
     expect(credential!.apiKeyId).toBe(channel.apiKeyId);
-    expect(credential!.cleartext.length).toBeGreaterThan(20);
+    expect(credential!.cleartext!.length).toBeGreaterThan(20);
     expect(credential!.endpoints.length).toBeGreaterThan(0);
     expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/");
 
@@ -856,6 +857,80 @@ describe("direct MCP publication", () => {
     await updateServiceCommand(admin(), slug, { knowledgeTags: null });
     const cleared = await loadApiKeyWithScope(channel.apiKeyId);
     expect(cleared?.knowledgeTags).toBeNull();
+  });
+});
+
+describe("public MCP publication", () => {
+  const PUBLIC_INPUT = {
+    destination: { kind: "public_mcp", acknowledgePublic: true },
+    acknowledgeAccess: true,
+  } as const;
+
+  it("publishes an anonymous channel: credential_mode none, URL-only reveal, bearer never handed out", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail, credential } = await publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT);
+
+    const channel = detail.channels[0]!;
+    expect(channel.credentialMode).toBe("none");
+    expect(channel.mode).toBe("direct_mcp");
+    expect(channel.publicationTarget).toBeNull();
+
+    expect(credential).not.toBeNull();
+    expect(credential!.cleartext).toBeNull();
+    expect(credential!.endpoints[0]!.mcpUrl).toContain("/mcp/runtime/");
+  });
+
+  it("refuses session-intake capabilities — an anonymous surface must not take uploads", async () => {
+    const slug = await draftWithKnowledge();
+    await updateServiceCommand(admin(), slug, { capabilities: ["knowledge", "file_workbench"] });
+    await expect(publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT)).rejects.toThrow(
+      /session-intake/,
+    );
+  });
+
+  it("refuses content classified above public — the space's high-water mark decides", async () => {
+    const slug = await draftWithKnowledge();
+    const detail = await loadServiceBySlug(slug);
+    const spaceId = detail!.collections[0]!.collectionId;
+    const [source] = await db
+      .insert(dataSource)
+      .values({
+        collectionId: spaceId,
+        kind: "web",
+        name: "Intranätet",
+        slug: "intranatet",
+        sensitivity: "internal",
+      })
+      .returning({ id: dataSource.id });
+    const now = new Date();
+    await db.insert(sourceDocument).values({
+      collectionId: spaceId,
+      dataSourceId: source!.id,
+      kind: "web_page",
+      externalId: "https://intranet.example.test/",
+      title: "Internt dokument",
+      uri: "https://intranet.example.test/",
+      mimeType: "text/html",
+      rawText: "Endast för anställda.",
+      contentHash: Buffer.from("internt"),
+      status: "ready",
+      embeddingModelId,
+      indexedAt: now,
+      effectiveDate: now,
+      sensitivity: "internal",
+    });
+    await expect(publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT)).rejects.toThrow(
+      /internal content/,
+    );
+  });
+
+  it("never rotates: the enforcement grant's bearer would be a live credential elsewhere", async () => {
+    const slug = await draftWithKnowledge();
+    const { detail } = await publishServiceChannelCommand(admin(), slug, PUBLIC_INPUT);
+    const channel = detail.channels[0]!;
+    await expect(rotateServiceChannelCommand(admin(), slug, channel.apiKeyId)).rejects.toThrow(
+      /nothing to rotate/,
+    );
   });
 });
 

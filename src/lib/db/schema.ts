@@ -1759,8 +1759,13 @@ export type GrantProvisionSnapshot = {
     ref: string;
     url: string;
     name: string;
-    /** How callers authenticate there — decides bearer vs SSO registration. */
-    credentialMode: "api_key" | "enterprise_oauth";
+    /**
+     * How callers authenticate there — decides bearer vs SSO registration.
+     * `none` never actually occurs in a stored snapshot (public channels are
+     * never provisioned to a target); it is here so the type matches
+     * `service_channel.credential_mode` verbatim.
+     */
+    credentialMode: "api_key" | "enterprise_oauth" | "none";
   };
   /** Collection slugs the channel's grant reaches. `null` ⇒ unrestricted. */
   collections: string[] | null;
@@ -3422,10 +3427,24 @@ export const serviceChannel = pgTable(
      *   - `enterprise_oauth` — the destination brokers per-user tokens against
      *     Ladan's embedded AS, with the channel URL as the OAuth audience. The
      *     channel's grant supplies the ceiling and the ABAC bindings.
+     *   - `none`             — anonymous public surface (`public_mcp`
+     *     destination). No credential is required or accepted as meaningful;
+     *     the channel's grant exists purely as the enforcement row supplying
+     *     the ceiling, and its bearer is never revealed. Publish-gated on
+     *     public-only content sensitivity and no session-intake capabilities.
+     *     Also serves the REST/OpenAPI projection.
      */
-    credentialMode: text("credential_mode", { enum: ["api_key", "enterprise_oauth"] })
+    credentialMode: text("credential_mode", { enum: ["api_key", "enterprise_oauth", "none"] })
       .notNull()
       .default("api_key"),
+    /**
+     * OAuth scopes an `enterprise_oauth` channel requires, with the same
+     * tri-state as `mcp_server.required_scopes` had: NULL inherits the
+     * deployment's `OAUTH_DEFAULT_SCOPES`, an explicit empty array means "any
+     * valid token, no scope check". Ignored by the other credential modes.
+     * The landing spot for endpoint-migration re-homing — no operator UI yet.
+     */
+    requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
     /**
      * Operator intent. This must not be inferred from whether provisioning has
      * succeeded: a managed channel that is waiting is still a managed channel,

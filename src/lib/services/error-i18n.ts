@@ -32,6 +32,8 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   NO_DOCUMENTS: "noDocuments",
   NO_USABLE_DOCUMENTS: "noUsableDocuments",
   ACCESS_ACK_REQUIRED: "accessAckRequired",
+  PUBLIC_CHANNEL_CAPABILITY: "publicChannelCapability",
+  PUBLIC_CHANNEL_SENSITIVITY: "publicChannelSensitivity",
   ASSISTANT_REQUIRED: "assistantRequired",
   MIGRATION_PURPOSE_REQUIRED: "migrationPurposeRequired",
   MIGRATION_AUDIENCE_REQUIRED: "migrationAudienceRequired",

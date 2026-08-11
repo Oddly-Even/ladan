@@ -34,13 +34,13 @@ export async function GET(
     });
   }
 
-  // Channels carry no per-row scope override — the deployment default IS the
-  // requirement, the same inheritance every enterprise_oauth endpoint had.
+  // Same tri-state as configured endpoints had: NULL inherits the deployment
+  // default scopes, an explicit empty array means no scope requirement.
   const body = {
     resource: audienceForChannel(channel.channelRef),
     authorization_servers: [asIssuer()],
     bearer_methods_supported: ["header"],
-    scopes_supported: resolveEffectiveScopes(null, config.OAUTH_DEFAULT_SCOPES),
+    scopes_supported: resolveEffectiveScopes(channel.requiredScopes, config.OAUTH_DEFAULT_SCOPES),
   };
   return Response.json(body, { headers: { "cache-control": "no-store" } });
 }
