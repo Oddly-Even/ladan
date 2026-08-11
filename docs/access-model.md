@@ -159,6 +159,12 @@ same kunskapsyta, one sliced to `bygglov`, one to `avfall`, with no collection
 split and no content duplication. The access editor's "Avgränsa innehåll"
 picker shows a live document-match count and warns on a zero-match slice.
 
+On a **service-owned** grant the slice is service policy, declared once on the
+service (`service.knowledge_tags`, edited in the builder's knowledge step or
+the service page's Kunskap section) and propagated to every channel grant at
+publish and on every save — see [services.md](services.md). The grant-level
+picker applies to standalone grants only.
+
 A grant carries **no configuration** — every axis only narrows access. Model
 selection is a property of the surface that runs the tools: MCP servers pin
 models in their template parameters, and a service channel's runtime endpoint

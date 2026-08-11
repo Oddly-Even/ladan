@@ -28,12 +28,18 @@ export function KnowledgeSliceField({
   /** Count scope: the picked collection ids, or null = the whole deployment. */
   collectionIds,
   disabled = false,
+  hideLabel = false,
+  hideHint = false,
 }: {
   options: KnowledgeSliceOption[];
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
   collectionIds: string[] | null;
   disabled?: boolean;
+  /** Suppress the field's own label — for hosts whose chrome already names it. */
+  hideLabel?: boolean;
+  /** Suppress the semantics hint — for hosts whose lede already explains it. */
+  hideHint?: boolean;
 }) {
   const t = useTranslations("ApiKeys.scope.knowledgeSlice");
   // The preview remembers which (keys, scope) it was computed FOR, so loading
@@ -76,8 +82,8 @@ export function KnowledgeSliceField({
 
   return (
     <div className="grid gap-2">
-      <Label>{t("label")}</Label>
-      <p className="text-muted-foreground text-[11px]">{t("hint")}</p>
+      {hideLabel ? null : <Label>{t("label")}</Label>}
+      {hideHint ? null : <p className="text-muted-foreground text-[11px]">{t("hint")}</p>}
       {options.length === 0 ? (
         <p className="text-muted-foreground text-xs">
           {t("noVocabulary")}{" "}

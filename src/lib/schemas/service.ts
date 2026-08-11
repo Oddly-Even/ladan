@@ -55,6 +55,20 @@ export const ServiceCreateSchema = z
       description: "The operator responsible for the service's outcome.",
     }),
     capabilities: ServiceCapabilitiesSchema.optional(),
+    knowledgeTags: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(60)
+          .regex(/^[a-z0-9][a-z0-9-]*$/),
+      )
+      .max(16)
+      .nullable()
+      .optional()
+      .describe(
+        "Content-tag slice (avgränsning) the service's channels are limited to. Omit/null/empty = no slice.",
+      ),
   })
   .openapi("ServiceCreate");
 export type ServiceCreate = z.infer<typeof ServiceCreateSchema>;
@@ -232,6 +246,20 @@ export const ServiceUpdateSchema = z
     /** Null clears the owner. */
     ownerUserId: z.uuid().nullable().optional(),
     capabilities: ServiceCapabilitiesSchema.optional(),
+    knowledgeTags: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(60)
+          .regex(/^[a-z0-9][a-z0-9-]*$/),
+      )
+      .max(16)
+      .nullable()
+      .optional()
+      .describe(
+        "Content-tag slice (avgränsning): restrict the service's retrieval to content carrying ANY of these approved vocabulary keys (document or owning source). Null/empty clears the slice; omit to leave unchanged. Propagated to every channel grant on save.",
+      ),
   })
   .openapi("ServiceUpdate");
 export type ServiceUpdate = z.infer<typeof ServiceUpdateSchema>;

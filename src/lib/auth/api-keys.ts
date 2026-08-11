@@ -182,6 +182,8 @@ export type CreateApiKeyInput = {
   collectionIds?: string[] | null;
   /** Capability ceiling. Omit ⇒ all capabilities; otherwise the granted bundles. */
   capabilities?: Capability[];
+  /** Content-tag slice (avgränsning). Omit/null/empty ⇒ no slice. */
+  knowledgeTags?: string[] | null;
   /** Who minted this grant (the navigation origin). Defaults to `"manual"`. */
   origin?: string;
   /** Grouping bucket (parent object). Omit / null ⇒ Ungrouped. */
@@ -220,6 +222,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         surfaces,
         capabilityScope: capabilities,
         collectionsUnrestricted: collectionIds === null,
+        knowledgeTags: input.knowledgeTags?.length ? input.knowledgeTags : null,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
         derivedFromApiKeyId: input.derivedFromApiKeyId ?? null,
@@ -611,6 +614,7 @@ export async function duplicateApiKey(
     surfaces: src.surfaces,
     collectionIds: src.collectionIds,
     capabilities: src.capabilities ?? undefined,
+    knowledgeTags: src.knowledgeTags,
     origin: src.origin,
     groupLabel: src.groupLabel,
     // Only user-authored tags follow the config; system tags are re-derived.

@@ -4084,6 +4084,11 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Go to page {page}"
+    },
+    "knowledgeSlice": {
+      "title": "Narrow content",
+      "lede": "The service only reaches content carrying any of these tags. Changes apply immediately to every published channel.",
+      "inactive": "All content is reachable"
     }
   },
   "ApiKeys": {

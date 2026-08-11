@@ -91,6 +91,19 @@ The service owns its knowledge and behavior policy:
 - Changing service capabilities updates every live service channel automatically.
 - The last knowledge space cannot be removed while a channel is active.
 
+The knowledge declaration has an optional second dimension: a **content-tag
+slice** (avgränsning, `service.knowledge_tags`) of controlled-vocabulary keys
+([tagging](tagging.md)). When set, the service's retrieval reaches only content
+carrying one of the keys (on the document or its owning source) — reach =
+collections ∩ slice. The slice propagates like the collection set: the publish
+path mints the channel grant with it, and every save re-stamps the live
+channels (`syncServiceChannels` → `api_key.knowledge_tags`), where it becomes
+the `tags` ceiling on every tag-capable retrieval tool (see
+[rag-retrieval-modes.md](rag-retrieval-modes.md)). This is how one corpus
+serves several differently-scoped services without splitting knowledge spaces.
+The picker (in the builder's knowledge step and the service page's Kunskap
+section) shows a live document-match count and warns on a zero-match slice.
+
 This prevents the declaration from drifting away from what users can actually reach. Grant pages remain useful for inspection, rotation, and advanced access administration, but ordinary service policy is edited once on the service.
 
 ## Ownership enforcement

@@ -84,6 +84,10 @@ import {
   CollectionRowMenu,
 } from "../_components/service-knowledge-actions";
 import {
+  KnowledgeSliceField,
+  type KnowledgeSliceOption,
+} from "@/app/[locale]/(app)/api-keys/_components/knowledge-slice-field";
+import {
   buildDestination,
   DestinationChooser,
   destinationNeedsSurface,
@@ -122,6 +126,10 @@ type Props = {
     collectionName: string;
   }[];
   attachable: { id: string; name: string }[];
+  /** The service's declared content-tag slice (avgränsning); null = whole corpus. */
+  knowledgeTags: string[] | null;
+  /** Approved vocabulary options for the slice picker. */
+  knowledgeTagOptions: KnowledgeSliceOption[];
   /** Instance-wide disabled source types (admin setting) — hidden from the palette. */
   disabledSourceTypes: SourceTypeCardKey[];
   hasDefaultModel: boolean;
@@ -378,10 +386,31 @@ function InputsStep(
 ) {
   const t = useTranslations("Services.builder.knowledge");
   const tInputs = useTranslations("Services.builder.inputs");
+  const tSlice = useTranslations("ApiKeys.scope.knowledgeSlice");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [reuseOpen, setReuseOpen] = useState(false);
   const [reuseId, setReuseId] = useState("");
+  const [slice, setSlice] = useState<Set<string>>(new Set(props.knowledgeTags ?? []));
+
+  /**
+   * The avgränsning saves per toggle (like the capability cards): the update
+   * command re-stamps every live channel grant, so the declaration and the
+   * enforcement can never drift while the operator experiments.
+   */
+  function updateSlice(next: Set<string>) {
+    setSlice(next);
+    startTransition(async () => {
+      try {
+        await updateServiceAction(props.slug, {
+          knowledgeTags: next.size > 0 ? [...next] : null,
+        });
+        router.refresh();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+      }
+    });
+  }
 
   const chosen = new Set(props.inputChoices);
   const wantsDurable = chosen.has("durableKnowledge") || chosen.has("datasets");
@@ -582,6 +611,32 @@ function InputsStep(
             </p>
           </div>
           <ServiceContentTargetControl service={props.slug} spaces={props.knowledge} showSingle />
+          {/* Power feature: collapsed unless a slice is already declared — but an
+              active avgränsning is never hidden (badge on the trigger). */}
+          <Collapsible defaultOpen={(props.knowledgeTags?.length ?? 0) > 0}>
+            <CollapsibleTrigger className="group text-foreground hover:text-brand inline-flex w-fit items-center gap-2 text-[12px] font-medium">
+              <ChevronDown
+                className="size-3.5 transition-transform group-data-[panel-open]:rotate-180"
+                aria-hidden
+              />
+              {tSlice("label")}
+              {slice.size > 0 ? (
+                <Badge variant="outline" className="border-tag/25 bg-tag-muted text-tag">
+                  {slice.size}
+                </Badge>
+              ) : null}
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-3 overflow-hidden">
+              <KnowledgeSliceField
+                options={props.knowledgeTagOptions}
+                selected={slice}
+                onChange={updateSlice}
+                collectionIds={props.knowledge.map((space) => space.collectionId)}
+                disabled={pending}
+                hideLabel
+              />
+            </CollapsibleContent>
+          </Collapsible>
           <Collapsible>
             <CollapsibleTrigger className="group text-foreground hover:text-brand inline-flex w-fit items-center gap-2 text-[12px] font-medium">
               <ChevronDown

@@ -154,9 +154,21 @@ export async function updateServiceCommand(
       params: { slug, ...patch },
     },
     async () => {
-      const row = await updateService(existing.id, patch);
+      // Empty slice normalizes to NULL — "no avgränsning"; an empty reach is
+      // expressed on the collection axis, mirroring the grant write path.
+      const normalized = {
+        ...patch,
+        ...(patch.knowledgeTags !== undefined
+          ? { knowledgeTags: patch.knowledgeTags?.length ? patch.knowledgeTags : null }
+          : {}),
+      };
+      const row = await updateService(existing.id, normalized);
       if (!row) throw serviceNotFound(slug);
-      if (patch.capabilities) await syncServiceChannels(authz, existing.id);
+      // Both the capability set and the tag slice are channel-borne policy —
+      // re-stamp every live channel grant when either changes.
+      if (patch.capabilities || patch.knowledgeTags !== undefined) {
+        await syncServiceChannels(authz, existing.id);
+      }
       return row;
     },
   );
@@ -458,6 +470,14 @@ export async function attachServiceChannelCommand(
         input.label ?? grant.name,
         input.mode,
       );
+      // The avgränsning is service policy like the collection set — align the
+      // grant on attach (the next sync would rewrite it anyway; aligning now
+      // closes the drift window between attach and the first service save).
+      const declaredSlice = [...(existing.knowledgeTags ?? [])].sort().join(",");
+      const grantSlice = [...(grant.knowledgeTags ?? [])].sort().join(",");
+      if (declaredSlice !== grantSlice) {
+        await setApiKeyScope(input.apiKeyId, { knowledgeTags: existing.knowledgeTags ?? null });
+      }
       return (await loadServiceBySlug(slug))!;
     },
   );
@@ -548,6 +568,9 @@ export async function adoptServiceCandidateCommand(
     capabilities: [...(grant.capabilities ?? IMPLICIT_CAPABILITIES)].filter(
       (capability) => !isExplicitOnlyCapability(capability),
     ) as NonNullable<ServiceCreate["capabilities"]>,
+    // Adoption declares the service FROM the grant — inherit its avgränsning,
+    // or the first channel sync would silently wipe the grant's slice.
+    knowledgeTags: grant.knowledgeTags,
   });
   for (const collectionId of grantCollectionIds) {
     await attachServiceCollectionCommand(authz, input.slug, { collectionId });
@@ -839,6 +862,9 @@ export async function publishServiceChannelCommand(
     name: `${existing.name} · ${label}`,
     collections: declaredIds,
     capabilities: existing.capabilityScope as NonNullable<ApiKeyCreateInput["capabilities"]>,
+    // The service's declared avgränsning is channel-borne policy from birth —
+    // a fresh channel must not serve the whole corpus until the first sync.
+    knowledgeTags: existing.knowledgeTags ?? null,
     origin: "service",
     groupLabel: existing.name,
   });
@@ -1409,6 +1435,7 @@ async function syncServiceChannels(authz: AuthzContext, serviceId: string): Prom
     await setApiKeyScope(channel.apiKeyId, {
       collectionIds,
       capabilities: detail.capabilityScope,
+      knowledgeTags: detail.knowledgeTags ?? null,
     });
     if (channel.mode === "managed_integration" && channel.publicationTarget) {
       await withAudit(

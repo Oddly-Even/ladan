@@ -4059,6 +4059,11 @@
       "previous": "Föregående",
       "next": "Nästa",
       "page": "Gå till sida {page}"
+    },
+    "knowledgeSlice": {
+      "title": "Avgränsa innehåll",
+      "lede": "Tjänsten når endast innehåll märkt med någon av taggarna. Ändringar slår igenom direkt på alla publicerade kanaler.",
+      "inactive": "Hela innehållet nås"
     }
   },
   "ApiKeys": {

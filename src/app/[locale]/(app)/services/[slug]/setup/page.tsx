@@ -18,6 +18,7 @@ import {
 } from "@/lib/services/source-stats";
 import { listDisabledSourceTypes } from "@/lib/instance-settings/source-types";
 import { loadServiceBySlug } from "@/lib/services/store";
+import { listVocabulary } from "@/lib/tag-vocabulary";
 import { recordedIndexingCost } from "@/lib/usage/ingest-estimate";
 import { SetupBuilder, type SetupKnowledge } from "./setup-builder";
 
@@ -61,6 +62,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     tabularFileCount,
     disabledSourceTypes,
     indexingCost,
+    approvedVocabulary,
   ] = await Promise.all([
     loadDefaultEmbeddingModel(),
     listAllIntegrationConnections(),
@@ -72,6 +74,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     countTabularFiles(declaredIds),
     listDisabledSourceTypes(),
     recordedIndexingCost(declaredIds),
+    listVocabulary({ status: "approved" }),
   ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
@@ -133,6 +136,8 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       tabularSignalCount={(sourceStats.byKind.dataset ?? 0) + tabularFileCount}
       sources={serviceSources}
       attachable={attachable}
+      knowledgeTags={overview.detail.knowledgeTags}
+      knowledgeTagOptions={approvedVocabulary.map((v) => ({ key: v.key, label: v.label }))}
       disabledSourceTypes={disabledSourceTypes}
       hasDefaultModel={defaultModel !== null}
       indexingCost={indexingCost}

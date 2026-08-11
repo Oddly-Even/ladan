@@ -270,6 +270,7 @@ export async function createService(input: {
   purpose?: string;
   audience?: string;
   capabilities?: ServiceRow["capabilityScope"];
+  knowledgeTags?: string[] | null;
   ownerUserId?: string | null;
   origin?: ServiceRow["origin"];
 }): Promise<ServiceRow> {
@@ -281,6 +282,7 @@ export async function createService(input: {
       purpose: input.purpose ?? null,
       audience: input.audience ?? null,
       capabilityScope: input.capabilities,
+      knowledgeTags: input.knowledgeTags?.length ? input.knowledgeTags : null,
       ownerUserId: input.ownerUserId ?? null,
       origin: input.origin ?? "created",
     })
@@ -301,6 +303,7 @@ export async function updateService(
       | "migrationReviewedAt"
       | "migrationReviewedBy"
       | "setupState"
+      | "knowledgeTags"
     > & {
       capabilities: ServiceRow["capabilityScope"];
     }

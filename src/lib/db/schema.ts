@@ -3325,6 +3325,16 @@ export const service = pgTable("service", {
     .$type<Capability[]>()
     .notNull()
     .default(sql`'["knowledge"]'::jsonb`),
+  /**
+   * Content-tag slice (avgränsning) of the service's knowledge declaration:
+   * controlled-vocabulary keys its channels' retrieval is limited to, ANY-of,
+   * matched on the document or its owning source. `NULL` ⇒ no slice (the whole
+   * declared corpus). Propagated to every channel grant's
+   * `api_key.knowledge_tags` by the channel sync, exactly like the collection
+   * set — the service declares, the grant enforces. Empty arrays normalize to
+   * NULL at the write path.
+   */
+  knowledgeTags: text("knowledge_tags").array(),
   /** The operator responsible for the outcome. Kept when the user is deleted. */
   ownerUserId: uuid("owner_user_id").references(() => user.id, { onDelete: "set null" }),
   /**

@@ -46,6 +46,7 @@ import type { EvalRunSummary } from "@/lib/eval/types";
 import { grantCostMap } from "@/lib/usage/summary";
 import { CostAmounts } from "@/components/cost-amounts";
 import { loadServiceBySlug } from "@/lib/services/store";
+import { listVocabulary } from "@/lib/tag-vocabulary";
 import { enabledGroups } from "@/lib/services/capability-groups";
 import type { ServiceLifecycleIssue } from "@/lib/services/lifecycle";
 import { Link } from "@/i18n/navigation";
@@ -71,6 +72,7 @@ import { ServiceSectionNav } from "./_components/service-section-nav";
 import { ChannelRowMenu } from "./_components/service-channel-actions";
 import { PublishChannelDialog, RetryPublicationButton } from "./_components/service-publication";
 import { ServiceKnowledgeSourceOptions } from "./_components/service-knowledge-source-options";
+import { ServiceKnowledgeSlice } from "./_components/service-knowledge-slice";
 import { ServiceUploadPanel, type ServiceKnowledgeFiles } from "./_components/service-upload-panel";
 import {
   AddServiceCollectionDialog,
@@ -186,11 +188,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   // sourceCount from listCollectionsWithStats undercounts, so the knowledge
   // rows render from data_source kind counts + the per-file count instead.
   const declaredIds = detail.collections.map((c) => c.collectionId);
-  const [sourceStats, tabularFileCount, disabledSourceTypes] = await Promise.all([
-    loadServiceSourceStats(declaredIds),
-    countTabularFiles(declaredIds),
-    listDisabledSourceTypes(),
-  ]);
+  const [sourceStats, tabularFileCount, disabledSourceTypes, approvedVocabulary] =
+    await Promise.all([
+      loadServiceSourceStats(declaredIds),
+      countTabularFiles(declaredIds),
+      listDisabledSourceTypes(),
+      listVocabulary({ status: "approved" }),
+    ]);
 
   // Day-two source creation and uploads remain service-scoped, while an
   // explicit selector chooses the destination when several spaces are attached.
@@ -608,6 +612,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             </div>
           </Card>
         )}
+        {canManage && detail.collections.length > 0 ? (
+          <ServiceKnowledgeSlice
+            slug={detail.slug}
+            knowledgeTags={detail.knowledgeTags}
+            options={approvedVocabulary.map((v) => ({ key: v.key, label: v.label }))}
+            collectionIds={declaredIds}
+          />
+        ) : null}
         {canManage && knowledgeSpaces.length > 0 ? (
           <ServiceKnowledgeSourceOptions
             service={detail.slug}

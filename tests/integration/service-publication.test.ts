@@ -832,6 +832,31 @@ describe("direct MCP publication", () => {
     const [grantRow] = await db.select().from(apiKey).where(eq(apiKey.id, channel.apiKeyId));
     expect(grantRow?.revokedAt).not.toBeNull();
   });
+
+  it("propagates the knowledge-tag slice: minted at publish, re-stamped on save, cleared on null", async () => {
+    const slug = await draftWithKnowledge();
+    await updateServiceCommand(admin(), slug, { knowledgeTags: ["bygglov", "avgifter"] });
+
+    // The channel grant is born with the declared avgränsning — not corpus-wide
+    // until the first sync.
+    const { detail } = await publishServiceChannelCommand(admin(), slug, {
+      destination: { kind: "direct_mcp" },
+      acknowledgeAccess: true,
+    });
+    const channel = detail.channels[0]!;
+    const born = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(born?.knowledgeTags?.sort()).toEqual(["avgifter", "bygglov"]);
+
+    // A slice edit re-stamps the live channel.
+    await updateServiceCommand(admin(), slug, { knowledgeTags: ["bygglov"] });
+    const restamped = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(restamped?.knowledgeTags).toEqual(["bygglov"]);
+
+    // Clearing the slice clears the grant (null, not an empty array).
+    await updateServiceCommand(admin(), slug, { knowledgeTags: null });
+    const cleared = await loadApiKeyWithScope(channel.apiKeyId);
+    expect(cleared?.knowledgeTags).toBeNull();
+  });
 });
 
 describe("OpenWebUI publication", () => {
