@@ -134,8 +134,8 @@ Why this stays isolated and is simpler:
 The quickest way to connect an instance is the **Add connection** wizard on **Ladan ▸ Integrations ▸ OpenWebUI**. It walks the whole setup in one flow instead of three separate actions:
 
 1. **Connection**: label, base URL, and admin token, with a **Test connection** button that live-probes the instance (reachability + that the token is a valid admin key, via one admin-gated read) before you continue.
-2. **Set up OpenWebUI**: Ladan wires the connection's reverse-direction infrastructure for you (callback key, file bridge, forwarded headers, curated slash-commands), so no endpoint picking happens here. A **model administration** section provisions the `openwebui-models` endpoint. It is **on by default** now that Ladan provisions models outward — uncheck it if you don't want Ladan managing this instance's models.
-3. **Review**: confirm, then Finish runs create-connection, then connection setup, then the model-admin endpoint, in that order.
+2. **Set up OpenWebUI**: Ladan wires the connection's reverse-direction infrastructure for you (callback key, file bridge, forwarded headers, curated slash-commands), so no endpoint picking happens here. Model administration needs no step either: every connection serves its admin tools at the derived `/mcp/openwebui-admin/{connectionId}` surface.
+3. **Review**: confirm, then Finish runs create-connection, then connection setup.
 
 The connection is created first, so a later step that fails surfaces as a warning toast and leaves a connection card you can retry from, rather than rolling everything back. Ladan is **single-tenant per deployment**, so there is one OpenWebUI connection: the **Add connection** affordance disappears once a connection exists. The extras (curated slash-commands, banner) are toggled per connection under **Edit content**; teardown happens from the connection's delete dialog. A chatting operator drives the same underlying steps over the management MCP server: the lifecycle is projected as ops (`create_openwebui_connection`, `test_openwebui_connection`, `setup_openwebui_connection`, `list_openwebui_base_models`, `update_openwebui_provisioning`, `unpair_openwebui_connection`, `delete_openwebui_connection`, …). See [Management MCP server](management-mcp.md).
 
@@ -166,7 +166,7 @@ Open **OpenWebUI** under the operator nav (`/integrations/openwebui`), **Add con
 
 ### Step 3: create the MCP server
 
-From the connection, click **Create endpoint** (or enable the model-administration toggle in the [setup wizard](#setup-wizard-the-guided-path)). This provisions an `api_key` MCP server bound to the connection (the `openwebui-models` template, hidden from the generic gallery) and opens its detail page.
+The tools are served at the **derived admin surface** `/mcp/openwebui-admin/{connectionId}` — no endpoint is created (the per-connection `openwebui-models` template servers were removed by migration 0164). The connection card shows the MCP address and the OpenAPI tool-server address (`.../openapi.json`, what OpenWebUI itself consumes). Any grant whose capability scope literally lists `openwebui_admin` (explicit-only, like `management`) reaches the tools; other bearers authenticate but see nothing.
 
 ### Step 4: add it back into OpenWebUI as a tool server
 

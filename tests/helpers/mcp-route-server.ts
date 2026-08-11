@@ -9,7 +9,8 @@
  *   - `/mcp/runtime/{channelRef}`                        derived service-channel surface
  *   - `/mcp/runtime/{channelRef}/openapi.json`
  *   - `/mcp/runtime/{channelRef}/tools/{toolName}`
- *   - `/mcp/{slug}`                                      configured `mcp_server` row
+ *   - `/mcp/openwebui-admin/{connectionId}` (+ openapi/tools)  derived OpenWebUI-admin surface
+ *   - `/mcp/{slug}`                                      configured `mcp_server` row / system mount
  *   - `/mcp/{slug}/openapi.json`
  *   - `/mcp/{slug}/tools/{toolName}`
  *
@@ -31,6 +32,13 @@ import {
 } from "@/app/mcp/runtime/[channelRef]/route";
 import { GET as RUNTIME_OPENAPI } from "@/app/mcp/runtime/[channelRef]/openapi.json/route";
 import { POST as RUNTIME_TOOL } from "@/app/mcp/runtime/[channelRef]/tools/[toolName]/route";
+import {
+  DELETE as OWUI_DELETE,
+  GET as OWUI_GET,
+  POST as OWUI_POST,
+} from "@/app/mcp/openwebui-admin/[connectionId]/route";
+import { GET as OWUI_OPENAPI } from "@/app/mcp/openwebui-admin/[connectionId]/openapi.json/route";
+import { POST as OWUI_TOOL } from "@/app/mcp/openwebui-admin/[connectionId]/tools/[toolName]/route";
 
 export type McpRouteServer = {
   /** Base origin, e.g. `http://127.0.0.1:54321`. */
@@ -85,6 +93,8 @@ async function writeWebResponse(webRes: Response, res: ServerResponse): Promise<
 type Route =
   | { family: "runtime"; ref: string; leaf: "mcp" | "openapi" }
   | { family: "runtime"; ref: string; leaf: "tool"; toolName: string }
+  | { family: "owui-admin"; connectionId: string; leaf: "mcp" | "openapi" }
+  | { family: "owui-admin"; connectionId: string; leaf: "tool"; toolName: string }
   | { family: "slug"; slug: string; leaf: "mcp" | "openapi" }
   | { family: "slug"; slug: string; leaf: "tool"; toolName: string };
 
@@ -100,6 +110,16 @@ function parseRoute(pathname: string): Route | null {
       return { family: "runtime", ref, leaf: "openapi" };
     if (parts.length === 5 && parts[3] === "tools")
       return { family: "runtime", ref, leaf: "tool", toolName: parts[4]! };
+    return null;
+  }
+  if (parts[1] === "openwebui-admin") {
+    const connectionId = parts[2];
+    if (!connectionId) return null;
+    if (parts.length === 3) return { family: "owui-admin", connectionId, leaf: "mcp" };
+    if (parts.length === 4 && parts[3] === "openapi.json")
+      return { family: "owui-admin", connectionId, leaf: "openapi" };
+    if (parts.length === 5 && parts[3] === "tools")
+      return { family: "owui-admin", connectionId, leaf: "tool", toolName: parts[4]! };
     return null;
   }
   const slug = parts[1]!;
@@ -127,6 +147,25 @@ async function dispatch(route: Route, method: string, req: Request): Promise<Res
           ? RUNTIME_POST
           : method === "DELETE"
             ? RUNTIME_DELETE
+            : null;
+    if (!handler) return new Response("method not allowed", { status: 405 });
+    return handler(req, { params });
+  }
+  if (route.family === "owui-admin") {
+    const params = Promise.resolve({ connectionId: route.connectionId });
+    if (route.leaf === "openapi") return OWUI_OPENAPI(req, { params });
+    if (route.leaf === "tool") {
+      return OWUI_TOOL(req, {
+        params: Promise.resolve({ connectionId: route.connectionId, toolName: route.toolName }),
+      });
+    }
+    const handler =
+      method === "GET"
+        ? OWUI_GET
+        : method === "POST"
+          ? OWUI_POST
+          : method === "DELETE"
+            ? OWUI_DELETE
             : null;
     if (!handler) return new Response("method not allowed", { status: 405 });
     return handler(req, { params });

@@ -3,14 +3,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Check, ChevronRight, Loader2, PlugZap, TriangleAlert } from "lucide-react";
+import { Check, Loader2, PlugZap, TriangleAlert } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -18,15 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import {
   createOpenWebUiConnectionAction,
   setupOpenWebUiConnectionAction,
   testOpenWebUiConnectionAction,
 } from "@/app/actions/openwebui";
-import { createServerFromTemplateAction } from "@/app/actions/mcp-templates";
-import { slugify } from "./connect-server-button";
 
 type WizardStep = 1 | 2 | 3;
 const TOTAL_STEPS = 3;
@@ -39,13 +34,14 @@ type TestState =
 
 /**
  * Guided onboarding for a new OpenWebUI connection: collect + live-test the
- * connection, pick whether Ladan also manages this instance's models, then run
- * create → auto-setup → (optional) model-admin endpoint in sequence on Finish.
- * Setup (callback key + file bridge + forward-headers + default knowledge
- * slash-commands) is unconditional — a connection is provision-ready the moment
- * it exists. Getting a knowledge tool onto a specific model is the per-grant
- * provisioning flow's job, done from the Access pages after the connection
- * exists. Mirrors the api-key wizard.
+ * connection, then run create → auto-setup on Finish. Setup (callback key +
+ * file bridge + forward-headers + default knowledge slash-commands) is
+ * unconditional — a connection is provision-ready the moment it exists, and
+ * its model-admin tools are always served at the derived
+ * `/mcp/openwebui-admin/{connectionId}` surface (nothing to create). Getting a
+ * knowledge tool onto a specific model is the per-grant provisioning flow's
+ * job, done from the Access pages after the connection exists. Mirrors the
+ * api-key wizard.
  */
 export function SetupWizard() {
   const tw = useTranslations("OpenWebUI.wizard");
@@ -62,14 +58,6 @@ export function SetupWizard() {
   const [adminToken, setAdminToken] = useState("");
   const [test, setTest] = useState<TestState>({ kind: "idle" });
 
-  // Step 2 — setup. Model administration defaults ON: now that Ladan is the front
-  // of house that provisions models outward, a model-admin endpoint is part of a
-  // standard connection. The operator can still uncheck it.
-  const [modelAdmin, setModelAdmin] = useState(true);
-  const [modelAdminOpen, setModelAdminOpen] = useState(true);
-  const [endpointName, setEndpointName] = useState("");
-  const [endpointSlug, setEndpointSlug] = useState("");
-
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
@@ -78,10 +66,6 @@ export function SetupWizard() {
     setBaseUrl("");
     setAdminToken("");
     setTest({ kind: "idle" });
-    setModelAdmin(true);
-    setModelAdminOpen(true);
-    setEndpointName("");
-    setEndpointSlug("");
     setSubmitting(false);
   }
 
@@ -100,22 +84,6 @@ export function SetupWizard() {
     setTest({ kind: "idle" });
   }
 
-  // Seed the model-admin endpoint name/slug from the connection label (empty fields
-  // only). Runs when the toggle is enabled and when advancing into step 2 with it
-  // already on by default.
-  function seedModelAdminFields() {
-    if (!endpointName && label.trim()) {
-      setEndpointName(`OpenWebUI – ${label.trim()}`);
-      setEndpointSlug(slugify(label.trim()));
-    }
-  }
-
-  function onToggleModelAdmin(on: boolean) {
-    setModelAdmin(on);
-    setModelAdminOpen(on);
-    if (on) seedModelAdminFields();
-  }
-
   async function onTest() {
     if (!baseUrl.trim() || !adminToken.trim()) return;
     setTest({ kind: "testing" });
@@ -129,14 +97,10 @@ export function SetupWizard() {
 
   const step1Valid =
     label.trim().length > 0 && baseUrl.trim().length > 0 && adminToken.trim().length > 0;
-  const modelAdminInvalid = modelAdmin && (!endpointName.trim() || !endpointSlug.trim());
-  const finishDisabled = submitting || !step1Valid || modelAdminInvalid;
+  const finishDisabled = submitting || !step1Valid;
 
   function goNext() {
     if (step === 1 && step1Valid) {
-      // Model admin defaults on — seed its endpoint fields as we enter step 2.
-      if (modelAdmin) seedModelAdminFields();
-      setModelAdminOpen(modelAdmin);
       setStep(2);
     } else if (step === 2) setStep(3);
   }
@@ -156,30 +120,17 @@ export function SetupWizard() {
       return;
     }
 
-    // 2 + 3. Best-effort setup + model-admin endpoint — the connection already
-    // exists, so a failure here surfaces as a warning and the new card lets the
-    // user retry. Setup wires the callback key + file bridge + forward-headers +
-    // default knowledge slash-commands so the connection is provision-ready.
+    // 2. Best-effort setup — the connection already exists, so a failure here
+    // surfaces as a warning and the new card lets the user retry. Setup wires
+    // the callback key + file bridge + forward-headers + default knowledge
+    // slash-commands so the connection is provision-ready. Model-admin tools
+    // need no step: the derived /mcp/openwebui-admin/{id} surface just exists.
     const warnings: string[] = [];
 
     try {
       await setupOpenWebUiConnectionAction(connectionId);
     } catch (err) {
       warnings.push(err instanceof Error ? err.message : tw("setupFailed"));
-    }
-
-    if (modelAdmin) {
-      try {
-        await createServerFromTemplateAction({
-          slug: endpointSlug.trim(),
-          name: endpointName.trim(),
-          templateId: "openwebui-models",
-          parameterValues: { connection_id: connectionId },
-          auth: { mode: "api_key" },
-        });
-      } catch (err) {
-        warnings.push(err instanceof Error ? err.message : tw("endpointFailed"));
-      }
     }
 
     if (warnings.length > 0) {
@@ -283,69 +234,9 @@ export function SetupWizard() {
                     <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-xs leading-relaxed">
                       {tw("autoSetupNote")}
                     </div>
-                    <Collapsible
-                      open={modelAdminOpen}
-                      onOpenChange={setModelAdminOpen}
-                      className="border-border-subtle rounded-lg border"
-                    >
-                      <CollapsibleTrigger
-                        render={
-                          <button
-                            type="button"
-                            className="group hover:bg-muted/40 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left"
-                          >
-                            <ChevronRight
-                              className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-90"
-                              aria-hidden
-                            />
-                            <span className="flex-1 text-sm font-medium">
-                              {tw("modelAdminAdvanced")}
-                            </span>
-                            {modelAdmin ? (
-                              <Badge variant="soft" className="font-mono text-[10px]">
-                                {tw("modelAdminOn")}
-                              </Badge>
-                            ) : null}
-                          </button>
-                        }
-                      />
-                      <CollapsibleContent>
-                        <div className="border-border-subtle grid gap-3 border-t p-3">
-                          <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
-                            <Checkbox
-                              checked={modelAdmin}
-                              onCheckedChange={(c) => onToggleModelAdmin(c === true)}
-                            />
-                            <span>
-                              <span className="font-medium">{tw("modelAdminLabel")}</span>
-                              <span className="text-muted-foreground block text-xs">
-                                {tw("modelAdminHelp")}
-                              </span>
-                            </span>
-                          </label>
-                          {modelAdmin ? (
-                            <div className="grid gap-3 pl-7">
-                              <div className="grid gap-2">
-                                <Label htmlFor="wiz-endpoint-name">{tw("endpointNameLabel")}</Label>
-                                <Input
-                                  id="wiz-endpoint-name"
-                                  value={endpointName}
-                                  onChange={(e) => setEndpointName(e.target.value)}
-                                />
-                              </div>
-                              <div className="grid gap-2">
-                                <Label htmlFor="wiz-endpoint-slug">{tw("endpointSlugLabel")}</Label>
-                                <Input
-                                  id="wiz-endpoint-slug"
-                                  value={endpointSlug}
-                                  onChange={(e) => setEndpointSlug(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                          ) : null}
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
+                    <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-xs leading-relaxed">
+                      {tw("modelAdminAlwaysOn")}
+                    </div>
                   </div>
                 ) : null}
 
@@ -359,10 +250,6 @@ export function SetupWizard() {
                     <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
                       <ReviewRow label={tc("labelLabel")} value={label.trim() || "—"} />
                       <ReviewRow label={tc("baseUrlLabel")} value={baseUrl.trim() || "—"} />
-                      <ReviewRow
-                        label={tw("reviewModelAdmin")}
-                        value={modelAdmin ? `/mcp/${endpointSlug.trim()}` : tw("valueNo")}
-                      />
                     </div>
                     <p className="text-muted-foreground text-[12px] leading-snug">
                       {tw("reviewHint")}
@@ -385,11 +272,7 @@ export function SetupWizard() {
                     {submitting ? tw("finishing") : tw("finish")}
                   </Button>
                 ) : (
-                  <Button
-                    type="button"
-                    onClick={goNext}
-                    disabled={step === 1 ? !step1Valid : modelAdminInvalid}
-                  >
+                  <Button type="button" onClick={goNext} disabled={step === 1 && !step1Valid}>
                     {tw("next")}
                   </Button>
                 )}

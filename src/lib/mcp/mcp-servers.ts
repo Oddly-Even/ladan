@@ -467,9 +467,10 @@ const BEARER_PREFIX = "Bearer ";
  * The `api_key` bearer authentication a system mount runs — the same sequence
  * as an `api_key`-mode row's branch below (header → prefix probe + verify →
  * mcp-surface gate → cached grant load → machine-to-machine ABAC narrowing),
- * extracted because a mount has no row to hang the branch on.
+ * extracted because a mount has no row to hang the branch on. Also used by the
+ * derived OpenWebUI-admin surface (`src/lib/mcp/openwebui-admin.ts`).
  */
-async function authenticateApiKeyBearer(
+export async function authenticateApiKeyBearer(
   request: Request,
   slug: string,
 ): Promise<{ ok: true; apiKeyId: string; keyCeiling: ApiKeyCeiling } | ResolveMcpServerFailure> {

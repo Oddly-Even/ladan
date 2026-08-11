@@ -3165,11 +3165,18 @@
       "grantLabel": "Åtkomst",
       "serversSectionTitle": "Endpoint",
       "noServers": "Ingen endpoint är ännu skapad för den här anslutningen.",
+      "adminSurfaceSectionTitle": "Administrationsyta",
       "editContent": "Redigera innehåll",
       "setupButton": "Sätt upp",
       "setupRunning": "Sätter upp…",
       "setupToastDone": "Anslutningen är uppsatt.",
       "setupToastFailed": "Det gick inte att sätta upp anslutningen."
+    },
+    "adminSurface": {
+      "mcpLabel": "MCP-adress",
+      "openapiLabel": "OpenAPI-verktygsserver",
+      "copy": "Kopiera",
+      "hint": "Ytan svarar för varje nyckel med förmågan OpenWebUI-administration. Klistra in OpenAPI-adressen som verktygsserver i OpenWebUI."
     },
     "content": {
       "metaTitle": "OpenWebUI-innehåll",
@@ -3284,6 +3291,7 @@
       "testUnreachable": "Det gick inte att nå OpenWebUI på den URL:en.",
       "testError": "OpenWebUI returnerade ett fel. Kontrollera URL och token.",
       "autoSetupNote": "Ladan sätter automatiskt upp anslutningen: en återanropsnyckel, filbryggan och färdiga kunskapskommandon. Sedan provisionerar du kunskapsytor till specifika modeller från Åtkomst.",
+      "modelAdminAlwaysOn": "Modelladministrationen finns alltid på anslutningens administrationsyta — ingen endpoint behöver skapas. Adressen visas på anslutningskortet.",
       "modelAdminAdvanced": "Modelladministration",
       "modelAdminOn": "På",
       "modelAdminLabel": "Låt även Ladan hantera den här instansens modeller",

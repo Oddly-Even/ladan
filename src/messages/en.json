@@ -3190,11 +3190,18 @@
       "grantLabel": "Grant",
       "serversSectionTitle": "Endpoint",
       "noServers": "No endpoint provisioned for this connection yet.",
+      "adminSurfaceSectionTitle": "Admin surface",
       "editContent": "Edit content",
       "setupButton": "Set up",
       "setupRunning": "Setting up…",
       "setupToastDone": "Connection set up.",
       "setupToastFailed": "Could not set up the connection."
+    },
+    "adminSurface": {
+      "mcpLabel": "MCP address",
+      "openapiLabel": "OpenAPI tool server",
+      "copy": "Copy",
+      "hint": "The surface answers for any key carrying the OpenWebUI administration capability. Paste the OpenAPI address as a tool server in OpenWebUI."
     },
     "content": {
       "metaTitle": "OpenWebUI content",
@@ -3309,6 +3316,7 @@
       "testUnreachable": "Could not reach OpenWebUI at that URL.",
       "testError": "OpenWebUI returned an error. Check the URL and token.",
       "autoSetupNote": "Ladan sets the connection up automatically: a callback key, the file bridge, and ready-made knowledge slash-commands. You then provision knowledge spaces to specific models from Access.",
+      "modelAdminAlwaysOn": "Model administration is always available on the connection's admin surface — no endpoint needs to be created. The address is shown on the connection card.",
       "modelAdminAdvanced": "Model administration",
       "modelAdminOn": "On",
       "modelAdminLabel": "Also let Ladan manage this instance's models",

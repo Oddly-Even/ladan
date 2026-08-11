@@ -48,7 +48,12 @@ export type Executor = Tx | DB;
  * confusing dead row rather than a security hole, and cheap to refuse outright.
  * See docs/runtime-endpoint.md.
  */
-const RESERVED_ENDPOINT_SLUGS: ReadonlySet<string> = new Set([RUNTIME_SLUG]);
+const RESERVED_ENDPOINT_SLUGS: ReadonlySet<string> = new Set([
+  RUNTIME_SLUG,
+  // Static segment of the derived OpenWebUI-admin surface
+  // (`/mcp/openwebui-admin/{connectionId}`, src/lib/mcp/openwebui-admin.ts).
+  "openwebui-admin",
+]);
 
 function assertSlugNotReserved(slug: string): void {
   // System-mount slugs (src/lib/mcp/system-mounts.ts) are checked lazily —
