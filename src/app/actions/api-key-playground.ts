@@ -16,11 +16,8 @@ import { listCollections } from "@/lib/providers/collections";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { buildLaunchKit, type LaunchKit } from "@/lib/mcp/launch-kit";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
-import {
-  grantReachesSystemEndpoint,
-  isSystemEndpoint,
-  listMcpServers,
-} from "@/lib/mcp/mcp-servers";
+import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import { operatorToolDescription } from "@/lib/mcp/i18n/tool-descriptions";
@@ -59,20 +56,49 @@ export async function apiKeyEffectiveToolsAction(
   if (!grant) return [];
   const ceiling = await resolveApiKeyCeiling(apiKeyId);
 
-  // Exclude system endpoints (management, grounding) — infrastructure, not the
-  // grant's own data endpoints — unless the grant's capability ceiling reaches
-  // one (a `management`-carrying grant gets the control plane listed like any
-  // endpoint). Mirrors `resolveGrantConnections` on the grant detail page.
+  // Exclude system endpoints (legacy rows) — infrastructure, not the grant's
+  // own data endpoints. The management control plane is a code-registered
+  // system mount now (no row); a `management`-carrying grant gets it appended
+  // below, mirroring `resolveGrantConnections` on the grant detail page.
   const reachable = (await listMcpServers()).filter(
-    (s) =>
-      s.authMode === "api_key" &&
-      (!isSystemEndpoint(s) || grantReachesSystemEndpoint(s, ceiling.capabilities)),
+    (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
   );
 
   const locale = (await getLocale()) as AppLocale;
   const baseUrl = loadConfig().PUBLIC_BASE_URL;
 
   const out: GrantEffectiveEndpoint[] = [];
+  const managementMount =
+    (ceiling.capabilities?.includes("management") ?? false) ? getSystemMount("management") : null;
+  if (managementMount) {
+    const ctx: ToolContext = {
+      mcpServerId: managementMount.surfaceId,
+      mcpServerSlug: managementMount.slug,
+      publicBaseUrl: baseUrl,
+      caller: null,
+      actor: null,
+      supportsElicitation: false,
+      locale,
+    };
+    const tools = await managementMount.resolveTools(
+      ctx,
+      {},
+      {
+        collectionCeiling: ceiling.collectionIds,
+      },
+    );
+    const effective = tools
+      .filter((t) => toolKindAllowedByCapabilities(t.kind ?? "", ceiling.capabilities))
+      .map((t) => ({
+        name: t.name,
+        title: t.title,
+        description: operatorToolDescription(t.kind ?? "", locale) ?? t.description,
+        kind: t.kind ?? null,
+      }));
+    if (effective.length > 0) {
+      out.push({ slug: managementMount.slug, name: managementMount.name, tools: effective });
+    }
+  }
   for (const server of reachable) {
     const ctx: ToolContext = {
       mcpServerId: server.id,

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardSectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -92,10 +93,12 @@ export function GeneralSection({
   const [instanceName, setInstanceName] = useState(settings.instanceName);
   const [timezone, setTimezone] = useState(settings.timezone);
   const [locale, setLocale] = useState<AppLocale>(settings.defaultLocale);
+  const [groundingContext, setGroundingContext] = useState(settings.groundingExtraContext);
   const [baseline, setBaseline] = useState({
     instanceName: settings.instanceName,
     timezone: settings.timezone,
     locale: settings.defaultLocale,
+    groundingContext: settings.groundingExtraContext,
   });
 
   const [tracking, setTracking] = useState(settings.queryTrackingEnabled);
@@ -104,7 +107,8 @@ export function GeneralSection({
   const dirty =
     instanceName !== baseline.instanceName ||
     timezone !== baseline.timezone ||
-    locale !== baseline.locale;
+    locale !== baseline.locale ||
+    groundingContext !== baseline.groundingContext;
 
   // The tracking opt-in saves immediately (its own audited command) — it is a
   // privacy switch, not part of the form's save-the-whole-resource flow.
@@ -127,6 +131,7 @@ export function GeneralSection({
     setInstanceName(baseline.instanceName);
     setTimezone(baseline.timezone);
     setLocale(baseline.locale);
+    setGroundingContext(baseline.groundingContext);
   }
 
   async function onSave() {
@@ -136,13 +141,20 @@ export function GeneralSection({
         instanceName: instanceName.trim(),
         timezone,
         defaultLocale: locale,
+        groundingExtraContext: groundingContext.trim(),
         // Re-submit the branding fields unchanged (raw — empty stays null).
         accentColor: settings.accentColor,
         chatDisplayName: settings.chatDisplayName,
         welcomeMessage: settings.welcomeMessage,
       });
-      setBaseline({ instanceName: instanceName.trim(), timezone, locale });
+      setBaseline({
+        instanceName: instanceName.trim(),
+        timezone,
+        locale,
+        groundingContext: groundingContext.trim(),
+      });
       setInstanceName(instanceName.trim());
+      setGroundingContext(groundingContext.trim());
       toast.success(t("footer.saved"));
       router.refresh();
     } catch (err) {
@@ -188,6 +200,20 @@ export function GeneralSection({
               </span>
               <CopyButton value={address} ariaLabel={t("general.copyAddress")} />
             </div>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="groundingContext" className="text-sm font-semibold">
+              {t("general.groundingContext")}
+            </Label>
+            <Textarea
+              id="groundingContext"
+              value={groundingContext}
+              onChange={(e) => setGroundingContext(e.target.value)}
+              maxLength={4000}
+              rows={3}
+            />
+            <p className="text-muted-foreground text-[12px]">{t("general.groundingContextHint")}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">

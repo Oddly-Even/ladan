@@ -3077,6 +3077,8 @@
       "instanceCard": "Instans",
       "instanceName": "Instansnamn",
       "instanceNameHint": "Visas i fönstertiteln och i ytor som hämtar instansens profil.",
+      "groundingContext": "Kontext till assistenter",
+      "groundingContextHint": "Fri text (markdown) som verktyget get_chat_grounding alltid bifogar — terminologi, brutet budgetår, huvudwebbplats.",
       "address": "Adress",
       "copyAddress": "Kopiera adress",
       "timezone": "Tidszon",

@@ -38,8 +38,12 @@ async function resolveConfiguredEndpoint(
     apiKeyId: resolved.apiKeyId,
     identity: resolved.identity,
     keyCeiling: resolved.keyCeiling,
-    // No `resolveTools` / `exposureFor`: a configured endpoint materializes its
-    // tools and its exposure defaults from the `mcp_server` row's template.
+    // A configured endpoint materializes tools + exposure defaults from its
+    // row's template; a system mount (management, grounding) carries both in
+    // code — no row, no template lookup.
+    ...(resolved.mount
+      ? { resolveTools: resolved.mount.resolveTools, exposureFor: resolved.mount.exposureFor }
+      : {}),
     audit: { targetType: "mcp_server", extraParams: { slug: resolved.slug } },
   };
 }

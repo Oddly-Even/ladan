@@ -25,6 +25,8 @@ import { provisionMcpFromTemplate, resolveTemplateParameterValues } from "@/lib/
 import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
 import { resolveServerParameterValues } from "@/lib/mcp/templates/materialize";
 import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
+import { setManagementDcat } from "@/lib/instance-settings/store";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import { collectionParamKeys } from "@/lib/dcat/http";
 import { actorFields } from "./audit";
@@ -191,6 +193,16 @@ export function setMcpServerDcatCommand(
       params: { subtype: "dcat", slug, enabled: config !== null },
     },
     async () => {
+      // The management system mount stores its DCAT config on
+      // `instance_settings.management_dcat` — no `mcp_server` row exists.
+      const mount = getSystemMount(slug);
+      if (mount) {
+        if (config && !getMcpTemplate(mount.slug)?.files) {
+          throw new Error(`system mount ${slug} exposes no files — DCAT cannot be enabled`);
+        }
+        await setManagementDcat(config);
+        return { id: mount.surfaceId, slug: mount.slug, dcat: config };
+      }
       const server = await loadMcpServerBySlug(slug);
       if (!server) throw new Error(`mcp_server ${slug} not found`);
       const template = getMcpTemplate(server.templateId);

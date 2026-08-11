@@ -260,6 +260,21 @@ export const instanceSettings = pgTable(
       jsonb("source_type_settings").$type<
         Partial<Record<"web" | "push" | "curated" | "open-data", boolean>>
       >(),
+    /**
+     * Free-form markdown the grounding tool (`get_chat_grounding`, served by
+     * the `grounding` system mount and every runtime channel) appends to its
+     * response — deployment terminology, fiscal year, primary website. Was the
+     * grounding endpoint's `extra_context` template parameter before the
+     * mount consolidation (migration 0163).
+     */
+    groundingExtraContext: text("grounding_extra_context"),
+    /**
+     * DCAT publishing config for the `management` system mount's files surface
+     * (`/dcat/management/…`). Was `mcp_server.dcat` on the seeded management
+     * row before the mount consolidation (migration 0163). Null ⇒ not
+     * published.
+     */
+    managementDcat: jsonb("management_dcat").$type<DcatEndpointConfig | null>(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("instance_settings_singleton", sql`${t.id} = 'singleton'`)],

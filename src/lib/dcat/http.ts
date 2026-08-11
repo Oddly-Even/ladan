@@ -7,10 +7,11 @@
  */
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, dcatChange, mcpServer } from "@/lib/db/schema";
+import { collection, dcatChange, instanceSettings, mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import { httpStatusForCode } from "@/lib/auth/oauth/types";
 import { resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
 import { getMcpTemplate } from "@/lib/mcp/templates/registry";
 import { resolveServerParameterValues } from "@/lib/mcp/templates/materialize";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
@@ -45,17 +46,37 @@ export function collectionParamKeys(template: McpTemplate): string[] {
 }
 
 export async function resolveDcatRequest(slug: string, request: Request): Promise<DcatResolution> {
-  const [server] = await db
-    .select({
-      id: mcpServer.id,
-      slug: mcpServer.slug,
-      templateId: mcpServer.templateId,
-      parameterValues: mcpServer.parameterValues,
-      dcat: mcpServer.dcat,
-    })
-    .from(mcpServer)
-    .where(eq(mcpServer.slug, slug))
-    .limit(1);
+  // The management system mount has no `mcp_server` row — its DCAT config
+  // lives on `instance_settings.management_dcat` (migration 0163) and its
+  // files provider is the management template's. Same opt-in-before-auth gate.
+  const mount = getSystemMount(slug);
+  const server = mount
+    ? await (async () => {
+        const [settings] = await db
+          .select({ dcat: instanceSettings.managementDcat })
+          .from(instanceSettings)
+          .limit(1);
+        return {
+          id: mount.surfaceId,
+          slug: mount.slug,
+          templateId: mount.slug,
+          parameterValues: {} as Record<string, unknown>,
+          dcat: settings?.dcat ?? null,
+        };
+      })()
+    : (
+        await db
+          .select({
+            id: mcpServer.id,
+            slug: mcpServer.slug,
+            templateId: mcpServer.templateId,
+            parameterValues: mcpServer.parameterValues,
+            dcat: mcpServer.dcat,
+          })
+          .from(mcpServer)
+          .where(eq(mcpServer.slug, slug))
+          .limit(1)
+      )[0];
   // Opt-in gate before auth: a non-DCAT endpoint is indistinguishable from a
   // missing one, so the surface can't be probed.
   if (!server?.dcat) return { ok: false, response: notFound() };

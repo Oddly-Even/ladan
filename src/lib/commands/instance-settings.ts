@@ -58,6 +58,7 @@ export async function loadInstanceSettingsCommand(
     accentColor: resolved.accentColor,
     chatDisplayName: row.chatDisplayName ?? "",
     welcomeMessage: row.welcomeMessage ?? "",
+    groundingExtraContext: row.groundingExtraContext ?? "",
     displayNamePlaceholder: resolved.chatDisplayName,
     welcomePlaceholder: resolved.welcomeMessage,
     logoUrl: resolved.logoUrl,
@@ -85,6 +86,7 @@ export function updateInstanceSettingsCommand(authz: AuthzContext, input: Instan
         accentColor: input.accentColor,
         chatDisplayName: input.chatDisplayName || null,
         welcomeMessage: input.welcomeMessage || null,
+        groundingExtraContext: input.groundingExtraContext || null,
       }),
   );
 }

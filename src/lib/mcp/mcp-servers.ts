@@ -46,6 +46,7 @@ import {
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
 import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
+import { getSystemMount, type SystemMount } from "@/lib/mcp/system-mounts";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import "@/mcp-templates";
@@ -438,6 +439,13 @@ export type ResolveMcpServerSuccess = {
   audience: string | null;
   /** Effective scopes the JWT had to carry (oauth only). */
   effectiveScopes: string[];
+  /**
+   * Set when the slug resolved to a code-registered system mount instead of an
+   * `mcp_server` row — the route threads the mount's `resolveTools` +
+   * `exposureFor` into the transport shell (a mount has no template to
+   * materialize from).
+   */
+  mount?: SystemMount;
 };
 
 export type ResolveMcpServerFailure = {
@@ -455,10 +463,85 @@ export type ResolveMcpServerResult = ResolveMcpServerSuccess | ResolveMcpServerF
 
 const BEARER_PREFIX = "Bearer ";
 
+/**
+ * The `api_key` bearer authentication a system mount runs — the same sequence
+ * as an `api_key`-mode row's branch below (header → prefix probe + verify →
+ * mcp-surface gate → cached grant load → machine-to-machine ABAC narrowing),
+ * extracted because a mount has no row to hang the branch on.
+ */
+async function authenticateApiKeyBearer(
+  request: Request,
+  slug: string,
+): Promise<{ ok: true; apiKeyId: string; keyCeiling: ApiKeyCeiling } | ResolveMcpServerFailure> {
+  const header = request.headers.get("authorization") ?? "";
+  if (!header.startsWith(BEARER_PREFIX)) {
+    return {
+      ok: false,
+      code: "missing_bearer",
+      message: "missing Authorization: Bearer header",
+      audience: null,
+      slug,
+    };
+  }
+  const token = header.slice(BEARER_PREFIX.length).trim();
+  const resolved = await resolveApiKey(token);
+  if (!resolved) {
+    return {
+      ok: false,
+      code: "invalid_token",
+      message: "bearer not recognised or revoked",
+      audience: null,
+      slug,
+    };
+  }
+  if (!resolved.surfaces.includes("mcp")) {
+    return {
+      ok: false,
+      code: "insufficient_scope",
+      message: "this grant's bearer is not valid on the MCP surface",
+      audience: null,
+      slug,
+    };
+  }
+  const grant = await resolveApiKeyGrant(resolved.apiKeyId);
+  if (!grant) {
+    return {
+      ok: false,
+      code: "invalid_token",
+      message: "bearer not recognised or revoked",
+      audience: null,
+      slug,
+    };
+  }
+  const keyCeiling = await narrowCollectionCeilingForSubject(grant, grant.ceiling, null);
+  return { ok: true, apiKeyId: resolved.apiKeyId, keyCeiling };
+}
+
 export async function resolveMcpServerForRequest(
   slug: string,
   request: Request,
 ): Promise<ResolveMcpServerResult> {
+  // System mounts (management, grounding) resolve BEFORE the row lookup, so a
+  // DB row can never shadow the control plane. A mount authenticates exactly
+  // like an `api_key`-mode endpoint.
+  const mount = getSystemMount(slug);
+  if (mount) {
+    const auth = await authenticateApiKeyBearer(request, slug);
+    if (!auth.ok) return auth;
+    return {
+      ok: true,
+      id: mount.surfaceId,
+      slug: mount.slug,
+      authMode: "api_key",
+      identity: null,
+      apiKeyId: auth.apiKeyId,
+      keyCeiling: auth.keyCeiling,
+      audience: null,
+      effectiveScopes: [],
+      mount,
+    };
+  }
+
   const [row] = await db
     .select({
       id: mcpServer.id,

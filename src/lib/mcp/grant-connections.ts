@@ -44,7 +44,6 @@ import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import {
   collectionSlugCandidates,
-  grantReachesSystemEndpoint,
   isSystemEndpoint,
   mcpEndpointFor,
   type McpServerPublic,
@@ -109,21 +108,34 @@ export async function resolveGrantConnections(
   const dataServers = keyedServers.filter((s) => !isSystemEndpoint(s));
   // The management control plane, for grants that explicitly carry it —
   // reachable on the capability axis, independent of the collection ceiling.
-  const systemEndpoints = keyedServers.filter(
-    (s) => isSystemEndpoint(s) && grantReachesSystemEndpoint(s, grant.capabilities),
-  );
+  // It is a code-registered system mount (no `mcp_server` row), so the entry
+  // is synthesized rather than filtered from `servers`. The legacy row filter
+  // stays for not-yet-migrated deployments mid-upgrade.
+  const managementMountUrl = mcpEndpointFor("management");
+  const systemEndpoints: GrantEndpoint[] =
+    (grant.capabilities?.includes("management") ?? false)
+      ? [
+          {
+            slug: "management",
+            name: "Management",
+            mcpUrl: managementMountUrl,
+            openApiUrl: `${managementMountUrl}/openapi.json`,
+            authMode: "api_key",
+          },
+        ]
+      : [];
 
   // Unrestricted ⇒ the grant isn't anchored to knowledge bases; the best we
   // can say is "every data endpoint".
   if (grant.collectionIds === null) {
     return {
-      endpoints: [...dataServers, ...systemEndpoints].map(toEndpoint),
+      endpoints: [...dataServers.map(toEndpoint), ...systemEndpoints],
     };
   }
   // An explicit EMPTY ceiling reaches no corpus, so no data endpoint can serve
   // it. Only the capability-axis system endpoints remain.
   if (grant.collectionIds.length === 0) {
-    return { endpoints: systemEndpoints.map(toEndpoint) };
+    return { endpoints: systemEndpoints };
   }
 
   // Endpoints whose template parameters reference any ceiling collection.
@@ -137,6 +149,6 @@ export async function resolveGrantConnections(
   );
 
   return {
-    endpoints: [...endpoints, ...systemEndpoints].map(toEndpoint),
+    endpoints: [...endpoints.map(toEndpoint), ...systemEndpoints],
   };
 }

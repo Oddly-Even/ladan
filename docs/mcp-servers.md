@@ -47,7 +47,7 @@ The endpoint an integration installs is derived instead: a published service cha
 
 What still lives at `/mcp/{slug}`:
 
-- **`/mcp/management`**, the privileged control plane. Deployment infrastructure, reached on the capability axis rather than a collection ceiling.
+- **`/mcp/management`**, the privileged control plane. Deployment infrastructure, reached on the capability axis rather than a collection ceiling. Together with `/mcp/grounding` it is a **code-registered system mount** (`src/lib/mcp/system-mounts.ts`): no `mcp_server` row, no template configuration. The grounding tool's operator-editable values (organization name, timezone, language, extra context) live in the instance settings and are edited under Inställningar; the mount slugs are reserved at endpoint-mint time.
 - **`none`-auth endpoints**, fully open anonymous surfaces that need no grant at all.
 - Any **hand-made `api_key` endpoint** you build for a case the service model does not cover. It exposes exactly the collections its parameters name, and a grant's [collection + capability ceiling](#caller-scoped-api-keys-collections--capabilities) narrows further per consumer.
 

@@ -17,7 +17,6 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createApiKey, loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers, updateMcpServer } from "@/lib/mcp/mcp-servers";
-import { ensureSystemTemplateServers } from "@/lib/mcp/provisioning";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
@@ -124,7 +123,6 @@ describe("resolveGrantConnections", () => {
   });
 
   it("keeps system endpoints out for grants without the management capability", async () => {
-    await ensureSystemTemplateServers();
     const model = await makeEmbeddingModel("Sys", "text-embedding-3-small", 1536);
     const { mcpServer: ep } = await createCollectionWithPairedMcp({
       slug: "data",
@@ -141,7 +139,6 @@ describe("resolveGrantConnections", () => {
   });
 
   it("includes the management endpoint for a grant carrying the management capability", async () => {
-    await ensureSystemTemplateServers();
     const model = await makeEmbeddingModel("Mgmt", "text-embedding-3-small", 1536);
     const { collection: c, mcpServer: ep } = await createCollectionWithPairedMcp({
       slug: "kb",

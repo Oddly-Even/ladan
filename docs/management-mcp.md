@@ -79,7 +79,7 @@ Source: `src/app/[locale]/(app)/_components/global-chat/`, `src/app/api/mcp-play
 2. Mint a grant at `/api-keys` whose capability scope includes `management`. Store the token securely, since it has admin authority. In a dev checkout, `bun run mcp:sync` mints this grant for the management entry in `.mcp.json` automatically.
 3. Point an MCP client at `/mcp/<slug>` with `Authorization: Bearer <token>`, or use the global assistant chat (no token needed, it uses your operator session).
 
-A grant carrying `management` lists the management endpoint on its Access detail page like any data endpoint: the Connect tab shows the `/mcp/management` URL, the Effective tools tab lists the management ops the grant reaches, and the assistant chat's impersonation mode can target the endpoint under the grant's scope. Grants without the capability never see the endpoint there — for them it stays a hidden system endpoint, as does the grounding endpoint for everyone. Source: `src/lib/mcp/grant-connections.ts` (`grantReachesSystemEndpoint` in `src/lib/mcp/mcp-servers.ts`).
+A grant carrying `management` lists the management endpoint on its Access detail page like any data endpoint: the Connect tab shows the `/mcp/management` URL, the Effective tools tab lists the management ops the grant reaches, and the assistant chat's impersonation mode can target the endpoint under the grant's scope. Grants without the capability never see the endpoint there — for them it stays a hidden system surface, as does the grounding mount for everyone. The management surface is a code-registered system mount (`src/lib/mcp/system-mounts.ts`) — no `mcp_server` row exists behind `/mcp/management`. Source: `src/lib/mcp/grant-connections.ts`, `src/lib/mcp/system-mounts.ts`.
 
 ## Notes
 

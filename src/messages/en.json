@@ -3102,6 +3102,8 @@
       "instanceCard": "Instance",
       "instanceName": "Instance name",
       "instanceNameHint": "Shown in the window title and in surfaces that read the instance profile.",
+      "groundingContext": "Context for assistants",
+      "groundingContextHint": "Free-form text (markdown) the get_chat_grounding tool always appends — terminology, fiscal year, primary website.",
       "address": "Address",
       "copyAddress": "Copy address",
       "timezone": "Time zone",

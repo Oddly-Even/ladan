@@ -1,8 +1,7 @@
 /**
  * Next.js instrumentation hook — runs once per server-process boot before
  * routes accept traffic. The single instrumentation entry point: registers the
- * OTel SDK, runs the OAuth boot check, then seeds the code-defined system
- * template servers (management + grounding).
+ * OTel SDK, runs the OAuth boot check, and ensures the embedded-AS signing key.
  *
  * There must be exactly ONE instrumentation file. Next compiles either the root
  * `instrumentation.ts` OR `src/instrumentation.ts` — never both — so a second
@@ -19,13 +18,9 @@ export async function register(): Promise<void> {
   registerOtel();
   const { assertOAuthBootConfig } = await import("./lib/auth/oauth/boot");
   await assertOAuthBootConfig();
-  // Idempotent seed of the static, deployment-wide template servers. Best-effort
-  // — a transient DB hiccup here must not stop the server booting.
-  const { ensureSystemTemplateServers } = await import("./lib/mcp/provisioning");
   const { logger } = await import("./lib/logger");
-  await ensureSystemTemplateServers().catch((err: unknown) => {
-    logger.warn({ err }, "ensureSystemTemplateServers failed at boot");
-  });
+  // The management + grounding surfaces are code-registered system mounts
+  // (src/lib/mcp/system-mounts.ts) — nothing to seed since migration 0163.
   // Embedded-AS signing key (ID-JAG token endpoint). Same best-effort posture;
   // no-ops unless the deployment has an ID-JAG issuer configured.
   const { ensureSigningKeyIfConfigured } = await import("./lib/auth/as/keys");

@@ -15,6 +15,7 @@
 import { eq } from "drizzle-orm";
 import { type DB, db } from "@/lib/db/client";
 import { RUNTIME_SLUG } from "@/lib/runtime/urls";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
 import { mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import {
@@ -50,7 +51,12 @@ export type Executor = Tx | DB;
 const RESERVED_ENDPOINT_SLUGS: ReadonlySet<string> = new Set([RUNTIME_SLUG]);
 
 function assertSlugNotReserved(slug: string): void {
-  if (RESERVED_ENDPOINT_SLUGS.has(slug)) {
+  // System-mount slugs (src/lib/mcp/system-mounts.ts) are checked lazily —
+  // mounts resolve before the row lookup, so a row with one of those slugs
+  // would be permanently shadowed; refuse at mint time instead. Lazy because
+  // this module sits inside the registry⇄commands import cycle, and touching
+  // the mount table at module init would hit its TDZ.
+  if (RESERVED_ENDPOINT_SLUGS.has(slug) || getSystemMount(slug) !== null) {
     throw new Error(`"${slug}" is a reserved endpoint slug`);
   }
 }
@@ -210,53 +216,7 @@ export async function provisionMcpFromTemplate(
   return { ...row, mcpEndpoint: mcpEndpointFor(row.slug) };
 }
 
-/**
- * Code-defined template servers seeded once per deployment. These are static,
- * deployment-wide endpoints (the admin control plane + chat grounding) with no
- * per-collection wiring — they're not auto-provisioned from a collection, so we
- * ensure them in code instead of relying on a now-removed creation wizard. Seed
- * values are minimal/blank where editable (grounding's org name) — operators
- * tune them afterwards; the ensure only *creates* when absent and never
- * overwrites, so those edits persist across restarts.
- */
-// Every templateId here must be listed in SYSTEM_TEMPLATE_IDS
-// (src/lib/mcp/system-endpoints.ts) — that leaf set drives the UI filtering.
-const SYSTEM_TEMPLATE_SERVERS: ReadonlyArray<{
-  slug: string;
-  name: string;
-  templateId: string;
-  parameterValues: Record<string, unknown>;
-}> = [
-  { slug: "management", name: "Management", templateId: "management", parameterValues: {} },
-  {
-    slug: "grounding",
-    name: "Chat grounding",
-    templateId: "grounding",
-    parameterValues: { organization_name: "", language: "sv-SE", timezone: "Europe/Stockholm" },
-  },
-];
-
-/**
- * Ensure the code-defined system template servers exist (idempotent — creates a
- * row only when its slug is absent, never overwrites). Run at boot and safe to
- * call repeatedly. Best-effort: a failure here must not block startup.
- */
-export async function ensureSystemTemplateServers(executor: Executor = db): Promise<void> {
-  for (const spec of SYSTEM_TEMPLATE_SERVERS) {
-    const [existing] = await executor
-      .select({ id: mcpServer.id })
-      .from(mcpServer)
-      .where(eq(mcpServer.slug, spec.slug))
-      .limit(1);
-    if (existing) continue;
-    await provisionMcpFromTemplate(
-      {
-        slug: spec.slug,
-        name: spec.name,
-        templateId: spec.templateId,
-        parameterValues: spec.parameterValues,
-      },
-      executor,
-    );
-  }
-}
+// The management + grounding surfaces used to be seeded `mcp_server` rows
+// (`ensureSystemTemplateServers`). They are code-registered system mounts now
+// (src/lib/mcp/system-mounts.ts); migration 0163 moved the grounding row's
+// parameters into `instance_settings` and deleted both rows.
