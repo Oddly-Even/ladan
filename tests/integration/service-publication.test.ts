@@ -22,13 +22,14 @@ import {
   apiKey,
   auditLog,
   dataSource,
+  grantTargetBinding,
   mcpServer,
   serviceChannel,
   sourceDocument,
   uploadedFile,
 } from "@/lib/db/schema";
 import { _resetConfigCache } from "@/lib/config";
-import { deleteMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { createMcpServerFromTemplate, deleteMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import { createApiKey, getApiKeyDataSources, loadApiKeyWithScope } from "@/lib/auth/api-keys";
@@ -40,6 +41,7 @@ import { createConnection as createEneoConnection } from "@/lib/eneo/connection"
 import { createConnection as createOpenWebUiConnection } from "@/lib/openwebui/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import {
+  attachServiceCollectionCommand,
   confirmServiceMigrationCommand,
   createServiceCommand,
   createServiceDraftCommand,
@@ -793,6 +795,108 @@ describe("legacy adoption", () => {
     await expect(confirmServiceMigrationCommand(admin(), detail.slug)).rejects.toThrow(
       /not migrated/,
     );
+  });
+
+  it("re-syncs a managed candidate's delivery on adoption — the URL cutover is zero-touch", async () => {
+    stubEneo();
+    const candidate = await createApiKey({
+      name: "Eneo-leveransen",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+    await db
+      .update(apiKey)
+      .set({ lastUsedAt: new Date(), origin: "eneo" })
+      .where(eq(apiKey.id, candidate.id));
+    await db.insert(grantTargetBinding).values({
+      apiKeyId: candidate.id,
+      targetType: "eneo",
+      connectionId,
+      targetRef: "sp1",
+      toolServerUrls: ["https://old.example.test/mcp/legacy"],
+      modelCreated: false,
+      targetMeta: { spaceId: "sp1", spaceName: "Space 1", eneoServerIds: [] },
+    });
+
+    const { migrated } = await migrateEligibleServicesCommand(admin());
+    expect(migrated).toHaveLength(1);
+    const adopted = await loadServiceBySlug(migrated[0]!.slug);
+    const channel = adopted!.channels[0]!;
+    expect(channel.mode).toBe("managed_integration");
+    // The adoption ran a sync against the recorded destination and it
+    // completed — the provisioner installed the runtime URL downstream.
+    expect(channel.lastOperation).toBe("sync");
+    expect(channel.lastOperationError).toBeNull();
+    const binding = await findBindingForGrant(candidate.id);
+    expect(binding?.toolServerUrls.join(" ")).toContain("/mcp/runtime/");
+  });
+
+  it("adopts a matching legacy endpoint's DCAT config onto the service", async () => {
+    const candidate = await createApiKey({
+      name: "Katalog-nyckeln",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+    await db.update(apiKey).set({ lastUsedAt: new Date() }).where(eq(apiKey.id, candidate.id));
+    // A dcat-enabled knowledge endpoint over the same collection (by slug).
+    const server = await createMcpServerFromTemplate({
+      slug: "dcat-kalla",
+      name: "DCAT-källan",
+      templateId: "knowledge",
+      parameterValues: { collections: ["handbok"] },
+      auth: { mode: "none" },
+    });
+    const dcatConfig = {
+      catalogTitle: "Kommunkatalogen",
+      catalogDescription: "Adopterad konfiguration.",
+      publisher: { name: "Kommunen", type: "http://purl.org/adms/publishertype/LocalAuthority" },
+    };
+    await db.update(mcpServer).set({ dcat: dcatConfig }).where(eq(mcpServer.id, server.id));
+
+    const { migrated } = await migrateEligibleServicesCommand(admin());
+    expect(migrated).toHaveLength(1);
+    const adopted = await loadServiceBySlug(migrated[0]!.slug);
+    expect(adopted?.dcat).toMatchObject({ catalogTitle: "Kommunkatalogen" });
+  });
+});
+
+describe("caller-ceiling attenuation on service policy", () => {
+  function apiKeyActor(grantId: string): AuthzContext {
+    return makeAuthzContext({
+      actorKind: "api-key",
+      actorRef: grantId,
+      ability: abilityForRole("admin"),
+    });
+  }
+
+  it("an api-key caller cannot declare capabilities beyond its own ceiling", async () => {
+    const slug = await draftWithKnowledge();
+    const caller = await createApiKey({
+      name: "smal admin",
+      capabilities: ["knowledge", "management"],
+    });
+    await expect(
+      updateServiceCommand(apiKeyActor(caller.id), slug, {
+        capabilities: ["knowledge", "deep_research"],
+      }),
+    ).rejects.toThrow(/outside the minting key/);
+    // Within the ceiling passes.
+    const ok = await updateServiceCommand(apiKeyActor(caller.id), slug, {
+      capabilities: ["knowledge"],
+    });
+    expect(ok.capabilityScope).toEqual(["knowledge"]);
+  });
+
+  it("an api-key caller cannot attach a collection outside its own ceiling", async () => {
+    const slug = await draftWithKnowledge();
+    const caller = await createApiKey({
+      name: "smal admin",
+      collectionIds: [],
+      capabilities: ["management"],
+    });
+    await expect(
+      attachServiceCollectionCommand(apiKeyActor(caller.id), slug, { collectionId }),
+    ).rejects.toThrow(/outside the minting key/);
   });
 });
 

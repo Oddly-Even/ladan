@@ -220,6 +220,12 @@ Deployments that predate services import their live deliveries via the migration
 - Binding and completion-chat delivery are detected independently. Multiple-delivery candidates are quarantined with every detected mode shown; unrestricted, privileged, implicitly scoped, ambiguous, and conflicting candidates also land in the inbox with a named reason.
 - Safe import runs as an idempotent, versioned reconcile-queue job on worker startup with a stable job id and a system audit actor. The UI exposes retry only when automatic reconciliation needs another attempt.
 
+Adoption also hardens the cutover onto the runtime-endpoint generation:
+
+- A managed candidate's delivery is **re-synced immediately after adoption**: the provisioner swaps the installed URL to the channel's runtime endpoint (`/mcp/runtime/{ref}`), so the Eneo/OpenWebUI cutover is zero-touch. A failed sync lands on the channel row as a retryable operation error.
+- A legacy knowledge endpoint's **DCAT config follows its collections** onto the adopted service (when the service's declared set covers the endpoint's), so `/dcat/{serviceSlug}` serves what the endpoint published. Unmatched configs keep serving on the legacy endpoint path until that generation is removed.
+- **Before upgrading past the endpoint generation's removal**, run `list_service_migration_inbox` and clear the blocked entries — a delivery still on a blocked candidate stops serving when `/mcp/{slug}` data endpoints go away. The op is scriptable over the management MCP for pre-upgrade checks.
+
 `list_service_candidates` remains the read-only projection behind both flows. Existing deliveries keep functioning until reviewed.
 
 ## Authorization and audit

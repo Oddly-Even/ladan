@@ -255,7 +255,7 @@ export type AddApiKeyCollectionsInput = z.infer<typeof AddApiKeyCollectionsSchem
  * behind the UI's picker narrowing — defense-in-depth so a scoped key can
  * never mint a broader one (which would be a privilege-escalation hole).
  */
-async function assertWithinCallerCeiling(
+export async function assertWithinCallerCeiling(
   authz: AuthzContext,
   child: {
     collections?: string[] | null;

@@ -14,12 +14,13 @@
  *  - Deleting/archiving a service only removes link rows; grants, collections,
  *    endpoints, and downstream resources are never touched.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { db } from "@/lib/db/client";
-import { dataSource, service } from "@/lib/db/schema";
+import { collection, dataSource, mcpServer, service } from "@/lib/db/schema";
+import { collectionSlugCandidates } from "@/lib/mcp/mcp-servers";
 import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import { replaceResourceTags } from "@/lib/resource-tags";
@@ -80,10 +81,11 @@ import {
   IMPLICIT_CAPABILITIES,
   isExplicitOnlyCapability,
   PUBLIC_CHANNEL_FORBIDDEN_CAPABILITIES,
+  type Capability,
 } from "@/lib/mcp/tools/capabilities";
 import { collectionMaxSensitivity } from "@/lib/confidentiality/sql";
 import { actorFields } from "./audit";
-import { createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
+import { assertWithinCallerCeiling, createApiKeyCommand, type ApiKeyCreateInput } from "./api-keys";
 import { createCollectionCommand } from "./collections";
 // The service is the aggregate root over its channels' grants: it mutates
 // them through the NON-PUBLIC cores (the generic commands would reject a
@@ -174,6 +176,15 @@ export async function updateServiceCommand(
           ? { knowledgeTags: patch.knowledgeTags?.length ? patch.knowledgeTags : null }
           : {}),
       };
+      // Caller-ceiling attenuation: a capability change re-stamps every live
+      // channel grant via the sync — an api-key caller may only declare
+      // capabilities within its own ceiling (operators are unrestricted).
+      if (patch.capabilities) {
+        await assertWithinCallerCeiling(authz, {
+          capabilities: patch.capabilities as Capability[],
+          surfaces: ["mcp"],
+        });
+      }
       const row = await updateService(existing.id, normalized);
       if (!row) throw serviceNotFound(slug);
       // Both the capability set and the tag slice are channel-borne policy —
@@ -313,6 +324,13 @@ export async function attachServiceCollectionCommand(
       params: { slug, ...input },
     },
     async () => {
+      // Caller-ceiling attenuation: attaching a collection WIDENS every live
+      // channel grant via the sync — an api-key caller may only widen within
+      // its own ceiling (operators are unrestricted).
+      await assertWithinCallerCeiling(authz, {
+        collections: [input.collectionId],
+        surfaces: ["mcp"],
+      });
       await attachServiceCollection(existing.id, input.collectionId);
       await syncServiceChannels(authz, existing.id);
       return (await loadServiceBySlug(slug))!;
@@ -1475,9 +1493,69 @@ export async function migrateEligibleServicesCommand(
       },
     );
     migrated.push({ apiKeyId: entry.apiKeyId, slug });
+
+    const adopted = await loadServiceBySlug(slug);
+    if (!adopted) continue;
+    // Managed deliveries re-sync immediately: the provisioner swaps the
+    // installed URL to the channel's runtime endpoint (`/mcp/runtime/{ref}`),
+    // so adoption is a zero-touch cutover for Eneo/OpenWebUI. Best-effort —
+    // a failure lands on the channel row as a retryable operation error.
+    if (verdict.mode === "managed_integration" && binding) {
+      await attemptChannelOperation(adopted.id, entry.apiKeyId, "sync", () =>
+        syncGrantProvisioningCore(entry.apiKeyId),
+      );
+    }
+    // A legacy endpoint's DCAT config follows its collections onto the
+    // adopted service, so `/dcat/{serviceSlug}` serves what the endpoint
+    // published. Only when the service covers the endpoint's whole set.
+    await adoptDcatConfigForService(adopted.id, grant.collectionIds ?? []);
   }
 
   return { migrated };
+}
+
+/**
+ * Copy a legacy knowledge endpoint's `mcp_server.dcat` config onto an adopted
+ * service when the service's declared collections cover the endpoint's
+ * parameter collections. First match wins; a service that already has a
+ * config keeps it. Unmatched configs keep serving on the legacy
+ * `/dcat/{endpointSlug}` path until the endpoint generation is removed.
+ */
+async function adoptDcatConfigForService(
+  serviceId: string,
+  collectionIds: string[],
+): Promise<void> {
+  if (collectionIds.length === 0) return;
+  const [svcRow] = await db
+    .select({ dcat: service.dcat })
+    .from(service)
+    .where(eq(service.id, serviceId))
+    .limit(1);
+  if (!svcRow || svcRow.dcat) return;
+  const [dcatRows, slugRows] = await Promise.all([
+    db
+      .select({
+        templateId: mcpServer.templateId,
+        parameterValues: mcpServer.parameterValues,
+        dcat: mcpServer.dcat,
+      })
+      .from(mcpServer)
+      .where(isNotNull(mcpServer.dcat)),
+    db
+      .select({ slug: collection.slug })
+      .from(collection)
+      .where(inArray(collection.id, collectionIds)),
+  ]);
+  const declaredSlugs = new Set(slugRows.map((row) => row.slug));
+  for (const row of dcatRows) {
+    if (row.templateId !== "knowledge") continue;
+    const candidates = collectionSlugCandidates(row.parameterValues ?? {});
+    if (candidates.length === 0) continue;
+    if (candidates.every((slug) => declaredSlugs.has(slug))) {
+      await db.update(service).set({ dcat: row.dcat }).where(eq(service.id, serviceId));
+      return;
+    }
+  }
 }
 
 /**
