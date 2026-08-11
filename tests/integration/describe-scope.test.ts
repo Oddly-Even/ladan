@@ -8,8 +8,6 @@
  * (golden) and confirm the knowledge template always emits the tool under its
  * `what_i_can_help_with` wire name.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -19,8 +17,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { describeScope, type KnowledgeSpaceRecord } from "@/lib/mcp/tools/describe-scope";
 import { performUpload } from "@/lib/files/upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
@@ -255,26 +252,7 @@ describe("describe_scope", () => {
     });
     await seedDoc(c, { externalId: "page", kind: "web_page", indexedAt: new Date() });
 
-    const server = await createMcpServerFromTemplate({
-      slug: "scope-server",
-      name: "Scope server",
-      templateId: "knowledge",
-      parameterValues: { collections: ["scope-wire"] },
-    });
-
-    const instance = await createMcpServerInstance({
-      mcpServerId: server.id,
-      ctx: {
-        mcpServerId: server.id,
-        mcpServerSlug: "scope-server",
-        publicBaseUrl: "http://localhost:3001",
-        caller: null,
-      },
-    });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await instance.connect(serverTransport);
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    await client.connect(clientTransport);
+    const { client } = await connectRuntimeSurface({ collectionIds: [c.collectionId] });
 
     const { tools } = await client.listTools();
     const tool = tools.find((t) => t.name === "what_i_can_help_with");
