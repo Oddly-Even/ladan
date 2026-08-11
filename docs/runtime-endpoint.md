@@ -49,6 +49,8 @@ Either model may be absent. The surface degrades by omitting the tools that need
 
 `RuntimeToolModels` in `src/lib/runtime/policy.ts` is the seam a per-service runtime profile plugs into later. Resolve it from the service row instead of the deployment and nothing downstream changes.
 
+Corpus-free kinds do not depend on the collection set, so a collection-less service (dataportal, file workbench, audio) still serves its declared activity. `ask_user` and `get_chat_grounding` are emitted on every channel (capability-exempt; grounding reads the instance settings, since a channel has no template parameters). The dataportal trio (`search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`) is emitted for every surface and dropped downstream from channels whose service does not declare the `dataportal` capability. Parity with the template surface is pinned by `tests/integration/runtime-surface-parity.test.ts` and `tests/integration/runtime-surface-equivalence.test.ts`.
+
 ## Auth modes
 
 A channel carries a `credential_mode`, set at publish time from the destination choice:

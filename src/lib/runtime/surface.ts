@@ -28,6 +28,8 @@
 import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollections, listCollectionsByIds } from "@/lib/providers/collections";
+import { resolveInstanceSettings } from "@/lib/instance-settings/resolve";
+import { defaultInstanceLocale } from "@/lib/instance-settings/defaults";
 import { fileToolDefs, type FileToolConsumer } from "@/mcp-templates/shared/file-tools";
 import type { CreateMcpServerOptions } from "@/lib/mcp/server";
 import {
@@ -73,6 +75,13 @@ export const GRANT_CHAT_SERVER_ID = "00000000-0000-0000-0000-000000000000";
  * else the deployment default). Uploaded files are embedded with the
  * deployment-default embedding model (the file workbench is skipped when none
  * is registered).
+ *
+ * Corpus-free kinds are emitted regardless of the collection set, so a
+ * collection-less service (dataportal, file workbench, audio) still serves its
+ * declared activity: `ask_user` and `grounding` always (capability-exempt),
+ * the dataportal trio always (dropped downstream for channels without the
+ * `dataportal` capability). Parity with the template surface is pinned by
+ * tests/integration/runtime-surface-parity.test.ts.
  */
 async function runtimeToolDefs(
   collectionIds: string[] | null,
@@ -95,6 +104,12 @@ async function runtimeToolDefs(
 
   const defs: TemplateToolDef[] = [];
 
+  // Always-on disambiguation primitive (content-free, read-only,
+  // REST-excluded; degrades to card/text where elicitation isn't available).
+  // Outside the corpus gate: a collection-less service (dataportal, file
+  // workbench, audio) still gets to ask.
+  defs.push({ kind: "ask_user" });
+
   if (allIds.length > 0) {
     defs.push({ kind: "search_knowledge", collections: allIds });
     defs.push({ kind: "browse_documents", collections: allIds });
@@ -104,9 +119,6 @@ async function runtimeToolDefs(
     defs.push({ kind: "expand_context", collections: allIds });
     defs.push({ kind: "list_recent_changes", collections: allIds });
     defs.push({ kind: "describe_scope", collections: allIds });
-    // Always-on disambiguation primitive (content-free, read-only,
-    // REST-excluded; degrades to card/text where elicitation isn't available).
-    defs.push({ kind: "ask_user" });
     // Collection-scoped tabular tools (DuckDB over csv/xlsx files in the
     // grant's collections) — gated by the `tabular` capability downstream.
     defs.push({ kind: "list_datasets", collections: allIds });
@@ -147,6 +159,26 @@ async function runtimeToolDefs(
 
   if (feedIds.length > 0) defs.push({ kind: "search_feeds", collections: feedIds });
   if (eserviceIds.length > 0) defs.push({ kind: "search_eservices", collections: eserviceIds });
+
+  // Live dataportal.se lookups — external registry, no corpus prerequisite.
+  // Emitted for every surface; the capability filter drops them from channels
+  // whose service does not declare `dataportal`. No publisher pin on the
+  // runtime surface (that was per-endpoint template config; a per-service pin
+  // is a later service-policy field).
+  defs.push({ kind: "search_dataportal" });
+  defs.push({ kind: "get_dataportal_dataset" });
+  defs.push({ kind: "find_dataportal_organisations" });
+
+  // Date/org grounding — content-free, capability-exempt, built from the
+  // instance settings (the runtime surface has no template parameters).
+  const settings = await resolveInstanceSettings(defaultInstanceLocale());
+  defs.push({
+    kind: "grounding",
+    organizationName: settings.instanceName,
+    language: settings.defaultLocale === "sv" ? "sv-SE" : "en-US",
+    timezone: settings.timezone,
+    descriptionOverride: { enabled: false, helperGeneration: false },
+  });
 
   return {
     defs,

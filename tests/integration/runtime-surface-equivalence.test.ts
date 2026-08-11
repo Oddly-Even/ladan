@@ -205,6 +205,14 @@ describe("the runtime surface materializes the same tools as the template path",
         "ingest_documents",
         "list_recent_changes",
         "search_knowledge",
+        // Corpus-free kinds: live dataportal lookups (capability-gated
+        // downstream — this surface build has an all-permissive ceiling) and
+        // the instance-settings grounding tool. Template parity for these is
+        // pinned by runtime-surface-parity.test.ts.
+        "find_dataportal_organisations",
+        "get_chat_grounding",
+        "get_dataportal_dataset",
+        "search_dataportal",
         // Ephemeral file workbench (the deployment default embedding model is
         // registered, so it materializes even with no completion model — the
         // qa/summarize half is what the completion model unlocks).
