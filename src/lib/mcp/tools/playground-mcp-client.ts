@@ -209,6 +209,59 @@ export async function connectInProcessMcpClient(
 }
 
 /**
+ * Open a connected in-memory MCP client against a SERVICE CHANNEL's derived
+ * runtime surface, identified by the channel grant's id. Same tool derivation
+ * as `/mcp/runtime/{channelRef}` (`runtimeToolResolver` over the grant's
+ * ceiling, deployment-default models, `service_channel.id` as the surface
+ * identity) — the in-process counterpart the playground/tests use where the
+ * legacy path connected to a configured endpoint by slug.
+ */
+export async function connectChannelMcpClient(
+  input: Omit<ConnectPlaygroundMcpInput, "serverSlug"> & { apiKeyId: string },
+): Promise<PlaygroundMcpConnection> {
+  const [{ findChannelForGrant }, { resolveDeploymentRuntimeModels }, { runtimeToolResolver }] =
+    await Promise.all([
+      import("@/lib/runtime/resolve"),
+      import("@/lib/runtime/policy"),
+      import("@/lib/runtime/surface"),
+    ]);
+  const channel = await findChannelForGrant(input.apiKeyId);
+  if (!channel) throw new Error(`grant ${input.apiKeyId} is not a service channel`);
+  const models = await resolveDeploymentRuntimeModels();
+  const keyCeiling = await resolveApiKeyCeiling(input.apiKeyId);
+
+  const ctx: ToolContext = {
+    mcpServerId: channel.channelId,
+    mcpServerSlug: channel.serviceSlug,
+    publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+    caller: null,
+    supportsElicitation: input.onElicit !== undefined,
+    actor: input.operator
+      ? { kind: "operator", userId: input.operator.userId, role: input.operator.role }
+      : null,
+    locale: input.locale ?? loadConfig().MCP_DEFAULT_LOCALE,
+    confirmMutations: input.confirmMutations === true,
+  };
+
+  return connectInProcessMcpClient({
+    mcpServerId: channel.channelId,
+    ctx,
+    access: { apiKeyId: input.apiKeyId, identity: null, keyCeiling },
+    resolveTools: runtimeToolResolver(models),
+    exposureSettings: {
+      modes: input.exposure === undefined || input.exposure === null ? ["flat"] : input.exposure,
+      pinned: [],
+    },
+    exposure: input.exposure === undefined ? ["flat"] : input.exposure,
+    readOnlyToolsOnly: input.readOnlyToolsOnly,
+    planMode: input.planMode,
+    sessionId: input.sessionId,
+    onElicit: input.onElicit,
+    toolDeps: input.toolDeps,
+  });
+}
+
+/**
  * Open a connected in-memory MCP client against the named server, with the
  * operator-playground context (no OAuth caller; operator actor; member access
  * bypassed so a gateway is fully testable). The caller owns the lifecycle —

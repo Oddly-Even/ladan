@@ -14,7 +14,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
+import { seedCollectionWithChannel as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createConnection } from "@/lib/openwebui/connection";
 import { provisionGrantToModel } from "@/lib/openwebui/provision-grant";

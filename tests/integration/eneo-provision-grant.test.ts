@@ -17,7 +17,7 @@ import { db } from "@/lib/db/client";
 import { _resetConfigCache } from "@/lib/config";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
+import { seedCollectionWithChannel as createCollectionWithPairedMcp } from "../helpers/seed-collection";
 import { createApiKey, loadApiKeyWithScope, setApiKeyScope } from "@/lib/auth/api-keys";
 import { attachServiceChannel, createService } from "@/lib/services/store";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";

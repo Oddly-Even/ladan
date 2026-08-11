@@ -11,6 +11,8 @@ import { isSystemEndpoint, listMcpServers } from "./mcp-servers";
 import { toolsForMcpServer } from "./tool-registry";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import type { ToolContext } from "./templates/types";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } from "@/lib/runtime/surface";
 
 function ctxFor(server: { id: string; slug: string }): ToolContext {
   return {
@@ -24,19 +26,39 @@ function ctxFor(server: { id: string; slug: string }): ToolContext {
 }
 
 /**
- * The tool kinds a grant's bearer would actually see — the union across the
- * `api_key`-mode endpoints it reaches (system endpoints excluded), each clamped
- * to the grant's collection ceiling and filtered by its capability ceiling.
+ * The tool kinds a grant's bearer would actually see. The PRIMARY source is
+ * the derived runtime surface (what a service channel's endpoint — or the
+ * grant-chat arm — serves for this grant's ceiling): grant-derived, so it
+ * exists even on a deployment with zero configured endpoint rows. The legacy
+ * union across reachable `api_key`-mode endpoint rows is kept alongside until
+ * that generation is removed — a bearer really does still authorize there.
  */
 export async function effectiveToolKindsForApiKey(apiKeyId: string): Promise<Set<string>> {
   const grant = await loadApiKeyWithScope(apiKeyId);
   if (!grant) return new Set();
   const ceiling = await resolveApiKeyCeiling(apiKeyId);
+  const kinds = new Set<string>();
+
+  // Runtime surface — the canonical, grant-derived tool set.
+  const models = await resolveDeploymentRuntimeModels();
+  const resolver = runtimeToolResolver(models);
+  const runtimeCtx: ToolContext = {
+    mcpServerId: GRANT_CHAT_SERVER_ID,
+    mcpServerSlug: GRANT_CHAT_SLUG,
+    publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+    caller: null,
+    actor: null,
+    supportsElicitation: false,
+  };
+  const runtimeTools = await resolver(runtimeCtx, {}, { collectionCeiling: ceiling.collectionIds });
+  for (const t of runtimeTools) {
+    if (t.kind && toolKindAllowedByCapabilities(t.kind, ceiling.capabilities)) kinds.add(t.kind);
+  }
+
+  // Legacy endpoint rows (transition only — dies with the template generation).
   const reachable = (await listMcpServers()).filter(
     (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
   );
-
-  const kinds = new Set<string>();
   for (const server of reachable) {
     const tools = await toolsForMcpServer(
       server.id,

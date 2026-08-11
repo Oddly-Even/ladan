@@ -19,9 +19,10 @@ import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
-import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
+import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerInstance, type ToolDeps } from "@/lib/mcp/server";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } from "@/lib/runtime/surface";
 import type { ApiKeyCeiling } from "@/lib/auth/api-keys";
 import type { FetchedFile } from "@/lib/files/url-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -71,20 +72,22 @@ function ceiling(
   return { collectionIds, capabilities };
 }
 
-async function connect(
-  server: { id: string; slug: string },
-  keyCeiling: ApiKeyCeiling,
-  toolDeps: ToolDeps = {},
-) {
+async function connect(keyCeiling: ApiKeyCeiling, toolDeps: ToolDeps = {}) {
+  // The derived runtime surface over the ceiling — no endpoint row, exactly
+  // what a service channel serves. Durable ingest attributes to the
+  // collection, not the surface, so the sentinel identity is correct here.
+  const models = await resolveDeploymentRuntimeModels();
   const instance = await createMcpServerInstance({
-    mcpServerId: server.id,
+    mcpServerId: GRANT_CHAT_SERVER_ID,
     ctx: {
-      mcpServerId: server.id,
-      mcpServerSlug: server.slug,
+      mcpServerId: GRANT_CHAT_SERVER_ID,
+      mcpServerSlug: GRANT_CHAT_SLUG,
       publicBaseUrl: "http://localhost:3001",
       caller: null,
     },
     access: { apiKeyId: DUMMY_KEY_ID, identity: null, keyCeiling },
+    resolveTools: runtimeToolResolver(models),
+    exposureSettings: { modes: ["flat"], pinned: [] },
     toolDeps,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -97,19 +100,19 @@ async function connect(
 describe("ingest_documents — capability exposure", () => {
   it("is exposed only when the key grants the `ingest` capability", async () => {
     const model = await makeDefaultEmbeddingModel();
-    const { collection: a, mcpServer } = await createCollectionWithPairedMcp({
+    const a = await createCollection({
       slug: "handbook",
       name: "Handbook",
       embeddingModelId: model.id,
     });
 
-    const withIngest = await connect(mcpServer, ceiling([a.id], ["knowledge", "ingest"]));
+    const withIngest = await connect(ceiling([a.id], ["knowledge", "ingest"]));
     const ingestNames = (await withIngest.listTools()).tools.map((t) => t.name);
     await withIngest.close();
     expect(ingestNames).toContain("ingest_documents");
     expect(ingestNames).toContain("search_knowledge");
 
-    const knowledgeOnly = await connect(mcpServer, ceiling([a.id], ["knowledge"]));
+    const knowledgeOnly = await connect(ceiling([a.id], ["knowledge"]));
     const names = (await knowledgeOnly.listTools()).tools.map((t) => t.name);
     await knowledgeOnly.close();
     expect(names).not.toContain("ingest_documents");
@@ -119,13 +122,13 @@ describe("ingest_documents — capability exposure", () => {
 describe("ingest_documents — durable collection ingest", () => {
   it("ingests a URL as a collection-scoped (durable) document", async () => {
     const model = await makeDefaultEmbeddingModel();
-    const { collection: a, mcpServer } = await createCollectionWithPairedMcp({
+    const a = await createCollection({
       slug: "handbook",
       name: "Handbook",
       embeddingModelId: model.id,
     });
 
-    const client = await connect(mcpServer, ceiling([a.id], ["knowledge", "ingest"]), {
+    const client = await connect(ceiling([a.id], ["knowledge", "ingest"]), {
       ingestDocumentsDeps: { fetchFile: fakeFetch },
     });
     const result = (await client.callTool({
@@ -155,29 +158,15 @@ describe("ingest_documents — durable collection ingest", () => {
     expect(rows[0]!.expiresAt).toBeNull();
   });
 
-  it("requires `collection` when the endpoint's tool spans several collections", async () => {
+  it("requires `collection` when the surface spans several collections", async () => {
     const model = await makeDefaultEmbeddingModel();
-    const a = await createCollectionWithPairedMcp({
-      slug: "alpha",
-      name: "Alpha",
-      embeddingModelId: model.id,
-    });
-    const b = await createCollectionWithPairedMcp({
-      slug: "beta",
-      name: "Beta",
-      embeddingModelId: model.id,
-    });
-    // An operator-built endpoint wired to BOTH collections — the ingest tool's
-    // target is ambiguous until the caller names one.
-    const wide = await provisionMcpFromTemplate({
-      slug: "wide-kb",
-      name: "Wide KB",
-      templateId: "knowledge",
-      parameterValues: { collections: ["alpha", "beta"], enable_file_ingest: true },
-    });
-    const both = ceiling([a.collection.id, b.collection.id], ["knowledge", "ingest"]);
+    const a = await createCollection({ slug: "alpha", name: "Alpha", embeddingModelId: model.id });
+    const b = await createCollection({ slug: "beta", name: "Beta", embeddingModelId: model.id });
+    // A ceiling spanning BOTH collections (a service declaring two spaces) —
+    // the ingest tool's target is ambiguous until the caller names one.
+    const both = ceiling([a.id, b.id], ["knowledge", "ingest"]);
 
-    const client = await connect(wide, both, {
+    const client = await connect(both, {
       ingestDocumentsDeps: { fetchFile: fakeFetch },
     });
 
