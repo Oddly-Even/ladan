@@ -39,6 +39,7 @@
     "db:studio": "drizzle-kit studio",
     "build:mcp-apps": "bun scripts/build-mcp-apps.ts",
     "build:mcp-apps:watch": "bun scripts/build-mcp-apps.ts --watch",
+    "bundle:build": "bun scripts/build-bundle.ts",
     "cli": "bun src/cli/bootstrap.ts",
     "update:municipalities": "bun scripts/update-swedish-municipalities.ts",
     "detect:municipal-services": "bun scripts/detect-municipal-services.ts",
