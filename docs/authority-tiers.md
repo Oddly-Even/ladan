@@ -61,11 +61,19 @@ A grant has an integrity level, its `authority_floor`. `search_knowledge` return
 content at or above it. Untiered rows coalesce to `draft` so a floor admits or rejects
 them deterministically.
 
-The floor is set per query by the LLM caller through `filters.authority_floor`. A
-subject raises its own integrity level, it does not lower it. Session-file hits carry
-no tier and drop out when a floor is set. There is currently no operator-set floor on
-the runtime surface — the per-endpoint `authority_floor` parameter died with the
-template generation; a per-service floor is a candidate service-policy field.
+Two floors combine, and the effective one is the **higher** of them:
+
+- The **operator floor**, a service's `authorityFloor` in its
+  [runtime policy](services.md#runtime-policy). Every channel of that service enforces it.
+- The **caller floor**, set per query through `filters.authority_floor`.
+
+A subject raises its own integrity level, it does not lower it: a caller asking for a
+floor below the service's gets the service's, and a request for a higher one is honoured.
+Session-file hits carry no tier and drop out whenever a floor is active.
+
+The floor attenuates in the opposite direction from every reach axis, so delegation
+follows it: a caller minting or editing policy may raise a floor it inherits, never lower
+or clear it (`RUNTIME_POLICY_FLOOR_LOWERED`).
 
 ## Answer integrity (low-water-mark) and mixing
 
@@ -119,4 +127,5 @@ its tier, and the envelope reports the effective integrity of the answer.
 Source: `src/lib/lattice/ordered-label.ts`, `src/lib/authority/tiers.ts`,
 `src/lib/authority/sql.ts`, `src/lib/mcp/search-service.ts`,
 `src/lib/mcp/tools/search-knowledge.ts`, `src/lib/source-catalog/feeds.ts`,
-`src/lib/commands/sources.ts`, `src/lib/commands/uploaded-files.ts`.
+`src/lib/commands/sources.ts`, `src/lib/commands/uploaded-files.ts`,
+`src/lib/services/runtime-policy.ts` (the operator floor).

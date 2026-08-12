@@ -54,9 +54,11 @@ documents. Ladan exposes **multiple retrieval strategies that the model selects 
 - `search_eservices`, `search_feeds`, `browse_documents`, `get_document`, `expand_context`: targeted
   tools for e-service catalogs, dated feeds, metadata enumeration, and exact context reads.
 
-An operator-configurable **reranker** (with graceful fallback to input order if the
-reranker is down) and a built-in **evaluation harness** (P@k / MRR / nDCG) back the quality, so retrieval changes are
-measured, not guessed. Ingestion is domain-aware: a real web crawler, sitemap loading, Open ePlatform
+A **per-service reranker** (with graceful fallback to input order if the reranker is
+down) and a built-in **evaluation harness** (P@k / MRR / nDCG) back the quality, so retrieval changes are
+measured, not guessed. A winning evaluation arm can be promoted straight into the service it ran on.
+Models, reranking, groundedness and the provenance floor are all per-service policy, so two services on one
+deployment can differ. Ingestion is domain-aware: a real web crawler, sitemap loading, Open ePlatform
 e-service discovery, and RSS/Atom feeds, not upload-only. Underneath, a two-tier embedding store
 (`embedding_cache` computes each string's vector once, ever, and per-collection HNSW tables serve search) makes
 re-crawls and second collections near-free and makes embedding-model migrations safe.
@@ -200,7 +202,7 @@ or want one governed knowledge layer shared across several AI clients.
 | E-service (Open ePlatform) discovery               |         ✗          |       ✗       |    ✓    |
 | RSS / Atom feed ingestion                          |         ✗          |       ✗       |    ✓    |
 | Hybrid dense + keyword (RRF)                       |         ✗          |       ✗       |    ✓    |
-| Operator reranking                                 |         ✗          |       ✗       |    ✓    |
+| Per-service reranking                              |         ✗          |       ✗       |    ✓    |
 | Multi-hop retrieval (`deep_retrieve`)              |         ✗          |       ✗       |    ✓    |
 | Cited synthesis / reports (`overview`, `research`) |         ✗          |       ✗       |    ✓    |
 | SQL over uploaded files (DuckDB)                   |         ✗          |       ✗       |    ✓    |

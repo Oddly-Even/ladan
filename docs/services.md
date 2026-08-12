@@ -110,6 +110,35 @@ section) shows a live document-match count and warns on a zero-match slice.
 
 This prevents the declaration from drifting away from what users can actually reach. Grant pages remain useful for inspection, rotation, and advanced access administration, but ordinary service policy is edited once on the service.
 
+## Runtime policy
+
+The service owns WHICH models and retrieval settings its channels run on, as distinct from WHAT they may reach (still the grant's ceiling). Stored in `service_runtime_policy`, one optional row per service: **no row means the deployment defaults**, which is the normal case.
+
+Each model axis is three-state, because "off for this service" and "follow the default" are different intents a nullable model id cannot tell apart:
+
+- **`inherit`**: follow the deployment default, including when it changes.
+- **`disabled`**: the feature is off for this service. The tools needing that model are not emitted, even though a default exists.
+- **`pinned`**: this exact model, regardless of the deployment default.
+
+| Field                       | What it drives                                                       |
+| --------------------------- | -------------------------------------------------------------------- |
+| `completion`                | `deep_retrieve`, `overview`, `deep_research`, file `qa`/`summarize`  |
+| `groundedness`              | scoring a synthesized answer against its sources                     |
+| `rerank`                    | `search_knowledge` (precise), `deep_retrieve`, `overview`            |
+| `transcription`             | speech-to-text; disabling it removes the audio tools                 |
+| `authorityFloor`            | operator provenance floor, see [authority tiers](authority-tiers.md) |
+| `noMix`                     | collapse a tier-spanning result set to its highest tier              |
+| `groundednessSamplePercent` | share of answers scored (100 = every answer)                         |
+| `resultUi`                  | the interactive MCP Apps search-result cards                         |
+
+Validation at write time: a pinned model must exist, be of the pinned kind, and be cleared to process the service's most sensitive declared content (the same Bell-LaPadula gate the rest of the console uses). A model a service pins cannot be deleted out from under it. The providers pages refuse and name the service count.
+
+The authority floor attenuates in the OPPOSITE direction from every reach axis: a delegated caller may raise a floor it inherits, never lower or clear it. That check lives with the command that writes the floor, not with the reach ceiling.
+
+Operators edit this in the service page's collapsed **Models and retrieval policy** section, or over MCP with `get_service_runtime_policy` / `set_service_runtime_policy` / `clear_service_runtime_policy`. A change takes effect on every live channel immediately. The four-step builder never asks. The Review step only reports whether anything was overridden.
+
+Source: `src/lib/services/runtime-policy.ts`, `src/lib/runtime/policy.ts`, `src/lib/runtime/surface.ts`.
+
 ## Ownership enforcement
 
 Service policy cannot be changed behind the service's back. When a grant is a service channel, the generic mutation paths reject it with a stable `GRANT_SERVICE_OWNED` error — equally for operator actions and management MCP calls (`set_api_key_scope`, `add_api_key_collections`, `rotate_api_key`, `revoke_api_key`, `delete_api_key`, `provision_grant_to_target`, `unprovision_grant_from_target`, `sync_grant_provisioning`). The service commands mutate through non-public cores instead; there is no bypass flag. Web adapters translate the error via the `Errors.services` catalog; MCP callers see the stable English message naming the owning service.
@@ -224,6 +253,7 @@ Adoption is how a deployment crosses onto this release, which removes the config
 
 - A managed candidate's delivery is **re-synced immediately after adoption**: the provisioner swaps the installed URL to the channel's runtime endpoint (`/mcp/runtime/{ref}`), so the Eneo/OpenWebUI cutover is zero-touch. A failed sync lands on the channel row as a retryable operation error.
 - A legacy knowledge endpoint's **DCAT config follows its collections** onto the adopted service (when the service's declared set covers the endpoint's), so `/dcat/{serviceSlug}` serves what the endpoint published.
+- **Adoption preserves access, not configuration.** The grant, its ceiling, its capabilities and its content-tag slice carry over. The endpoints' model pins, rerank bindings, authority floor and groundedness sampling do not, because the derived surface has no per-endpoint parameters. Run `scripts/preflight-endpoint-policy.ts` against the old database first. It names every setting that will be lost and the [runtime policy](#runtime-policy) field that replaces it. See [runtime-endpoint.md](runtime-endpoint.md#configuration-does-not-come-across).
 - **Before upgrading TO this release, the migration inbox must be empty.** Migration `0166` drops the `mcp_server` table behind a guard: any remaining row makes the migration refuse with an error naming the fix. On the previous release, run `list_service_migration_inbox` (scriptable over the management MCP for pre-upgrade checks), adopt the deliveries — or delete the endpoints deliberately — and then upgrade. See [Runtime endpoints](runtime-endpoint.md#upgrading-past-the-endpoint-generation).
 
 `list_service_candidates` remains the read-only projection behind both flows.

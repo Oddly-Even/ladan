@@ -102,9 +102,10 @@ export async function updateRerankModel(
 }
 
 /**
- * Usage counts for a rerank model. Always 0 now — runtime channels carry no
- * per-endpoint rerank binding — kept in the shape until the providers UI
- * drops the column.
+ * How many services pin this rerank model in their runtime policy. A pinned
+ * model must not be deleted out from under a live service; the DB enforces that
+ * with ON DELETE RESTRICT, and this is what turns the resulting constraint
+ * violation into an operator-readable refusal.
  */
 export type RerankModelUsage = { serviceCount: number };
 

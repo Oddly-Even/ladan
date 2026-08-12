@@ -10,13 +10,13 @@ web
 
 ## Users
 
-The primary user is a municipal knowledge operator — a Swedish public-sector employee responsible for what their organization's AI assistants know. They work in the console during office hours, are domain-expert but not necessarily technical, and read the UI in Swedish (formal but plain, _du_ not _ni_). Their job: point Ladan at sources (websites, documents, open data), curate knowledge spaces (kunskapsytor), and grant AI clients access — then trust it keeps itself fresh.
+The primary user is a municipal knowledge operator — a Swedish public-sector employee responsible for what their organization's AI assistants know. They work in the console during office hours, are domain-expert but not necessarily technical, and read the UI in Swedish (formal but plain, _du_ not _ni_). Their job: point Ladan at sources (websites, documents, open data), curate knowledge spaces (kunskapsytor), and publish services their organization's AI clients consume — then trust it keeps itself fresh.
 
-The secondary audience is IT administrators and integrators who wire MCP clients (Eneo, OpenWebUI, Claude, custom agents) to Ladan, manage deployment and credentials, and read the English docs and API surfaces. They touch the console for access grants, integrations, and system status rather than daily curation.
+The secondary audience is IT administrators and integrators who wire MCP clients (Eneo, OpenWebUI, Claude, custom agents) to Ladan, manage deployment and credentials, and read the English docs and API surfaces. They touch the console for service channels, integrations, and system status rather than daily curation.
 
 ## Product Purpose
 
-Ladan is a self-hosted knowledge service that turns websites, documents, and open data into AI-ready knowledge bases, served to any MCP-compatible client with citation-backed answers. It exists so organizations that cannot ship their content to a SaaS — municipalities foremost — still get first-class retrieval for their AI assistants. Success is an operator going from a URL to grounded, cited answers inside their AI tools in minutes, and the whole chain (källa → kunskapsyta → åtkomst → verktyg) staying healthy without babysitting.
+Ladan is a self-hosted knowledge service that turns websites, documents, and open data into AI-ready knowledge bases, served to any MCP-compatible client with citation-backed answers. It exists so organizations that cannot ship their content to a SaaS — municipalities foremost — still get first-class retrieval for their AI assistants. Success is an operator going from a URL to grounded, cited answers inside their AI tools in minutes, and the whole chain (källa → kunskapsyta → tjänst → kanal → användare) staying healthy without babysitting.
 
 ## Positioning
 

@@ -9,8 +9,12 @@ that narrow them. It is the reference companion to the prose in
 In the operator UI a grant is **hidden enforcement**: a service mints and owns
 one dedicated grant per published channel, and ordinary access administration
 happens on the service. Operators inspect grants on the service page's
-**Technical details** panel and on the access matrix at `/services/matrix`
-(standalone grants included). There are no grant pages. The domain term in code
+**Technical details** panel and on the access matrix at `/services/matrix`,
+which shows **effective reach**: the collection ceiling plus every axis that
+narrows it (tag slice, capability ceiling, ABAC bindings and the unmapped-user
+policy), the channel's credential mode, and revoked / waiting / out-of-sync
+state. Standalone grants are listed there as the exception they are. There are
+no grant pages. The domain term in code
 and docs stays `grant`/`api_key`, same convention as collection/kunskapsyta.
 
 A grant carries a derived state shared by the chain surfaces (the collection
@@ -158,9 +162,10 @@ only.
 
 A grant carries **no configuration**. Every axis only narrows access. Model
 selection is not a grant or channel property at all: the tools a channel serves
-run on the deployment-default models (see
-[Runtime endpoints](runtime-endpoint.md)). A grant answers _who may reach
-what_. The runtime derivation answers _what runs there_.
+run on its **service's** runtime policy, which resolves to the deployment
+defaults unless the service overrides them (see
+[Runtime policy](services.md#runtime-policy)). A grant answers _who may reach
+what_. The service's policy answers _what runs there_.
 
 **Provisioning a grant to an integration target.** A grant can be bound outward
 to a downstream client as that client's bearer: an OpenWebUI model preset today
@@ -358,8 +363,9 @@ For a `/mcp/runtime/{channelRef}` call (`src/lib/runtime/resolve.ts`):
 3. **Resolve the ceiling** from the channel's grant: collections ∩ tag slice,
    capabilities, then ABAC narrowing per the verified identity
    (`unmappedUserAccess` decides the unmapped and machine-to-machine cases).
-4. **Derive the tools** over the ceiling (the runtime resolver, deployment
-   default models). A tool clamped to zero collections is dropped.
+4. **Derive the tools** over the ceiling, on the models the channel's service
+   policy resolves. A tool clamped to zero collections is dropped, and so is one
+   whose model the policy resolves away.
 5. **Exposure**: present the surviving tools per the URL's `?tools=` param
    (`flat` default on channels, see
    [Runtime endpoints](runtime-endpoint.md#tool-exposure-tools)).

@@ -104,9 +104,11 @@ This is additive structured output. The model-visible grounding still lives in t
 
 ## Reranking
 
-**There is no reranker on the runtime surface today.** No rerank model binds to a channel, so `search_knowledge` precise results ship in fused (dense + keyword) order and `deep_retrieve` results in the loop's graded order. The per-endpoint rerank pins died with the configured-endpoint generation.
+A reranker is **service policy**: `search_knowledge` (precise mode), `deep_retrieve` and `overview` rerank when the service's [runtime policy](services.md#runtime-policy) resolves a rerank model. `deep_research` has no rerank stage. The mechanics: retrieval over-fetches a larger candidate pool, the rerank model reorders it, and the result trims back to `top_k`. A failed rerank call falls back to the input order, and a recency sort skips reranking (it would undo the caller's ordering).
 
-Rerank models remain a registered model kind under **Providers**, and the [evaluation harness](./evaluation.md) is what exercises them: an eval arm sets a `rerankOverride` to A/B what a reranker would add, before any live wiring returns. The mechanics are unchanged when an arm uses one: retrieval over-fetches a larger candidate pool, the rerank model reorders it, and the result trims back to `top_k`. A failed rerank call falls back to the input order.
+Each axis is three-state. **Inherit** follows the deployment's default rerank model. Registering the first rerank model promotes it to default, so a deployment that registers one reranks everywhere unless a service says otherwise. **Disabled** turns reranking off for that service even though a default exists. **Pinned** names an exact model.
+
+The [evaluation harness](./evaluation.md) A/Bs it: an arm's `rerankOverride` wins when set, and an arm that omits it measures whatever the service really resolves, so an unparameterized arm measures production. A winning arm can be written back into the service with `promote_eval_arm`.
 
 A rerank model needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (vLLM, Infinity, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint, so Ladan rejects them. Each rerank model carries a **max context window (tokens)**, default 512 (the bge-reranker family's window). Ladan truncates each `(query, document)` pair to fit before scoring. Source: `src/lib/mcp/rerank-service.ts`, `src/lib/providers/reranker.ts`, `src/lib/eval/resolve-arm.ts`.
 

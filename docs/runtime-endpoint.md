@@ -33,22 +33,25 @@ On an `api_key` channel, the presented bearer has to resolve to `service_channel
 
 The public completion chat keeps its all-zeros sentinel id, because that surface is read-only and stores nothing. The system mounts use stable, deployment-independent surface ids for the same attribution.
 
-## Configuration is deployment-wide
+## Configuration is the service's
 
-The models the gated tools run on are deployment defaults: the registered default completion model and the registered default transcription model. There is no per-service or per-channel model pinning, and no `runtime_profile` table.
+The models and retrieval settings the gated tools run on come from the channel's **service**: `resolveServiceRuntimePolicy` merges the service's overrides over the deployment defaults, and a service with no policy row resolves to exactly those defaults. See [Runtime policy](services.md#runtime-policy) for the fields and the three-state inheritance.
 
-Either model may be absent. The surface degrades by omitting the tools that need it:
+Any model may be absent. A deployment with no default completion model is a legitimate state (retrieval-only), and so is a service that turns one off. The surface degrades by omitting the tools that need it:
 
-| Missing model               | Tools omitted                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| Completion                  | `deep_retrieve`, `overview`, `research`, and `qa` / `summarize` over uploaded files    |
-| Transcription               | `ingest_urls`'s audio intake and the transcript read tools                             |
-| Embedding (default)         | the whole ephemeral file workbench                                                     |
-| Helper completion (default) | nothing omitted — `overview` / `research` / file `qa` run without groundedness scoring |
+| Missing model       | Tools omitted                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| Completion          | `deep_retrieve`, `overview`, `research`, and `qa` / `summarize` over uploaded files   |
+| Transcription       | `ingest_urls`'s audio intake and the transcript read tools                            |
+| Embedding (default) | the whole ephemeral file workbench                                                    |
+| Groundedness        | nothing omitted: `overview` / `research` / file `qa` run without groundedness scoring |
+| Rerank              | nothing omitted: results ship in fused / graded order                                 |
 
-Groundedness scoring rides on the deployment's **helper-default** completion model: registered ⇒ the synthesis tools score every report; absent ⇒ they run unscored. There is no per-surface groundedness pin and no sampling percentage.
+"Missing" means the service's policy resolves nothing: never registered on the deployment, or `disabled` for this service. The two are the same to the surface and deliberately different to the operator (see the policy's three states).
 
-`RuntimeToolModels` in `src/lib/runtime/policy.ts` is the seam a per-service runtime profile plugs into later. Resolve it from the service row instead of the deployment and nothing downstream changes.
+A service cannot publish a channel whose declared behaviour needs a model its own policy resolves away: `publishServiceChannelCommand` refuses with `RUNTIME_PREREQ_MISSING` rather than shipping a surface missing the tools the service advertises.
+
+The embedding model is the one axis that is NOT service policy. A collection's vectors are bound to its own model, and uploads embed with the deployment default; there is nothing coherent for a service to pin.
 
 Corpus-free kinds do not depend on the collection set, so a collection-less service (dataportal, file workbench, audio) still serves its declared activity. `ask_user` and `get_chat_grounding` are emitted on every channel (capability-exempt; grounding reads the instance settings). The dataportal trio (`search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`) is emitted for every surface and dropped downstream from channels whose service does not declare the `dataportal` capability.
 

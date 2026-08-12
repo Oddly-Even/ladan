@@ -355,9 +355,7 @@ export async function listSsoChannelRefs(): Promise<
  * `findChannelForGrant`, for surfaces that render a grant list (the access
  * matrix) and would otherwise fan out one lookup per row.
  */
-export async function findChannelsForGrants(
-  apiKeyIds: readonly string[],
-): Promise<
+export async function findChannelsForGrants(apiKeyIds: readonly string[]): Promise<
   Map<
     string,
     {
