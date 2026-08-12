@@ -227,7 +227,7 @@ function filesHostAddon(fileReferenceUrls: boolean | undefined): string {
 }
 
 const AUDIO_ADDON =
-  'For audio files, call "ingest_audiofiles" with the file URLs, then "transcribe" to start the ' +
+  'For audio files, call "ingest_urls" with the file URLs, then "transcribe" to start the ' +
   'billed transcription, then "get_transcript" for the transcript (with [mm:ss] timestamps) — ' +
   'pass wait=true to wait for a running transcription — then answer with "qa" or "summarize" ' +
   "over the transcript. Never promise to deliver the transcript later on your own; either wait " +

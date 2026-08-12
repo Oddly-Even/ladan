@@ -5,10 +5,10 @@
  * arm/summary shapes without pulling the DB or MCP layers.
  *
  * The harness is sliced around the *access model*: an eval arm names a real
- * **grant** (an api_key minted for an integration) or a raw **endpoint**
- * (`mcp_server`) plus the **tool** to drive. The runner resolves that arm to the
- * exact tool config a live consumer would get (collections ∩ ceiling,
- * capabilities, the endpoint's model bindings) — so the eval measures what is
+ * **grant** (an api_key minted for an integration) plus the **tool** to
+ * drive. The runner resolves that arm to the exact tool config a live
+ * consumer would get on the grant's derived runtime surface (ceiling,
+ * capabilities, deployment-default models) — so the eval measures what is
  * actually deployed, not a hypothetical retrieval config. See `resolve-arm.ts`.
  */
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
@@ -57,7 +57,7 @@ export type EvalArmSource = { kind: "grant"; apiKeyId: string };
 /**
  * Per-arm "what-if" overrides of the tunable knobs. Each is optional and falls
  * back to the resolved config / tool default — so an operator can A/B a single
- * tweak (e.g. force rerank off) without minting a throwaway endpoint.
+ * tweak (e.g. force rerank off) without touching the live surface.
  */
 export type EvalArmParams = {
   /** `search_knowledge` only — `precise` (chunk snippets) vs `broad` (page-expanded). */

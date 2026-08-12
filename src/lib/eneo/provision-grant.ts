@@ -25,12 +25,11 @@
  *    the fresh cleartext (safe — a provisioned grant is dedicated to one
  *    target; the guardrails reject grants that back anything else). Teardown
  *    rotates again.
- *  - `enterprise_oauth` endpoints: no credential is installed. The Eneo server
+ *  - `enterprise_oauth` channels: no credential is installed. The Eneo server
  *    is registered as SSO (`auth_scope: per_user`, ID-JAG): Eneo's broker
  *    exchanges each signed-in user's IdP session for a token minted by Ladan's
- *    embedded AS, and the grant instead becomes the endpoint's **backing
- *    grant** (`mcp_server.grant_id`), supplying the ceiling + ABAC bindings
- *    the verified identity is narrowed against. Teardown detaches it.
+ *    embedded AS, and the channel's own grant supplies the ceiling + ABAC
+ *    bindings the verified identity is narrowed against.
  *
  * Keeps the command (`src/lib/commands/provisioning.ts`) thin — it owns authz +
  * audit; this module owns the Eneo-side choreography, mirroring `pairing.ts`.

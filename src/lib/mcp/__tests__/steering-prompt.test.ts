@@ -34,12 +34,12 @@ describe("buildAssistantSteeringPrompt", () => {
 
   it("adds the audio add-on only when transcribe is present", () => {
     const withAudio = buildAssistantSteeringPrompt({ toolKinds: ["audio_transcribe"] });
-    expect(withAudio).toContain('call "ingest_audiofiles"');
+    expect(withAudio).toContain('call "ingest_urls"');
     // start → fetch split + the no-false-promises rule.
     expect(withAudio).toContain('"get_transcript" for the transcript');
     expect(withAudio).toContain("Never promise to deliver the transcript later");
     const withoutAudio = buildAssistantSteeringPrompt({ toolKinds: ["file_workbench_qa"] });
-    expect(withoutAudio).not.toContain('call "ingest_audiofiles"');
+    expect(withoutAudio).not.toContain('call "ingest_urls"');
   });
 
   it("audio-only kinds (no file_workbench_* kind) still get the files + resource_link add-ons", () => {
@@ -105,7 +105,7 @@ describe("buildAssistantSteeringPrompt", () => {
       toolKinds: ["search_knowledge", "browse_documents", "get_document"],
     });
     expect(out).not.toContain("The user may attach files.");
-    expect(out).not.toContain('call "ingest_audiofiles"');
+    expect(out).not.toContain('call "ingest_urls"');
     expect(out).not.toContain('If an "ask_user" tool is available');
     expect(out).not.toContain('"search_tools"');
     // Just the base block, no blank-line-joined add-ons.

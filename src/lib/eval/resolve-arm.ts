@@ -1,17 +1,16 @@
 /**
- * Resolve an `EvalArm` to the concrete tool config a *live* MCP request for the
- * same (grant/endpoint, tool) would run — so an eval measures what an integration
- * actually gets, not a hypothetical retrieval config. This reuses the live
- * request-resolution seams rather than reimplementing them:
+ * Resolve an `EvalArm` to the concrete tool config a *live* MCP request for
+ * the same (grant, tool) would run — so an eval measures what an integration
+ * actually gets, not a hypothetical retrieval config. Every arm drives the
+ * grant's derived runtime surface (the same row-less build
+ * `/mcp/runtime/{channelRef}` serves), reusing the live seams:
  *
  *   - `resolveApiKeyCeiling` — the grant's collection + capability ceiling
- *   - `materializeServerToolConfigs` — the endpoint's materialized tool configs
+ *   - `resolveDeploymentRuntimeModels` — the models the gated tools run on
  *   - `toolKindAllowedByCapabilities` — capability gating
  *
- * The collection-ceiling intersection mirrors `clampToolDefCollections` on the
- * live path: a grant can only ever narrow the endpoint's collections, never widen.
- * Throws a clear, operator-facing error when the arm's tool isn't exposed or no
- * collection survives the intersection.
+ * Throws a clear, operator-facing error when the arm's tool isn't exposed or
+ * the ceiling reaches no collections.
  */
 import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";

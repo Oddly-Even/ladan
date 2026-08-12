@@ -1,18 +1,9 @@
 /**
- * Convert a template-backed `mcp_server` row into a `ToolDefinition[]` ready
- * to register on an `McpServer` instance.
- *
- * Steps:
- *   1. Look up the template by `server.templateId`.
- *   2. Resolve the parameter values: validate, decrypt secrets, resolve
- *      Collection slugs → ids.
- *   3. Call `template.materialize(resolvedParams)` to get a `TemplateToolDef[]`.
- *   4. Translate each tool def into a `ToolDefinition` via the existing
- *      kind builders.
- *
- * Slug → id resolution is cached on a per-server basis (keyed by a hash of
- * the parameter_values blob) so repeated requests with the same params
- * avoid re-querying the Collections table.
+ * The runtime tool engine: convert `TemplateToolDef[]` (the declarative tool
+ * shapes `runtimeToolDefs` and the system mounts emit) into `ToolDefinition[]`
+ * ready to register on an `McpServer` instance. One place applies the wire
+ * name, description override policy, localized default title, scope suffixes,
+ * and REST-projection class — so every surface serves identical shapes.
  */
 import {
   SEARCH_KNOWLEDGE_KIND,
