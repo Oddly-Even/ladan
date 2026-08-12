@@ -3,7 +3,7 @@
  * so SEK and USD rows stay distinct — Ladan never sums across currencies.
  *
  * Used by the operator detail pages (`/collections/[slug]`,
- * `/mcp-servers/[slug]`) to surface a small "Usage (last 30 days)"
+ * `/services/[slug]`) to surface a small "Usage (last 30 days)"
  * section directly next to the entity. Heavier reporting belongs in
  * Phase 2's Grafana panels — these helpers cover the in-app need.
  */

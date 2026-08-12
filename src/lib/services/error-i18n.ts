@@ -46,6 +46,7 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   COLLECTION_SERVICE_ATTACHED: "collectionServiceAttached",
   CONNECTION_HAS_BINDINGS: "connectionHasBindings",
   ROTATION_UNAVAILABLE: "rotationUnavailable",
+  GRANT_PROVISIONED_ROTATION: "grantProvisionedRotation",
   CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",
   CHANNEL_OPERATION_FAILED: "channelOperationFailed",
 };

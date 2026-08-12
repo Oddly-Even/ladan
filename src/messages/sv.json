@@ -3647,6 +3647,16 @@
       "create": "Skapa åtkomst",
       "creating": "Skapar…"
     },
+    "reveal": {
+      "title": "Spara nyckeln nu",
+      "lede": "Nyckeln visas en enda gång. Kopiera den och lägg in den där den ska användas innan du stänger.",
+      "keyLabel": "Nyckel",
+      "copyAria": "Kopiera nyckeln",
+      "shownOnce": "Nyckeln kan inte visas igen. Har du tappat bort den roterar du fram en ny.",
+      "manageHint": "Åtkomsten har ingen egen sida — du hittar den och dess räckvidd i <link>åtkomstmatrisen</link>.",
+      "acknowledge": "Jag har sparat nyckeln på ett säkert ställe.",
+      "done": "Klar"
+    },
     "errors": {
       "nameRequired": "Namn krävs.",
       "notFound": "Åtkomsten hittades inte.",
@@ -5165,6 +5175,7 @@
       "collectionServiceAttached": "{count, plural, one {Kunskapsytan tillhör tjänsten {services} — koppla bort den från tjänsten innan den tas bort.} other {Kunskapsytan tillhör {count} tjänster ({services}) — koppla bort den från tjänsterna innan den tas bort.}}",
       "connectionHasBindings": "{count, plural, one {Kopplingen har fortfarande en provisionerad åtkomst.} other {Kopplingen har fortfarande {count} provisionerade åtkomster.}} Avpublicera de berörda tjänsterna och avprovisionera fristående åtkomster först.",
       "rotationUnavailable": "Kanalens nyckel är intern och lämnar aldrig servern — det finns inget att rotera.",
+      "grantProvisionedRotation": "Nyckeln är installerad hos en integration. Kör synkronisering i stället — den roterar och installerar den nya nyckeln i ett steg.",
       "channelModeIncompatible": "Åtkomsten ”{channel}” passar inte kanaltypen {mode}.",
       "channelOperationFailed": "Kanalen ”{channel}” kunde inte roteras och installeras om: {error}",
       "operationFailed": "Åtgärden kunde inte genomföras. Försök igen eller kontrollera systemloggen."

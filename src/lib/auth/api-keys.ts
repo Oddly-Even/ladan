@@ -1,6 +1,7 @@
 /**
  * Service layer for `api_key` — the **Access grant**, THE access object. A
- * grant is a first-class bearer credential operators mint from `/api-keys`;
+ * grant is a first-class bearer credential a service mints when it publishes a
+ * channel (grants have no page of their own — see docs/access-model.md);
  * its reach is its `surfaces` (where the bearer is valid: mcp / rest /
  * provisioning / chat) intersected with its collection ceiling
  * (`api_key_collection`), capability ceiling (`capabilityScope`), and the
@@ -458,7 +459,7 @@ async function queryApiKeyPage(
  * newest first — surfaced on the collection page's MCP tab so an operator can
  * see what already exposes the collection. Note: grants with no ceiling reach
  * every collection globally and are intentionally NOT listed here (they belong
- * on `/api-keys`, not pinned to one collection).
+ * on the access matrix, not pinned to one collection).
  */
 export async function listApiKeysForCollection(collectionId: string): Promise<ApiKeyWithScope[]> {
   const rows = await db

@@ -792,6 +792,31 @@ describe("legacy adoption", () => {
     expect(reviewed.migrationReviewedBy).toBe("user-admin");
   });
 
+  it("carries the grant's content-tag slice onto the adopted service", async () => {
+    // Adoption declares the service FROM the grant. If it drops the grant's
+    // avgränsning, the service and the grant disagree, and the first save that
+    // syncs channels pushes the service's NULL slice down — silently widening
+    // the grant's reach to the whole corpus.
+    const sliced = await createApiKey({
+      name: "Bygglovsnyckeln",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+      knowledgeTags: ["bygglov"],
+    });
+    await db.update(apiKey).set({ lastUsedAt: new Date() }).where(eq(apiKey.id, sliced.id));
+
+    const { migrated } = await migrateEligibleServicesCommand(admin());
+    expect(migrated).toHaveLength(1);
+
+    const adopted = await loadServiceBySlug(migrated[0]!.slug);
+    expect(adopted?.knowledgeTags).toEqual(["bygglov"]);
+
+    // And the grant keeps its slice after a service save re-stamps the channel.
+    await updateServiceCommand(admin(), migrated[0]!.slug, { audience: "Handläggare" });
+    const grant = await loadApiKeyWithScope(sliced.id);
+    expect(grant?.knowledgeTags).toEqual(["bygglov"]);
+  });
+
   it("confirm refuses services that were not migrated", async () => {
     const detail = await createServiceDraftCommand(admin(), {
       name: "Vanlig tjänst",

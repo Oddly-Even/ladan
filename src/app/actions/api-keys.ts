@@ -30,6 +30,17 @@ import {
 } from "@/lib/commands/api-keys";
 import { withServiceErrorTranslation } from "@/lib/services/error-i18n";
 
+/**
+ * Refresh the surfaces that render grant state. Grants have no page of their
+ * own — a service owns its channels' grants, and the access matrix is where
+ * standalone ones are inspected — so a grant mutation revalidates those two
+ * rather than the retired `/api-keys` routes.
+ */
+function revalidateGrantSurfaces() {
+  revalidatePath("/services");
+  revalidatePath("/services/matrix");
+}
+
 export async function listApiKeysAction() {
   return listApiKeysCommand(await authzFromSession());
 }
@@ -50,7 +61,7 @@ export async function setApiKeyDataSourcesAction(id: string, dataSourceIds: unkn
     id,
     DataSourceIdsSchema.parse(dataSourceIds),
   );
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -59,7 +70,7 @@ export async function createApiKeyAction(input: unknown) {
     await authzFromSession(),
     ApiKeyCreateSchema.parse(input),
   );
-  revalidatePath("/api-keys");
+  revalidateGrantSurfaces();
   return created;
 }
 
@@ -68,7 +79,7 @@ export async function duplicateApiKeyAction(apiKeyId: string, name?: string) {
     await authzFromSession(),
     ApiKeyDuplicateSchema.parse({ apiKeyId, ...(name ? { name } : {}) }),
   );
-  revalidatePath("/api-keys");
+  revalidateGrantSurfaces();
   return created;
 }
 
@@ -78,8 +89,7 @@ export async function updateApiKeyAction(id: string, input: unknown) {
     id,
     ApiKeyUpdateSchema.parse(input),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -87,8 +97,7 @@ export async function setApiKeyScopeAction(id: string, input: unknown) {
   const updated = await withServiceErrorTranslation(async () =>
     setApiKeyScopeCommand(await authzFromSession(), id, ApiKeyScopeSchema.parse(input)),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -102,8 +111,7 @@ export async function setApiKeyAccessMappingAction(id: string, input: unknown) {
     id,
     ApiKeyAccessMappingSchema.parse(input),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -115,8 +123,7 @@ export async function addApiKeyCollectionsAction(id: string, input: unknown) {
       AddApiKeyCollectionsSchema.parse(input),
     ),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -126,8 +133,7 @@ export async function setApiKeyGroupingAction(id: string, input: unknown) {
     id,
     ApiKeyGroupingSchema.parse(input),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -137,8 +143,7 @@ export async function setApiKeyTagsAction(id: string, input: unknown) {
     id,
     ApiKeyTagsSchema.parse(input),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return updated;
 }
 
@@ -146,8 +151,7 @@ export async function rotateApiKeyAction(id: string) {
   const rotated = await withServiceErrorTranslation(async () =>
     rotateApiKeyCommand(await authzFromSession(), id),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return rotated;
 }
 
@@ -155,8 +159,7 @@ export async function revokeApiKeyAction(id: string) {
   const revoked = await withServiceErrorTranslation(async () =>
     revokeApiKeyCommand(await authzFromSession(), id),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${id}`);
+  revalidateGrantSurfaces();
   return revoked;
 }
 
@@ -164,6 +167,6 @@ export async function deleteApiKeyAction(id: string) {
   const res = await withServiceErrorTranslation(async () =>
     deleteApiKeyCommand(await authzFromSession(), id),
   );
-  revalidatePath("/api-keys");
+  revalidateGrantSurfaces();
   return res;
 }

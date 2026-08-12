@@ -134,6 +134,10 @@ beforeEach(async () => {
   await db.delete(recipe);
   await db.delete(tagVocabulary);
   invalidateRecipeCache();
+  // Drop rows a previous test CLAIMED for a bundle: the builtin reconcile below
+  // leaves claimed rows untouched by design, so without this the claim would
+  // outlive this file and leak into every other reader of the catalog.
+  await db.delete(catalogEntry).where(eq(catalogEntry.source, "bundle"));
   await syncBuiltinCatalogEntries(db);
   await trustBundlePublisherCommand(ADMIN, {
     name: "Test AB",

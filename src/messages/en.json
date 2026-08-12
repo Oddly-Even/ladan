@@ -3672,6 +3672,16 @@
       "create": "Create grant",
       "creating": "Creating…"
     },
+    "reveal": {
+      "title": "Save the key now",
+      "lede": "This key is shown once. Copy it and install it where it will be used before you close.",
+      "keyLabel": "Key",
+      "copyAria": "Copy the key",
+      "shownOnce": "The key cannot be shown again. If you lose it, rotate to mint a new one.",
+      "manageHint": "A grant has no page of its own — find it and its reach in the <link>access matrix</link>.",
+      "acknowledge": "I have saved the key somewhere safe.",
+      "done": "Done"
+    },
     "errors": {
       "nameRequired": "Name is required.",
       "notFound": "Grant not found.",
@@ -5165,6 +5175,7 @@
       "collectionServiceAttached": "{count, plural, one {This knowledge space belongs to the service {services} — detach it from the service before deleting.} other {This knowledge space belongs to {count} services ({services}) — detach it from the services before deleting.}}",
       "connectionHasBindings": "{count, plural, one {The connection still has one provisioned access.} other {The connection still has {count} provisioned accesses.}} Unpublish the affected services and unprovision standalone accesses first.",
       "rotationUnavailable": "This channel's key is internal and never leaves the server — there is nothing to rotate.",
+      "grantProvisionedRotation": "This key is installed at an integration. Run a sync instead — it rotates and installs the new key in one step.",
       "channelModeIncompatible": "Grant “{channel}” is incompatible with channel mode {mode}.",
       "channelOperationFailed": "Channel “{channel}” could not be rotated and re-installed: {error}",
       "operationFailed": "The operation could not be completed. Try again or check the system log."

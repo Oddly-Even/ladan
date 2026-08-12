@@ -6,53 +6,40 @@
  *
  *  - `GET`  lists every key with its scope; no cleartext.
  *  - `POST` mints a new key; the response carries `cleartext` exactly once.
+ *
+ * Both go through the command layer (`authzFromSessionApi` → parse → command),
+ * so this surface cannot drift from the UI and the MCP tools on validation,
+ * ceiling attenuation, or audit. The command owns `withAudit`.
  */
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { requireCanApi } from "@/lib/auth/authz";
-import { createApiKey, listApiKeys } from "@/lib/auth/api-keys";
-import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
-import { withAudit } from "@/lib/audit/audited";
+import { authzFromSessionApi } from "@/lib/auth/authz";
+import {
+  ApiKeyCreateSchema,
+  createApiKeyCommand,
+  listApiKeysCommand,
+} from "@/lib/commands/api-keys";
+import { respondFromCommand, validationError } from "./_respond";
 
 export const dynamic = "force-dynamic";
 
-const CreateInputSchema = z.object({
-  name: z.string().min(1).max(120),
-  /** Where the bearer is valid. Omit for ['mcp','rest']. */
-  surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).optional(),
-});
-
 export async function GET(_request: Request) {
-  const { denied } = await requireCanApi("manage", "ApiKey");
+  const { authz, denied } = await authzFromSessionApi();
   if (denied) return denied;
-  const items = await listApiKeys();
-  return NextResponse.json({ items });
+  return respondFromCommand(
+    () => listApiKeysCommand(authz!),
+    (items) => NextResponse.json({ items }),
+  );
 }
 
 export async function POST(request: Request) {
-  const { denied } = await requireCanApi("manage", "ApiKey");
+  const { authz, denied } = await authzFromSessionApi();
   if (denied) return denied;
 
-  const parsed = CreateInputSchema.safeParse(await request.json());
-  if (!parsed.success) {
-    return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
-  }
+  const parsed = ApiKeyCreateSchema.safeParse(await request.json());
+  if (!parsed.success) return validationError(parsed.error.issues);
 
-  const created = await withAudit(
-    {
-      action: "admin.api_key.create",
-      targetType: "api_key",
-      params: {
-        name: parsed.data.name,
-        surfaces: parsed.data.surfaces ?? ["mcp", "rest"],
-      },
-    },
-    async () => {
-      return createApiKey({
-        name: parsed.data.name,
-        surfaces: parsed.data.surfaces,
-      });
-    },
+  return respondFromCommand(
+    () => createApiKeyCommand(authz!, parsed.data),
+    (created) => NextResponse.json(created, { status: 201 }),
   );
-  return NextResponse.json(created, { status: 201 });
 }

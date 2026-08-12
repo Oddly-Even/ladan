@@ -5,16 +5,23 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { KeyRound, TriangleAlert } from "lucide-react";
 
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { CopyRow } from "@/components/ui/copy-row";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
-import { stashBearer } from "./bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import { ScopeFields, SurfacesField, type CollectionOption } from "./scope-fields";
@@ -59,9 +66,9 @@ export function NewApiKeyDialog({
   initialCapabilities?: Capability[];
   /**
    * When set, the dialog is embedded (e.g. the eval "New grant" flow): on create
-   * it calls this with the new grant id instead of navigating to the key page,
-   * so the host flow keeps control. The bearer is parked in the in-memory
-   * handoff (see bearer-handoff.ts) for the connect panel to consume.
+   * it calls this with the new grant id and skips the bearer reveal, because the
+   * host uses the grant server-side and never needs the cleartext. Leave unset
+   * for the standalone flow, where the reveal is the only place the key exists.
    */
   onCreated?: (id: string) => void;
   triggerLabel?: string;
@@ -100,6 +107,11 @@ export function NewApiKeyDialog({
   );
   const [provisionTarget, setProvisionTarget] = useState<ProvisionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // The one-time bearer, held for the reveal that follows a bare create. A
+  // grant has no page of its own, so this dialog is the ONLY place the
+  // cleartext is ever shown — losing it here means rotating to get a new one.
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealAcknowledged, setRevealAcknowledged] = useState(false);
   // An unrestricted ceiling (no collections selected) is a deliberate,
   // separately confirmed choice — and such a grant can never become a service
   // channel (the attach command rejects it).
@@ -183,14 +195,14 @@ export function NewApiKeyDialog({
         router.refresh();
         return;
       }
-      stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
       close();
-      // Hand the new grant back to the host flow (the bearer stays parked in
-      // the in-memory handoff for the host to reveal). Grants have no page of
-      // their own — a bare create just refreshes the embedding page.
+      // An embedded host (the eval "New grant" flow) drives its own next step
+      // and needs no bearer — the grant is used server-side. A bare create is
+      // the operator minting a credential to install somewhere, so the show-once
+      // cleartext is revealed here or it is gone.
       if (onCreated) onCreated(created.id);
-      else router.refresh();
+      else setRevealed(created.cleartext);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.createFailed"));
       setSubmitting(false);
@@ -446,6 +458,58 @@ export function NewApiKeyDialog({
               </div>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/*
+        The show-once reveal. Same discipline as the service publish reveal:
+        no Esc, no backdrop dismissal, no close button, and the operator has to
+        state they saved the key before it lets go — because the cleartext
+        exists here and nowhere else.
+      */}
+      <Dialog open={revealed !== null} disablePointerDismissal>
+        <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("reveal.title")}</DialogTitle>
+            <DialogDescription>{t("reveal.lede")}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <CopyRow
+              label={t("reveal.keyLabel")}
+              value={revealed}
+              copyAria={t("reveal.copyAria")}
+            />
+            <p className="text-warning text-[12px] leading-relaxed">{t("reveal.shownOnce")}</p>
+            <p className="text-muted-foreground text-[12px] leading-relaxed">
+              {t.rich("reveal.manageHint", {
+                link: (chunks) => (
+                  <Link href="/services/matrix" className="underline underline-offset-2">
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </p>
+            <label className="flex items-start gap-2.5 text-[12px] leading-relaxed">
+              <Checkbox
+                checked={revealAcknowledged}
+                onCheckedChange={(checked) => setRevealAcknowledged(checked === true)}
+                className="mt-0.5"
+              />
+              {t("reveal.acknowledge")}
+            </label>
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={!revealAcknowledged}
+              onClick={() => {
+                setRevealed(null);
+                setRevealAcknowledged(false);
+                router.refresh();
+              }}
+            >
+              {t("reveal.done")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

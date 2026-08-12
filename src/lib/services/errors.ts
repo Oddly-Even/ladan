@@ -46,6 +46,8 @@ export type ServiceCommandErrorCode =
   | "CONNECTION_HAS_BINDINGS"
   /** Rotation is not available for this channel mode (internal bearer). */
   | "ROTATION_UNAVAILABLE"
+  /** Raw rotation refused: the grant's bearer lives inside an integration target. */
+  | "GRANT_PROVISIONED_ROTATION"
   /** A channel mode does not match the grant surface or existing delivery. */
   | "CHANNEL_MODE_INCOMPATIBLE"
   /** A managed channel operation failed after its retry state was persisted. */

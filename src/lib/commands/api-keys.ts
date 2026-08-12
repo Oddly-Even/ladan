@@ -32,6 +32,7 @@ import {
 } from "@/lib/mcp/tools/capabilities";
 import { OPERATOR_GRANT_SURFACES, type ApiKeySurface } from "@/lib/auth/surfaces";
 import { assertGrantNotServiceOwned } from "@/lib/services/ownership";
+import { ServiceCommandError } from "@/lib/services/errors";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import { actorFields } from "./audit";
 
@@ -250,10 +251,17 @@ export type AddApiKeyCollectionsInput = z.infer<typeof AddApiKeyCollectionsSchem
 /**
  * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
  * credential is itself an api-key, a newly minted/edited child scope must be
- * ⊆ the caller's own grant on EVERY axis — surfaces, collections, and
- * capabilities. Operators (UI) are unrestricted. This is the server-side gate
- * behind the UI's picker narrowing — defense-in-depth so a scoped key can
- * never mint a broader one (which would be a privilege-escalation hole).
+ * ⊆ the caller's own grant on EVERY axis — surfaces, collections, capabilities,
+ * the content-tag slice, and the push-source set. Operators (UI) are
+ * unrestricted. This is the server-side gate behind the UI's picker narrowing —
+ * defense-in-depth so a scoped key can never mint a broader one (which would be
+ * a privilege-escalation hole).
+ *
+ * The authority floor is deliberately NOT an axis here. It is a Biba integrity
+ * level rather than a reach ceiling, so it attenuates in the opposite direction
+ * (a delegated caller may raise a floor, never lower it), and it is service
+ * policy — it lives on `service_runtime_policy`, not on the grant. The check
+ * belongs with the command that writes it.
  */
 export async function assertWithinCallerCeiling(
   authz: AuthzContext,
@@ -261,6 +269,8 @@ export async function assertWithinCallerCeiling(
     collections?: string[] | null;
     capabilities?: Capability[];
     surfaces?: ApiKeySurface[];
+    knowledgeTags?: string[] | null;
+    dataSources?: string[];
   },
 ): Promise<void> {
   if (authz.actorKind !== "api-key" || !authz.actorRef) return;
@@ -312,6 +322,36 @@ export async function assertWithinCallerCeiling(
       );
     }
   }
+  if (parent.knowledgeTags !== null && parent.knowledgeTags.length > 0) {
+    // The parent is sliced to a tag set, so the child must be sliced too and
+    // within it. Dropping the slice (null/empty) would reach the parent's whole
+    // corpus — a widening, exactly like unrestricted collections.
+    const childTags = child.knowledgeTags;
+    if (childTags === null || childTags === undefined || childTags.length === 0) {
+      throw new Error("a tag-sliced api key cannot mint a key without a content-tag slice");
+    }
+    const allowed = new Set(parent.knowledgeTags);
+    const outside = childTags.filter((key) => !allowed.has(key));
+    if (outside.length > 0) {
+      throw new Error(`content tag(s) outside the minting key's slice: ${outside.join(", ")}`);
+    }
+  }
+  if (child.dataSources !== undefined) {
+    // Push-source axis: when the minting key is itself source-clamped (rows
+    // present), the child's set must be a non-empty subset — an empty set means
+    // "every push source", which would widen past the parent.
+    const parentSources = await getApiKeyDataSources(authz.actorRef);
+    if (parentSources.length > 0) {
+      if (child.dataSources.length === 0) {
+        throw new Error("a source-clamped api key cannot grant unrestricted push-source access");
+      }
+      const allowed = new Set(parentSources);
+      const outside = child.dataSources.filter((dsId) => !allowed.has(dsId));
+      if (outside.length > 0) {
+        throw new Error(`data source(s) outside the minting key's ceiling: ${outside.join(", ")}`);
+      }
+    }
+  }
 }
 
 export function listApiKeysCommand(authz: AuthzContext) {
@@ -351,6 +391,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         collections: input.collections,
         capabilities: input.capabilities,
         surfaces: input.surfaces,
+        knowledgeTags: input.knowledgeTags,
       });
       return createApiKey({
         name: input.name,
@@ -394,6 +435,7 @@ export function duplicateApiKeyCommand(authz: AuthzContext, input: ApiKeyDuplica
         collections: src.collectionIds,
         capabilities: src.capabilities ?? undefined,
         surfaces: src.surfaces,
+        knowledgeTags: src.knowledgeTags,
       });
       const created = await duplicateApiKey(input.apiKeyId, { name: input.name });
       if (!created) throw new Error(`api_key ${input.apiKeyId} not found`);
@@ -479,6 +521,7 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         collections: input.collections,
         capabilities: input.capabilities,
         surfaces: input.surfaces,
+        knowledgeTags: input.knowledgeTags,
       });
       const updated = await setApiKeyScope(id, {
         surfaces: input.surfaces,
@@ -541,6 +584,7 @@ export function addApiKeyCollectionsCommand(
         collections: merged,
         capabilities: existing.capabilities ?? undefined,
         surfaces: existing.surfaces,
+        knowledgeTags: existing.knowledgeTags,
       });
       const updated = await setApiKeyScope(id, { collectionIds: merged });
       if (!updated) throw new Error(`api_key ${id} not found`);
@@ -571,27 +615,7 @@ export function setApiKeyDataSourcesCommand(
       params: { dataSourceIds },
     },
     async () => {
-      // Attenuation on the data-source axis: when the minting key is itself
-      // source-clamped (rows present), the child's set must be a non-empty
-      // subset — an empty set now means "every push source", which would
-      // widen past the parent.
-      if (authz.actorKind === "api-key" && authz.actorRef) {
-        const parentSources = await getApiKeyDataSources(authz.actorRef);
-        if (parentSources.length > 0) {
-          if (dataSourceIds.length === 0) {
-            throw new Error(
-              "a source-clamped api key cannot grant unrestricted push-source access",
-            );
-          }
-          const allowed = new Set(parentSources);
-          const outside = dataSourceIds.filter((dsId) => !allowed.has(dsId));
-          if (outside.length > 0) {
-            throw new Error(
-              `data source(s) outside the minting key's scope: ${outside.join(", ")}`,
-            );
-          }
-        }
-      }
+      await assertWithinCallerCeiling(authz, { dataSources: dataSourceIds });
       const result = await setApiKeyDataSources(id, dataSourceIds);
       if (!result) throw new Error(`api_key ${id} not found`);
       return result;
@@ -618,7 +642,9 @@ export function rotateApiKeyCommand(authz: AuthzContext, id: string) {
       // installs the new bearer atomically.
       const binding = await findBindingForGrant(id);
       if (binding) {
-        throw new Error(
+        throw new ServiceCommandError(
+          "GRANT_PROVISIONED_ROTATION",
+          {},
           "this grant is provisioned to an integration — run sync_grant_provisioning instead (it rotates and installs the new bearer atomically)",
         );
       }

@@ -26,6 +26,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  // Start from a pristine catalog. `syncBuiltinCatalogEntries` deliberately
+  // leaves bundle-CLAIMED rows alone (an install is an ownership transfer), so
+  // a sync alone cannot undo a claim another test file made on the shared
+  // worker database — bundle-lifecycle.test.ts claims `riksdagen-sfs`.
+  await db.delete(catalogEntry);
   await syncBuiltinCatalogEntries(db);
 });
 

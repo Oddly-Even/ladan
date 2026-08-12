@@ -286,6 +286,46 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     ).rejects.toThrow(/surface/i);
   });
 
+  it("rejects a child that drops or widens the minting key's content-tag slice", async () => {
+    const { a } = await setup();
+    const sliced = await createApiKey({
+      name: "minting-sliced",
+      collectionIds: [a.id],
+      capabilities: ["knowledge"],
+      knowledgeTags: ["bygglov"],
+    });
+    const authz = authzFromActor({
+      kind: "api-key",
+      apiKeyId: sliced.id,
+      capabilities: ["knowledge"],
+    });
+    // Dropping the slice reaches the parent's whole corpus — a widening.
+    await expect(
+      createApiKeyCommand(authz, {
+        name: "child-unsliced",
+        collections: [a.id],
+        capabilities: ["knowledge"],
+      }),
+    ).rejects.toThrow(/content-tag slice/i);
+    // A different key is outside the parent's slice, not a narrowing of it.
+    await expect(
+      createApiKeyCommand(authz, {
+        name: "child-other-slice",
+        collections: [a.id],
+        capabilities: ["knowledge"],
+        knowledgeTags: ["avfall"],
+      }),
+    ).rejects.toThrow(/content tag\(s\) outside/i);
+    // Same slice is fine.
+    const ok = await createApiKeyCommand(authz, {
+      name: "child-same-slice",
+      collections: [a.id],
+      capabilities: ["knowledge"],
+      knowledgeTags: ["bygglov"],
+    });
+    expect(ok.cleartext).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+
   it("accepts a child fully within the minting key's ceiling", async () => {
     const { a, callerAuthz } = await setup();
     const child = await createApiKeyCommand(callerAuthz, {

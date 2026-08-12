@@ -944,7 +944,8 @@ export const asSigningKey = pgTable(
 
 /**
  * API key (the **Access grant**): a first-class bearer credential operators
- * mint and manage from the `/api-keys` page. THE access object — a grant's
+ * minted by a service when it publishes a channel, and inspected on the service
+ * page's Technical details panel or `/services/matrix`. THE access object — a grant's
  * reach is its `surfaces` (where the bearer is valid) intersected with its
  * collection ceiling (`api_key_collection`), capability ceiling
  * (`capabilityScope`), and the end-user plane. Endpoints carry no per-grant
@@ -1009,7 +1010,7 @@ export const apiKey = pgTable(
      */
     knowledgeTags: text("knowledge_tags").array(),
     /**
-     * Who minted this grant — the navigation axis for the `/api-keys` list.
+     * Who minted this grant — the grouping axis on the access matrix.
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
      * `openwebui`. New integrations introduce their own constant. Backs the

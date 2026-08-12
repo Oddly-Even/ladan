@@ -1614,6 +1614,11 @@ export async function migrateEligibleServicesCommand(
           // operator's own words. Swedish: purpose is operator content.
           purpose: `Importerad från åtkomsten "${grant.name}" — granska och beskriv tjänstens syfte.`,
           capabilities: verdict.capabilities,
+          // Adoption declares the service FROM the grant, so it must inherit the
+          // grant's avgränsning too. Without this the service lands with no
+          // slice while the grant still carries one, and the first `syncServiceChannels`
+          // pushes that NULL back down and silently widens the grant's reach.
+          knowledgeTags: grant.knowledgeTags,
           origin: "migrated",
         });
         for (const collectionId of grant.collectionIds ?? []) {
