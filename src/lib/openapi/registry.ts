@@ -17,7 +17,6 @@ import {
 } from "@/lib/schemas/embedding-model";
 import { CompletionModelPublicSchema } from "@/lib/schemas/completion-model";
 import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
-import { CollectionWithPairedMcpSchema } from "@/lib/schemas/mcp-server";
 import { CrawlSourcePublicSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
@@ -224,7 +223,7 @@ registry.registerPath({
   method: "post",
   path: "/api/collections",
   summary:
-    "Create a Collection together with its paired `knowledge` MCP server (1:1 by slug). The MCP bearer is returned in plaintext exactly once.",
+    "Create a Collection. No MCP endpoint is minted — a service channel's endpoint is derived from the channel.",
   security: adminAuth,
   request: {
     body: {
@@ -234,13 +233,15 @@ registry.registerPath({
   },
   responses: {
     201: {
-      description: "Collection + paired MCP server created",
-      content: { "application/json": { schema: CollectionWithPairedMcpSchema } },
+      description: "Collection created",
+      content: {
+        "application/json": { schema: z.object({ collection: CollectionPublicSchema }) },
+      },
     },
     400: { description: "Validation error" },
     401: { description: "Missing or invalid operator session" },
     404: { description: "Embedding model not found" },
-    409: { description: "Slug already taken (collection or paired MCP)" },
+    409: { description: "Slug already taken" },
   },
 });
 
@@ -266,7 +267,7 @@ registry.registerPath({
   method: "delete",
   path: "/api/collections/{slug}",
   summary:
-    "Delete a Collection AND cascade its paired MCP server (matched by slug). Sources stay (they may be referenced by other Collections). To delete sources too, see DELETE /api/sources/{id}.",
+    "Delete a Collection. Sources stay (they may be referenced by other Collections). To delete sources too, see DELETE /api/sources/{id}.",
   security: adminAuth,
   request: { params: z.object({ slug: z.string() }) },
   responses: {

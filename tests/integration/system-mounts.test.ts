@@ -19,7 +19,9 @@ import {
   upsertInstanceSettings,
   invalidateInstanceSettingsCache,
 } from "@/lib/instance-settings/store";
-import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
+import { createServiceDraftCommand } from "@/lib/commands/services";
+import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
+import { abilityForRole } from "@/lib/auth/rbac";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import "@/mcp-templates";
@@ -34,7 +36,7 @@ afterAll(async () => {
 beforeEach(async () => {
   httpServer ??= await startMcpRouteServer();
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, instance_settings RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE api_key, api_key_collection, instance_settings RESTART IDENTITY CASCADE`,
   );
   invalidateInstanceSettingsCache();
 });
@@ -152,22 +154,21 @@ describe("the grounding mount", () => {
 });
 
 describe("mount slugs are reserved", () => {
-  it("refuses minting an endpoint on a mount slug", async () => {
-    await expect(
-      provisionMcpFromTemplate({
-        slug: "management",
-        name: "Shadow",
-        templateId: "grounding",
-        parameterValues: { organization_name: "X" },
-      }),
-    ).rejects.toThrow(/reserved/);
-    await expect(
-      provisionMcpFromTemplate({
-        slug: "grounding",
-        name: "Shadow",
-        templateId: "grounding",
-        parameterValues: { organization_name: "X" },
-      }),
-    ).rejects.toThrow(/reserved/);
+  function admin(): AuthzContext {
+    return makeAuthzContext({
+      actorKind: "operator",
+      actorRef: "user-admin",
+      ability: abilityForRole("admin"),
+    });
+  }
+
+  it("service slug minting steps around the mount slugs", async () => {
+    // Services share /dcat/{slug} with the mounts and win the resolution —
+    // a service literally named after a mount would shadow its catalog, so
+    // the slug generator skips those names.
+    const svc = await createServiceDraftCommand(admin(), { name: "Management" });
+    expect(svc.slug).not.toBe("management");
+    const svc2 = await createServiceDraftCommand(admin(), { name: "Grounding" });
+    expect(svc2.slug).not.toBe("grounding");
   });
 });

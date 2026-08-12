@@ -33,7 +33,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE mcp_server, pii_safe_value RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE pii_safe_value RESTART IDENTITY CASCADE`);
 });
 
 const ADMIN = { userId: "test-admin", role: "admin" as const };

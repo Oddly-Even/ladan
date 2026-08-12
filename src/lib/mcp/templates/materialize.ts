@@ -14,11 +14,6 @@
  * the parameter_values blob) so repeated requests with the same params
  * avoid re-querying the Collections table.
  */
-import { createHash } from "node:crypto";
-import { inArray } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { collection } from "@/lib/db/schema";
-import { logger } from "@/lib/logger";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SearchKnowledgeConfigSchema,
@@ -199,19 +194,91 @@ import { buildOpenWebUiOpTool } from "@/lib/mcp/tools/openwebui/build";
 import { OPENWEBUI_OPS_BY_NAME } from "@/lib/openwebui/ops";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
-import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import { restProjectionForKind } from "@/lib/mcp/tools/tool-metadata";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { loadConfig } from "@/lib/config";
-import {
-  resolveToolDescriptionOverridePolicy,
-  toolNameForTemplateTool,
-} from "./description-policy";
-import { getMcpTemplate } from "./registry";
-import { buildParameterSchema } from "./schema";
-import type { McpTemplate, TemplateToolDef, ToolContext } from "./types";
+import type { TemplateToolDef, ToolContext } from "./types";
 
-type ResolvedParams = Record<string, unknown>;
+/** Per-def description-override policy (declared on the def itself). */
+type ResolvedToolDescriptionOverridePolicy = {
+  enabled: boolean;
+  helperGeneration: boolean;
+};
+
+function resolveToolDescriptionOverridePolicy(
+  toolDef: TemplateToolDef | null | undefined,
+): ResolvedToolDescriptionOverridePolicy {
+  return {
+    enabled: toolDef?.descriptionOverride?.enabled ?? false,
+    helperGeneration: toolDef?.descriptionOverride?.helperGeneration ?? false,
+  };
+}
+
+/** The wire name for a tool def — the kind, or its canonical rename. */
+export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | "name">): string {
+  if (toolDef.name) return toolDef.name;
+  switch (toolDef.kind) {
+    case "ingest_url":
+      return "ingest_urls";
+    case "file_workbench_qa":
+      return "qa";
+    case "file_workbench_summarize":
+      return "summarize";
+    case "audio_transcribe":
+      return "transcribe";
+    case "audio_get_transcript":
+      return "get_transcript";
+    case "audio_transcription_status":
+      return "transcription_status";
+    case "audio_metadata":
+      return "audio_metadata";
+    case "list_files":
+      return "list_files";
+    case "delete_file":
+      return "delete_file";
+    case "file_workbench_inspect_table":
+      return "inspect_table";
+    case "file_workbench_query_table":
+      return "query_table";
+    case "file_workbench_assert_table":
+      return "assert_table";
+    case "deep_research":
+      return "research";
+    case "ingest_collection_file":
+      return "ingest_documents";
+    case "grounding":
+      return "get_chat_grounding";
+    case "describe_scope":
+      return "what_i_can_help_with";
+    case "apps_demo_greeting":
+      return "show_greeting";
+    case "management_op":
+    case "openwebui_op":
+      // These defs always set `name` (the early return above handles them);
+      // fall back to the kind so the switch stays total.
+      return toolDef.kind;
+    case "search_knowledge":
+    case "deep_retrieve":
+    case "overview":
+    case "search_eservices":
+    case "search_feeds":
+    case "search_dataportal":
+    case "get_dataportal_dataset":
+    case "find_dataportal_organisations":
+    case "list_recent_changes":
+    case "browse_documents":
+    case "get_document":
+    case "get_lineage":
+    case "estimate_cost":
+    case "expand_context":
+    case "ask_user":
+    case "list_datasets":
+    case "inspect_dataset":
+    case "query_dataset":
+    case "assert_dataset":
+      return toolDef.kind;
+  }
+}
 
 /**
  * What a collection contributes to tool-scope copy: its display name plus the
@@ -223,91 +290,6 @@ export type CollectionScopeInfo = {
   name: string;
   audienceDescription: string | null;
 };
-
-type ResolvedParameters = {
-  resolved: ResolvedParams;
-  /** Collection id → scope info, for every collection referenced by the params. */
-  collectionMeta: Map<string, CollectionScopeInfo>;
-};
-
-type CacheEntry = {
-  paramsHash: string;
-} & ResolvedParameters;
-
-const resolutionCache = new Map<string, CacheEntry>();
-
-function hashParams(values: Record<string, unknown>): string {
-  return createHash("sha1").update(JSON.stringify(values)).digest("hex");
-}
-
-/**
- * Resolve raw parameter_values for a template:
- *   - validate against the template's parameter schema
- *   - resolve `collection_list` / `collection_single` slugs → ids
- *   - capture each referenced collection's display name (for tool scope copy)
- *   - (future) decrypt `secret` values
- *
- * Caches per (serverId, paramsHash) so the same server with unchanged
- * parameters skips the Collection lookup on subsequent requests.
- */
-async function resolveParameters(
-  serverId: string,
-  template: McpTemplate,
-  rawValues: Record<string, unknown>,
-): Promise<ResolvedParameters> {
-  const validated = buildParameterSchema(template).parse(rawValues);
-  const cacheKey = serverId;
-  const paramsHash = hashParams(validated);
-  const cached = resolutionCache.get(cacheKey);
-  if (cached && cached.paramsHash === paramsHash) {
-    return { resolved: cached.resolved, collectionMeta: cached.collectionMeta };
-  }
-
-  const resolved: ResolvedParams = { ...validated };
-  const collectionMeta = new Map<string, CollectionScopeInfo>();
-
-  // Resolve Collection slugs for collection_list + collection_single params.
-  const slugsToResolve = new Set<string>();
-  for (const [key, decl] of Object.entries(template.parameters)) {
-    const value = validated[key];
-    if (decl.type === "collection_list" && Array.isArray(value)) {
-      for (const slug of value) if (typeof slug === "string") slugsToResolve.add(slug);
-    } else if (decl.type === "collection_single" && typeof value === "string") {
-      slugsToResolve.add(value);
-    }
-  }
-  if (slugsToResolve.size > 0) {
-    const rows = await db
-      .select({
-        id: collection.id,
-        slug: collection.slug,
-        name: collection.name,
-        audienceDescription: collection.audienceDescription,
-      })
-      .from(collection)
-      .where(inArray(collection.slug, [...slugsToResolve]));
-    const slugToId = new Map(rows.map((r) => [r.slug, r.id]));
-    for (const r of rows) {
-      collectionMeta.set(r.id, { name: r.name, audienceDescription: r.audienceDescription });
-    }
-    const missing = [...slugsToResolve].filter((s) => !slugToId.has(s));
-    if (missing.length > 0) {
-      throw new Error(`unknown collection slug(s): ${missing.join(", ")}`);
-    }
-
-    for (const [key, decl] of Object.entries(template.parameters)) {
-      const value = validated[key];
-      if (decl.type === "collection_list" && Array.isArray(value)) {
-        resolved[key] = (value as string[]).map((s) => slugToId.get(s)!);
-      } else if (decl.type === "collection_single" && typeof value === "string") {
-        resolved[key] = slugToId.get(value)!;
-      }
-    }
-  }
-
-  resolutionCache.set(cacheKey, { paramsHash, resolved, collectionMeta });
-  return { resolved, collectionMeta };
-}
 
 /** Tool kinds that carry an auto-generated, server-scoped description suffix. */
 const SCOPED_FILE_TOOL_KINDS: ReadonlySet<string> = new Set([
@@ -326,26 +308,6 @@ const SCOPED_RETRIEVAL_TOOL_KINDS: ReadonlySet<string> = new Set([
   LIST_RECENT_CHANGES_KIND,
   LIST_DATASETS_KIND,
 ]);
-
-/** Scope info for every collection this server's params reference. */
-function serverCollectionScope(
-  template: McpTemplate,
-  resolved: ResolvedParams,
-  collectionMeta: Map<string, CollectionScopeInfo>,
-): CollectionScopeInfo[] {
-  const ids = new Set<string>();
-  for (const [key, decl] of Object.entries(template.parameters)) {
-    const value = resolved[key];
-    if (decl.type === "collection_list" && Array.isArray(value)) {
-      for (const id of value) if (typeof id === "string") ids.add(id);
-    } else if (decl.type === "collection_single" && typeof value === "string") {
-      ids.add(value);
-    }
-  }
-  return [...ids]
-    .map((id) => collectionMeta.get(id))
-    .filter((c): c is CollectionScopeInfo => Boolean(c));
-}
 
 function formatCollectionNameList(names: string[]): string {
   const shown = names.slice(0, 4).map((n) => `“${n}”`);
@@ -1474,14 +1436,6 @@ function toToolDefinition(
   }
 }
 
-/** Server row shape accepted by `materializeServerTools`. */
-export type TemplateBackedServerRow = {
-  id: string;
-  templateId: string;
-  parameterValues: Record<string, unknown> | null;
-  toolOverrides?: Record<string, unknown> | null;
-};
-
 /**
  * Main entry: produce the tools list for a template-backed server.
  * Throws with a clear message if the template is missing or params don't
@@ -1580,44 +1534,6 @@ export function clampToolDefCollections(
   return td;
 }
 
-export async function materializeServerTools(
-  server: TemplateBackedServerRow,
-  ctx: ToolContext,
-  toolDeps: ToolDeps = {},
-  opts: MaterializeOptions = {},
-): Promise<ToolDefinition[]> {
-  const template = getMcpTemplate(server.templateId);
-  if (!template) {
-    logger.error(
-      { serverId: server.id, templateId: server.templateId },
-      "mcp server references unknown template; serving empty tool list",
-    );
-    return [];
-  }
-
-  const { resolved, collectionMeta } = await resolveParameters(
-    server.id,
-    template,
-    server.parameterValues ?? {},
-  );
-  const ceiling = opts.collectionCeiling ?? null;
-  const tagCeiling = opts.tagCeiling ?? null;
-  const toolDefs = template
-    .materialize(resolved)
-    .map((td) => clampToolDefCollections(td, ceiling))
-    .map((td) => (td === null ? null : stampToolDefTagCeiling(td, tagCeiling)))
-    .filter((td): td is TemplateToolDef => td !== null);
-  const scope = serverCollectionScope(template, resolved, collectionMeta);
-  return buildToolDefinitions(toolDefs, ctx, toolDeps, {
-    scopeSuffix: buildServerScopeSuffix(
-      ctx.mcpServerSlug,
-      scope.map((c) => c.name),
-    ),
-    corpusSuffix: buildCorpusScopeSuffix(scope),
-    overrideFor: (baseName) => descriptionOverrideFor(server.toolOverrides, baseName),
-  });
-}
-
 /**
  * Translate a list of (already-resolved, already-clamped) `TemplateToolDef`s
  * into live `ToolDefinition`s. The single place where the description-override
@@ -1674,57 +1590,4 @@ export function buildToolDefinitions(
     def.kind = td.kind;
     return def;
   });
-}
-
-/**
- * Sibling of `materializeServerTools` that returns (kind, name, config)
- * tuples instead of MCP-binding-ready closures. Used by the playground
- * action so it can dispatch through `runTool` without going through the
- * MCP transport.
- */
-export async function materializeServerToolConfigs(
-  server: TemplateBackedServerRow,
-): Promise<MaterializedToolConfig[]> {
-  const template = getMcpTemplate(server.templateId);
-  if (!template) {
-    throw new Error(`template ${server.templateId} is not registered`);
-  }
-  const { resolved } = await resolveParameters(server.id, template, server.parameterValues ?? {});
-  return template.materialize(resolved).map((td) => {
-    const name = toolNameForTemplateTool(td);
-    const policy = resolveToolDescriptionOverridePolicy(td);
-    const description =
-      (policy.enabled ? descriptionOverrideFor(server.toolOverrides, name) : undefined) ??
-      td.description;
-    return toMaterializedConfig({ ...td, description } as TemplateToolDef);
-  });
-}
-
-/** Drop any cached resolution for a server — call after parameter updates. */
-export function invalidateResolutionCache(serverId: string): void {
-  resolutionCache.delete(serverId);
-}
-
-/**
- * Drop EVERY cached resolution — call when collection metadata changes
- * (name, audience description). The cache is keyed by server + params hash,
- * so a collection edit alone never invalidates it, yet any server may carry
- * that collection's name/description in its tool-scope copy.
- */
-export function clearResolutionCache(): void {
-  resolutionCache.clear();
-}
-
-/**
- * Resolved parameter values for a server (collection slugs → ids), for
- * callers outside the tool pipeline — the `/dcat/{slug}` routes hand these to
- * the template's files provider. Shares `resolveParameters`' per-server cache.
- */
-export async function resolveServerParameterValues(
-  server: TemplateBackedServerRow,
-): Promise<Record<string, unknown>> {
-  const template = getMcpTemplate(server.templateId);
-  if (!template) throw new Error(`template ${server.templateId} is not registered`);
-  const { resolved } = await resolveParameters(server.id, template, server.parameterValues ?? {});
-  return resolved;
 }

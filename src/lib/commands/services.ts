@@ -14,13 +14,12 @@
  *  - Deleting/archiving a service only removes link rows; grants, collections,
  *    endpoints, and downstream resources are never touched.
  */
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { db } from "@/lib/db/client";
-import { collection, dataSource, mcpServer, service } from "@/lib/db/schema";
-import { collectionSlugCandidates } from "@/lib/mcp/mcp-servers";
+import { dataSource, service } from "@/lib/db/schema";
 import { seedDcatChangelogForCollections } from "@/lib/dcat/changelog";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import { replaceResourceTags } from "@/lib/resource-tags";
@@ -1649,57 +1648,9 @@ export async function migrateEligibleServicesCommand(
         syncGrantProvisioningCore(entry.apiKeyId),
       );
     }
-    // A legacy endpoint's DCAT config follows its collections onto the
-    // adopted service, so `/dcat/{serviceSlug}` serves what the endpoint
-    // published. Only when the service covers the endpoint's whole set.
-    await adoptDcatConfigForService(adopted.id, grant.collectionIds ?? []);
   }
 
   return { migrated };
-}
-
-/**
- * Copy a legacy knowledge endpoint's `mcp_server.dcat` config onto an adopted
- * service when the service's declared collections cover the endpoint's
- * parameter collections. First match wins; a service that already has a
- * config keeps it. Unmatched configs keep serving on the legacy
- * `/dcat/{endpointSlug}` path until the endpoint generation is removed.
- */
-async function adoptDcatConfigForService(
-  serviceId: string,
-  collectionIds: string[],
-): Promise<void> {
-  if (collectionIds.length === 0) return;
-  const [svcRow] = await db
-    .select({ dcat: service.dcat })
-    .from(service)
-    .where(eq(service.id, serviceId))
-    .limit(1);
-  if (!svcRow || svcRow.dcat) return;
-  const [dcatRows, slugRows] = await Promise.all([
-    db
-      .select({
-        templateId: mcpServer.templateId,
-        parameterValues: mcpServer.parameterValues,
-        dcat: mcpServer.dcat,
-      })
-      .from(mcpServer)
-      .where(isNotNull(mcpServer.dcat)),
-    db
-      .select({ slug: collection.slug })
-      .from(collection)
-      .where(inArray(collection.id, collectionIds)),
-  ]);
-  const declaredSlugs = new Set(slugRows.map((row) => row.slug));
-  for (const row of dcatRows) {
-    if (row.templateId !== "knowledge") continue;
-    const candidates = collectionSlugCandidates(row.parameterValues ?? {});
-    if (candidates.length === 0) continue;
-    if (candidates.every((slug) => declaredSlugs.has(slug))) {
-      await db.update(service).set({ dcat: row.dcat }).where(eq(service.id, serviceId));
-      return;
-    }
-  }
 }
 
 /**
@@ -1783,8 +1734,16 @@ function truncateError(error: unknown): string {
 }
 
 async function uniqueServiceSlug(base: string): Promise<string> {
+  // System-mount slugs (management, grounding) are reserved: services share
+  // the /dcat/{slug} namespace with the mounts and resolve FIRST there, so a
+  // service named after a mount would shadow its data catalog.
+  const { getSystemMount } = await import("@/lib/mcp/system-mounts");
   let candidate = base;
-  for (let n = 2; await loadServiceBySlug(candidate); n += 1) {
+  for (
+    let n = 2;
+    getSystemMount(candidate) !== null || (await loadServiceBySlug(candidate));
+    n += 1
+  ) {
     candidate = `${base}-${n}`;
   }
   return candidate;

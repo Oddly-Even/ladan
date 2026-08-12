@@ -79,7 +79,7 @@ async function seedCollection(slug: string): Promise<Seeded> {
 describe("MCP prompts over the wire", () => {
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, recipe_override RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE collection, embedding_model, provider_credential, recipe_override RESTART IDENTITY CASCADE`,
     );
     // The recipe override is cached module-side; reset so a row left by another
     // test in the same worker DB can't leak the override into these defaults.

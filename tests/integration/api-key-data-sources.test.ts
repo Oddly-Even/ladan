@@ -22,7 +22,7 @@ const DIM = 32;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE audit_log, api_key, api_key_data_source, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE audit_log, api_key, api_key_data_source, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 

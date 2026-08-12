@@ -40,7 +40,6 @@ import {
   apiKeyUserBinding,
   collection,
   grantTargetBinding,
-  mcpServer,
   resourceTag,
   serviceChannel,
 } from "@/lib/db/schema";
@@ -996,7 +995,6 @@ export async function revokeApiKey(id: string): Promise<ApiKeyPublic | null> {
     // would keep the endpoint's seat occupied against re-provisioning, and on
     // the wire an unresolvable backing grant falls back to unscoped access —
     // strictly wider than the revoked grant's ceiling.
-    await db.update(mcpServer).set({ grantId: null }).where(eq(mcpServer.grantId, id));
     invalidateApiKey(id);
   }
   return row ? publicShape(row) : null;

@@ -1,44 +1,10 @@
-import { z } from "@/lib/openapi/zod";
-import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
-
 /**
- * Discriminator for how `/mcp/{slug}` authenticates inbound requests:
- *   - `api_key` (default): caller presents an `api_key` row's cleartext
- *     token as a bearer. Keys are managed at `/api-keys`; each key has its
- *     own scope (global or restricted to specific MCP servers).
- *   - `oauth`: JWT validated against the deployment's OAUTH_ISSUER. The
- *     `requiredScopes` array gates access — `null` inherits the
- *     deployment-wide `OAUTH_DEFAULT_SCOPES`, `[]` is an explicit "no scope
- *     check" override, and a non-empty array fully replaces the default.
- *   - `enterprise_oauth`: enterprise-managed authorization (MCP SEP-990 /
- *     ID-JAG). Tokens are minted by Ladan's embedded AS in exchange for an
- *     IdP-issued ID-JAG assertion and verified against the local AS issuer.
- *     Same `requiredScopes` / `grantId` semantics as `oauth`.
- *   - `none`: no authentication. The endpoint is publicly callable; intended
- *     for local development and intentionally-open tool surfaces. Caller
- *     identity is null on every request.
+ * Tool description overrides — the per-tool operator override shape carried
+ * by `descriptionOverrideFor` in the runtime tool build. (The endpoint-row
+ * schemas that used to live here died with the configured-endpoint
+ * generation.)
  */
-export const McpServerAuthSchema = z
-  .discriminatedUnion("mode", [
-    z.object({ mode: z.literal("api_key") }),
-    z.object({
-      mode: z.literal("oauth"),
-      requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
-      /**
-       * Backing grant whose collection ceiling + ABAC bindings narrow what a
-       * verified JWT identity reaches. `null` ⇒ unscoped (the whole corpus).
-       * Only meaningful in the oauth modes; the grant's bearer is never presented.
-       */
-      grantId: z.uuid().nullable().optional(),
-    }),
-    z.object({
-      mode: z.literal("enterprise_oauth"),
-      requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
-      grantId: z.uuid().nullable().optional(),
-    }),
-    z.object({ mode: z.literal("none") }),
-  ])
-  .openapi("McpServerAuth");
+import { z } from "@/lib/openapi/zod";
 
 export const McpToolOverrideSchema = z
   .object({
@@ -61,102 +27,5 @@ export const McpToolOverridesSchema = z
   .default({})
   .openapi("McpToolOverrides");
 
-/**
- * Generic creator for a template-backed MCP server. Used by
- * `POST /api/mcp-servers`. `templateId` selects a template registered in
- * `src/mcp-templates/`; `parameterValues` is validated against that
- * template's declared parameter schema. The collection-paired
- * `knowledge` server is provisioned implicitly via `POST /api/collections`
- * — this endpoint exists primarily for `file-workbench` provisioning.
- */
-export const McpServerFromTemplateCreateSchema = z
-  .object({
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    templateId: z.string().min(1).max(120),
-    parameterValues: z.record(z.string(), z.unknown()).openapi({
-      description:
-        "Operator-supplied values for the template's declared parameters. Shape is template-dependent.",
-    }),
-    toolOverrides: McpToolOverridesSchema.optional().openapi({
-      description:
-        "Optional per-materialized-tool metadata overrides keyed by MCP wire tool name. Template-backed servers use this for LLM-facing descriptions.",
-    }),
-    auth: McpServerAuthSchema.optional(),
-  })
-  .openapi("McpServerFromTemplateCreate");
-
-export const McpServerPublicSchema = z
-  .object({
-    id: z.uuid(),
-    slug: z.string(),
-    name: z.string(),
-    description: z.string().openapi({
-      description:
-        "Operator-facing free-text summary, shown in the admin UI listing/detail and used for filtering. Never sent over the MCP wire. Empty string when unset.",
-    }),
-    authMode: z.enum(["api_key", "oauth", "enterprise_oauth", "none"]).openapi({
-      description:
-        "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs against the deployment IdP; `enterprise_oauth` validates tokens minted by Ladan's embedded AS (ID-JAG exchange); both honour `requiredScopes` (null = inherit deployment defaults); `none` is publicly callable with no auth.",
-    }),
-    requiredScopes: z.array(z.string()).nullable().openapi({
-      description:
-        "Per-server OAuth scope requirements. `null` inherits OAUTH_DEFAULT_SCOPES; `[]` explicitly disables scope checking; non-empty array replaces the default. Always `null` for api_key servers.",
-    }),
-    templateId: z.string().nullable(),
-    toolOverrides: McpToolOverridesSchema,
-    externallyManaged: z.boolean().openapi({
-      description:
-        "`true` when an upstream integration provisioned this server, or it was auto-spawned from a `POST /api/collections` call. Lifecycle hint, not an authorization gate.",
-    }),
-    createdAt: z.iso.datetime(),
-    mcpEndpoint: z.string().url().openapi({
-      description: "Public URL of this MCP server, derived from PUBLIC_BASE_URL + slug.",
-    }),
-  })
-  .openapi("McpServerPublic");
-
-/**
- * Response shape for `POST /api/collections` — the collection row plus the
- * paired knowledge MCP server. No inline bearer; operators grant access by
- * minting a grant from `/api-keys` (any mcp-surface grant reaches it).
- * Lives here to avoid a circular import between `collection.ts` and
- * `mcp-server.ts`.
- */
-export const CollectionWithPairedMcpSchema = z
-  .object({
-    collection: CollectionPublicSchema,
-    mcpServer: McpServerPublicSchema,
-  })
-  .openapi("CollectionWithPairedMcp");
-
-export const McpServerUpdateSchema = z
-  .object({
-    name: z.string().min(1).max(200).optional(),
-    /**
-     * Operator-facing free-text summary. Empty string clears it. Admin-UI
-     * only — never reaches the `/mcp/{slug}` wire.
-     */
-    description: z.string().max(2000).optional(),
-    /**
-     * Edit per-server OAuth scope requirements (only meaningful when the
-     * row is already authMode='oauth'). Pass `null` to inherit the
-     * deployment defaults; an empty array to disable scope checking; a
-     * non-empty array to replace the default. Omitting this field leaves
-     * the existing value untouched.
-     */
-    requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
-    /**
-     * Change how `/mcp/{slug}` authenticates callers (api_key | oauth | none).
-     * Omitting it leaves the mode unchanged. Switching to `api_key` leaves any
-     * existing scoped keys in place; switching to `none` makes the server
-     * publicly callable.
-     */
-    auth: McpServerAuthSchema.optional(),
-  })
-  .openapi("McpServerUpdate");
-
-export type McpServerFromTemplateCreate = z.infer<typeof McpServerFromTemplateCreateSchema>;
-export type McpServerUpdate = z.infer<typeof McpServerUpdateSchema>;
 export type McpToolOverride = z.infer<typeof McpToolOverrideSchema>;
 export type McpToolOverrides = z.infer<typeof McpToolOverridesSchema>;

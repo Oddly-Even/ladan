@@ -55,7 +55,7 @@ beforeEach(async () => {
   delete process.env.OAUTH_ISSUER;
   _resetConfigCache();
   await db.execute(
-    sql`TRUNCATE mcp_server, service, service_channel, api_key, api_key_collection, api_key_user_binding, resource_tag, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, api_key, api_key_collection, api_key_user_binding, resource_tag, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 

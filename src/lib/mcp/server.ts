@@ -9,7 +9,24 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { instrumentToolHandlers } from "./instrument";
-import { type ToolsForServerOptions, toolsForMcpServer } from "./tool-registry";
+/**
+ * Build-time narrowing handed to a `resolveTools` implementation. Lived in
+ * the row-backed tool registry before the deletion; the shape is unchanged.
+ */
+export type ToolsForServerOptions = {
+  /**
+   * The resolved api_key's collection ceiling. When non-null, every retrieval
+   * tool's `collectionIds` (and qa's `pinnedCollectionIds`) is built from the
+   * intersection with this set. Null/absent ⇒ no clamp (unscoped key,
+   * oauth/none, playground).
+   */
+  collectionCeiling?: string[] | null;
+  /**
+   * The grant's content-tag slice (`api_key.knowledge_tags`). When non-null,
+   * every tag-capable retrieval tool is built with it as its `tags` ceiling.
+   */
+  tagCeiling?: string[] | null;
+};
 import type { ToolDefinition } from "./types";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import { buildAssistantSteeringPrompt } from "./steering-prompt";
@@ -130,11 +147,11 @@ export type CreateMcpServerOptions = {
    */
   includeSessionTools?: boolean;
   /**
-   * Override the tool source. Defaults to `toolsForMcpServer` (the
-   * `mcp_server` row's template materialization). The grant chat surface
-   * passes its own resolver to build a virtual, grant-scoped tool surface with
-   * no `mcp_server` row — everything downstream (capability filter, read-only
+   * The tool source. Every served surface passes one: the system mounts their
+   * code-registered resolvers, runtime channels `runtimeToolResolver` over the
+   * grant ceiling. Everything downstream (capability filter, read-only
    * filter, exposure, steering prompt, instrumentation) applies unchanged.
+   * Absent ⇒ the surface serves no tools (fail-safe).
    */
   resolveTools?: (
     ctx: ToolContext,
@@ -170,8 +187,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // privileged builders authorize the actor themselves.
   const hasKeyCaller = Boolean(opts.access?.apiKeyId);
   const keyCapabilities = opts.access?.keyCeiling?.capabilities ?? null;
-  const resolveTools =
-    opts.resolveTools ?? ((ctx, deps, o) => toolsForMcpServer(opts.mcpServerId, ctx, deps, o));
+  const resolveTools = opts.resolveTools ?? (async () => []);
   const allTools = await resolveTools(opts.ctx, toolDeps, {
     collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
     tagCeiling: opts.access?.keyCeiling?.knowledgeTags ?? null,

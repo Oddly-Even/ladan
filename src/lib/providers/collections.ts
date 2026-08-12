@@ -22,7 +22,6 @@ import {
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { deleteUploadedFilesForCollection } from "@/lib/files/uploaded-files";
-import { clearResolutionCache } from "@/lib/mcp/templates/materialize";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import type { CollectionRow } from "./types";
 
@@ -300,7 +299,6 @@ export async function updateCollection(
   // Tool descriptions carry the collection's name + audience description
   // (corpus scope suffix); the materialize cache won't see this edit on its
   // own, so flush it.
-  if (updated) clearResolutionCache();
   return updated ?? null;
 }
 

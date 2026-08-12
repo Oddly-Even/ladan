@@ -24,7 +24,6 @@ import {
   connectInProcessMcpClient,
   type PlaygroundMcpConnection,
 } from "@/lib/mcp/tools/playground-mcp-client";
-import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { loadRuntimeChannelByRef, resolveRuntimeChannelForRequest } from "@/lib/runtime/resolve";
 import { runtimeToolResolver } from "@/lib/runtime/surface";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
@@ -204,7 +203,7 @@ export async function projectedSessionToolNames(ctx: RestProjectionContext): Pro
         {},
         { collectionCeiling: ctx.keyCeiling?.collectionIds ?? null },
       )
-    : await toolsForMcpServer(ctx.surfaceId, toolCtx, {}, {});
+    : [];
   return new Set(defs.filter((d) => d.restProjection === "session").map((d) => d.name));
 }
 

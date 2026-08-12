@@ -19,7 +19,7 @@ import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/type
 import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
 import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
-import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
+import type { McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import type { ExposureMode, ExposureSettings } from "@/lib/mcp/exposure";
 import {
   createMcpServerInstance,
@@ -270,15 +270,12 @@ export async function connectChannelMcpClient(
 export async function connectPlaygroundMcpClient(
   input: ConnectPlaygroundMcpInput,
 ): Promise<PlaygroundMcpConnection> {
-  // System mounts (management, grounding) resolve BEFORE the row lookup — the
-  // same precedence as `resolveMcpServerForRequest`, so the admin chat and the
-  // playground reach the control plane without an `mcp_server` row.
+  // The playground's slug targets are the code-registered system mounts
+  // (management, grounding) — the configured-endpoint generation is gone.
   const { getSystemMount } = await import("@/lib/mcp/system-mounts");
   const mount = getSystemMount(input.serverSlug);
-  const server = mount
-    ? { id: mount.surfaceId, slug: mount.slug }
-    : await loadMcpServerBySlug(input.serverSlug);
-  if (!server) throw new Error(`MCP server "${input.serverSlug}" not found`);
+  if (!mount) throw new Error(`MCP server "${input.serverSlug}" not found`);
+  const server = { id: mount.surfaceId, slug: mount.slug };
 
   const ctx: ToolContext = {
     mcpServerId: server.id,

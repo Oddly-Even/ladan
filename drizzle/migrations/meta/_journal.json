@@ -1163,6 +1163,13 @@
       "when": 1786465783798,
       "tag": "0165_remarkable_stardust",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1786465883798,
+      "tag": "0166_endpoint_generation_retired",
+      "breakpoints": true
     }
   ]
 }

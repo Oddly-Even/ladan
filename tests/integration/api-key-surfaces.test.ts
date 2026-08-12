@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE mcp_server, api_key RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE api_key RESTART IDENTITY CASCADE`);
 });
 
 function mcpRequest(slug: string, token: string): Request {

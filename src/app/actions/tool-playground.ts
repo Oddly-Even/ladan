@@ -26,7 +26,7 @@ import {
   deleteMcpFileScopedToSession,
   type McpFilePublic,
 } from "@/lib/files/uploaded-files";
-import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { getSystemMount } from "@/lib/mcp/system-mounts";
 
 export async function runToolOnServerAction(input: {
   serverSlug: string;
@@ -85,9 +85,9 @@ export async function listFilesInPlaygroundAction(
   apiKeyId?: string,
 ): Promise<McpFilePublic[]> {
   await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
-  const server = await loadMcpServerBySlug(serverSlug);
-  if (!server) throw new Error(`MCP server "${serverSlug}" not found`);
-  return listMcpFilesForSession(server.id, sessionId);
+  const mount = getSystemMount(serverSlug);
+  if (!mount) throw new Error(`MCP server "${serverSlug}" not found`);
+  return listMcpFilesForSession(mount.surfaceId, sessionId);
 }
 
 export async function deleteFileInPlaygroundAction(
@@ -97,7 +97,7 @@ export async function deleteFileInPlaygroundAction(
   apiKeyId?: string,
 ): Promise<{ deleted: boolean }> {
   await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
-  const server = await loadMcpServerBySlug(serverSlug);
-  if (!server) throw new Error(`MCP server "${serverSlug}" not found`);
-  return deleteMcpFileScopedToSession(fileId, server.id, sessionId);
+  const mount = getSystemMount(serverSlug);
+  if (!mount) throw new Error(`MCP server "${serverSlug}" not found`);
+  return deleteMcpFileScopedToSession(fileId, mount.surfaceId, sessionId);
 }

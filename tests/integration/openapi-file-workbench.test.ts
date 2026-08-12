@@ -99,7 +99,7 @@ async function fileWorkbenchChannel(
 describe("OpenAPI file-workbench projection (session continuity)", () => {
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, service, service_channel, service_collection, collection, embedding_model, completion_model, embedding_cache, provider_credential, uploaded_file, staged_file, api_key, api_key_collection, audit_log RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE service, service_channel, service_collection, collection, embedding_model, completion_model, embedding_cache, provider_credential, uploaded_file, staged_file, api_key, api_key_collection, audit_log RESTART IDENTITY CASCADE`,
     );
   });
   afterAll(async () => {

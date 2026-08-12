@@ -33,7 +33,7 @@ let adminBearer: string;
 
 beforeEach(async () => {
   httpServer ??= await startMcpRouteServer();
-  await db.execute(sql`TRUNCATE mcp_server, api_key, api_key_collection RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE api_key, api_key_collection RESTART IDENTITY CASCADE`);
   await db.delete(openwebuiConnection);
   const conn = await createConnection({
     label: "Prod",

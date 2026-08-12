@@ -18,13 +18,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
-import {
-  embeddingModel,
-  fileAsset,
-  mcpServer,
-  providerCredential,
-  uploadedFile,
-} from "@/lib/db/schema";
+import { embeddingModel, fileAsset, providerCredential, uploadedFile } from "@/lib/db/schema";
 import { encryptString } from "@/lib/crypto/encryption";
 import { createMcpUploadedFile, deleteUploadedFile } from "@/lib/files/uploaded-files";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
@@ -71,19 +65,12 @@ beforeAll(async () => {
     dim: DIM,
     seq: 992001,
   });
+  // The surface id is a soft ref (a runtime channel's id in production).
   serverId = randomUUID();
-  await db.insert(mcpServer).values({
-    id: serverId,
-    slug: `img-${serverId.slice(0, 8)}`,
-    name: "img-test",
-    templateId: "file-workbench",
-    parameterValues: { embedding_model_id: embeddingModelId },
-  });
 });
 
 afterAll(async () => {
   await db.delete(uploadedFile).where(eq(uploadedFile.mcpServerId, serverId));
-  await db.delete(mcpServer).where(eq(mcpServer.id, serverId));
   await db.delete(embeddingModel).where(eq(embeddingModel.id, embeddingModelId));
   await db.delete(providerCredential).where(eq(providerCredential.id, credentialId));
 });

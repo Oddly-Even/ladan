@@ -30,8 +30,6 @@ import { createApiKey } from "@/lib/auth/api-keys";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
-import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { attachServiceChannel, createService } from "@/lib/services/store";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { POST as tokenEndpoint } from "@/app/api/oauth/token/route";
@@ -60,7 +58,7 @@ afterAll(async () => {
 beforeEach(async () => {
   httpServer ??= await startMcpRouteServer();
   await db.execute(
-    sql`TRUNCATE uploaded_file, service, service_channel, service_collection, mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE uploaded_file, service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -462,20 +460,14 @@ describe("the channel is the surface identity", () => {
     expect(params.mcpServerId).toBe(channel.id);
   });
 
-  it("404s a session minted on a configured endpoint and replayed at a channel", async () => {
+  it("404s a session minted on a system mount and replayed at a channel", async () => {
     const col = await makeCollection("kb");
     const { grant, channel } = await publishChannel({ slug: "tjanst", collectionIds: [col.id] });
-    const server = await createMcpServerFromTemplate({
-      slug: "kunskap",
-      name: "Kunskap",
-      templateId: "knowledge",
-      parameterValues: { collections: [col.slug] },
-      auth: { mode: "api_key" },
-    });
-    // The SAME grant on both surfaces: the session-map key is
+    // The SAME grant on both surfaces (any mcp-surface bearer authenticates on
+    // the grounding mount): the session-map key is
     // `apiKeyId ‖ exposure ‖ sessionId`, so only the surface-ownership check
     // stands between them.
-    const slugSid = await openSession(httpServer.endpoint(server.slug), grant.cleartext);
+    const slugSid = await openSession(httpServer.endpoint("grounding"), grant.cleartext);
 
     const replay = await rpc(
       httpServer.runtimeEndpoint(channel.channelRef),
@@ -486,38 +478,13 @@ describe("the channel is the surface identity", () => {
     expect(replay.status).toBe(404);
   });
 
-  it("keeps the configured-endpoint family working alongside", async () => {
-    const col = await makeCollection("kb");
-    const server = await createMcpServerFromTemplate({
-      slug: "kunskap",
-      name: "Kunskap",
-      templateId: "knowledge",
-      parameterValues: { collections: [col.slug] },
-      auth: { mode: "api_key" },
-    });
-    const bearer = await mintApiKeyForServer(server.id);
-    const url = httpServer.endpoint(server.slug);
+  it("keeps the /mcp/{slug} mount family working alongside", async () => {
+    const bearer = await mintApiKeyForServer("grounding");
+    const url = httpServer.endpoint("grounding");
     const sid = await openSession(url, bearer);
     expect(toolNames((await rpc(url, bearer, { method: "tools/list" }, sid)).body)).toContain(
-      "search_knowledge",
+      "get_chat_grounding",
     );
-  });
-
-  it("refuses `runtime` as a configured endpoint slug", async () => {
-    await expect(
-      provisionMcpFromTemplate({
-        slug: "runtime",
-        name: "Shadow",
-        templateId: "grounding",
-        parameterValues: {
-          organization_name: "Test",
-          language: "en",
-          timezone: "UTC",
-          extra_context: "",
-        },
-        auth: { mode: "api_key" },
-      }),
-    ).rejects.toThrow(/reserved/);
   });
 });
 

@@ -806,100 +806,6 @@ export const modelMigrationCollection = pgTable(
 );
 
 /**
- * MCP server: a separately-addressable endpoint with its own tool list and
- * auth model. Slug is part of the URL: `/mcp/{slug}`.
- *
- * Every server is **template-backed**: `templateId` references a code-defined
- * template in `src/mcp-templates/`; `parameterValues` carries the operator's
- * answers to the template's parameter prompts (collections are explicit
- * parameters — there is no implicit membership). Tools are materialized on
- * every request from `template.materialize(parameterValues)`.
- */
-export const mcpServer = pgTable("mcp_server", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  /**
-   * Operator-facing free-text summary of what this server is for. Used only by
-   * the admin UI (listing, filtering, detail page) — never sent over the MCP
-   * wire. The `/mcp/{slug}` surface stays governed by per-tool descriptions.
-   * Empty string = no description written yet.
-   */
-  description: text("description").notNull().default(""),
-  /**
-   * Authentication mode for the `/mcp/{slug}` endpoint:
-   *   - `api_key` — caller presents an `api_key` row's cleartext token as a
-   *     bearer. The key's scope (global or restricted to specific MCP servers)
-   *     determines whether this server accepts it. Machine-to-machine; no
-   *     caller identity beyond the key id.
-   *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
-   *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
-   *     token and flows into ToolContext.caller. `requiredScopes` gates
-   *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
-   *   - `enterprise_oauth` — enterprise-managed authorization (MCP SEP-990 /
-   *     ID-JAG): tokens are minted by Ladan's own embedded AS
-   *     (`/api/oauth/token`) in exchange for an IdP-issued ID-JAG assertion,
-   *     and verified against the local AS issuer. Same identity/scope/ABAC
-   *     semantics as `oauth`; only the issuer differs.
-   *   - `none` — no authentication. Every inbound request is accepted; the
-   *     endpoint is publicly callable. Intended for local development and
-   *     for servers that intentionally expose a fully-open tool surface.
-   *     Caller identity is null; `requiredScopes` is ignored.
-   */
-  authMode: text("auth_mode", { enum: ["api_key", "oauth", "enterprise_oauth", "none"] })
-    .notNull()
-    .default("api_key"),
-  /**
-   * OAuth scope strings the token's `scope` claim must contain to access
-   * this server. Tri-state:
-   *   NULL   → inherit OAUTH_DEFAULT_SCOPES
-   *   []     → explicit "no scope check" (any authenticated caller)
-   *   [...]  → replace the default (NOT additive)
-   * Only meaningful when authMode='oauth'.
-   */
-  requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
-  /**
-   * Backing grant for an `oauth`-mode server (NULL otherwise, and ignored on
-   * `api_key`/`none` modes). The grant supplies the collection ceiling
-   * (`api_key_collection`) and ABAC bindings (`api_key_user_binding`) that the
-   * verified JWT identity is narrowed against at request time — its bearer is
-   * never presented on the OAuth path. NULL ⇒ the endpoint is unscoped (every
-   * verified caller reaches the full corpus). See `src/lib/auth/api-keys.ts`
-   * `narrowCollectionCeilingForSubject`.
-   */
-  grantId: uuid("grant_id").references(() => apiKey.id, { onDelete: "set null" }),
-  /** Template id (e.g. "knowledge"). */
-  templateId: text("template_id").notNull(),
-  /**
-   * Operator-supplied values for the template's declared parameters. Shape
-   * is template-dependent; validated against the template's parameter schema
-   * at write time. Secrets are encrypted via `encryptString` before storage.
-   */
-  parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>().notNull().default({}),
-  /**
-   * Per-materialized-tool metadata overrides for template-backed servers.
-   * Keyed by the tool wire name returned from template.materialize().
-   * Freeform servers keep their row-level mcp_server_tool.description.
-   */
-  toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
-  /**
-   * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration provisioned this server and expects it to stay consistent
-   * with its own state — the operator UI still allows edits + deletes
-   * but collapses these rows into an accordion. Auto-spawned paired MCPs
-   * inherit this from their collection.
-   */
-  externallyManaged: boolean("externally_managed").notNull().default(false),
-  /**
-   * DCAT publishing config for this endpoint (`/dcat/{slug}/…` routes). Null =
-   * the DCAT surface is off (routes 404). Requires the endpoint's template to
-   * declare a files provider. See `src/lib/dcat/endpoint-config.ts`.
-   */
-  dcat: jsonb("dcat").$type<DcatEndpointConfig | null>(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-/**
  * Signing keys for Ladan's embedded OAuth authorization server (the ID-JAG
  * token endpoint, `src/lib/auth/as/`). One row per key; exactly one `active`
  * row signs new access tokens. Retired keys stay published in the local JWKS
@@ -1822,7 +1728,7 @@ export const resourceTag = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     resourceType: text("resource_type", {
-      enum: ["collection", "crawl_source", "data_source", "mcp_server", "api_key", "service"],
+      enum: ["collection", "crawl_source", "data_source", "api_key", "service"],
     }).notNull(),
     resourceId: uuid("resource_id").notNull(),
     key: text("key").notNull(),

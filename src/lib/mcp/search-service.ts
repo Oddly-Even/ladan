@@ -1018,7 +1018,7 @@ function fileTableSelect(
       CASE
         WHEN sd.uri IS NOT NULL THEN sd.uri
         WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
-        ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+        ELSE '/api/mcp-files/' || uf.id
       END AS source_url,
       COALESCE(uf.name, sd.title) AS title,
       c.page_range AS page_range,
@@ -1071,7 +1071,7 @@ function cacheFileSelect(
       c.text AS text,
       CASE
         WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
-        ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+        ELSE '/api/mcp-files/' || uf.id
       END AS source_url,
       uf.name AS title,
       c.page_range AS page_range,

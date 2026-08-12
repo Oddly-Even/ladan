@@ -241,7 +241,7 @@ describe("knowledge ask_user — over the wire", () => {
   });
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
     );
   });
 

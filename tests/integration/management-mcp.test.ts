@@ -41,7 +41,7 @@ beforeEach(async () => {
   // the happy path. Without this, a transient first failure leaves the row
   // behind and every RETRY then fails deterministically on the constraint —
   // which reads as a hard failure rather than the flake it is.
-  await db.execute(sql`TRUNCATE mcp_server, eneo_connection RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE eneo_connection RESTART IDENTITY CASCADE`);
 });
 
 type ToolResult = {

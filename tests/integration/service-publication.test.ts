@@ -23,13 +23,11 @@ import {
   auditLog,
   dataSource,
   grantTargetBinding,
-  mcpServer,
   serviceChannel,
   sourceDocument,
   uploadedFile,
 } from "@/lib/db/schema";
 import { _resetConfigCache } from "@/lib/config";
-import { createMcpServerFromTemplate, deleteMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import {
@@ -41,7 +39,7 @@ import {
 import { loadServiceOverview } from "@/lib/services/overview";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
+import { createCollection } from "@/lib/providers/collections";
 import { createConnection as createEneoConnection } from "@/lib/eneo/connection";
 import { createConnection as createOpenWebUiConnection } from "@/lib/openwebui/connection";
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
@@ -83,7 +81,7 @@ let embeddingModelId: string;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, grant_target_binding, mcp_server, collection, embedding_model, provider_credential, eneo_connection, openwebui_connection, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, eneo_connection, openwebui_connection, audit_log RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
@@ -96,12 +94,12 @@ beforeEach(async () => {
     modelName: "text-embedding-3-small",
     dim: 3,
   });
-  const c = await createCollectionWithPairedMcp({
+  const c = await createCollection({
     slug: "handbok",
     name: "Handbok",
     embeddingModelId: model.id,
   });
-  collectionId = c.collection.id;
+  collectionId = c.id;
   embeddingModelId = model.id;
   const conn = await createEneoConnection({
     label: "Prod Eneo",
@@ -837,34 +835,6 @@ describe("legacy adoption", () => {
     const binding = await findBindingForGrant(candidate.id);
     expect(binding?.toolServerUrls.join(" ")).toContain("/mcp/runtime/");
   });
-
-  it("adopts a matching legacy endpoint's DCAT config onto the service", async () => {
-    const candidate = await createApiKey({
-      name: "Katalog-nyckeln",
-      collectionIds: [collectionId],
-      capabilities: ["knowledge"],
-    });
-    await db.update(apiKey).set({ lastUsedAt: new Date() }).where(eq(apiKey.id, candidate.id));
-    // A dcat-enabled knowledge endpoint over the same collection (by slug).
-    const server = await createMcpServerFromTemplate({
-      slug: "dcat-kalla",
-      name: "DCAT-källan",
-      templateId: "knowledge",
-      parameterValues: { collections: ["handbok"] },
-      auth: { mode: "none" },
-    });
-    const dcatConfig = {
-      catalogTitle: "Kommunkatalogen",
-      catalogDescription: "Adopterad konfiguration.",
-      publisher: { name: "Kommunen", type: "http://purl.org/adms/publishertype/LocalAuthority" },
-    };
-    await db.update(mcpServer).set({ dcat: dcatConfig }).where(eq(mcpServer.id, server.id));
-
-    const { migrated } = await migrateEligibleServicesCommand(admin());
-    expect(migrated).toHaveLength(1);
-    const adopted = await loadServiceBySlug(migrated[0]!.slug);
-    expect(adopted?.dcat).toMatchObject({ catalogTitle: "Kommunkatalogen" });
-  });
 });
 
 describe("the direct-access quick create", () => {
@@ -1325,16 +1295,9 @@ describe("the channel's credential mode", () => {
   });
 
   it("publishes without any configured endpoint — the runtime URL exists once the row does", async () => {
-    // There is nothing to be "unreachable" any more: a channel's endpoint is
-    // derived from the channel itself, so deleting every mcp_server changes
-    // nothing about whether a service can publish.
+    // A channel's endpoint is derived from the channel itself — no
+    // `mcp_server` row is involved anywhere in the publish path.
     const slug = await draftWithKnowledge();
-    for (const [, row] of await db
-      .select()
-      .from(mcpServer)
-      .then((r) => r.entries())) {
-      await deleteMcpServerBySlug(row.slug);
-    }
 
     const { detail, credential } = await publishServiceChannelCommand(admin(), slug, {
       destination: { kind: "direct_mcp" },

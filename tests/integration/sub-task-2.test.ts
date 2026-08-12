@@ -27,7 +27,7 @@ import "@/mcp-templates";
 beforeAll(async () => {
   // Sanity: globalSetup should have left us with empty tables.
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 

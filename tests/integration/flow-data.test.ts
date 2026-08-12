@@ -37,7 +37,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, grant_target_binding RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, grant_target_binding RESTART IDENTITY CASCADE`,
   );
 });
 

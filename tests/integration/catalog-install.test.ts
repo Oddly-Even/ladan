@@ -24,7 +24,6 @@ import {
   collection,
   crawlSource,
   dataSource,
-  mcpServer,
   resourceTag,
   sourceDocument,
 } from "@/lib/db/schema";
@@ -57,7 +56,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, resource_tag, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) {
@@ -167,7 +166,6 @@ describe("installCatalogSourceCommand", () => {
     // No endpoint is touched: the installed data is reachable through a
     // service's `queryDatasets` behavior over whichever space declares it, not
     // through a parameter on a per-collection endpoint.
-    expect(await db.select().from(mcpServer)).toHaveLength(0);
 
     const job = await fileIngestQueue().getJob(`dataset-pull-${result.sourceId}`);
     expect(job).toBeTruthy();

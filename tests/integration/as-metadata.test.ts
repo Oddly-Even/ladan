@@ -43,9 +43,7 @@ beforeEach(async () => {
   process.env.IDJAG_TRUSTED_ISSUER = IDP_ISSUER;
   delete process.env.OAUTH_ISSUER;
   _resetConfigCache();
-  await db.execute(
-    sql`TRUNCATE mcp_server, service, service_channel, api_key RESTART IDENTITY CASCADE`,
-  );
+  await db.execute(sql`TRUNCATE service, service_channel, api_key RESTART IDENTITY CASCADE`);
 });
 
 afterEach(() => {

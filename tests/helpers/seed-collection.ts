@@ -1,15 +1,11 @@
 /**
- * Collection fixtures for the two endpoint generations.
+ * Collection fixtures for the runtime generation.
  *
  * `seedCollectionWithChannel` is the CANONICAL fixture: collection + service +
  * published direct-MCP channel, matching what the product actually serves
  * (`/mcp/runtime/{channelRef}`, tools derived from the channel grant's
  * ceiling). Store-level writes only — no publish gates, so an empty corpus is
- * fine for fixtures.
- *
- * `seedCollectionWithEndpoint` remains ONLY for tests that exercise the legacy
- * `/mcp/{slug}` template generation itself; it dies with that generation in
- * the deletion PR. Tests that only need a corpus call `createCollection`
+ * fine for fixtures. Tests that only need a corpus call `createCollection`
  * directly.
  */
 import {
@@ -17,7 +13,6 @@ import {
   type CollectionPublic,
   type CreateCollectionInput,
 } from "@/lib/providers/collections";
-import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import { createApiKey, type ApiKeyWithCleartext } from "@/lib/auth/api-keys";
 import {
   attachServiceChannel,
@@ -26,20 +21,6 @@ import {
   type ServiceRow,
 } from "@/lib/services/store";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
-
-export async function seedCollectionWithEndpoint(
-  input: CreateCollectionInput,
-): Promise<{ collection: CollectionPublic; mcpServer: McpServerPublic }> {
-  const collection = await createCollection(input);
-  const mcpServer = await createMcpServerFromTemplate({
-    slug: `knowledge-${collection.slug}`.slice(0, 80),
-    name: collection.name,
-    templateId: "knowledge",
-    parameterValues: { collections: [collection.slug], enable_file_ingest: true },
-    auth: { mode: "api_key" },
-  });
-  return { collection, mcpServer };
-}
 
 export type SeededChannel = {
   collection: CollectionPublic;

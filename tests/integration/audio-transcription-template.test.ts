@@ -21,12 +21,12 @@ import {
   embeddingModel,
   completionModel,
   transcriptionModel,
-  mcpServer,
   uploadedFile,
   usageEvent,
 } from "@/lib/db/schema";
 import { encryptString } from "@/lib/crypto/encryption";
-import { materializeServerTools } from "@/lib/mcp/templates/materialize";
+import { buildToolDefinitions } from "@/lib/mcp/templates/materialize";
+import { fileToolDefs } from "@/mcp-templates/shared/file-tools";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { TranscribeFn } from "@/lib/files/extract";
@@ -134,17 +134,29 @@ function captureHandler(tool: ToolDefinition): TestHandler {
 }
 
 function tools() {
-  return materializeServerTools(
-    {
-      id: serverId,
-      templateId: "audio-transcription",
-      parameterValues: {
-        embedding_model_id: embeddingModelId,
-        completion_model_id: completionModelId,
-        transcription_model_id: transcriptionModelId,
-      },
-    },
+  // The runtime surface's audio/file cluster, built from the same shared defs
+  // `runtimeToolDefs` emits (audio consumers gated on a transcription model).
+  return buildToolDefinitions(
+    fileToolDefs({
+      consumers: [
+        "ingest",
+        "list",
+        "delete",
+        "qa",
+        "summarize",
+        "transcribe",
+        "getTranscript",
+        "transcriptionStatus",
+        "audioMetadata",
+      ],
+      embeddingModelId,
+      completionModelId,
+      transcriptionModelId,
+      pinnedCollectionIds: [],
+    }),
     toolCtx,
+    {},
+    { scopeSuffix: "", overrideFor: () => undefined },
   );
 }
 
@@ -184,19 +196,10 @@ beforeAll(async () => {
     pricePerMinute: "0.003",
     isDefault: true,
   });
+  // The surface id is a soft ref (a runtime channel's id in production) —
+  // no row backs it.
   serverId = randomUUID();
   slug = `audio-${serverId.slice(0, 8)}`;
-  await db.insert(mcpServer).values({
-    id: serverId,
-    slug,
-    name: "audio-test",
-    templateId: "audio-transcription",
-    parameterValues: {
-      embedding_model_id: embeddingModelId,
-      completion_model_id: completionModelId,
-      transcription_model_id: transcriptionModelId,
-    },
-  });
   toolCtx = {
     mcpServerId: serverId,
     mcpServerSlug: slug,
@@ -209,7 +212,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.delete(usageEvent).where(eq(usageEvent.modelId, transcriptionModelId));
   await db.delete(uploadedFile).where(eq(uploadedFile.mcpServerId, serverId));
-  await db.delete(mcpServer).where(eq(mcpServer.id, serverId));
   await db.delete(transcriptionModel).where(eq(transcriptionModel.id, transcriptionModelId));
   await db.delete(embeddingModel).where(eq(embeddingModel.id, embeddingModelId));
   await db.delete(completionModel).where(eq(completionModel.id, completionModelId));
@@ -530,15 +532,14 @@ describe("audio-transcription template", () => {
     expect((res.structuredContent as { status: string }).status).toBe("transcribing");
   });
 
-  it("is self-contained: exposes the URL-ingest tool as ingest_audiofiles", async () => {
+  it("is self-contained: the runtime file cluster carries the audio tools", async () => {
     const names = (await tools()).map((t) => t.name);
-    expect(names).toContain("ingest_audiofiles");
-    expect(names).not.toContain("ingest_urls");
-    // The whole audio surface materializes from this template alone — no
-    // file-workbench server required.
+    // The audio template's `ingest_audiofiles` rename died with the template —
+    // the runtime surface serves one intake tool, `ingest_urls`.
+    expect(names).toContain("ingest_urls");
     expect(names).toEqual(
       expect.arrayContaining([
-        "ingest_audiofiles",
+        "ingest_urls",
         "list_files",
         "transcribe",
         "get_transcript",

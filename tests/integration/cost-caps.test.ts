@@ -25,7 +25,6 @@ import {
   completionModel,
   costCap,
   embeddingModel,
-  mcpServer,
   providerCredential,
   transcriptionModel,
   uploadedFile,
@@ -326,14 +325,8 @@ describe("enforcement at the choke points", () => {
       pricingCurrency: "USD",
       pricePerMinute: "0.006",
     });
+    // The surface id is a soft ref (a runtime channel's id in production).
     const serverId = randomUUID();
-    await db.insert(mcpServer).values({
-      id: serverId,
-      slug: `cap-audio-${serverId.slice(0, 8)}`,
-      name: "cap-audio-test",
-      templateId: "audio-transcription",
-      parameterValues: {},
-    });
     const fileId = randomUUID();
     await createMcpUploadedFile({
       id: fileId,
@@ -375,7 +368,6 @@ describe("enforcement at the choke points", () => {
       expect(row!.error).toContain("Cost cap exceeded");
     } finally {
       await db.delete(uploadedFile).where(eq(uploadedFile.id, fileId));
-      await db.delete(mcpServer).where(eq(mcpServer.id, serverId));
       await db.delete(transcriptionModel).where(eq(transcriptionModel.id, transcriptionModelId));
       await db.delete(embeddingModel).where(eq(embeddingModel.id, embeddingModelId));
       await db.delete(providerCredential).where(eq(providerCredential.id, credentialId));

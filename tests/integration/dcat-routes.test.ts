@@ -43,7 +43,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model,
+    sql`TRUNCATE api_key, api_key_collection, collection, embedding_model,
         provider_credential, crawl_source, data_source, source_document, chunk, uploaded_file,
         dcat_change, service, service_channel, service_collection
         RESTART IDENTITY CASCADE`,

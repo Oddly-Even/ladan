@@ -28,7 +28,7 @@ let collectionId: string;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_channel, service_collection, mcp_server, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, openwebui_connection RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_channel, service_collection, api_key, api_key_collection, grant_target_binding, collection, embedding_model, provider_credential, openwebui_connection RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",

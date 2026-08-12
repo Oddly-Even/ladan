@@ -61,7 +61,7 @@ afterAll(async () => {
 
 beforeAll(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, collection_embedding_model, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, source_document_tag, resource_tag, tag_vocabulary, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, collection_embedding_model, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, source_document_tag, resource_tag, tag_vocabulary, chunk RESTART IDENTITY CASCADE`,
   );
   // Approved vocabulary — the only assignable keys. `hemlig` stays unapproved
   // (candidate) to exercise the soft-drop path.

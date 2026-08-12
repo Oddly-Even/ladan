@@ -43,7 +43,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, rerank_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, collection_source, source_document, chunk, uploaded_file, resource_tag, gap_cluster, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, rerank_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, collection_source, source_document, chunk, uploaded_file, resource_tag, gap_cluster, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) await crawlQueue().removeJobScheduler(s.key);

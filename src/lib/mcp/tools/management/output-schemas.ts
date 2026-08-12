@@ -23,7 +23,6 @@ import {
   crawlSource,
   dataSource,
   embeddingModel,
-  mcpServer,
   providerCredential,
   rerankModel,
   transcriptionModel,
@@ -34,7 +33,6 @@ import {
 // shape change there fails `typecheck` (the row-derived parts are already tied
 // to the tables via `createSelectSchema`).
 import type { CollectionPublic } from "@/lib/providers/collections";
-import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { ApiKeyPublic, ApiKeyWithScope, ApiKeyWithCleartext } from "@/lib/auth/api-keys";
 import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import { API_KEY_SURFACES } from "@/lib/auth/surfaces";
@@ -79,15 +77,6 @@ const paged = <T extends z.ZodTypeAny>(items: T) =>
 
 // ---- collections ----------------------------------------------------------
 const Collection = createSelectSchema(collection) satisfies z.ZodType<CollectionPublic>;
-
-// ---- mcp servers ----------------------------------------------------------
-// jsonb columns refined to their `$type` so the rendered shape is precise.
-const McpServer = createSelectSchema(mcpServer, {
-  requiredScopes: z.array(z.string()).nullable(),
-  parameterValues: jsonRecord,
-  toolOverrides: jsonRecord,
-  dcat: DcatEndpointConfigSchema.nullable(),
-}).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
 
 // ---- api keys -------------------------------------------------------------
 const ApiKeyPublicSchema = createSelectSchema(apiKey, {
@@ -326,15 +315,12 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   create_collection: Collection,
   update_collection: Collection,
   delete_collection: foundWithId,
-  // mcp servers
-  list_mcp_servers: z.array(McpServer),
-  get_mcp_server: McpServer.nullable(),
-  create_mcp_server: McpServer,
-  update_mcp_server: McpServer,
-  create_unified_mcp_server: McpServer,
-  update_unified_mcp_server: McpServer,
-  delete_mcp_server: foundWithId,
-  delete_mcp_server_tool: foundResult,
+  // system mounts
+  set_management_dcat: z.object({
+    id: z.string(),
+    slug: z.string(),
+    dcat: DcatEndpointConfigSchema.nullable(),
+  }),
   // api keys
   list_api_keys: z.array(ApiKeyWithScope),
   get_api_key: ApiKeyWithScope.nullable(),

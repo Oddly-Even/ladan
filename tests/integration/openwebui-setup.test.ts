@@ -52,7 +52,7 @@ beforeEach(async () => {
   await db.delete(recipeOverride);
   invalidateRecipeOverridesCache();
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE api_key, api_key_collection, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
   const cred = await createProviderCredential({
     kind: "openai",
