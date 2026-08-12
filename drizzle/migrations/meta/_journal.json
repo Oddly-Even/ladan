@@ -1177,6 +1177,13 @@
       "when": 1786465983798,
       "tag": "0167_recipe_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1786466083798,
+      "tag": "0168_catalog_entry",
+      "breakpoints": true
     }
   ]
 }

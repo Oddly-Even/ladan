@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { DatasetSourceCreateSchema } from "@/lib/schemas/data-source";
+import { assertDatasetProviderFields, DatasetSourceCreateSchema } from "@/lib/schemas/data-source";
 import { InstallCatalogSourceSchema } from "@/lib/schemas/source-catalog";
 import { buildDatasetProviderConfig } from "@/lib/source-catalog/providers/config";
 
@@ -75,58 +75,50 @@ describe("DatasetSourceCreateSchema per-provider requirements", () => {
   });
 });
 
-describe("InstallCatalogSourceSchema resolves the provider from the entry", () => {
-  it("kolada entry requires the kolada fields", () => {
-    const missing = InstallCatalogSourceSchema.safeParse({
-      kind: "dataset",
-      entryId: "kolada-kpi",
-      name: "x",
-    });
-    expect(issuePaths(missing)).toEqual(
-      expect.arrayContaining(["municipalityCodes", "kpiGroupIds"]),
-    );
-  });
-
-  it("scb entry requires tableIds but not the kolada fields", () => {
+describe("InstallCatalogSourceSchema", () => {
+  it("enforces only the kind-structural fields", () => {
+    // The provider is a property of the catalog entry, and the catalog lives in
+    // `catalog_entry` (a bundle can add entries), so the wire schema cannot
+    // resolve it — `assertDatasetProviderFields` runs in the install command
+    // once the row is loaded. Below: entryId + name are still required here.
     expect(
-      issuePaths(
-        InstallCatalogSourceSchema.safeParse({
-          kind: "dataset",
-          entryId: "scb-statistikdatabasen",
-          name: "x",
-        }),
-      ),
-    ).toEqual(["tableIds"]);
-
+      issuePaths(InstallCatalogSourceSchema.safeParse({ kind: "dataset", name: "x" })),
+    ).toEqual(["entryId"]);
     expect(
-      InstallCatalogSourceSchema.safeParse({
-        kind: "dataset",
-        entryId: "scb-statistikdatabasen",
-        name: "x",
-        tableIds: ["TAB1267"],
-      }).success,
+      issuePaths(InstallCatalogSourceSchema.safeParse({ kind: "dataset", entryId: "kolada-kpi" })),
+    ).toEqual(["name"]);
+    expect(
+      InstallCatalogSourceSchema.safeParse({ kind: "dataset", entryId: "kolada-kpi", name: "x" })
+        .success,
     ).toBe(true);
   });
+});
 
-  it("socialstyrelsen entry requires subject", () => {
-    expect(
-      issuePaths(
-        InstallCatalogSourceSchema.safeParse({
-          kind: "dataset",
-          entryId: "socialstyrelsen-statistikdatabasen",
-          name: "x",
-        }),
-      ),
-    ).toEqual(["subject"]);
+describe("assertDatasetProviderFields (post-lookup, per-provider)", () => {
+  const paths = (provider: string, input: Record<string, unknown>) => {
+    try {
+      assertDatasetProviderFields(provider, input);
+      return [];
+    } catch (err) {
+      return (err as { issues: { path: PropertyKey[] }[] }).issues.map((i) => i.path.join("."));
+    }
+  };
+
+  it("kolada requires municipalityCodes + kpiGroupIds", () => {
+    expect(paths("kolada", {})).toEqual(
+      expect.arrayContaining(["municipalityCodes", "kpiGroupIds"]),
+    );
+    expect(paths("kolada", { municipalityCodes: ["1440"], kpiGroupIds: ["G1"] })).toEqual([]);
   });
 
-  it("an unknown entryId fails on nothing extra (the command rejects it)", () => {
-    const result = InstallCatalogSourceSchema.safeParse({
-      kind: "dataset",
-      entryId: "nope",
-      name: "x",
-    });
-    expect(result.success).toBe(true);
+  it("scb requires tableIds but not the kolada fields", () => {
+    expect(paths("scb", {})).toEqual(["tableIds"]);
+    expect(paths("scb", { tableIds: ["TAB1267"] })).toEqual([]);
+  });
+
+  it("socialstyrelsen requires subject", () => {
+    expect(paths("socialstyrelsen", {})).toEqual(["subject"]);
+    expect(paths("socialstyrelsen", { subject: "amning" })).toEqual([]);
   });
 });
 

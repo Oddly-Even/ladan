@@ -267,7 +267,11 @@ import {
   updateSourceCommand,
 } from "@/lib/commands/sources";
 import { searchMunicipalities, type Municipality } from "@/lib/municipalities";
-import { listCatalogEntries, listFeedTemplates, type FeedTemplate } from "@/lib/source-catalog";
+import {
+  listCatalogEntries,
+  listFeedTemplates,
+  type FeedTemplate,
+} from "@/lib/source-catalog/store";
 import {
   InstallCatalogSourceSchema,
   InstallCatalogSourceShape,
@@ -2315,7 +2319,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description:
         "List the curated RSS/Atom feed catalog (Riksdagen document feeds, SKR, …). Use a row's `feedUrl` as the source `url` together with `crawlType: \"feed\"` — don't guess the feed URL.",
     },
-    () => Promise.resolve(listFeedTemplates().map(toFeedTemplateResult)),
+    async () => (await listFeedTemplates()).map(toFeedTemplateResult),
     z.array(FeedTemplateResultSchema),
   ),
   listOp(
@@ -2326,21 +2330,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description:
         'List the full curated source catalog (källkatalog): RSS/Atom feeds AND crawl presets from Swedish authorities (Riksdagen, SKR, Boverket, Skolverket, …), sector-tagged. Use an entry\'s `url` as the source `url`; for `kind: "feed"` set `crawlType: "feed"`, for `kind: "crawl"` use the entry\'s crawlType/depth/crawlScope — don\'t guess URLs.',
     },
-    () =>
-      Promise.resolve(
-        listCatalogEntries().map((e) => ({
-          id: e.id,
-          kind: e.kind,
-          provider: e.provider,
-          label: e.label,
-          description: e.description,
-          sectors: [...e.sectors],
-          ...(e.kind === "feed" ? { url: e.feedUrl, crawlType: "feed" } : {}),
-          ...(e.kind === "crawl"
-            ? { url: e.seedUrl, crawlType: e.crawlType, depth: e.depth, crawlScope: e.crawlScope }
-            : {}),
-        })),
-      ),
+    async () =>
+      (await listCatalogEntries()).map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        provider: e.provider,
+        label: e.label,
+        description: e.description,
+        sectors: [...e.sectors],
+        ...(e.kind === "feed" ? { url: e.feedUrl, crawlType: "feed" } : {}),
+        ...(e.kind === "crawl"
+          ? { url: e.seedUrl, crawlType: e.crawlType, depth: e.depth, crawlScope: e.crawlScope }
+          : {}),
+      })),
     z.array(CatalogEntryResultSchema),
   ),
   pathBodyOp(

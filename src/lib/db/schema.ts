@@ -23,6 +23,7 @@ import type { ServicePublicationPresentation, ServiceSetupState } from "@/lib/sc
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
+import { DATASET_PROVIDER_IDS, type CatalogSector } from "@/lib/source-catalog/types";
 import { DATA_LOCALITY_VALUES, SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
 import {
   type AnyPgColumn,
@@ -220,6 +221,63 @@ export const recipe = pgTable(
     check(
       "recipe_content_or_tombstone",
       sql`${t.deletedAt} IS NOT NULL OR (${t.command} IS NOT NULL AND ${t.title} IS NOT NULL AND ${t.body} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * The source catalog (källkatalog) — the curated registry of open-data sources
+ * an operator can install without hunting for URLs. Externalized from the
+ * in-repo arrays (`src/lib/source-catalog/{feeds,crawls,datasets}.ts`) so a
+ * distributable bundle can own catalog rows the same way it owns recipes.
+ *
+ * The repo stays the source of truth for BUILTIN content: the arrays are
+ * reconciled into this table on every `db:migrate` (`syncBuiltinCatalogEntries`),
+ * so adding an entry upstream is still a one-line array edit. The table is not
+ * operator-editable — which is why a bundle can claim a builtin entry by id
+ * with no conflict to resolve.
+ *
+ * Kind-specific columns are null off-kind and required on-kind (see the CHECK).
+ * `providerId` names a code-registered `DatasetProvider` — provider CODE is
+ * never bundle content, only the configuration that points at it.
+ */
+export const catalogEntry = pgTable(
+  "catalog_entry",
+  {
+    /** Stable catalog id, e.g. "riksdagen-sfs". The picker key and the tag suffix. */
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["feed", "crawl", "dataset"] }).notNull(),
+    /** Authoring order across the whole catalog, so the picker stays stable. */
+    position: integer("position").notNull(),
+    /** Grouping label shown to the operator (e.g. "Riksdagen", "Boverket"). */
+    provider: text("provider").notNull(),
+    label: text("label").notNull(),
+    description: text("description").notNull(),
+    /** `CatalogSector[]` — opt-in filtering tags. */
+    sectors: jsonb("sectors").$type<CatalogSector[]>().notNull().default([]),
+    /** Seeded onto the installed source's `data_source.authority_tier`. */
+    authority: text("authority", { enum: AUTHORITY_TIER_VALUES }),
+    /** kind=feed: the RSS/Atom URL, or a page that autodiscovers one. */
+    feedUrl: text("feed_url"),
+    /** kind=crawl: the verified seed URL. */
+    seedUrl: text("seed_url"),
+    crawlType: text("crawl_type", { enum: ["crawl", "sitemap"] }),
+    depth: integer("depth"),
+    crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] }),
+    /** kind=dataset: `DatasetProvider` registry id (src/lib/source-catalog/providers/). */
+    providerId: text("provider_id", { enum: DATASET_PROVIDER_IDS }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("catalog_entry_kind_idx").on(t.kind),
+    check(
+      "catalog_entry_kind_fields",
+      sql`CASE ${t.kind}
+        WHEN 'feed' THEN ${t.feedUrl} IS NOT NULL
+        WHEN 'crawl' THEN ${t.seedUrl} IS NOT NULL AND ${t.crawlType} IS NOT NULL AND ${t.depth} IS NOT NULL AND ${t.crawlScope} IS NOT NULL
+        WHEN 'dataset' THEN ${t.providerId} IS NOT NULL
+        ELSE false END`,
     ),
   ],
 );

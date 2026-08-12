@@ -34,7 +34,7 @@ import {
   loadCollectionBySlug,
 } from "@/lib/providers/collections";
 import { listCrawlSourcesForCollection } from "@/lib/sources/crawl-sources";
-import { listCatalogEntries, SOURCE_CATALOG } from "@/lib/source-catalog";
+import { listCatalogEntries, loadCatalogEntry } from "@/lib/source-catalog/store";
 import { slugify } from "@/lib/text/slug";
 import {
   GapRemediationProposalSchema,
@@ -120,7 +120,9 @@ export async function suggestGapRemediationCommand(
   const sources = await listCrawlSourcesForCollection(gapCollection.slug);
   // Only feed/crawl presets are one-click installable; datasets/e-services need
   // params the model can't supply, so they stay out of the remediation surface.
-  const catalog = listCatalogEntries().filter((e) => e.kind === "feed" || e.kind === "crawl");
+  const catalog = (await listCatalogEntries()).filter(
+    (e) => e.kind === "feed" || e.kind === "crawl",
+  );
 
   const sourcesContext = sources.map((s) => ({
     sourceId: s.id,
@@ -381,7 +383,7 @@ async function applyOne(
         runNow: true,
       }),
     );
-    const label = SOURCE_CATALOG.find((e) => e.id === action.entryId)?.label ?? action.entryId;
+    const label = (await loadCatalogEntry(action.entryId))?.label ?? action.entryId;
     const targetSpace = action.targetSlug
       ? ((await loadCollectionBySlug(action.targetSlug))?.name ?? action.targetSlug)
       : gapCollection.name;

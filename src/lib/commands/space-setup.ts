@@ -19,8 +19,8 @@ import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-mod
 import { runHelperObject } from "@/lib/ai-helpers/helper-completion";
 import { listCollectionsWithStats, loadCollectionBySlug } from "@/lib/providers/collections";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
-import { listCatalogEntries, SOURCE_CATALOG } from "@/lib/source-catalog";
-import type { DatasetProviderId } from "@/lib/source-catalog";
+import { listCatalogEntries } from "@/lib/source-catalog/store";
+import type { CatalogEntry, DatasetProviderId } from "@/lib/source-catalog";
 import { findMunicipalityByName, searchMunicipalities } from "@/lib/municipalities";
 import { slugify } from "@/lib/text/slug";
 import { SpaceSetupProposalSchema } from "@/lib/schemas/space-setup";
@@ -106,7 +106,7 @@ export async function suggestSpaceSetupCommand(
 
   const [spaces, org] = await Promise.all([listCollectionsWithStats(), resolveOrgContext()]);
   const locale = input.locale ?? org.language;
-  const catalog = listCatalogEntries();
+  const catalog = await listCatalogEntries();
 
   const existingContext = spaces.map((s) => ({
     slug: s.slug,
@@ -146,6 +146,7 @@ export async function suggestSpaceSetupCommand(
   const proposal = hydrateSpaceSetupProposal(
     object,
     spaces.map((s) => ({ slug: s.slug, name: s.name })),
+    catalog,
   );
   proposal.newSpace.slug = await uniqueCollectionSlug(proposal.newSpace.slug);
 
@@ -156,12 +157,14 @@ export async function suggestSpaceSetupCommand(
  * Re-resolve a raw model proposal against source-of-truth: drop existing-match
  * slugs that don't exist, drop catalog/dataset ids not in the catalog, classify
  * them by their real kind, and resolve the municipality to a verified portal.
- * Pure (no DB) so it is unit-testable — the slug is only sanitized here, not
+ * Pure (no DB) so it is unit-testable — the caller reads the spaces and the
+ * catalog and passes them in, and the slug is only sanitized here, not
  * de-duplicated (that needs a collection lookup; the caller does it).
  */
 export function hydrateSpaceSetupProposal(
   raw: SpaceSetupProposal,
   spaces: { slug: string; name: string }[],
+  catalog: readonly CatalogEntry[],
 ): HydratedSpaceSetupProposal {
   const bySlug = new Map(spaces.map((s) => [s.slug, s]));
   const existingMatches = raw.existingMatches.flatMap((m) => {
@@ -171,7 +174,7 @@ export function hydrateSpaceSetupProposal(
       : [];
   });
 
-  const catalogById = new Map(SOURCE_CATALOG.map((e) => [e.id, e]));
+  const catalogById = new Map(catalog.map((e) => [e.id, e]));
   const catalogEntries = raw.catalogEntries.flatMap((c) => {
     const entry = catalogById.get(c.entryId);
     if (!entry || (entry.kind !== "feed" && entry.kind !== "crawl")) return [];

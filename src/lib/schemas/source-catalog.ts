@@ -1,7 +1,4 @@
 import { z } from "@/lib/openapi/zod";
-// Pure catalog data (not the index barrel — that would pull feeds/crawls in too).
-import { DATASET_CATALOG } from "@/lib/source-catalog/datasets";
-import { refineDatasetProviderFields } from "./data-source";
 
 /**
  * Install one source from the curated catalog (the /open-data surface and the
@@ -115,17 +112,14 @@ export const InstallCatalogSourceSchema = z
     if ((input.kind === "entry" || input.kind === "dataset") && !input.entryId) {
       ctx.addIssue({ code: "custom", path: ["entryId"], message: "entryId is required" });
     }
-    if (input.kind === "dataset") {
-      if (!input.name) {
-        ctx.addIssue({ code: "custom", path: ["name"], message: "name is required" });
-      }
-      // Per-provider field requirements, resolved from the entry. An unknown
-      // entryId skips them — the install command rejects it with a clear error.
-      const entry = DATASET_CATALOG.find((e) => e.id === input.entryId);
-      if (entry) {
-        refineDatasetProviderFields({ ...input, provider: entry.providerId }, ctx);
-      }
+    if (input.kind === "dataset" && !input.name) {
+      ctx.addIssue({ code: "custom", path: ["name"], message: "name is required" });
     }
+    // Per-provider field requirements are NOT checked here: the provider is a
+    // property of the catalog entry, and the catalog now lives in
+    // `catalog_entry` (a bundle can add entries), so resolving it is an async
+    // DB read a zod refinement cannot do. The install command runs
+    // `assertDatasetProviderFields` once it has loaded the entry.
     if (input.kind === "eservice") {
       if (!input.url) {
         ctx.addIssue({ code: "custom", path: ["url"], message: "url is required" });

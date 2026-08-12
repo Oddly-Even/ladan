@@ -113,6 +113,29 @@ export function refineDatasetProviderFields(
   }
 }
 
+/**
+ * The same per-provider requirements as a standalone assertion, for callers
+ * that only learn the provider after an async lookup (the catalog install
+ * resolves it from the `catalog_entry` row). Throws the same `ZodError` shape a
+ * refinement would, so both adapters surface per-field messages.
+ */
+export function assertDatasetProviderFields(
+  provider: string,
+  input: {
+    municipalityCodes?: unknown;
+    kpiGroupIds?: unknown;
+    tableIds?: unknown;
+    subject?: unknown;
+  },
+): void {
+  const result = z
+    .object({ provider: z.string() })
+    .loose()
+    .superRefine(refineDatasetProviderFields)
+    .safeParse({ ...input, provider });
+  if (!result.success) throw result.error;
+}
+
 export const DatasetSourceCreateSchema = z
   .object(DatasetSourceCreateShape)
   .superRefine(refineDatasetProviderFields)

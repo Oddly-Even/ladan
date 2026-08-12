@@ -17,7 +17,8 @@ import { assertSourceTypeEnabled } from "@/lib/instance-settings/source-types";
 import { createCollection, loadCollectionBySlug } from "@/lib/providers/collections";
 import { addResourceTags } from "@/lib/resource-tags";
 import { slugify } from "@/lib/text/slug";
-import { SOURCE_CATALOG, type CatalogEntry } from "@/lib/source-catalog";
+import type { CatalogEntry } from "@/lib/source-catalog";
+import { loadCatalogEntry } from "@/lib/source-catalog/store";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { dataportalBaseUrl, datasetMetadataUrl } from "@/lib/dcat/registry/client";
 import {
@@ -33,7 +34,7 @@ import {
 import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { enqueueDatasetPull } from "@/lib/queue/file-ingest-queue";
 import type { InstallCatalogSource } from "@/lib/schemas/source-catalog";
-import type { UpdateDatasetSource } from "@/lib/schemas/data-source";
+import { assertDatasetProviderFields, type UpdateDatasetSource } from "@/lib/schemas/data-source";
 import { actorFields } from "./audit";
 
 export type InstallCatalogSourceResult = {
@@ -95,8 +96,8 @@ async function resolveTargetCollection(
   return { slug: input.mintSlug, name: input.mintName, minted: true };
 }
 
-function entryById(entryId: string): CatalogEntry {
-  const entry = SOURCE_CATALOG.find((e) => e.id === entryId);
+async function entryById(entryId: string): Promise<CatalogEntry> {
+  const entry = await loadCatalogEntry(entryId);
   if (!entry) throw new Error(`unknown catalog entry: ${entryId}`);
   return entry;
 }
@@ -161,7 +162,7 @@ export async function installCatalogSourceCommand(
   await assertSourceTypeEnabled("open-data");
 
   if (input.kind === "entry") {
-    const entry = entryById(input.entryId!);
+    const entry = await entryById(input.entryId!);
     if (entry.kind !== "feed" && entry.kind !== "crawl") {
       throw new Error(`catalog entry ${entry.id} is not a feed/crawl preset`);
     }
@@ -227,10 +228,13 @@ export async function installCatalogSourceCommand(
   }
 
   if (input.kind === "dataset") {
-    const entry = entryById(input.entryId!);
+    const entry = await entryById(input.entryId!);
     if (entry.kind !== "dataset") {
       throw new Error(`catalog entry ${entry.id} is not a dataset entry`);
     }
+    // The provider only becomes known once the entry is loaded, so the
+    // per-field requirements land here rather than in the wire schema.
+    assertDatasetProviderFields(entry.providerId, input);
     const target = await resolveTargetCollection(authz, {
       pickedSlug: input.collectionSlug,
       mintSlug: slugify(entry.provider, "catalog"),
