@@ -107,6 +107,26 @@ import {
   OpenWebUiProvisioningShape,
 } from "@/lib/schemas/openwebui";
 import { RecipesSchema, RecipesShape } from "@/lib/schemas/recipes";
+import {
+  ApplyBundleUpdatesSchema,
+  ApplyBundleUpdatesShape,
+  BundleIdSchema,
+  BundleIdShape,
+  InstallBundleSchema,
+  InstallBundleShape,
+  PreviewBundleSchema,
+  PreviewBundleShape,
+  RemoveBundleSchema,
+  RemoveBundleShape,
+  ResolveBundleReviewSchema,
+  ResolveBundleReviewShape,
+  StageBundleUpdateSchema,
+  StageBundleUpdateShape,
+  TrustBundlePublisherSchema,
+  TrustBundlePublisherShape,
+  UntrustBundlePublisherSchema,
+  UntrustBundlePublisherShape,
+} from "@/lib/schemas/bundles";
 import { GoalExamplesSchema, GoalExamplesShape } from "@/lib/schemas/goal-examples";
 import {
   InstanceSettingsSchema,
@@ -364,6 +384,20 @@ import {
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
 import { loadRecipesCommand, updateRecipesCommand } from "@/lib/commands/recipes";
+import {
+  applyBundleUpdatesCommand,
+  installBundleCommand,
+  listBundlePublishersCommand,
+  listBundlesCommand,
+  loadBundleCommand,
+  previewBundleCommand,
+  previewBundleRemovalCommand,
+  removeBundleCommand,
+  resolveBundleReviewCommand,
+  stageBundleUpdateCommand,
+  trustBundlePublisherCommand,
+  untrustBundlePublisherCommand,
+} from "@/lib/commands/bundles";
 import { loadGoalExamplesCommand, updateGoalExamplesCommand } from "@/lib/commands/goal-settings";
 import {
   loadInstanceSettingsCommand,
@@ -3862,6 +3896,180 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         `Turn the ${input.feature} feature ${input.enabled ? "ON" : "OFF"}.`,
     },
     (authz, input) => setFeatureSettingCommand(authz, input),
+  ),
+  // -------------------------------------------------------------------------
+  // Bundles — distributable, signed vertical configuration.
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_bundles",
+      resource: "bundles",
+      title: "List bundles",
+      description:
+        "Installed bundles: version, publisher, whether the signature verified, per-resource state counts, and how many resources of a staged update still need review.",
+    },
+    (authz) => listBundlesCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "get_bundle",
+      resource: "bundles",
+      title: "Get bundle",
+      description:
+        "One installed bundle with every tracked resource and, while a newer version is staged, the three-way drift per resource (clean_update / conflict / obsolete / restorable / new).",
+    },
+    BundleIdSchema,
+    BundleIdShape,
+    { readOnly: true },
+    (authz, input) => loadBundleCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "preview_bundle",
+      resource: "bundles",
+      title: "Preview bundle",
+      description:
+        "Verify and plan a .ladanbundle archive WITHOUT writing anything: signature outcome, the selection groups with their resources, resource kinds this build cannot apply, and whether the bundle's Ladan version requirement is met. Call this before install_bundle to choose groups.",
+    },
+    PreviewBundleSchema,
+    PreviewBundleShape,
+    { readOnly: true },
+    (authz, input) => previewBundleCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "install_bundle",
+      resource: "bundles",
+      title: "Install bundle",
+      description:
+        "Apply the selected groups of a .ladanbundle. Partial application is first-class: a group you leave out is RECORDED as declined, so its future members are not added by later updates. A bundle produces raw material only — it never creates a grant, publishes a channel, or connects an integration.",
+    },
+    InstallBundleSchema,
+    InstallBundleShape,
+    {
+      confirmSummary: (input) =>
+        `Install ${input.selectedGroups.length} bundle group(s)${input.acknowledgeUnverified ? " WITHOUT a verified signature" : ""}.`,
+    },
+    (authz, input) => installBundleCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "stage_bundle_update",
+      resource: "bundles",
+      title: "Stage bundle update",
+      description:
+        "Upload a newer version of an installed bundle and compute the three-way drift. Nothing is applied — content changes answers, so updates are never silent. Returns how many resources update cleanly and how many conflict.",
+    },
+    StageBundleUpdateSchema,
+    StageBundleUpdateShape,
+    {},
+    (authz, input) => stageBundleUpdateCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "apply_bundle_updates",
+      resource: "bundles",
+      title: "Apply bundle updates",
+      description:
+        "Apply every clean update in the staged version (upstream changed, nothing local diverged) plus new resources whose group was not declined, and drop obsolete resources that are still pristine. Conflicts are left for resolve_bundle_review.",
+    },
+    ApplyBundleUpdatesSchema,
+    ApplyBundleUpdatesShape,
+    {
+      confirmSummary: (input) =>
+        input.resourceKeys
+          ? `Apply ${input.resourceKeys.length} bundle resource update(s).`
+          : "Apply every clean update in the staged bundle version.",
+    },
+    (authz, input) => applyBundleUpdatesCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "resolve_bundle_review",
+      resource: "bundles",
+      title: "Resolve bundle conflict",
+      description:
+        "Resolve one conflicting resource. `adopt` takes the publisher's version. `keep` keeps yours AND advances the baseline, so you are asked again only if the publisher changes it again. `detach` removes the resource from bundle management permanently.",
+    },
+    ResolveBundleReviewSchema,
+    ResolveBundleReviewShape,
+    {
+      confirmSummary: (input) => `Resolve "${input.resourceKey}" as ${input.resolution}.`,
+    },
+    (authz, input) => resolveBundleReviewCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "preview_bundle_removal",
+      resource: "bundles",
+      title: "Preview bundle removal",
+      description:
+        "What removing a bundle would do: which pristine resources are deleted, which modified ones are kept and detached, which containers stay because they hold local content, and how many sources were installed from its catalog entries.",
+    },
+    BundleIdSchema,
+    BundleIdShape,
+    { readOnly: true },
+    (authz, input) => previewBundleRemovalCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "remove_bundle",
+      resource: "bundles",
+      title: "Remove bundle",
+      description:
+        "Remove a bundle. Pristine resources are deleted; edited ones are kept and detached; knowledge spaces and curated sets are kept (local content inside them is never bundle-owned). Run preview_bundle_removal first.",
+    },
+    RemoveBundleSchema,
+    RemoveBundleShape,
+    {
+      destructive: true,
+      confirmSummary: () =>
+        "Remove this bundle: pristine resources are deleted, edited ones are kept and detached.",
+    },
+    (authz, input) => removeBundleCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "list_bundle_publishers",
+      resource: "bundles",
+      title: "List bundle publishers",
+      description:
+        "The trust keyring: the publisher key pinned in this build plus every key an operator has confirmed. A bundle installs normally only when its signature verifies under one of these.",
+    },
+    (authz) => listBundlePublishersCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "trust_bundle_publisher",
+      resource: "bundles",
+      title: "Trust bundle publisher",
+      description:
+        "Add a publisher key to the trust keyring. The fingerprint must be confirmed out of band — the key is rejected unless it hashes to exactly the fingerprint you pass.",
+    },
+    TrustBundlePublisherSchema,
+    TrustBundlePublisherShape,
+    {
+      confirmSummary: (input) =>
+        `Trust bundle publisher "${input.name}" (${input.fingerprint.slice(0, 16)}…).`,
+    },
+    (authz, input) => trustBundlePublisherCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "untrust_bundle_publisher",
+      resource: "bundles",
+      title: "Untrust bundle publisher",
+      description:
+        "Remove a confirmed publisher key from the keyring. Installed bundles are unaffected; future archives from that publisher stop verifying.",
+    },
+    UntrustBundlePublisherSchema,
+    UntrustBundlePublisherShape,
+    {
+      destructive: true,
+      confirmSummary: (input) =>
+        `Remove publisher key ${input.fingerprint.slice(0, 16)}… from the trust keyring.`,
+    },
+    (authz, input) => untrustBundlePublisherCommand(authz, input),
   ),
 ];
 

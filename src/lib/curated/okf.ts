@@ -19,6 +19,7 @@ import {
   reconcileCuratedDocRelations,
   resolveCuratedCtx,
   sweepCuratedDocs,
+  sweepCuratedDocsWithin,
   upsertCuratedDoc,
   type CuratedDocRow,
 } from "@/lib/data-sources/documents";
@@ -114,6 +115,15 @@ export type ImportCuratedBundleResult = {
 export async function importCuratedBundle(
   dataSourceId: string,
   zipBytes: Uint8Array,
+  options?: {
+    /**
+     * Restrict the sweep to these concept ids. A bundle apply passes the ids it
+     * OWNS, so documents the operator added to the same curated source are
+     * membership, not divergence, and survive. Omit for the full-replace import
+     * the operator's own "import bundle" action performs.
+     */
+    sweepScope?: string[];
+  },
 ): Promise<ImportCuratedBundleResult> {
   const zip = await JSZip.loadAsync(zipBytes);
   const files = Object.values(zip.files).filter(
@@ -153,7 +163,9 @@ export async function importCuratedBundle(
   }
 
   // Sweep docs no longer in the bundle (owns its own reconcile on deletion).
-  const swept = await sweepCuratedDocs(dataSourceId, [...ids.keys()]);
+  const swept = options?.sweepScope
+    ? await sweepCuratedDocsWithin(dataSourceId, options.sweepScope, [...ids.keys()])
+    : await sweepCuratedDocs(dataSourceId, [...ids.keys()]);
   if (needsDrain) await enqueuePushDrain(dataSourceId);
 
   return {

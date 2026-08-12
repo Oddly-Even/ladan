@@ -69,6 +69,12 @@ export type Subject =
   // meaning the right thing once configured endpoints became demoted
   // infrastructure (see docs/runtime-endpoint.md).
   | "Recipe"
+  // Distributable bundles (the /bundles surface): a signed package that seeds
+  // catalog entries, recipes, spaces, curated knowledge, and eval packs in one
+  // act. It rewrites deployment-wide content and carries a trust decision
+  // (which publisher keys to accept), so admin-only via the `all` wildcard —
+  // like Provider and Recipe.
+  | "Bundle"
   | "Health"
   | "AuditLog"
   // Platform-storage / hosting-cost meter (the `/usage` page + the

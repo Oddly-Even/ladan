@@ -261,6 +261,18 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   delete_cost_cap: "Ta bort kostnadstak",
   list_feature_settings: "Lista funktionsinställningar",
   set_feature_setting: "Ställ in funktion",
+  list_bundles: "Lista paket",
+  get_bundle: "Hämta paket",
+  preview_bundle: "Förhandsgranska paket",
+  install_bundle: "Installera paket",
+  stage_bundle_update: "Förbered paketuppdatering",
+  apply_bundle_updates: "Tillämpa paketuppdateringar",
+  resolve_bundle_review: "Avgör paketkonflikt",
+  preview_bundle_removal: "Förhandsgranska borttagning av paket",
+  remove_bundle: "Ta bort paket",
+  list_bundle_publishers: "Lista paketutgivare",
+  trust_bundle_publisher: "Lita på paketutgivare",
+  untrust_bundle_publisher: "Sluta lita på paketutgivare",
 };
 
 /**

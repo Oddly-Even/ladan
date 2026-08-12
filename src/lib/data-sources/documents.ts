@@ -894,6 +894,40 @@ export async function sweepCuratedDocs(
   };
 }
 
+/**
+ * The same sweep, restricted to a set of concept ids the caller OWNS. A bundle
+ * apply passes the documents its manifest declares, so a document the operator
+ * added to the same curated source is never swept: membership is not divergence.
+ */
+export async function sweepCuratedDocsWithin(
+  dataSourceId: string,
+  scope: string[],
+  keep: string[],
+): Promise<SweepResult & { docs: { id: string; conceptId: string }[] }> {
+  const drop = scope.filter((id) => !keep.includes(id));
+  if (drop.length === 0) {
+    return { deleted: 0, collectionId: null, dryRun: false, docs: [] };
+  }
+  const deleted = await db
+    .delete(sourceDocument)
+    .where(
+      and(eq(sourceDocument.dataSourceId, dataSourceId), inArray(sourceDocument.externalId, drop)),
+    )
+    .returning({
+      id: sourceDocument.id,
+      externalId: sourceDocument.externalId,
+      collectionId: sourceDocument.collectionId,
+    });
+  const collectionId = deleted[0]?.collectionId ?? null;
+  if (collectionId) await enqueueReconcileForCollections([collectionId]);
+  return {
+    deleted: deleted.length,
+    collectionId,
+    dryRun: false,
+    docs: deleted.map((d) => ({ id: d.id, conceptId: d.externalId })),
+  };
+}
+
 export type RenameCuratedDocResult =
   | { kind: "renamed"; collectionId: string; docId: string; reembed: boolean }
   | { kind: "not-found" }
