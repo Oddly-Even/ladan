@@ -12,7 +12,6 @@ import {
   collection,
   dcatChange,
   instanceSettings,
-  mcpServer,
   service,
   serviceChannel,
   serviceCollection,
@@ -27,9 +26,7 @@ import {
 import { resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
 import { getSystemMount } from "@/lib/mcp/system-mounts";
 import { collectionFilesProvider } from "@/lib/dcat/files/collection-files";
-import { getMcpTemplate } from "@/lib/mcp/templates/registry";
-import { resolveServerParameterValues } from "@/lib/mcp/templates/materialize";
-import type { McpTemplate } from "@/lib/mcp/templates/types";
+import { managementFilesProvider } from "@/lib/dcat/files/management-files";
 import type { CatalogContext } from "./catalog";
 import type { FeedChange } from "./feed/publish";
 import type { EndpointFilesProvider } from "./files/types";
@@ -52,12 +49,6 @@ export type DcatResolution =
 
 function notFound(): Response {
   return Response.json({ error: "not_found" }, { status: 404 });
-}
-
-export function collectionParamKeys(template: McpTemplate): string[] {
-  return Object.entries(template.parameters)
-    .filter(([, decl]) => decl.type === "collection_list" || decl.type === "collection_single")
-    .map(([key]) => key);
 }
 
 /**
@@ -155,47 +146,26 @@ async function resolveServiceDcatRequest(
 
 export async function resolveDcatRequest(slug: string, request: Request): Promise<DcatResolution> {
   // A SERVICE's DCAT surface: `/dcat/{serviceSlug}` over the declared
-  // knowledge spaces. Services win over legacy endpoint rows (mirrors the
-  // mount-before-row precedence on `/mcp/{slug}`).
+  // knowledge spaces. Services win over the system mount (mirrors the
+  // mount-before-row precedence that /mcp/{slug} had).
   const serviceResolution = await resolveServiceDcatRequest(slug, request);
   if (serviceResolution) return serviceResolution;
 
-  // The management system mount has no `mcp_server` row — its DCAT config
-  // lives on `instance_settings.management_dcat` (migration 0163) and its
-  // files provider is the management template's. Same opt-in-before-auth gate.
+  // The management system mount is the only remaining /dcat/{slug} surface
+  // besides services: its DCAT config lives on
+  // `instance_settings.management_dcat` (migration 0163) and its files
+  // provider is code-registered. Same opt-in-before-auth gate — a non-DCAT
+  // slug is indistinguishable from a missing one.
   const mount = getSystemMount(slug);
-  const server = mount
-    ? await (async () => {
-        const [settings] = await db
-          .select({ dcat: instanceSettings.managementDcat })
-          .from(instanceSettings)
-          .limit(1);
-        return {
-          id: mount.surfaceId,
-          slug: mount.slug,
-          templateId: mount.slug,
-          parameterValues: {} as Record<string, unknown>,
-          dcat: settings?.dcat ?? null,
-        };
-      })()
-    : (
-        await db
-          .select({
-            id: mcpServer.id,
-            slug: mcpServer.slug,
-            templateId: mcpServer.templateId,
-            parameterValues: mcpServer.parameterValues,
-            dcat: mcpServer.dcat,
-          })
-          .from(mcpServer)
-          .where(eq(mcpServer.slug, slug))
-          .limit(1)
-      )[0];
-  // Opt-in gate before auth: a non-DCAT endpoint is indistinguishable from a
-  // missing one, so the surface can't be probed.
-  if (!server?.dcat) return { ok: false, response: notFound() };
-  const template = getMcpTemplate(server.templateId);
-  if (!template?.files) return { ok: false, response: notFound() };
+  if (!mount) return { ok: false, response: notFound() };
+  const [settings] = await db
+    .select({ dcat: instanceSettings.managementDcat })
+    .from(instanceSettings)
+    .limit(1);
+  const dcatConfig = settings?.dcat ?? null;
+  if (!dcatConfig) return { ok: false, response: notFound() };
+  const filesProvider = mountFilesProvider(mount.slug);
+  if (!filesProvider) return { ok: false, response: notFound() };
 
   const resolved = await resolveMcpServerForRequest(slug, request);
   if (!resolved.ok) {
@@ -207,44 +177,28 @@ export async function resolveDcatRequest(slug: string, request: Request): Promis
     };
   }
 
-  const params = await resolveServerParameterValues(server);
-  // An api_key grant's collection ceiling applies to the files surface the
-  // same way it clamps retrieval tools.
-  const ceiling = resolved.keyCeiling?.collectionIds ?? null;
-  const collectionIds = new Set<string>();
-  for (const key of collectionParamKeys(template)) {
-    const value = params[key];
-    if (Array.isArray(value)) {
-      const clamped = value.filter(
-        (v): v is string => typeof v === "string" && (ceiling === null || ceiling.includes(v)),
-      );
-      params[key] = clamped;
-      for (const id of clamped) collectionIds.add(id);
-    } else if (typeof value === "string" && value.length > 0) {
-      if (ceiling !== null && !ceiling.includes(value)) {
-        params[key] = "";
-      } else {
-        collectionIds.add(value);
-      }
-    }
-  }
-
   const config = loadConfig();
   return {
     ok: true,
     dcat: {
-      serverId: server.id,
-      slug: server.slug,
-      filesProvider: template.files,
-      params,
-      collectionIds: [...collectionIds],
+      serverId: mount.surfaceId,
+      slug: mount.slug,
+      filesProvider,
+      params: {},
+      // The mount's files are not collection-keyed — no feed events.
+      collectionIds: [],
       ctx: {
-        root: dcatRoot(config.PUBLIC_BASE_URL, server.slug),
+        root: dcatRoot(config.PUBLIC_BASE_URL, mount.slug),
         baseUrl: config.PUBLIC_BASE_URL,
-        config: server.dcat,
+        config: dcatConfig,
       },
     },
   };
+}
+
+/** The code-registered files provider behind a system mount's DCAT surface. */
+function mountFilesProvider(slug: string): EndpointFilesProvider | null {
+  return slug === "management" ? managementFilesProvider : null;
 }
 
 /**

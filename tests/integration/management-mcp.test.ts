@@ -141,10 +141,10 @@ describe("management authorization (in-memory)", () => {
       })) as ToolResult;
       expect(ok.isError).not.toBe(true);
       expect(Array.isArray(ok.structuredContent?.result)).toBe(true);
-      // …but not manage MCP servers.
+      // …but not mutate collections.
       const denied = (await conn.client.callTool({
-        name: "list_mcp_servers",
-        arguments: {},
+        name: "delete_collection",
+        arguments: { slug: "ghost", confirm: true },
       })) as ToolResult;
       expect(denied.isError).toBe(true);
       expect(toolText(denied)).toMatch(/forbidden/i);
@@ -515,7 +515,7 @@ describe("management discovery (over the wire)", () => {
     expect(names).toContain("search_tools");
     expect(names).toContain("load_tools");
     expect(names).toContain("list_collections");
-    expect(names).toContain("list_mcp_servers");
+    expect(names).toContain("list_services");
     // A non-pinned tool stays hidden until load_tools activates it.
     expect(names).not.toContain("create_collection");
   });

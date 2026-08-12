@@ -6,7 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { db } from "@/lib/db/client";
-import { collection, mcpServer } from "@/lib/db/schema";
+import { collection } from "@/lib/db/schema";
 import { recordAudit } from "@/lib/audit/recorder";
 import { getSession } from "@/lib/auth/session";
 import {
@@ -138,23 +138,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
     ids: refs.filter(isUuid),
     slugs: refs.filter((r) => !isUuid(r)),
   });
-  const serverRefs = partition(refsOf("mcp_server"));
   const collectionRefs = partition(refsOf("collection"));
 
-  const [serverRows, collectionRows] = await Promise.all([
-    serverRefs.ids.length || serverRefs.slugs.length
-      ? db
-          .select({ id: mcpServer.id, slug: mcpServer.slug, name: mcpServer.name })
-          .from(mcpServer)
-          .where(
-            or(
-              serverRefs.ids.length ? inArray(mcpServer.id, serverRefs.ids) : undefined,
-              serverRefs.slugs.length ? inArray(mcpServer.slug, serverRefs.slugs) : undefined,
-            ),
-          )
-      : Promise.resolve([]),
+  const collectionRows =
     collectionRefs.ids.length || collectionRefs.slugs.length
-      ? db
+      ? await db
           .select({ id: collection.id, slug: collection.slug, name: collection.name })
           .from(collection)
           .where(
@@ -165,15 +153,12 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
                 : undefined,
             ),
           )
-      : Promise.resolve([]),
-  ]);
+      : [];
 
-  // Keyed by `${type}:${ref}` where ref is whatever `targetId` held (id or slug).
+  // Keyed by `${type}:${ref}` where ref is whatever `targetId` held (id or
+  // slug). Historical `mcp_server` targets stay as raw refs — the configured-
+  // endpoint generation is deleted, so there is no row to name them from.
   const resolvedTargets = new Map<string, { slug: string; name: string }>();
-  for (const s of serverRows) {
-    resolvedTargets.set(`mcp_server:${s.id}`, { slug: s.slug, name: s.name });
-    resolvedTargets.set(`mcp_server:${s.slug}`, { slug: s.slug, name: s.name });
-  }
   for (const c of collectionRows) {
     resolvedTargets.set(`collection:${c.id}`, { slug: c.slug, name: c.name });
     resolvedTargets.set(`collection:${c.slug}`, { slug: c.slug, name: c.name });

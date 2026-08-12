@@ -11,7 +11,6 @@
 import { z } from "zod";
 import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "./types";
 import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
-import { McpServerFromTemplateCreateSchema, McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
 import {
   EneoConnectionCreateSchema,
   EneoConnectionCreateShape,
@@ -126,16 +125,6 @@ import {
   setCollectionTagsCommand,
   updateCollectionCommand,
 } from "@/lib/commands/collections";
-import {
-  createTemplateServerCommand,
-  deleteMcpServerCommand,
-  listMcpServersCommand,
-  loadMcpServerCommand,
-  setMcpServerDcatCommand,
-  updateMcpServerCommand,
-  updateMcpServerParametersCommand,
-  updateMcpServerTemplateCommand,
-} from "@/lib/commands/mcp-servers";
 import {
   createEneoConnectionCommand,
   deleteEneoConnectionCommand,
@@ -346,8 +335,6 @@ import {
   ServiceUnpublishChannelSchema,
   ServiceUpdateSchema,
 } from "@/lib/schemas/service";
-import { listMcpTemplates } from "@/lib/mcp/templates/registry";
-import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
   bulkDeleteFilesCommand,
   deleteFileCommand,
@@ -379,6 +366,7 @@ import {
   setQueryTrackingCommand,
   setSourceTypeEnabledCommand,
   updateInstanceSettingsCommand,
+  setManagementDcatCommand,
 } from "@/lib/commands/instance-settings";
 import {
   createLocalUserCommand,
@@ -562,19 +550,6 @@ const SetCollectionTagsSchema = z.object(SetCollectionTagsShape);
 /** Wire shapes for the template-server ops (no schemas module export — the web
  * wizard composes these inline too). `toolOverrides` is deliberately not on the
  * wire: per-tool description metadata is UI-managed. */
-const UpdateServerParametersShape = {
-  parameterValues: z
-    .record(z.string(), z.unknown())
-    .describe("The complete desired parameter object (template-dependent shape)."),
-};
-const UpdateServerParametersSchema = z.object(UpdateServerParametersShape);
-const UpdateServerTemplateShape = {
-  templateId: z.string().min(1).max(120).describe("New template id (see list_mcp_templates)."),
-  parameterValues: z
-    .record(z.string(), z.unknown())
-    .describe("Complete parameter object for the NEW template."),
-};
-const UpdateServerTemplateSchema = z.object(UpdateServerTemplateShape);
 
 const CheckStandbyCatalogShape = {
   standbyProviderCredentialId: uuid("Candidate standby provider credential id (UUID)."),
@@ -653,36 +628,6 @@ const CatalogEntryResultSchema = z.object({
 // MCP template catalog. Lists the built-in templates the operator UI
 // provisions servers from, with each template's declared parameters, so an
 // agent knows which template kinds exist and what they require.
-const McpTemplateParamSchema = z.object({
-  key: z.string(),
-  type: z.string(),
-  label: z.string(),
-  description: z.string().nullable(),
-  required: z.boolean(),
-});
-const McpTemplateResultSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string(),
-  /** Provisioning contract kind, when the template declares one. */
-  setupKind: z.string().nullable(),
-  parameters: z.array(McpTemplateParamSchema),
-});
-function toMcpTemplateResult(t: McpTemplate): z.infer<typeof McpTemplateResultSchema> {
-  return {
-    id: t.id,
-    name: t.name,
-    description: t.description,
-    setupKind: t.setup?.kind ?? null,
-    parameters: Object.entries(t.parameters).map(([key, p]) => ({
-      key,
-      type: p.type,
-      label: p.label,
-      description: p.description ?? null,
-      required: ("required" in p ? p.required : false) ?? false,
-    })),
-  };
-}
 
 export const MANAGEMENT_OPS: ManagementOp[] = [
   // -------------------------------------------------------------------------
@@ -1193,132 +1138,20 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
   ),
 
   // -------------------------------------------------------------------------
-  // MCP servers
+  // System mounts
   // -------------------------------------------------------------------------
-  listOp(
+  bodyOp(
     {
-      name: "list_mcp_servers",
+      name: "set_management_dcat",
       resource: "mcp_servers",
-      title: "List MCP servers",
-      description: "List all MCP servers with auth mode and endpoints.",
-    },
-    (authz) => listMcpServersCommand(authz),
-  ),
-  listOp(
-    {
-      name: "list_mcp_templates",
-      resource: "mcp_servers",
-      title: "List MCP templates",
+      title: "Set management DCAT publishing",
       description:
-        "List the built-in MCP server templates the operator UI provisions servers from, each with its declared parameters (key, type, required). Reference data for understanding which template kinds exist and what they need.",
+        "Enable, update, or disable (config: null) the management mount's DCAT surface — /dcat/management/catalog (DCAT-AP-SE snapshot) and /dcat/management/feed. Deployment configuration on instance_settings; services own their own DCAT via set_service_dcat.",
     },
-    async () => {
-      // Lazy side-effect import to register the built-in templates. Done here
-      // rather than at module top level because the barrel imports this very
-      // registry (the management template), so a top-level import would cycle.
-      await import("@/mcp-templates");
-      return listMcpTemplates().map(toMcpTemplateResult);
-    },
-    z.array(McpTemplateResultSchema),
-  ),
-  argOp(
-    {
-      name: "get_mcp_server",
-      resource: "mcp_servers",
-      title: "Get MCP server",
-      description: "Fetch one MCP server (and its tool list) by slug.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    { readOnly: true },
-    (authz, s) => loadMcpServerCommand(authz, s),
-  ),
-  pathBodyOp(
-    {
-      name: "update_mcp_server",
-      resource: "mcp_servers",
-      title: "Update MCP server",
-      description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | enterprise_oauth | none), or OAuth required scopes. To change which collections a template server reaches, use update_server_parameters; to swap its template, use update_server_template.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    McpServerUpdateSchema,
-    McpServerUpdateSchema.shape,
-    {},
-    (authz, s, body) => updateMcpServerCommand(authz, s, body),
-  ),
-  pathBodyOp(
-    {
-      name: "set_mcp_server_dcat",
-      resource: "mcp_servers",
-      title: "Set MCP server DCAT publishing",
-      description:
-        "Enable, update, or disable (config: null) an endpoint's DCAT surface — /dcat/{slug}/catalog (DCAT-AP-SE snapshot for dataportal.se harvesting) and /dcat/{slug}/feed (DCAT-AP Feeds). Requires the endpoint's template to expose files (knowledge, feeds, open-eplatform, management). Enabling backfills the change feed for the endpoint's collections. dataportal.se can only harvest endpoints with auth_mode 'none'.",
-    },
-    "slug",
-    slug("MCP server slug."),
     SetMcpServerDcatSchema,
     SetMcpServerDcatSchema.shape,
     {},
-    (authz, s, body) => setMcpServerDcatCommand(authz, s, body.config),
-  ),
-  bodyOp(
-    {
-      name: "create_server_from_template",
-      resource: "mcp_servers",
-      title: "Create MCP server from template",
-      description:
-        "Provision an MCP server from a built-in template (knowledge, file-workbench, feeds, …). Get template ids and their declared parameters from list_mcp_templates; parameterValues is validated against that template's schema, and omitted model picks fall back to the deployment defaults. The new endpoint serves at /mcp/{slug} in api_key auth mode unless `auth` overrides it.",
-    },
-    McpServerFromTemplateCreateSchema,
-    McpServerFromTemplateCreateSchema.shape,
-    {},
-    (authz, input) => createTemplateServerCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_server_parameters",
-      resource: "mcp_servers",
-      title: "Update template server parameters",
-      description:
-        "Replace a template-backed server's parameterValues (e.g. which collections a knowledge server searches, or a tool toggle). Full replace, validated against the server's template schema — read the current values with get_mcp_server first and send the complete desired object. Omitted model picks fall back to the deployment defaults.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    UpdateServerParametersSchema,
-    UpdateServerParametersShape,
-    {},
-    (authz, s, body) => updateMcpServerParametersCommand(authz, s, body.parameterValues),
-  ),
-  pathBodyOp(
-    {
-      name: "update_server_template",
-      resource: "mcp_servers",
-      title: "Swap MCP server template",
-      description:
-        "Change a template-backed server's template in place (and supply the new template's parameterValues, validated against the NEW template's schema). The row id is preserved, so API-key scopes pointing at the server survive the swap.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    UpdateServerTemplateSchema,
-    UpdateServerTemplateShape,
-    {},
-    (authz, s, body) =>
-      updateMcpServerTemplateCommand(authz, s, body.templateId, body.parameterValues),
-  ),
-  argOp(
-    {
-      name: "delete_mcp_server",
-      resource: "mcp_servers",
-      title: "Delete MCP server",
-      description:
-        "Delete an MCP server (its tools are template-materialized, nothing else to clean up).",
-    },
-    "slug",
-    slug("MCP server slug."),
-    { destructive: true, confirmSummary: (s) => `Delete MCP server "${s}" and its tools.` },
-    (authz, s) => deleteMcpServerCommand(authz, s),
+    (authz, body) => setManagementDcatCommand(authz, body.config),
   ),
   // -------------------------------------------------------------------------
   // OpenWebUI pairing

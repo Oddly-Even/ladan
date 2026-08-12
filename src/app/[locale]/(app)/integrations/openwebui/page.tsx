@@ -5,7 +5,6 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan, authzFromSession } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/openwebui/connection";
-import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { loadConfig } from "@/lib/config";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listBindingsForConnection } from "@/lib/grants/target-bindings";
@@ -33,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenWebUiIntegrationPage() {
   await requireCan("manage", "McpServer");
   const t = await getTranslations("OpenWebUI.page");
-  const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
+  const connections = await listConnections();
   const publicBaseUrl = loadConfig().PUBLIC_BASE_URL;
 
   // Provisioned models per connection (DB-recorded): each grant bound to an
@@ -46,9 +45,6 @@ export default async function OpenWebUiIntegrationPage() {
     allKeys.map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
   );
   const serviceByGrant = await mapServicesByGrantIds(allKeys.map((k) => k.id));
-  const endpointByUrl = new Map(
-    servers.map((s) => [mcpEndpointFor(s.slug), { slug: s.slug, name: s.name }]),
-  );
   const provisionedByConnection = new Map<string, ProvisionedRow[]>();
   await Promise.all(
     connections.map(async (c) => {
@@ -67,9 +63,6 @@ export default async function OpenWebUiIntegrationPage() {
             stale: drift.stale,
             primaryLabel: b.targetRef,
             primaryBadge: b.modelCreated ? t("createdBadge") : undefined,
-            endpoints: b.toolServerUrls
-              .map((u) => endpointByUrl.get(u))
-              .filter((e): e is { slug: string; name: string } => e != null),
             service: owner
               ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
               : null,

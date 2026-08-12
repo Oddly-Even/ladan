@@ -17,7 +17,7 @@
  */
 import { eq, and, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { mcpServer, serviceChannel, uploadedFile } from "@/lib/db/schema";
+import { serviceChannel, uploadedFile } from "@/lib/db/schema";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
@@ -30,15 +30,7 @@ import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { fetchFileFromUrl, UrlIngestError } from "./url-ingest";
 import { loadStagedFile } from "./staged-files";
-import {
-  materializeServerToolConfigs,
-  type MaterializedToolConfig,
-} from "@/lib/mcp/templates/materialize";
-import { isFileIntakeToolKind } from "@/lib/mcp/tools/capabilities";
 import { logger } from "@/lib/logger";
-
-/** The materialized file-intake tool config — the upload path's source of truth. */
-type MaterializedIngestConfig = Extract<MaterializedToolConfig, { kind: "ingest_url" }>;
 
 /**
  * The upload surface's identity, straight from the calling tool's context:
@@ -72,59 +64,6 @@ export class McpUploadError extends Error {
     this.status = status;
     this.extra = extra;
   }
-}
-
-/**
- * Resolve the server's file-intake config from its MATERIALIZED tools — the
- * single source of truth for "does this server accept uploads" and which
- * models/TTL/cap the pipeline uses. Replaces the old template-id allowlist:
- * any server that emits the intake kind (with a resolved embedding model) now
- * accepts uploads, with zero coupling to specific template ids. Reads the
- * config off the same defs the MCP surface advertises
- * (`materializeServerToolConfigs`), so the "accepts uploads" answer can't
- * drift from the `ingest` tool the server actually exposes.
- *
- * Throws `McpUploadError` (409) when the server exposes no intake tool, or when
- * the intake tool is misconfigured (no embedding model).
- */
-async function resolveIntakeConfig(
-  slug: string,
-  server: {
-    id: string;
-    templateId: string;
-    parameterValues: Record<string, unknown> | null;
-  },
-): Promise<MaterializedIngestConfig> {
-  let configs: MaterializedToolConfig[];
-  try {
-    configs = await materializeServerToolConfigs({
-      id: server.id,
-      templateId: server.templateId,
-      parameterValues: server.parameterValues,
-    });
-  } catch (err) {
-    if (err instanceof McpUploadError) throw err;
-    // A server whose tools can't be materialized cannot accept an upload — from
-    // the client's view that's "does not accept file uploads" (409), not a
-    // server fault. Log the cause for diagnosability.
-    logger.warn({ err, slug }, "mcp upload: tool materialization failed; rejecting upload");
-    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
-  }
-  const intake = configs.find(
-    // The file-intake capability set currently contains exactly this kind
-    // (`capabilities.ts`); the kind equality both classifies and narrows.
-    (c): c is MaterializedIngestConfig => c.kind === "ingest_url",
-  );
-  if (!intake || !isFileIntakeToolKind(intake.kind)) {
-    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
-  }
-  if (!intake.embeddingModelId) {
-    throw new McpUploadError(
-      `MCP server ${slug} file intake is misconfigured (no embedding model)`,
-      409,
-    );
-  }
-  return intake;
 }
 
 export type McpUploadResult = {
@@ -269,55 +208,34 @@ async function persistMcpUpload(input: {
   const { slug } = target;
   const mime = input.mime.toLowerCase();
   const hostScoped = !sessionId;
-  // 1. Resolve the surface by the caller's scoping id. A template server has
-  //    an `mcp_server` row; a published service channel's derived runtime
-  //    endpoint has a `service_channel` row instead (its slug is the SERVICE
-  //    slug and matches no server row — the pre-pivot slug lookup 404'd every
-  //    runtime-channel ingest).
-  const [server] = await db
-    .select({
-      id: mcpServer.id,
-      templateId: mcpServer.templateId,
-      parameterValues: mcpServer.parameterValues,
-    })
-    .from(mcpServer)
-    .where(eq(mcpServer.id, target.id))
+  // 1. Resolve the surface by the caller's scoping id: a published service
+  //    channel's derived runtime endpoint (`service_channel.id`) — the only
+  //    file-intake surface. Mirror `runtimeToolDefs`' intake gating: the file
+  //    workbench exists only when a deployment-default embedding model is
+  //    registered; transcription follows the deployment default. TTL/cap fall
+  //    back to the pipeline defaults below.
+  const [channel] = await db
+    .select({ id: serviceChannel.id })
+    .from(serviceChannel)
+    .where(eq(serviceChannel.id, target.id))
     .limit(1);
-  let intake: IntakeConfig;
-  if (server) {
-    // 1b. Derive the upload capability + pipeline config from the server's
-    //     materialized tools (not a template-id allowlist). Throws 409 if the
-    //     server exposes no file-intake tool or it's misconfigured.
-    intake = await resolveIntakeConfig(slug, server);
-  } else {
-    // 1c. Runtime surface: mirror `runtimeToolDefs`' intake gating — the file
-    //     workbench exists only when a deployment-default embedding model is
-    //     registered; transcription follows the deployment default. TTL/cap
-    //     fall back to the pipeline defaults below, same as a template that
-    //     leaves them unset.
-    const [channel] = await db
-      .select({ id: serviceChannel.id })
-      .from(serviceChannel)
-      .where(eq(serviceChannel.id, target.id))
-      .limit(1);
-    if (!channel) {
-      throw new McpUploadError(`MCP server ${slug} not found`, 404);
-    }
-    const [embedding, transcription] = await Promise.all([
-      loadDefaultEmbeddingModel(),
-      loadDefaultTranscriptionModel(),
-    ]);
-    if (!embedding) {
-      throw new McpUploadError(
-        `MCP server ${slug} file intake is misconfigured (no embedding model)`,
-        409,
-      );
-    }
-    intake = {
-      embeddingModelId: embedding.id,
-      ...(transcription ? { transcriptionModelId: transcription.id } : {}),
-    };
+  if (!channel) {
+    throw new McpUploadError(`MCP server ${slug} not found`, 404);
   }
+  const [embedding, transcription] = await Promise.all([
+    loadDefaultEmbeddingModel(),
+    loadDefaultTranscriptionModel(),
+  ]);
+  if (!embedding) {
+    throw new McpUploadError(
+      `MCP server ${slug} file intake is misconfigured (no embedding model)`,
+      409,
+    );
+  }
+  const intake: IntakeConfig = {
+    embeddingModelId: embedding.id,
+    ...(transcription ? { transcriptionModelId: transcription.id } : {}),
+  };
 
   // 2. Validate MIME + size. Accept either a text-extractor MIME (chunk +
   //    embed pipeline) OR a tabular MIME (SQL-backed inspect/query path).

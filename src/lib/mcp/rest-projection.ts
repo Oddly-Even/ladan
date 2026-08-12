@@ -18,7 +18,6 @@ import { createHash } from "node:crypto";
 import { httpStatusForCode } from "@/lib/auth/oauth/types";
 import { loadConfig } from "@/lib/config";
 import { mcpJsonError, withMcpCors } from "@/lib/mcp/cors";
-import { loadMcpServerBySlug, resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
@@ -29,7 +28,6 @@ import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { loadRuntimeChannelByRef, resolveRuntimeChannelForRequest } from "@/lib/runtime/resolve";
 import { runtimeToolResolver } from "@/lib/runtime/surface";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
-import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import type { CreateMcpServerOptions } from "@/lib/mcp/server";
 import type { ApiKeyCeiling } from "@/lib/auth/api-keys";
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
@@ -88,42 +86,6 @@ export type RestProjectionContext = {
 export type RestProjectionResolution =
   | { ok: true; ctx: RestProjectionContext }
   | { ok: false; response: Response };
-
-/**
- * Resolve + authorize a slug for the REST projection. Returns an error
- * `Response` (already CORS-wrapped) for unknown / oauth / unauthorized, or the
- * resolved context on success.
- */
-export async function resolveRestProjection(
-  slug: string,
-  request: Request,
-): Promise<RestProjectionResolution> {
-  const server = await loadMcpServerBySlug(slug);
-  // Unknown slug or oauth-mode server (external or enterprise): not part of
-  // the REST surface. 404 (no auth attempt) so oauth servers can't be probed
-  // with a bearer.
-  if (!server || server.authMode === "oauth" || server.authMode === "enterprise_oauth") {
-    return { ok: false, response: mcpJsonError(404, { error: "not_found" }) };
-  }
-
-  const resolved = await resolveMcpServerForRequest(slug, request);
-  if (!resolved.ok) return { ok: false, response: authFailure(resolved.code) };
-  return {
-    ok: true,
-    ctx: {
-      surfaceId: resolved.id,
-      slug: resolved.slug,
-      name: server.name || slug,
-      description: server.description,
-      basePath: mcpEndpointFor(slug),
-      authMode: server.authMode === "none" ? "none" : "api_key",
-      apiKeyId: resolved.apiKeyId,
-      identity: resolved.identity,
-      keyCeiling: resolved.keyCeiling,
-      auditTargetType: "mcp_server",
-    },
-  };
-}
 
 /**
  * The runtime sibling: resolve + authorize a channel ref. `enterprise_oauth`

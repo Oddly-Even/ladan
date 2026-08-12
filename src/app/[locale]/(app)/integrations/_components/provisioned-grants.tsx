@@ -38,7 +38,6 @@ export type ProvisionedRow = {
   primaryBadge?: string;
   secondaryLabel?: string;
   secondaryBadge?: string;
-  endpoints: { slug: string; name: string }[];
   /** Owning service when the provisioned grant is a service channel. */
   service: ServiceRef | null;
 };
@@ -121,19 +120,6 @@ export function ProvisionedGrants({
       });
     }
     cols.push(
-      {
-        id: "endpoints",
-        header: t("endpointsHeader"),
-        cell: ({ row }) => (
-          <span className="flex flex-wrap gap-1">
-            {row.original.endpoints.map((e) => (
-              <Badge key={e.slug} variant="outline" className="font-mono text-[10px]">
-                /mcp/{e.slug}
-              </Badge>
-            ))}
-          </span>
-        ),
-      },
       {
         id: "grant",
         header: grantHeader,

@@ -63,7 +63,7 @@ const managementMount: SystemMount = {
   // template's `discoveryConfig` declared.
   exposureFor: (requested) => ({
     modes: requested ?? ["discovery"],
-    pinned: ["list_collections", "list_mcp_servers"],
+    pinned: ["list_collections", "list_services"],
   }),
 };
 

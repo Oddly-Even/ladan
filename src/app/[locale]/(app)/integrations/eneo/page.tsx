@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan, authzFromSession } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/eneo/connection";
-import { listMcpServers, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listBindingsForConnection } from "@/lib/grants/target-bindings";
 import { getProvisionDriftCommand } from "@/lib/commands/provisioning";
@@ -36,7 +35,7 @@ export default async function EneoIntegrationPage({
   const returnTo =
     requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : undefined;
   const t = await getTranslations("Eneo.page");
-  const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
+  const connections = await listConnections();
 
   // Provisioned grants per connection (DB-recorded): each grant bound to an Eneo
   // space + optional assistant, with its drift status. Resolve grant names +
@@ -48,9 +47,6 @@ export default async function EneoIntegrationPage({
     allKeys.map((k) => [k.id, { name: k.name, revoked: k.revokedAt != null }]),
   );
   const serviceByGrant = await mapServicesByGrantIds(allKeys.map((k) => k.id));
-  const endpointByUrl = new Map(
-    servers.map((s) => [mcpEndpointFor(s.slug), { slug: s.slug, name: s.name }]),
-  );
   // Probe each connection's stored key while the rows load: a connection that
   // looks configured but whose key Eneo now refuses is the failure this page
   // exists to make visible, and the service builder's destination picker would
@@ -81,9 +77,6 @@ export default async function EneoIntegrationPage({
             primaryBadge: meta?.spaceCreated ? t("createdBadge") : undefined,
             secondaryLabel: meta?.assistantName ?? undefined,
             secondaryBadge: meta?.assistantCreated ? t("assistantCreatedBadge") : undefined,
-            endpoints: b.toolServerUrls
-              .map((u) => endpointByUrl.get(u))
-              .filter((e): e is { slug: string; name: string } => e != null),
             service: owner
               ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
               : null,

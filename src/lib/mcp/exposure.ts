@@ -17,11 +17,7 @@
  * is set (management, openwebui-models) defaults to discovery with its pins;
  * everything else defaults to flat. An explicit param always wins.
  */
-import { eq } from "drizzle-orm";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
-import { getMcpTemplate } from "./templates/registry";
 import type { ToolDefinition } from "./types";
 
 export const EXPOSURE_MODES = ["flat", "discovery", "code"] as const;
@@ -105,24 +101,13 @@ export function exposureCacheKey(modes: ExposureMode[] | null): string {
  * client requested discovery explicitly on a template that declares pins.
  */
 export async function resolveExposureSettings(
-  serverId: string,
+  _serverId: string,
   requested: ExposureMode[] | null,
 ): Promise<ExposureSettings> {
-  const [row] = await db
-    .select({ templateId: mcpServer.templateId })
-    .from(mcpServer)
-    .where(eq(mcpServer.id, serverId))
-    .limit(1);
-  const template = row?.templateId ? getMcpTemplate(row.templateId) : undefined;
-  // `enabled` only controls the no-param DEFAULT; pins apply whenever
-  // discovery is active, so a template can declare pins for clients that
-  // request `?tools=discovery` explicitly (e.g. knowledge pins
-  // search_knowledge) without defaulting to discovery itself.
-  const discoveryConfig = template?.discoveryConfig;
-  const modes =
-    requested ?? (discoveryConfig?.enabled ? ["discovery" as const] : ["flat" as const]);
-  const pinned = modes.includes("discovery") ? (discoveryConfig?.pinned ?? []) : [];
-  return { modes, pinned };
+  // No per-surface configuration remains: mounts pass `exposureSettings`
+  // (their `exposureFor`), runtime channels default flat — this fallback only
+  // covers callers that supplied neither, where flat is the default.
+  return { modes: requested ?? ["flat"], pinned: [] };
 }
 
 // ---------------------------------------------------------------------------

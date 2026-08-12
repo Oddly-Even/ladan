@@ -17,11 +17,7 @@ import {
 } from "@/lib/schemas/embedding-model";
 import { CompletionModelPublicSchema } from "@/lib/schemas/completion-model";
 import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
-import {
-  CollectionWithPairedMcpSchema,
-  McpServerFromTemplateCreateSchema,
-  McpServerPublicSchema,
-} from "@/lib/schemas/mcp-server";
+import { CollectionWithPairedMcpSchema } from "@/lib/schemas/mcp-server";
 import { CrawlSourcePublicSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
@@ -275,67 +271,6 @@ registry.registerPath({
   request: { params: z.object({ slug: z.string() }) },
   responses: {
     204: { description: "Deleted" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
-  },
-});
-
-// MCP servers
-registry.registerPath({
-  method: "get",
-  path: "/api/mcp-servers",
-  summary:
-    "List every MCP server in this deployment. Returns metadata only (preview, template, endpoint) — never the bearer plaintext.",
-  security: adminAuth,
-  responses: {
-    200: {
-      description: "MCP server list",
-      content: {
-        "application/json": {
-          schema: z.object({ items: z.array(McpServerPublicSchema) }),
-        },
-      },
-    },
-    401: { description: "Missing or invalid operator session" },
-  },
-});
-
-registry.registerPath({
-  method: "post",
-  path: "/api/mcp-servers",
-  summary:
-    "Provision a template-backed MCP server. Used by upstream hosts to mint a per-tenant `file-workbench` server; the paired `knowledge` server is auto-spawned via POST /api/collections instead. Bearer is returned in plaintext exactly once.",
-  security: adminAuth,
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: McpServerFromTemplateCreateSchema } },
-    },
-  },
-  responses: {
-    201: {
-      description: "MCP server created",
-      content: { "application/json": { schema: McpServerPublicSchema } },
-    },
-    400: { description: "Validation error or unknown template" },
-    401: { description: "Missing or invalid operator session" },
-    409: { description: "Slug already taken" },
-  },
-});
-
-registry.registerPath({
-  method: "post",
-  path: "/api/mcp-servers/{id}/rotate-bearer",
-  summary:
-    "Mint a fresh bearer for an existing MCP server. The new plaintext is returned exactly once; the old bearer is rejected immediately on /mcp/{slug}.",
-  security: adminAuth,
-  request: { params: z.object({ id: z.uuid() }) },
-  responses: {
-    200: {
-      description: "Bearer rotated",
-      content: { "application/json": { schema: McpServerPublicSchema } },
-    },
-    400: { description: "Invalid id" },
     401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
   },

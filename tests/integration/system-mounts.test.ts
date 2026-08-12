@@ -98,7 +98,7 @@ describe("the management mount", () => {
     expect(names).toContain("search_tools");
     expect(names).toContain("load_tools");
     expect(names).toContain("list_collections");
-    expect(names).toContain("list_mcp_servers");
+    expect(names).toContain("list_services");
   });
 
   it("hides the control plane from a grant without the management capability", async () => {

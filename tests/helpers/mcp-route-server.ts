@@ -23,8 +23,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 
 import { DELETE, GET, OPTIONS, POST } from "@/app/mcp/[slug]/route";
-import { GET as SLUG_OPENAPI } from "@/app/mcp/[slug]/openapi.json/route";
-import { POST as SLUG_TOOL } from "@/app/mcp/[slug]/tools/[toolName]/route";
 import {
   DELETE as RUNTIME_DELETE,
   GET as RUNTIME_GET,
@@ -171,11 +169,10 @@ async function dispatch(route: Route, method: string, req: Request): Promise<Res
     return handler(req, { params });
   }
   const params = Promise.resolve({ slug: route.slug });
-  if (route.leaf === "openapi") return SLUG_OPENAPI(req, { params });
-  if (route.leaf === "tool") {
-    return SLUG_TOOL(req, {
-      params: Promise.resolve({ slug: route.slug, toolName: route.toolName }),
-    });
+  // The slug family's REST projection died with the configured-endpoint
+  // generation — only the MCP transport remains on /mcp/{slug} (mounts).
+  if (route.leaf === "openapi" || route.leaf === "tool") {
+    return new Response("not found", { status: 404 });
   }
   const handler =
     method === "GET" ? GET : method === "POST" ? POST : method === "DELETE" ? DELETE : null;

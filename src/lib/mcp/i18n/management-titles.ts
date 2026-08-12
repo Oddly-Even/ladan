@@ -54,15 +54,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   list_service_migration_inbox: "Lista migreringsinkorg för tjänster",
   migrate_eligible_services: "Importera säkra tjänster",
   // mcp-servers
-  list_mcp_servers: "Lista MCP-servrar",
-  list_mcp_templates: "Lista MCP-mallar",
-  get_mcp_server: "Hämta MCP-server",
-  update_mcp_server: "Uppdatera MCP-server",
-  set_mcp_server_dcat: "Ställ in DCAT-publicering för MCP-server",
-  create_server_from_template: "Skapa MCP-server från mall",
-  update_server_parameters: "Uppdatera mallserverns parametrar",
-  update_server_template: "Byt MCP-serverns mall",
-  delete_mcp_server: "Ta bort MCP-server",
+  set_management_dcat: "Ställ in DCAT-publicering för management-monteringen",
   // openwebui
   list_openwebui_connections: "Lista OpenWebUI-anslutningar",
   create_openwebui_connection: "Skapa OpenWebUI-anslutning",

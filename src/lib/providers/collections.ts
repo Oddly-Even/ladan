@@ -8,7 +8,7 @@
  * hand-made specialist surface an operator builds deliberately.
  */
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type DB } from "@/lib/db/client";
 import {
   collection,
   collectionEmbeddingModel,
@@ -22,10 +22,12 @@ import {
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { deleteUploadedFilesForCollection } from "@/lib/files/uploaded-files";
-import type { Executor } from "@/lib/mcp/provisioning";
 import { clearResolutionCache } from "@/lib/mcp/templates/materialize";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import type { CollectionRow } from "./types";
+
+type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+type Executor = DB | Tx;
 
 export type CreateCollectionInput = {
   slug: string;

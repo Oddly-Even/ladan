@@ -14,7 +14,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { completionModel, embeddingModel, mcpServer, uploadedFile } from "@/lib/db/schema";
+import { completionModel, embeddingModel, uploadedFile } from "@/lib/db/schema";
 import {
   createProviderCredential,
   deleteProviderCredential,
@@ -54,21 +54,6 @@ async function makeCredential() {
     label: "Test cred",
     apiKey: "sk-test-XXXX",
   });
-}
-
-/**
- * Direct insert of a template-backed server row whose `parameterValues` pin a
- * model id — the shape the usage counters scan (top-level string values that
- * look like uuids). Bypasses the create-time materialize validation on
- * purpose: only the persisted parameter values matter here.
- */
-async function insertTemplateServer(slug: string, parameterValues: Record<string, unknown>) {
-  const [row] = await db
-    .insert(mcpServer)
-    .values({ slug, name: slug, templateId: "knowledge", parameterValues })
-    .returning();
-  if (!row) throw new Error("mcp_server insert returned no row");
-  return row;
 }
 
 describe("deleteEmbeddingModel", () => {
@@ -148,28 +133,6 @@ describe("deleteEmbeddingModel", () => {
     }
   });
 
-  it("reports in_use when a template server's parameterValues pin the model", async () => {
-    const cred = await makeCredential();
-    const m = await createEmbeddingModel({
-      name: "ToolTarget",
-      providerCredentialId: cred.id,
-      modelName: "text-embedding-3-small",
-      dim: DIM,
-    });
-    await insertTemplateServer("mcp-1", {
-      collections: [],
-      file_embedding_model_id: m.id,
-    });
-
-    const result = await deleteEmbeddingModel(m.id);
-    expect(result.deleted).toBe(false);
-    if (!result.deleted && result.reason === "in_use") {
-      expect(result.usage.toolCount).toBe(1);
-    } else {
-      throw new Error("expected in_use result");
-    }
-  });
-
   it("returns not_found for an unknown id", async () => {
     const result = await deleteEmbeddingModel(UNKNOWN_ID);
     expect(result).toEqual({ deleted: false, reason: "not_found" });
@@ -194,27 +157,6 @@ describe("deleteCompletionModel", () => {
       .where(eq(completionModel.id, m.id))
       .limit(1);
     expect(reloaded).toBeUndefined();
-  });
-
-  it("reports in_use when a template server's parameterValues pin the model", async () => {
-    const cred = await makeCredential();
-    const m = await createCompletionModel({
-      name: "Pinned",
-      providerCredentialId: cred.id,
-      modelName: "gpt-4o-mini",
-    });
-    await insertTemplateServer("mcp-2", {
-      collections: [],
-      file_completion_model_id: m.id,
-    });
-
-    const result = await deleteCompletionModel(m.id);
-    expect(result.deleted).toBe(false);
-    if (!result.deleted && result.reason === "in_use") {
-      expect(result.usage.toolCount).toBe(1);
-    } else {
-      throw new Error("expected in_use result");
-    }
   });
 
   it("returns not_found for an unknown id", async () => {
@@ -304,14 +246,11 @@ describe("usage helpers", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    await insertTemplateServer("mcp-3", {
-      collections: [],
-      file_completion_model_id: m.id,
-    });
-
+    // Runtime channels take the deployment defaults — nothing pins a
+    // completion model, so usage is structurally zero.
     const single = await getCompletionModelUsage(m.id);
     const bulk = await listCompletionModelUsage();
-    expect(single.toolCount).toBe(1);
-    expect(bulk.get(m.id)?.toolCount).toBe(1);
+    expect(single.toolCount).toBe(0);
+    expect(bulk.get(m.id)?.toolCount ?? 0).toBe(0);
   });
 });

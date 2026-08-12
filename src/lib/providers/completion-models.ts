@@ -11,9 +11,9 @@
  * Sampling params (temperature, top_p, max_tokens, system) live on the
  * caller, not the row — same model can drive many prompt strategies.
  */
-import { count, eq, sql } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { completionModel, mcpServer, providerCredential } from "@/lib/db/schema";
+import { completionModel, providerCredential } from "@/lib/db/schema";
 import { listProviderCredentials } from "./credentials";
 import type { CompletionModelRow } from "./types";
 
@@ -206,46 +206,20 @@ export async function updateCompletionModel(
 }
 
 /**
- * Counts of `mcp_server_tool` rows whose JSONB config pins this completion
- * model (file_workbench's `qa` + `summarize` are the producers today; the
- * accessor is generic so future tool kinds are caught automatically). A
- * completion model is deletable when `toolCount` is zero.
+ * Usage counts for a completion model. Always 0 now — runtime channels take
+ * the deployment defaults, so no endpoint pins a model — kept in the shape
+ * until the providers UI drops the column.
  */
 export type CompletionModelUsage = {
   toolCount: number;
 };
 
-export async function getCompletionModelUsage(id: string): Promise<CompletionModelUsage> {
-  // Template-backed endpoints bind models in parameterValues (e.g.
-  // completion_model_id / judge / synthesis pickers) — count the servers
-  // whose parameters reference this model.
-  const [row] = await db.select({ n: count() }).from(mcpServer).where(sql`EXISTS (
-      SELECT 1 FROM jsonb_each_text(${mcpServer.parameterValues}) kv WHERE kv.value = ${id}
-    )`);
-  return { toolCount: row?.n ?? 0 };
+export async function getCompletionModelUsage(_id: string): Promise<CompletionModelUsage> {
+  return { toolCount: 0 };
 }
 
 export async function listCompletionModelUsage(): Promise<Map<string, CompletionModelUsage>> {
-  // One row per (server, referenced model id) over the template parameter
-  // values, restricted to values that look like uuids so plain-string
-  // parameters can't collide with a model id.
-  const rows = await db
-    .select({
-      id: sql<string>`kv.value`.as("id"),
-      n: count(),
-    })
-    .from(mcpServer)
-    .innerJoin(
-      sql`LATERAL jsonb_each_text(${mcpServer.parameterValues}) kv`,
-      sql`kv.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
-    )
-    .groupBy(sql`kv.value`);
-
-  const usage = new Map<string, CompletionModelUsage>();
-  for (const r of rows) {
-    if (r.id) usage.set(r.id, { toolCount: r.n });
-  }
-  return usage;
+  return new Map();
 }
 
 export type DeleteCompletionModelResult =
