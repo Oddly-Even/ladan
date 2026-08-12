@@ -15,8 +15,8 @@ This is the same prompt the in-app **chat preview** uses to drive a real server 
 **You usually don't have to assemble this by hand.** Ladan generates the same base prompt + the applicable add-ons automatically from the grant's resolved tool list (`src/lib/mcp/steering-prompt.ts`, injected in `src/lib/mcp/server.ts`) and delivers it three ways:
 
 - **The MCP `instructions` field at `initialize`.** A host that folds `instructions` into its system prompt gets the per-grant steering for free, reflecting the connect-time exposure (a discovery connection gains the discovery add-on, and a code-mode connection prepends a names-only tool index before the steering).
-- **Provisioning writes it into managed targets.** Publishing a service to Eneo or OpenWebUI installs the generated block (fenced by markers, so operator-authored prompt text around it survives regeneration) into the assistant / model preset. The provisioning dialog previews the block before it lands.
-- **The `get_grant_steering_prompt` management op** returns the same text for a grant + exposure, for hosts whose prompt you compose by hand.
+- **Provisioning writes it into managed targets.** Publishing a service to Eneo or OpenWebUI installs the generated block (fenced by markers, so operator-authored prompt text around it survives regeneration) into the assistant / model preset. An Eneo publication without a targeted assistant writes nothing, because there is no assistant to write into. The OpenWebUI create-model branch previews the block in the dialog before it lands. The Eneo branch does not.
+- **The `get_grant_steering_prompt` management op** returns the host-agnostic text for a grant + exposure, for hosts whose prompt you compose by hand. It is not the host-tailored variant provisioning writes into an Eneo assistant (see below), and it needs a registered completion model.
 
 Use the manual add-ons below when your host ignores `instructions` and you're composing the prompt yourself, or to understand what each generated block does.
 

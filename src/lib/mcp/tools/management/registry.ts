@@ -1461,7 +1461,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Delete Eneo connection",
       description:
-        "Delete a stored Eneo connection and its stored service key. Unprovision any grants bound to its spaces first — deleting does not tear down servers already registered in Eneo.",
+        "Delete a stored Eneo connection and its stored service key. Refused while any binding still references it (CONNECTION_HAS_BINDINGS): unpublish the owning services first. Deletion makes no call to Eneo, so anything already registered there stays.",
     },
     "id",
     uuid("Eneo connection id (UUID)."),

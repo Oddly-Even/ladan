@@ -75,7 +75,7 @@ Sources re-crawl on a schedule and a `list_recent_changes` feed answers "what's 
 
 ### 🛠️ Operate over MCP
 
-Everything an operator does in the UI is also a [management MCP server](docs/management-mcp.md) — **220+ control-plane tools** for services, channels, collections, sources, models, and users — so an agent can run Ladan itself. Curated [prompt recipes](docs/mcp-prompts.md) are authored once and projected to every client. Bring your own embedding and completion models from any OpenAI-compatible provider, track the hosting footprint separately from inference cost with built-in [storage metering](docs/storage-metering.md), and plug into AI platforms as a standard MCP/OpenAPI provider — [Eneo](docs/eneo.md) and [OpenWebUI](docs/openwebui.md) are wired up out of the box.
+Everything an operator does in the UI is also a [management MCP server](docs/management-mcp.md) — **220+ control-plane tools** for services, channels, collections, sources, models, and users — so an agent can run Ladan itself. Curated [prompt recipes](docs/mcp-prompts.md) are authored once and projected to every client. Bring your own embedding and completion models from any OpenAI-compatible provider, track the hosting footprint separately from inference cost with built-in [storage metering](docs/storage-metering.md), and plug into AI platforms as a standard MCP/OpenAPI provider. [Eneo](docs/eneo.md) and [OpenWebUI](docs/openwebui.md) ship as first-class publish destinations: store one admin credential, then publishing a service provisions the chat surface for you.
 
 <sub>📄 [Management MCP](docs/management-mcp.md) · [Prompt recipes](docs/mcp-prompts.md) · [Eneo](docs/eneo.md) · [OpenWebUI](docs/openwebui.md) · [Storage metering](docs/storage-metering.md)</sub>
 
