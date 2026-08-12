@@ -1,7 +1,8 @@
 /**
  * Ladan → Ladan round trip: collection A's documents are published through a
- * DCAT endpoint (catalog + feed served by the real route handlers on a
- * loopback socket); a `dcat` crawl source in collection B harvests them.
+ * SERVICE's DCAT surface (`/dcat/{serviceSlug}` — catalog + feed served by the
+ * real route handlers on a loopback socket, anonymous access via the service's
+ * public channel); a `dcat` crawl source in collection B harvests them.
  *
  *   1. Catalog snapshot harvest mirrors A's documents into B (one dataset
  *      document per published file, distribution = the download route).
@@ -13,12 +14,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { dataSource, mcpServer, sourceDocument } from "@/lib/db/schema";
+import { dataSource, service, sourceDocument } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { attachServiceChannel, attachServiceCollection, createService } from "@/lib/services/store";
 import { enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { persistPage } from "@/lib/indexer/persistence";
@@ -40,7 +42,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, embedding_cache,
+    sql`TRUNCATE mcp_server, service, service_channel, service_collection, api_key, api_key_collection,
+        collection, embedding_model, embedding_cache,
         provider_credential, crawl_source, crawl_run, data_source, source_document, chunk,
         uploaded_file, dcat_change RESTART IDENTITY CASCADE`,
   );
@@ -128,19 +131,22 @@ describe("dcat round trip", () => {
   it("mirrors producer documents into a consumer collection, snapshot then feed", async () => {
     routeServer = await startDcatRouteServer();
 
-    // Producer side: collection A with two documents, published via a
-    // none-auth knowledge endpoint with DCAT enabled.
+    // Producer side: collection A with two documents, published via a service
+    // with a public (none) channel and DCAT enabled on the service.
     const producer = await seedSide("kommun-a", "https://a.example.test/", "crawl");
     await publishDoc(producer, "https://a.example.test/om-oss", "Om oss", "Vi är kommun A.");
     await publishDoc(producer, "https://a.example.test/taxor", "Taxor", "Avgifter och taxor.");
-    const endpoint = await createMcpServerFromTemplate({
-      slug: "kommun-a-dcat",
-      name: "Kommun A DCAT",
-      templateId: "knowledge",
-      parameterValues: { collections: ["kommun-a"] },
-      auth: { mode: "none" },
+    const svc = await createService({ slug: "kommun-a-dcat", name: "Kommun A DCAT" });
+    await attachServiceCollection(svc.id, producer.col.id);
+    const grant = await createApiKey({
+      name: "kommun-a-dcat kanal",
+      surfaces: ["mcp"],
+      collectionIds: [producer.col.id],
     });
-    await db.update(mcpServer).set({ dcat: DCAT_CONFIG }).where(eq(mcpServer.id, endpoint.id));
+    await attachServiceChannel(svc.id, grant.id, "Publik DCAT", "direct_mcp", {
+      credentialMode: "none",
+    });
+    await db.update(service).set({ dcat: DCAT_CONFIG }).where(eq(service.id, svc.id));
 
     // PUBLIC_BASE_URL drives the IRIs/download URLs in the produced catalog —
     // they must point at the loopback server so the consumer can fetch them.

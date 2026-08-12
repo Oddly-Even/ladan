@@ -1,29 +1,27 @@
 /**
- * Caller-scoped api_key enforcement: a per-key collection + capability ceiling
- * applied at the per-request MCP server build (so MCP wire and the OpenAPI
- * projection both inherit it). Verifies, against a real `knowledge` template
- * server over collections A+B:
+ * Caller-scoped api_key enforcement on the runtime surface: the grant's
+ * collection + capability ceiling IS the tool surface (`runtimeToolResolver`
+ * derives tools from the ceiling — there is no endpoint config to intersect).
+ * Verifies:
  *
  *   - capability scope filters tools/list to the granted bundles (knowledge
  *     keeps search/browse/get; feeds is dropped unless granted);
- *   - collection scope clamps retrieval at build time — a tool whose configured
- *     collections intersect the ceiling survives (narrowed), one with a disjoint
- *     ceiling is dropped entirely;
- *   - an unscoped (legacy) key sees the full surface;
+ *   - the collection ceiling is the corpus — a feeds-tagged collection outside
+ *     the ceiling contributes no search_feeds; an empty ceiling drops every
+ *     collection-bearing tool but keeps always-on ones;
+ *   - the ceiling is tri-state at mint time (null / [] / [ids]);
  *   - creator-ceiling attenuation: a scoped minting key cannot mint a child
  *     scope broader than its own (collections or capabilities), while an
  *     operator / unscoped key can.
  */
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
+import { resourceTag } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import {
   createApiKey,
   loadApiKeyWithScope,
@@ -31,11 +29,11 @@ import {
   setApiKeyScope,
   type ApiKeyCeiling,
 } from "@/lib/auth/api-keys";
-import { createMcpServerInstance } from "@/lib/mcp/server";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import { ApiKeyCreateSchema, createApiKeyCommand } from "@/lib/commands/api-keys";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import "@/mcp-templates";
 
 const DIM = 1536;
@@ -46,7 +44,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential, resource_tag RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -65,60 +63,44 @@ async function makeEmbeddingModel() {
 }
 
 /**
- * A knowledge server over collections A+B exposing the knowledge read cluster,
- * search_feeds (the `feeds` bundle), and ask_user (always-on, ungated) — enough
- * surface to observe both the capability filter and the collection clamp.
+ * Two plain collections + one feeds-tagged collection — enough corpus to
+ * observe both the capability filter (feeds bundle) and the collection axis.
  */
-async function knowledgeServerOver(slugs: string[]): Promise<McpServerPublic> {
-  return createMcpServerFromTemplate({
-    slug: "scoped-knowledge",
-    name: "Scoped knowledge",
-    templateId: "knowledge",
-    parameterValues: {
-      collections: slugs,
-      enable_browse_documents: true,
-      enable_get_document: true,
-      enable_recent_changes: true,
-      enable_feed_search: true,
-    },
-    auth: { mode: "api_key" },
+async function seedCorpus() {
+  const model = await makeEmbeddingModel();
+  const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
+  const b = await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
+  const f = await createCollection({ slug: "f", name: "Feeds", embeddingModelId: model.id });
+  // The runtime surface carves the feed corpus out of the ceiling by the
+  // system `feeds` resource tag (surface.ts FEEDS_TAG_KEY).
+  await db.insert(resourceTag).values({
+    resourceType: "collection",
+    resourceId: f.id,
+    key: "feeds",
+    label: "Feeds",
+    kind: "system",
   });
+  return { a, b, f };
 }
 
-async function toolNamesFor(
-  server: McpServerPublic,
-  keyCeiling: ApiKeyCeiling | null,
-): Promise<string[]> {
-  const instance = await createMcpServerInstance({
-    mcpServerId: server.id,
-    ctx: {
-      mcpServerId: server.id,
-      mcpServerSlug: server.slug,
-      publicBaseUrl: "http://localhost:3001",
-      caller: null,
-    },
-    access: { apiKeyId: "11111111-1111-1111-1111-111111111111", identity: null, keyCeiling },
+async function toolNamesFor(ceiling: ApiKeyCeiling): Promise<string[]> {
+  const conn = await connectRuntimeSurface({
+    collectionIds: ceiling.collectionIds,
+    capabilities: ceiling.capabilities,
   });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await instance.connect(serverTransport);
-  const client = new Client({ name: "scope-test", version: "1.0.0" });
-  await client.connect(clientTransport);
   try {
-    const tools = await client.listTools();
+    const tools = await conn.client.listTools();
     return tools.tools.map((t) => t.name).sort();
   } finally {
-    await client.close();
+    await conn.close();
   }
 }
 
-describe("api_key caller-scope enforcement at the per-request build", () => {
-  it("an unscoped (legacy) key sees the full tool surface", async () => {
-    const model = await makeEmbeddingModel();
-    await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
-    await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
-    const server = await knowledgeServerOver(["a", "b"]);
+describe("api_key caller-scope enforcement on the runtime surface", () => {
+  it("an unrestricted (null) ceiling sees every collection's tools", async () => {
+    await seedCorpus();
 
-    const names = await toolNamesFor(server, null);
+    const names = await toolNamesFor({ collectionIds: null, capabilities: null });
     expect(names).toContain("search_knowledge");
     expect(names).toContain("browse_documents");
     expect(names).toContain("get_document");
@@ -127,13 +109,10 @@ describe("api_key caller-scope enforcement at the per-request build", () => {
   });
 
   it("a knowledge-only capability scope drops feeds, keeps the knowledge cluster + always-on tools", async () => {
-    const model = await makeEmbeddingModel();
-    const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
-    await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
-    const server = await knowledgeServerOver(["a", "b"]);
+    const { a, f } = await seedCorpus();
 
-    const names = await toolNamesFor(server, {
-      collectionIds: [a.id],
+    const names = await toolNamesFor({
+      collectionIds: [a.id, f.id],
       capabilities: ["knowledge"],
     });
     expect(names).toContain("search_knowledge");
@@ -144,41 +123,20 @@ describe("api_key caller-scope enforcement at the per-request build", () => {
   });
 
   it("granting feeds alongside knowledge re-exposes search_feeds", async () => {
-    const model = await makeEmbeddingModel();
-    const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
-    await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
-    const server = await knowledgeServerOver(["a", "b"]);
+    const { a, f } = await seedCorpus();
 
     const caps: Capability[] = ["knowledge", "feeds"];
-    const names = await toolNamesFor(server, { collectionIds: [a.id], capabilities: caps });
+    const names = await toolNamesFor({ collectionIds: [a.id, f.id], capabilities: caps });
     expect(names).toContain("search_knowledge");
     expect(names).toContain("search_feeds");
   });
 
-  it("a collection scope that intersects the server narrows (tool survives)", async () => {
-    const model = await makeEmbeddingModel();
-    const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
-    await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
-    const server = await knowledgeServerOver(["a", "b"]);
+  it("the ceiling is the corpus: a feeds collection outside it contributes no search_feeds", async () => {
+    const { a } = await seedCorpus();
 
-    const names = await toolNamesFor(server, { collectionIds: [a.id], capabilities: null });
+    const names = await toolNamesFor({ collectionIds: [a.id], capabilities: null });
     expect(names).toContain("search_knowledge");
-    expect(names).toContain("search_feeds");
-  });
-
-  it("a collection scope disjoint from the server drops every retrieval tool, keeps always-on", async () => {
-    const model = await makeEmbeddingModel();
-    await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
-    await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
-    const c = await createCollection({ slug: "c", name: "C", embeddingModelId: model.id });
-    const server = await knowledgeServerOver(["a", "b"]); // does NOT include C
-
-    const names = await toolNamesFor(server, { collectionIds: [c.id], capabilities: null });
-    expect(names).not.toContain("search_knowledge");
-    expect(names).not.toContain("browse_documents");
-    expect(names).not.toContain("get_document");
     expect(names).not.toContain("search_feeds");
-    expect(names).toContain("ask_user"); // always-on survives the clamp
   });
 });
 
@@ -197,7 +155,7 @@ describe("the collection ceiling is tri-state at mint time", () => {
     expect((await loadApiKeyWithScope(scoped.id))?.collectionIds).toEqual([a.id]);
 
     // …and the request-time ceiling carries the same distinction, which is what
-    // the tool build clamps on.
+    // the tool build derives from.
     expect((await resolveApiKeyCeiling(omitted.id)).collectionIds).toBeNull();
     expect((await resolveApiKeyCeiling(empty.id)).collectionIds).toEqual([]);
   });
@@ -218,13 +176,14 @@ describe("the collection ceiling is tri-state at mint time", () => {
     ]);
   });
 
-  it("an explicit empty ceiling clamps every collection-bearing tool away", async () => {
-    const model = await makeEmbeddingModel();
-    await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
-    const server = await knowledgeServerOver(["a"]);
+  it("an explicit empty ceiling drops every collection-bearing tool, keeps always-on", async () => {
+    await seedCorpus();
 
-    const names = await toolNamesFor(server, { collectionIds: [], capabilities: null });
+    const names = await toolNamesFor({ collectionIds: [], capabilities: null });
     expect(names).not.toContain("search_knowledge");
+    expect(names).not.toContain("browse_documents");
+    expect(names).not.toContain("get_document");
+    expect(names).not.toContain("search_feeds");
     expect(names).toContain("ask_user");
   });
 });
