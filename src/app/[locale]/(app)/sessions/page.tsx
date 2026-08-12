@@ -51,7 +51,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
     listServices(),
     authorize(),
   ]);
-  // The raw grant filter/link is a technical (/api-keys) affordance — only
+  // The raw grant filter is a technical affordance — only
   // operators who can actually open that page get it; everyone else navigates
   // by service.
   const canFilterGrants = ability.can("manage", "ApiKey");

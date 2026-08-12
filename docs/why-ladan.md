@@ -36,8 +36,8 @@ Curate a collection, tune its retrieval, run an evaluation, then expose it to ev
 duplicated work and no per-client re-indexing. One-click pairing auto-configures the host side and is
 fully reversible (unpair revokes the key and removes everything it created).
 
-_Source:_ `src/lib/mcp/tool-registry.ts`, `src/lib/mcp/server.ts`, `src/lib/mcp/rest-projection.ts`,
-`src/lib/openapi/mcp-tool-spec.ts`, `src/lib/eneo/pairing.ts`,
+_Source:_ `src/lib/runtime/surface.ts`, `src/lib/mcp/server.ts`, `src/lib/mcp/rest-projection.ts`,
+`src/lib/openapi/mcp-tool-spec.ts`, `src/lib/eneo/provision-grant.ts`,
 `src/lib/openwebui/pairing.ts`, [Integrations overview](integrations.md).
 
 ### 3. Superior knowledge retrieval

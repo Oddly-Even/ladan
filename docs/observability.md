@@ -186,7 +186,7 @@ Every mutating server action, every MCP `tools/call`, every worker job boundary,
 | `actor_kind`    | text        | `operator` \| `api-key` \| `mcp-user` \| `worker` \| `system` \| `anonymous`.                                      |
 | `actor_ref`     | text        | `user.id` (operator), `api_key.id` (api-key), `sub` claim (mcp-user), server id (anonymous), worker name (worker). |
 | `session_ref`   | text        | `Mcp-Session-Id` when applicable.                                                                                  |
-| `target_type`   | text        | `collection` \| `mcp_server` \| `uploaded_file` \| …                                                               |
+| `target_type`   | text        | `collection` \| `service_channel` \| `uploaded_file` \| …                                                          |
 | `target_id`     | text        | Row id or slug.                                                                                                    |
 | `tool_name`     | text        | `mcp.tool.call` rows only.                                                                                         |
 | `params`        | jsonb       | Redacted input, see redaction section below.                                                                       |
@@ -235,7 +235,7 @@ Lives in `src/lib/audit/types.ts` as the `AuditAction` union. Major buckets:
 - **MCP**: `mcp.tool.call`, `mcp.session.reconstitute`
 - **Files**: `file.upload.accept`, `file.workbench.authorize`, `file.workbench.delete`
 - **Worker boundaries**: `crawl.run.{start,finish}`, `file.ingest.{start,finish}`
-- **Admin mutations**: `admin.{collection,mcp_server,provider,model,crawl_source}.{create,update,delete}`
+- **Admin mutations**: `admin.{collection,service,provider,model,crawl_source}.{create,update,delete}`
 
 Sub-types (e.g. tool-add inside an MCP server update) are tagged in `params.subtype` rather than as new top-level actions, to keep the action list bounded.
 
@@ -249,7 +249,7 @@ WHERE actor_kind = 'operator' AND ts > now() - interval '24 hours'
 ORDER BY ts DESC LIMIT 100;
 
 -- All tool calls per MCP server, last 7 days
-SELECT actor_ref AS mcp_server_id, tool_name, count(*) AS calls,
+SELECT actor_ref AS api_key_id, tool_name, count(*) AS calls,
        count(*) FILTER (WHERE result = 'error') AS errors
 FROM audit_log
 WHERE action = 'mcp.tool.call' AND ts > now() - interval '7 days'
@@ -283,7 +283,7 @@ A session is the set of `query_signal` rows that share one `mcp_session_id`. Eac
 Two surfaces, both gated by `read AuditLog`:
 
 - **`/sessions`** lists sessions across all grants, filterable by grant and time window, searchable on the question text. Each row links to the session detail.
-- **A "Sessions" tab on `/api-keys/<id>`** shows the same list scoped to one grant.
+- **The `?service=` filter on `/sessions`** scopes the same list to one service's channels.
 
 The session detail is a call timeline. Each call shows the question, the retrieved sources (title plus link plus score), the groundedness, the result, and a "Full trace" link when Langfuse is configured. Per-session serving cost folds in from `usage_event` (joined on `mcp_session_id`). The model's answer prose is not copied into SQL. It lives only in the Langfuse trace.
 
@@ -291,7 +291,7 @@ Viewing a session is itself audited (`admin.sessions.view`, attributed to the op
 
 Set `SESSION_VIEWER_ENABLED=false` to hide both surfaces. The flag gates the UI only. `query_signal` keeps recording either way, since it also backs Insikter gap-mining and the personal-data explainability duty. Operators with Langfuse configured still reach the full traces there.
 
-Source: `src/lib/sessions/queries.ts`, `src/app/[locale]/(app)/sessions/`, `src/app/[locale]/(app)/api-keys/[id]/`, `src/lib/analytics/query-signal.ts`.
+Source: `src/lib/sessions/queries.ts`, `src/app/[locale]/(app)/sessions/`, `src/app/[locale]/(app)/sessions/`, `src/lib/analytics/query-signal.ts`.
 
 ---
 

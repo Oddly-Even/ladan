@@ -38,11 +38,11 @@ A chronological listing of documents recently **added** or **changed** in the kn
 - `created_at`: first indexed, the **new** signal (stable across re-crawls).
 - `indexed_at`: last content (re)index, the **updated** signal. A page re-fetched with unchanged content does **not** bump it, so an unmodified page never resurfaces in the feed.
 
-**Enable it** on a [knowledge-search MCP server](./mcp-servers.md): toggle **"Expose list_recent_changes"** on the `knowledge` template. The tool is scoped to the server's collections (and optionally to a page-type ceiling in config). No model required.
+The tool is always emitted on a service channel's [runtime endpoint](./runtime-endpoint.md) over a non-empty collection ceiling, and the grant reaches it through the `knowledge` capability. It is scoped to the ceiling's collections. There is no page-type ceiling config and no model required.
 
 Typical consumer prompts: "Vad är nytt sedan förra veckan?", "Visa sidor som ändrats senaste månaden", "What changed in the policy collection recently?".
 
-Source: `src/lib/mcp/tools/list-recent-changes.ts`. Template toggle in `src/mcp-templates/knowledge.ts`.
+Source: `src/lib/mcp/tools/list-recent-changes.ts`. Emission in `src/lib/runtime/surface.ts`.
 
 ### `search_knowledge` with recency: "what's new _about X_"
 
@@ -58,7 +58,7 @@ The two compose: `sort: "recency"` with a `date_from` window is "what's new abou
 A monitoring deployment typically:
 
 1. Adds the external sources to watch, each with a refresh interval matched to how often it actually changes.
-2. Exposes a `knowledge` MCP server over those collections with **list_recent_changes** enabled.
+2. Publishes a service over those knowledge spaces. Its channel's runtime endpoint includes `list_recent_changes` for any grant with the `knowledge` capability.
 3. Lets the consuming assistant poll the feed ("what changed this week?") and drill into topics with `search_knowledge sort=recency`.
 
 There is no separate alerting/subscription layer. Monitoring is pull-based through these tools. The crawl runs and per-page outcomes are visible to operators in the source detail view and the [audit log](./observability.md).

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("ApiKeys.matrix");
+  const t = await getTranslations("Services.matrix");
   return { title: t("metaTitle") };
 }
 
@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function AccessMatrixPage() {
   await requireCan("manage", "ApiKey");
-  const t = await getTranslations("ApiKeys.matrix");
+  const t = await getTranslations("Services.matrix");
 
   const [grants, collections] = await Promise.all([listApiKeys(), listCollections()]);
   const deliveries = grants.filter((g) => g.revokedAt === null);

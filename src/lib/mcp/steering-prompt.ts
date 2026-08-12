@@ -12,7 +12,7 @@
  * that doc.
  *
  * The output drives two surfaces from one source:
- *   - the copy-paste panel on the grant + Eneo surfaces (operator pastes it), and
+ *   - the copy-paste blocks on the service + Eneo surfaces (operator pastes it), and
  *   - the MCP `instructions` field at `initialize` (`src/lib/mcp/server.ts`), so
  *     hosts that read it get the steering with no copy-paste.
  *

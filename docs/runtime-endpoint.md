@@ -1,8 +1,8 @@
 # Runtime endpoints
 
-A published service channel serves its own MCP endpoint at `/mcp/runtime/{channelRef}`. The tool surface behind that URL is **derived at request time**, not configured. There is no `mcp_server` row for it, no template, and no per-endpoint tool toggles.
+A published service channel serves its own MCP endpoint at `/mcp/runtime/{channelRef}`. The tool surface behind that URL is **derived at request time**, not configured. There is no endpoint row, no template, and no per-endpoint tool toggles — this is the only endpoint an integration installs.
 
-This is the endpoint an integration installs. Configured endpoints (`/mcp/{slug}`) remain for the management control plane and for hand-made anonymous surfaces.
+The `/mcp/{slug}` family serves exactly the code-registered **system mounts**: `/mcp/management` (the control plane) and `/mcp/grounding` (the date/org grounding tool over the instance settings), plus the derived `/mcp/openwebui-admin/{connectionId}` surface. See [Management MCP](./management-mcp.md).
 
 ## Derivation chain
 
@@ -15,15 +15,13 @@ channelRef  ->  service_channel  ->  api_key (grant)  ->  service policy  ->  to
 1. **`channelRef` to channel.** `service_channel.channel_ref` is an opaque, URL-safe token. It is not the row's uuid, so the URL leaks no internal identifier and a channel can be re-pointed without exposing key material.
 2. **Channel to grant.** `service_channel.api_key_id` carries a global unique index, so a grant belongs to at most one channel and the channel to grant lookup is total.
 3. **Grant to ceiling.** The grant owns the collection ceiling, the capability set, and any ABAC bindings. Authorization lives entirely on the grant. The endpoint itself performs no access check of its own.
-4. **Ceiling to tools.** `runtimeToolResolver` materializes the full read cluster over the ceiling's collections through `buildToolDefinitions`, the same pipeline the templates use. Capability filtering and read-only filtering happen downstream in `createMcpServerInstance`, unchanged.
+4. **Ceiling to tools.** `runtimeToolResolver` materializes the full read cluster over the ceiling's collections through `buildToolDefinitions`, the one pipeline every surface shares. Capability filtering and read-only filtering happen downstream in `createMcpServerInstance`.
 
 The consequence operators care about: a service with five knowledge spaces exposes **one** URL and **one** tool surface, regardless of how many embedding models those spaces span.
 
 ## The bearer must be the channel's own grant
 
-On an `api_key` channel, the presented bearer has to resolve to `service_channel.api_key_id`. Any other valid grant is rejected with the same `invalid_token` response a garbage token gets, so the endpoint is not an oracle for which grants exist.
-
-This tightens the older posture, where any grant with the `mcp` surface authenticated against any `api_key` endpoint and saw its own ceiling. A runtime URL is bound to one credential.
+On an `api_key` channel, the presented bearer has to resolve to `service_channel.api_key_id`. Any other valid grant is rejected with the same `invalid_token` response a garbage token gets, so the endpoint is not an oracle for which grants exist. A runtime URL is bound to one credential.
 
 ## Surface identity
 
@@ -33,7 +31,7 @@ This tightens the older posture, where any grant with the `mcp` surface authenti
 - File-workbench storage keys are `mcp/{channelId}/{sessionId}/...` and `uploaded_file.mcp_server_id` holds the channel id, so uploads and ingest work on this surface.
 - Discovery mode namespaces its per-session loaded-tool set in Redis under the same id.
 
-The public completion chat keeps its all-zeros sentinel id, because that surface is read-only and stores nothing.
+The public completion chat keeps its all-zeros sentinel id, because that surface is read-only and stores nothing. The system mounts use stable, deployment-independent surface ids for the same attribution.
 
 ## Configuration is deployment-wide
 
@@ -44,51 +42,94 @@ Either model may be absent. The surface degrades by omitting the tools that need
 | Missing model               | Tools omitted                                                                          |
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | Completion                  | `deep_retrieve`, `overview`, `research`, and `qa` / `summarize` over uploaded files    |
-| Transcription               | `ingest_audiofiles` and the transcript read tools                                      |
+| Transcription               | `ingest_urls`'s audio intake and the transcript read tools                             |
 | Embedding (default)         | the whole ephemeral file workbench                                                     |
 | Helper completion (default) | nothing omitted — `overview` / `research` / file `qa` run without groundedness scoring |
 
-Groundedness scoring on the runtime surface rides on the deployment's **helper-default** completion model (the template generation's per-endpoint groundedness pins and sampling percent have no runtime counterpart): registered ⇒ the synthesis tools score every report; absent ⇒ they run unscored.
+Groundedness scoring rides on the deployment's **helper-default** completion model: registered ⇒ the synthesis tools score every report; absent ⇒ they run unscored. There is no per-surface groundedness pin and no sampling percentage.
 
 `RuntimeToolModels` in `src/lib/runtime/policy.ts` is the seam a per-service runtime profile plugs into later. Resolve it from the service row instead of the deployment and nothing downstream changes.
 
-Corpus-free kinds do not depend on the collection set, so a collection-less service (dataportal, file workbench, audio) still serves its declared activity. `ask_user` and `get_chat_grounding` are emitted on every channel (capability-exempt; grounding reads the instance settings, since a channel has no template parameters). The dataportal trio (`search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`) is emitted for every surface and dropped downstream from channels whose service does not declare the `dataportal` capability. Parity with the template surface is pinned by `tests/integration/runtime-surface-parity.test.ts` and `tests/integration/runtime-surface-equivalence.test.ts`.
+Corpus-free kinds do not depend on the collection set, so a collection-less service (dataportal, file workbench, audio) still serves its declared activity. `ask_user` and `get_chat_grounding` are emitted on every channel (capability-exempt; grounding reads the instance settings). The dataportal trio (`search_dataportal`, `get_dataportal_dataset`, `find_dataportal_organisations`) is emitted for every surface and dropped downstream from channels whose service does not declare the `dataportal` capability.
+
+## Tool descriptions carry their scope
+
+Tool names are **not** namespaced across separate server connections — that is the MCP host's job. Two mechanisms keep a model on the right surface with zero operator effort:
+
+- **Corpus-scoped retrieval descriptions.** The retrieval tools (`search_knowledge`, `deep_retrieve`, `overview`, `research`, `browse_documents`, `list_recent_changes`, `list_datasets`) get a deterministic suffix naming the collections in scope and, when set, each collection's **audience description** — e.g. _(Searches the "Bygglov" collection. Bygglov: Svar på frågor om bygglov och detaljplaner.)_. This is the model's tool-**selection** signal. The suffix is capped (~400 chars) and clipped per collection. Richer scope data (example questions, freshness, document counts) stays in the `what_i_can_help_with` tool.
+- **Channel-scoped file tools.** A client connected to two upload-capable channels sees two `ingest_urls` (and two `qa`, `summarize`, …). Each channel's file-tool descriptions carry a channel-specific suffix reminding the model that _a file is only visible to the channel it was ingested on_, and a `file_id` is scoped to its `(channel, session)` — calling `qa` on the wrong channel returns a corrective error that names _this_ channel without confirming whether the id exists elsewhere.
+
+A tool's **title** (the human-readable display label, distinct from the wire `name`) is rendered in the deployment's default locale, set by `MCP_DEFAULT_LOCALE` (`sv` | `en`, default `sv`). Titles only — tool **descriptions** stay English, the primary tool-selection signal the LLM reads. The catalog lives in `src/lib/mcp/i18n/tool-titles.ts`; add a Swedish title there when introducing a new tool kind.
+
+The MCP `initialize` response's `instructions` field carries a per-grant **assistant steering prompt** generated from the resolved, capability-filtered tool list — see [Consuming servers](./consuming-servers.md).
+
+Source: `src/lib/mcp/templates/materialize.ts` (`buildCorpusScopeSuffix`, `buildServerScopeSuffix`), `src/lib/mcp/tools/session-files/authorize.ts`, `src/lib/mcp/i18n/tool-titles.ts`.
+
+## Tool exposure (`?tools=`)
+
+How the resolved tools are _presented_ is the client's connect-time choice, carried in the URL's `?tools=` param — not a stored property. Three modes:
+
+- `flat` (default on channels): every resolved tool is listed up front. Broadest client compatibility.
+- `discovery` (`?tools=discovery`): the surface exposes only `search_tools` + `load_tools` and the model loads tools on demand. The model calls `search_tools` with keywords and gets a BM25-ranked shortlist; the top matches are activated in place (one hop less than search → load → call, which weak models reliably fail). `load_tools` activates by exact name. Either path fires `notifications/tools/list_changed`. A no-match query returns a browsable catalog digest instead of a dead end. The loaded set persists in Redis keyed by `Mcp-Session-Id` (60-minute TTL), so the stateless reconstitute path re-enables the same tools on a rebuilt instance.
+- `code` (`?tools=code`): the surface exposes `search_docs` + `run_code` instead — the model reads the tools' TypeScript signatures and orchestrates them by writing sandboxed JS. The most token-efficient surface for a large tool set. See [Code mode](./codemode.md).
+
+Modes combine with a comma (`?tools=flat,code` serves both surfaces). The pair `flat,discovery` is rejected, and any invalid value is an HTTP 400 rather than a silent fallback. The `management` mount declares discovery as its bare-URL default (with `list_collections` + `list_services` pinned so a fresh session is not empty); the param overrides it.
+
+Source: `src/lib/mcp/exposure.ts`, `src/lib/mcp/discovery.ts`, `src/lib/mcp/code-mode.ts`, `src/lib/mcp/system-mounts.ts`.
+
+## The `ask_user` tool
+
+`ask_user` is emitted on every channel (capability-exempt) and lets the model **ask the user a multiple-choice question** when it needs their input to proceed — disambiguate a request, confirm an action, or have them choose among options — instead of guessing.
+
+- **Input**: `question` (≤500 chars), `options` (1 to 8 `{ label, value, description? }`), `allowOther` (default `true`, shows a free-text field), and a `selected` field used when the MCP Apps card re-invokes with the user's pick.
+- **Rendering**: the tool picks the best surface per client at call time:
+  1. **MCP elicitation** (preferred, core spec). When the client declared the `elicitation` capability at `initialize`, the tool sends an `elicitation/create` request and the client renders a native form. Over HTTP this requires the session to run in **SSE response mode**, which the route enables automatically for elicitation-capable clients.
+  2. **MCP Apps card**: hosts that support the Apps extension render an interactive card of option buttons. The card carries the live wire name, so a namespace-prefixed tool still re-invokes correctly.
+  3. **Plain text**: any other host reads the question + options as a text list.
+- **HTTP transport note**: a server→client elicitation roundtrip cannot traverse a JSON-response POST, so the route flips a session to SSE response mode **only** when the client declared `elicitation` at `initialize`. The stateless SSO reconstitute path cannot hold a pending roundtrip, so those clients always get the card / text fallback.
+- **No backend dependency**: the model supplies all content.
+
+Source: `src/lib/mcp/tools/ask-user.ts`, `src/mcp-apps/ask-user/view.ts`, `src/lib/mcp/streamable-http-handler.ts`.
 
 ## Auth modes
 
 A channel carries a `credential_mode`, set at publish time from the destination choice:
 
-- **`api_key`**: the integration installs the channel's bearer. This mode also serves the REST/OpenAPI projection at `/mcp/runtime/{channelRef}/openapi.json` and `/mcp/runtime/{channelRef}/tools/{name}`, for OpenAPI tool-server hosts such as OpenWebUI.
-- **`enterprise_oauth`**: the destination brokers per-user tokens against Ladan's embedded authorization server. The channel URL is the OAuth audience. The channel's grant supplies the ceiling and the ABAC bindings, narrowed per verified identity. `mcp_server.grant_id` plays no role for channels. A nullable `service_channel.required_scopes` carries the same tri-state as endpoints had: NULL inherits `OAUTH_DEFAULT_SCOPES`, an explicit empty array skips the scope check.
+- **`api_key`**: the integration installs the channel's bearer. This mode also serves the REST/OpenAPI projection (below).
+- **`enterprise_oauth`**: the destination brokers per-user tokens against Ladan's embedded authorization server. The channel URL is the OAuth audience. The channel's grant supplies the ceiling and the ABAC bindings, narrowed per verified identity. A nullable `service_channel.required_scopes` is tri-state: NULL inherits `OAUTH_DEFAULT_SCOPES`, an explicit empty array skips the scope check. See [Enterprise SSO](./oauth.md).
 - **`none`**: an anonymous public channel (the `public_mcp` publish destination). No credential is required, and a presented bearer is ignored rather than validated, so the endpoint never acts as a token oracle. The channel's grant exists purely as the enforcement row supplying the ceiling: its bearer is never revealed, rotation is refused, and revoking it is the kill switch. Publishing is gated on every attached knowledge space's high-water sensitivity being `public` and on the service declaring no session-intake capability (`file_workbench`, `audio`, `ingest`). Serves the REST/OpenAPI projection, stateless-only.
 
-`enterprise_oauth` channels return 404 on the REST projection paths, mirroring the configured-endpoint gate: an OAuth surface must not be probeable with a static bearer.
+`enterprise_oauth` channels return 404 on the REST projection paths: a per-user SSO surface must not be probeable with a static bearer.
 
-## Exceptions
+## OpenAPI tool-server projection
 
-Two surfaces stay on `/mcp/{slug}`:
+A channel is also exposed as an **OpenAPI tool server**, the surface OpenWebUI (and any OpenAPI tool-server host) consumes. It is a second _protocol projection_ of the same channel, not a separate object. Two routes:
 
-- **`/mcp/management`**: the privileged control plane. It is deployment infrastructure, not a service outcome, and it is reached on the capability axis rather than a collection ceiling.
-- **`none`-auth endpoints**: fully open, anonymous surfaces. They need no grant, so there is nothing for a channel to derive from. Treat these as a specialist exception, created by hand.
+- `GET /mcp/runtime/{channelRef}/openapi.json`: an **OpenAPI 3.1** document, one `POST /tools/{name}` operation per projected tool. Each operation's request body is the tool's JSON Schema. The response is `text/markdown`: the tool's `CallToolResult` flattened to its readable text — the `structuredContent` and `_meta` channels are dropped (OpenWebUI feeds the whole body straight back to the model and renders no citations from OpenAPI tool servers).
+- `POST /mcp/runtime/{channelRef}/tools/{name}`: runs the tool through the same in-process path the MCP wire uses. Every call writes an `mcp.tool.call` audit row (`params.transport = "openapi"`, `target_type = "service_channel"`).
 
-`runtime` is a reserved endpoint slug. The slug minting path refuses it so a configured endpoint can never shadow the runtime route. Next's App Router resolves the static `runtime` segment before the `[slug]` segment, and a route test pins both behaviors.
+**Which channels project.** `api_key` (bearer = the channel's grant) and `none` (anonymous, stateless-only). `enterprise_oauth` channels 404. The derived `/mcp/openwebui-admin/{connectionId}` surface projects the same way.
 
-## Reserved and shared machinery
+**Tool projection classes (`restProjectionForKind`).** Each tool kind is one of:
 
-Both endpoint families run through one transport shell, `src/lib/mcp/streamable-http-handler.ts`. It owns the session map, the idle sweep, the stateless reconstitute path, the elicitation gate, tracing, audit, and the `WWW-Authenticate` mapping. A route contributes only its `resolve` function.
+- **`stateless`**: pure request/response (`search_knowledge`, `get_chat_grounding`, browse/get, recent changes, e-services, feeds). Projects on any projected channel.
+- **`session`**: file-workbench (`ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`, table tools). A stateful multi-call flow keyed on a session id. **Projects on `api_key` channels only**, with the session derived from OpenWebUI's per-chat `X-Session-Id` header, **namespaced by the api key** (`sha256(apiKeyId:X-Session-Id)`) so one caller's chat can't reach another's files. A session tool called with no `X-Session-Id` returns `400`. `none` channels omit session tools entirely.
+- **`excluded`**: never projected. `ask_user` (needs elicitation), `management_op` (the privileged control plane), and, as a revisitable curation choice, `deep_retrieve` / `overview` (heavy multi-hop loops that emit `notifications/progress`).
+
+The projection flattens any discovery or code exposure to the full tool list. OpenWebUI calls user-configured tool servers from the browser, so Ladan's CORS allow-lists `X-Session-Id` (and `Authorization`) and the host must be browser-reachable. Going OpenAPI moves the surface out from behind a host's admin gate — the grant's ceiling is the access-control boundary, not defense-in-depth.
+
+Source: `src/app/mcp/runtime/[channelRef]/openapi.json/route.ts`, `src/app/mcp/runtime/[channelRef]/tools/[toolName]/route.ts`, `src/lib/mcp/rest-projection.ts`, `src/lib/mcp/tools/tool-metadata.ts` (`restProjectionForKind`).
+
+## Shared machinery
+
+Both families — the mounts on `/mcp/{slug}` and the channels on `/mcp/runtime/{channelRef}` — run through one transport shell, `src/lib/mcp/streamable-http-handler.ts`. It owns the session map, the idle sweep, the stateless reconstitute path, the elicitation gate, tracing, audit, and the `WWW-Authenticate` mapping. A route contributes only its `resolve` function.
 
 Sessions are keyed by `apiKeyId + exposure + sessionId` across both families. A session minted on one surface and replayed against another returns 404, because the cached entry records the surface that owns it.
 
-Audit rows from a runtime channel carry `target_type = "service_channel"` and `target_id = service_channel.id`. `audit_log.target_type` is a free string, so this needs no schema change.
+Audit rows from a runtime channel carry `target_type = "service_channel"` and `target_id = service_channel.id`.
 
-## Moving an existing deployment
+## Upgrading past the endpoint generation
 
-Ladan is pre-production, so there is no data migration for provisioning bindings. What an existing deployment has to do once:
+The configured-endpoint generation (`mcp_server` rows, templates, the `/mcp-servers` and `/api-keys` pages) is removed. Migration `0166` drops the table behind a guard: if any `mcp_server` row remains, the migration **refuses with an error** naming the fix — check out the previous release, adopt the deliveries via the service migration inbox (or delete the endpoints deliberately), then upgrade. On an adopted deployment nothing else changes: channel bearers are untouched, managed integrations were re-pointed to their runtime URLs by the adoption sync, and stale provisioning fingerprints clear on the next sync.
 
-1. **Managed channels** (published to OpenWebUI or Eneo): re-run the channel's sync from its service page. The provisioner registers the new runtime URL and removes nothing else. Until you do, the integration keeps calling the old configured endpoint, which still answers.
-2. **Direct-MCP channels**: the credential reveal now shows the runtime URL. Re-point the client at it. The bearer is unchanged, so nothing has to be rotated.
-3. **Stored provisioning fingerprints** all read stale after the upgrade. That is the correct signal: the installed URL really did change. A sync clears it.
-
-Configured endpoints keep working throughout. Nothing is deleted by upgrading.
-
-Source: src/lib/runtime/, src/lib/mcp/streamable-http-handler.ts, src/app/mcp/runtime/, docs/services.md, docs/access-model.md
+Source: src/lib/runtime/, src/lib/mcp/streamable-http-handler.ts, src/app/mcp/runtime/, src/lib/mcp/system-mounts.ts, docs/services.md, docs/access-model.md

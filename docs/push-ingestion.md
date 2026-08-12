@@ -12,7 +12,13 @@ A **push source** is a `data_source` of kind `push` inside a collection. Create 
 
 **Push is disabled by default.** It is a poweruser feature: an admin enables it under Settings > Sources (`set_source_type_enabled` over the management MCP) before push sources can be created. The switch gates creation only — existing push sources keep ingesting when the type is later disabled. Source: `src/lib/instance-settings/source-types.ts`.
 
-Authentication is an **API key bearer** whose surfaces include `rest` (the REST data plane). Data-source scoping is per key: a key with no `api_key_data_source` rows reaches every push source, and a key with rows reaches exactly those sources (operator UI: the key's detail page, or `PUT /api/api-keys/{id}/data-sources`). The mutating endpoints (upsert, bulk, file, delete, sync) also require the **`ingest` capability** in the key's capability ceiling: a capability-scoped key without `ingest` gets `403` on writes. A key with no capability scope passes (every implicit bundle). The status endpoint is read-only and needs no capability, so a monitoring-only grant can poll progress. The grant the push source page mints comes pre-seeded with `ingest`.
+Authentication is an **API key bearer** whose surfaces include `rest` (the REST data plane). Data-source scoping is per key: a key with no `api_key_data_source` rows reaches every push source, and a key with rows reaches exactly those sources (the `set_api_key_data_sources` management op, or `PUT /api/api-keys/{id}/data-sources`). The mutating endpoints (upsert, bulk, file, delete, sync) also require the **`ingest` capability** in the key's capability ceiling: a capability-scoped key without `ingest` gets `403` on writes. A key with no capability scope passes (every implicit bundle). The status endpoint is read-only and needs no capability, so a monitoring-only grant can poll progress. The grant the push source page mints comes pre-seeded with `ingest`.
+
+A service channel can also take push intake directly: **REST intake** on an `api_key`
+channel (`set_service_channel_rest_intake`) adds the `rest` surface to the channel's
+grant and assigns the chosen push sources, so one credential both serves the MCP tools
+and receives pushed content. The sources must feed collections the service declares.
+See [Services](./services.md).
 
 ## Ingestion is asynchronous
 

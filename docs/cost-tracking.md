@@ -23,24 +23,24 @@ Two windows are in play, and they answer different questions. The split lives in
 - **`/costs` KPIs**: total (with the month-over-month delta), one-time (capex), ongoing (opex), and top feature, over the selected period.
 - **`/costs`, "Cost & cap by scope"**: spend per model-kind scope with cap editing for `manage Usage` operators. Always rolling-30-day so it lines up with the caps.
 - **`/costs`, "Cost by feature"**: spend grouped by the internal feature that incurred it (see below) over the selected period, with a one-time vs ongoing (capex vs opex) split, plus an on/off toggle and an optional cap on each of the four optional features. Cap progress stays rolling-30-day.
-- **`/costs`, "Cost by access"**: rolling-30-day cost per credential (`api_key`), with a `YTA` (surface · grant) column and a share-of-total bar. Everything not attributed to a grant (indexing, evaluations, internal jobs) folds into a synthetic **Intern · drift** row so the section sums to the deployment total. Grant rows link to the credential on `/api-keys`; the lever is the grant's own model and cap config there.
+- **`/costs`, "Cost by access"**: rolling-30-day cost per credential (`api_key`), with a `YTA` (surface · grant) column and a share-of-total bar. Everything not attributed to a grant (indexing, evaluations, internal jobs) folds into a synthetic **Intern · drift** row so the section sums to the deployment total. Channel rows link to their owning service; the levers are the deployment-default models and the cost caps.
 - **`/costs`, Export CSV**: downloads the three breakdown tables for the selected period as one CSV (`kostnader-<period>.csv`). Amounts stay per-currency, dot-decimal so any spreadsheet parses them.
 - **Management MCP**: `list_cost_caps`, `set_cost_cap`, `delete_cost_cap`, `list_feature_settings`, `set_feature_setting`.
-- Collection and MCP-server detail pages keep their scoped rolling-30-day usage tables.
+- Collection and service detail pages keep their scoped rolling-30-day usage tables.
 
 ## Cost by feature
 
 Every `usage_event` row carries a `call_phase` (the closed enum in `src/lib/usage/types.ts`). Phases are folded into operator-facing **features** by the pure mapping in `src/lib/usage/features.ts`, so spend can be sliced by what the AI was doing rather than only by model kind.
 
-| Feature           | Capex/opex | What it covers                                                                          | Toggleable |
-| ----------------- | ---------- | --------------------------------------------------------------------------------------- | ---------- |
-| `indexing`        | capex      | Building the corpus: crawl/file/push/migrate embeddings, file transcription             | no         |
-| `retrieval`       | opex       | End-user serving: search, qa, summarize, overview, deep-research, rerank, endpoint chat | no         |
-| `operator-assist` | opex       | The ✨ helper drafts, the space-setup and gap-remediation assistants                    | yes        |
-| `insights`        | opex       | The daily gap-mining job (clustering embeddings + cluster labeling)                     | yes        |
-| `evaluations`     | opex       | Eval-run judges (faithfulness + answer quality)                                         | no         |
-| `playground`      | opex       | The operator MCP-testing sandbox chat                                                   | yes        |
-| `groundedness`    | opex       | Optional per-answer verification on qa/overview/deep-research                           | yes        |
+| Feature           | Capex/opex | What it covers                                                                            | Toggleable |
+| ----------------- | ---------- | ----------------------------------------------------------------------------------------- | ---------- |
+| `indexing`        | capex      | Building the corpus: crawl/file/push/migrate embeddings, file transcription               | no         |
+| `retrieval`       | opex       | End-user serving: search, qa, summarize, overview, deep-research, rerank, playground chat | no         |
+| `operator-assist` | opex       | The ✨ helper drafts, the space-setup and gap-remediation assistants                      | yes        |
+| `insights`        | opex       | The daily gap-mining job (clustering embeddings + cluster labeling)                       | yes        |
+| `evaluations`     | opex       | Eval-run judges (faithfulness + answer quality)                                           | no         |
+| `playground`      | opex       | The operator MCP-testing sandbox chat                                                     | yes        |
+| `groundedness`    | opex       | Optional per-answer verification on qa/overview/deep-research                             | yes        |
 
 Capex is the one-time `indexing` feature; opex is everything else. Grant attribution (`api_key_id` on `usage_event`) is set on serving paths only (the MCP wire); indexing, insights, eval, helper, and playground rows carry no grant.
 

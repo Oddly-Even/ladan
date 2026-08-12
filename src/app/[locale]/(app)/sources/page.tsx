@@ -225,7 +225,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     return tagOptions.some((o) => o.value === v) ? v : "all";
   })();
   // ?kind=manual_upload is the Uppladdningar tab's address (uploads have no
-  // spoke page), not a filter — mirrors the ?type= tab on /mcp-servers. Any
+  // spoke page), not a filter. Any
   // other kind value is ignored; the view switcher owns type navigation.
   const uploadView = firstParam(params.kind) === "manual_upload";
   const statusFilter = (() => {

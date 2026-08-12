@@ -200,7 +200,7 @@ export function ListFilterControls({
     setValues(resetValues);
     // Reset clears only what the filterbar owns (search + facets + page). View
     // state — sort, grouping, tab params like ?kind= on /sources or ?type= on
-    // /mcp-servers — is not the filterbar's to clear.
+    // other pages — is not the filterbar's to clear.
     lastPushedRef.current = "";
     const params = new URLSearchParams(searchParams.toString());
     params.delete("q");

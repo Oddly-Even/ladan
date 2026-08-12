@@ -40,7 +40,7 @@ if (process.env.NODE_ENV === "production") {
 if (!process.argv.includes("--yes")) {
   console.error(
     "reset-content: this wipes ALL content (collections, sources, documents, grants, " +
-      "endpoints, usage, audit) and keeps only users + model providers + instance settings.\n" +
+      "services, usage, audit) and keeps only users + model providers + instance settings.\n" +
       "Re-run with --yes to confirm.",
   );
   process.exit(1);

@@ -35,7 +35,7 @@ import {
  * Palette sections mirror the sidebar groups, in the same order (shared
  * `nav.ts` data). The Integrations submenu is flattened into its parent
  * group's section, and the palette-only extras ride with System — the
- * Åtkomstmatris belongs beside the /api-keys entry it drills into.
+ * Åtkomstmatris belongs beside the services entries it drills into.
  */
 const SECTIONS: { groupKey: string; entries: NavEntry[] }[] = [
   { groupKey: "services", entries: TOP_LEVEL },

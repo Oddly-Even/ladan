@@ -61,11 +61,11 @@ A grant has an integrity level, its `authority_floor`. `search_knowledge` return
 content at or above it. Untiered rows coalesce to `draft` so a floor admits or rejects
 them deterministically.
 
-Set the floor on the `search_knowledge` tool config (the `authority_floor` template
-parameter). The LLM caller raises the floor per query through `filters.authority_floor`
-but never lowers it below the operator's setting. A subject raises its own integrity
-level, it does not lower it. Session-file hits carry no tier and drop out when a floor
-is set.
+The floor is set per query by the LLM caller through `filters.authority_floor`. A
+subject raises its own integrity level, it does not lower it. Session-file hits carry
+no tier and drop out when a floor is set. There is currently no operator-set floor on
+the runtime surface — the per-endpoint `authority_floor` parameter died with the
+template generation; a per-service floor is a candidate service-policy field.
 
 ## Answer integrity (low-water-mark) and mixing
 

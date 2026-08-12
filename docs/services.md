@@ -10,7 +10,7 @@ An operator manages five questions on the service:
 4. **Channels** — where users can reach it.
 5. **Quality** — whether the service is healthy, grounded, and useful.
 
-Collections, sources, grants, endpoints, and integrations remain reusable building blocks. Their registries are available for advanced administration and troubleshooting, but they are not the primary workflow.
+Collections, sources, grants, and integrations remain reusable building blocks. The collection and source pages stay available for advanced administration and troubleshooting, but they are not the primary workflow. Grants are hidden enforcement, inspected on the service page and `/services/matrix`.
 
 Source: `src/lib/services/**` (including `lifecycle.ts`, `migration.ts`, `document-stats.ts`, `query-stats.ts`, and `capability-groups.ts`), `src/lib/commands/services.ts`, `src/lib/schemas/service.ts`, and `src/app/[locale]/(app)/services/**`.
 
@@ -131,7 +131,7 @@ Destructive guards on shared infrastructure:
 - A collection cannot be deleted while any service declares it as knowledge (`COLLECTION_SERVICE_ATTACHED`).
 - An integration connection cannot be deleted while any grant binding remains on it (`CONNECTION_HAS_BINDINGS`); the error lists the affected services and standalone grants.
 
-Source and MCP-endpoint changes stay allowed, but their pages warn with the affected services first.
+Source changes stay allowed, but their pages warn with the affected services first.
 
 Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/services/error-i18n.ts`, and the guards inside `src/lib/commands/{api-keys,provisioning,collections,eneo,openwebui}.ts`.
 
@@ -140,7 +140,7 @@ Source: `src/lib/services/ownership.ts`, `src/lib/services/errors.ts`, `src/lib/
 Every technical surface resolves its service context through two batched relation maps (`src/lib/services/relations.ts`): grant → owning service (via `service_channel`, 1:1) and collection → consuming services (via `service_collection`). Archived services stay visible with an archived treatment so technical objects never appear ownerless. Three shared treatments render them (`src/app/[locale]/(app)/_components/service-refs.tsx`):
 
 - **Owned channel resources** (the grants a service mints) show a singular owner notice that replaces the scope/provision/delete editors.
-- **Shared dependencies** (collections, sources, MCP endpoints, integrations) show "used by services" chips and an affected-services warning before disruptive changes.
+- **Shared dependencies** (collections, sources, integrations) show "used by services" chips and an affected-services warning before disruptive changes.
 - **Operational evidence** (sessions, insights, evaluations, costs, storage, flow, audit) attributes rows back to services and links into the service page's `#knowledge` / `#channels` / `#quality` sections.
 
 Evidence pages share one filter convention: `?service=<slug>` on Sessions, Insights queries, and Costs. The cost table aggregates a service's channel grants under one summed row (channel details indented beneath), the CSV export carries service id/slug/name and channel/grant columns, and the service page links its trailing-30-day economy line to `/costs?service=<slug>`. Flöde adds a service lens (a selector above the four lanes — never a fifth lane) that highlights the service's sources, spaces, channel grants, and tools.
@@ -202,7 +202,7 @@ Missing prerequisites (no default embedding model, an unconfigured integration) 
 
 `publish_service_channel` takes a destination union (`direct_mcp` or `integration` + target) and runs the orchestration in a fixed order:
 
-1. Pre-flight the endpoint reach. Each vendor adapter declares which endpoint auth modes it authenticates against (`endpointAuthModes`: static bearer everywhere, Eneo also per-user SSO for `enterprise_oauth` endpoints, direct MCP is bearer-only). A service whose endpoints all fall outside that set is rejected with `ENDPOINT_AUTH_UNSUPPORTED`, and knowledge wired into no endpoint at all with `NO_REACHABLE_ENDPOINT`, before anything is minted.
+1. Decide how callers authenticate. There is no endpoint-reachability pre-flight: the channel's runtime URL exists the moment its row does, so nothing can be unreachable. The destination decides the channel's `credential_mode`: `public_mcp` publishes anonymously (`none`), an Eneo destination with per-user SSO yields `enterprise_oauth` when the adapter declares that mode in its `endpointAuthModes`, and everything else takes the static bearer (`api_key`). Each vendor adapter declares which channel credential modes it authenticates against (`endpointAuthModes`: static bearer everywhere, Eneo also per-user SSO). A public destination is additionally gated here: no session-intake capability (`PUBLIC_CHANNEL_CAPABILITY`) and only `public`-classified knowledge (`PUBLIC_CHANNEL_SENSITIVITY`).
 2. Mint a dedicated grant with exactly the service's collections and capabilities. Normal service workflows never widen or reuse an existing grant.
 3. Attach the channel with the publication intent and the access acknowledgment persisted, BEFORE any external call. A direct MCP destination attaches a `direct_mcp` channel with no target.
 4. An integration destination provisions through the integration adapter. Success clears the operation error; failure records `last_operation_error` on the channel (audited, never swallowed) and leaves the channel retryable. A direct MCP destination makes no external call and instead returns the one-time credential (the grant's cleartext plus the MCP endpoint URLs) for the show-once reveal.
@@ -220,13 +220,13 @@ Deployments that predate services import their live deliveries via the migration
 - Binding and completion-chat delivery are detected independently. Multiple-delivery candidates are quarantined with every detected mode shown; unrestricted, privileged, implicitly scoped, ambiguous, and conflicting candidates also land in the inbox with a named reason.
 - Safe import runs as an idempotent, versioned reconcile-queue job on worker startup with a stable job id and a system audit actor. The UI exposes retry only when automatic reconciliation needs another attempt.
 
-Adoption also hardens the cutover onto the runtime-endpoint generation:
+Adoption is how a deployment crosses onto this release, which removes the configured-endpoint generation entirely:
 
 - A managed candidate's delivery is **re-synced immediately after adoption**: the provisioner swaps the installed URL to the channel's runtime endpoint (`/mcp/runtime/{ref}`), so the Eneo/OpenWebUI cutover is zero-touch. A failed sync lands on the channel row as a retryable operation error.
-- A legacy knowledge endpoint's **DCAT config follows its collections** onto the adopted service (when the service's declared set covers the endpoint's), so `/dcat/{serviceSlug}` serves what the endpoint published. Unmatched configs keep serving on the legacy endpoint path until that generation is removed.
-- **Before upgrading past the endpoint generation's removal**, run `list_service_migration_inbox` and clear the blocked entries — a delivery still on a blocked candidate stops serving when `/mcp/{slug}` data endpoints go away. The op is scriptable over the management MCP for pre-upgrade checks.
+- A legacy knowledge endpoint's **DCAT config follows its collections** onto the adopted service (when the service's declared set covers the endpoint's), so `/dcat/{serviceSlug}` serves what the endpoint published.
+- **Before upgrading TO this release, the migration inbox must be empty.** Migration `0166` drops the `mcp_server` table behind a guard: any remaining row makes the migration refuse with an error naming the fix. On the previous release, run `list_service_migration_inbox` (scriptable over the management MCP for pre-upgrade checks), adopt the deliveries — or delete the endpoints deliberately — and then upgrade. See [Runtime endpoints](runtime-endpoint.md#upgrading-past-the-endpoint-generation).
 
-`list_service_candidates` remains the read-only projection behind both flows. Existing deliveries keep functioning until reviewed.
+`list_service_candidates` remains the read-only projection behind both flows.
 
 ## Authorization and audit
 
