@@ -3374,7 +3374,7 @@
     "matrix": {
       "metaTitle": "Access matrix",
       "title": "Access matrix",
-      "subtitle": "Who reaches what: every grant against every knowledge space. A marked cell means the space is inside the grant's reach; click to edit under Reach.",
+      "subtitle": "Who can reach what, through which channel, and under which restrictions. A tick means the space is inside the channel's ceiling — the row on the left says what narrows it.",
       "openLink": "Open the access matrix",
       "deliveryColumn": "Grant",
       "emptyTitle": "Nothing to show yet",
@@ -3384,7 +3384,26 @@
       "clearanceBlocked": "The space's embedding model fails the sensitivity gate — see the space page.",
       "legendExplicit": "Inside the reach",
       "legendUnrestricted": "Unrestricted (the grant reaches every space)",
-      "legendClearance": "Sensitivity warning on the space"
+      "legendClearance": "Sensitivity warning on the space",
+      "standalone": "Standalone",
+      "standaloneHint": "This grant belongs to no service. An exception — ordinary access is administered on the service.",
+      "externallyManaged": "This space is managed by an integration.",
+      "stateRevoked": "Revoked",
+      "stateOutOfSync": "Out of sync",
+      "stateWaiting": "Waiting for a tool",
+      "credentialMode": {
+        "api_key": "Key: the integration installs the channel's bearer.",
+        "enterprise_oauth": "SSO: the destination exchanges per-user tokens against Ladan's authorization server.",
+        "none": "Public: the channel serves without any credential."
+      },
+      "capabilitiesAll": "All capabilities",
+      "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
+      "sliceHint": "Content-tag slice: retrieval reaches only content carrying one of these tags, within the spaces above.",
+      "abacCount": "{count, plural, one {# user mapping} other {# user mappings}}",
+      "unmappedNone": "unmapped get nothing",
+      "cellReachesPartly": "{delivery} reaches part of {space}",
+      "legendNarrowed": "Narrowed by a tag slice or user mappings",
+      "driftUnknown": "The out-of-sync check was skipped (too many bindings)."
     },
     "runtimePolicy": {
       "title": "Models and retrieval policy",
@@ -3440,6 +3459,28 @@
       "lede": "The tools this channel actually serves — the service's model policy over the channel's own ceiling. A tool missing here is one the integration will not see either.",
       "empty": "This channel serves no tools. Check the service's behaviour and knowledge.",
       "footnote": "{count, plural, one {# tool} other {# tools}} on this surface. Calls run as the operator, against the channel's scope."
+    },
+    "accessPolicy": {
+      "sectionLabel": "Access policy",
+      "title": "Access policy · {channel}",
+      "lede": "What a signed-in user on this channel sees. A rule maps a role or group to a knowledge-space tag; the user reaches the intersection of those tags and the channel's ceiling. Rules only narrow, never widen.",
+      "emptyTitle": "No rules",
+      "emptyDescription": "With no rules, every verified user sees the channel's full ceiling.",
+      "claimType": {
+        "role": "Role",
+        "group": "Group"
+      },
+      "claimValuePlaceholder": "e.g. building-permits",
+      "claimValueLabel": "Value in the user's token",
+      "pickTag": "Pick a tag",
+      "add": "Add rule",
+      "remove": "Remove this rule",
+      "unmappedLabel": "No match:",
+      "unmapped": {
+        "none": "reaches nothing",
+        "ceiling": "reaches the full ceiling"
+      },
+      "noTags": "No knowledge-space tags exist. Tag the spaces first — rules point at those."
     }
   },
   "ApiKeys": {

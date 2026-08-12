@@ -12,7 +12,7 @@
  *
  * Source: docs/runtime-endpoint.md.
  */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { apiKey, service, serviceChannel } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
@@ -348,4 +348,39 @@ export async function listSsoChannelRefs(): Promise<
     })
     .from(serviceChannel)
     .where(eq(serviceChannel.credentialMode, "enterprise_oauth"));
+}
+
+/**
+ * Channel rows for many grants in one query — the batched sibling of
+ * `findChannelForGrant`, for surfaces that render a grant list (the access
+ * matrix) and would otherwise fan out one lookup per row.
+ */
+export async function findChannelsForGrants(
+  apiKeyIds: readonly string[],
+): Promise<
+  Map<
+    string,
+    {
+      channelId: string;
+      channelRef: string;
+      credentialMode: "api_key" | "enterprise_oauth" | "none";
+      serviceId: string;
+      serviceSlug: string;
+    }
+  >
+> {
+  if (apiKeyIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      apiKeyId: serviceChannel.apiKeyId,
+      channelId: serviceChannel.id,
+      channelRef: serviceChannel.channelRef,
+      credentialMode: serviceChannel.credentialMode,
+      serviceId: service.id,
+      serviceSlug: service.slug,
+    })
+    .from(serviceChannel)
+    .innerJoin(service, eq(service.id, serviceChannel.serviceId))
+    .where(inArray(serviceChannel.apiKeyId, [...apiKeyIds]));
+  return new Map(rows.map((r) => [r.apiKeyId, r]));
 }

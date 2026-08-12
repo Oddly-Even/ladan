@@ -3349,7 +3349,7 @@
     "matrix": {
       "metaTitle": "Åtkomstmatris",
       "title": "Åtkomstmatris",
-      "subtitle": "Vem når vad: varje åtkomst mot varje kunskapsyta. En markerad cell betyder att ytan ingår i åtkomstens räckvidd; klicka för att redigera under Räckvidd.",
+      "subtitle": "Vem når vad, genom vilken kanal och under vilka begränsningar. En bock betyder att kunskapsytan ligger i kanalens tak — raden till vänster säger vad som smalnar av den.",
       "openLink": "Öppna åtkomstmatrisen",
       "deliveryColumn": "Åtkomst",
       "emptyTitle": "Inget att visa än",
@@ -3359,7 +3359,26 @@
       "clearanceBlocked": "Ytans embedding-modell klarar inte känslighetskravet — se ytans sida.",
       "legendExplicit": "Ingår i räckvidden",
       "legendUnrestricted": "Utan begränsning (åtkomsten når alla ytor)",
-      "legendClearance": "Känslighetsvarning på ytan"
+      "legendClearance": "Känslighetsvarning på ytan",
+      "standalone": "Fristående",
+      "standaloneHint": "Åtkomsten tillhör ingen tjänst. Undantag — ordinarie åtkomst administreras på tjänsten.",
+      "externallyManaged": "Kunskapsytan förvaltas av en integration.",
+      "stateRevoked": "Spärrad",
+      "stateOutOfSync": "Osynkad",
+      "stateWaiting": "Väntar på verktyg",
+      "credentialMode": {
+        "api_key": "Nyckel: integrationen installerar kanalens bärartoken.",
+        "enterprise_oauth": "SSO: destinationen växlar in per användare mot Ladans auktorisationsserver.",
+        "none": "Publik: kanalen serverar utan inloggning."
+      },
+      "capabilitiesAll": "Alla förmågor",
+      "capabilitiesCount": "{count, plural, one {# förmåga} other {# förmågor}}",
+      "sliceHint": "Avgränsning: sökningen når bara innehåll som bär någon av taggarna, inom kunskapsytorna ovan.",
+      "abacCount": "{count, plural, one {# användarmappning} other {# användarmappningar}}",
+      "unmappedNone": "omappade får inget",
+      "cellReachesPartly": "{delivery} når delar av {space}",
+      "legendNarrowed": "Avsmalnad av avgränsning eller användarmappning",
+      "driftUnknown": "Osynk-kontrollen hoppades över (för många kopplingar)."
     },
     "runtimePolicy": {
       "title": "Modeller och sökpolicy",
@@ -3415,6 +3434,28 @@
       "lede": "Verktygen den här kanalen faktiskt serverar — tjänstens modellpolicy över kanalens eget tak. Saknas ett verktyg här ser integrationen det inte heller.",
       "empty": "Kanalen serverar inga verktyg. Kontrollera tjänstens beteende och kunskap.",
       "footnote": "{count, plural, one {# verktyg} other {# verktyg}} på den här ytan. Anropen körs som operatör mot kanalens omfattning."
+    },
+    "accessPolicy": {
+      "sectionLabel": "Åtkomstpolicy",
+      "title": "Åtkomstpolicy · {channel}",
+      "lede": "Vad en inloggad användare på den här kanalen ser. En regel kopplar en roll eller grupp till en kunskapsytetagg; användaren når snittet av taggarna och kanalens tak. Regler kan bara smalna av, aldrig vidga.",
+      "emptyTitle": "Inga regler",
+      "emptyDescription": "Utan regler ser varje verifierad användare hela kanalens tak.",
+      "claimType": {
+        "role": "Roll",
+        "group": "Grupp"
+      },
+      "claimValuePlaceholder": "t.ex. bygglovshandlaggare",
+      "claimValueLabel": "Värde i användarens token",
+      "pickTag": "Välj tagg",
+      "add": "Lägg till regel",
+      "remove": "Ta bort regeln",
+      "unmappedLabel": "Utan träff:",
+      "unmapped": {
+        "none": "får ingen kunskap",
+        "ceiling": "får hela taket"
+      },
+      "noTags": "Inga kunskapsytetaggar finns. Tagga kunskapsytorna först — det är dem reglerna pekar på."
     }
   },
   "ApiKeys": {

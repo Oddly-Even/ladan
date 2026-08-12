@@ -34,6 +34,9 @@ import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
 import { getServiceRuntimePolicyCommand } from "@/lib/commands/services";
+import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import { listResourceTags } from "@/lib/resource-tags";
+import { ServiceAccessPolicy } from "./_components/service-access-policy";
 import { authzFromSession } from "@/lib/auth/authz";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listRerankModels } from "@/lib/providers/rerank-models";
@@ -217,6 +220,26 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     listRerankModels(),
     listTranscriptionModels(),
   ]);
+
+  // End-user access policy lives on the channels that HAVE verified end-users:
+  // an SSO channel narrows its ceiling per identity, the others have no subject
+  // to map. The binding targets are collection tags, so an instance with none
+  // has nothing to bind to and the editor says so.
+  const ssoChannels = channels.filter((c) => c.credentialMode === "enterprise_oauth");
+  const [ssoScopes, collectionTagRows] = await Promise.all([
+    Promise.all(ssoChannels.map((c) => loadApiKeyWithScope(c.apiKeyId))),
+    listResourceTags(
+      "collection",
+      collectionsWithStats.map((c) => c.id),
+    ),
+  ]);
+  const collectionTagOptions = [
+    ...new Map(
+      collectionTagRows
+        .filter((row) => row.scope === "domain")
+        .map((row) => [row.key, { key: row.key, label: row.label }]),
+    ).values(),
+  ].sort((a, b) => a.label.localeCompare(b.label, "sv"));
 
   // Day-two source creation and uploads remain service-scoped, while an
   // explicit selector chooses the destination when several spaces are attached.
@@ -760,6 +783,38 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           disabled={!canManage}
         />
       </section>
+
+      {/* Åtkomstpolicy per SSO-kanal — kommandot bakom den här editorn hoppar
+          avsiktligt över ägarskapsgrinden, men hade ingen operatörsyta alls
+          innan: sidan den bodde på är borttagen. */}
+      {ssoChannels.length > 0 && canManageChannels ? (
+        <section
+          id="access-policy"
+          aria-label={t("accessPolicy.sectionLabel")}
+          tabIndex={-1}
+          className="grid scroll-mt-28 gap-3 outline-none"
+        >
+          {ssoChannels.map((channel, index) => {
+            const scope = ssoScopes[index];
+            if (!scope) return null;
+            return (
+              <ServiceAccessPolicy
+                key={channel.id}
+                apiKeyId={channel.apiKeyId}
+                channelLabel={channel.label}
+                bindings={scope.bindings.map((b) => ({
+                  claimType: b.claimType,
+                  claimValue: b.claimValue,
+                  tagKey: b.tagKey,
+                }))}
+                unmappedUserAccess={scope.unmappedUserAccess}
+                tagKeyOptions={collectionTagOptions}
+                disabled={!canManage}
+              />
+            );
+          })}
+        </section>
+      ) : null}
 
       {/* Kanaler */}
       <section
