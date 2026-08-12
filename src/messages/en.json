@@ -652,7 +652,8 @@
       "integrations": "Integrations",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "apiDocs": "API docs"
+      "apiDocs": "API docs",
+      "bundles": "Bundles"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -6304,6 +6305,131 @@
       },
       "retry": "Try again",
       "checkConnection": "Check the connection"
+    }
+  },
+  "Bundles": {
+    "metaTitle": "Bundles",
+    "title": "Bundles",
+    "subtitle": "Signed packages that configure this instance for a sector. A bundle produces raw material — knowledge spaces, catalog entries, recipes, curated knowledge — but never creates an access grant, publishes a channel, or connects an integration.",
+    "publisher": "Publisher: {name}",
+    "installedAt": "Installed {date}",
+    "empty": {
+      "title": "No bundles installed",
+      "description": "Import a .ladanbundle file to add a ready-made set of knowledge spaces, catalog entries, and recipes."
+    },
+    "signature": {
+      "verified": "Signature verified",
+      "unverified": "Unverified",
+      "unverifiedInstalled": "Installed without a verified signature"
+    },
+    "status": {
+      "upToDate": "Up to date",
+      "updateAvailable": "Update {version} waiting",
+      "needsReview": "{count, plural, =1 {1 resource needs review} other {# resources need review}}"
+    },
+    "import": {
+      "trigger": "Import bundle",
+      "title": "Import bundle",
+      "description": "Choose a .ladanbundle file. You see exactly what it would do before anything is written.",
+      "chooseFile": "Choose file",
+      "noFile": "No file chosen",
+      "readFailed": "That file could not be read as a bundle.",
+      "failed": "The import failed.",
+      "cancel": "Cancel",
+      "install": "Install",
+      "stage": "Stage update",
+      "installed": "{count, plural, =1 {1 resource installed} other {# resources installed}}",
+      "staged": "Update staged: {clean} clean, {conflicts} to review.",
+      "verifiedTitle": "The signature checks out",
+      "verifiedBody": "Signed by {publisher} with a key you trust.",
+      "unverifiedTitle": "The signature could not be verified",
+      "incompatibleTitle": "This bundle needs a different Ladan version",
+      "updateNeedsSignature": "An update requires a verified signature. Add the publisher's key to the keyring first.",
+      "acknowledge": "Install anyway (air-gapped import). The bundle stays marked unverified.",
+      "signature": {
+        "missing_signature": "The bundle carries no signature.",
+        "unknown_publisher": "The publisher's key is not in the keyring. Add it if you recognise the fingerprint.",
+        "bad_signature": "The signature does not match the manifest. This bundle has been tampered with — do not install it.",
+        "verified": "The signature checks out."
+      },
+      "unsupportedTitle": "Parts need a newer Ladan",
+      "unsupportedBody": "Resources of kind {kinds} are skipped. Everything else installs normally.",
+      "updateTitle": "This is an update",
+      "updateBody": "{from} is installed. {to} is staged for review rather than written straight in — content changes answers.",
+      "groupsLabel": "What to install",
+      "groupsHelp": "A group you leave unticked is recorded as declined. Future members of that group are then not added automatically by an update.",
+      "resourceCount": "{count, plural, =1 {1 resource} other {# resources}}"
+    },
+    "update": {
+      "title": "Update",
+      "failed": "That did not work.",
+      "cleanTitle": "{count, plural, =1 {1 resource updates cleanly} other {# resources update cleanly}}",
+      "cleanBody": "The publisher changed them and you have not touched them. No local work can be lost.",
+      "applyClean": "Update all",
+      "cleanApplied": "{count, plural, =1 {1 resource updated} other {# resources updated}}",
+      "queuePosition": "{remaining, plural, =1 {last one to review} other {# left to review}}",
+      "conflictExplainer": "The publisher changed this resource and so did you. Choose which version stands.",
+      "yours": "Your version",
+      "publishers": "The publisher's version",
+      "adopt": "Use the publisher's version",
+      "keep": "Keep your version",
+      "detach": "Keep permanently",
+      "keepExplainer": "Keeping your version still advances the baseline — you are asked again only if the publisher changes it again. Keep permanently leaves bundle management for good.",
+      "adopted": "The publisher's version is in use.",
+      "kept": "Your version stays. The baseline has advanced.",
+      "detached": "The resource is no longer managed by the bundle.",
+      "obsoleteTitle": "{count, plural, =1 {1 resource is gone upstream} other {# resources are gone upstream}}",
+      "obsoleteBody": "Untouched resources are removed. Anything you edited is kept and leaves bundle management.",
+      "restorableTitle": "{count, plural, =1 {1 removed resource} other {# removed resources}}",
+      "restorableBody": "You deleted them locally. The bundle never quietly reinstalls them."
+    },
+    "resources": {
+      "title": "Resources",
+      "name": "Resource",
+      "kind": "Kind",
+      "group": "Group",
+      "state": "State",
+      "version": "Version",
+      "states": {
+        "managed": "Managed",
+        "modified": "Edited locally",
+        "declined": "Declined",
+        "removed": "Removed",
+        "detached": "Detached"
+      }
+    },
+    "remove": {
+      "trigger": "Remove bundle",
+      "title": "Remove {name}",
+      "description": "Here is what it looks like afterwards. Nothing is deleted until you confirm.",
+      "deleted": "{count, plural, =1 {1 resource is deleted} other {# resources are deleted}}",
+      "keptModified": "{count, plural, =1 {1 resource is kept (you edited it)} other {# resources are kept (you edited them)}}",
+      "keptContainers": "{count, plural, =1 {1 knowledge space or curated set is kept} other {# knowledge spaces and curated sets are kept}}",
+      "installedSources": "{count, plural, =1 {Also delete 1 installed source} other {Also delete # installed sources}}",
+      "installedSourcesHelp": "Sources you installed from the bundle's catalog entries are yours, not the bundle's. The default is to keep them.",
+      "cancel": "Cancel",
+      "confirm": "Remove",
+      "done": "Bundle removed: {deleted} deleted, {kept} kept.",
+      "failed": "The removal failed."
+    },
+    "keyring": {
+      "title": "Trust keyring",
+      "subtitle": "Publishers whose signatures are accepted. The root key ships with the build and cannot be removed — a trust root that arrives the same way the bundle does is not a trust root.",
+      "add": "Add publisher",
+      "pinned": "Ships with the build",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "confirmRemove": "Remove this key?",
+      "added": "Publisher added.",
+      "removed": "Publisher removed.",
+      "failed": "That did not work.",
+      "dialogTitle": "Add publisher",
+      "dialogDescription": "Confirm the fingerprint out of band first. The key is rejected unless it hashes to exactly what you enter.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Publisher name",
+      "keyLabel": "Public key (Ed25519, base64)",
+      "fingerprintLabel": "Fingerprint (sha256)",
+      "fingerprintHelp": "64 hex characters. Compare it against the publisher's own published fingerprint."
     }
   }
 }

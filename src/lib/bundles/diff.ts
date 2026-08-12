@@ -17,7 +17,7 @@
  * so they are re-prompted only if upstream changes AGAIN, instead of being
  * nagged on every release the way dpkg conffiles do.
  */
-import { hashCanonical } from "./fingerprint";
+import { canonicalizeResource, hashCanonical } from "./fingerprint";
 import { isKnownKind, type BundleManifest } from "./manifest";
 import { readLocalCanonical } from "./resources";
 import type { BundleResourceRow } from "./store";
@@ -29,10 +29,16 @@ export type ResourceDrift = {
   groupKey: string;
   title: string;
   outcome: BundleDriftOutcome;
-  /** The base snapshot, for rendering a per-kind diff in the review queue. */
+  /** The base snapshot — what the last apply recorded. Context, not a diff side. */
   base: unknown;
   /** The local canonical as it stands now; null when the row is gone. */
   local: unknown;
+  /**
+   * The incoming content, canonicalized. The review card diffs LOCAL against
+   * this — base is the reference the engine measures with, not a version anyone
+   * is being asked to choose.
+   */
+  upstream: unknown;
   /** Upstream digest from the incoming manifest; null when upstream dropped it. */
   upstreamSha: string | null;
   /** True when nothing local was ever touched — the auto-remove precondition. */
@@ -106,6 +112,7 @@ export async function computeBundleDrift(input: {
       outcome,
       base: row.appliedSnapshot,
       local,
+      upstream: incoming ? canonicalizeResource(kind as BundleResourceKind, incoming.data) : null,
       upstreamSha: incoming?.sha256 ?? null,
       pristine,
     });
@@ -129,6 +136,7 @@ export async function computeBundleDrift(input: {
       outcome: "new",
       base: null,
       local: null,
+      upstream: canonicalizeResource(incoming.kind as BundleResourceKind, incoming.data),
       upstreamSha: incoming.sha256,
       pristine: true,
     });

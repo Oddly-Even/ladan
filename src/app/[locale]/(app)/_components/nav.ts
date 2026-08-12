@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Library,
   Lightbulb,
+  Package,
   ScrollText,
   ServerCog,
   ShieldCheck,
@@ -95,6 +96,10 @@ export const KNOWLEDGE: NavEntry[] = [
   { href: "/sources", labelKey: "nav.sources", icon: Database, can: ["read", "Source"] },
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/tags", labelKey: "nav.tags", icon: Tags, can: ["read", "Tag"] },
+  // Distributable vertical configuration — peer to /sources because a bundle is
+  // where a lot of the material comes FROM. Admin-only: it carries a trust
+  // decision (which publisher keys to accept), not just content.
+  { href: "/bundles", labelKey: "nav.bundles", icon: Package, can: ["manage", "Bundle"] },
 ];
 
 /** Deployment, governance, runtime, and integration settings. */

@@ -652,7 +652,8 @@
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
-      "apiDocs": "API-dokumentation"
+      "apiDocs": "API-dokumentation",
+      "bundles": "Paket"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -6304,6 +6305,131 @@
       },
       "retry": "Försök igen",
       "checkConnection": "Kontrollera anslutningen"
+    }
+  },
+  "Bundles": {
+    "metaTitle": "Paket",
+    "title": "Paket",
+    "subtitle": "Signerade paket som konfigurerar instansen för en verksamhet. Ett paket ger råmaterial — kunskapsytor, katalogposter, recept, kuraterad kunskap — men skapar aldrig en åtkomst, publicerar aldrig en kanal och kopplar aldrig en integration.",
+    "publisher": "Utgivare: {name}",
+    "installedAt": "Installerat {date}",
+    "empty": {
+      "title": "Inga paket installerade",
+      "description": "Importera en .ladanbundle-fil för att lägga till en färdig uppsättning kunskapsytor, katalogposter och recept."
+    },
+    "signature": {
+      "verified": "Signatur verifierad",
+      "unverified": "Overifierad",
+      "unverifiedInstalled": "Installerat utan verifierad signatur"
+    },
+    "status": {
+      "upToDate": "Aktuellt",
+      "updateAvailable": "Uppdatering {version} väntar",
+      "needsReview": "{count, plural, =1 {1 resurs behöver granskas} other {# resurser behöver granskas}}"
+    },
+    "import": {
+      "trigger": "Importera paket",
+      "title": "Importera paket",
+      "description": "Välj en .ladanbundle-fil. Du får se exakt vad den skulle göra innan något skrivs.",
+      "chooseFile": "Välj fil",
+      "noFile": "Ingen fil vald",
+      "readFailed": "Filen gick inte att läsa som ett paket.",
+      "failed": "Importen misslyckades.",
+      "cancel": "Avbryt",
+      "install": "Installera",
+      "stage": "Förbered uppdatering",
+      "installed": "{count, plural, =1 {1 resurs installerad} other {# resurser installerade}}",
+      "staged": "Uppdatering förberedd: {clean} rena, {conflicts} att granska.",
+      "verifiedTitle": "Signaturen stämmer",
+      "verifiedBody": "Paketet är signerat av {publisher} med en nyckel du litar på.",
+      "unverifiedTitle": "Signaturen kunde inte verifieras",
+      "incompatibleTitle": "Paketet kräver en annan Ladan-version",
+      "updateNeedsSignature": "En uppdatering kräver en verifierad signatur. Lägg till utgivarens nyckel i nyckelringen först.",
+      "acknowledge": "Jag installerar ändå (luftgapad import). Paketet märks som overifierat.",
+      "signature": {
+        "missing_signature": "Paketet saknar signatur.",
+        "unknown_publisher": "Utgivarens nyckel finns inte i nyckelringen. Lägg till den om du känner igen fingeravtrycket.",
+        "bad_signature": "Signaturen matchar inte manifestet. Paketet är manipulerat — installera det inte.",
+        "verified": "Signaturen stämmer."
+      },
+      "unsupportedTitle": "Delar kräver en nyare Ladan",
+      "unsupportedBody": "Resurser av typen {kinds} hoppas över. Resten installeras som vanligt.",
+      "updateTitle": "Det här är en uppdatering",
+      "updateBody": "{from} är installerat. {to} förbereds för granskning i stället för att skrivas direkt — innehåll ändrar svar.",
+      "groupsLabel": "Vad ska installeras",
+      "groupsHelp": "En grupp du inte bockar i registreras som avböjd. Framtida medlemmar i den gruppen läggs då inte till automatiskt vid en uppdatering.",
+      "resourceCount": "{count, plural, =1 {1 resurs} other {# resurser}}"
+    },
+    "update": {
+      "title": "Uppdatering",
+      "failed": "Åtgärden misslyckades.",
+      "cleanTitle": "{count, plural, =1 {1 resurs uppdateras rent} other {# resurser uppdateras rent}}",
+      "cleanBody": "Utgivaren har ändrat dem och ni har inte rört dem. Inget lokalt arbete kan gå förlorat.",
+      "applyClean": "Uppdatera alla",
+      "cleanApplied": "{count, plural, =1 {1 resurs uppdaterad} other {# resurser uppdaterade}}",
+      "queuePosition": "{remaining, plural, =1 {sista att granska} other {# kvar att granska}}",
+      "conflictExplainer": "Utgivaren har ändrat den här resursen och det har ni också. Välj vilken version som gäller.",
+      "yours": "Er version",
+      "publishers": "Utgivarens version",
+      "adopt": "Använd utgivarens version",
+      "keep": "Behåll er version",
+      "detach": "Behåll permanent",
+      "keepExplainer": "Behåller ni er version flyttas ändå utgångsläget fram — ni får frågan igen först om utgivaren ändrar resursen på nytt. Behåll permanent lämnar pakethanteringen för gott.",
+      "adopted": "Utgivarens version används nu.",
+      "kept": "Er version behålls. Utgångsläget är framflyttat.",
+      "detached": "Resursen hanteras inte längre av paketet.",
+      "obsoleteTitle": "{count, plural, =1 {1 resurs finns inte längre hos utgivaren} other {# resurser finns inte längre hos utgivaren}}",
+      "obsoleteBody": "Orörda resurser tas bort. Har ni redigerat en behålls den och lämnar pakethanteringen.",
+      "restorableTitle": "{count, plural, =1 {1 borttagen resurs} other {# borttagna resurser}}",
+      "restorableBody": "Ni har tagit bort dem lokalt. Paketet återinstallerar dem aldrig i smyg."
+    },
+    "resources": {
+      "title": "Resurser",
+      "name": "Resurs",
+      "kind": "Typ",
+      "group": "Grupp",
+      "state": "Tillstånd",
+      "version": "Version",
+      "states": {
+        "managed": "Hanterad",
+        "modified": "Egen ändring",
+        "declined": "Avböjd",
+        "removed": "Borttagen",
+        "detached": "Frikopplad"
+      }
+    },
+    "remove": {
+      "trigger": "Ta bort paket",
+      "title": "Ta bort {name}",
+      "description": "Så här ser det ut efteråt. Inget tas bort förrän du bekräftar.",
+      "deleted": "{count, plural, =1 {1 resurs tas bort} other {# resurser tas bort}}",
+      "keptModified": "{count, plural, =1 {1 resurs behålls (ni har ändrat den)} other {# resurser behålls (ni har ändrat dem)}}",
+      "keptContainers": "{count, plural, =1 {1 kunskapsyta eller uppsättning behålls} other {# kunskapsytor och uppsättningar behålls}}",
+      "installedSources": "{count, plural, =1 {Ta även bort 1 installerad källa} other {Ta även bort # installerade källor}}",
+      "installedSourcesHelp": "Källor ni installerat från paketets katalogposter är era, inte paketets. Standard är att behålla dem.",
+      "cancel": "Avbryt",
+      "confirm": "Ta bort",
+      "done": "Paketet borttaget: {deleted} raderade, {kept} behållna.",
+      "failed": "Borttagningen misslyckades."
+    },
+    "keyring": {
+      "title": "Nyckelring",
+      "subtitle": "Utgivare vars signaturer godtas. Rotnyckeln följer med bygget och kan inte tas bort — en tillitsrot som kommer samma väg som paketet är ingen tillitsrot.",
+      "add": "Lägg till utgivare",
+      "pinned": "Följer med bygget",
+      "remove": "Ta bort",
+      "cancel": "Avbryt",
+      "confirmRemove": "Ta bort nyckeln?",
+      "added": "Utgivaren tillagd.",
+      "removed": "Utgivaren borttagen.",
+      "failed": "Åtgärden misslyckades.",
+      "dialogTitle": "Lägg till utgivare",
+      "dialogDescription": "Bekräfta fingeravtrycket på annat håll först. Nyckeln avvisas om den inte hashar till exakt det du anger.",
+      "nameLabel": "Namn",
+      "namePlaceholder": "Utgivarens namn",
+      "keyLabel": "Publik nyckel (Ed25519, base64)",
+      "fingerprintLabel": "Fingeravtryck (sha256)",
+      "fingerprintHelp": "64 hexadecimala tecken. Jämför med utgivarens egen publicering av fingeravtrycket."
     }
   }
 }
