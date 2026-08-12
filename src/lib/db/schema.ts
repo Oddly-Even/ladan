@@ -15,7 +15,6 @@ import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { DcatEndpointConfig } from "@/lib/dcat/endpoint-config";
 import type { DcatState } from "@/lib/dcat/consumer/types";
-import type { StoredRecipe } from "@/lib/recipes/types";
 import type { GoalExample } from "@/lib/goal-settings/types";
 import { PII_KINDS, type PiiCounts, type PiiMatches } from "@/lib/pii/kinds";
 import type { RetrievedSource } from "@/lib/analytics/query-signal";
@@ -185,20 +184,44 @@ export const openwebuiContent = pgTable(
 /**
  * Vendor-neutral curated prompt recipes — the single source projected to BOTH
  * the MCP `prompts` primitive (Eneo, native clients) and OpenWebUI slash-command
- * presets, so an org sees the same recipes whichever integration it uses. A
- * single row (`id` pinned to 'singleton' by a CHECK). `recipes` null ⇒ fall back
- * to the coded default catalog in `src/lib/recipes/catalog.ts` (resolved per
- * locale); a list (even empty) replaces it wholesale. Edited on /prompts; read
- * via `resolveRecipeOverrides` / the two projectors.
+ * presets, so an org sees the same recipes whichever integration it uses.
+ *
+ * One row per recipe, keyed on the stable id derived from the command
+ * (`idFromCommand`). The table is an OVERLAY on the coded default catalog in
+ * `src/lib/recipes/catalog.ts`, not a replacement for it: a row whose id matches
+ * a coded default overrides that default in place, a row with a new id appends,
+ * and a **tombstone** (`deleted_at` set, content columns null) suppresses a coded
+ * default the operator removed. An empty table ⇒ pure coded defaults. The merge
+ * lives in `resolveStoredRecipes`.
+ *
+ * The overlay grain is what lets a bundle own one recipe, notice that the
+ * operator edited *that* recipe, and offer adopt-or-keep on it — impossible
+ * against the wholesale array this replaced.
  */
-export const recipeOverride = pgTable(
-  "recipe_override",
+export const recipe = pgTable(
+  "recipe",
   {
-    id: text("id").primaryKey().default("singleton"),
-    recipes: jsonb("recipes").$type<StoredRecipe[]>(),
+    /** Stable recipe id (`idFromCommand`), e.g. "overview". Also the MCP prompt name. */
+    id: text("id").primaryKey(),
+    /** Authoring order in the effective list; coded defaults carry their catalog index. */
+    position: integer("position").notNull(),
+    command: text("command"),
+    title: text("title"),
+    /** Instruction template with `{{var}}` placeholders. */
+    body: text("body"),
+    /** ANY-OF tool-kind gate ([] ⇒ always available). */
+    requiresTools: jsonb("requires_tools").$type<string[]>().notNull().default([]),
+    /** Tombstone marker: a coded default the operator removed. Content columns are null. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check("recipe_override_singleton", sql`${t.id} = 'singleton'`)],
+  (t) => [
+    check(
+      "recipe_content_or_tombstone",
+      sql`${t.deletedAt} IS NOT NULL OR (${t.command} IS NOT NULL AND ${t.title} IS NOT NULL AND ${t.body} IS NOT NULL)`,
+    ),
+  ],
 );
 
 /**

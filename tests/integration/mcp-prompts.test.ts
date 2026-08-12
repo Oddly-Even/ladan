@@ -18,7 +18,7 @@ import { connectRuntimeSurface } from "../helpers/runtime-surface";
 import { promptDefsForToolKinds } from "@/lib/mcp/prompts";
 // Side-effect: register the `knowledge` template.
 import "@/mcp-templates";
-import { invalidateRecipeOverridesCache } from "@/lib/recipes/store";
+import { invalidateRecipeCache } from "@/lib/recipes/store";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 afterAll(async () => {
@@ -79,11 +79,11 @@ async function seedCollection(slug: string): Promise<Seeded> {
 describe("MCP prompts over the wire", () => {
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE collection, embedding_model, provider_credential, recipe_override RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE collection, embedding_model, provider_credential, recipe RESTART IDENTITY CASCADE`,
     );
-    // The recipe override is cached module-side; reset so a row left by another
-    // test in the same worker DB can't leak the override into these defaults.
-    invalidateRecipeOverridesCache();
+    // The recipe overlay is cached module-side; reset so a row left by another
+    // test in the same worker DB can't leak the overlay into these defaults.
+    invalidateRecipeCache();
   });
 
   it("advertises prompts/list and fills prompts/get from the effective tools", async () => {

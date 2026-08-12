@@ -10,15 +10,15 @@
  */
 import type { AppLocale } from "@/i18n/routing";
 import { recipeAvailable, resolveStoredRecipes } from "@/lib/recipes/resolve";
-import type { StoredRecipe } from "@/lib/recipes/types";
+import type { RecipeRow } from "@/lib/recipes/types";
 import type { PromptRecipe } from "./defaults";
 
 export function recipesForOpenWebUi(
   locale: AppLocale,
-  overrides: StoredRecipe[] | null | undefined,
+  rows: readonly RecipeRow[] | null | undefined,
   availableToolKinds: ReadonlySet<string>,
 ): PromptRecipe[] {
-  return resolveStoredRecipes(locale, overrides)
+  return resolveStoredRecipes(locale, rows)
     .filter((r) => recipeAvailable(r, availableToolKinds))
     .map((r) => ({ command: r.command, title: r.title, content: r.body }));
 }

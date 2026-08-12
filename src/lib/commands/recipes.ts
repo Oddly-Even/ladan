@@ -15,31 +15,40 @@ import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type { AppLocale } from "@/i18n/routing";
 import type { RecipesInput } from "@/lib/schemas/recipes";
-import { loadRecipeOverrides, upsertRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows, replaceRecipeCatalog } from "@/lib/recipes/store";
 import { idFromCommand, resolveStoredRecipes } from "@/lib/recipes/resolve";
 import { RECIPE_GATE_TOOL_KINDS } from "@/lib/recipes/catalog";
 import type { StoredRecipe } from "@/lib/recipes/types";
 import { actorFields } from "./audit";
 
 /**
- * Read the effective recipes (override ?? coded defaults projected to `locale`),
- * the raw override (so the editor shows customized-vs-default), and the tool
- * kinds a recipe may gate on. Plain read, no audit.
+ * Read the effective recipes (the coded defaults with the stored overlay merged
+ * over them, projected to `locale`), whether the catalog is customized, and the
+ * tool kinds a recipe may gate on. Plain read, no audit.
+ *
+ * `overrides` is `null` on a pristine deployment and otherwise the effective
+ * list — which is exactly the full-replace payload `updateRecipesCommand`
+ * expects, so a get → update round-trip preserves the current state. (The
+ * overlay's raw rows are NOT that payload: a customized deployment can still
+ * inherit untouched coded defaults, and echoing only the rows would silently
+ * drop them.)
  */
 export async function loadRecipesCommand(authz: AuthzContext, locale: AppLocale) {
   authz.require("manage", "Recipe");
-  const overrides = await loadRecipeOverrides();
+  const rows = await loadRecipeRows();
+  const effective = resolveStoredRecipes(locale, rows);
   return {
-    effective: resolveStoredRecipes(locale, overrides),
-    overrides,
+    effective,
+    overrides: rows.length > 0 ? effective : null,
     gateToolKinds: [...RECIPE_GATE_TOOL_KINDS],
   };
 }
 
 /**
- * Upsert the recipe override (full replace; `null` resets to the coded catalog).
+ * Replace the recipe catalog (full replace; `null` resets to the coded catalog).
  * Each recipe's stable `id` is derived from its command; duplicate ids are
- * rejected so the MCP prompt names + OpenWebUI commands stay unique.
+ * rejected so the MCP prompt names + OpenWebUI commands stay unique. Coded
+ * defaults missing from the list are tombstoned, not merely absent.
  */
 export function updateRecipesCommand(authz: AuthzContext, input: RecipesInput) {
   authz.require("manage", "Recipe");
@@ -48,11 +57,11 @@ export function updateRecipesCommand(authz: AuthzContext, input: RecipesInput) {
     {
       action: "admin.recipes.update",
       ...actorFields(authz),
-      targetType: "recipe_override",
-      targetId: "singleton",
+      targetType: "recipe",
+      targetId: "catalog",
       params: input,
     },
-    () => upsertRecipeOverrides(recipes),
+    () => replaceRecipeCatalog(recipes),
   );
 }
 

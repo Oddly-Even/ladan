@@ -1170,6 +1170,13 @@
       "when": 1786465883798,
       "tag": "0166_endpoint_generation_retired",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1786465983798,
+      "tag": "0167_recipe_rows",
+      "breakpoints": true
     }
   ]
 }

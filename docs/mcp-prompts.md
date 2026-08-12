@@ -12,7 +12,7 @@ end users through whichever integration the org runs:
 Because both come from one catalog, an org that switches between Eneo and OpenWebUI (or
 runs both) sees the **same recipes**. Editing a recipe once updates both.
 
-`Source: src/lib/recipes/** (catalog + resolution + MCP projection), src/lib/openwebui/recipe-projection.ts (OpenWebUI projection), src/lib/recipes/store.ts (override store).`
+`Source: src/lib/recipes/** (catalog + resolution + MCP projection), src/lib/openwebui/recipe-projection.ts (OpenWebUI projection), src/lib/recipes/store.ts (overlay store).`
 
 ## The recipe model
 
@@ -61,8 +61,30 @@ Operators edit the catalog on the **`/prompts`** page (a vendor-neutral surface,
 either integration). A single Customize toggle: off shows the coded defaults and resets to
 them, on lets you edit the set. Each recipe has a command, title, body, and a tool-gate
 multiselect. The same edits are also available over the management MCP (`get_recipes` /
-`update_recipes`). The override is stored once (the `recipe_override` singleton) and read by
-both projectors. That is the unification.
+`update_recipes`). Edits are stored once (the `recipe` table) and read by both projectors.
+That is the unification.
+
+### How the store resolves
+
+The `recipe` table is an **overlay** on the coded catalog, one row per recipe keyed on the
+stable id derived from the command. Resolution is a merge, not a replace:
+
+| Row                                                | Effect                                               |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| id matches a coded default                         | overrides that default **in place** (keeps its slot) |
+| id is unknown                                      | appends, ordered by `position`                       |
+| tombstone (`deleted_at` set, content columns null) | suppresses the coded default                         |
+| no row                                             | the coded default resolves as-is                     |
+
+An empty table means pure coded defaults. Saving from `/prompts` submits the whole effective
+list, so every recipe gets an explicit `position` and each coded default the operator dropped
+becomes a tombstone.
+
+The overlay grain is what lets ownership sit on a single recipe: a distributable bundle can
+own one recipe, notice that the operator edited **that** recipe, and offer adopt-or-keep on
+it. A consequence worth knowing: a coded default added in a later release now appears on a
+deployment that has customized its catalog. The retired wholesale array suppressed upstream
+additions forever.
 
 The OpenWebUI integration page (`/integrations/openwebui/content`) keeps only its genuinely
 OpenWebUI-specific chrome (the default model name + system prompt and starter chips that seed a

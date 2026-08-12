@@ -31,7 +31,7 @@ import type { PreviewHit } from "@/lib/eval/types";
 import { loadConfig } from "@/lib/config";
 import { FORMAT_FAMILY_VALUES } from "@/lib/mcp/format-families";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { argsFromBody } from "@/lib/recipes/args";
 import { actorFields } from "./audit";
 
@@ -407,10 +407,7 @@ export async function listEvalRecipeOptionsCommand(
   authz: AuthzContext,
 ): Promise<EvalRecipeOption[]> {
   authz.require("manage", "Evaluation");
-  const recipes = resolveStoredRecipes(
-    loadConfig().MCP_DEFAULT_LOCALE,
-    await loadRecipeOverrides(),
-  );
+  const recipes = resolveStoredRecipes(loadConfig().MCP_DEFAULT_LOCALE, await loadRecipeRows());
   return recipes.map((r) => ({
     id: r.id,
     title: r.title,

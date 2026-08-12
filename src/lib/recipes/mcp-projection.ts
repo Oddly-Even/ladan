@@ -15,7 +15,7 @@ import type { GetPromptResult } from "@modelcontextprotocol/sdk/types.js";
 import type { AppLocale } from "@/i18n/routing";
 import { argsFromBody, substituteVars } from "./args";
 import { recipeAvailable, resolveStoredRecipes } from "./resolve";
-import type { StoredRecipe } from "./types";
+import type { RecipeRow, StoredRecipe } from "./types";
 
 /** A registerable MCP prompt — mirrors `ToolDefinition`'s `register(server)` shape. */
 export type PromptDefinition = {
@@ -57,15 +57,15 @@ function toDefinition(recipe: StoredRecipe): PromptDefinition {
 
 /**
  * The MCP prompt definitions a server should expose, given its effective tool
- * kinds, the request locale, and the operator override (null ⇒ defaults).
+ * kinds, the request locale, and the stored recipe overlay (empty ⇒ defaults).
  */
 export function recipePromptDefs(
   toolKinds: string[],
   locale: AppLocale,
-  overrides: StoredRecipe[] | null | undefined,
+  rows: readonly RecipeRow[] | null | undefined,
 ): PromptDefinition[] {
   const kinds = new Set(toolKinds.filter(Boolean));
-  return resolveStoredRecipes(locale, overrides)
+  return resolveStoredRecipes(locale, rows)
     .filter((r) => recipeAvailable(r, kinds))
     .map(toDefinition);
 }

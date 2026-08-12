@@ -16,7 +16,7 @@ import { LADAN_BANNER_ID } from "./defaults";
 import { resolveOpenWebUiContent } from "./content";
 import { recipesForOpenWebUi } from "./recipe-projection";
 import { resolveOrgContext } from "./defaults";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
 import { findPromptIdByCommand, removePromptsByCommand, upsertPrompts } from "./prompts";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -321,7 +321,7 @@ const PROMPT_OPS: OpenWebUiOp[] = [
       const { allApiKeyServerToolKinds } = await import("@/lib/mcp/effective-tools");
       const [{ language }, overrides, toolKinds] = await Promise.all([
         resolveOrgContext(),
-        loadRecipeOverrides(),
+        loadRecipeRows(),
         allApiKeyServerToolKinds(),
       ]);
       const recipes = recipesForOpenWebUi(language, overrides, toolKinds);
@@ -343,10 +343,7 @@ const PROMPT_OPS: OpenWebUiOp[] = [
     run: async (client) => {
       // Remove every recipe command (ungated) so teardown is complete regardless
       // of which tools are currently exposed.
-      const [{ language }, overrides] = await Promise.all([
-        resolveOrgContext(),
-        loadRecipeOverrides(),
-      ]);
+      const [{ language }, overrides] = await Promise.all([resolveOrgContext(), loadRecipeRows()]);
       const commands = resolveStoredRecipes(language, overrides).map((r) => r.command);
       await removePromptsByCommand(client, commands);
       return { removed: commands };

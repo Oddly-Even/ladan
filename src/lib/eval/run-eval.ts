@@ -33,7 +33,7 @@ import { logger } from "@/lib/logger";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
-import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadRecipeRows } from "@/lib/recipes/store";
 import { substituteVars } from "@/lib/recipes/args";
 import { citationMetrics, scoreArm } from "./metrics";
 import { createEvalJudge, type EvalJudge } from "./judge";
@@ -347,10 +347,7 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
     const hasAssistant = arms.some((a) => a.resolved.tool === "assistant_chat");
     let recipeBodies: Map<string, string> | null = null;
     if (hasAssistant && questions.some((q) => q.recipeId)) {
-      const recipes = resolveStoredRecipes(
-        loadConfig().MCP_DEFAULT_LOCALE,
-        await loadRecipeOverrides(),
-      );
+      const recipes = resolveStoredRecipes(loadConfig().MCP_DEFAULT_LOCALE, await loadRecipeRows());
       recipeBodies = new Map(recipes.map((r) => [r.id, r.body]));
       for (const q of questions) {
         if (q.recipeId && !recipeBodies.has(q.recipeId)) {

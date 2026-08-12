@@ -1294,7 +1294,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Get prompt recipes",
       description:
-        "Read the vendor-neutral curated prompt recipes — the single catalog projected to BOTH Eneo (MCP prompts) and OpenWebUI (slash-command presets). Returns the effective recipes (in the deployment's default language), the raw override (or null when using defaults), and the tool kinds a recipe may gate on.",
+        "Read the vendor-neutral curated prompt recipes — the single catalog projected to BOTH Eneo (MCP prompts) and OpenWebUI (slash-command presets). Returns the effective recipes (in the deployment's default language), `overrides` (null when the catalog is untouched, otherwise the effective list — pass it straight back to update_recipes to preserve the current state), and the tool kinds a recipe may gate on.",
     },
     (authz) => loadRecipesCommand(authz, loadConfig().MCP_DEFAULT_LOCALE),
   ),
@@ -1304,7 +1304,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update prompt recipes",
       description:
-        "Set the vendor-neutral curated prompt recipes shared by Eneo (MCP prompts) and OpenWebUI (presets). Each recipe has a command, title, body (with {{var}} placeholders that become MCP arguments / OpenWebUI variables), and requiresTools (ANY-OF tool-kind gate; [] = always). Full replace; pass null for `recipes` to reset to Ladan's coded default catalog. The stable id is derived from the command.",
+        "Set the vendor-neutral curated prompt recipes shared by Eneo (MCP prompts) and OpenWebUI (presets). Each recipe has a command, title, body (with {{var}} placeholders that become MCP arguments / OpenWebUI variables), and requiresTools (ANY-OF tool-kind gate; [] = always). Full replace of the EFFECTIVE list — call get_recipes first and send back the full set with your edits applied, because any coded default you omit is recorded as removed. Pass null for `recipes` to reset to Ladan's coded default catalog. The stable id is derived from the command.",
     },
     RecipesSchema,
     RecipesShape,
