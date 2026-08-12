@@ -332,8 +332,11 @@ import {
   rotateServiceChannelCommand,
   createDirectServiceCommand,
   diagnoseServiceChannelCommand,
+  clearServiceRuntimePolicyCommand,
+  getServiceRuntimePolicyCommand,
   setServiceChannelRestIntakeCommand,
   setServiceDcatCommand,
+  setServiceRuntimePolicyCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
   unarchiveServiceCommand,
@@ -348,6 +351,8 @@ import {
   ServiceCreateSchema,
   ServiceChannelDiagnoseSchema,
   ServiceChannelRestIntakeSchema,
+  ServiceRuntimePolicySchema,
+  ServiceRuntimePolicyShape,
   ServiceDirectCreateSchema,
   ServiceDetachChannelSchema,
   ServiceDetachCollectionSchema,
@@ -1119,6 +1124,53 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     SetMcpServerDcatSchema.shape,
     {},
     (authz, s, body) => setServiceDcatCommand(authz, s, body.config),
+  ),
+  argOp(
+    {
+      name: "get_service_runtime_policy",
+      resource: "services",
+      title: "Get service runtime policy",
+      description:
+        "Read which models and retrieval settings a service's channels run on: the DECLARED policy (per axis: inherit / disabled / pinned) alongside what it RESOLVES to against the current deployment defaults. A service with no overrides reports every axis as inherited.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    { readOnly: true },
+    (authz, s) => getServiceRuntimePolicyCommand(authz, s),
+  ),
+  pathBodyOp(
+    {
+      name: "set_service_runtime_policy",
+      resource: "services",
+      title: "Set service runtime policy",
+      description:
+        "Declare which models and retrieval settings this service's channels run on: synthesis (completion), transcription, groundedness scorer, reranker, plus the operator authority floor, no-mix, groundedness sampling and result cards. Each model axis is inherit (follow the deployment default), disabled (turn the feature off for this service — the tools needing it are not emitted), or pinned (an exact model id). Omitted axes keep their current declaration. Takes effect on every live channel of the service immediately. A pinned model must exist, be of the right kind, and be cleared to process the service's most sensitive knowledge.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    ServiceRuntimePolicySchema,
+    ServiceRuntimePolicyShape,
+    {
+      confirmSummary: (s) =>
+        `Change the runtime models/retrieval policy of "${s}" — every live channel of this service starts serving the new configuration immediately.`,
+    },
+    (authz, s, body) => setServiceRuntimePolicyCommand(authz, s, body),
+  ),
+  argOp(
+    {
+      name: "clear_service_runtime_policy",
+      resource: "services",
+      title: "Clear service runtime policy",
+      description:
+        "Drop every runtime-policy override on a service — back to the deployment defaults on every axis. Takes effect on every live channel immediately.",
+    },
+    "slug",
+    slug(SERVICE_SLUG),
+    {
+      confirmSummary: (s) =>
+        `Reset "${s}" to the deployment default models and retrieval settings — every live channel changes immediately.`,
+    },
+    (authz, s) => clearServiceRuntimePolicyCommand(authz, s),
   ),
   pathBodyOp(
     {

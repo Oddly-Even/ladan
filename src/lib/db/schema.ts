@@ -23,6 +23,7 @@ import type { ServicePublicationPresentation, ServiceSetupState } from "@/lib/sc
 import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
+import { RUNTIME_POLICY_MODES } from "@/lib/runtime/policy-modes";
 import { DATASET_PROVIDER_IDS, type CatalogSector } from "@/lib/source-catalog/types";
 import {
   BUNDLE_RESOURCE_STATES,
@@ -46,6 +47,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -3397,6 +3399,113 @@ export const service = pgTable("service", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Per-service runtime policy — WHICH models and retrieval settings the service's
+ * channels run on, as opposed to WHAT they may reach (the grant's ceiling).
+ * Optional: **no row means the deployment defaults**, which is the normal case
+ * and behaves exactly as it did before this table existed.
+ *
+ * Each model axis is a `(mode, model_id)` pair rather than a nullable id,
+ * because null would have to mean two different things. The three modes are
+ * distinct operator intents:
+ *
+ *   - `inherit`  — follow the deployment default, including when that changes.
+ *   - `disabled` — the feature is off for this service; the tools that need the
+ *                  model are not emitted, even though a default exists.
+ *   - `pinned`   — this exact model, regardless of the deployment default.
+ *
+ * The model references are `restrict`, so a model a service depends on cannot be
+ * deleted out from under it; the friendly refusal lives in the providers
+ * commands (`getRerankModelUsage` and siblings).
+ *
+ * Resolution + validation: `src/lib/services/runtime-policy.ts`.
+ */
+export const serviceRuntimePolicy = pgTable(
+  "service_runtime_policy",
+  {
+    serviceId: uuid("service_id")
+      .primaryKey()
+      .references(() => service.id, { onDelete: "cascade" }),
+
+    /** Synthesis model: deep_retrieve / overview / deep_research / file qa + summarize. */
+    completionMode: text("completion_mode", { enum: RUNTIME_POLICY_MODES })
+      .notNull()
+      .default("inherit"),
+    completionModelId: uuid("completion_model_id").references(() => completionModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /** Speech-to-text; its presence is what surfaces the audio tools at all. */
+    transcriptionMode: text("transcription_mode", { enum: RUNTIME_POLICY_MODES })
+      .notNull()
+      .default("inherit"),
+    transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /** Groundedness scorer (a completion model). `inherit` ⇒ the helper default. */
+    groundednessMode: text("groundedness_mode", { enum: RUNTIME_POLICY_MODES })
+      .notNull()
+      .default("inherit"),
+    groundednessModelId: uuid("groundedness_model_id").references(() => completionModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /** Reranker for search_knowledge (precise), deep_retrieve and overview. */
+    rerankMode: text("rerank_mode", { enum: RUNTIME_POLICY_MODES }).notNull().default("inherit"),
+    rerankModelId: uuid("rerank_model_id").references(() => rerankModel.id, {
+      onDelete: "restrict",
+    }),
+
+    /**
+     * Operator-fixed provenance floor (Biba integrity). `NULL` ⇒ no floor; a
+     * caller may RAISE it per query via `filters.authority_floor` but never
+     * lower it. See `src/lib/authority/tiers.ts`.
+     */
+    authorityFloor: text("authority_floor", { enum: AUTHORITY_TIER_VALUES }),
+    /** Collapse a tier-spanning result set to its highest tier present. */
+    noMix: boolean("no_mix").notNull().default(false),
+    /**
+     * Percentage of synthesized answers that get groundedness-scored. `NULL` ⇒
+     * inherit the tool default (every answer).
+     */
+    groundednessSamplePercent: smallint("groundedness_sample_percent"),
+    /**
+     * Attach the interactive MCP Apps result cards to `search_knowledge`.
+     * `NULL` ⇒ inherit (off).
+     */
+    resultUi: boolean("result_ui"),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // A pinned axis must name a model, and a non-pinned one must not carry a
+    // stale id — otherwise "inherit" and "pinned" become indistinguishable in
+    // the row and the resolver would have to guess.
+    check(
+      "service_runtime_policy_completion_pin",
+      sql`(${t.completionMode} = 'pinned') = (${t.completionModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_transcription_pin",
+      sql`(${t.transcriptionMode} = 'pinned') = (${t.transcriptionModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_groundedness_pin",
+      sql`(${t.groundednessMode} = 'pinned') = (${t.groundednessModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_rerank_pin",
+      sql`(${t.rerankMode} = 'pinned') = (${t.rerankModelId} IS NOT NULL)`,
+    ),
+    check(
+      "service_runtime_policy_sample_percent_range",
+      sql`${t.groundednessSamplePercent} IS NULL OR (${t.groundednessSamplePercent} >= 0 AND ${t.groundednessSamplePercent} <= 100)`,
+    ),
+  ],
+);
 
 /** The knowledge policy a service declares. Every space contributes equally. */
 export const serviceCollection = pgTable(

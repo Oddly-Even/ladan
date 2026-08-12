@@ -47,6 +47,9 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   CONNECTION_HAS_BINDINGS: "connectionHasBindings",
   ROTATION_UNAVAILABLE: "rotationUnavailable",
   GRANT_PROVISIONED_ROTATION: "grantProvisionedRotation",
+  RUNTIME_POLICY_MODEL_MISSING: "runtimePolicyModelMissing",
+  RUNTIME_POLICY_MODEL_CLEARANCE: "runtimePolicyModelClearance",
+  RUNTIME_POLICY_FLOOR_LOWERED: "runtimePolicyFloorLowered",
   CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",
   CHANNEL_OPERATION_FAILED: "channelOperationFailed",
 };

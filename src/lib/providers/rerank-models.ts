@@ -106,14 +106,17 @@ export async function updateRerankModel(
  * per-endpoint rerank binding — kept in the shape until the providers UI
  * drops the column.
  */
-export type RerankModelUsage = { toolCount: number };
+export type RerankModelUsage = { serviceCount: number };
 
-export async function getRerankModelUsage(_id: string): Promise<RerankModelUsage> {
-  return { toolCount: 0 };
+export async function getRerankModelUsage(id: string): Promise<RerankModelUsage> {
+  const { countServicesPinningModel } = await import("@/lib/services/runtime-policy");
+  return { serviceCount: await countServicesPinningModel("rerank", id) };
 }
 
 export async function listRerankModelUsage(): Promise<Map<string, RerankModelUsage>> {
-  return new Map();
+  const { listModelPinCounts } = await import("@/lib/services/runtime-policy");
+  const counts = await listModelPinCounts("rerank");
+  return new Map([...counts].map(([id, serviceCount]) => [id, { serviceCount }]));
 }
 
 export type DeleteRerankModelResult =
@@ -123,7 +126,7 @@ export type DeleteRerankModelResult =
 
 export async function deleteRerankModel(id: string): Promise<DeleteRerankModelResult> {
   const usage = await getRerankModelUsage(id);
-  if (usage.toolCount > 0) {
+  if (usage.serviceCount > 0) {
     return { deleted: false, reason: "in_use", usage };
   }
   const [row] = await db

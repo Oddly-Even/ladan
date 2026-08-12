@@ -121,7 +121,7 @@ function deleteWithUsage<U extends z.ZodTypeAny>(usage: U) {
     z.object({ deleted: z.literal(false), reason: z.literal("in_use"), usage }),
   ]);
 }
-const modelToolUsage = z.object({ toolCount: z.number() });
+const modelServicePins = z.object({ serviceCount: z.number() });
 
 const DeleteCredentialResult = deleteWithUsage(
   z.object({
@@ -139,15 +139,14 @@ const DeleteEmbeddingResult = deleteWithUsage(
   }),
 ) satisfies z.ZodType<DeleteEmbeddingModelResult>;
 const DeleteCompletionResult = deleteWithUsage(
-  modelToolUsage,
+  modelServicePins,
 ) satisfies z.ZodType<DeleteCompletionModelResult>;
 const DeleteRerankResult = deleteWithUsage(
-  modelToolUsage,
+  modelServicePins,
 ) satisfies z.ZodType<DeleteRerankModelResult>;
-const DeleteTranscriptionResult = z.union([
-  z.object({ deleted: z.literal(true) }),
-  z.object({ deleted: z.literal(false), reason: z.literal("not_found") }),
-]) satisfies z.ZodType<DeleteTranscriptionModelResult>;
+const DeleteTranscriptionResult = deleteWithUsage(
+  modelServicePins,
+) satisfies z.ZodType<DeleteTranscriptionModelResult>;
 
 const migrationStatus = z.enum(["running", "cutover", "cleaned", "failed", "rolled_back"]);
 const Migration = z.object({

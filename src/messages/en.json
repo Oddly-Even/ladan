@@ -3957,7 +3957,7 @@
         "toastSetHelperDefault": "Default helper model: {name}",
         "toastSetHelperDefaultFailed": "Failed to set helper default",
         "deleteTooltip": "Delete chat model",
-        "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
+        "deleteInUse": "In use by {count, plural, one {# service} other {# services}} — change their model policy before deleting it.",
         "deleteConfirm": "Delete chat model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Chat model removed",
         "toastDeleteFailed": "Failed to delete",
@@ -3997,7 +3997,7 @@
         "toastSetDefault": "Default rerank model: {name}",
         "toastSetDefaultFailed": "Failed to set default",
         "deleteTooltip": "Delete rerank model",
-        "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
+        "deleteInUse": "In use by {count, plural, one {# service} other {# services}} — change their model policy before deleting it.",
         "deleteConfirm": "Delete rerank model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Rerank model removed",
         "toastDeleteFailed": "Failed to delete",
@@ -4037,7 +4037,8 @@
         "deleteConfirm": "Delete transcription model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Transcription model removed",
         "toastDeleteFailed": "Failed to delete",
-        "actions": "Actions"
+        "actions": "Actions",
+        "deleteInUse": "In use by {count, plural, one {# service} other {# services}} — change their model policy before deleting it."
       }
     }
   },
@@ -5178,7 +5179,10 @@
       "grantProvisionedRotation": "This key is installed at an integration. Run a sync instead — it rotates and installs the new key in one step.",
       "channelModeIncompatible": "Grant “{channel}” is incompatible with channel mode {mode}.",
       "channelOperationFailed": "Channel “{channel}” could not be rotated and re-installed: {error}",
-      "operationFailed": "The operation could not be completed. Try again or check the system log."
+      "operationFailed": "The operation could not be completed. Try again or check the system log.",
+      "runtimePolicyModelMissing": "The selected {kind} model is not registered. Pick another model, or register it under Providers.",
+      "runtimePolicyModelClearance": "The model \"{model}\" runs on a {locality} credential, cleared for content up to {clearance}, but this service's knowledge holds {sensitivity}. Pick a model with the right data residency.",
+      "runtimePolicyFloorLowered": "You may raise the authority floor, never lower it below {floor}."
     },
     "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",

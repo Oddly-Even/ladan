@@ -134,6 +134,7 @@ async function grantSurfaceToolKinds(
 ): Promise<Record<string, string>> {
   const { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } =
     await import("@/lib/runtime/surface");
+  const { runtimeToolModels } = await import("@/lib/runtime/policy");
   const ctx: ToolContext = {
     mcpServerId: GRANT_CHAT_SERVER_ID,
     mcpServerSlug: GRANT_CHAT_SLUG,
@@ -142,13 +143,13 @@ async function grantSurfaceToolKinds(
     actor: null,
     supportsElicitation: false,
   };
-  const resolver = runtimeToolResolver({
-    completionModelId: hostCompletionModelId,
-    transcriptionModelId: null,
-    // Eval runs score groundedness through their own metric family, not the
-    // per-call scorer.
-    groundednessModelId: null,
-  });
+  // The simulated host substitutes its own model and takes nothing else from
+  // the deployment or the service: eval runs score groundedness through their
+  // own metric family, not the per-call scorer, and reranking is an arm
+  // parameter (`rerankOverride`) rather than a surface setting here.
+  const resolver = runtimeToolResolver(
+    runtimeToolModels({ completionModelId: hostCompletionModelId }),
+  );
   const tools = await resolver(ctx, {}, { collectionCeiling: ceiling.collectionIds });
   const toolKindByName: Record<string, string> = {};
   for (const t of tools) {

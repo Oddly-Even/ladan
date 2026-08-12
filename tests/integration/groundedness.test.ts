@@ -28,6 +28,7 @@ import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { connectRuntimeSurface, connectRuntimeSurfaceWithModels } from "../helpers/runtime-surface";
+import { runtimeToolModels } from "@/lib/runtime/policy";
 import { runOverview } from "@/lib/llm/graphs/overview";
 import {
   runDeepResearch,
@@ -277,11 +278,7 @@ describe("deep_research tool — real scorer + query_signal", () => {
     // model resolved for the surface — the scorer never runs.
     const { client } = await connectRuntimeSurfaceWithModels(
       { collectionIds: [collection.id], capabilities: ["knowledge", "deep_research"] },
-      {
-        completionModelId: researchModel.id,
-        transcriptionModelId: null,
-        groundednessModelId: null,
-      },
+      runtimeToolModels({ completionModelId: researchModel.id }),
       {
         searchDeps: { embedQuery: deterministicQueryEmbed },
         deepResearchGraphDeps: {

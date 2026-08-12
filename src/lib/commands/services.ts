@@ -36,7 +36,18 @@ import {
 import { findBindingForGrant } from "@/lib/grants/target-bindings";
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
 import { loadCollectionBySlug } from "@/lib/providers/collections";
-import type { AuthorityTier } from "@/lib/authority/tiers";
+import { compareTier, type AuthorityTier } from "@/lib/authority/tiers";
+import type { RuntimeToolModels } from "@/lib/runtime/policy";
+import {
+  INHERITED_POLICY,
+  clearServiceRuntimePolicy,
+  countPolicyOverrides,
+  loadServiceRuntimePolicy,
+  resolveServiceRuntimePolicy,
+  saveServiceRuntimePolicy,
+  validateServiceRuntimePolicy,
+  type ServiceRuntimePolicy,
+} from "@/lib/services/runtime-policy";
 import type { SensitivityLevel } from "@/lib/confidentiality/levels";
 import {
   loadServiceCandidates,
@@ -78,6 +89,7 @@ import type {
   ServicePublishChannel,
   ServiceSaveSetupState,
   ServiceSetContentDefault,
+  ServiceRuntimePolicyInput,
   ServiceUpdate,
 } from "@/lib/schemas/service";
 import { ProvisionTargetSchema, type ProvisionGrantTarget } from "@/lib/schemas/provisioning";
@@ -1310,6 +1322,14 @@ export type ChannelDiagnosis = {
   abacActive: boolean;
   unmappedUserAccess: string;
   collections: ChannelDiagnosisCollection[];
+  /**
+   * What this channel actually RUNS on: the service's runtime policy resolved
+   * against the current deployment defaults, plus how many axes the service
+   * overrides. A null model here is why a tool is missing from the surface, so
+   * the diagnosis answers "where did my audio tools go?" as well as "what can
+   * this reach?".
+   */
+  runtime: RuntimeToolModels & { overrides: number };
   /** Set when a probe bearer was supplied. */
   probe?: {
     recognised: boolean;
@@ -1339,6 +1359,11 @@ export async function diagnoseServiceChannelCommand(
   const scope = await loadApiKeyWithScope(input.apiKeyId);
   const grant = await resolveApiKeyGrant(input.apiKeyId);
   if (!scope || !grant) throw channelNotFound(input.apiKeyId, existing.name);
+
+  const [resolvedRuntime, declaredPolicy] = await Promise.all([
+    resolveServiceRuntimePolicy(existing.id),
+    loadServiceRuntimePolicy(existing.id),
+  ]);
 
   const subject: CallerIdentity | null = input.subject
     ? {
@@ -1400,6 +1425,7 @@ export async function diagnoseServiceChannelCommand(
     abacActive: grant.bindings.length > 0,
     unmappedUserAccess: grant.unmappedUserAccess,
     collections,
+    runtime: { ...resolvedRuntime, overrides: countPolicyOverrides(declaredPolicy) },
     ...(probe ? { probe } : {}),
   };
 }
@@ -1434,6 +1460,128 @@ export async function setServiceDcatCommand(
       return (await loadServiceBySlug(slug))!;
     },
   );
+}
+
+/** The service's declared runtime policy, plus what it resolves to right now. */
+export async function getServiceRuntimePolicyCommand(
+  authz: AuthzContext,
+  slug: string,
+): Promise<{ declared: ServiceRuntimePolicy; resolved: RuntimeToolModels; overrides: number }> {
+  authz.require("read", "Service");
+  const existing = await requireService(slug);
+  const [declared, resolved] = await Promise.all([
+    loadServiceRuntimePolicy(existing.id),
+    resolveServiceRuntimePolicy(existing.id),
+  ]);
+  return { declared, resolved, overrides: countPolicyOverrides(declared) };
+}
+
+/**
+ * Declare which models and retrieval settings this service's channels run on.
+ *
+ * Gated on `manage ApiKey` as well as `update Service`: the change takes effect
+ * on every live channel the moment it is saved, so it is a change to what the
+ * service SERVES, not just to how it is described.
+ *
+ * The patch is per-axis — an omitted axis keeps its current declaration, so a
+ * caller can pin a reranker without restating the rest.
+ */
+export async function setServiceRuntimePolicyCommand(
+  authz: AuthzContext,
+  slug: string,
+  input: ServiceRuntimePolicyInput,
+): Promise<ServiceRuntimePolicy> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.set_runtime_policy",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug, ...input },
+    },
+    async () => {
+      const current = await loadServiceRuntimePolicy(existing.id);
+      const next: ServiceRuntimePolicy = {
+        completion: input.completion
+          ? { mode: input.completion.mode, modelId: input.completion.modelId ?? null }
+          : current.completion,
+        transcription: input.transcription
+          ? { mode: input.transcription.mode, modelId: input.transcription.modelId ?? null }
+          : current.transcription,
+        groundedness: input.groundedness
+          ? { mode: input.groundedness.mode, modelId: input.groundedness.modelId ?? null }
+          : current.groundedness,
+        rerank: input.rerank
+          ? { mode: input.rerank.mode, modelId: input.rerank.modelId ?? null }
+          : current.rerank,
+        authorityFloor:
+          input.authorityFloor !== undefined ? input.authorityFloor : current.authorityFloor,
+        noMix: input.noMix ?? current.noMix,
+        groundednessSamplePercent:
+          input.groundednessSamplePercent !== undefined
+            ? input.groundednessSamplePercent
+            : current.groundednessSamplePercent,
+        resultUi: input.resultUi !== undefined ? input.resultUi : current.resultUi,
+      };
+      await assertFloorNotLowered(authz, next.authorityFloor);
+      await validateServiceRuntimePolicy(existing.id, next);
+      return saveServiceRuntimePolicy(existing.id, next);
+    },
+  );
+}
+
+/** Drop every override — back to deployment defaults on every axis. */
+export async function clearServiceRuntimePolicyCommand(
+  authz: AuthzContext,
+  slug: string,
+): Promise<ServiceRuntimePolicy> {
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+  const existing = await requireService(slug);
+  return withAudit(
+    {
+      action: "admin.service.clear_runtime_policy",
+      ...actorFields(authz),
+      targetType: "service",
+      targetId: existing.id,
+      params: { slug },
+    },
+    async () => {
+      await clearServiceRuntimePolicy(existing.id);
+      return INHERITED_POLICY;
+    },
+  );
+}
+
+/**
+ * Authority-floor attenuation. The floor is a Biba integrity level, so it
+ * attenuates in the OPPOSITE direction from every reach axis: a delegated
+ * caller may RAISE a floor, never lower it. Clearing a floor is the lowest
+ * setting of all, so it counts as lowering.
+ *
+ * The caller's own floor is the one its service declares — the floor is service
+ * policy, so a grant that is not a service channel inherits none and this is a
+ * no-op. Operators (UI) are unrestricted, exactly like the reach ceiling.
+ */
+async function assertFloorNotLowered(
+  authz: AuthzContext,
+  childFloor: AuthorityTier | null,
+): Promise<void> {
+  if (authz.actorKind !== "api-key" || !authz.actorRef) return;
+  const owner = await findServiceForGrant(authz.actorRef);
+  if (!owner) return;
+  const parentFloor = (await loadServiceRuntimePolicy(owner.serviceId)).authorityFloor;
+  if (!parentFloor) return;
+  if (!childFloor || compareTier(childFloor, parentFloor) < 0) {
+    throw new ServiceCommandError(
+      "RUNTIME_POLICY_FLOOR_LOWERED",
+      { floor: parentFloor },
+      `the calling grant's service fixes an authority floor of "${parentFloor}" — a delegated caller may raise a floor, never lower it`,
+    );
+  }
 }
 
 /**

@@ -377,9 +377,7 @@ export function deleteCompletionModelCommand(authz: AuthzContext, id: string) {
       if (!result.deleted) {
         if (result.reason === "not_found") throw new Error(`completion_model ${id} not found`);
         throw new Error(
-          `Chat model is in use by ${plural(result.usage.toolCount, "MCP tool")} — remove or reconfigure the tool${
-            result.usage.toolCount === 1 ? "" : "s"
-          } before deleting.`,
+          `Chat model is pinned by ${plural(result.usage.serviceCount, "service")} — change their runtime policy before deleting it.`,
         );
       }
       return result;
@@ -490,9 +488,7 @@ export function deleteRerankModelCommand(authz: AuthzContext, id: string) {
       if (!result.deleted) {
         if (result.reason === "not_found") throw new Error(`rerank_model ${id} not found`);
         throw new Error(
-          `Rerank model is in use by ${plural(result.usage.toolCount, "MCP tool")} — remove or reconfigure the tool${
-            result.usage.toolCount === 1 ? "" : "s"
-          } before deleting.`,
+          `Rerank model is pinned by ${plural(result.usage.serviceCount, "service")} — change their runtime policy before deleting it.`,
         );
       }
       return result;
@@ -577,7 +573,12 @@ export function deleteTranscriptionModelCommand(authz: AuthzContext, id: string)
     },
     async () => {
       const result = await deleteTranscriptionModel(id);
-      if (!result.deleted) throw new Error(`transcription_model ${id} not found`);
+      if (!result.deleted) {
+        if (result.reason === "not_found") throw new Error(`transcription_model ${id} not found`);
+        throw new Error(
+          `Transcription model is pinned by ${plural(result.usage.serviceCount, "service")} — change their runtime policy before deleting it.`,
+        );
+      }
       return result;
     },
   );

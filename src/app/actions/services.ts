@@ -14,6 +14,7 @@ import {
   ServiceCreateSchema,
   ServiceProvisionKnowledgeSchema,
   ServicePublishChannelSchema,
+  ServiceRuntimePolicySchema,
   ServiceSaveSetupStateSchema,
   ServiceSetContentDefaultSchema,
   ServiceUpdateSchema,
@@ -40,8 +41,11 @@ import {
   rotateServiceChannelCommand,
   syncServiceChannelCommand,
   saveServiceSetupStateCommand,
+  clearServiceRuntimePolicyCommand,
+  getServiceRuntimePolicyCommand,
   setServiceContentDefaultCommand,
   setServiceContentTagsCommand,
+  setServiceRuntimePolicyCommand,
   unarchiveServiceCommand,
   unpublishServiceChannelCommand,
   updateServiceCommand,
@@ -312,6 +316,38 @@ export async function saveServiceSetupStateAction(slug: string, input: unknown) 
   );
   revalidateServices(slug);
   return detail;
+}
+
+/** The service's declared runtime policy plus what it resolves to right now. */
+export async function getServiceRuntimePolicyAction(slug: string) {
+  return translateServiceError(async () =>
+    getServiceRuntimePolicyCommand(await authzFromSession(), slug),
+  );
+}
+
+/**
+ * Declare which models and retrieval settings this service's channels run on.
+ * Takes effect on every live channel immediately — the UI warns before saving.
+ */
+export async function setServiceRuntimePolicyAction(slug: string, input: unknown) {
+  const policy = await translateServiceError(async () =>
+    setServiceRuntimePolicyCommand(
+      await authzFromSession(),
+      slug,
+      ServiceRuntimePolicySchema.parse(input),
+    ),
+  );
+  revalidateServices(slug);
+  return policy;
+}
+
+/** Drop every override — back to deployment defaults on every axis. */
+export async function clearServiceRuntimePolicyAction(slug: string) {
+  const policy = await translateServiceError(async () =>
+    clearServiceRuntimePolicyCommand(await authzFromSession(), slug),
+  );
+  revalidateServices(slug);
+  return policy;
 }
 
 /** Import every safe legacy delivery as a migrated service. Idempotent. */

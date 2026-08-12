@@ -2,6 +2,8 @@ import { z } from "@/lib/openapi/zod";
 import { unsatisfiedCapabilityDependencies, type Capability } from "@/lib/mcp/tools/capabilities";
 import { ProvisionTargetSchema } from "@/lib/schemas/provisioning";
 import { SERVICE_PRESET_IDS } from "@/lib/services/preset-ids";
+import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
+import { RUNTIME_POLICY_MODES } from "@/lib/runtime/policy-modes";
 
 export const SERVICE_CAPABILITIES = [
   "knowledge",
@@ -346,6 +348,60 @@ export const ServiceUpdateSchema = z
   })
   .openapi("ServiceUpdate");
 export type ServiceUpdate = z.infer<typeof ServiceUpdateSchema>;
+
+/**
+ * One model axis of the runtime policy. `pinned` requires `modelId`; the other
+ * two modes forbid it, which keeps the wire shape unable to express the state
+ * the DB check constraint rejects.
+ */
+const RuntimePolicyAxisSchema = z
+  .object({
+    mode: z.enum(RUNTIME_POLICY_MODES).openapi({
+      description:
+        "inherit: follow the deployment default (including when it changes). disabled: turn the feature off for this service — the tools needing the model are not emitted. pinned: use exactly `modelId`.",
+    }),
+    modelId: z.uuid().nullable().optional(),
+  })
+  .refine((axis) => (axis.mode === "pinned") === (axis.modelId != null), {
+    message: "modelId is required for mode 'pinned' and must be absent otherwise",
+  });
+
+export const ServiceRuntimePolicySchema = z
+  .object({
+    completion: RuntimePolicyAxisSchema.optional().openapi({
+      description:
+        "Synthesis model for deep_retrieve / overview / deep_research and file qa+summarize.",
+    }),
+    transcription: RuntimePolicyAxisSchema.optional().openapi({
+      description: "Speech-to-text model. Disabling it removes the audio tools from the surface.",
+    }),
+    groundedness: RuntimePolicyAxisSchema.optional().openapi({
+      description:
+        "Completion model that scores synthesized answers against their sources. Disabling it makes the synthesis tools run unscored.",
+    }),
+    rerank: RuntimePolicyAxisSchema.optional().openapi({
+      description:
+        "Reranker for search_knowledge (precise), deep_retrieve and overview. Inherit resolves to the deployment's default rerank model, if one is registered.",
+    }),
+    authorityFloor: z.enum(AUTHORITY_TIER_VALUES).nullable().optional().openapi({
+      description:
+        "Operator-fixed provenance floor: retrieval returns only content at or above this tier. A caller may RAISE it per query, never lower it. Null clears the floor.",
+    }),
+    noMix: z.boolean().optional().openapi({
+      description: "Collapse a tier-spanning result set to its highest tier present.",
+    }),
+    groundednessSamplePercent: z.number().int().min(0).max(100).nullable().optional().openapi({
+      description:
+        "Percentage of synthesized answers that get groundedness-scored. Null inherits the default (every answer).",
+    }),
+    resultUi: z.boolean().nullable().optional().openapi({
+      description:
+        "Attach the interactive search-result cards (MCP Apps) to search_knowledge. Null inherits the default (off).",
+    }),
+  })
+  .openapi("ServiceRuntimePolicy");
+export type ServiceRuntimePolicyInput = z.infer<typeof ServiceRuntimePolicySchema>;
+export const ServiceRuntimePolicyShape = ServiceRuntimePolicySchema.shape;
 
 export const ServiceAttachCollectionSchema = z
   .object({ collectionId: z.uuid() })

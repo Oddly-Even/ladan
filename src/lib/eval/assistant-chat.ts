@@ -28,6 +28,7 @@ import {
   type ConnectInProcessMcpInput,
 } from "@/lib/mcp/tools/playground-mcp-client";
 import { GRANT_CHAT_SERVER_ID, GRANT_CHAT_SLUG, runtimeToolResolver } from "@/lib/runtime/surface";
+import { runtimeToolModels } from "@/lib/runtime/policy";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import {
   buildAiSdkToolsFromDefs,
@@ -121,12 +122,11 @@ export async function runAssistantChat(
       access: { apiKeyId: resolved.apiKeyId, identity: null, keyCeiling: ceiling },
       sessionId,
       exposure: [exposure],
-      resolveTools: runtimeToolResolver({
-        completionModelId: resolved.hostCompletionModelId,
-        transcriptionModelId: null,
-        // Eval scores groundedness via its own metric family, not the scorer.
-        groundednessModelId: null,
-      }),
+      // Eval scores groundedness via its own metric family, not the scorer, so
+      // the simulated host takes only its completion model.
+      resolveTools: runtimeToolResolver(
+        runtimeToolModels({ completionModelId: resolved.hostCompletionModelId }),
+      ),
       toolDeps,
     };
     return connectInProcessMcpClient(input);

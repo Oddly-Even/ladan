@@ -246,11 +246,11 @@ describe("usage helpers", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    // Runtime channels take the deployment defaults — nothing pins a
-    // completion model, so usage is structurally zero.
+    // A model no service pins is free to delete; the pin path is covered in
+    // service-runtime-policy.test.ts.
     const single = await getCompletionModelUsage(m.id);
     const bulk = await listCompletionModelUsage();
-    expect(single.toolCount).toBe(0);
-    expect(bulk.get(m.id)?.toolCount ?? 0).toBe(0);
+    expect(single.serviceCount).toBe(0);
+    expect(bulk.get(m.id)?.serviceCount ?? 0).toBe(0);
   });
 });

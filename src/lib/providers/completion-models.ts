@@ -206,20 +206,25 @@ export async function updateCompletionModel(
 }
 
 /**
- * Usage counts for a completion model. Always 0 now — runtime channels take
- * the deployment defaults, so no endpoint pins a model — kept in the shape
- * until the providers UI drops the column.
+ * How many services pin this completion model in their runtime policy — on the
+ * synthesis axis or the groundedness axis, both of which reference
+ * `completion_model`. A pinned model must not be deleted out from under a live
+ * service; the DB enforces that with ON DELETE RESTRICT, and this is what turns
+ * the resulting constraint violation into an operator-readable refusal.
  */
 export type CompletionModelUsage = {
-  toolCount: number;
+  serviceCount: number;
 };
 
-export async function getCompletionModelUsage(_id: string): Promise<CompletionModelUsage> {
-  return { toolCount: 0 };
+export async function getCompletionModelUsage(id: string): Promise<CompletionModelUsage> {
+  const { countServicesPinningModel } = await import("@/lib/services/runtime-policy");
+  return { serviceCount: await countServicesPinningModel("completion", id) };
 }
 
 export async function listCompletionModelUsage(): Promise<Map<string, CompletionModelUsage>> {
-  return new Map();
+  const { listModelPinCounts } = await import("@/lib/services/runtime-policy");
+  const counts = await listModelPinCounts("completion");
+  return new Map([...counts].map(([id, serviceCount]) => [id, { serviceCount }]));
 }
 
 export type DeleteCompletionModelResult =
@@ -229,7 +234,7 @@ export type DeleteCompletionModelResult =
 
 export async function deleteCompletionModel(id: string): Promise<DeleteCompletionModelResult> {
   const usage = await getCompletionModelUsage(id);
-  if (usage.toolCount > 0) {
+  if (usage.serviceCount > 0) {
     return { deleted: false, reason: "in_use", usage };
   }
   const [row] = await db
