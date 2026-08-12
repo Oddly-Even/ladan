@@ -9,7 +9,7 @@
  * for builtin content: adding a catalog entry stays a one-line array edit, and
  * an air-gapped install seeds itself.
  */
-import { notInArray, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { catalogEntry } from "@/lib/db/schema";
 import { SOURCE_CATALOG } from "./builtin";
@@ -80,13 +80,22 @@ export async function syncBuiltinCatalogEntries(
         providerId: excluded("provider_id"),
         updatedAt: new Date(),
       },
+      // A row a bundle has claimed is no longer ours to rewrite, even though its
+      // id is still in the arrays. The claim transfers ownership for good.
+      setWhere: eq(catalogEntry.source, "builtin"),
     });
+  // Only BUILTIN rows are swept. A bundle-owned entry is the bundle's to remove;
+  // an entry a bundle claimed from the builtin set is likewise left alone, which
+  // is what makes the claim a real ownership transfer rather than a lease.
   const stale = await handle
     .delete(catalogEntry)
     .where(
-      notInArray(
-        catalogEntry.id,
-        rows.map((r) => r.id),
+      and(
+        eq(catalogEntry.source, "builtin"),
+        notInArray(
+          catalogEntry.id,
+          rows.map((r) => r.id),
+        ),
       ),
     )
     .returning({ id: catalogEntry.id });

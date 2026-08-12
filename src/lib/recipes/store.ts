@@ -60,6 +60,19 @@ export async function loadRecipeRows(): Promise<RecipeRow[]> {
  */
 export async function replaceRecipeCatalog(list: StoredRecipe[] | null): Promise<void> {
   await db.transaction(async (tx) => {
+    // A bundle-owned recipe stays bundle-owned through an editor save. The
+    // operator edited its CONTENT; the update engine then reads that as
+    // divergence and offers adopt-or-keep. Rewriting provenance here would
+    // silently orphan the resource instead.
+    const owned = new Map(
+      (
+        await tx
+          .select({ id: recipe.id, source: recipe.source, bundleId: recipe.bundleId })
+          .from(recipe)
+      )
+        .filter((r) => r.source === "bundle")
+        .map((r) => [r.id, r.bundleId] as const),
+    );
     await tx.delete(recipe);
     if (!list) return;
 
@@ -73,6 +86,8 @@ export async function replaceRecipeCatalog(list: StoredRecipe[] | null): Promise
       body: r.body,
       requiresTools: r.requiresTools,
       deletedAt: null,
+      source: owned.has(r.id) ? ("bundle" as const) : ("operator" as const),
+      bundleId: owned.get(r.id) ?? null,
       updatedAt: now,
     }));
     // Tombstone every coded default the operator dropped, so a release that
@@ -90,6 +105,8 @@ export async function replaceRecipeCatalog(list: StoredRecipe[] | null): Promise
               body: null,
               requiresTools: [],
               deletedAt: now,
+              source: owned.has(coded.id) ? ("bundle" as const) : ("operator" as const),
+              bundleId: owned.get(coded.id) ?? null,
               updatedAt: now,
             },
           ],

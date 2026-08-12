@@ -24,6 +24,12 @@ import type { ProvisionGrantTarget } from "@/lib/schemas/provisioning";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import { AUTHORITY_TIER_VALUES } from "@/lib/authority/tiers";
 import { DATASET_PROVIDER_IDS, type CatalogSector } from "@/lib/source-catalog/types";
+import {
+  BUNDLE_RESOURCE_STATES,
+  BUNDLE_SIGNATURE_STATES,
+  BUNDLE_TARGET_TYPES,
+} from "@/lib/bundles/types";
+import type { BundleManifest as BundleManifestJson } from "@/lib/bundles/manifest";
 import { DATA_LOCALITY_VALUES, SENSITIVITY_LEVEL_VALUES } from "@/lib/confidentiality/levels";
 import {
   type AnyPgColumn,
@@ -214,6 +220,11 @@ export const recipe = pgTable(
     requiresTools: jsonb("requires_tools").$type<string[]>().notNull().default([]),
     /** Tombstone marker: a coded default the operator removed. Content columns are null. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Provenance. A bundle-owned recipe is tracked by `bundle_resource`. */
+    source: text("source", { enum: ["operator", "bundle"] })
+      .notNull()
+      .default("operator"),
+    bundleId: uuid("bundle_id").references(() => bundle.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -266,6 +277,16 @@ export const catalogEntry = pgTable(
     crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] }),
     /** kind=dataset: `DatasetProvider` registry id (src/lib/source-catalog/providers/). */
     providerId: text("provider_id", { enum: DATASET_PROVIDER_IDS }),
+    /**
+     * Provenance. `builtin` rows are reconciled from the in-repo arrays on every
+     * migrate; `bundle` rows are owned by an installed bundle and left alone by
+     * that sweep. A bundle install CLAIMS a builtin entry by id — pure ownership
+     * transfer, no conflict, because the catalog was never operator-editable.
+     */
+    source: text("source", { enum: ["builtin", "bundle"] })
+      .notNull()
+      .default("builtin"),
+    bundleId: uuid("bundle_id").references(() => bundle.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3501,6 +3522,113 @@ export const serviceChannel = pgTable(
     uniqueIndex("service_channel_ref_uq").on(t.channelRef),
     index("service_channel_service_idx").on(t.serviceId),
   ],
+);
+
+/**
+ * An installed bundle — a versioned, signed package that configures this
+ * instance for a vertical ("Svensk kommun"). Applied by REPLICATION, never
+ * proxying: everything a bundle carries lands as ordinary Ladan rows.
+ *
+ * A bundle produces RAW MATERIAL only. Installing it never creates a grant,
+ * publishes a channel, or connects an integration — the chain strip leads the
+ * operator onward from there.
+ */
+export const bundle = pgTable(
+  "bundle",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Reverse-DNS bundle id from the manifest, e.g. `se.oddlyeven.kommun`. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    publisherName: text("publisher_name").notNull(),
+    /** sha256 of the publisher's raw Ed25519 key — what the trust store pins. */
+    publisherFingerprint: text("publisher_fingerprint").notNull(),
+    installedVersion: text("installed_version").notNull(),
+    installedManifest: jsonb("installed_manifest").$type<BundleManifestJson>().notNull(),
+    /** A staged newer version awaiting review; null when up to date. */
+    availableVersion: text("available_version"),
+    availableManifest: jsonb("available_manifest").$type<BundleManifestJson>(),
+    /**
+     * Where updates would be fetched from. v1 installs by file import only, so
+     * this is recorded and never dialled — the fetcher lands with the channel
+     * slice.
+     */
+    channelUrl: text("channel_url"),
+    /** Placeholder for the paid kunskapsprenumeration; unused by the free engine. */
+    entitlement: jsonb("entitlement"),
+    signatureState: text("signature_state", { enum: BUNDLE_SIGNATURE_STATES }).notNull(),
+    /** Set when installed unverified: who acknowledged the air-gap import. */
+    acknowledgedBy: text("acknowledged_by"),
+    installedAt: timestamp("installed_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("bundle_key_uq").on(t.key)],
+);
+
+/**
+ * One bundle-owned resource and its place in the three-way update engine.
+ *
+ * `appliedFingerprint` / `appliedSnapshot` are the **base** leg: what the last
+ * apply (or adopt, or "keep our version") recorded. The engine compares base
+ * against the incoming manifest digest (upstream) and against a freshly
+ * recomputed canonical (local) — all three produced by the same per-kind
+ * canonicalizer in `src/lib/bundles/fingerprint.ts`.
+ *
+ * "Keep our version" ADVANCES the base without changing the local row. That is
+ * what stops the dpkg-conffile nagging: the operator is re-prompted only if
+ * upstream changes again.
+ */
+export const bundleResource = pgTable(
+  "bundle_resource",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bundleId: uuid("bundle_id")
+      .notNull()
+      .references(() => bundle.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    /** Stable key within the bundle — the reconciliation key across versions. */
+    resourceKey: text("resource_key").notNull(),
+    /** Selection group; a declined group's future members do not auto-add. */
+    groupKey: text("group_key").notNull(),
+    title: text("title").notNull(),
+    state: text("state", { enum: BUNDLE_RESOURCE_STATES }).notNull().default("managed"),
+    /** Which table the resource landed on, and the row's id as text. */
+    targetType: text("target_type", { enum: BUNDLE_TARGET_TYPES }),
+    targetId: text("target_id"),
+    /** Bundle version whose content the base leg represents. */
+    appliedVersion: text("applied_version"),
+    appliedFingerprint: text("applied_fingerprint"),
+    appliedSnapshot: jsonb("applied_snapshot"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bundle_resource_key_uq").on(t.bundleId, t.resourceKey),
+    index("bundle_resource_state_idx").on(t.bundleId, t.state),
+    index("bundle_resource_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+/**
+ * Publishers the operator has trusted beyond the key pinned in code. Added by
+ * confirming a fingerprint, distro-keyring style — a key that arrives with the
+ * artifact it signs is not a trust root.
+ */
+export const bundlePublisher = pgTable(
+  "bundle_publisher",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** sha256 of the raw Ed25519 public key. */
+    fingerprint: text("fingerprint").notNull(),
+    name: text("name").notNull(),
+    /** Raw Ed25519 public key, base64. */
+    publicKey: text("public_key").notNull(),
+    trustedAt: timestamp("trusted_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Audit-style actor ref of the confirming operator (label, not an FK). */
+    trustedBy: text("trusted_by"),
+  },
+  (t) => [uniqueIndex("bundle_publisher_fingerprint_uq").on(t.fingerprint)],
 );
 
 // ---------------------------------------------------------------------------

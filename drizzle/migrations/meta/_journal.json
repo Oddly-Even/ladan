@@ -1184,6 +1184,13 @@
       "when": 1786466083798,
       "tag": "0168_catalog_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1786466183798,
+      "tag": "0169_bundles",
+      "breakpoints": true
     }
   ]
 }
