@@ -132,4 +132,31 @@ Audit rows from a runtime channel carry `target_type = "service_channel"` and `t
 
 The configured-endpoint generation (`mcp_server` rows, templates, the `/mcp-servers` and `/api-keys` pages) is removed. Migration `0166` drops the table behind a guard: if any `mcp_server` row remains, the migration **refuses with an error** naming the fix — check out the previous release, adopt the deliveries via the service migration inbox (or delete the endpoints deliberately), then upgrade. On an adopted deployment nothing else changes: channel bearers are untouched, managed integrations were re-pointed to their runtime URLs by the adoption sync, and stale provisioning fingerprints clear on the next sync.
 
+### Configuration does not come across
+
+Adoption preserves a delivery's **access** — the grant, its collection ceiling, its capability set, its content-tag slice — and none of its **configuration**. The endpoints carried their models and retrieval settings as template parameters; the derived surface has no such thing, so those settings are re-declared per service after the upgrade as [service runtime policy](services.md#runtime-policy).
+
+Run the preflight against the old database, on the previous release, before upgrading. It prints exactly what will be lost and exits non-zero when anything is:
+
+```bash
+docker exec ladan-dev bash -lc "cd /workspace && bun run scripts/preflight-endpoint-policy.ts"
+```
+
+| Old template parameter                                                                           | Disposition in this release                                                      |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `rerank_model_id`, `deep_retrieve_rerank_model_id`, `overview_rerank_model_id`                   | runtime policy `rerank` — **one per service**, not per tool                      |
+| `judge_model_id`, `overview_model_id`, `research_model_id`, `file_completion_model_id`           | runtime policy `completion` — one per service                                    |
+| `overview_groundedness_model_id`, `research_groundedness_model_id`, `file_groundedness_model_id` | runtime policy `groundedness` — one per service                                  |
+| `transcription_model_id`                                                                         | runtime policy `transcription`                                                   |
+| `authority_floor`, `no_mix`                                                                      | runtime policy `authorityFloor`, `noMix`                                         |
+| `groundedness_sample_percent`                                                                    | runtime policy `groundednessSamplePercent`                                       |
+| `result_ui`                                                                                      | runtime policy `resultUi`                                                        |
+| `enable_*` toggles                                                                               | **derived** — the service's capability bundles and its corpus decide             |
+| `embedding_model_id`, `file_embedding_model_id`                                                  | **derived** — the collection's own model, and the deployment default for uploads |
+| `file_ttl_hours`, `max_files_per_session`, `skip_session_check`                                  | **retired**, no replacement                                                      |
+| `names` (e.g. `ingest_audiofiles`)                                                               | **retired** — wire names are uniform                                             |
+| `dcat`                                                                                           | `service.dcat`, re-declared with `set_service_dcat`                              |
+
+An endpoint whose settings differed **per tool** — a cheaper judge for `deep_retrieve` than for `overview`, say — has no single-service equivalent, because v1 policy is service-level. Split those into separate services, one per configuration.
+
 Source: src/lib/runtime/, src/lib/mcp/streamable-http-handler.ts, src/app/mcp/runtime/, src/lib/mcp/system-mounts.ts, docs/services.md, docs/access-model.md
