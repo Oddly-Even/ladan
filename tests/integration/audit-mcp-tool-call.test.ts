@@ -5,21 +5,20 @@
  * `mcp.session.reconstitute` action emitted when the route rehydrates
  * a session id it has never seen.
  *
- * Uses the file-workbench template so we get a minimal-setup server
- * with real tools (`list_files`, `query_table`) without having to crawl
- * or embed anything first.
+ * Uses a collection-less workbench channel so we get a minimal-setup
+ * runtime surface with real tools (`list_files`, `query_table`) without
+ * having to crawl or embed anything first.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
-import { POST as mcpRoutePost } from "@/app/mcp/[slug]/route";
+import { POST as mcpRoutePost } from "@/app/mcp/runtime/[channelRef]/route";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
-import { mintApiKeyForServer } from "../helpers/api-key";
+import { seedWorkbenchChannel } from "../helpers/seed-collection";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
@@ -32,7 +31,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, service, service_channel, service_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, api_key, api_key_collection, audit_log RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -42,34 +41,35 @@ async function setupServer(slug: string) {
     label: `${slug}-cred`,
     apiKey: `sk-test-${slug}-XXXX`,
   });
-  const model = await createEmbeddingModel({
+  await createEmbeddingModel({
     name: `${slug}-model`,
     providerCredentialId: cred.id,
     modelName: "fake-embed-1536",
     dim: DIM,
   });
-  const chat = await createCompletionModel({
+  await createCompletionModel({
     name: `${slug}-chat`,
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  const server = await createMcpServerFromTemplate({
-    slug,
-    name: `Workbench ${slug}`,
-    templateId: "file-workbench",
-    parameterValues: {
-      embedding_model_id: model.id,
-      completion_model_id: chat.id,
-      file_ttl_hours: 24,
-      max_files_per_session: 20,
+  const { surface, grant, channel } = await seedWorkbenchChannel(slug);
+  return {
+    server: {
+      ...surface,
+      mcpBearerToken: grant.cleartext,
+      channelRef: channel.channelRef,
+      grantId: grant.id,
     },
-  });
-  const mcpBearerToken = await mintApiKeyForServer(server.id, `audit-test ${slug}`);
-  return { server: { ...server, mcpBearerToken } };
+  };
 }
 
-function jsonRpcRequest(slug: string, bearer: string, sessionId: string, body: unknown): Request {
-  return new Request(`http://localhost:3001/mcp/${slug}`, {
+function jsonRpcRequest(
+  channelRef: string,
+  bearer: string,
+  sessionId: string,
+  body: unknown,
+): Request {
+  return new Request(`http://localhost:3001/mcp/runtime/${channelRef}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${bearer}`,
@@ -85,13 +85,15 @@ describe("audit_log — mcp.tool.call", () => {
   it("writes one row per tools/call with action=mcp.tool.call and the correct tool_name", async () => {
     const { server } = await setupServer("audit-mcp-listfiles");
     const sessionId = "audit-session-1";
-    const req = jsonRpcRequest(server.slug, server.mcpBearerToken, sessionId, {
+    const req = jsonRpcRequest(server.channelRef, server.mcpBearerToken, sessionId, {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
       params: { name: "list_files", arguments: {} },
     });
-    const res = await mcpRoutePost(req, { params: Promise.resolve({ slug: server.slug }) });
+    const res = await mcpRoutePost(req, {
+      params: Promise.resolve({ channelRef: server.channelRef }),
+    });
     expect(res.status).toBe(200);
 
     const rows = await db
@@ -101,11 +103,10 @@ describe("audit_log — mcp.tool.call", () => {
     expect(rows).toHaveLength(1);
     const r = rows[0]!;
     expect(r.actorKind).toBe("api-key");
-    // actorRef is the resolved api_key.id; we don't know it here, just that it's a uuid.
-    expect(typeof r.actorRef).toBe("string");
-    expect(r.actorRef).not.toBe(server.id);
+    // actorRef is the resolved api_key.id — the channel's own grant.
+    expect(r.actorRef).toBe(server.grantId);
     expect(r.sessionRef).toBe(sessionId);
-    expect(r.targetType).toBe("mcp_server");
+    expect(r.targetType).toBe("service_channel");
     expect(r.toolName).toBe("list_files");
     expect(r.result).toBe("ok");
     expect(typeof r.latencyMs).toBe("number");
@@ -119,7 +120,7 @@ describe("audit_log — mcp.tool.call", () => {
     // runs on *whatever* is in params.arguments regardless of the tool —
     // so we can feed it a payload with sensitive fields and assert the
     // stored copy is redacted.
-    const req = jsonRpcRequest(server.slug, server.mcpBearerToken, sessionId, {
+    const req = jsonRpcRequest(server.channelRef, server.mcpBearerToken, sessionId, {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
@@ -131,7 +132,7 @@ describe("audit_log — mcp.tool.call", () => {
         },
       },
     });
-    await mcpRoutePost(req, { params: Promise.resolve({ slug: server.slug }) });
+    await mcpRoutePost(req, { params: Promise.resolve({ channelRef: server.channelRef }) });
 
     const [row] = await db
       .select()
@@ -146,13 +147,13 @@ describe("audit_log — mcp.tool.call", () => {
   it("also writes a mcp.session.reconstitute row when rehydrating an unknown session id", async () => {
     const { server } = await setupServer("audit-mcp-reconstitute");
     const sessionId = "audit-session-cold";
-    const req = jsonRpcRequest(server.slug, server.mcpBearerToken, sessionId, {
+    const req = jsonRpcRequest(server.channelRef, server.mcpBearerToken, sessionId, {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
       params: { name: "list_files", arguments: {} },
     });
-    await mcpRoutePost(req, { params: Promise.resolve({ slug: server.slug }) });
+    await mcpRoutePost(req, { params: Promise.resolve({ channelRef: server.channelRef }) });
 
     const actions = await db
       .select({ action: auditLog.action, sessionRef: auditLog.sessionRef })
@@ -169,13 +170,13 @@ describe("audit_log — mcp.tool.call", () => {
     const { server } = await setupServer("audit-mcp-chain");
     const sessionId = "audit-session-chain";
     for (let i = 0; i < 3; i++) {
-      const req = jsonRpcRequest(server.slug, server.mcpBearerToken, sessionId, {
+      const req = jsonRpcRequest(server.channelRef, server.mcpBearerToken, sessionId, {
         jsonrpc: "2.0",
         id: i + 1,
         method: "tools/call",
         params: { name: "list_files", arguments: { i } },
       });
-      await mcpRoutePost(req, { params: Promise.resolve({ slug: server.slug }) });
+      await mcpRoutePost(req, { params: Promise.resolve({ channelRef: server.channelRef }) });
     }
     const rows = await db.select().from(auditLog).orderBy(auditLog.seq);
     // Each tool call writes (reconstitute + tool.call) since sessions are

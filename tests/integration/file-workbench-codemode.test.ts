@@ -25,8 +25,10 @@ import { db } from "@/lib/db/client";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { runtimeToolResolver } from "@/lib/runtime/surface";
+import { seedWorkbenchChannel } from "../helpers/seed-collection";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -66,7 +68,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -76,32 +78,25 @@ async function setupServer(slug: string) {
     label: `${slug}-cred`,
     apiKey: `sk-test-${slug}-XXXX`,
   });
-  const model = await createEmbeddingModel({
+  await createEmbeddingModel({
     name: `${slug}-model`,
     providerCredentialId: cred.id,
     modelName: "fake-embed-1536",
     dim: DIM,
   });
-  const chatModel = await createCompletionModel({
+  await createCompletionModel({
     name: `${slug}-chat`,
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  return createMcpServerFromTemplate({
-    slug,
-    name: `Workbench ${slug}`,
-    templateId: "file-workbench",
-    parameterValues: {
-      embedding_model_id: model.id,
-      completion_model_id: chatModel.id,
-      file_ttl_hours: 24,
-      max_files_per_session: 20,
-    },
-  });
+  // Collection-less service channel — the runtime generation's workbench.
+  const { surface } = await seedWorkbenchChannel(slug);
+  return surface;
 }
 
 /** Connect a code-mode client (exposure `["code"]`) with a session. */
 async function codeModeClient(serverId: string, slug: string, sessionId: string | undefined) {
+  const models = await resolveDeploymentRuntimeModels();
   const instance = await createMcpServerInstance({
     mcpServerId: serverId,
     ctx: {
@@ -113,8 +108,10 @@ async function codeModeClient(serverId: string, slug: string, sessionId: string 
     access: {
       apiKeyId: "11111111-1111-1111-1111-111111111111",
       identity: null,
-      keyCeiling: { collectionIds: null, capabilities: null },
+      keyCeiling: { collectionIds: [], capabilities: ["file_workbench"] },
     },
+    resolveTools: runtimeToolResolver(models),
+    exposureSettings: { modes: ["code"], pinned: [] },
     exposure: ["code"],
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

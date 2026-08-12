@@ -146,7 +146,7 @@ describe("overview tool kind", () => {
   });
 
   it("knowledge template exposes overview; tools/list pins the golden, tools/call returns prose + structuredContent", async () => {
-    const { collection, completionModelId } = await setupCollection(
+    const { collection } = await setupCollection(
       "overview-wire",
       "<p>Stadshuset har öppet måndag till fredag 08-17.</p>",
     );
@@ -194,7 +194,7 @@ describe("overview tool kind", () => {
   });
 
   it("emits progress notifications while the graph runs", async () => {
-    const { collection, completionModelId } = await setupCollection(
+    const { collection } = await setupCollection(
       "overview-progress",
       "<p>Återvinning och sophämtning sköts av kommunen.</p>",
     );

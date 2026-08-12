@@ -31,8 +31,8 @@ import { tabularQueryLimits } from "@/lib/sandbox/limits";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
+import { seedWorkbenchChannel } from "../helpers/seed-collection";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
@@ -59,7 +59,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, service, service_channel, service_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, api_key, api_key_collection, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -69,25 +69,20 @@ async function uploadAndGetStorageKey(slug: string): Promise<string> {
     label: `${slug}-cred`,
     apiKey: `sk-test-${slug}-XXXX`,
   });
-  const model = await createEmbeddingModel({
+  await createEmbeddingModel({
     name: `${slug}-model`,
     providerCredentialId: cred.id,
     modelName: "fake-embed-1536",
     dim: DIM,
   });
-  const chat = await createCompletionModel({
+  await createCompletionModel({
     name: `${slug}-chat`,
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  const server = await createMcpServerFromTemplate({
-    slug,
-    name: `WB ${slug}`,
-    templateId: "file-workbench",
-    parameterValues: { embedding_model_id: model.id, completion_model_id: chat.id },
-  });
+  const { surface } = await seedWorkbenchChannel(slug);
   const file = new File([CSV], "t.csv", { type: "text/csv" });
-  const upload = await performMcpUpload(server, `sess-${slug}`, file);
+  const upload = await performMcpUpload(surface, `sess-${slug}`, file);
   await processFileIngest(uuidOf(upload.file_id));
   const [row] = await db
     .select({ storageKey: uploadedFile.storageKey })

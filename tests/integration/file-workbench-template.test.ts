@@ -26,8 +26,10 @@ import { chunk, stagedFile, uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
+import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
+import { runtimeToolResolver } from "@/lib/runtime/surface";
+import { seedWorkbenchChannel } from "../helpers/seed-collection";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
@@ -65,7 +67,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, service, service_channel, service_collection, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -75,6 +77,8 @@ async function setupServer(slug: string) {
     label: `${slug}-cred`,
     apiKey: `sk-test-${slug}-XXXX`,
   });
+  // First models on the deployment ⇒ the defaults the runtime surface's file
+  // workbench materializes from.
   const model = await createEmbeddingModel({
     name: `${slug}-model`,
     providerCredentialId: cred.id,
@@ -86,18 +90,10 @@ async function setupServer(slug: string) {
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  const server = await createMcpServerFromTemplate({
-    slug,
-    name: `Workbench ${slug}`,
-    templateId: "file-workbench",
-    parameterValues: {
-      embedding_model_id: model.id,
-      completion_model_id: chatModelRow.id,
-      file_ttl_hours: 24,
-      max_files_per_session: 20,
-    },
-  });
-  return { server, model, cred, chatModelRow };
+  // A collection-less service channel — its id is the surface identity for
+  // storage keys and `performMcpUpload`'s runtime branch.
+  const { surface } = await seedWorkbenchChannel(slug);
+  return { server: surface, model, cred, chatModelRow };
 }
 
 async function connectedClient(
@@ -106,6 +102,7 @@ async function connectedClient(
   sessionId: string | undefined,
   toolDeps?: Parameters<typeof createMcpServerInstance>[0]["toolDeps"],
 ) {
+  const models = await resolveDeploymentRuntimeModels();
   const server = await createMcpServerInstance({
     mcpServerId,
     ctx: {
@@ -114,6 +111,15 @@ async function connectedClient(
       publicBaseUrl: "http://localhost:3001",
       caller: null,
     },
+    access: {
+      // A (dummy) grant-scoped access — the capability filter only applies to
+      // grant-scoped surfaces, mirroring the wire.
+      apiKeyId: "11111111-1111-1111-1111-111111111111",
+      identity: null,
+      keyCeiling: { collectionIds: [], capabilities: ["file_workbench"] },
+    },
+    resolveTools: runtimeToolResolver(models),
+    exposureSettings: { modes: ["flat"], pinned: [] },
     toolDeps,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -176,6 +182,7 @@ describe("file-workbench Phase 1", () => {
       "ask_user",
       "assert_table",
       "delete_file",
+      "get_chat_grounding",
       "ingest_urls",
       "inspect_table",
       "list_files",
@@ -1112,30 +1119,17 @@ describe("file-workbench Phase 1", () => {
     await expect(s3Storage().get(storageKey)).rejects.toThrow();
   });
 
-  it("rejects an upload to a server bound to a different template", async () => {
-    const cred = await createProviderCredential({
-      kind: "openai",
-      label: "wrong-template-cred",
-      apiKey: "sk-test-XXXX",
-    });
-    await createEmbeddingModel({
-      name: "wrong-template-model",
-      providerCredentialId: cred.id,
-      modelName: "fake-embed-1536",
-      dim: DIM,
-    });
-    // A `knowledge`-template server should reject file-workbench REST uploads.
-    const wrongServer = await createMcpServerFromTemplate({
-      slug: "not-a-workbench",
-      name: "Not a workbench",
-      templateId: "knowledge",
-      parameterValues: { collections: [] },
-    });
-
+  it("rejects an upload targeting an unknown surface id", async () => {
+    // Neither an `mcp_server` row nor a `service_channel` row — the surface
+    // does not exist, so the upload cannot be scoped anywhere.
     const file = new File(["x"], "x.txt", { type: "text/plain" });
-    await expect(performMcpUpload(wrongServer, "any-session", file)).rejects.toMatchObject({
-      status: 409,
-    });
+    await expect(
+      performMcpUpload(
+        { id: "99999999-9999-9999-9999-999999999999", slug: "ghost" },
+        "any-session",
+        file,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });
 

@@ -199,7 +199,7 @@ describe("deep_research tool — real scorer + query_signal", () => {
       "gnd-tool",
       "<p>Återvinning och sophämtning sköts av kommunen.</p>",
     );
-    const researchModel = await createCompletionModel({
+    await createCompletionModel({
       name: "gnd-tool-research",
       providerCredentialId,
       modelName: "gpt-4o-mini",
@@ -268,7 +268,7 @@ describe("deep_research tool — real scorer + query_signal", () => {
       providerCredentialId,
       modelName: "gpt-4o-mini",
     });
-    const groundednessModel = await createCompletionModel({
+    await createCompletionModel({
       name: "gnd-sample0-scorer",
       providerCredentialId,
       modelName: "gpt-4o-mini-grounded",

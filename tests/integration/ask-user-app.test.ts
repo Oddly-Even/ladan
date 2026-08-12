@@ -28,7 +28,6 @@ import {
 } from "@/lib/mcp/tools/ask-user";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollection } from "@/lib/providers/collections";
 import { connectChannelMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 import { seedCollectionWithChannel } from "../helpers/seed-collection";
 import { closeQueueConnections } from "@/lib/queue/queues";

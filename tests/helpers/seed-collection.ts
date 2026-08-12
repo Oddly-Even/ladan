@@ -50,6 +50,39 @@ export type SeededChannel = {
 };
 
 /**
+ * A COLLECTION-LESS service channel — the runtime generation's file-workbench
+ * / audio shape: the channel grant carries an explicit EMPTY ceiling (reaches
+ * no corpus) and the session tools materialize from the deployment-default
+ * models alone. Returns a `{ id, slug }` surface stand-in whose id is the
+ * `service_channel.id` (the real surface identity for storage keys and
+ * `performMcpUpload`'s runtime branch).
+ */
+export async function seedWorkbenchChannel(
+  slug: string,
+  opts?: {
+    capabilities?: Capability[];
+    credentialMode?: "api_key" | "enterprise_oauth" | "none";
+  },
+): Promise<{
+  surface: { id: string; slug: string };
+  service: ServiceRow;
+  grant: ApiKeyWithCleartext;
+  channel: Awaited<ReturnType<typeof attachServiceChannel>>;
+}> {
+  const service = await createService({ slug, name: `Workbench ${slug}` });
+  const grant = await createApiKey({
+    name: `${slug} kanal`,
+    surfaces: ["mcp"],
+    collectionIds: [],
+    ...(opts?.capabilities ? { capabilities: opts.capabilities } : {}),
+  });
+  const channel = await attachServiceChannel(service.id, grant.id, slug, "direct_mcp", {
+    ...(opts?.credentialMode ? { credentialMode: opts.credentialMode } : {}),
+  });
+  return { surface: { id: channel.id, slug: service.slug }, service, grant, channel };
+}
+
+/**
  * Collection + service + attached direct-MCP channel — the fixture matching
  * the runtime generation. The channel grant's ceiling is exactly the one
  * collection; `capabilities` defaults to the all-implicit `null` scope (the
