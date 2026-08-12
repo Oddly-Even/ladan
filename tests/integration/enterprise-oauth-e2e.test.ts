@@ -75,6 +75,7 @@ async function createSsoChannel(slug: string) {
 async function mintToken(
   channelRef: string,
   extraClaims?: Record<string, unknown>,
+  scope?: string,
 ): Promise<string> {
   const assertion = await idp.signIdJag({
     sub: "anna@example.test",
@@ -83,6 +84,7 @@ async function mintToken(
     resource: runtimeEndpointFor(channelRef),
     email: "anna@example.test",
     name: "Anna Andersson",
+    ...(scope !== undefined ? { scope } : {}),
     extraClaims,
   });
   ipCounter += 1;
@@ -177,5 +179,73 @@ describe("enterprise oauth end-to-end", () => {
     const params = row!.params as { clientId?: string; resource?: string };
     expect(params.clientId).toBe(CLIENT_ID);
     expect(params.resource).toBe(runtimeEndpointFor(channel.channelRef));
+  });
+});
+
+/**
+ * The tri-state scope matrix on `service_channel.required_scopes` — the same
+ * semantics `mcp_server.required_scopes` had: NULL inherits the deployment
+ * default, an explicit empty array disables the scope check, an override
+ * replaces (never merges with) the default. The AS mints tokens scoped to
+ * default ∩ the ID-JAG's downscope, so an IdP that grants less than required
+ * produces a token the resolver rejects.
+ */
+describe("channel scope gate (tri-state)", () => {
+  async function setScopes(channelId: string, requiredScopes: string[] | null) {
+    const { serviceChannel } = await import("@/lib/db/schema");
+    await db.update(serviceChannel).set({ requiredScopes }).where(eq(serviceChannel.id, channelId));
+  }
+
+  it("NULL inherits the deployment default; a default-scoped token passes", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic";
+    _resetConfigCache();
+    const channel = await createSsoChannel("scope-null-ok");
+    const token = await mintToken(channel.channelRef);
+    const resolved = await resolveRuntimeChannelForRequest(
+      channel.channelRef,
+      toolCallRequest(channel.channelRef, token),
+    );
+    expect(resolved.ok).toBe(true);
+  });
+
+  it("NULL + default: a token downscoped away from the default is rejected", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic";
+    _resetConfigCache();
+    const channel = await createSsoChannel("scope-null-miss");
+    // The IdP downscopes to something else → the mint intersects to nothing.
+    const token = await mintToken(channel.channelRef, undefined, "other:scope");
+    const resolved = await resolveRuntimeChannelForRequest(
+      channel.channelRef,
+      toolCallRequest(channel.channelRef, token),
+    );
+    expect(resolved.ok).toBe(false);
+    if (!resolved.ok) expect(resolved.code).toBe("insufficient_scope");
+  });
+
+  it("an override replaces the default — a default-scoped token is rejected", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic";
+    _resetConfigCache();
+    const channel = await createSsoChannel("scope-override");
+    await setScopes(channel.id, ["mcp:admin"]);
+    const token = await mintToken(channel.channelRef);
+    const resolved = await resolveRuntimeChannelForRequest(
+      channel.channelRef,
+      toolCallRequest(channel.channelRef, token),
+    );
+    expect(resolved.ok).toBe(false);
+    if (!resolved.ok) expect(resolved.code).toBe("insufficient_scope");
+  });
+
+  it("an explicit empty array disables the check — a scopeless token passes", async () => {
+    process.env.OAUTH_DEFAULT_SCOPES = "mcp:basic";
+    _resetConfigCache();
+    const channel = await createSsoChannel("scope-empty");
+    await setScopes(channel.id, []);
+    const token = await mintToken(channel.channelRef, undefined, "other:scope");
+    const resolved = await resolveRuntimeChannelForRequest(
+      channel.channelRef,
+      toolCallRequest(channel.channelRef, token),
+    );
+    expect(resolved.ok).toBe(true);
   });
 });
