@@ -38,18 +38,13 @@ import { actorFields } from "./audit";
 const PAGE_TYPE = z.enum(["e_service", "web_page", "file", "document", "feed_entry"]);
 
 /**
- * A tool arm — a grant or endpoint + the retrieval-ladder tool to drive
- * directly + per-arm overrides. The runner resolves this to the concrete
- * config a live consumer would get.
+ * A tool arm — a grant + the retrieval-ladder tool to drive directly +
+ * per-arm overrides. The grant drives its derived runtime surface (the same
+ * row-less build `/mcp/runtime/{channelRef}` serves); the runner resolves
+ * this to the concrete config a live consumer would get.
  */
 const ToolArmSchema = z.object({
-  source: z.discriminatedUnion("kind", [
-    // A grant WITHOUT `mcpServerId` drives its derived runtime surface (the
-    // published service channel's row-less endpoint); with the id it drives
-    // one configured endpoint's tool config.
-    z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid().optional() }),
-    z.object({ kind: z.literal("endpoint"), mcpServerId: z.uuid() }),
-  ]),
+  source: z.object({ kind: z.literal("grant"), apiKeyId: z.uuid() }),
   tool: z.enum(["search_knowledge", "deep_retrieve", "overview", "deep_research"]),
   params: z
     .object({

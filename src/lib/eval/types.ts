@@ -47,16 +47,12 @@ export function metricKindForTool(tool: EvalToolKind): MetricKind {
 }
 
 /**
- * What an arm is anchored to. A **grant** arm resolves the api_key's collection
- * ceiling + capabilities against the endpoint (what the integration actually
- * sees). An **endpoint** arm is the raw universe with no grant narrowing.
- * `mcpServerId` is required for direct tool arms (they drive ONE endpoint's
- * tool config) and absent for `assistant_chat` arms, which run over the
- * grant's whole virtual surface — the Zod schemas enforce the split.
+ * WHO the arm runs as. A **grant** (an api_key) is the only source: the arm
+ * drives the grant's derived runtime surface — the same row-less build
+ * `/mcp/runtime/{channelRef}` serves — under the grant's collection +
+ * capability ceiling, so the eval measures what the integration actually sees.
  */
-export type EvalArmSource =
-  | { kind: "grant"; apiKeyId: string; mcpServerId?: string }
-  | { kind: "endpoint"; mcpServerId: string };
+export type EvalArmSource = { kind: "grant"; apiKeyId: string };
 
 /**
  * Per-arm "what-if" overrides of the tunable knobs. Each is optional and falls

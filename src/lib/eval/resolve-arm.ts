@@ -13,15 +13,11 @@
  * Throws a clear, operator-facing error when the arm's tool isn't exposed or no
  * collection survives the intersection.
  */
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, mcpServer } from "@/lib/db/schema";
+import { collection } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import { loadApiKeyById, resolveApiKeyCeiling, type ApiKeyCeiling } from "@/lib/auth/api-keys";
-import {
-  materializeServerToolConfigs,
-  type MaterializedToolConfig,
-} from "@/lib/mcp/templates/materialize";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import { resolveCompletionModel } from "@/lib/llm/chat-model";
@@ -47,13 +43,6 @@ const DEFAULT_TOP_K: Record<Exclude<EvalToolKind, "assistant_chat">, number> = {
 /** Agentic-loop step cap when the arm omits `maxSteps` (the playground's MAX_STEPS). */
 const DEFAULT_ASSISTANT_MAX_STEPS = 12;
 
-/** Intersect an endpoint config's collections with the grant ceiling (null ⇒ no clamp). */
-function clampCollections(configCollectionIds: string[], ceiling: string[] | null): string[] {
-  if (ceiling === null) return configCollectionIds;
-  const allowed = new Set(ceiling);
-  return configCollectionIds.filter((id) => allowed.has(id));
-}
-
 /**
  * The embedding model shared by a set of collections (asserted single). An
  * eval arm deliberately keeps the single-model invariant even though live
@@ -70,56 +59,6 @@ async function embeddingModelForCollections(collectionIds: string[]): Promise<st
     throw new Error(`resolved collections must share one embedding model (found ${models.size})`);
   }
   return [...models][0]!;
-}
-
-type ToolFields = {
-  collectionIds: string[];
-  types?: readonly string[];
-  /** Endpoint-config content-tag slice (the operator pin). */
-  tags?: readonly string[];
-  rerankModelId?: string;
-  completionModelId?: string;
-  maxHops?: number;
-};
-
-/** Pull the fields the eval needs off a materialized config for the chosen tool. */
-function fieldsFor(mc: MaterializedToolConfig, tool: EvalToolKind): ToolFields | null {
-  if (mc.kind !== tool) return null;
-  switch (mc.kind) {
-    case "search_knowledge":
-      return {
-        collectionIds: mc.config.collectionIds,
-        types: mc.config.types,
-        tags: mc.config.tags,
-        rerankModelId: mc.config.rerankModelId,
-      };
-    case "deep_retrieve":
-      return {
-        collectionIds: mc.config.collectionIds,
-        types: mc.config.types,
-        tags: mc.config.tags,
-        rerankModelId: mc.config.rerankModelId,
-        completionModelId: mc.config.completionModelId,
-        maxHops: mc.config.maxHops,
-      };
-    case "overview":
-      return {
-        collectionIds: mc.config.collectionIds,
-        types: mc.config.types,
-        tags: mc.config.tags,
-        rerankModelId: mc.config.rerankModelId,
-        completionModelId: mc.config.completionModelId,
-      };
-    case "deep_research":
-      return {
-        collectionIds: mc.config.collectionIds,
-        types: mc.config.types,
-        tags: mc.config.tags,
-        completionModelId: mc.config.completionModelId,
-      };
-    default:
-      return null;
-  }
 }
 
 export async function resolveArm(arm: EvalArm): Promise<AnyResolvedArm> {
@@ -274,21 +213,6 @@ async function resolveRuntimeToolArm(arm: EvalArm, apiKeyId: string): Promise<Re
   };
 }
 
-/**
- * Compose the endpoint config's tag pin with the grant's knowledge-tag slice —
- * the same stricter-intersection rule as `stampToolDefTagCeiling`, so an eval
- * arm resolves exactly what the live wire would enforce.
- */
-function resolveTagCeiling(
-  configTags: readonly string[] | undefined,
-  grantSlice: string[] | null,
-): string[] | null {
-  if (!configTags || configTags.length === 0) return grantSlice;
-  if (!grantSlice) return [...configTags];
-  const slice = new Set(grantSlice);
-  return configTags.filter((k) => slice.has(k));
-}
-
 async function generatedSteeringPrompt(
   toolKindByName: Record<string, string>,
   exposure: "flat" | "discovery",
@@ -321,71 +245,7 @@ export async function grantSteeringPromptForGrant(input: {
 async function resolveToolArm(arm: EvalArm): Promise<ResolvedArm> {
   if (arm.tool === "assistant_chat")
     throw new Error("unreachable: assistant arm in resolveToolArm");
-  // A grant source WITHOUT an endpoint drives its derived runtime surface (the
-  // published service channel's row-less endpoint); with one it drives that
-  // configured endpoint's tool config.
-  const mcpServerId = arm.source.mcpServerId;
-  if (!mcpServerId) {
-    if (arm.source.kind !== "grant") {
-      throw new Error("direct tool arms require an endpoint (mcpServerId) or a grant source");
-    }
-    return resolveRuntimeToolArm(arm, arm.source.apiKeyId);
-  }
-  const [server] = await db.select().from(mcpServer).where(eq(mcpServer.id, mcpServerId)).limit(1);
-  if (!server) throw new Error(`endpoint ${mcpServerId} not found`);
-
-  // Ceiling: a grant narrows; a raw endpoint is the unclamped universe.
-  let ceiling: ApiKeyCeiling = { collectionIds: null, capabilities: null };
-  if (arm.source.kind === "grant") {
-    const grant = await loadApiKeyById(arm.source.apiKeyId);
-    if (!grant?.surfaces.includes("mcp")) {
-      throw new Error("this grant's bearer is not valid on the MCP surface");
-    }
-    ceiling = await resolveApiKeyCeiling(arm.source.apiKeyId);
-  }
-
-  // Capability gate — you can only eval a tool the grant actually exposes.
-  if (!toolKindAllowedByCapabilities(arm.tool, ceiling.capabilities)) {
-    throw new Error(`this grant does not expose the ${arm.tool} tool`);
-  }
-
-  // Endpoint's materialized configs (same as the live MCP surface advertises).
-  const configs = await materializeServerToolConfigs({
-    id: server.id,
-    templateId: server.templateId,
-    parameterValues: server.parameterValues ?? {},
-    toolOverrides: server.toolOverrides ?? null,
-  });
-
-  const fields = configs.map((c) => fieldsFor(c, arm.tool)).find((f) => f !== null);
-  if (!fields) throw new Error(`this endpoint does not expose the ${arm.tool} tool`);
-
-  const collectionIds = clampCollections(fields.collectionIds, ceiling.collectionIds);
-  if (collectionIds.length === 0) {
-    throw new Error("no collections are in scope for this arm (grant ceiling excludes them all)");
-  }
-
-  const embeddingModelId = await embeddingModelForCollections(collectionIds);
-
-  const metricKind = metricKindForTool(arm.tool);
-  const p = arm.params ?? {};
-  // rerankOverride: present (incl. null) ⇒ override; absent ⇒ inherit endpoint binding.
-  const rerankModelId =
-    "rerankOverride" in p ? (p.rerankOverride ?? null) : (fields.rerankModelId ?? null);
-
-  return {
-    tool: arm.tool,
-    metricKind,
-    collectionIds,
-    embeddingModelId,
-    mode: p.mode ?? "broad",
-    topK: p.topK ?? DEFAULT_TOP_K[arm.tool],
-    types: p.types ?? (fields.types as ResolvedArm["types"]) ?? null,
-    tags: p.tags ?? null,
-    formats: p.formats ?? null,
-    tagCeiling: resolveTagCeiling(fields.tags, ceiling.knowledgeTags ?? null),
-    maxHops: p.maxHops ?? fields.maxHops ?? 3,
-    rerankModelId,
-    completionModelId: fields.completionModelId ?? null,
-  };
+  // Every direct tool arm drives the grant's derived runtime surface — the
+  // template generation's per-endpoint configs are gone.
+  return resolveRuntimeToolArm(arm, arm.source.apiKeyId);
 }
