@@ -112,14 +112,18 @@ export default async function AccessMatrixPage() {
                 <tr key={delivery.id} className="group/row">
                   <th className="bg-background group-hover/row:bg-surface-1 sticky left-0 z-10 border-b py-1.5 pr-3 text-left font-normal">
                     <span className="flex items-center gap-1.5">
-                      <Link
-                        href={
-                          owner ? `/services/${owner.slug}#channels` : `/api-keys/${delivery.id}`
-                        }
-                        className="text-foreground hover:text-brand max-w-[12rem] truncate font-medium underline-offset-4 hover:underline"
-                      >
-                        {owner ? owner.name : delivery.name}
-                      </Link>
+                      {owner ? (
+                        <Link
+                          href={`/services/${owner.slug}#channels`}
+                          className="text-foreground hover:text-brand max-w-[12rem] truncate font-medium underline-offset-4 hover:underline"
+                        >
+                          {owner.name}
+                        </Link>
+                      ) : (
+                        <span className="text-foreground max-w-[12rem] truncate font-medium">
+                          {delivery.name}
+                        </span>
+                      )}
                       {hasAbac ? (
                         <Tooltip>
                           <TooltipTrigger
@@ -143,25 +147,38 @@ export default async function AccessMatrixPage() {
                         className="group-hover/row:bg-surface-1 border-b px-1 py-1.5 text-center"
                       >
                         {inCeiling ? (
-                          <Link
-                            href={
-                              owner
-                                ? `/services/${owner.slug}#knowledge`
-                                : `/api-keys/${delivery.id}?tab=access`
-                            }
-                            aria-label={t("cellReaches", {
-                              delivery: delivery.name,
-                              space: space.name,
-                            })}
-                            className={cn(
-                              "inline-flex size-5 items-center justify-center rounded-full",
-                              unrestricted
-                                ? "text-muted-foreground bg-surface-2"
-                                : "text-success bg-success-muted/40",
-                            )}
-                          >
-                            <Check className="size-3" strokeWidth={2} aria-hidden />
-                          </Link>
+                          owner ? (
+                            <Link
+                              href={`/services/${owner.slug}#knowledge`}
+                              aria-label={t("cellReaches", {
+                                delivery: delivery.name,
+                                space: space.name,
+                              })}
+                              className={cn(
+                                "inline-flex size-5 items-center justify-center rounded-full",
+                                unrestricted
+                                  ? "text-muted-foreground bg-surface-2"
+                                  : "text-success bg-success-muted/40",
+                              )}
+                            >
+                              <Check className="size-3" strokeWidth={2} aria-hidden />
+                            </Link>
+                          ) : (
+                            <span
+                              aria-label={t("cellReaches", {
+                                delivery: delivery.name,
+                                space: space.name,
+                              })}
+                              className={cn(
+                                "inline-flex size-5 items-center justify-center rounded-full",
+                                unrestricted
+                                  ? "text-muted-foreground bg-surface-2"
+                                  : "text-success bg-success-muted/40",
+                              )}
+                            >
+                              <Check className="size-3" strokeWidth={2} aria-hidden />
+                            </span>
+                          )
                         ) : (
                           <span aria-hidden className="text-faint select-none">
                             —

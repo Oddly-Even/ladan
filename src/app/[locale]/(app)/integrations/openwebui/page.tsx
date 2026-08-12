@@ -138,7 +138,6 @@ export default async function OpenWebUiIntegrationPage() {
                     <DeleteConnectionButton
                       id={c.id}
                       label={c.label}
-                      endpoints={[]}
                       paired={c.owuiConfig != null}
                     />
                   </div>

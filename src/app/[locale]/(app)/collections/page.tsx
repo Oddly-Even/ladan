@@ -4,7 +4,6 @@ import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
-import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
 import { mapServicesByCollectionIds } from "@/lib/services/relations";
 import { loadCreators } from "@/lib/audit/creators";
 import { getSession } from "@/lib/auth/session";
@@ -88,7 +87,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const defaultEmbeddingModelId = modelOptions.defaultId;
   const modelsWithProvider = models;
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
-  const mcpCountByCollection = await countMcpServersForCollections(collections);
   const servicesByCollection = await mapServicesByCollectionIds(collections.map((c) => c.id));
   const modelIds = new Set(["all", ...models.map((model) => model.id)]);
   const query = firstParam(params.q);
@@ -116,11 +114,11 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const rows = collections.map((collection) => ({
     collection,
     needAttention: healthByCollection.get(collection.id)?.needAttention ?? 0,
-    mcpServerCount: mcpCountByCollection.get(collection.id) ?? 0,
+    serviceCount: (servicesByCollection.get(collection.id) ?? []).length,
   }));
 
   const normalizedQuery = query.trim().toLowerCase();
-  const filteredRows = rows.filter(({ collection, needAttention, mcpServerCount }) => {
+  const filteredRows = rows.filter(({ collection, needAttention, serviceCount }) => {
     if (normalizedQuery) {
       const haystack = [collection.name, collection.slug, collection.modelName, collection.modelId]
         .join(" ")
@@ -128,8 +126,8 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       if (!haystack.includes(normalizedQuery)) return false;
     }
     if (modelFilter !== "all" && collection.embeddingModelId !== modelFilter) return false;
-    if (exposureFilter === "exposed" && mcpServerCount === 0) return false;
-    if (exposureFilter === "private" && mcpServerCount > 0) return false;
+    if (exposureFilter === "exposed" && serviceCount === 0) return false;
+    if (exposureFilter === "private" && serviceCount > 0) return false;
     if (statusFilter === "attention" && needAttention === 0) return false;
     if (statusFilter === "empty" && collection.sourceCount + collection.fileCount > 0) return false;
     if (ownerFilter === "operator" && collection.externallyManaged) return false;
@@ -149,7 +147,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     pageSlice.map(({ collection }) => collection.id),
   );
   const toTableRow = (
-    { collection: c, needAttention, mcpServerCount }: (typeof sortedRows)[number],
+    { collection: c, needAttention, serviceCount }: (typeof sortedRows)[number],
     withCreator: boolean,
   ): CollectionTableRow => {
     const createdBy = withCreator ? (creators.get(c.id) ?? null) : null;
@@ -159,7 +157,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       name: c.name,
       sourceCount: c.sourceCount,
       fileCount: c.fileCount,
-      mcpServerCount,
+      serviceCount,
       lastCrawlStartedAt: c.lastCrawlStartedAt ? c.lastCrawlStartedAt.toISOString() : null,
       createdAt: c.createdAt.toISOString(),
       createdBy,

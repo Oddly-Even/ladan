@@ -6,14 +6,12 @@ import { requireSession } from "@/lib/auth/session";
 import { loadUserById } from "@/lib/auth/users";
 import { loadConfig } from "@/lib/config";
 import type { NavFeatureFlags } from "./_components/nav";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { AppSidebar } from "./_components/app-sidebar";
 import { OperatorAbilityProvider } from "./_components/ability-provider";
 import { CommandPalette } from "./_components/command-palette";
 import { GlobalChatProvider } from "./_components/global-chat/global-chat-context";
 import { GlobalChatWidget } from "./_components/global-chat/global-chat-widget";
-import { hasAnyActiveDelivery } from "@/lib/chain/delivery-status";
 import { countSourcesNeedingAttention } from "@/lib/health/source-overview";
 import { countServicesNeedingAttention } from "@/lib/services/store";
 import { Topbar } from "./_components/topbar";
@@ -29,33 +27,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // clears the cookie and we don't render the chrome with a phantom identity.
   if (!user) redirect("/login");
 
-  // The global chat is admin-only (its admin mode drives the management MCP
-  // server and impersonation targets Access grants — both admin-gated by
-  // RBAC). Resolve the management endpoint's slug by templateId rather than
-  // hardcoding "management": provisioning suffixes the slug on collision.
+  // The global chat is admin-only (its admin mode drives the management
+  // system mount and impersonation targets Access grants — both admin-gated
+  // by RBAC). The mount is code-registered, so it always exists.
   const isAdmin = user.role === "admin";
-  const [chatModels, managementSlug] = isAdmin
-    ? await Promise.all([
-        listCompletionModels().then((rows) => rows.map((m) => ({ id: m.id, name: m.name }))),
-        listMcpServers().then(
-          (servers) => servers.find((s) => s.templateId === "management")?.slug ?? null,
-        ),
-      ])
-    : [[], null];
+  const chatModels = isAdmin
+    ? await listCompletionModels().then((rows) => rows.map((m) => ({ id: m.id, name: m.name })))
+    : [];
 
   // Deployment flags that gate nav entries (sidebar + ⌘K palette stay in sync).
   const featureFlags: NavFeatureFlags = {
     sessionViewer: loadConfig().SESSION_VIEWER_ENABLED,
   };
 
-  // Exactly two sidebar attention dots, each with crisp semantics: Åtkomster
-  // until the first ACTIVE delivery exists (a provisioned grant or an enabled
-  // chat endpoint — the same broken-chain signal Översikt's kedjeremsa shows),
-  // and Källor while any source needs operator attention (failed/overdue,
-  // TTL-cached count). No dot on /collections — an undelivered space already
-  // surfaces through the /api-keys dot.
-  const [delivered, sourcesNeedingAttention, servicesNeedingAttention] = await Promise.all([
-    hasAnyActiveDelivery(),
+  // Two sidebar attention dots with crisp semantics: Källor while any source
+  // needs operator attention (failed/overdue, TTL-cached count), and Tjänster
+  // while any service needs attention. The old Åtkomster dot retired with the
+  // /api-keys page — the broken-chain signal lives on Översikt + /services.
+  const [sourcesNeedingAttention, servicesNeedingAttention] = await Promise.all([
     countSourcesNeedingAttention(),
     countServicesNeedingAttention(),
   ]);
@@ -75,7 +64,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               }}
               featureFlags={featureFlags}
               navBadges={{
-                "/api-keys": !delivered,
                 "/sources": sourcesNeedingAttention > 0,
                 "/services": servicesNeedingAttention > 0,
               }}
@@ -85,7 +73,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   (`.side` and `.main` are both `var(--bg)`); cards/tables read as raised
                   via `--card` (0.985) against it, not via a darker content canvas. */}
             <SidebarInset className="bg-background">
-              <Topbar assistant={isAdmin && managementSlug !== null} />
+              <Topbar assistant={isAdmin} />
               {/* `data-fullbleed` (set by workbench pages like the curated editor)
                     drops the centered max-width + padding and lets the page fill the
                     inset full-height, so it can render its own second-level sidebar. */}
@@ -101,8 +89,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             OperatorAbilityProvider (context only, no DOM) for capability checks.
           */}
           <CommandPalette featureFlags={featureFlags} />
-          {isAdmin && managementSlug ? (
-            <GlobalChatWidget managementSlug={managementSlug} completionModels={chatModels} />
+          {isAdmin ? (
+            // The management control plane is a code-registered system mount —
+            // its slug is a constant, not a row lookup.
+            <GlobalChatWidget managementSlug="management" completionModels={chatModels} />
           ) : null}
         </GlobalChatProvider>
       </OperatorAbilityProvider>

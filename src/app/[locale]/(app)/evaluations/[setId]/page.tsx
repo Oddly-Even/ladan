@@ -143,12 +143,7 @@ export default async function EvalSetPage({
           <ConfigItem label={t("config.grant")}>
             {config.originGrant ? (
               <span className="flex flex-wrap items-center gap-1.5">
-                <Link
-                  href={`/api-keys/${config.originGrant.id}`}
-                  className="text-foreground hover:text-brand text-[12px] underline-offset-4 hover:underline"
-                >
-                  {config.originGrant.name}
-                </Link>
+                <span className="text-foreground text-[12px]">{config.originGrant.name}</span>
                 {originService ? <ServiceChip service={originService} anchor="quality" /> : null}
               </span>
             ) : (

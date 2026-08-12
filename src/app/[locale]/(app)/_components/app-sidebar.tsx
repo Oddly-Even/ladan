@@ -198,7 +198,6 @@ export function AppSidebar({
   // Per-href screen-reader text for the attention dot — "attention" alone
   // doesn't tell a screen-reader user WHAT needs attention.
   const badgeLabelKeys: Record<string, string> = {
-    "/api-keys": "badge.apiKeys",
     "/sources": "badge.sources",
     "/services": "badge.services",
   };

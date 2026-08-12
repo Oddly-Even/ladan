@@ -14,17 +14,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import { provisionGrantToTargetAction } from "@/app/actions/provisioning";
-import { stashBearer } from "./_components/bearer-handoff";
+import { stashBearer } from "./bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
-import { ScopeFields, SurfacesField, type CollectionOption } from "./_components/scope-fields";
-import { ProvisionTargetFields, type ProvisionTarget } from "./_components/provision-target-fields";
-import {
-  WizardRail,
-  WizardReviewRow,
-  WizardStepHeader,
-  type WizardStepItem,
-} from "../_components/wizard";
+import { ScopeFields, SurfacesField, type CollectionOption } from "./scope-fields";
+import { ProvisionTargetFields, type ProvisionTarget } from "./provision-target-fields";
+import { WizardRail, WizardReviewRow, WizardStepHeader, type WizardStepItem } from "./wizard";
 
 type WizardStep = 1 | 2 | 3 | 4;
 
@@ -185,16 +180,17 @@ export function NewApiKeyDialog({
           toast.error(err instanceof Error ? err.message : t("provision.errors.provisionFailed"));
         }
         close();
-        router.push(`/api-keys/${created.id}`);
+        router.refresh();
         return;
       }
       stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
       close();
-      // Embedded: hand the new grant back to the host flow instead of navigating
-      // away to the key page (the bearer stays parked in the in-memory handoff).
+      // Hand the new grant back to the host flow (the bearer stays parked in
+      // the in-memory handoff for the host to reveal). Grants have no page of
+      // their own — a bare create just refreshes the embedding page.
       if (onCreated) onCreated(created.id);
-      else router.push(`/api-keys/${created.id}`);
+      else router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.createFailed"));
       setSubmitting(false);

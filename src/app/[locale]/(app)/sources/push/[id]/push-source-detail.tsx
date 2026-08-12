@@ -40,8 +40,8 @@ import type { PushDocumentRow } from "@/lib/data-sources/documents";
 import { PII_KINDS, type PiiCounts } from "@/lib/pii/kinds";
 import type { PiiFilter } from "@/lib/pii/list";
 import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree";
-import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
-import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
+import { NewApiKeyDialog } from "@/app/[locale]/(app)/_components/new-api-key-dialog";
+import type { CollectionOption } from "@/app/[locale]/(app)/_components/scope-fields";
 import type { ServiceRef } from "@/lib/services/relations";
 import { AffectedServicesWarning } from "@/app/[locale]/(app)/_components/service-refs";
 

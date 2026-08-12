@@ -86,7 +86,7 @@ import {
 import {
   KnowledgeSliceField,
   type KnowledgeSliceOption,
-} from "@/app/[locale]/(app)/api-keys/_components/knowledge-slice-field";
+} from "@/app/[locale]/(app)/_components/knowledge-slice-field";
 import {
   buildDestination,
   DestinationChooser,

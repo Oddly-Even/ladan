@@ -4,9 +4,8 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel } from "@/lib/db/schema";
-import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { resolveCollectionDeliveryState } from "@/lib/chain/delivery-status";
-import { listCollections } from "@/lib/providers/collections";
+import { listCollectionTabularStates } from "@/lib/providers/collections";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { loadCreators } from "@/lib/audit/creators";
 import { getSession } from "@/lib/auth/session";
@@ -22,8 +21,7 @@ import { collectionUsageSummary } from "@/lib/usage/summary";
 import { listGapClusters } from "@/lib/analytics/gap-clusters";
 import { listEvalSetsForCollection } from "@/lib/eval/store";
 import { loadTopicTree } from "@/lib/topics/queries";
-import { findBindingsForGrants } from "@/lib/grants/target-bindings";
-import { mapServicesByCollectionIds, mapServicesByGrantIds } from "@/lib/services/relations";
+import { mapServicesByCollectionIds } from "@/lib/services/relations";
 import { loadConfig } from "@/lib/config";
 import { KpiGrid, KpiCell, KPI_VALUE_CLASS } from "@/app/[locale]/(app)/_components/kpi-grid";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +35,6 @@ import { CollectionActions } from "./collection-actions";
 import { CollectionChainStrip } from "./_components/collection-chain-strip";
 import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { AudienceMetadataCard } from "./_components/audience-metadata-card";
-import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { CollectionQualityPanel } from "./_components/collection-quality-panel";
 import { CollectionTopicsPanel } from "./_components/collection-topics-panel";
 import { SourceCatalogPanel } from "./source-catalog-panel";
@@ -54,7 +51,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Tabs a `?tab=` deep-link may open (cross-links from grant pages use `crawls`). */
-const COLLECTION_TABS = ["overview", "crawls", "topics", "endpoints", "quality"] as const;
+const COLLECTION_TABS = ["overview", "crawls", "topics", "quality"] as const;
 
 export default async function CollectionPage({
   params,
@@ -79,11 +76,9 @@ export default async function CollectionPage({
 
   const [
     catalog,
-    mcpServers,
     usage,
     tags,
     delivery,
-    allCollections,
     browsable,
     clearance,
     derived,
@@ -91,13 +86,12 @@ export default async function CollectionPage({
     evalSets,
     topicTree,
     disabledSourceTypes,
+    tabularStates,
   ] = await Promise.all([
     listSourceCatalog(c.slug, model.id),
-    listMcpServersForCollection(c.slug),
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
     resolveCollectionDeliveryState(c.id),
-    listCollections(),
     hasBrowsableContent(c.id),
     collectionEmbeddingClearance(c.id),
     collectionDerivedClassification(c.id),
@@ -105,57 +99,18 @@ export default async function CollectionPage({
     listEvalSetsForCollection(c.id),
     loadTopicTree(c.id),
     listDisabledSourceTypes(),
+    listCollectionTabularStates(),
   ]);
 
-  // Destination per delivery reaching this space: the integration binding
-  // (Eneo space name / OpenWebUI model),
-  // or headless. `delivery.grants` includes unrestricted grants (empty ceiling
-  // reaches every space) so the tab list can never contradict the header chip.
-  const [scopedBindings, serviceByGrant, servicesByCollection] = await Promise.all([
-    findBindingsForGrants(delivery.grants.map((g) => g.apiKeyId)),
-    mapServicesByGrantIds(delivery.grants.map((g) => g.apiKeyId)),
-    mapServicesByCollectionIds([c.id]),
-  ]);
   // Every service declaring this space as knowledge — the "used by" loop back
   // to Tjänster, and the reason deletion is blocked while attached.
+  const servicesByCollection = await mapServicesByCollectionIds([c.id]);
   const consumingServices = servicesByCollection.get(c.id) ?? [];
-  const bindingByGrant = new Map(scopedBindings.map((b) => [b.apiKeyId, b]));
-  const deliveryRows = delivery.grants.map((g) => {
-    const binding = bindingByGrant.get(g.apiKeyId);
-    const destination = binding
-      ? {
-          type: binding.targetType as string,
-          label:
-            binding.targetType === "eneo"
-              ? (binding.targetMeta?.spaceName ?? binding.targetRef)
-              : binding.targetRef,
-        }
-      : null;
-    const owner = serviceByGrant.get(g.apiKeyId);
-    return {
-      id: g.apiKeyId,
-      name: g.name,
-      destination,
-      unrestricted: g.unrestricted,
-      service: owner
-        ? { id: owner.id, slug: owner.slug, name: owner.name, archived: owner.archived }
-        : null,
-    };
-  });
 
   // The resource's current user content tags — the editor's starting set.
   const contentTags = tags
     .filter((t) => t.kind === "user" && t.scope === "content")
     .map((t) => ({ key: t.key, label: t.label }));
-
-  // Wizard inputs for "Skapa API-nyckel" from the Endpoints tab — mirrors the
-  // /api-keys page: the collection picker offers every collection (this one
-  // pre-checked).
-  const wizardCollections = allCollections.map((col) => ({
-    id: col.id,
-    slug: col.slug,
-    name: col.name,
-  }));
 
   // Overview "last indexed" spans the whole space — every source kind
   // (web/push/dataset documents via data_source.collection_id) plus manual
@@ -191,11 +146,9 @@ export default async function CollectionPage({
   const sourcesRunning = statusCount(["running", "queued"]);
   const sourcesAttention = statusCount(["failed", "overdue"]);
   const soleTitle = catalog.entries.length === 1 ? (catalog.entries[0]?.title ?? null) : null;
-  const knowledgeParams = mcpServers.find((s) => s.templateId === "knowledge")?.parameterValues;
-  const capabilityCount =
-    1 +
-    (knowledgeParams?.enable_tabular === true ? 1 : 0) +
-    (knowledgeParams?.enable_file_upload === true ? 1 : 0);
+  // Search is always one bundle; dataset tools materialize on the runtime
+  // surface whenever the space holds (or is about to hold) tabular data.
+  const capabilityCount = 1 + (tabularStates.get(c.id) ? 1 : 0);
   const deliveryChipTone =
     delivery.state === "active"
       ? "positive"
@@ -300,9 +253,6 @@ export default async function CollectionPage({
             grantCount: delivery.grants.length,
             activeCount: delivery.grants.filter((g) => g.state === "active").length,
           }}
-          collectionId={c.id}
-          collectionSlug={c.slug}
-          wizardCollections={wizardCollections}
         />
       </div>
 
@@ -318,15 +268,6 @@ export default async function CollectionPage({
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="topics">{t("tabs.topics")}</TabsTrigger>
-          <TabsTrigger value="endpoints">
-            {t("tabs.mcp")}
-            {delivery.state !== "active" ? (
-              <>
-                <span aria-hidden className="bg-warning ml-1.5 size-1.5 shrink-0 rounded-full" />
-                <span className="sr-only">{t("tabs.mcpNeedsDelivery")}</span>
-              </>
-            ) : null}
-          </TabsTrigger>
           <TabsTrigger value="quality">{t("tabs.quality")}</TabsTrigger>
         </TabsList>
 
@@ -367,9 +308,11 @@ export default async function CollectionPage({
               <KpiCell
                 icon={<Plug className="size-3.5" strokeWidth={1.5} aria-hidden />}
                 label={t("overview.mcp")}
-                value={<span className={KPI_VALUE_CLASS}>{format.number(mcpServers.length)}</span>}
+                value={
+                  <span className={KPI_VALUE_CLASS}>{format.number(consumingServices.length)}</span>
+                }
                 sub={t("overview.mcpHint")}
-                href={`/mcp-servers?collection=${c.slug}`}
+                href="/services"
               />
             </KpiGrid>
           </section>
@@ -396,15 +339,6 @@ export default async function CollectionPage({
             maxUploadMb={maxUploadMb}
             embeddingModelName={model.name}
             disabledSourceTypes={disabledSourceTypes}
-          />
-        </TabsContent>
-
-        <TabsContent value="endpoints">
-          <McpExposurePanel
-            servers={mcpServers}
-            scopedKeys={deliveryRows}
-            collectionId={c.id}
-            wizardCollections={wizardCollections}
           />
         </TabsContent>
 

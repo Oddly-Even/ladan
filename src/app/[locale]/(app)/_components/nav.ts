@@ -12,9 +12,7 @@ import {
   LayoutDashboard,
   Library,
   Lightbulb,
-  PackageCheck,
   ScrollText,
-  Server,
   ServerCog,
   ShieldCheck,
   SlidersHorizontal,
@@ -105,12 +103,10 @@ export const SYSTEM: NavEntry[] = [
   // channel grants, and the generic ops here reject service-owned rows (see
   // `src/lib/services/ownership.ts`). What is left is standalone grants plus
   // the access/ABAC control plane.
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: PackageCheck, can: ["manage", "ApiKey"] },
   // Configured MCP endpoints are deployment infrastructure now, not a product
   // object: a published service channel serves its own derived endpoint, and
   // what remains here is the management control plane plus any hand-made
   // anonymous surface. See docs/runtime-endpoint.md.
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "Recipe"] },
   // Platform-team home for queue / worker / infra telemetry — the SRE half
   // split out of Källhälsa.

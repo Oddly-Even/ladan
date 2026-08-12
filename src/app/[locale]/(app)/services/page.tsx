@@ -421,7 +421,6 @@ export default async function ServicesPage({ searchParams }: { searchParams: Sea
                 {inbox.blocked.map((entry) => (
                   <BlockedGrantRow
                     key={entry.apiKeyId}
-                    apiKeyId={entry.apiKeyId}
                     name={entry.name}
                     reasons={entry.reasons}
                     channels={entry.channels}

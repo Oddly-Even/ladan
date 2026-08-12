@@ -22,7 +22,7 @@ import { updateServiceAction } from "@/app/actions/services";
 import {
   KnowledgeSliceField,
   type KnowledgeSliceOption,
-} from "@/app/[locale]/(app)/api-keys/_components/knowledge-slice-field";
+} from "@/app/[locale]/(app)/_components/knowledge-slice-field";
 
 /** Selected-tag chips shown in the collapsed trigger before "+N" takes over. */
 const MAX_TRIGGER_CHIPS = 4;

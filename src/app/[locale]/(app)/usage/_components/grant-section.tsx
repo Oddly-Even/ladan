@@ -98,7 +98,7 @@ export async function GrantSection({
     for (const g of group.rows) {
       rows.push({
         key: g.apiKeyId,
-        href: g.name ? `/api-keys/${g.apiKeyId}` : null,
+        href: g.service ? `/services/${g.service.slug}#channels` : null,
         credential: g.service?.channelLabel ?? g.name ?? t("grantDeleted"),
         surface: surfaceLabel(g.surfaces) ?? "—",
         amounts: g.amounts,
@@ -110,9 +110,11 @@ export async function GrantSection({
     const surf = surfaceLabel(g.surfaces);
     const name = g.name ?? t("grantDeleted");
     // ÅTKOMSTBEVIS = the integration/connection bucket; YTA = surface · grant.
+    // Standalone grants have no operator page of their own — the matrix is
+    // the surviving overview of accesses outside services.
     rows.push({
       key: g.apiKeyId,
-      href: g.name ? `/api-keys/${g.apiKeyId}` : null,
+      href: "/services/matrix",
       credential: g.groupLabel ?? name,
       surface: g.groupLabel ? [surf, name].filter(Boolean).join(" · ") : (surf ?? "—"),
       amounts: g.amounts,

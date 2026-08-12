@@ -335,7 +335,7 @@ function Orphans({ orphans, t }: { orphans: ServiceMapData["orphans"]; t: Pipeli
               hint={t("orphans.grantsHint")}
             >
               {orphans.grants.map((grant) => (
-                <OrphanChip key={grant.id} href={`/api-keys/${grant.id}`}>
+                <OrphanChip key={grant.id} href="/services/matrix">
                   {grant.name}
                 </OrphanChip>
               ))}

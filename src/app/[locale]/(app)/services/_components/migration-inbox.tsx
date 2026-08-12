@@ -52,12 +52,10 @@ export function MigrateEligibleButton({ count }: { count: number }) {
 }
 
 export function BlockedGrantRow({
-  apiKeyId,
   name,
   reasons,
   channels,
 }: {
-  apiKeyId: string;
   name: string;
   reasons: MigrationBlockReason[];
   channels: CandidateChannel[];
@@ -87,7 +85,7 @@ export function BlockedGrantRow({
         ) : null}
       </div>
       <Link
-        href={`/api-keys/${apiKeyId}?tab=access`}
+        href="/services/matrix"
         className="text-brand inline-flex shrink-0 items-center gap-1 text-[12px] font-medium underline-offset-4 hover:underline"
       >
         {t("narrowGrant")}

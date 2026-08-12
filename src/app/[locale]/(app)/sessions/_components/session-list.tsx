@@ -15,18 +15,15 @@ import { ServiceChip } from "@/app/[locale]/(app)/_components/service-refs";
  * Session list shared by the top-level /sessions browser and the grant detail
  * tab. `showGrant` adds the grant column for the cross-grant view; the grant tab
  * hides it (every row is the same grant). `showService` leads with the owning
- * service; `showGrantLinks=false` keeps the grant readable but unlinked for
- * roles that cannot open /api-keys. Each row links to the session detail.
+ * service. Each row links to the session detail.
  */
 export function SessionList({
   rows,
   showGrant,
-  showGrantLinks = true,
   showService = false,
 }: {
   rows: SessionSummary[];
   showGrant: boolean;
-  showGrantLinks?: boolean;
   showService?: boolean;
 }) {
   const t = useTranslations("Sessions");
@@ -71,22 +68,12 @@ export function SessionList({
             header: t("columns.grant"),
             cell: ({ row }) =>
               row.original.grant ? (
-                showGrantLinks ? (
-                  <Link
-                    href={`/api-keys/${row.original.grant.id}`}
-                    className="text-foreground hover:text-brand truncate text-[12px] underline-offset-4 hover:underline"
-                    title={row.original.grant.name}
-                  >
-                    {row.original.grant.name}
-                  </Link>
-                ) : (
-                  <span
-                    className="text-muted-foreground truncate text-[12px]"
-                    title={row.original.grant.name}
-                  >
-                    {row.original.grant.name}
-                  </span>
-                )
+                <span
+                  className="text-foreground truncate text-[12px]"
+                  title={row.original.grant.name}
+                >
+                  {row.original.grant.name}
+                </span>
               ) : (
                 <span className="text-muted-foreground text-[12px]">{t("noGrant")}</span>
               ),

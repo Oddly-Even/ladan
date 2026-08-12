@@ -25,7 +25,6 @@ export async function createCollectionAction(input: unknown) {
   );
   revalidatePath("/");
   revalidatePath("/collections");
-  revalidatePath("/mcp-servers");
   return created;
 }
 
@@ -62,7 +61,6 @@ export async function bulkDeleteCollectionsAction(slugs: string[]): Promise<Bulk
   );
   revalidatePath("/");
   revalidatePath("/collections");
-  revalidatePath("/mcp-servers");
   return result;
 }
 

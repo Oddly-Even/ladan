@@ -33,8 +33,6 @@ export async function provisionGrantToTargetAction(input: unknown) {
   const result = await withServiceErrorTranslation(async () =>
     provisionGrantToTargetCommand(await authzFromSession(), parsed),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${parsed.apiKeyId}`);
   return result;
 }
 
@@ -43,8 +41,6 @@ export async function unprovisionGrantFromTargetAction(input: unknown) {
   const result = await withServiceErrorTranslation(async () =>
     unprovisionGrantFromTargetCommand(await authzFromSession(), parsed),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${parsed.apiKeyId}`);
   return result;
 }
 
@@ -76,8 +72,6 @@ export async function syncGrantProvisioningAction(apiKeyId: string) {
   const result = await withServiceErrorTranslation(async () =>
     dispatchGrantSync(await authzFromSession(), apiKeyId),
   );
-  revalidatePath("/api-keys");
-  revalidatePath(`/api-keys/${apiKeyId}`);
   return result;
 }
 
@@ -91,7 +85,6 @@ export async function syncGrantsProvisioningAction(apiKeyIds: string[]): Promise
   const authz = await authzFromSession();
   authz.require("manage", "ApiKey");
   const result = await runBulk(apiKeyIds, (id) => dispatchGrantSync(authz, id));
-  revalidatePath("/api-keys");
   revalidatePath("/integrations/openwebui");
   revalidatePath("/integrations/eneo");
   return result;

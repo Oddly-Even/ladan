@@ -999,12 +999,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       {t("detail.technicalAccessLabel")}
                     </span>
                     <span className="flex min-w-0 items-center gap-2 font-mono text-[11px]">
-                      <Link
-                        href={`/api-keys/${channel.apiKeyId}`}
-                        className="truncate underline-offset-4 hover:underline"
-                      >
-                        {channel.grantName}
-                      </Link>
+                      <span className="truncate">{channel.grantName}</span>
                       <span className="text-muted-foreground shrink-0">
                         · {t("detail.technicalGeneratedByService")}
                       </span>
@@ -1023,8 +1018,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                 <div className="flex flex-wrap gap-x-5 gap-y-1.5 px-5 py-3">
                   {(
                     [
-                      ["/api-keys", "technicalGrants"],
-                      ["/mcp-servers", "technicalEndpoints"],
+                      ["/services/matrix", "technicalGrants"],
                       ["/integrations", "technicalIntegrations"],
                     ] as const
                   ).map(([href, key]) => (
