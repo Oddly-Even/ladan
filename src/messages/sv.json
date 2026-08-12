@@ -2965,7 +2965,8 @@
       },
       "editBehaviorNote": "Beteende, alltså vad tjänsten får göra, ändras med reglagen under Beteende på tjänstesidan.",
       "syncChannel": "Synkronisera nu",
-      "syncChannelHint": "Skickar tjänstens kunskap och förmågor till destinationen igen. Använd när kanalen är ur synk."
+      "syncChannelHint": "Skickar tjänstens kunskap och förmågor till destinationen igen. Använd när kanalen är ur synk.",
+      "policyTab": "Modeller"
     },
     "builder": {
       "eyebrow": "Tjänstebyggaren",
@@ -3196,7 +3197,8 @@
         "rowInputsCallerSupplied": "Det anroparen skickar in",
         "rowPolicy": "Körtidspolicy",
         "rowPolicyDeploymentDefaults": "Driftsättningens standardmodeller och gränser",
-        "publishNoteNoCorpus": "Publiceringen startar direkt. Tjänsten är användbar så snart kanalen är uppe."
+        "publishNoteNoCorpus": "Publiceringen startar direkt. Tjänsten är användbar så snart kanalen är uppe.",
+        "rowPolicyOverrides": "{count, plural, one {# avvikelse från standard} other {# avvikelser från standard}}"
       },
       "inputs": {
         "title": "Hur når innehållet tjänsten?",
@@ -3358,6 +3360,61 @@
       "legendExplicit": "Ingår i räckvidden",
       "legendUnrestricted": "Utan begränsning (åtkomsten når alla ytor)",
       "legendClearance": "Känslighetsvarning på ytan"
+    },
+    "runtimePolicy": {
+      "title": "Modeller och sökpolicy",
+      "summaryDefaults": "Installationens standardvärden",
+      "summaryOverrides": "{count, plural, one {# avvikelse} other {# avvikelser}}",
+      "lede": "Vilka modeller och sökinställningar den här tjänstens kanaler kör på. Tjänsten ärver installationens standardvärden om du inte säger något annat — och en ändring här slår igenom på varje publicerad kanal direkt.",
+      "modeInheritNamed": "Ärv standard ({model})",
+      "modeInheritNone": "Ärv standard (ingen registrerad)",
+      "modeDisabled": "Av för den här tjänsten",
+      "modeUnknown": "Okänd modell",
+      "badgePinned": "Låst",
+      "badgeOff": "Av",
+      "floorNone": "Inget golv",
+      "floor": {
+        "unverified": "Overifierat och uppåt",
+        "draft": "Utkast och uppåt",
+        "reviewed": "Granskat och uppåt",
+        "approved": "Godkänt och uppåt",
+        "contractual_or_legal": "Endast avtal och författning"
+      },
+      "axis": {
+        "completion": {
+          "label": "Syntesmodell",
+          "hint": "Driver fördjupad sökning, lägesbild, research och frågor om uppladdade filer."
+        },
+        "groundedness": {
+          "label": "Faktakollsmodell",
+          "hint": "Poängsätter ett skrivet svar mot sina källor. Av betyder att svaren körs opoängsatta."
+        },
+        "rerank": {
+          "label": "Omrangordning",
+          "hint": "Ordnar om träffarna efter relevans innan de returneras."
+        },
+        "transcription": {
+          "label": "Transkribering",
+          "hint": "Tal till text. Av tar bort ljudverktygen från tjänstens yta."
+        },
+        "authorityFloor": {
+          "label": "Behörighetsgolv",
+          "hint": "Sökningen returnerar bara innehåll på den här nivån eller högre. Den som frågar kan höja golvet, aldrig sänka det."
+        },
+        "noMix": {
+          "label": "Blanda inte nivåer",
+          "hint": "Fäll ihop ett träffresultat som spänner över flera nivåer till den högsta som finns med."
+        }
+      },
+      "liveWarning": "Tjänsten har publicerade kanaler. Det du ändrar här börjar gälla vid nästa anrop.",
+      "reset": "Återgå till standardvärden"
+    },
+    "channelTest": {
+      "trigger": "Testa",
+      "title": "Testa {channel}",
+      "lede": "Verktygen den här kanalen faktiskt serverar — tjänstens modellpolicy över kanalens eget tak. Saknas ett verktyg här ser integrationen det inte heller.",
+      "empty": "Kanalen serverar inga verktyg. Kontrollera tjänstens beteende och kunskap.",
+      "footnote": "{count, plural, one {# verktyg} other {# verktyg}} på den här ytan. Anropen körs som operatör mot kanalens omfattning."
     }
   },
   "ApiKeys": {
@@ -5182,7 +5239,8 @@
       "operationFailed": "Åtgärden kunde inte genomföras. Försök igen eller kontrollera systemloggen.",
       "runtimePolicyModelMissing": "Den valda {kind}-modellen finns inte registrerad. Välj en annan modell eller registrera den under Leverantörer.",
       "runtimePolicyModelClearance": "Modellen \"{model}\" körs på en {locality}-uppgift som är godkänd för innehåll till och med {clearance}, men tjänstens kunskap innehåller {sensitivity}. Välj en modell med rätt datahemvist.",
-      "runtimePolicyFloorLowered": "Du kan höja behörighetsgolvet, aldrig sänka det under {floor}."
+      "runtimePolicyFloorLowered": "Du kan höja behörighetsgolvet, aldrig sänka det under {floor}.",
+      "evalArmNotServiceOwned": "Den här armen kördes på en fristående åtkomst och har därför ingen tjänst att skriva in resultatet i. Kör armen mot en tjänstekanals åtkomst."
     },
     "invalidPiiSafeValue": "{kind, select, email {Ogiltig e-postadress.} personnummer {Ogiltigt personnummer.} samordningsnummer {Ogiltigt samordningsnummer.} other {Ogiltigt värde.}}",
     "templateNotFound": "Mallen hittades inte.",

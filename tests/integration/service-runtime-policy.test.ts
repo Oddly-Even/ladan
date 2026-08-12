@@ -47,6 +47,11 @@ import {
   setServiceRuntimePolicyCommand,
 } from "@/lib/commands/services";
 import { loadServiceBySlug } from "@/lib/services/store";
+import {
+  createEvalSetCommand,
+  promoteEvalArmCommand,
+  startEvalRunCommand,
+} from "@/lib/commands/evaluations";
 import { resolveServiceRuntimePolicy } from "@/lib/services/runtime-policy";
 import { resolveDeploymentRuntimeModels } from "@/lib/runtime/policy";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -75,7 +80,7 @@ let localCredentialId: string;
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE service, service_collection, service_channel, service_runtime_policy, data_source, source_document, api_key, api_key_collection, collection, embedding_model, completion_model, rerank_model, transcription_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE service, service_collection, service_channel, service_runtime_policy, eval_run, eval_set, data_source, source_document, api_key, api_key_collection, collection, embedding_model, completion_model, rerank_model, transcription_model, provider_credential, audit_log RESTART IDENTITY CASCADE`,
   );
 
   // A self-hosted credential clears every sensitivity level; the hosted one is
@@ -457,5 +462,67 @@ describe("channel diagnosis reports what the channel runs on", () => {
     expect(diagnosis.runtime.overrides).toBe(1);
     expect(diagnosis.runtime.transcriptionModelId).toBeNull();
     expect(diagnosis.runtime.completionModelId).toBe(deploymentCompletionId);
+  });
+});
+
+describe("promoting an eval arm into the service", () => {
+  it("writes the winning arm's reranker into the service's live policy", async () => {
+    const serviceId = await seedService("utvarderad");
+    const grant = await createApiKey({
+      name: "utvarderad-kanal",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+    await attachServiceChannelCommand(admin(), "utvarderad", {
+      apiKeyId: grant.id,
+      mode: "direct_mcp",
+    });
+
+    const set = await createEvalSetCommand(admin(), {
+      name: "Kvalitetsmätning",
+      collectionIds: [collectionId],
+      matchGrain: "document",
+    });
+    const run = await startEvalRunCommand(admin(), {
+      evalSetId: set.id,
+      armA: {
+        label: "med omrangordning",
+        tool: "search_knowledge",
+        source: { kind: "grant", apiKeyId: grant.id },
+        params: { rerankOverride: altRerankId },
+      },
+    });
+
+    const promoted = await promoteEvalArmCommand(admin(), { runId: run.id, arm: "a" });
+    expect(promoted).toMatchObject({ serviceSlug: "utvarderad", changed: ["rerank"] });
+    expect((await resolveServiceRuntimePolicy(serviceId)).rerankModelId).toBe(altRerankId);
+  });
+
+  it("refuses an arm that runs on a standalone grant — there is no service to write into", async () => {
+    const standalone = await createApiKey({
+      name: "fristaende",
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+    const set = await createEvalSetCommand(admin(), {
+      name: "Fristående mätning",
+      collectionIds: [collectionId],
+      matchGrain: "document",
+    });
+    const run = await startEvalRunCommand(admin(), {
+      evalSetId: set.id,
+      armA: {
+        label: "arm",
+        tool: "search_knowledge",
+        source: { kind: "grant", apiKeyId: standalone.id },
+        params: { rerankOverride: altRerankId },
+      },
+    });
+
+    await expect(promoteEvalArmCommand(admin(), { runId: run.id, arm: "a" })).rejects.toMatchObject(
+      {
+        code: "EVAL_ARM_NOT_SERVICE_OWNED",
+      },
+    );
   });
 });

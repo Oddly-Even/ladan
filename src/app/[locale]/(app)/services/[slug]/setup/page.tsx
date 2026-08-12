@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { authorize } from "@/lib/auth/authz";
+import { authorize, authzFromSession } from "@/lib/auth/authz";
+import { getServiceRuntimePolicyCommand } from "@/lib/commands/services";
 import { listAllIntegrationConnections } from "@/lib/integrations/registry";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
@@ -63,6 +64,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     disabledSourceTypes,
     indexingCost,
     approvedVocabulary,
+    runtimePolicy,
   ] = await Promise.all([
     loadDefaultEmbeddingModel(),
     listAllIntegrationConnections(),
@@ -75,6 +77,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
     listDisabledSourceTypes(),
     recordedIndexingCost(declaredIds),
     listVocabulary({ status: "approved" }),
+    getServiceRuntimePolicyCommand(await authzFromSession(), slug),
   ]);
 
   const knowledge: SetupKnowledge[] = await Promise.all(
@@ -140,6 +143,7 @@ export default async function ServiceSetupPage({ params }: { params: Promise<{ s
       knowledgeTagOptions={approvedVocabulary.map((v) => ({ key: v.key, label: v.label }))}
       disabledSourceTypes={disabledSourceTypes}
       hasDefaultModel={defaultModel !== null}
+      policyOverrides={runtimePolicy.overrides}
       indexingCost={indexingCost}
       integrations={integrationConnections
         .filter((entry) => entry.integration.serviceAdapter !== undefined)

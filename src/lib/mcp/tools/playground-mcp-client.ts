@@ -270,12 +270,29 @@ export async function connectChannelMcpClient(
 export async function connectPlaygroundMcpClient(
   input: ConnectPlaygroundMcpInput,
 ): Promise<PlaygroundMcpConnection> {
-  // The playground's slug targets are the code-registered system mounts
-  // (management, grounding) — the configured-endpoint generation is gone.
+  // Two target families. A SERVICE CHANNEL (`apiKeyId` belongs to one) is
+  // tested against the surface it really serves: the service's runtime policy
+  // over the channel's own grant ceiling, with `service_channel.id` as the
+  // surface identity — the same three inputs `/mcp/runtime/{ref}` resolves. A
+  // slug targets the code-registered system mounts (management, grounding);
+  // the configured-endpoint generation is gone.
+  const { findChannelForGrant } = await import("@/lib/runtime/resolve");
+  const channel = input.apiKeyId ? await findChannelForGrant(input.apiKeyId) : null;
   const { getSystemMount } = await import("@/lib/mcp/system-mounts");
-  const mount = getSystemMount(input.serverSlug);
-  if (!mount) throw new Error(`MCP server "${input.serverSlug}" not found`);
-  const server = { id: mount.surfaceId, slug: mount.slug };
+  const mount = channel ? null : getSystemMount(input.serverSlug);
+  if (!channel && !mount) throw new Error(`MCP server "${input.serverSlug}" not found`);
+  const server = channel
+    ? { id: channel.channelId, slug: channel.serviceSlug }
+    : { id: mount!.surfaceId, slug: mount!.slug };
+  const channelResolveTools = channel
+    ? await (async () => {
+        const [{ runtimeToolResolver }, { resolveServiceRuntimePolicy }] = await Promise.all([
+          import("@/lib/runtime/surface"),
+          import("@/lib/services/runtime-policy"),
+        ]);
+        return runtimeToolResolver(await resolveServiceRuntimePolicy(channel.serviceId));
+      })()
+    : null;
 
   const ctx: ToolContext = {
     mcpServerId: server.id,
@@ -312,16 +329,22 @@ export async function connectPlaygroundMcpClient(
     mcpServerId: server.id,
     ctx,
     access,
-    // A mount has no row to read a template `discoveryConfig` from — its
-    // resolver + exposure defaults come from the mount definition itself.
-    ...(mount
+    // A channel derives its tools from its service's policy; a mount has no row
+    // to read a template `discoveryConfig` from, so its resolver + exposure
+    // defaults come from the mount definition itself.
+    ...(channelResolveTools
       ? {
-          resolveTools: mount.resolveTools,
-          exposureSettings: mount.exposureFor(
-            input.exposure === undefined ? ["flat"] : input.exposure,
-          ),
+          resolveTools: channelResolveTools,
+          exposureSettings: { modes: input.exposure ?? ["flat"], pinned: [] },
         }
-      : {}),
+      : mount
+        ? {
+            resolveTools: mount.resolveTools,
+            exposureSettings: mount.exposureFor(
+              input.exposure === undefined ? ["flat"] : input.exposure,
+            ),
+          }
+        : {}),
     // Operator playground: expose the full tool catalog flat (per-tool dialog /
     // catalog enumeration) — unless the caller picked another surface (the
     // chat's exposure selector, or `null` for the server default).

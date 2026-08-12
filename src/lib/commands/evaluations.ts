@@ -16,6 +16,7 @@ import {
   getEvalSet,
   getEvalSetCollectionIds,
   getLatestEvalRunProgress,
+  getRun,
   updateEvalSet,
   upsertQuestion,
 } from "@/lib/eval/store";
@@ -29,6 +30,7 @@ import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import { KNOWLEDGE_TOOL_KINDS } from "@/lib/eval/tool-categories";
 import type { PreviewHit } from "@/lib/eval/types";
 import { loadConfig } from "@/lib/config";
+import { ServiceCommandError } from "@/lib/services/errors";
 import { FORMAT_FAMILY_VALUES } from "@/lib/mcp/format-families";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
 import { loadRecipeRows } from "@/lib/recipes/store";
@@ -173,6 +175,13 @@ export type StartRunInput = z.infer<typeof StartRunSchema>;
 export const CancelRunShape = { runId: z.uuid(), setId: z.uuid() };
 export const CancelRunSchema = z.object(CancelRunShape);
 export type CancelRunInput = z.infer<typeof CancelRunSchema>;
+
+/** Which arm of a finished run becomes the service's live policy. */
+export const PromoteArmSchema = z.object({
+  runId: z.string().uuid().describe("The eval run whose arm should become live."),
+  arm: z.enum(["a", "b"]).describe("Which arm of the run won."),
+});
+export type PromoteArmInput = z.infer<typeof PromoteArmSchema>;
 
 export function createEvalSetCommand(authz: AuthzContext, input: CreateEvalSetInput) {
   authz.require("manage", "Evaluation");
@@ -439,6 +448,57 @@ export function startEvalRunCommand(authz: AuthzContext, input: StartRunInput) {
       return run;
     },
   );
+}
+
+/**
+ * Promote a run's winning arm into the service's live runtime policy.
+ *
+ * An eval measures a configuration; without this the operator reads the result
+ * and then re-enters the winning reranker by hand on the service page, which is
+ * exactly where a transcription error turns a measured win into an unmeasured
+ * one. The arm's grant names the service, so the promotion targets the service
+ * that grant is a channel of — an arm over a standalone grant has no service to
+ * promote into and is refused.
+ *
+ * Only the axes the arm actually varied are written. `rerankOverride` is the
+ * one A/B knob the arm shape carries today: an explicit model pins it, an
+ * explicit null turns reranking off for the service, and an absent override
+ * means the arm ran on whatever the service already resolves — nothing to
+ * promote.
+ */
+export async function promoteEvalArmCommand(
+  authz: AuthzContext,
+  input: PromoteArmInput,
+): Promise<{ serviceSlug: string; changed: string[] }> {
+  authz.require("manage", "Evaluation");
+  authz.require("update", "Service");
+  authz.require("manage", "ApiKey");
+
+  const run = await getRun(input.runId);
+  if (!run) throw new Error(`eval_run ${input.runId} not found`);
+  const arm = input.arm === "a" ? run.armA : run.armB;
+  if (!arm) throw new Error(`run ${input.runId} has no arm ${input.arm}`);
+
+  const { findServiceForGrant } = await import("@/lib/services/store");
+  const owner = await findServiceForGrant(arm.source.apiKeyId);
+  if (!owner) {
+    throw new ServiceCommandError(
+      "EVAL_ARM_NOT_SERVICE_OWNED",
+      { arm: input.arm },
+      "this arm runs on a standalone grant, so there is no service whose runtime policy it could become — run the arm against a service channel's grant instead",
+    );
+  }
+
+  const params = arm.params ?? {};
+  if (!("rerankOverride" in params)) {
+    return { serviceSlug: owner.slug, changed: [] };
+  }
+  const rerankOverride = params.rerankOverride ?? null;
+  const { setServiceRuntimePolicyCommand } = await import("./services");
+  await setServiceRuntimePolicyCommand(authz, owner.slug, {
+    rerank: rerankOverride ? { mode: "pinned", modelId: rerankOverride } : { mode: "disabled" },
+  });
+  return { serviceSlug: owner.slug, changed: ["rerank"] };
 }
 
 export function cancelEvalRunCommand(authz: AuthzContext, input: CancelRunInput) {

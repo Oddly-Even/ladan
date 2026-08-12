@@ -22,28 +22,42 @@ function runtimeCtx(): ToolContext {
   };
 }
 
-/**
- * The tool kinds a grant's bearer would actually see — the derived runtime
- * surface (what a service channel's endpoint or the grant-chat arm serves for
- * this grant's ceiling), capability-filtered.
- */
-export async function effectiveToolKindsForApiKey(apiKeyId: string): Promise<Set<string>> {
-  const grant = await loadApiKeyWithScope(apiKeyId);
-  if (!grant) return new Set();
-  const ceiling = await resolveApiKeyCeiling(apiKeyId);
-  const kinds = new Set<string>();
+/** One tool a grant's bearer would actually see on the wire. */
+export type EffectiveTool = { name: string; kind: string; description: string };
 
-  const models = await resolveDeploymentRuntimeModels();
-  const resolver = runtimeToolResolver(models);
-  const runtimeTools = await resolver(
+/**
+ * The tools a grant's bearer would actually see — the derived runtime surface,
+ * capability-filtered. Resolved against the SERVICE's runtime policy when the
+ * grant is a service channel, so this answer cannot disagree with what
+ * `/mcp/runtime/{ref}` serves: a service that disables its completion model
+ * has no synthesis tools here either.
+ */
+export async function effectiveToolsForApiKey(apiKeyId: string): Promise<EffectiveTool[]> {
+  const grant = await loadApiKeyWithScope(apiKeyId);
+  if (!grant) return [];
+  const ceiling = await resolveApiKeyCeiling(apiKeyId);
+
+  const { findChannelForGrant } = await import("@/lib/runtime/resolve");
+  const channel = await findChannelForGrant(apiKeyId);
+  const models = channel
+    ? await (
+        await import("@/lib/services/runtime-policy")
+      ).resolveServiceRuntimePolicy(channel.serviceId)
+    : await resolveDeploymentRuntimeModels();
+
+  const runtimeTools = await runtimeToolResolver(models)(
     runtimeCtx(),
     {},
     { collectionCeiling: ceiling.collectionIds },
   );
-  for (const t of runtimeTools) {
-    if (t.kind && toolKindAllowedByCapabilities(t.kind, ceiling.capabilities)) kinds.add(t.kind);
-  }
-  return kinds;
+  return runtimeTools
+    .filter((t) => t.kind && toolKindAllowedByCapabilities(t.kind, ceiling.capabilities))
+    .map((t) => ({ name: t.name, kind: t.kind!, description: t.description }));
+}
+
+/** The same answer as a kind set, for the recipe/provisioning gates. */
+export async function effectiveToolKindsForApiKey(apiKeyId: string): Promise<Set<string>> {
+  return new Set((await effectiveToolsForApiKey(apiKeyId)).map((t) => t.kind));
 }
 
 /**

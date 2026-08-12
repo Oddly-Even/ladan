@@ -2990,7 +2990,8 @@
       },
       "editBehaviorNote": "Behaviour, meaning what the service may do, is changed with the switches under Behaviour on the service page.",
       "syncChannel": "Sync now",
-      "syncChannelHint": "Pushes the service's knowledge and functions to the destination again. Use when the channel is out of sync."
+      "syncChannelHint": "Pushes the service's knowledge and functions to the destination again. Use when the channel is out of sync.",
+      "policyTab": "Models"
     },
     "builder": {
       "eyebrow": "Service builder",
@@ -3221,7 +3222,8 @@
         "rowInputsCallerSupplied": "What the caller sends in",
         "rowPolicy": "Runtime policy",
         "rowPolicyDeploymentDefaults": "The deployment's default models and limits",
-        "publishNoteNoCorpus": "Publication starts immediately. The service is usable as soon as its channel is up."
+        "publishNoteNoCorpus": "Publication starts immediately. The service is usable as soon as its channel is up.",
+        "rowPolicyOverrides": "{count, plural, one {# override from defaults} other {# overrides from defaults}}"
       },
       "inputs": {
         "title": "How does content reach this service?",
@@ -3383,6 +3385,61 @@
       "legendExplicit": "Inside the reach",
       "legendUnrestricted": "Unrestricted (the grant reaches every space)",
       "legendClearance": "Sensitivity warning on the space"
+    },
+    "runtimePolicy": {
+      "title": "Models and retrieval policy",
+      "summaryDefaults": "Deployment defaults",
+      "summaryOverrides": "{count, plural, one {# override} other {# overrides}}",
+      "lede": "Which models and retrieval settings this service's channels run on. The service inherits the deployment defaults unless you say otherwise — and a change here takes effect on every published channel immediately.",
+      "modeInheritNamed": "Inherit default ({model})",
+      "modeInheritNone": "Inherit default (none registered)",
+      "modeDisabled": "Off for this service",
+      "modeUnknown": "Unknown model",
+      "badgePinned": "Pinned",
+      "badgeOff": "Off",
+      "floorNone": "No floor",
+      "floor": {
+        "unverified": "Unverified and above",
+        "draft": "Draft and above",
+        "reviewed": "Reviewed and above",
+        "approved": "Approved and above",
+        "contractual_or_legal": "Contracts and statutes only"
+      },
+      "axis": {
+        "completion": {
+          "label": "Synthesis model",
+          "hint": "Drives deep retrieval, overview, research, and questions about uploaded files."
+        },
+        "groundedness": {
+          "label": "Groundedness model",
+          "hint": "Scores a written answer against its sources. Off means answers run unscored."
+        },
+        "rerank": {
+          "label": "Reranking",
+          "hint": "Reorders search hits by relevance before they are returned."
+        },
+        "transcription": {
+          "label": "Transcription",
+          "hint": "Speech to text. Off removes the audio tools from this service's surface."
+        },
+        "authorityFloor": {
+          "label": "Authority floor",
+          "hint": "Search returns only content at this tier or above. A caller may raise the floor, never lower it."
+        },
+        "noMix": {
+          "label": "Do not mix tiers",
+          "hint": "Collapse a tier-spanning result set to the highest tier present."
+        }
+      },
+      "liveWarning": "This service has published channels. What you change here applies on the next call.",
+      "reset": "Back to deployment defaults"
+    },
+    "channelTest": {
+      "trigger": "Test",
+      "title": "Test {channel}",
+      "lede": "The tools this channel actually serves — the service's model policy over the channel's own ceiling. A tool missing here is one the integration will not see either.",
+      "empty": "This channel serves no tools. Check the service's behaviour and knowledge.",
+      "footnote": "{count, plural, one {# tool} other {# tools}} on this surface. Calls run as the operator, against the channel's scope."
     }
   },
   "ApiKeys": {
@@ -5182,7 +5239,8 @@
       "operationFailed": "The operation could not be completed. Try again or check the system log.",
       "runtimePolicyModelMissing": "The selected {kind} model is not registered. Pick another model, or register it under Providers.",
       "runtimePolicyModelClearance": "The model \"{model}\" runs on a {locality} credential, cleared for content up to {clearance}, but this service's knowledge holds {sensitivity}. Pick a model with the right data residency.",
-      "runtimePolicyFloorLowered": "You may raise the authority floor, never lower it below {floor}."
+      "runtimePolicyFloorLowered": "You may raise the authority floor, never lower it below {floor}.",
+      "evalArmNotServiceOwned": "This arm ran on a standalone grant, so there is no service to write the result into. Run the arm against a service channel's grant."
     },
     "invalidPiiSafeValue": "{kind, select, email {Not a valid email address.} personnummer {Not a valid personnummer.} samordningsnummer {Not a valid samordningsnummer.} other {Not a valid value.}}",
     "templateNotFound": "Template not found.",

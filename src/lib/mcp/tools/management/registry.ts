@@ -431,6 +431,8 @@ import {
 } from "@/lib/commands/users";
 import {
   cancelEvalRunCommand,
+  promoteEvalArmCommand,
+  PromoteArmSchema,
   CancelRunSchema,
   CancelRunShape,
   createEvalSetCommand,
@@ -3556,6 +3558,22 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     CancelRunShape,
     {},
     (authz, input) => cancelEvalRunCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "promote_eval_arm",
+      resource: "evaluations",
+      title: "Promote eval arm to the service",
+      description:
+        "Write a completed run's winning arm into the live runtime policy of the service whose channel the arm ran on — so a measured configuration becomes the served one. Only the axes the arm actually varied are written (today: the rerank override; an explicit null turns reranking off). An arm over a standalone grant has no service to promote into and is refused. Takes effect on every live channel of that service immediately.",
+    },
+    PromoteArmSchema,
+    PromoteArmSchema.shape,
+    {
+      confirmSummary: (input) =>
+        `Promote arm ${input.arm.toUpperCase()} of run ${input.runId} into its service's runtime policy — every live channel of that service changes immediately.`,
+    },
+    (authz, input) => promoteEvalArmCommand(authz, input),
   ),
   // -------------------------------------------------------------------------
   // Insights (knowledge-gap analytics)

@@ -33,6 +33,15 @@ import {
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { collectionEmbeddingClearance } from "@/lib/confidentiality/checks";
 import { loadServiceOverview, type ServiceOverview } from "@/lib/services/overview";
+import { getServiceRuntimePolicyCommand } from "@/lib/commands/services";
+import { authzFromSession } from "@/lib/auth/authz";
+import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listRerankModels } from "@/lib/providers/rerank-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
+import {
+  ServiceRuntimePolicySection,
+  type ServiceRuntimePolicyView,
+} from "./_components/service-runtime-policy";
 import { loadServiceQueryStats, type ServiceQueryStats } from "@/lib/services/query-stats";
 import {
   countTabularFiles,
@@ -70,6 +79,7 @@ import { DatasetCapabilityHint } from "./_components/dataset-capability-hint";
 import { ServiceManageActions } from "./_components/service-manage-actions";
 import { ServiceSectionNav } from "./_components/service-section-nav";
 import { ChannelRowMenu } from "./_components/service-channel-actions";
+import { ServiceChannelTest } from "./_components/service-channel-test";
 import { PublishChannelDialog, RetryPublicationButton } from "./_components/service-publication";
 import { ServiceKnowledgeSourceOptions } from "./_components/service-knowledge-source-options";
 import { ServiceKnowledgeSlice } from "./_components/service-knowledge-slice";
@@ -188,13 +198,25 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   // sourceCount from listCollectionsWithStats undercounts, so the knowledge
   // rows render from data_source kind counts + the per-file count instead.
   const declaredIds = detail.collections.map((c) => c.collectionId);
-  const [sourceStats, tabularFileCount, disabledSourceTypes, approvedVocabulary] =
-    await Promise.all([
-      loadServiceSourceStats(declaredIds),
-      countTabularFiles(declaredIds),
-      listDisabledSourceTypes(),
-      listVocabulary({ status: "approved" }),
-    ]);
+  const [
+    sourceStats,
+    tabularFileCount,
+    disabledSourceTypes,
+    approvedVocabulary,
+    runtimePolicy,
+    completionModelRows,
+    rerankModelRows,
+    transcriptionModelRows,
+  ] = await Promise.all([
+    loadServiceSourceStats(declaredIds),
+    countTabularFiles(declaredIds),
+    listDisabledSourceTypes(),
+    listVocabulary({ status: "approved" }),
+    getServiceRuntimePolicyCommand(await authzFromSession(), slug),
+    listCompletionModels(),
+    listRerankModels(),
+    listTranscriptionModels(),
+  ]);
 
   // Day-two source creation and uploads remain service-scoped, while an
   // explicit selector chooses the destination when several spaces are attached.
@@ -308,6 +330,33 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const purposeMissing = lifecycle.recommendations.some((r) => r.kind === "purposeMissing");
   const audienceMissing = lifecycle.recommendations.some((r) => r.kind === "audienceMissing");
 
+  // The policy as the section renders it: the DECLARED mode per axis plus what
+  // it resolves to, so an inherited row can name the model it follows without
+  // pretending it was pinned.
+  const modelNameById = new Map(
+    [...completionModelRows, ...rerankModelRows, ...transcriptionModelRows].map((m) => [
+      m.id,
+      m.name,
+    ]),
+  );
+  const policyAxis = (
+    axis: "completion" | "groundedness" | "rerank" | "transcription",
+    effectiveId: string | null,
+  ) => ({
+    mode: runtimePolicy.declared[axis].mode,
+    modelId: runtimePolicy.declared[axis].modelId,
+    effectiveName: effectiveId ? (modelNameById.get(effectiveId) ?? null) : null,
+  });
+  const policyView: ServiceRuntimePolicyView = {
+    completion: policyAxis("completion", runtimePolicy.resolved.completionModelId),
+    groundedness: policyAxis("groundedness", runtimePolicy.resolved.groundednessModelId),
+    rerank: policyAxis("rerank", runtimePolicy.resolved.rerankModelId),
+    transcription: policyAxis("transcription", runtimePolicy.resolved.transcriptionModelId),
+    authorityFloor: runtimePolicy.declared.authorityFloor,
+    noMix: runtimePolicy.declared.noMix,
+    overrides: runtimePolicy.overrides,
+  };
+
   const editDialogProps = {
     slug: detail.slug,
     initialName: detail.name,
@@ -319,6 +368,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     { id: "overview", label: t("detail.overviewTab") },
     { id: "knowledge", label: t("detail.knowledgeTab") },
     { id: "behavior", label: t("detail.behaviorTab") },
+    { id: "policy", label: t("detail.policyTab") },
     { id: "channels", label: t("detail.channelsTab") },
     { id: "quality", label: t("detail.qualityTab") },
     { id: "technical", label: t("detail.technicalTab") },
@@ -692,6 +742,25 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         </Card>
       </section>
 
+      {/* Modeller och sökpolicy — medvetet hopfälld: standardvärdena är rätt
+          svar för nästan varje tjänst, och byggaren frågar aldrig om det här. */}
+      <section
+        id="policy"
+        aria-label={t("detail.policyTab")}
+        tabIndex={-1}
+        className="scroll-mt-28 outline-none"
+      >
+        <ServiceRuntimePolicySection
+          slug={detail.slug}
+          policy={policyView}
+          completionModels={completionModelRows.map((m) => ({ id: m.id, name: m.name }))}
+          rerankModels={rerankModelRows.map((m) => ({ id: m.id, name: m.name }))}
+          transcriptionModels={transcriptionModelRows.map((m) => ({ id: m.id, name: m.name }))}
+          hasLiveChannels={liveChannels.length > 0}
+          disabled={!canManage}
+        />
+      </section>
+
       {/* Kanaler */}
       <section
         id="channels"
@@ -849,6 +918,16 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                       !channel.grantRevoked &&
                       canManageChannels ? (
                         <RetryPublicationButton slug={detail.slug} apiKeyId={channel.apiKeyId} />
+                      ) : null}
+                      {/* Every channel is testable, including the direct and
+                          public ones that have no destination to "open" — those
+                          had no way to check anything at all before. */}
+                      {canManageChannels && !channel.grantRevoked ? (
+                        <ServiceChannelTest
+                          serviceSlug={detail.slug}
+                          apiKeyId={channel.apiKeyId}
+                          channelLabel={channel.label}
+                        />
                       ) : null}
                       {canManageChannels ? (
                         <ChannelRowMenu

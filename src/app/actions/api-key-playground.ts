@@ -12,7 +12,11 @@ import { listCollections } from "@/lib/providers/collections";
 import { describeScope } from "@/lib/mcp/tools/describe-scope";
 import { buildLaunchKit, type LaunchKit } from "@/lib/mcp/launch-kit";
 import { resolveOrgContext } from "@/lib/openwebui/defaults";
-import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
+import {
+  effectiveToolKindsForApiKey,
+  effectiveToolsForApiKey,
+  type EffectiveTool,
+} from "@/lib/mcp/effective-tools";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 
 /**
@@ -57,4 +61,15 @@ export async function apiKeyLaunchKitAction(apiKeyId: string): Promise<LaunchKit
     organizationName: org.organizationName,
     language: org.language,
   });
+}
+
+/**
+ * The tools a service channel actually serves, resolved against its service's
+ * runtime policy — the same three inputs `/mcp/runtime/{ref}` uses. Backs the
+ * service page's "Test this service" panel, so an operator can inspect and call
+ * the real surface without installing an external client. Read-only, no audit.
+ */
+export async function serviceChannelToolsAction(apiKeyId: string): Promise<EffectiveTool[]> {
+  await requireCan("manage", "ApiKey");
+  return effectiveToolsForApiKey(apiKeyId);
 }

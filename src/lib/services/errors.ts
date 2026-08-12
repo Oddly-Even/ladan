@@ -54,6 +54,8 @@ export type ServiceCommandErrorCode =
   | "RUNTIME_POLICY_MODEL_CLEARANCE"
   /** A delegated caller tried to lower the authority floor it inherits. */
   | "RUNTIME_POLICY_FLOOR_LOWERED"
+  /** An eval arm ran on a standalone grant, so it has no service to promote into. */
+  | "EVAL_ARM_NOT_SERVICE_OWNED"
   /** A channel mode does not match the grant surface or existing delivery. */
   | "CHANNEL_MODE_INCOMPATIBLE"
   /** A managed channel operation failed after its retry state was persisted. */

@@ -311,6 +311,7 @@ export async function findChannelForGrant(apiKeyId: string): Promise<{
   channelId: string;
   channelRef: string;
   credentialMode: "api_key" | "enterprise_oauth" | "none";
+  serviceId: string;
   serviceSlug: string;
   serviceName: string;
 } | null> {
@@ -319,6 +320,7 @@ export async function findChannelForGrant(apiKeyId: string): Promise<{
       channelId: serviceChannel.id,
       channelRef: serviceChannel.channelRef,
       credentialMode: serviceChannel.credentialMode,
+      serviceId: service.id,
       serviceSlug: service.slug,
       serviceName: service.name,
     })

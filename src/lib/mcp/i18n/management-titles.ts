@@ -48,6 +48,7 @@ const SV_MANAGEMENT_TITLES: Record<string, string> = {
   rotate_service_channel: "Rotera tjänstekanalens nyckel",
   set_service_channel_rest_intake: "Växla REST-intag på tjänstekanal",
   set_service_dcat: "Ställ in DCAT-publicering för tjänst",
+  promote_eval_arm: "Gör utvärderingsarmen till tjänstens policy",
   get_service_runtime_policy: "Hämta tjänstens modell- och sökpolicy",
   set_service_runtime_policy: "Ställ in tjänstens modell- och sökpolicy",
   clear_service_runtime_policy: "Nollställ tjänstens modell- och sökpolicy",

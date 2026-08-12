@@ -134,6 +134,12 @@ type Props = {
   disabledSourceTypes: SourceTypeCardKey[];
   hasDefaultModel: boolean;
   /**
+   * How many runtime-policy axes the service overrides. The builder never asks
+   * about models — the Review step only reports whether anything was set
+   * elsewhere, so an operator is not surprised by a pinned model at publish.
+   */
+  policyOverrides: number;
+  /**
    * All-time recorded indexing spend for the declared spaces (one entry per
    * currency) — climbs live while sources ingest, since the builder refreshes
    * until ingest settles.
@@ -1151,9 +1157,14 @@ function ReviewStep(
           <ReviewRow label={t("rowAccess")}>
             {props.destination ? t("rowAccessScope") : t("rowEmpty")}
           </ReviewRow>
-          {/* Runtime configuration is a deployment default, not a per-service
-              choice — shown read-only rather than as a wizard step. */}
-          <ReviewRow label={t("rowPolicy")}>{t("rowPolicyDeploymentDefaults")}</ReviewRow>
+          {/* Models and retrieval are service policy, but not a wizard step:
+              the defaults are right for almost every service. Reported here so
+              a service that DOES override something says so before publishing. */}
+          <ReviewRow label={t("rowPolicy")}>
+            {props.policyOverrides === 0
+              ? t("rowPolicyDeploymentDefaults")
+              : t("rowPolicyOverrides", { count: props.policyOverrides })}
+          </ReviewRow>
         </dl>
         {needsCorpus && !props.hasKnowledgeContent ? (
           <p className="text-warning flex items-start gap-1.5 text-[12px] leading-relaxed">

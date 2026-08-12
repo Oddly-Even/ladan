@@ -50,6 +50,7 @@ const KEYS: Record<ServiceCommandErrorCode, string> = {
   RUNTIME_POLICY_MODEL_MISSING: "runtimePolicyModelMissing",
   RUNTIME_POLICY_MODEL_CLEARANCE: "runtimePolicyModelClearance",
   RUNTIME_POLICY_FLOOR_LOWERED: "runtimePolicyFloorLowered",
+  EVAL_ARM_NOT_SERVICE_OWNED: "evalArmNotServiceOwned",
   CHANNEL_MODE_INCOMPATIBLE: "channelModeIncompatible",
   CHANNEL_OPERATION_FAILED: "channelOperationFailed",
 };
