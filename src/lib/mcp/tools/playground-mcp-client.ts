@@ -270,7 +270,14 @@ export async function connectChannelMcpClient(
 export async function connectPlaygroundMcpClient(
   input: ConnectPlaygroundMcpInput,
 ): Promise<PlaygroundMcpConnection> {
-  const server = await loadMcpServerBySlug(input.serverSlug);
+  // System mounts (management, grounding) resolve BEFORE the row lookup — the
+  // same precedence as `resolveMcpServerForRequest`, so the admin chat and the
+  // playground reach the control plane without an `mcp_server` row.
+  const { getSystemMount } = await import("@/lib/mcp/system-mounts");
+  const mount = getSystemMount(input.serverSlug);
+  const server = mount
+    ? { id: mount.surfaceId, slug: mount.slug }
+    : await loadMcpServerBySlug(input.serverSlug);
   if (!server) throw new Error(`MCP server "${input.serverSlug}" not found`);
 
   const ctx: ToolContext = {
@@ -308,6 +315,16 @@ export async function connectPlaygroundMcpClient(
     mcpServerId: server.id,
     ctx,
     access,
+    // A mount has no row to read a template `discoveryConfig` from — its
+    // resolver + exposure defaults come from the mount definition itself.
+    ...(mount
+      ? {
+          resolveTools: mount.resolveTools,
+          exposureSettings: mount.exposureFor(
+            input.exposure === undefined ? ["flat"] : input.exposure,
+          ),
+        }
+      : {}),
     // Operator playground: expose the full tool catalog flat (per-tool dialog /
     // catalog enumeration) — unless the caller picked another surface (the
     // chat's exposure selector, or `null` for the server default).

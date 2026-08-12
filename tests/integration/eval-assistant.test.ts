@@ -1,6 +1,6 @@
 /**
  * Assistant-arm (`assistant_chat`) eval end-to-end. Builds a real indexed
- * collection + paired knowledge endpoint + a grant, then drives `runEval` with
+ * collection + a grant, then drives `runEval` with
  * a scripted tool-calling host model (`toolCallingChatModel`): the host sees
  * the grant's real steering prompt + real tool surface over the in-memory MCP
  * client, and its tool choices are scored as toolflow metrics.
@@ -18,7 +18,7 @@ import { evalResult, evalRun, sourceDocument, usageEvent } from "@/lib/db/schema
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
-import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
+import { createCollection } from "@/lib/providers/collections";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
@@ -58,13 +58,12 @@ const deterministicQueryEmbed = async (_collectionId: string, q: string) => {
 
 type Setup = {
   collectionId: string;
-  endpointId: string;
   grantId: string;
   hostModelId: string;
   docId: string;
 };
 
-/** Fixture collection + paired endpoint + a knowledge-scoped grant + a host model. */
+/** Fixture collection + a knowledge-scoped grant + a host model. */
 async function setup(slug: string): Promise<Setup> {
   fixtureServer = await startFixtureServer([
     {
@@ -84,7 +83,7 @@ async function setup(slug: string): Promise<Setup> {
     modelName: "text-embedding-3-small",
     dim: DIM,
   });
-  const { collection: c, mcpServer: endpoint } = await createCollectionWithPairedMcp({
+  const c = await createCollection({
     slug,
     name: `Test ${slug}`,
     embeddingModelId: model.id,
@@ -119,7 +118,6 @@ async function setup(slug: string): Promise<Setup> {
   expect(doc).toBeTruthy();
   return {
     collectionId: c.id,
-    endpointId: endpoint.id,
     grantId: grant.id,
     hostModelId: host.id,
     docId: doc!.id,

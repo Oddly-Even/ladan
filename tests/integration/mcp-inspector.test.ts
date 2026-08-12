@@ -6,29 +6,22 @@
  * `WebStandardStreamableHTTPServerTransport`, enumerate tools, invoke them,
  * and that bearer auth flows through end-to-end.
  *
- * Uses the `grounding` template — a single config-only tool
- * (`get_chat_grounding`) that needs no crawl, embeddings, or models.
+ * Uses runtime channels serving `get_chat_grounding` — a config-only tool
+ * built from the instance settings that needs no crawl, embeddings, or models.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { upsertInstanceSettings } from "@/lib/instance-settings/store";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import { runInspector, type ToolCallResult, type ToolsListResult } from "../helpers/mcp-inspector";
-import { mintApiKeyForServer } from "../helpers/api-key";
-// Side-effect: register the bundled `grounding` template.
+import { seedWorkbenchChannel } from "../helpers/seed-collection";
+// Side-effect: register the bundled templates (management mount et al.).
 import "@/mcp-templates";
 
 let httpServer: McpRouteServer;
-
-const GROUNDING_PARAMS = {
-  organization_name: "Sundsvalls kommun",
-  language: "sv-SE",
-  timezone: "Europe/Stockholm",
-  extra_context: "Primär domän: sundsvall.se.",
-};
 
 function textOf(result: ToolCallResult): string {
   const block = result.content.find((b) => b.type === "text");
@@ -46,21 +39,25 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE mcp_server, api_key RESTART IDENTITY CASCADE`);
+  await db.execute(
+    sql`TRUNCATE mcp_server, service, service_channel, service_collection, api_key, api_key_collection, instance_settings RESTART IDENTITY CASCADE`,
+  );
+  await upsertInstanceSettings({
+    instanceName: "Sundsvalls kommun",
+    defaultLocale: "sv",
+    timezone: "Europe/Stockholm",
+    groundingExtraContext: "Primär domän: sundsvall.se.",
+  });
 });
 
 describe("MCP Inspector CLI ↔ live streamable-HTTP endpoint", () => {
-  it("enumerates a server's tools via tools/list (auth_mode=none)", async () => {
-    const server = await createMcpServerFromTemplate({
-      slug: "inspector-grounding-list",
-      name: "Inspector Grounding (list)",
-      templateId: "grounding",
-      parameterValues: GROUNDING_PARAMS,
-      auth: { mode: "none" },
+  it("enumerates a channel's tools via tools/list (credential_mode=none)", async () => {
+    const { channel } = await seedWorkbenchChannel("inspector-grounding-list", {
+      credentialMode: "none",
     });
 
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.runtimeEndpoint(channel.channelRef),
       method: "tools/list",
     })) as ToolsListResult;
 
@@ -68,16 +65,12 @@ describe("MCP Inspector CLI ↔ live streamable-HTTP endpoint", () => {
   });
 
   it("invokes a tool via tools/call and gets the configured grounding context", async () => {
-    const server = await createMcpServerFromTemplate({
-      slug: "inspector-grounding-call",
-      name: "Inspector Grounding (call)",
-      templateId: "grounding",
-      parameterValues: GROUNDING_PARAMS,
-      auth: { mode: "none" },
+    const { channel } = await seedWorkbenchChannel("inspector-grounding-call", {
+      credentialMode: "none",
     });
 
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.runtimeEndpoint(channel.channelRef),
       method: "tools/call",
       toolName: "get_chat_grounding",
       toolArgs: {},
@@ -90,20 +83,13 @@ describe("MCP Inspector CLI ↔ live streamable-HTTP endpoint", () => {
     expect(text).toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
-  it("authorizes tools/list with a bearer token (auth_mode=api_key)", async () => {
-    const server = await createMcpServerFromTemplate({
-      slug: "inspector-grounding-apikey",
-      name: "Inspector Grounding (api_key)",
-      templateId: "grounding",
-      parameterValues: GROUNDING_PARAMS,
-      auth: { mode: "api_key" },
-    });
-    const token = await mintApiKeyForServer(server.id, "inspector-test");
+  it("authorizes tools/list with the channel's bearer (credential_mode=api_key)", async () => {
+    const { channel, grant } = await seedWorkbenchChannel("inspector-grounding-apikey");
 
     const out = (await runInspector({
-      url: httpServer.endpoint(server.slug),
+      url: httpServer.runtimeEndpoint(channel.channelRef),
       method: "tools/list",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${grant.cleartext}` },
     })) as ToolsListResult;
 
     expect(out.tools.map((t) => t.name)).toContain("get_chat_grounding");

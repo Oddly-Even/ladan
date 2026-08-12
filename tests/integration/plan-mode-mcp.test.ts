@@ -21,7 +21,6 @@ import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { piiSafeValue } from "@/lib/db/schema";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import {
   connectPlaygroundMcpClient,
   type PlaygroundMcpConnection,
@@ -35,13 +34,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(sql`TRUNCATE mcp_server, pii_safe_value RESTART IDENTITY CASCADE`);
-  await createMcpServerFromTemplate({
-    slug: "mgmt-plan",
-    name: "Management plan-mode",
-    templateId: "management",
-    parameterValues: {},
-    auth: { mode: "api_key" },
-  });
 });
 
 const ADMIN = { userId: "test-admin", role: "admin" as const };
@@ -61,7 +53,7 @@ async function withConn(
   fn: (conn: PlaygroundMcpConnection) => Promise<void>,
 ) {
   const conn = await connectPlaygroundMcpClient({
-    serverSlug: "mgmt-plan",
+    serverSlug: "management",
     operator: ADMIN,
     ...opts,
   });

@@ -2,8 +2,9 @@
  * Surfaces enforcement — WHERE a grant's bearer is valid. A grant carries a
  * `surfaces` set instead of per-server scope rows:
  *
- *   - `mcp`-surface bearers authorize on ANY `api_key`-mode endpoint (the
- *     grant's collection/capability ceiling narrows what they see there);
+ *   - `mcp`-surface bearers authorize on ANY `api_key`-mode `/mcp/{slug}`
+ *     surface — the system mounts (management, grounding) after the
+ *     consolidation (the grant's capability ceiling narrows what they see);
  *   - `rest`-only bearers are rejected on `/mcp/{slug}` with
  *     403/insufficient_scope (a recognised key, the wrong surface).
  */
@@ -11,24 +12,17 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { createProviderCredential } from "@/lib/providers/credentials";
-import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { seedCollectionWithEndpoint as createCollectionWithPairedMcp } from "../helpers/seed-collection";
-import { createMcpServerFromTemplate, resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
+import { resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
-
-const DIM = 1536;
 
 afterAll(async () => {
   await closeQueueConnections();
 });
 
 beforeEach(async () => {
-  await db.execute(
-    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
-  );
+  await db.execute(sql`TRUNCATE mcp_server, api_key RESTART IDENTITY CASCADE`);
 });
 
 function mcpRequest(slug: string, token: string): Request {
@@ -38,39 +32,11 @@ function mcpRequest(slug: string, token: string): Request {
   });
 }
 
-async function makeUniversalEndpointSlug(): Promise<string> {
-  const cred = await createProviderCredential({
-    kind: "openai",
-    label: "Surfaces test",
-    apiKey: "sk-test-XXXX",
-  });
-  const model = await createEmbeddingModel({
-    name: "Test embedding model",
-    providerCredentialId: cred.id,
-    modelName: "text-embedding-3-small",
-    dim: DIM,
-  });
-  const { mcpServer } = await createCollectionWithPairedMcp({
-    slug: "surf-a",
-    name: "Surfaces A",
-    embeddingModelId: model.id,
-  });
-  return mcpServer.slug;
-}
-
 describe("surfaces enforcement on /mcp/{slug}", () => {
-  it("an mcp-surface grant authorizes on any api_key endpoint — universal and template alike", async () => {
-    const universalSlug = await makeUniversalEndpointSlug();
-    await createMcpServerFromTemplate({
-      slug: "surf-mgmt",
-      name: "Management",
-      templateId: "management",
-      parameterValues: {},
-      auth: { mode: "api_key" },
-    });
+  it("an mcp-surface grant authorizes on both system mounts", async () => {
     const key = await createApiKey({ name: "mcp only", surfaces: ["mcp"] });
 
-    for (const slug of [universalSlug, "surf-mgmt"]) {
+    for (const slug of ["management", "grounding"]) {
       const res = await resolveMcpServerForRequest(slug, mcpRequest(slug, key.cleartext));
       expect(res.ok).toBe(true);
       if (res.ok) expect(res.apiKeyId).not.toBeNull();
@@ -78,10 +44,12 @@ describe("surfaces enforcement on /mcp/{slug}", () => {
   });
 
   it("a rest-only bearer is rejected with insufficient_scope", async () => {
-    const slug = await makeUniversalEndpointSlug();
     const restOnly = await createApiKey({ name: "rest only", surfaces: ["rest"] });
 
-    const res = await resolveMcpServerForRequest(slug, mcpRequest(slug, restOnly.cleartext));
+    const res = await resolveMcpServerForRequest(
+      "management",
+      mcpRequest("management", restOnly.cleartext),
+    );
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("insufficient_scope");
   });
