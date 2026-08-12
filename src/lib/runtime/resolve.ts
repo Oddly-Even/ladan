@@ -34,7 +34,8 @@ import {
 } from "@/lib/auth/api-keys";
 import { isValidChannelRef } from "./channel-ref";
 import { runtimeEndpointFor, runtimeResourceMetadataUrlFor } from "./urls";
-import { resolveDeploymentRuntimeModels, type RuntimeToolModels } from "./policy";
+import type { RuntimeToolModels } from "./policy";
+import { resolveServiceRuntimePolicy } from "@/lib/services/runtime-policy";
 
 const BEARER_PREFIX = "Bearer ";
 
@@ -89,6 +90,7 @@ type ChannelRow = {
   credentialMode: "api_key" | "enterprise_oauth" | "none";
   apiKeyId: string;
   requiredScopes: string[] | null;
+  serviceId: string;
   serviceSlug: string;
   serviceArchivedAt: Date | null;
 };
@@ -102,6 +104,7 @@ async function loadChannel(channelRef: string): Promise<ChannelRow | null> {
       credentialMode: serviceChannel.credentialMode,
       apiKeyId: serviceChannel.apiKeyId,
       requiredScopes: serviceChannel.requiredScopes,
+      serviceId: service.id,
       serviceSlug: service.slug,
       serviceArchivedAt: service.archivedAt,
     })
@@ -149,7 +152,7 @@ export async function resolveRuntimeChannelForRequest(
       apiKeyId: null,
       identity: null,
       keyCeiling,
-      models: await resolveDeploymentRuntimeModels(),
+      models: await resolveServiceRuntimePolicy(channel.serviceId),
     };
   }
 
@@ -165,7 +168,10 @@ export async function resolveRuntimeChannelForRequest(
   }
   const token = header.slice(BEARER_PREFIX.length).trim();
 
-  const models = await resolveDeploymentRuntimeModels();
+  // WHICH models the tools run on is the SERVICE's policy (a service with no
+  // policy row resolves to the deployment defaults). WHAT they may reach stays
+  // the grant's ceiling, resolved separately below — the two never mix.
+  const models = await resolveServiceRuntimePolicy(channel.serviceId);
 
   if (!isSso) {
     const resolved = await resolveApiKey(token);

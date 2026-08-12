@@ -186,11 +186,14 @@ async function resolveRuntimeToolArm(arm: EvalArm, apiKeyId: string): Promise<Re
     throw new Error("no collections are in scope for this arm (grant ceiling excludes them all)");
   }
 
-  const { resolveDeploymentRuntimeModels } = await import("@/lib/runtime/policy");
-  const models = await resolveDeploymentRuntimeModels();
+  // Measure what a LIVE request for this grant would run. When the grant is a
+  // service channel that means the service's runtime policy — an eval against a
+  // service that pins its own models has to use them, or the numbers describe a
+  // configuration nobody serves.
+  const models = await runtimeModelsForGrant(arm.source.apiKeyId);
   if (arm.tool !== "search_knowledge" && !models.completionModelId) {
     throw new Error(
-      `the runtime surface exposes no ${arm.tool} tool (no default completion model is registered)`,
+      `the runtime surface exposes no ${arm.tool} tool (its service's runtime policy resolves no completion model, and no deployment default is registered)`,
     );
   }
 
@@ -208,9 +211,28 @@ async function resolveRuntimeToolArm(arm: EvalArm, apiKeyId: string): Promise<Re
     formats: p.formats ?? null,
     tagCeiling: ceiling.knowledgeTags ?? null,
     maxHops: p.maxHops ?? 3,
-    rerankModelId: "rerankOverride" in p ? (p.rerankOverride ?? null) : null,
+    // The arm's `rerankOverride` is the A/B knob: an explicit value (including
+    // null) wins, and an absent one falls back to what the surface really runs,
+    // so an unparameterized arm measures production.
+    rerankModelId: "rerankOverride" in p ? (p.rerankOverride ?? null) : models.rerankModelId,
     completionModelId: arm.tool === "search_knowledge" ? null : models.completionModelId,
   };
+}
+
+/**
+ * The models a live request for this grant would run on: its service's resolved
+ * runtime policy when the grant is a service channel, the deployment defaults
+ * when it is standalone.
+ */
+async function runtimeModelsForGrant(apiKeyId: string) {
+  const { findServiceForGrant } = await import("@/lib/services/store");
+  const owner = await findServiceForGrant(apiKeyId);
+  if (owner) {
+    const { resolveServiceRuntimePolicy } = await import("@/lib/services/runtime-policy");
+    return resolveServiceRuntimePolicy(owner.serviceId);
+  }
+  const { resolveDeploymentRuntimeModels } = await import("@/lib/runtime/policy");
+  return resolveDeploymentRuntimeModels();
 }
 
 async function generatedSteeringPrompt(

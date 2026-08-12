@@ -117,7 +117,7 @@ import { loadServiceDocumentStats } from "@/lib/services/document-stats";
 import { ServiceCommandError } from "@/lib/services/errors";
 import { requiresCollections } from "@/lib/services/input-paths";
 import { resolveServicePreset } from "@/lib/services/presets";
-import { missingRuntimePrerequisites } from "@/lib/services/runtime-prereqs";
+import { missingServiceRuntimePrerequisites } from "@/lib/services/runtime-prereqs";
 import { runtimeEndpointFor } from "@/lib/runtime/urls";
 import type { ServiceChannelCredentialMode } from "@/lib/schemas/service";
 import {
@@ -855,14 +855,20 @@ export async function publishServiceChannelCommand(
       throw new ServiceCommandError("NO_USABLE_DOCUMENTS");
     }
   }
-  // Runtime prerequisites: a capability whose model is not registered would
-  // materialize no tools at all, so the endpoint would publish empty.
-  const missingPrereqs = await missingRuntimePrerequisites(existing.capabilityScope);
+  // Runtime prerequisites, asked of the SERVICE's resolved policy rather than
+  // the deployment defaults: a capability whose model does not resolve — never
+  // registered, or disabled by this service's own policy — would materialize no
+  // tools at all, so the channel would publish a surface missing what it
+  // declares.
+  const missingPrereqs = await missingServiceRuntimePrerequisites(
+    existing.id,
+    existing.capabilityScope,
+  );
   if (missingPrereqs.length > 0) {
     throw new ServiceCommandError(
       "RUNTIME_PREREQ_MISSING",
       { models: missingPrereqs.join(", ") },
-      `this service's behavior needs a default ${missingPrereqs.join(" and ")} model registered on the deployment, otherwise those tools never materialize`,
+      `this service's behavior needs a ${missingPrereqs.join(" and ")} model, but its runtime policy resolves none (not registered on the deployment, or disabled for this service) — those tools would never materialize`,
     );
   }
   if (input.acknowledgeAccess !== true) {

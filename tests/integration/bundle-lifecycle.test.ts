@@ -13,7 +13,7 @@
  */
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import {
@@ -134,6 +134,10 @@ beforeEach(async () => {
   await db.delete(recipe);
   await db.delete(tagVocabulary);
   invalidateRecipeCache();
+  // The install-audit assertions below count rows for one operator action, so
+  // they only hold when this file's own earlier runs (and any neighbour sharing
+  // the worker database) have not left `admin.bundle.*` rows behind.
+  await db.delete(auditLog).where(like(auditLog.action, "admin.bundle.%"));
   // Drop rows a previous test CLAIMED for a bundle: the builtin reconcile below
   // leaves claimed rows untouched by design, so without this the claim would
   // outlive this file and leak into every other reader of the catalog.

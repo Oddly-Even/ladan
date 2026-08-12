@@ -25,7 +25,6 @@
  *
  * Source: docs/runtime-endpoint.md.
  */
-import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { listCollections, listCollectionsByIds } from "@/lib/providers/collections";
 import { resolveInstanceSettings } from "@/lib/instance-settings/resolve";
@@ -90,17 +89,33 @@ async function runtimeToolDefs(
   const allCollections =
     collectionIds === null ? await listCollections() : await listCollectionsByIds(collectionIds);
   const allIds = allCollections.map((c) => c.id);
-  const [feedCollections, eserviceCollections, transcription, fileEmbedding] = await Promise.all([
+  const [feedCollections, eserviceCollections, fileEmbedding] = await Promise.all([
     listCollectionsByIds(allIds, { tagKey: FEEDS_TAG_KEY }),
     listCollectionsByIds(allIds, { tagKey: ESERVICES_TAG_KEY }),
-    loadDefaultTranscriptionModel(),
     loadDefaultEmbeddingModel(),
   ]);
 
   const feedIds = feedCollections.map((c) => c.id);
   const eserviceIds = eserviceCollections.map((c) => c.id);
   const completionModelId = models.completionModelId;
-  const transcriptionModelId = models.transcriptionModelId ?? transcription?.id;
+  // The resolved policy is the ONLY source: a service that disables
+  // transcription resolves to null here, and a deployment-default fallback
+  // would quietly bring the audio tools back.
+  const transcriptionModelId = models.transcriptionModelId;
+
+  // Retrieval policy that rides on the tool defs rather than on a model id.
+  // Each is spread conditionally so an unset axis leaves the def's wire shape
+  // exactly as it was before this policy existed.
+  const rerank = models.rerankModelId ? { rerankModelId: models.rerankModelId } : {};
+  const floor = models.authorityFloor ? { authorityFloor: models.authorityFloor } : {};
+  const noMix = models.noMix ? { noMix: true } : {};
+  const resultUi = models.resultUi ? { resultUi: true } : {};
+  // The policy stores a percentage (an operator-facing unit); the tool configs
+  // take a 0..1 fraction. 100% is the tool default, so it stays unset.
+  const sampling =
+    models.groundednessSamplePercent === 100
+      ? {}
+      : { groundednessSampleRate: models.groundednessSamplePercent / 100 };
 
   const defs: TemplateToolDef[] = [];
 
@@ -111,7 +126,14 @@ async function runtimeToolDefs(
   defs.push({ kind: "ask_user" });
 
   if (allIds.length > 0) {
-    defs.push({ kind: "search_knowledge", collections: allIds });
+    defs.push({
+      kind: "search_knowledge",
+      collections: allIds,
+      ...rerank,
+      ...floor,
+      ...noMix,
+      ...resultUi,
+    });
     defs.push({ kind: "browse_documents", collections: allIds });
     defs.push({ kind: "get_document", collections: allIds });
     defs.push({ kind: "get_lineage", collections: allIds });
@@ -131,10 +153,18 @@ async function runtimeToolDefs(
     // helper-default model when one is registered.
     if (completionModelId) {
       const grounded = models.groundednessModelId
-        ? { groundednessModelId: models.groundednessModelId }
+        ? { groundednessModelId: models.groundednessModelId, ...sampling }
         : {};
-      defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
-      defs.push({ kind: "overview", collections: allIds, completionModelId, ...grounded });
+      defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId, ...rerank });
+      defs.push({
+        kind: "overview",
+        collections: allIds,
+        completionModelId,
+        ...rerank,
+        ...grounded,
+      });
+      // `deep_research` has no rerank stage — it never had one, even in the
+      // template generation.
       defs.push({ kind: "deep_research", collections: allIds, completionModelId, ...grounded });
     }
     // The ladder spans four price points — give the model the price tag.
@@ -156,7 +186,9 @@ async function runtimeToolDefs(
         embeddingModelId: fileEmbedding.id,
         ...(completionModelId ? { completionModelId } : {}),
         ...(transcriptionModelId ? { transcriptionModelId } : {}),
-        ...(models.groundednessModelId ? { groundednessModelId: models.groundednessModelId } : {}),
+        ...(models.groundednessModelId
+          ? { groundednessModelId: models.groundednessModelId, ...sampling }
+          : {}),
         pinnedCollectionIds: allIds,
       }),
     );
